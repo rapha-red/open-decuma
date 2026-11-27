@@ -180,10 +180,12 @@ struct FormatGegeben {
 }
 
 /// Formats checked by a local oracle script of `scripts/orakel/`, with that script.
-const ORAKEL_FORMATE: [(&str, &str); 3] = [
+const ORAKEL_FORMATE: [(&str, &str); 4] = [
     ("xrechnung", "e-rechnung-pruefen.sh"),
     ("zugferd", "e-rechnung-pruefen.sh"),
     ("e-bilanz", "ebilanz-pruefen.sh"),
+    // The Fragebogen zur steuerlichen Erfassung (ElsterFSE KapG, EUn): files of its writer (#198).
+    ("elsterfse", "elsterfse-pruefen.sh"),
 ];
 
 fn orakel_skript(format: &str) -> Option<&'static str> {

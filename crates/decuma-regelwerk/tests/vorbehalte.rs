@@ -37,11 +37,23 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "rounding: the twelfths of the first year to the cent (kaufmaennisch, default) or cut; the last year takes the rest, so the plan sums to the cost; both variants run against ja-anlage-016",
     ),
     (
+        "abschluss-jahresabschluss-2025-01-01/rundung_zwoelftel",
+        "rounding: the twelfths of the first year to the cent (kaufmaennisch, default) or cut; the last year takes the rest, so the plan sums to the cost; both variants run against ja-anlage-016",
+    ),
+    (
         "abschluss-jahresabschluss-2026-01-01/rundung_viertel",
         "rounding: the quarter of the UG reserve to the cent (kaufmaennisch, default) or cut; a cent at most; both variants run against ja-abschluss-025",
     ),
     (
+        "abschluss-jahresabschluss-2025-01-01/rundung_viertel",
+        "rounding: the quarter of the UG reserve to the cent (kaufmaennisch, default) or cut; a cent at most; both variants run against ja-abschluss-025",
+    ),
+    (
         "grenze-gwg-2026-01-01/rundung_fuenftel",
+        "rounding: a fifth of a Sammelposten to the cent (kaufmaennisch, default) or cut (abgeschnitten); the fifth year takes the rest, a cent at most per year; both variants run against ja-anlage-045",
+    ),
+    (
+        "grenze-gwg-2025-01-01/rundung_fuenftel",
         "rounding: a fifth of a Sammelposten to the cent (kaufmaennisch, default) or cut (abgeschnitten); the fifth year takes the rest, a cent at most per year; both variants run against ja-anlage-045",
     ),
     (
@@ -100,6 +112,33 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "steuerschluessel-standard-2026-01-01",
+        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; orchestrator 2026-11-24)",
+    ),
+    // The 2025 versions of the Voranmeldung sets (#193 item 1), the same reservations.
+    (
+        "formulardefinition-ustva-2025-01-01",
+        "rounding: version quelle = false (rounding direction and base of computed tax)",
+    ),
+    ("formulardefinition-ustva-2025-01-01/bemessungsgrundlage", "rounding"),
+    ("formulardefinition-ustva-2025-01-01/steuer_basis", "rounding"),
+    (
+        "formulardefinition-ustva-2025-01-01/kz70_folgemeldungen",
+        "setting: Kennzahl 70 not repeated in later Meldungen of the year; carries no amount, never a block (owner decision 2026-11-24)",
+    ),
+    (
+        "formulardefinition-ustva-2025-01-01/sondervorauszahlung_rundung",
+        "rounding: the eleventh of Kennzahl 38 in full euros, commercial by default (owner decision 2026-11-24, kb variant B); one euro moves between February and December, never shown",
+    ),
+    (
+        "kategorie-ausgaben-2025-01-01",
+        "suggestion: the list awaits the owner's approval (Books 4: Bewirtung, Einfuhrumsatzsteuer)",
+    ),
+    (
+        "kategorie-dienstleistung-2025-01-01",
+        "suggestion: the list awaits the owner's approval",
+    ),
+    (
+        "steuerschluessel-standard-2025-01-01",
         "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; orchestrator 2026-11-24)",
     ),
 ];

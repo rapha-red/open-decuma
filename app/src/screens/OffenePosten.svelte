@@ -46,7 +46,7 @@
 {/if}
 <Table label={t('auswertungen.offene_posten')} columns={cols} liste="open_item.list" csv="offene-posten.csv" fest={{ state: ['offen', 'guthaben'] }} bis={stichtag} {reload} onpage={(p) => (summen = p.roh as Postensummen)}>
   {#snippet cell(p, c)}
-    {#if c.key === 'text'}<a href={zeigen(p.posten_id)}>{p.text}</a>{#if p.state === 'guthaben'}<br /><span class="quiet small">{t('op.guthaben')}</span>{/if}
+    {#if c.key === 'text'}<a href={zeigen(p.open_item_id)}>{p.text}</a>{#if p.state === 'guthaben'}<br /><span class="quiet small">{t('op.guthaben')}</span>{/if}
     {:else if c.key === 'remainder'}<span class="betrag">{c.value(p)}</span>
     {:else if c.key === 'kind'}<span class="status" class:attn={p.kind === 'verbindlichkeit'} class:an={p.kind !== 'verbindlichkeit'}><Glosse text={c.value(p)} /></span>
     {:else}<Glosse text={c.value(p)} />{/if}

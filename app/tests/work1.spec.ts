@@ -227,7 +227,7 @@ test('Immer so behandeln: die Kontierungsregel bucht den zweiten gleichen Beleg,
   const { mandant } = await konto(page, { mandant: 'Kontierung Muster GmbH' })
   const h: H = { 'Decuma-Mandant': mandant! }
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  const k = (await api(page.request, 'queries', 'category.list', { date: TAG, direction: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: Record<string, string> }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
+  const k = (await api(page.request, 'queries', 'category.list', { date: TAG, direction: 'ausgabe' })).body.entries.find((x: { steuerschluessel: Record<string, string> }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
   const satz = Object.keys(k.steuerschluessel).find((s) => Number(s) === 19)!
   const felder = {
     aussteller: { wert: 'Strom Muster AG', zustand: 'gelesen' },

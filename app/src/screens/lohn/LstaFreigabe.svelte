@@ -34,7 +34,7 @@
   let geprueft = $state(false)
   let busy = $state(false)
   const hash = $derived(a ? a.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
-  const fehlt = $derived(a?.freigabe_fehlt?.text ?? (geprueft ? null : t('fr.fehlt.geprueft')))
+  const fehlt = $derived(a?.release_missing?.text ?? (geprueft ? null : t('fr.fehlt.geprueft')))
   const wert = (kz: string, w: string | number) => (kz === '86' ? String(w) : geld(w))
   async function freigeben() {
     if (!a || fehlt) return
@@ -138,7 +138,7 @@
         <legend class="label">{t('fr.weg')}</legend>
         <label class="opt on"><input type="radio" name="weg" checked /> <strong>{t('fr.weg.von_hand')}</strong></label>
       </fieldset>
-      <label class="check big"><input type="checkbox" bind:checked={geprueft} disabled={!!a.freigabe_fehlt} /> <span>{t('fr.geprueft')}</span></label>
+      <label class="check big"><input type="checkbox" bind:checked={geprueft} disabled={!!a.release_missing} /> <span>{t('fr.geprueft')}</span></label>
       <div class="knopf">
         <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
         <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t('fr.danach')}</p>

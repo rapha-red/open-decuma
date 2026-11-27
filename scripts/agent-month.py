@@ -144,7 +144,7 @@ def run(url):
     agent.tool("mandant.readiness", {}, step="onboarding check")
 
     # Bankkonto and the January statement (a CSV with the agent's own mapping profile).
-    bank = agent.tool("bank_account.create", {"name": "Geschäftskonto", "iban": "DE00000000000000000002", "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01"}, "Bankkonto laut Kontoauszug", "bank account")["bank_account_id"]  # leakguard: allow (synthetic)
+    bank = agent.tool("bank_account.create", {"name": "Geschäftskonto", "iban": "DE00000000000000000002", "opening_balance": "0.00", "opened_on": "2026-01-01"}, "Bankkonto laut Kontoauszug", "bank account")["bank_account_id"]  # leakguard: allow (synthetic)
 
     # A Beleg: upload, the reading port (fake) reads it, the Vorschlag, the booking.
     def beleg(text, felder, why):
@@ -159,7 +159,7 @@ def run(url):
     gelesen = {
         "belegart": g("rechnung"), "aussteller": g("Beispiel Bürobedarf GmbH"), "belegdatum": g("2026-01-07"),
         "leistungsdatum": g("2026-01-07"), "rechnungsnummer": g("BB-2026-07"), "brutto": g("119.00"),
-        "rows": [{"category": g("buerobedarf"), "netto": g("100.00"), "steuersatz": g("19")}],
+        "zeilen": [{"kategorie": g("buerobedarf"), "netto": g("100.00"), "steuersatz": g("19")}],
     }
     b = beleg("Bürobedarf Januar", gelesen, "Eingangsrechnung Bürobedarf eingeliefert")
     offen = todo("beleg")  # inbox.list with the open states
@@ -167,10 +167,10 @@ def run(url):
     v = agent.tool("case.get", {"case_id": b["case_id"]}, step="Vorschlag read")
     assert v["proposal"], v
     kat = agent.tool("category.list", {"date": "2026-01-07", "direction": "ausgabe"}, step="Kategorie check")
-    assert any(k["schluessel"] == "buerobedarf" for k in kat["eintraege"]), kat
+    assert any(k["schluessel"] == "buerobedarf" for k in kat["entries"]), kat
     erfasst = agent.tool("buchung.record", {
         "beleg_id": b["beleg_id"], "case_id": b["case_id"], "paid": "noch_offen",
-        "belegdaten": {"belegart": "rechnung", "aussteller": "Beispiel Bürobedarf GmbH", "belegdatum": "2026-01-07", "leistungsdatum": "2026-01-07",
+        "belegdaten": {"belegart": "rechnung", "issuer": "Beispiel Bürobedarf GmbH", "belegdatum": "2026-01-07", "leistungsdatum": "2026-01-07",
                        "rechnungsnummer": "BB-2026-07", "brutto": "119.00", "rows": [{"category": "buerobedarf", "netto": "100.00", "steuersatz": "19"}]},
     }, "Vorschlag geprüft und gebucht", "booking")
     assert erfasst["buchung_id"], erfasst
@@ -185,25 +185,26 @@ def run(url):
 
     # An invoice to a customer, issued.
     clock(url, "2026-01-12T09:00:00Z")
-    agent.tool("invoice_details.set", {"sender": {"street": "Beispielstraße 1", "postal_code": "12345", "city": "Beispielstadt", "email": "rechnung@example.com", "ust_idnr": "DE000000000"}, "zahlungsziel_tage": 14}, "Rechnungsangaben der Gesellschaft", "invoice setup")  # leakguard: allow (synthetic)
-    kunde = agent.tool("business_partner.create", {"roles": ["kunde"], "name": "Muster Kunde AG", "number": "K-001", "street": "Kundenweg 2", "postal_code": "54321", "city": "Kundenstadt", "kundenart": "unternehmer", "email_invoice": "buchhaltung@example.com"}, "Neuer Kunde", "invoice setup")["business_partner_id"]  # leakguard: allow (synthetic)
-    entwurf = agent.tool("invoice.create_draft", {"customer_id": kunde, "leistungsdatum": "2026-01-12", "positionen": [{"name": "Reparatur", "menge": "10", "einheit": "Stunde", "preis_netto": "100.00", "category": "erloes_inland_19", "steuersatz": "19"}]}, "Reparaturauftrag abgerechnet", "invoice")["invoice_id"]
-    ausgestellt = agent.tool("invoice.issue", {"invoice_id": entwurf, "rechnungsdatum": "2026-01-12"}, "Rechnung ausgestellt", "invoice issued")
+    agent.tool("invoice_details.set", {"sender": {"street": "Beispielstraße 1", "postal_code": "12345", "city": "Beispielstadt"}, "zahlungsziel_tage": 14}, "Rechnungsangaben der Gesellschaft", "invoice setup")
+    agent.tool("invoice_details.set_sender_identity", {"email": "rechnung@example.com", "ust_idnr": "DE000000000"}, "Absenderangaben der Gesellschaft", "invoice setup")  # leakguard: allow (synthetic)
+    kunde = agent.tool("business_partner.create", {"roles": ["kunde"], "name": "Muster Kunde AG", "number": "K-001", "street": "Kundenweg 2", "postal_code": "54321", "city": "Kundenstadt", "customer_kind": "unternehmer", "email_invoice": "buchhaltung@example.com"}, "Neuer Kunde", "invoice setup")["business_partner_id"]  # leakguard: allow (synthetic)
+    entwurf = agent.tool("invoice.create_draft", {"customer_id": kunde, "leistungsdatum": "2026-01-12", "line_items": [{"name": "Reparatur", "quantity": "10", "unit": "Stunde", "net_price": "100.00", "category": "erloes_inland_19", "steuersatz": "19"}]}, "Reparaturauftrag abgerechnet", "invoice")["invoice_id"]
+    ausgestellt = agent.tool("invoice.issue", {"invoice_id": entwurf, "invoice_date": "2026-01-12"}, "Rechnung ausgestellt", "invoice issued")
     nummer = ausgestellt["number"]
 
     # The January statement: the customer pays the invoice, the Bürobedarf is paid.
     clock(url, "2026-02-02T09:00:00Z")
     profil = agent.tool("bank_profile.create", {"name": "Hausbank CSV", "profile": {
-        "trennzeichen": ";", "kodierung": "utf-8", "kopfzeilen": 1, "fusszeilen": 0,
+        "trennzeichen": ";", "encoding": "utf-8", "kopfzeilen": 1, "fusszeilen": 0,
         "ueberschriften": ["Buchungstag", "Name", "Verwendungszweck", "Betrag", "Saldo", "Bankreferenz"], "datumsformat": "TT.MM.JJJJ",
         "dezimaltrenner": ",", "tausendertrenner": ".",
-        "columns": {"buchungstag": 1, "name": 2, "verwendungszweck": 3, "amount": 4, "saldo": 5, "bankreferenz": 6},
+        "columns": {"posting_date": 1, "name": 2, "remittance_info": 3, "amount": 4, "saldo": 5, "bank_reference": 6},
         "vorzeichen": {"kind": "im_betrag"}}}, "Profil für den CSV-Export der Hausbank", "bank import")["profile_id"]
     csv = ("Buchungstag;Name;Verwendungszweck;Betrag;Saldo;Bankreferenz\n"
            f"20.01.2026;Muster Kunde AG;{nummer};1.190,00;1.190,00;REF-1\n"
            "22.01.2026;Beispiel Bürobedarf GmbH;BB-2026-07;-119,00;1.071,00;REF-2\n")
     imp = agent.tool("bank_file.import", {"bank_account_id": bank, "profile_id": profil, "content": base64.b64encode(csv.encode()).decode()}, "Kontoauszug Januar", "bank import")
-    assert imp["zeilen_neu"] == 2, imp
+    assert imp["rows_new"] == 2, imp
     z = todo("bank_transaction")  # both fit exactly one candidate: bank_transaction.assign_matching
     assert z["count"] == 2, z
 

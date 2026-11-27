@@ -289,6 +289,11 @@ pub struct KategorieRegel {
     #[serde(default, skip_serializing)]
     #[schemars(skip)]
     pub payment_or_platform_fee: bool,
+    /// A rate the Beleg may show but the Kategorie does not book on its days: the Rückfrage asked
+    /// instead of a proposal (a restaurant Beleg of 2025 with 7 percent for Speisen, #193).
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub rueckfrage_je_satz: BTreeMap<String, String>,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]
@@ -520,6 +525,7 @@ pub struct Kategorie {
 #[schemars(rename = "Gueltig{T}")]
 pub struct Gueltig<T> {
     pub version: Version,
+    #[serde(rename = "entries")]
     pub eintraege: Vec<T>,
 }
 

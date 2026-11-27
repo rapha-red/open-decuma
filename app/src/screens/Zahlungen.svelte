@@ -23,11 +23,11 @@
   let konten = $state<Bankkonto[]>([])
   query('bank_account.list', {}).then((r) => (konten = r.bank_accounts), () => {})
   const cols = $derived<Col<Umsatzzeile>[]>([
-    { key: 'name', label: t('zahlungen.wer'), main: true, value: (u) => u.name || u.verwendungszweck },
-    { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.buchungstag) },
+    { key: 'name', label: t('zahlungen.wer'), main: true, value: (u) => u.name || u.remittance_info },
+    { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.posting_date) },
     { key: 'state', label: t('zahlungen.abgleich'), options: UMSATZ_ZUSTAENDE.map((z) => [z, t(`umsatz.${z}` as Key)]), value: (u) => t(`umsatz.${u.state}` as Key) },
     ...(konten.length > 1 ? [{ key: 'bank_account_id', label: t('zahlungen.bankkonto'), hidden: true, options: konten.map((k) => [k.bank_account_id, k.name] as [string, string]), value: () => '' }] : []),
-    { key: 'amount', label: t('eingang.betrag'), sort: true, num: true, value: (u) => (u.fremd ? `${geld(u.fremd.amount, u.fremd.waehrung)} · ${geld(u.amount)}` : geld(u.amount)) },
+    { key: 'amount', label: t('eingang.betrag'), sort: true, num: true, value: (u) => (u.fremd ? `${geld(u.fremd.amount, u.fremd.currency)} · ${geld(u.amount)}` : geld(u.amount)) },
   ])
   let reload = $state(0)
   // Open Bankumsätze marked "passt": the count for "Alle passenden zuordnen".
@@ -37,17 +37,17 @@
   let offene = $state(0)
   let aelteste = $state<string | null>(null)
   function zaehleOffene() {
-    alle<Umsatzzeile>('bank_transaction.list', { filter: { state: ['offen', 'rueckfrage'] }, seite: 1, pro: 1 }).then((p) => ((offene = p.gefiltert), (aelteste = p.rows[0]?.umsatz_id ?? null)), () => {})
+    alle<Umsatzzeile>('bank_transaction.list', { filter: { state: ['offen', 'rueckfrage'] }, seite: 1, pro: 1 }).then((p) => ((offene = p.gefiltert), (aelteste = p.rows[0]?.bank_transaction_id ?? null)), () => {})
   }
   // Newest first like the other lists; the banner works from the oldest.
   let sortiert = false
   $effect(() => {
     if (sortiert) return
     sortiert = true
-    if (!route.query.sort) untrack(() => setQuery({ sort: '-buchungstag' }))
+    if (!route.query.sort) untrack(() => setQuery({ sort: '-posting_date' }))
   })
   function zaehlePassende() {
-    query('bank_transaction.list', { filter: { state: ['offen'] }, per_page: 500 }).then((r) => (passend = (r as unknown as { rows: Umsatzzeile[] }).rows.filter((u) => u.passt).length), () => {})
+    query('bank_transaction.list', { filter: { state: ['offen'] }, per_page: 500 }).then((r) => (passend = (r as unknown as { rows: Umsatzzeile[] }).rows.filter((u) => u.matches).length), () => {})
   }
   $effect(() => {
     // Back from the Abgleich: the list shows what changed there.
@@ -88,17 +88,17 @@
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
   <Refusal {error} />
-  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.delivery_id}|${u.eintrag.bankreferenz ?? ''}|${u.buchungstag}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bankreferenz ?? '', betrag: geld(u.eintrag.amount), datum: datum(u.buchungstag) }) } : null)}>
+  <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.delivery_id}|${u.eintrag.bank_reference ?? ''}|${u.posting_date}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bank_reference ?? '', betrag: geld(u.eintrag.amount), datum: datum(u.posting_date) }) } : null)}>
     {#snippet cell(u, c)}
-      {#if c.key === 'name'}<a href={offen_(u.umsatz_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.verwendungszweck}</span>{/if}
+      {#if c.key === 'name'}<a href={offen_(u.bank_transaction_id)}>{c.value(u)}</a>{#if u.name}<br /><span class="quiet small">{u.remittance_info}</span>{/if}
       {:else if c.key === 'amount'}<span class="betrag">{c.value(u)}</span>
-      {:else if c.key === 'state'}<span class="status" class:attn={u.state !== 'zugeordnet'}>{c.value(u)}{u.state === 'offen' && u.passt ? ` · ${t('umsatz.passt')}` : ''}</span>
+      {:else if c.key === 'state'}<span class="status" class:attn={u.state !== 'zugeordnet'}>{c.value(u)}{u.state === 'offen' && u.matches ? ` · ${t('umsatz.passt')}` : ''}</span>
       {:else}<Glosse text={c.value(u)} />{/if}
     {/snippet}
     {#snippet foot(p)}
       {@const r = p.roh as Umsatzsummen}
-      <tr class="summe"><td colspan="3">{t('zahlungen.summe.eingang', { n: p.gefiltert })}</td><td class="betrag" data-testid="summe-eingang">{geld(r.summe_eingang)}</td></tr>
-      <tr class="summe"><td colspan="3">{t('zahlungen.summe.ausgang')}</td><td class="betrag" data-testid="summe-ausgang">{geld(r.summe_ausgang)}</td></tr>
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.eingang', { n: p.gefiltert })}</td><td class="betrag" data-testid="summe-eingang">{geld(r.total_incoming)}</td></tr>
+      <tr class="summe"><td colspan="3">{t('zahlungen.summe.ausgang')}</td><td class="betrag" data-testid="summe-ausgang">{geld(r.total_outgoing)}</td></tr>
       <tr class="summe"><td colspan="3">{t('zahlungen.summe.offen')}</td><td class="betrag" data-testid="summe-offen">{geld(r.total_open)}</td></tr>
     {/snippet}
   </Table>

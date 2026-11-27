@@ -18,3 +18,7 @@ Status: accepted (2026-11-24). How the core logic (bookkeeping, tax calculation,
 - **What stays elsewhere.** Integration tests against the database stay one per acceptance criterion (`crates/decuma-server/tests`); the exhaustive Fristen table of the kb stays a unit test of `decuma_mandant::fristen`; engine mechanics on a synthetic definition stay in `formular.rs`. Golden tests that were domain cases moved into case files.
 
 Considered: one runner per crate (more binaries to build, no shared coverage); a database per case (seconds per case, and the engine is pure where it matters); declaring coverage by hand in each case (cannot be trusted).
+
+## Amended 2026-11-27: official ELSTER schemas and rule lists as a local oracle
+
+The owner's issue #197 replaces "no official schema fetched by public scripts" for ELSTER: `scripts/orakel/elsterfse-pruefen.sh` fetches the ERiC documentation package from download.elster.de on an explicit `--setup` (pinned SHA-256, into the user's cache, never committed or put into an image) and checks ElsterFSE data sets against the official schema and, by its own interpreter, against the rules of the official Jahresdokumentation, each with its official error code. Without the cache the case is skipped (`oracle not configured`), never passed. The ELSTER library itself stays outside (level 3).

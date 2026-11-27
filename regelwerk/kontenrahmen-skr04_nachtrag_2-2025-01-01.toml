@@ -1,0 +1,127 @@
+# WJ 2025 (issue #193): the content of kontenrahmen-skr04_nachtrag_2-2026-01-01.toml, valid for 2025 only.
+# Nachtrag 2 to kontenrahmen-skr04 2026 (regelwerk/README.md, "Nachtrag"): the Konten of the
+# Anzahlungen (kb accounting/konten-je-funktion-skr03-skr04.md, Gruppe Anzahlung, and the Lesehilfe
+# "Anzahlung, welches Konto"; kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md). Same schema as
+# the base file. Received: the net amount on the one Konto of the Passiva, whatever the treatment. Paid: by
+# what was ordered (Vorräte, an immaterial or a tangible fixed asset by its kind, a sonstige
+# Leistung that becomes an expense). The automatic Konten with a rate (Kennzeichen AM, AV) are
+# import-only and not part of this set.
+# Entries 0720, 0780 are copied unchanged from kontenrahmen-skr04_nachtrag_1-2026-01-01 (branch books6), so this
+# Nachtrag stands alone; applied after it they replace them with the same content.
+art = "kontenrahmen"
+kennung = "skr04_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true # every number read in the publisher's list for 2026 (kb, sources of the Gruppe Anzahlung)
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "3250"
+bezeichnung = "Erhaltene Anzahlungen auf Bestellungen"
+klasse = 3
+art = "passiv"
+posten = "Passiva C. 3."
+position = "passiva.C.3"
+norm = "§ 266 Abs. 3 C. 3. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "1180"
+bezeichnung = "Geleistete Anzahlungen auf Vorräte"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. I. 4."
+position = "aktiva.B.I.4"
+norm = "§ 266 Abs. 2 B. I. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0170"
+bezeichnung = "Geleistete Anzahlungen auf immaterielle Vermögensgegenstände"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A. I. 4."
+position = "aktiva.A.I.4"
+norm = "§ 266 Abs. 2 A. I. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0705"
+bezeichnung = "Geleistete Anzahlungen auf Grundstücke"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A. II. 4."
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0720"
+bezeichnung = "Anzahlungen auf Geschäftsbauten"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.4"
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0780"
+bezeichnung = "Anzahlungen auf technische Anlagen und Maschinen"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A.II.4"
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "0795"
+bezeichnung = "Geleistete Anzahlungen auf andere Anlagen, Betriebs- und Geschäftsausstattung"
+klasse = 0
+art = "aktiv"
+posten = "Aktiva A. II. 4."
+position = "aktiva.A.II.4"
+norm = "§ 266 Abs. 2 A. II. 4. HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26
+
+[[eintrag]]
+schluessel = "1300"
+bezeichnung = "Anspruch aus geleisteten Anzahlungen auf sonstige Leistungen"
+klasse = 1
+art = "aktiv"
+posten = "Aktiva B. II. 4."
+position = "aktiva.B.II.4"
+norm = "§ 266 Abs. 2 B. II. 4. HGB; § 252 Abs. 1 Nr. 5 HGB"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__266.html"
+abgerufen_am = 2026-11-26

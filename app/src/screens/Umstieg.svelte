@@ -45,7 +45,7 @@
   }
   $effect(() => {
     laden().catch((e) => (error = e))
-    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.eintraege), () => {})
+    query('steuerschluessel.valid', { date: heute() }).then((r) => (schluessel = r.entries), () => {})
   })
 
   async function tun(f: () => Promise<{ warnings?: Warnung[] } | unknown>, ok?: string) {
@@ -95,6 +95,14 @@
         if (/^(﻿|ï»¿)?"?(EXTF|DTVF)/.test(kopf)) last = await command('migration.add_file', { umstieg_id: id!, name: f.name, content: await b64(f) })
         else last = await command('migration.set_balances', { umstieg_id: id!, kind: 'stichtag', salden: salden(await f.text()) as never })
       }
+      return last
+    })
+  }
+  const zusatz = (name: 'migration.add_contacts' | 'migration.add_beleg', extra: Record<string, string> = {}) => async (e: Event) => {
+    const files = [...((e.currentTarget as HTMLInputElement).files ?? [])]
+    await tun(async () => {
+      let last: unknown = {}
+      for (const f of files) last = await command(name, { umstieg_id: id!, name: f.name, content: await b64(f), ...extra } as never)
       return last
     })
   }
@@ -206,16 +214,24 @@
         <p><strong>{t('um.c.drop')}</strong></p>
         <ul class="quiet"><li>{t('um.c.d.stapel')}</li><li>{t('um.c.d.susa')}</li></ul>
         <label class="btn primary">{t('um.c.waehlen')}<input class="sr" type="file" multiple accept=".csv,.txt" onchange={dateien} disabled={busy || angewendet} /></label>
+        <p class="quiet">{t('um.c.d.extra')}</p>
+        <div class="zusatz">
+          <label class="btn">{t('um.c.kunden')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'kunde' })} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.lieferanten')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'lieferant' })} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.belege.waehlen')}<input class="sr" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xml" onchange={zusatz('migration.add_beleg')} disabled={busy || angewendet} /></label>
+        </div>
       </div>
       {#if a.files.length}
         <p class="state">{t('um.c.ok')}</p>
         <dl class="kv">
-          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.files as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link" onclick={() => tun(() => command('migration.remove_file', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
+          <div><dt>{t('um.c.dateien')}</dt><dd><ul>{#each a.files as d (d.hash)}<li><span class="mono">{d.name}</span> {#if !angewendet}<button class="link-btn" onclick={() => tun(() => command('migration.remove_file', { umstieg_id: id!, hash: d.hash }))}>{t('um.c.entfernen')}</button>{/if}</li>{/each}</ul></dd></div>
           <div><dt>{t('um.c.zeitraum')}</dt><dd>{datum(a.files[0].von)} – {datum(a.files[a.files.length - 1].bis)}</dd></div>
           <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
           <div><dt>{t('um.c.kontenrahmen')}</dt><dd>{a.kontenrahmen}</dd></div>
           {#if a.neue_konten.length}<div><dt>{t('um.c.neue')}</dt><dd>{a.neue_konten.join(', ')}</dd></div>{/if}
           <div><dt>{t('um.c.susa')}</dt><dd>{a.salden.length ? t('um.c.susa.ok', { n: a.salden.filter((z) => z.alt !== null).length }) : t('um.c.susa.fehlt')}</dd></div>
+          {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+          {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
         </dl>
       {/if}
       {#if a.questions.length}
@@ -318,11 +334,13 @@
         <div><dt>{t('um.f.stichtag')}</dt><dd>{t(a.kind === 'jahresbeginn' ? 'um.b.beginn' : 'um.b.laufend')}, {datum(a.stichtag)}</dd></div>
         <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
         <div><dt>{t('um.f.abw')}</dt><dd>{abw.length ? t('um.f.abw.v', { n: abw.length, m: abw.length - offen }) : t('um.d.gleich')}</dd></div>
+        {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+        {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
         <div><dt>{t('um.f.meldungen')}</dt><dd>{a.meldungen.map((m) => `${zeitraum(m.meldung)}: ${m.answer ? t(m.answer === 'nicht_abgegeben' ? 'um.e.nicht' : m.answer === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern') : '–'}`).join(' · ') || '–'}</dd></div>
       </dl>
       {#if angewendet}
         <p class="note ok"><strong>{t('um.f.ergebnis', { n: a.buchungen })}</strong></p>
-        <p class="quiet">{t('um.f.undo.line1')} <button class="link" onclick={() => (zurueckFrage = true)}>{t('um.f.undo')}</button></p>
+        <p class="quiet">{t('um.f.undo.line1')} <button class="link-btn" onclick={() => (zurueckFrage = true)}>{t('um.f.undo')}</button></p>
       {:else if !a.ready}
         <p class="note attn">{t('um.f.fehlt')} {#if a.questions.length || a.problems.length}<a href={`#${BASIS}/hochladen`}>{t('um.s.hochladen')}</a>{/if} {#if offen || !a.salden.length}<a href={`#${BASIS}/salden`}>{t('um.s.salden')}</a>{/if} {#if fehlt}<a href={`#${BASIS}/meldungen`}>{t('um.s.meldungen')}</a>{/if}</p>
       {:else}
@@ -414,6 +432,11 @@
     border: 1px dashed var(--line, #ccc);
     border-radius: 8px;
     padding: 16px;
+  }
+  .zusatz {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .fuss {
     display: flex;

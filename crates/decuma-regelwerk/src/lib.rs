@@ -439,6 +439,25 @@ pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
         .collect()
 }
 
+/// Rule sets valid on one day as (kennung, inhalt), every Nachtrag applied to its base in the order
+/// of its kennung and not returned on its own (regelwerk/README.md, "Nachtrag").
+pub fn mit_nachtraegen(mut saetze: Vec<(String, Value)>) -> Vec<Value> {
+    saetze.sort_by(|a, b| a.0.cmp(&b.0));
+    saetze
+        .iter()
+        .filter(|(k, _)| !k.contains(NACHTRAG))
+        .map(|(k, v)| {
+            saetze
+                .iter()
+                .filter(|(n, _)| n.starts_with(&format!("{k}{NACHTRAG}")))
+                .fold(v.as_array().cloned().unwrap_or_default(), |b, (_, n)| {
+                    nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
+                })
+        })
+        .map(Value::Array)
+        .collect()
+}
+
 /// The suffix of a Nachtrag's kennung.
 pub const NACHTRAG: &str = "_nachtrag_";
 

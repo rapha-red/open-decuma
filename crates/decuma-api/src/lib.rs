@@ -145,6 +145,7 @@ pub fn problem(e: &Error, sprache: Sprache, web: bool) -> Response {
         "detail": detail,
         "next_step": next_step,
         "next_command": e.next_command(),
+        "retry_payload": e.retry_payload,
     });
     (
         s,
@@ -244,7 +245,7 @@ async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: By
             && let Some(Value::String(token)) = v.as_object_mut().and_then(|m| m.remove("token"))
         {
             // The browser keeps the token where scripts cannot read it.
-            let bis = v["laeuft_ab_am"]
+            let bis = v["expires_at"]
                 .as_str()
                 .and_then(|t| t.parse::<chrono::DateTime<chrono::Utc>>().ok());
             let max_age = bis.map_or(0, |b| (b - api.exec.clock.now()).num_seconds().max(0));
@@ -457,7 +458,8 @@ pub fn openapi(registry: &Registry) -> Value {
                 "code": { "type": "string", "enum": ["validation", "not_authenticated", "not_allowed", "needs_human", "second_factor_required", "unknown_command", "idempotency_conflict", "not_found", "conflict", "internal"] },
                 "detail": { "type": "string", "description": "What is wrong." },
                 "next_step": { "type": "string", "description": "What to do next." },
-                "next_command": { "type": ["string", "null"], "description": "The Command the next step names, whatever the language of next_step." }
+                "next_command": { "type": ["string", "null"], "description": "The Command the next step names, whatever the language of next_step." },
+                "retry_payload": { "type": ["object", "null"], "description": "Fields that complete the refused call when the refusal carries a proposal: merged into its payload, the same call goes through." }
             }
         }),
     );

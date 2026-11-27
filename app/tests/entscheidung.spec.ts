@@ -35,7 +35,7 @@ test('Bankumsatz ohne Beleg: die vorgeschlagene Antwort ist vorausgewählt und n
     umsaetze: [{ buchungstag: '2026-03-02', amount: '-89.00', name: 'Muster Versicherung AG', verwendungszweck: 'Betriebshaftpflicht 2026' }],
   }, h)
   ok(r)
-  const u = r.body.umsatz_ids[0]
+  const u = r.body.bank_transaction_ids[0]
   await expect.poll(async () => (await api(page.request, 'queries', 'bank_transaction.get', { umsatz_id: u }, h)).body.question?.proposal?.answer).toBe('kein_beleg')
   await page.goto(`/#/ausgaben/zahlungen/${u}`)
   const sheet = page.getByRole('dialog')

@@ -12,14 +12,19 @@ fn definition() -> Definition {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let (_, kennung, ab, inhalt) = alle
         .into_iter()
-        .find(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
+        .filter(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
+        .max_by_key(|v| v.2)
         .unwrap();
     Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap()
 }
 
 fn schluessel() -> Vec<SchluesselRegel> {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
-    let (_, _, _, inhalt) = alle.into_iter().find(|v| v.0 == Art::Steuerschluessel).unwrap();
+    let (_, _, _, inhalt) = alle
+        .into_iter()
+        .filter(|v| v.0 == Art::Steuerschluessel)
+        .max_by_key(|v| v.2)
+        .unwrap();
     serde_json::from_value(inhalt).unwrap()
 }
 

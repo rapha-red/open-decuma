@@ -1,0 +1,111 @@
+# Fixtures of scripts/orakel/elsterfse-pruefen.py --fixtures: the official samples FsE_KapG_202401.xml
+# and FsE_EUn_202401.xml (read from the oracle's cache, never committed) and synthetic changes to
+# them, each built at run time. `expect`: "ok" (accepted), "schema" (stage 1 rejects) or the error
+# code of the Jahresdokumentation (Fehler or Hinweis) the change must raise (stage 2; the file may
+# raise more).
+# Paths start below the Datenart element (KapG, EUn). An oracle that accepts or rejects everything
+# fails here. The ids vw-gruend-012/<nr> are the items of that catalog case
+# (decuma-plugin testfaelle/verwaltung/gruendung-und-kalender.toml), checked by the case suite.
+
+[[fixture]]
+id = "vw-gruend-012/1"
+datenart = "KapG"
+expect = "ok"
+
+[[fixture]]
+id = "vw-gruend-012/2"
+datenart = "KapG"
+change = "remove"
+path = "FragebogenTyp"
+expect = "180000001"
+
+[[fixture]]
+id = "vw-gruend-012/3"
+datenart = "EUn"
+change = "set"
+path = "Umsatzsteuer/KleinunternehmerRegelung/KleinUnternUSt"
+value = "vielleicht"
+expect = "schema"
+
+[[fixture]]
+id = "vw-gruend-012/4"
+datenart = "KapG"
+change = "set"
+path = "Ordnungskriterium/OrdNrArt"
+value = "O"
+expect = "180000360"
+
+[[fixture]]
+id = "vw-gruend-012/5"
+datenart = "EUn"
+change = "insert_after"
+path = "Umsatzsteuer/KleinunternehmerRegelung/KleinUnternUSt"
+element = "KleinUnternUStVerzicht"
+value = "true"
+expect = "180000216"
+
+[[fixture]]
+id = "vw-gruend-012/6"
+datenart = "KapG"
+change = "set"
+path = "Gesellschafter/Anteilseigner/Beteiligung/ProzentAnteil"
+value = "60.00"
+expect = "180000365"
+
+[[fixture]]
+id = "eun-sample"
+datenart = "EUn"
+expect = "ok"
+
+# Issue #197 red case: an element the schema does not know.
+[[fixture]]
+id = "kapg-unknown-element"
+datenart = "KapG"
+change = "insert_after"
+path = "AllgAngaben/Firmenname"
+element = "Spitzname"
+value = "x"
+expect = "schema"
+
+# Sum rule from 99 to below 100 percent: a Hinweis, not a Fehler (above 100 the schema already rejects
+# a single Anteilseigner).
+[[fixture]]
+id = "kapg-shares-99-5"
+datenart = "KapG"
+change = "set"
+path = "Gesellschafter/Anteilseigner/Beteiligung/ProzentAnteil"
+value = "99.50"
+expect = "180000582"
+
+# Mandatory field of the Gründung.
+[[fixture]]
+id = "kapg-without-bar-sach"
+datenart = "KapG"
+change = "remove"
+path = "Gruendung/AuswahlBarSach"
+expect = "180000315"
+
+# Mandatory field of EUn: Gewinnermittlungsart.
+[[fixture]]
+id = "eun-without-gewinnermittlung"
+datenart = "EUn"
+change = "remove"
+path = "GewinnErmittlgsAngaben/GewinnErmittlung"
+expect = "180000204"
+
+# Neuaufnahme with a Steuernummer in EUn: OrdNrArt sits in Ordnungskriterium, the rule in Inhaber/NatPers.
+[[fixture]]
+id = "eun-o-with-stnr"
+datenart = "EUn"
+change = "set"
+path = "Ordnungskriterium/OrdNrArt"
+value = "O"
+expect = "180000360"
+
+# Planned turnover without the Kleinunternehmer answer (the rule names a field one Kontext below).
+[[fixture]]
+id = "eun-without-kleinunternehmer-answer"
+datenart = "EUn"
+change = "remove"
+path = "Umsatzsteuer/KleinunternehmerRegelung/KleinUnternUSt"
+expect = "180000545"

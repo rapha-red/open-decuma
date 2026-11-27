@@ -95,10 +95,12 @@ pub struct GeschaeftspartnerEingabe {
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
     #[serde(default)]
+    #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,
     #[serde(default)]
     pub leitweg_id: Option<String>,
     #[serde(default)]
+    #[serde(rename = "e_invoice", alias = "e_rechnung")]
     pub e_rechnung: Option<EFormat>,
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default)]
@@ -119,6 +121,7 @@ pub struct UstIdErgebnis {
     pub folge: Option<String>,
     /// The offline format check against the table per member state (no check digit exists).
     #[serde(default)]
+    #[serde(rename = "format_valid", alias = "format_gueltig")]
     pub format_gueltig: Option<bool>,
     /// einfach, qualifiziert or format.
     #[serde(default)]
@@ -157,6 +160,7 @@ pub struct Geschaeftspartner {
     pub ust_idnr: Option<String>,
     pub steuernummer: Option<String>,
     pub zahlungsziel_tage: Option<i32>,
+    #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,
     pub ustid_pruefung: Option<UstIdErgebnis>,
     // Internal: kb e-rechnung-erzeugen, 4.1
@@ -165,6 +169,7 @@ pub struct Geschaeftspartner {
     pub leitweg_id: Option<String>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default)]
+    #[serde(rename = "e_invoice", alias = "e_rechnung")]
     pub e_rechnung: Option<EFormat>,
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default)]
@@ -902,7 +907,7 @@ const PARTNER: Spalten = Spalten {
         "ust_idnr",
         "steuernummer",
         "zahlungsziel_tage",
-        "kundenart",
+        "customer_kind",
     ]),
 };
 
@@ -1015,6 +1020,7 @@ pub struct ImportPayload {
     /// For Kunden: the kundenart of every row without a value of its own. Absent: such a row is
     /// an error (no silent default).
     #[serde(default)]
+    #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,
     #[serde(rename = "preview")]
     pub vorschau: bool,
@@ -1056,6 +1062,18 @@ pub struct PartnerImport {
     pub ergebnis: String,
 }
 
+/// The records of a contacts CSV (Windows-1252 or UTF-8, `;` or `,`), the header first.
+pub fn csv_lesen(bytes: &[u8]) -> Vec<Vec<String>> {
+    let text = crate::bankformat::latin1_oder_utf8(crate::bankformat::ohne_bom(bytes));
+    let kopf = text.lines().next().unwrap_or_default();
+    let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() {
+        ';'
+    } else {
+        ','
+    };
+    crate::bankformat::datensaetze(&text, trenn)
+}
+
 pub struct Importieren;
 
 impl Command for Importieren {
@@ -1071,14 +1089,7 @@ impl Command for Importieren {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(p.inhalt.as_bytes())
             .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
-        let text = crate::bankformat::latin1_oder_utf8(crate::bankformat::ohne_bom(&bytes));
-        let kopf = text.lines().next().unwrap_or_default();
-        let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() {
-            ';'
-        } else {
-            ','
-        };
-        let saetze = crate::bankformat::datensaetze(&text, trenn);
+        let saetze = csv_lesen(&bytes);
         let Some((namen, daten)) = saetze.split_first() else {
             return Err(validation("the file is empty", "Die Datei ist leer."));
         };
@@ -1226,9 +1237,12 @@ pub enum ProduktArt {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Produkt {
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Uuid,
     pub name: String,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
+    #[serde(rename = "net_price", alias = "preis_netto")]
     pub preis_netto: Betrag,
     #[serde(rename = "category")]
     pub kategorie: String,
@@ -1248,12 +1262,15 @@ pub struct Produkt {
 pub struct ProduktEingabe {
     /// Only for product.update.
     #[serde(default)]
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Option<Uuid>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: Option<String>,
     #[serde(default)]
+    #[serde(rename = "net_price", alias = "preis_netto")]
     pub preis_netto: Option<Betrag>,
     #[serde(default)]
     #[serde(rename = "category")]
@@ -1445,6 +1462,7 @@ impl Command for ProduktAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProduktId {
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Uuid,
 }
 
@@ -1472,8 +1490,8 @@ const PRODUKTE: Spalten = Spalten {
     text: &["name"],
     datum: Some("created_at"),
     kategorien: &["category", "archived"],
-    sortierbar: &["name", "preis_netto"],
-    csv: Some(&["name", "einheit", "preis_netto", "category", "steuersatz", "kind"]),
+    sortierbar: &["name", "net_price"],
+    csv: Some(&["name", "unit", "net_price", "category", "steuersatz", "kind"]),
 };
 
 pub struct ProduktListe;

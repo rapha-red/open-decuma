@@ -55,6 +55,7 @@ pub struct Kasse {
     pub name: String,
     pub konto: String,
     pub anfangsbestand: Betrag,
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: NaiveDate,
     pub bestand: Betrag,
 }
@@ -273,6 +274,7 @@ pub struct KasseNeu {
     pub konto: Option<String>,
     /// The counted cash at the start of `eroeffnet_am`.
     pub anfangsbestand: Betrag,
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: NaiveDate,
 }
 
@@ -448,7 +450,9 @@ impl Command for Eintragen {
                 })?;
                 e.bezahlt = Some(Bezahlt::Bar);
                 e.belegdaten.belegdatum = e.belegdaten.belegdatum.or(Some(p.datum));
-                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
+                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None)))
+                    .await
+                    .map_err(|e| e.nest("erfassung"))?;
                 let id = r.buchung_id.ok_or_else(|| {
                     validation(
                         "the capture became a Rückfrage, not a Buchung; answer it first",
@@ -519,7 +523,9 @@ impl Command for Eintragen {
                     erstattet: None,
                     prepaid_period: None,
                 };
-                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None))).await?;
+                let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None)))
+                    .await
+                    .map_err(decuma_commands::Error::without_retry)?;
                 let id = r.buchung_id.ok_or_else(|| validation("not booked", "Nicht gebucht."))?;
                 (id, t.beleg_id)
             }
@@ -847,6 +853,7 @@ pub struct Eintrag {
 pub struct Kassenbuch {
     pub kasse: Kasse,
     pub anfangsbestand: Betrag,
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: Vec<Eintrag>,
     pub endbestand: Betrag,
 }

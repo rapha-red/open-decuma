@@ -165,7 +165,7 @@ impl I {
                 t,
                 m,
                 "bank_account.create",
-                json!({ "name": "Geschäftskonto", "iban": iban(n), "anfangssaldo": "10000.00", "eroeffnet_am": "2026-01-15" }),
+                json!({ "name": "Geschäftskonto", "iban": iban(n), "opening_balance": "10000.00", "opened_on": "2026-01-15" }),
             )
             .await;
         r["bank_account_id"].as_str().unwrap().into()
@@ -307,10 +307,7 @@ async fn one_statement_in_three_formats_yields_the_same_bankumsaetze() {
         let profil = (format == "csv").then(|| beispiel["profile_id"].clone());
         let (s, r) = i.import(&t, &m, &k, name, profil.as_ref()).await;
         assert_eq!(s, 200, "{name}: {r}");
-        assert_eq!(
-            (r["format"].as_str(), r["zeilen_neu"].as_u64()),
-            (Some(format), Some(2))
-        );
+        assert_eq!((r["format"].as_str(), r["rows_new"].as_u64()), (Some(format), Some(2)));
         assert_eq!(r["saldo"], json!({ "amount": "10800.00", "date": "2026-01-15" }));
         let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": r["beleg_id"] })).await;
         assert_eq!(beleg["belegdaten"]["felder"]["belegart"]["wert"], "kontoauszug");
@@ -352,18 +349,15 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
     let (t, m) = i.gmbh("ueberlapp@example.com").await;
     let k = i.bankkonto(&t, &m, 1).await;
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
-    assert_eq!(r["zeilen_neu"], 2);
+    assert_eq!(r["rows_new"], 2);
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15.xml", None).await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!(
-        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
-        (Some(0), Some(2))
-    );
+    assert_eq!((r["rows_new"].as_u64(), r["rows_known"].as_u64()), (Some(0), Some(2)));
     assert_eq!(codes(&r), ["zeilen_bekannt"]);
     assert!(r["warnings"][0]["text"].as_str().unwrap().starts_with("2 von 2"), "{r}");
     let (_, r) = i.import(&t, &m, &k, "auszug-2026-01-15-bis-16.xml", None).await;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
+        (r["rows_new"].as_u64(), r["rows_known"].as_u64()),
         (Some(1), Some(2)),
         "{r}"
     );
@@ -375,7 +369,7 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
             &t,
             &m,
             "bank_account.update",
-            json!({ "bank_account_id": k, "anfangssaldo": "0.00" }),
+            json!({ "bank_account_id": k, "opening_balance": "0.00" }),
         )
         .await;
     assert_eq!(s, 409, "{r}");
@@ -383,7 +377,7 @@ async fn a_second_import_and_an_overlapping_file_add_nothing_twice() {
         &t,
         &m,
         "bank_account.close",
-        json!({ "bank_account_id": k, "geschlossen_am": "2026-01-16" }),
+        json!({ "bank_account_id": k, "closed_on": "2026-01-16" }),
     )
     .await;
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-19.xml", None).await;
@@ -436,8 +430,8 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
     let k2 = i.bankkonto(&t, &m, 5).await;
     let lieferung = |tag: &str, anfang: &str, ende: &str, betrag: &str| {
         json!({ "bank_account_id": k2,
-                "anfangssaldo": { "amount": anfang, "date": tag }, "endsaldo": { "amount": ende, "date": tag },
-                "umsaetze": [ { "buchungstag": tag, "amount": betrag, "name": "Beispiel AG", "verwendungszweck": "Rechnung" } ] })
+                "opening_balance": { "amount": anfang, "date": tag }, "closing_balance": { "amount": ende, "date": tag },
+                "umsaetze": [ { "posting_date": tag, "amount": betrag, "name": "Beispiel AG", "remittance_info": "Rechnung" } ] })
     };
     let erste = lieferung("2026-01-15", "10000.00", "10800.00", "800.00");
     let (_, a) = i
@@ -459,7 +453,7 @@ async fn a_missing_day_is_refused_until_the_missing_statement_is_imported() {
         )
         .await;
     assert_eq!(
-        (a["zeilen_neu"].as_u64(), &a["delivery_id"]),
+        (a["rows_new"].as_u64(), &a["delivery_id"]),
         (Some(1), &b["delivery_id"]),
         "{a} {b}"
     );
@@ -600,7 +594,7 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     let mut kopie = beispiel["profile"].clone();
     kopie["columns"]["amount"] = json!(7);
     kopie["columns"]["saldo"] = json!(8);
-    kopie["columns"]["bankreferenz"] = json!(9);
+    kopie["columns"]["bank_reference"] = json!(9);
     kopie["ueberschriften"] = json!([
         "Buchungstag",
         "Valuta",
@@ -627,7 +621,7 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     golden("bank-umsaetze.json", &normal(&i.umsaetze(&t, &m).await));
     let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", None).await;
     assert_eq!(
-        (s, r["zeilen_bekannt"].as_u64()),
+        (s, r["rows_known"].as_u64()),
         (200, Some(2)),
         "the profile is remembered: {r}"
     );
@@ -680,7 +674,7 @@ async fn bank_files_are_read_as_data_only() {
         .await;
     assert_eq!(s, 200, "{r}");
     let l = i.q(&t, &m, "bank_transaction.list", json!({ "format": "csv" })).await;
-    assert_eq!(l["rows"][1]["verwendungszweck"], "=HYPERLINK(\"http://x\")");
+    assert_eq!(l["rows"][1]["remittance_info"], "=HYPERLINK(\"http://x\")");
     assert!(l["csv"].as_str().unwrap().contains("'=HYPERLINK"), "{l}");
     i.ende().await;
 }
@@ -691,7 +685,7 @@ async fn bank_files_are_read_as_data_only() {
 async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     let i = start().await;
     let (t, m) = i.gmbh("eroeffnung@example.com").await;
-    let neu = |n: u32| json!({ "name": format!("Konto {n}"), "iban": iban(n), "anfangssaldo": "5000.00", "eroeffnet_am": "2026-11-01" });
+    let neu = |n: u32| json!({ "name": format!("Konto {n}"), "iban": iban(n), "opening_balance": "5000.00", "opened_on": "2026-11-01" });
     let a = i.ok(&t, &m, "bank_account.create", neu(1)).await;
     assert_eq!(codes(&a), ["opening_balance_not_posted"]);
     assert!(a["warnings"][0]["text"].as_str().unwrap().contains("5.000,00 €"), "{a}");
@@ -741,14 +735,14 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     // ja-wechsel-017 nr 3: the Bankkonto alone against the Saldenvortrag is refused.
     let eb = json!({ "rationale": "Saldenliste der bisherigen Buchführung", "empfaenger": "Muster GmbH", "zweck": "Übernahme" });
     let (s, r) = i.cmd(&t, &m, "buchung.post", json!({ "date": "2026-10-31", "text": "Vortrag", "eigenbeleg": eb,
-        "rows": [{ "konto": a["konto"], "seite": "soll", "amount": "5000.00" }, { "konto": "9000", "seite": "haben", "amount": "5000.00" }] })).await;
+        "rows": [{ "konto": a["konto"], "side": "debit", "amount": "5000.00" }, { "konto": "9000", "side": "credit", "amount": "5000.00" }] })).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     assert!(r["detail"].as_str().unwrap().contains("Vortragskonto"), "{r}");
     // ja-wechsel-016 (shape): all balances at the cut-off date against 9000 in one Buchung are taken.
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-10-31", "text": "Übernahme der Salden", "eigenbeleg": eb, "rows": [
-        { "konto": a["konto"], "seite": "soll", "amount": "5000.00" }, { "konto": "6300", "seite": "soll", "amount": "20000.00" },
-        { "konto": "9000", "seite": "haben", "amount": "25000.00" }, { "konto": "9000", "seite": "soll", "amount": "25000.00" },
-        { "konto": "2900", "seite": "haben", "amount": "25000.00" }] })).await;
+        { "konto": a["konto"], "side": "debit", "amount": "5000.00" }, { "konto": "6300", "side": "debit", "amount": "20000.00" },
+        { "konto": "9000", "side": "credit", "amount": "25000.00" }, { "konto": "9000", "side": "debit", "amount": "25000.00" },
+        { "konto": "2900", "side": "credit", "amount": "25000.00" }] })).await;
     i.ok(
         &t,
         &m,
@@ -794,9 +788,9 @@ async fn csv_without_balance_column() {
     let (t, m) = i.gmbh("ohnesaldo@example.com").await;
     let k = i.bankkonto(&t, &m, 1).await;
     let mut profil = json!({
-        "trennzeichen": ";", "kodierung": "utf-8", "kopfzeilen": 1, "datumsformat": "TT.MM.JJJJ",
+        "trennzeichen": ";", "encoding": "utf-8", "kopfzeilen": 1, "datumsformat": "TT.MM.JJJJ",
         "dezimaltrenner": ",", "tausendertrenner": ".",
-        "columns": { "buchungstag": 1, "valuta": 2, "verwendungszweck": 3, "name": 4, "amount": 5 },
+        "columns": { "posting_date": 1, "value_date": 2, "remittance_info": 3, "name": 4, "amount": 5 },
         "vorzeichen": { "kind": "im_betrag" },
     });
     let (s, r) = i
@@ -835,7 +829,7 @@ async fn csv_without_balance_column() {
     );
     let datei1 = json!({ "bank_account_id": k, "content": b64(&datei("ohne-saldo-1.csv")), "profile_id": p, "ueberschriften_uebernehmen": true });
     let mut mit = datei1.clone();
-    mit["endsaldo"] = json!("9990.00");
+    mit["closing_balance"] = json!("9990.00");
     let (s, r) = i.cmd(&t, &m, "bank_file.import", mit).await;
     assert_eq!(
         s, 409,
@@ -845,26 +839,27 @@ async fn csv_without_balance_column() {
     de_texte(&r, &mut texte);
     let r = i.ok(&t, &m, "bank_file.import", datei1.clone()).await;
     de_texte(&r, &mut texte);
-    assert_eq!(r["zeilen_neu"], 2, "two equal lines in one file are two: {r}");
+    assert_eq!(r["rows_new"], 2, "two equal lines in one file are two: {r}");
     assert_eq!(codes(&r), ["headings_adopted", "saldo_nicht_geprueft"]);
     assert_eq!(
-        (r["endsaldo"].clone(), r["question_ids"].clone()),
+        (r["closing_balance"].clone(), r["question_ids"].clone()),
         (Value::Null, json!([])),
         "a warning, no Rückfrage"
     );
     let konto = |l: Value| l["bank_accounts"][0].clone();
-    let offen = konto(i.q(&t, &m, "bank_account.list", json!({})).await)["saldo_nicht_geprueft"].clone();
+    let offen = konto(i.q(&t, &m, "bank_account.list", json!({})).await)["balance_not_checked"].clone();
     assert_eq!(offen.as_array().unwrap().len(), 1);
-    let pruefung = |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "endsaldo": e });
+    let pruefung =
+        |e: &str| json!({ "bank_account_id": k, "delivery_id": offen[0]["delivery_id"], "closing_balance": e });
     let (s, r) = i.cmd(&t, &m, "bank_import.check_balance", pruefung("9990.00")).await;
     assert_eq!(s, 409, "a closing balance that does not fit is refused: {r}");
     de_texte(&r, &mut texte);
     let r = i.ok(&t, &m, "bank_import.check_balance", pruefung("9992.00")).await;
-    assert_eq!(r["saldo_nicht_geprueft"], json!([]), "the warning is gone");
+    assert_eq!(r["balance_not_checked"], json!([]), "the warning is gone");
 
     let r = i.import(&t, &m, &k, "ohne-saldo-2.csv", Some(&p)).await.1;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), r["zeilen_vorgelegt"].as_u64()),
+        (r["rows_new"].as_u64(), r["rows_presented"].as_u64()),
         (Some(1), Some(2)),
         "{r}"
     );
@@ -903,7 +898,7 @@ async fn csv_without_balance_column() {
             entscheid(json!([{ "nr": 1, "uebernehmen": false }, { "nr": 2, "uebernehmen": true }])),
         )
         .await;
-    assert_eq!(r["umsatz_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(r["bank_transaction_ids"].as_array().unwrap().len(), 1);
     assert_eq!(
         konto(i.q(&t, &m, "bank_account.list", json!({})).await)["saldo"]["amount"],
         "10583.00"
@@ -914,7 +909,7 @@ async fn csv_without_balance_column() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Zweitkonto", "iban": iban(2), "anfangssaldo": "100.00", "eroeffnet_am": "2026-01-30" }),
+            json!({ "name": "Zweitkonto", "iban": iban(2), "opening_balance": "100.00", "opened_on": "2026-01-30" }),
         )
         .await["bank_account_id"]
         .clone();
@@ -943,7 +938,7 @@ async fn mt940_line_without_booking_day_counts_and_waits_for_its_day() {
     let k = i.bankkonto(&t, &m, 1).await;
     let r = i.import(&t, &m, &k, "ohne-buchungstag.mt940.txt", None).await.1;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), codes(&r)),
+        (r["rows_new"].as_u64(), codes(&r)),
         (Some(1), vec!["buchungstag_fehlt".to_string()]),
         "{r}"
     );
@@ -965,7 +960,7 @@ async fn mt940_line_without_booking_day_counts_and_waits_for_its_day() {
         "the next statement continues while the Rückfrage is open"
     );
     let rf = r["question_ids"][0].clone();
-    let tag = |d: &str| json!({ "question_id": rf, "rows": [{ "nr": 1, "buchungstag": d }] });
+    let tag = |d: &str| json!({ "question_id": rf, "rows": [{ "nr": 1, "posting_date": d }] });
     let (s, _) = i
         .cmd(&t, &m, "bank_transaction.set_posting_date", tag("2026-01-15"))
         .await;
@@ -977,7 +972,7 @@ async fn mt940_line_without_booking_day_counts_and_waits_for_its_day() {
         u.as_array()
             .unwrap()
             .iter()
-            .any(|z| z["buchungstag"] == "2026-01-17" && z["valuta"] == "2026-01-16"),
+            .any(|z| z["posting_date"] == "2026-01-17" && z["value_date"] == "2026-01-16"),
         "{u}"
     );
     let kl = i.q(&t, &m, "bank_account.list", json!({})).await;
@@ -1009,7 +1004,7 @@ async fn mt940_without_opening_date_asks_once() {
         )
         .await;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), codes(&r)),
+        (r["rows_new"].as_u64(), codes(&r)),
         (Some(0), vec!["anfangsdatum_fehlt".to_string()]),
         "{r}"
     );
@@ -1033,14 +1028,14 @@ async fn mt940_without_opening_date_asks_once() {
         .await;
     assert_eq!(
         (
-            a["umsatz_ids"].as_array().unwrap().len(),
+            a["bank_transaction_ids"].as_array().unwrap().len(),
             a["question_ids"].as_array().unwrap().len()
         ),
         (1, 1),
         "{a}"
     );
     let u = i.umsaetze(&t, &m).await;
-    assert_eq!(u[0]["buchungstag"], "2026-01-16", "{u}");
+    assert_eq!(u[0]["posting_date"], "2026-01-16", "{u}");
     let kl = i.q(&t, &m, "bank_account.list", json!({})).await;
     assert_eq!(kl["bank_accounts"][0]["saldo"]["amount"], "12440.00");
     i.ende().await;
@@ -1085,7 +1080,7 @@ async fn a_batch_entry_groups_its_items() {
     for (z, r) in u.iter().zip(["RE-2026-0001", "RE-2026-0002", "RE-2026-0003"]) {
         assert_eq!(
             z["eintrag"],
-            json!({ "bankreferenz": "BANKREF-0005", "amount": "600.00" }),
+            json!({ "bank_reference": "BANKREF-0005", "amount": "600.00" }),
             "{z}"
         );
         assert_eq!(z["ende_zu_ende_referenz"], r);
@@ -1155,14 +1150,14 @@ async fn the_bank_port_fetches_a_statement_into_the_import_path() {
     assert_eq!(konten[0]["iban"], iban(1), "{konten}");
     let r = i.ok(&t, &m, "bank_transaction.fetch", p.clone()).await;
     assert_eq!(
-        (r["format"].as_str(), r["zeilen_neu"].as_u64(), &r["saldo"]["amount"]),
+        (r["format"].as_str(), r["rows_new"].as_u64(), &r["saldo"]["amount"]),
         (Some("api"), Some(2), &json!("10750.00")),
         "{r}"
     );
     let beleg = r["beleg_id"].clone();
     let r = i.ok(&t, &m, "bank_transaction.fetch", p).await;
     assert_eq!(
-        (r["zeilen_neu"].as_u64(), r["zeilen_bekannt"].as_u64()),
+        (r["rows_new"].as_u64(), r["rows_known"].as_u64()),
         (Some(0), Some(2)),
         "{r}"
     );

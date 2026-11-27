@@ -43,7 +43,7 @@
     {#if z.frist}<FristZeile frist={z.frist} />{/if}
   </header>
 
-  <Naechster text={z.next_step.text} attn={!!z.freigabe_fehlt} />
+  <Naechster text={z.next_step.text} attn={!!z.release_missing} />
 
   {#if z.ohne_ustid.length}
     <section class="note attn" data-testid="ohne-ustid">
@@ -99,9 +99,9 @@
   </div>
 
   <div class="actions left cta">
-    {#if z.freigabe_fehlt && z.state !== 'uebermittelt' && z.state !== 'freigegeben'}
+    {#if z.release_missing && z.state !== 'uebermittelt' && z.state !== 'freigegeben'}
       <button type="button" class="btn primary" disabled>{t(cta as Key)}</button>
-      <span class="small quiet" data-testid="fehlt">{z.freigabe_fehlt.text}</span>
+      <span class="small quiet" data-testid="fehlt">{z.release_missing.text}</span>
     {:else}
       <a class="btn primary" href={freigabe}>{t(cta as Key)}</a>
     {/if}

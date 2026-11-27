@@ -156,6 +156,7 @@ pub struct EstMeldung {
     /// None while an open point withholds the estimate.
     pub schaetzung: Option<Schaetzung>,
     pub offene_punkte: Vec<crate::befehle::Punkt>,
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,

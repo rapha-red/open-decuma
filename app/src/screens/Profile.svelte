@@ -18,7 +18,8 @@
   const SPALTEN = ['buchungstag', 'valuta', 'betrag', 'saldo', 'name', 'iban', 'verwendungszweck', 'bankreferenz'] as const
   const PFLICHT = ['buchungstag', 'betrag']
   /** The API name of a column field. */
-  const api = (k: string) => (k === 'betrag' ? 'amount' : k)
+  const API: Record<string, string> = { betrag: 'amount', buchungstag: 'posting_date', valuta: 'value_date', verwendungszweck: 'remittance_info', bankreferenz: 'bank_reference' }
+  const api = (k: string) => API[k] ?? k
   // The order of DATUMSFORMATE in crates/decuma-buchhaltung/src/bankformat.rs; the type is generated from it.
   const DATUMSFORMATE: Profil['datumsformat'][] = ['TT.MM.JJJJ', 'JJJJ-MM-TT', 'TT.MM.JJ', 'TT-MM-JJJJ', 'TT-MM-JJ', 'TT/MM/JJJJ', 'TT/MM/JJ', 'JJJJ/MM/TT', 'JJJJ.MM.TT', 'MM/TT/JJJJ']
   /** The profile being edited: `id` empty for a new one (a copy). */
@@ -89,7 +90,7 @@
       <label class="field"><span>{t('profil.name')}</span><input bind:value={form.name} required autocomplete="off" /></label>
       <div class="satz zwei">
         <label class="field"><span>{t('profil.trennzeichen')}</span><input bind:value={form.p.trennzeichen} required maxlength="1" /></label>
-        <label class="field"><span>{t('profil.kodierung')}</span><select bind:value={form.p.kodierung}><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option><option value="windows-1252">Windows-1252</option></select></label>
+        <label class="field"><span>{t('profil.kodierung')}</span><select bind:value={form.p.encoding}><option value="utf-8">UTF-8</option><option value="iso-8859-1">ISO-8859-1</option><option value="windows-1252">Windows-1252</option></select></label>
         <label class="field"><span>{t('profil.kopfzeilen')}</span><input type="number" min="0" bind:value={form.p.kopfzeilen} required /></label>
         <label class="field"><span>{t('profil.fusszeilen')}</span><input type="number" min="0" bind:value={form.p.fusszeilen} /></label>
         <label class="field"><span>{t('profil.datumsformat')}</span><select bind:value={form.p.datumsformat}>{#each DATUMSFORMATE as f}<option>{f}</option>{/each}</select></label>

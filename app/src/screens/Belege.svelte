@@ -27,7 +27,7 @@
   const STATUS = ['gebucht', 'ohne_buchung', 'erledigt', 'abgelegt']
   const ZAHLUNG = ['bezahlt', 'teilweise', 'offen']
   const ARTEN = ['rechnung', 'kleinbetragsrechnung', 'fahrausweis', 'vertrag', 'sonstiges', 'eigenbeleg']
-  const name = (b: B) => b.aussteller || t('beleg.nummer', { n: b.number })
+  const name = (b: B) => b.issuer || t('beleg.nummer', { n: b.number })
   const cols = $derived<Col<B>[]>([
     { key: 'number', label: t('belege.beleg'), sort: true, value: name },
     ...(tab === 'ohne-buchung'

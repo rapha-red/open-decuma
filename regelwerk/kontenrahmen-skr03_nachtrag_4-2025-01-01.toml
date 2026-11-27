@@ -1,0 +1,103 @@
+# WJ 2025 (issue #193): the content of kontenrahmen-skr03_nachtrag_4-2026-01-01.toml, valid for 2025 only.
+# Nachtrag to kontenrahmen-skr03 2026 (regelwerk/README.md, "Nachtrag"; train 26): the Konten of the
+# Kapitalrücklage (Passiva A. II.), 0840 to 0845, as kb jahresabschluss/gliederung-bilanz-und-guv.md and
+# koerperschaftsteuer-erklaerung.md ("Konten der Zeile 95") read them from the publisher's list for 2026
+# (SKR03 page 3); 0845 is the Nachschusskapital (§ 42 Abs. 2 GmbHG, Gegenkonto 0839). Labels are the
+# project's own; the SKR04 counterpart is 2920, the Konto of the same position in SKR04.
+art = "kontenrahmen"
+kennung = "skr03_nachtrag_4"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "0840"
+bezeichnung = "Kapitalrücklage"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. II."
+position = "passiva.A.II"
+norm = "§ 266 Abs. 3 A. II. HGB; § 272 Abs. 2 HGB"
+skr04 = "2920"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "0841"
+bezeichnung = "Kapitalrücklage, Unterkonto 1"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. II."
+position = "passiva.A.II"
+norm = "§ 266 Abs. 3 A. II. HGB; § 272 Abs. 2 HGB"
+skr04 = "2920"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "0842"
+bezeichnung = "Kapitalrücklage, Unterkonto 2"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. II."
+position = "passiva.A.II"
+norm = "§ 266 Abs. 3 A. II. HGB; § 272 Abs. 2 HGB"
+skr04 = "2920"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "0843"
+bezeichnung = "Kapitalrücklage, Unterkonto 3"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. II."
+position = "passiva.A.II"
+norm = "§ 266 Abs. 3 A. II. HGB; § 272 Abs. 2 HGB"
+skr04 = "2920"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "0844"
+bezeichnung = "Kapitalrücklage, Unterkonto 4"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. II."
+position = "passiva.A.II"
+norm = "§ 266 Abs. 3 A. II. HGB; § 272 Abs. 2 HGB"
+skr04 = "2920"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "0845"
+bezeichnung = "Nachschusskapital"
+klasse = 0
+art = "eigenkapital"
+posten = "Passiva A. II."
+position = "passiva.A.II"
+norm = "§ 266 Abs. 3 A. II. HGB; § 42 Abs. 2 GmbHG"
+skr04 = "2920"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-27

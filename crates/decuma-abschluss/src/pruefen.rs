@@ -161,6 +161,7 @@ pub struct Umsatzsteuer {
     pub nicht_abgegeben: Vec<(String, Betrag)>,
     /// A Voranmeldung of the year shows a refund: whether it was paid out by the Stichtag is not
     /// checked here (asked).
+    #[serde(rename = "refund", alias = "erstattung")]
     pub erstattung: bool,
     pub stimmt: bool,
 }

@@ -74,11 +74,12 @@ impl Question {
             format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung; er bestimmt den Zeitraum für „{bezeichnung}“."),
         )
         .next(format!(
-            "Proposal: {p}, the invoice date{nur}. Confirm it as leistungsdatum (several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
+            "Proposal: {p}, the invoice date{nur}. Confirm it as leistungsdatum (retry_payload; several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
         ))
         .next_de(format!(
             "Vorschlag: {p_de}, das Belegdatum{nur_de}. Bestätige ihn als Leistungsdatum (mehrere Belege auf einmal: Rechnungseingang bestätigen) oder trag den Tag der Leistung ein."
         ))
+        .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": p } }))
     }
 }
 

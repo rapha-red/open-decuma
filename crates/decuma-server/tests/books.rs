@@ -208,7 +208,7 @@ fn zwei_saetze(beleg: &Value) -> Value {
     json!({
         "beleg_id": beleg["beleg_id"],
         "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
+            "belegart": "rechnung", "issuer": "Papier Muster KG", "belegdatum": "2026-03-10",
             "leistungsdatum": "2026-03-09", "rechnungsnummer": "R-100", "brutto": "226.00",
             "rechnung_erhalten_am": "2026-03-10",
             "rows": [
@@ -383,16 +383,16 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         assert!(!r["detail"].as_str().unwrap().is_empty() && !r["next_step"].as_str().unwrap().is_empty());
     };
     let ohne = json!({ "date": "2026-03-01", "text": "Ohne Beleg", "rows": [
-        { "konto": "6815", "seite": "soll", "amount": "10.00" },
-        { "konto": "1800", "seite": "haben", "amount": "10.00" } ] });
+        { "konto": "6815", "side": "debit", "amount": "10.00" },
+        { "konto": "1800", "side": "credit", "amount": "10.00" } ] });
     let (s, r) = i.cmd(&t, &m, "buchung.post", ohne.clone()).await;
     assert_eq!(s, 422);
     refused(&r, "validation");
     assert_eq!(r["next_step"], "Beleg angeben oder Eigenbeleg mit Begründung erstellen");
 
     let schief = json!({ "date": "2026-03-01", "text": "Schief", "belege": [b["beleg_id"]], "rows": [
-        { "konto": "6815", "seite": "soll", "amount": "10.00" },
-        { "konto": "1800", "seite": "haben", "amount": "9.00" } ] });
+        { "konto": "6815", "side": "debit", "amount": "10.00" },
+        { "konto": "1800", "side": "credit", "amount": "9.00" } ] });
     let (_, r) = i.cmd(&t, &m, "buchung.post", schief).await;
     refused(&r, "validation");
     assert!(
@@ -402,8 +402,8 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
     // api-run H5: a Beleg without its date; buchung.post has no field for it, the refusal names
     // the Command that takes it.
     let ohne_datum = json!({ "date": "2026-03-01", "text": "Fahrkarte", "leistungsdatum": "2026-03-01", "belege": [b["beleg_id"]], "rows": [
-        { "konto": "6815", "seite": "soll", "amount": "10.70", "betrag_ist": "brutto", "steuerschluessel": "VST_7" },
-        { "konto": "1800", "seite": "haben", "amount": "10.70" } ] });
+        { "konto": "6815", "side": "debit", "amount": "10.70", "amount_is": "brutto", "steuerschluessel": "VST_7" },
+        { "konto": "1800", "side": "credit", "amount": "10.70" } ] });
     let (_, r) = i.cmd(&t, &m, "buchung.post", ohne_datum).await;
     refused(&r, "validation");
     assert_eq!(r["next_command"], "beleg_data.correct", "{r}");
@@ -412,7 +412,7 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         &t,
         &m,
         "cash_box.create",
-        json!({ "name": "Kasse", "anfangsbestand": "500.00", "eroeffnet_am": "2026-01-01" }),
+        json!({ "name": "Kasse", "anfangsbestand": "500.00", "opened_on": "2026-01-01" }),
     )
     .await;
     let eigen = |key: &str| {
@@ -504,7 +504,7 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
     };
     let erfassung = |b: &Value, n: &str, brutto: &str, bezahlt: Option<&str>| {
         json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
-            "aussteller": "Telefon Muster AG", "aussteller_anschrift": "Musterweg 1, 12345 Musterstadt", "leistung": "Mobilfunk Februar",
+            "issuer": "Telefon Muster AG", "issuer_postal_address": "Musterweg 1, 12345 Musterstadt", "leistung": "Mobilfunk Februar",
             "belegdatum": "2026-03-05", "leistungsdatum": "2026-02-28",
             "rechnung_erhalten_am": "2026-03-05", "rechnungsnummer": n, "brutto": brutto,
             "rows": [{ "category": "telefon_internet", "brutto": brutto, "steuersatz": "19" }] } })
@@ -559,8 +559,8 @@ async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
         .unwrap()
         .clone();
     assert_eq!(
-        (gegen["konto"].as_str(), gegen["seite"].as_str()),
-        (Some("3300"), Some("haben"))
+        (gegen["konto"].as_str(), gegen["side"].as_str()),
+        (Some("3300"), Some("credit"))
     );
     i.ende().await;
 }
@@ -574,8 +574,8 @@ async fn korrektur_with_a_failing_replacement_writes_nothing() {
     let r = i.ok(&t, &m, "buchung.record", zwei_saetze(&b)).await;
     let schief = json!({ "buchung_id": r["buchung_id"], "neu": { "buchung": {
         "date": "2026-03-10", "text": "Ersatz", "belege": [b["beleg_id"]], "rows": [
-            { "konto": "6815", "seite": "soll", "amount": "200.00" },
-            { "konto": "3300", "seite": "haben", "amount": "190.00" } ] } } });
+            { "konto": "6815", "side": "debit", "amount": "200.00" },
+            { "konto": "3300", "side": "credit", "amount": "190.00" } ] } } });
     let (s, _) = i.cmd(&t, &m, "buchung.correct", schief).await;
     assert_eq!(s, 422);
     let j = i.q(&t, &m, "journal.list", json!({})).await;
@@ -1011,7 +1011,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
     let alle = i
         .q(&t, &m, "steuerschluessel.valid", json!({ "date": "2026-03-01" }))
         .await;
-    for s in alle["eintraege"].as_array().unwrap() {
+    for s in alle["entries"].as_array().unwrap() {
         // A GmbH that is no Kleinunternehmer cannot use KLEINUNTERNEHMER (Books 2 tests it).
         // UST_14C is booked only by the § 14c Commands of Books 3 (books3.rs tests them).
         // The Wertabgabe keys are booked only by wertabgabe.post (books4.rs tests them).
@@ -1057,7 +1057,7 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
             json!({ "konto": "1800", "bis": "2026-03-31" }),
         )
         .await;
-    assert_eq!(blatt["endsaldo"], bank["saldo"]);
+    assert_eq!(blatt["closing_balance"], bank["saldo"]);
     let zeile = &blatt["rows"][0];
     let buchung = i
         .q(&t, &m, "buchung.get", json!({ "buchung_id": zeile["buchung_id"] }))
@@ -1126,7 +1126,7 @@ async fn a_privat_mandant_collects_belege_but_has_no_journal() {
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")));
     let bereit = i.q(&t, &m, "mandant.readiness", json!({})).await;
     assert_eq!(
-        (bereit[0]["abzugeben"].as_bool(), bereit[0]["missing"].clone()),
+        (bereit[0]["to_file"].as_bool(), bereit[0]["missing"].clone()),
         (Some(false), json!([]))
     );
     i.ende().await;
@@ -1147,7 +1147,7 @@ async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipi
     .await;
     let r = i.q(&t, &m, "mandant.readiness", json!({})).await;
     assert_eq!(
-        (r[0]["abzugeben"].as_bool(), r[0]["missing"].clone()),
+        (r[0]["to_file"].as_bool(), r[0]["missing"].clone()),
         (Some(false), json!([]))
     );
     assert!(r[0]["reason"].as_str().unwrap().contains("Kleinunternehmer"));
@@ -1157,12 +1157,12 @@ async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipi
         &m,
         "buchung.record",
         json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
-        "aussteller": "Cloud Muster SARL", "belegdatum": "2026-03-03", "leistungsdatum": "2026-02-28",
+        "issuer": "Cloud Muster SARL", "belegdatum": "2026-03-03", "leistungsdatum": "2026-02-28",
         "rows": [{ "category": "software_eu", "netto": "100.00", "steuersatz": "19" }] } }),
     )
     .await;
     let r = i.q(&t, &m, "mandant.readiness", json!({})).await;
-    assert_eq!(r[0]["abzugeben"], true, "{r}");
+    assert_eq!(r[0]["to_file"], true, "{r}");
     assert!(r[0]["reason"].as_str().unwrap().contains("13b"));
     // He owes the § 13b tax without deduction, and a Vorsteuer key is refused (§ 15 Abs. 2 UStG).
     let j = i.q(&t, &m, "journal.list", json!({})).await;
@@ -1220,7 +1220,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
         ),
         (
             "erstattung",
-            json!({ "erstattung": true, "belegdaten": { "leistungsdatum": "2026-04-01",
+            json!({ "refund": true, "belegdaten": { "leistungsdatum": "2026-04-01",
             "rows": [zeile("telefon_internet", json!({}))] } }),
             "§ 17 Abs. 1 Satz 8",
         ),
@@ -1252,7 +1252,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "buchung.record",
             json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
             "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01", "brutto": "23.87",
-            "aussteller": "Muster Markt", "aussteller_anschrift": "Marktplatz 1, 12345 Musterstadt", "leistung": "Büromaterial und Prepaid-Guthaben", "rows": [
+            "issuer": "Muster Markt", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt", "leistung": "Büromaterial und Prepaid-Guthaben", "rows": [
                 { "category": "buerobedarf", "netto": "10.03", "steuersatz": "19" },
                 { "category": "telefon_internet", "netto": "10.03", "steuersatz": "19" }] } }),
         )
@@ -1340,25 +1340,37 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     let jahr: Vec<(&str, &str)> = f
         .iter()
         .filter(|f| f["meldungsart"] != "umsatzsteuer_voranmeldung")
-        .map(|f| (f["meldungsart"].as_str().unwrap(), f["abgabe_bis"].as_str().unwrap()))
+        .map(|f| (f["meldungsart"].as_str().unwrap(), f["due_on"].as_str().unwrap()))
         .collect();
     assert_eq!(
         jahr,
         [
+            // The year-end 2025 (rule data from 2025, #193) falls into 2026.
+            ("transparenzregister", "2026-08-31"),
+            ("feststellung", "2026-08-31"),
+            ("offenlegung", "2026-12-31"),
             ("umsatzsteuererklaerung", "2027-08-02"),
             ("koerperschaftsteuererklaerung", "2027-08-02"),
             ("gewerbesteuererklaerung", "2027-08-02")
         ]
     );
-    assert_eq!(f.len(), 15);
-    assert!(f.iter().all(|f| f["feiertagspruefung"] == "ohne_feiertagspruefung"));
+    assert_eq!(f.len(), 18);
+    // The Fristen of the year-end are no Fristen of the Finanzamt.
+    assert!(
+        f.iter()
+            .filter(|f| !matches!(
+                f["meldungsart"].as_str(),
+                Some("transparenzregister" | "feststellung" | "offenlegung")
+            ))
+            .all(|f| f["feiertagspruefung"] == "ohne_feiertagspruefung")
+    );
     // Today is 2026-04-02: February ended on 10.03.2026, March ends on 10.04.2026.
     assert_eq!(
         (f[1]["lage"].as_str(), f[1]["folge"].is_string()),
         (Some("abgelaufen"), true)
     );
     assert_eq!(
-        (f[2]["abgabe_bis"].as_str(), f[2]["lage"].as_str()),
+        (f[2]["due_on"].as_str(), f[2]["lage"].as_str()),
         (Some("2026-04-10"), Some("offen"))
     );
 
@@ -1388,7 +1400,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
             .unwrap()
             .iter()
             .filter(|f| f["meldungsart"] == "umsatzsteuer_voranmeldung")
-            .map(|f| f["abgabe_bis"].clone())
+            .map(|f| f["due_on"].clone())
             .collect()
     };
     let mut soll = enden(&r2026)[..6].to_vec();
@@ -1411,7 +1423,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
         .map(|f| {
             (
                 f["period"]["kennung"].as_str().unwrap().to_string(),
-                f["abgabe_bis"].as_str().unwrap().to_string(),
+                f["due_on"].as_str().unwrap().to_string(),
             )
         })
         .collect();
@@ -1459,7 +1471,7 @@ async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
                 &m,
                 "buchung.record",
                 json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
-                "aussteller": "Muster Ads Ltd", "belegdatum": "2026-03-03", "leistungsdatum": "2026-03-01",
+                "issuer": "Muster Ads Ltd", "belegdatum": "2026-03-03", "leistungsdatum": "2026-03-01",
                 "rechnung_erhalten_am": "2026-03-03",
                 "rows": [{ "category": kategorie, "netto": "100.00", "steuersatz": "19" }] } }),
             )
@@ -1477,17 +1489,17 @@ async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
         };
         let neunzehn: decuma_core::Betrag = "19.00".parse().unwrap();
         assert_eq!(
-            summe(&|z| z["role"] == "steuer" && z["seite"] == "haben"),
+            summe(&|z| z["role"] == "steuer" && z["side"] == "credit"),
             neunzehn,
             "{kategorie}: {bu}"
         );
         assert_eq!(
-            summe(&|z| z["role"] == "vorsteuer" && z["seite"] == "soll"),
+            summe(&|z| z["role"] == "vorsteuer" && z["side"] == "debit"),
             neunzehn,
             "{kategorie}: {bu}"
         );
         assert_eq!(
-            summe(&|z| z["role"].is_null() && z["seite"] == "haben"),
+            summe(&|z| z["role"].is_null() && z["side"] == "credit"),
             "100.00".parse::<decuma_core::Betrag>().unwrap(),
             "{kategorie}: gross equals net: {bu}"
         );
@@ -1505,7 +1517,7 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
     let (t, m) = i.gmbh("listen@example.com").await;
     let netto = |b: &Value, bezahlt: &str| {
         json!({ "beleg_id": b["beleg_id"], "paid": bezahlt, "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-10",
+            "belegart": "rechnung", "issuer": "Papier Muster KG", "belegdatum": "2026-03-10",
             "leistungsdatum": "2026-03-09", "rechnung_erhalten_am": "2026-03-10",
             "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } })
     };
@@ -1589,7 +1601,7 @@ async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_ko
     let b = i.beleg(&t, &m, "Von Hand gebucht").await;
     let bu = i
         .ok(&t, &m, "buchung.post", json!({ "date": "2026-03-12", "text": "Material von Hand", "belege": [b["beleg_id"]],
-            "rows": [{ "konto": "5200", "seite": "soll", "amount": "300.00" }, { "konto": "3300", "seite": "haben", "amount": "300.00" }] }))
+            "rows": [{ "konto": "5200", "side": "debit", "amount": "300.00" }, { "konto": "3300", "side": "credit", "amount": "300.00" }] }))
         .await;
     let l = i.q(&t, &m, "incoming_invoice.list", json!({})).await;
     let op = i
@@ -1618,7 +1630,7 @@ async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_ko
     );
 
     let k = i
-        .ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Material Muster KG", "belegdatum": "2026-03-10" } }))
+        .ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "issuer": "Material Muster KG", "belegdatum": "2026-03-10" } }))
         .await;
     assert!(k["storno_id"].is_null() && k["buchung_id"].is_null(), "{k}");
     let l = i.q(&t, &m, "incoming_invoice.list", json!({})).await;

@@ -70,7 +70,7 @@ async function liefern(page: Page, h: H, konto: string, zeilen: [string, string,
     umsaetze: zeilen.map(([buchungstag, betrag, name, verwendungszweck]) => ({ buchungstag, amount: betrag, name, verwendungszweck })),
   }, h)
   ok(r)
-  return r.body.umsatz_ids as string[]
+  return r.body.bank_transaction_ids as string[]
 }
 
 /** A CSV statement in the layout of the shipped example profile; the balance runs per row. */
@@ -184,7 +184,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await expect(ergebnis.locator('[data-code="zeilen_bekannt"]')).toBeVisible()
 
   await sheet.getByRole('link', { name: 'Zu den Zahlungen' }).click()
-  await expect(page).toHaveURL(/#\/ausgaben\/zahlungen(\?sort=-buchungstag)?$/)
+  await expect(page).toHaveURL(/#\/ausgaben\/zahlungen(\?sort=-posting_date)?$/)
   await expect(page.getByTestId('summe-eingang')).toHaveText('1.000,00 €')
   await expect(page.getByTestId('summe-ausgang')).toHaveText('-200,00 €')
 })
@@ -393,7 +393,7 @@ test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab un
 // matched and lead to the oldest.
 test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und den Betrag des Gegenstands; ein neuer Beleg wird im Blatt gebucht', async ({ page, isMobile }) => {
   const { mandant: m, h, bankkonto } = await mandant(page, { bank: true })
-  const kat = (await api(page.request, 'queries', 'category.list', { date: '2026-03-20', direction: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: object }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
+  const kat = (await api(page.request, 'queries', 'category.list', { date: '2026-03-20', direction: 'ausgabe' })).body.entries.find((x: { steuerschluessel: object }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
   // booked first, then a Beleg nobody read yet, then a payment without a Beleg
   const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
   ok(await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, case_id: e.case_id, paid: 'noch_offen', belegdaten: { belegart: 'rechnung', aussteller: 'Papier Muster KG', belegdatum: '2026-03-02', leistungsdatum: '2026-03-02', rechnungsnummer: 'PM-1', rows: [{ category: kat.schluessel, netto: '100.00' }] } }, h))

@@ -1,0 +1,51 @@
+# WJ 2025 (issue #193): the content of grenze-gwg-2026-01-01.toml, valid for 2025 only. EStH 2025 (§ 6 EStG
+# with its footnotes: 250 and 800 Euro for Anschaffungen from 01.01.2018; kb buchfuehrung/hardware-gwg-nutzungsdauer.md, Quellen).
+# Limits of geringwertige Wirtschaftsgüter and the Sammelposten (§ 6 Abs. 2 and 2a EStG), read by
+# decuma-buchhaltung::anlage. kb buchfuehrung/hardware-gwg-nutzungsdauer.md ("Ergebnis", "Folgen
+# für die Software": the limits are data per Wirtschaftsjahr). Amounts are Anschaffungskosten
+# without the deductible Vorsteuer (§ 9b Abs. 1 EStG). Each limit is included ("nicht übersteigen").
+# Read again at the statute on 24.11.2026 for the year 2026 (verdict 5a of the requirements session).
+art = "grenze"
+kennung = "gwg"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/3-Gewinn-4-7i/Paragraf-6/inhalt.html"
+abgerufen_am = 2026-11-24
+
+[verifikation]
+quelle = true # amounts read from § 6 Abs. 2 Satz 1 and 4 and Abs. 2a Satz 1 and 4 EStG through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "aufwand"
+betrag = "250"
+norm = "§ 6 Abs. 2 Satz 4, Abs. 2a Satz 4 EStG"
+hinweis = "Bis 250 Euro: Sofortabzug als Betriebsausgabe, kein Verzeichnis."
+
+[[eintrag]]
+schluessel = "gwg"
+betrag = "800"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+hinweis = "Über 250 bis 800 Euro: geringwertiges Wirtschaftsgut, Sofortabzug im Jahr der Anschaffung, wenn das Jahr keinen Sammelposten bildet."
+
+[[eintrag]]
+schluessel = "sammelposten"
+betrag = "1000"
+norm = "§ 6 Abs. 2a Satz 1, 2 und 5 EStG"
+hinweis = "Über 250 bis 1.000 Euro: Sammelposten, wenn das Jahr ihn wählt (einheitlich für alle Wirtschaftsgüter des Jahres), aufgelöst mit je einem Fünftel im Jahr der Bildung und den vier folgenden."
+
+# The rounding of a fifth of a Sammelposten: no statute or administrative instruction gives one
+# (§ 6 Abs. 2a Satz 2 EStG, R 6.13 Abs. 5 and 6 EStR; catalog ja-anlage-045 states both variants).
+# kaufmaennisch: each fifth to the cent half away from zero; abgeschnitten: cut to the cent. Either
+# way the fifth year takes the rest, so the pool ends at zero; the difference is a cent at most per
+# year (reservation list, ADR 0039: not gated).
+[[eintrag]]
+schluessel = "rundung_fuenftel"
+wert = "kaufmaennisch"
+verifiziert = false
+norm = "§ 6 Abs. 2a Satz 2 EStG (no rounding rule)"
+hinweis = "Rundung des Fünftels eines Sammelpostens; das fünfte Jahr nimmt den Rest."
+

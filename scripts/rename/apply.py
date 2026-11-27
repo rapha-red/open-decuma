@@ -59,7 +59,8 @@ RE_FLAG = re.compile(r'(?<![A-Za-z0-9-])--(' + alt(FD) + r')(?![A-Za-z0-9-])')
 RE_SORT = re.compile(r'''((?:"sortierung"|"sorting"|sortierung|sorting|sort)\s*:\s*["'`]-?)(''' + FK + r''')(?=["'`])''')
 RE_FILTER = re.compile(r'filter:\s*\{[^{}]*\}')
 RE_KEY = [
-    re.compile(r'"(' + FK + r')"(\s*:)(?!:)'),               # json! / dict / object literal key
+    # json! / dict / object literal key; not a read Belegfeld built by a helper (`"aussteller": f("..")`)
+    re.compile(r'"(' + FK + r')"(\s*:)(?!:)(?!\s*[fg]\()'),
     re.compile(r'(?<=[A-Za-z0-9_)\]])\[\s*"(' + FK + r')"\s*\]'),  # v["key"] (index, not an array literal)
     re.compile(r'(\.(?:get|get_mut|remove|contains_key|insert|entry|pointer|take)\(\s*"/?)(' + FK + r')"'),
     re.compile(r"(->>?\s*')(" + FK + r")'"),                  # SQL jsonb ->> 'key'
@@ -258,7 +259,7 @@ def serde_rename(path, text):
     return '\n'.join(out)
 
 
-RE_QF = re.compile(r'"(' + FK + r')"')
+RE_QF = re.compile(r'(?<!alias = )"(' + FK + r')"')
 
 
 def quoted_all(text):
@@ -282,9 +283,32 @@ def quoted_all(text):
     return ''.join(out)
 
 
+# A field renamed together with its enum values (`seite: soll` -> `side: debit`), where the key and
+# a literal value stand together: quoted keys, and comparisons of a read value (`.side === 'debit'` in
+# TypeScript). Bare keys in TypeScript and values held in variables are left to svelte-check (local
+# state of a screen may keep its own words and map them at the call).
+VALUES = [
+    (k, v['key'], v['values'], re.compile(r'''(["'])''' + re.escape(k) + r'''\1(\s*:\s*)(["'])(''' + alt(v['values']) + r''')\3'''),
+     re.compile(r'''(?<![A-Za-z0-9_])''' + re.escape(k) + r'''(\s*:\s*)(["'])(''' + alt(v['values']) + r''')\2'''),
+     re.compile(r'''(\.''' + re.escape(k) + r'''|\[["']''' + re.escape(k) + r'''["']\])(\s*[!=]==?\s*)(["'])(''' + alt(v['values']) + r''')\3'''))
+    for k, v in M.get('values', {}).items()
+]
+
+
+def values(rel, t):
+    for k, key, vals, quoted, bare, cmp in VALUES:
+        t = quoted.sub(lambda m: m.group(1) + key + m.group(1) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
+        # `.seite == "soll"` in Rust is a field of a Rust value, not of JSON: only `["seite"]` there
+        t = cmp.sub(lambda m: m.group(0) if m.group(1).startswith('.') and not rel.endswith(('.ts', '.svelte'))
+                    else m.group(1).replace(k, key) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
+    return t
+
+
 def edit(path, text):
     rel = os.path.relpath(path, ROOT)
     t = RE_DOTTED.sub(lambda m: DOTTED[m.group(1)], text)
+    if not ('/src/' in rel and rel.startswith('crates/')) or rel.startswith(('crates/decuma-server/src/', 'crates/decuma-mcp/src/')):
+        t = values(rel, t)
     if ('/tests/' in rel and not rel.startswith('app/')) or rel.startswith(('sdk/', 'docs/sdk', 'crates/decuma-mcp/')):
         t = RE_UNDER_Q.sub(lambda m: m.group(1) + UNDER[m.group(2)] + m.group(1), t)
     if rel.startswith(('sdk/', 'docs/sdk')) or rel.endswith('.py'):

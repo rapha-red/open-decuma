@@ -1,0 +1,42 @@
+# Nachtrag to gliederung-hgb 2026 (regelwerk/README.md, "Nachtrag"; year-end7): the two own Posten the
+# publisher's lists for 2026 print under the Forderungen between B. II. 3. and B. II. 4. (kb
+# jahresabschluss/gliederung-bilanz-und-guv.md, "Kapitalrücklage und eingeforderte Nachschüsse in beiden
+# Kontenrahmen", and the SKR04 and SKR03 lists of the Aktivseite; case ja-bilanz-028): eingeforderte, noch
+# ausstehende Kapitaleinlagen (§ 272 Abs. 1 Satz 3 HGB: "gesondert auszuweisen und entsprechend zu
+# bezeichnen") and eingeforderte Nachschüsse (§ 42 Abs. 2 Satz 2 GmbHG: "auf der Aktivseite unter den
+# Forderungen gesondert unter der Bezeichnung 'Eingeforderte Nachschüsse' auszuweisen"). Neither is part of
+# B. II. 3. or B. II. 4. The base file lists SKR04 1298, 1299 and SKR03 0830, 0839 as not covered; these
+# entries cover them. In the short forms (klein, kleinst) they count to B. II. like every Posten below it.
+art = "gliederung"
+kennung = "hgb_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/hgb/__272.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-bilanz-028
+golden_tests = true
+
+[[eintrag]]
+schluessel = "aktiva.B.II.eingeforderte_einlagen"
+vor = "aktiva.B.II.4"
+eltern = "aktiva.B.II"
+ebene = 3
+bezeichnung = "eingeforderte, noch ausstehende Kapitaleinlagen"
+norm = "§ 272 Abs. 1 Satz 3 HGB"
+bereiche = { skr04 = ["1298"], skr03 = ["0830-0838"] }
+
+[[eintrag]]
+schluessel = "aktiva.B.II.eingeforderte_nachschuesse"
+vor = "aktiva.B.II.4"
+eltern = "aktiva.B.II"
+ebene = 3
+bezeichnung = "Eingeforderte Nachschüsse"
+norm = "§ 42 Abs. 2 Satz 2 GmbHG"
+bereiche = { skr04 = ["1299"], skr03 = ["0839"] }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__42.html"
+abgerufen_am = 2026-11-27

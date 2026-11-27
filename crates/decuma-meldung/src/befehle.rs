@@ -67,6 +67,7 @@ pub struct Kennzahlwert {
     #[serde(rename = "name")]
     pub bezeichnung: String,
     pub quelle: Fundstelle,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
     pub exakt: Betrag,
     pub gemeldet: Betrag,
@@ -225,9 +226,11 @@ pub struct Meldung {
     pub formular: Formular,
     #[serde(rename = "rules")]
     pub regeln: Vec<RegelVersion>,
+    #[serde(rename = "open_cases", alias = "offene_vorgaenge")]
     pub offene_vorgaenge: Vec<OffenerVorgang>,
     // Internal: #141
     /// Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe.
+    #[serde(rename = "open_bank_transactions", alias = "offene_bankumsaetze")]
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
@@ -236,11 +239,13 @@ pub struct Meldung {
     #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
     pub organkreis: String,
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     pub wege: Vec<Weg>,
     pub frist: Option<Frist>,
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
+    #[serde(rename = "without_buchungen", alias = "ohne_buchungen")]
     pub ohne_buchungen: bool,
     #[serde(rename = "notices")]
     pub hinweise: Vec<Hinweis>,
@@ -892,6 +897,16 @@ pub struct MeldungPayload {
     pub meldung: String,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilingGetPayload {
+    /// ustva-2026-12 or ustva-2026-Q4.
+    pub meldung: String,
+    /// Only the Kennzahlen with a value (exact or reported); the hash and the checks still cover all.
+    #[serde(default)]
+    pub only_nonzero: bool,
+}
+
 /// Query: one Meldung, computed now.
 pub struct Lesen;
 
@@ -899,11 +914,15 @@ impl Command for Lesen {
     const NAME: &'static str = "filing.get";
     const DESCRIPTION: &'static str = "One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step.";
     const KIND: Kind = Kind::Query;
-    type Payload = MeldungPayload;
+    type Payload = FilingGetPayload;
     type Output = Meldung;
-    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<Meldung, Error> {
+    async fn handle(p: FilingGetPayload, ctx: &mut Ctx) -> Result<Meldung, Error> {
         let s = stand(ctx, &p.meldung).await?;
-        meldung_ausgeben(ctx, &s).await
+        let mut m = meldung_ausgeben(ctx, &s).await?;
+        if p.only_nonzero {
+            m.kennzahlen.retain(|k| !k.exakt.is_zero() || !k.gemeldet.is_zero());
+        }
+        Ok(m)
     }
 }
 
@@ -1280,6 +1299,7 @@ pub struct FormularKennzahl {
     pub zeile: u32,
     #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
     pub label: String,
     #[serde(rename = "name")]
@@ -1529,6 +1549,7 @@ pub struct FreigebenPayload {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OhneBankumsatz {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     /// Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).
     #[serde(rename = "reason")]
@@ -1552,7 +1573,7 @@ pub struct Freigeben;
 impl Command for Freigeben {
     const NAME: &'static str = "filing.release";
     const ZWEITER_FAKTOR: bool = true;
-    const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check.";
+    const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
     type Payload = FreigebenPayload;
@@ -2200,7 +2221,7 @@ pub struct Organkreis;
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.answer";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
-    const DESCRIPTION: &'static str = "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
+    const DESCRIPTION: &'static str = "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
     async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {

@@ -51,11 +51,11 @@
   const zeile = (a: A) => a.plan.find((p) => p.year === jahr)
   const afa = (a: A) => zeile(a)?.afa ?? '0'
   /** The book value at the end of the chosen year: the plan row, the cost before it, zero after it. */
-  const buchwert = (a: A) => zeile(a)?.buchwert ?? (a.plan[0] && jahr < a.plan[0].year ? a.anschaffungskosten : '0')
+  const buchwert = (a: A) => zeile(a)?.buchwert ?? (a.plan[0] && jahr < a.plan[0].year ? a.acquisition_cost : '0')
   const liste = $derived((v?.anlagen ?? []).filter((a) => Number(a.lieferung.slice(0, 4)) <= jahr))
   const GRUPPEN = ['anlage', 'gwg', 'sammelposten'] as const
   const nd = (a: A) =>
-    a.behandlung === 'anlage'
+    a.treatment === 'anlage'
       ? a.satz != null
         ? t('av6.satz', { satz: String(a.satz).replace('.', ',') })
         : a.years == null
@@ -63,7 +63,7 @@
           : a.years === 1
             ? t('av.jahr1')
             : t('av.jahre', { n: a.years })
-      : a.behandlung === 'sammelposten'
+      : a.treatment === 'sammelposten'
         ? t('av.jahre', { n: 5 })
         : '–'
   const vorgeschlagen = $derived(liste.filter((a) => zeile(a)?.state === 'vorgeschlagen'))
@@ -81,7 +81,7 @@
   const tag = (j: number, ende: boolean) => datum(`${j}-${ende ? '12-31' : '01-01'}`)
 
   // ---- one Anlage ----
-  const a = $derived(s[2] && s[2] !== 'neu' ? v?.anlagen.find((x) => x.anlage_id === s[2]) : undefined)
+  const a = $derived(s[2] && s[2] !== 'neu' ? v?.anlagen.find((x) => x.asset_id === s[2]) : undefined)
   const close = $derived(href(base, { jahr: String(jahr) }))
   let ndAuf = $state(false)
   let ndJahre = $state(3)
@@ -94,7 +94,7 @@
     if (!a) return
     sheetError = null
     try {
-      await command('asset.update_useful_life', { anlage_id: a.anlage_id, years: ndJahre, origin: ndHerkunft, rationale: ndGrund })
+      await command('asset.update_useful_life', { asset_id: a.asset_id, years: ndJahre, origin: ndHerkunft, rationale: ndGrund })
       ndAuf = false
       toast(t('av.nd.done'))
       neu++
@@ -121,7 +121,7 @@
     try {
       const ohne = !feGeb() && arten.find((k) => k.schluessel === feArt)?.years == null
       await command('asset.complete', {
-        anlage_id: a.anlage_id,
+        asset_id: a.asset_id,
         date: feDatum,
         kind: feArt,
         ...(ohne ? { years: feJahre, origin: 'eigene_schaetzung' as const, rationale: feGrund.trim() } : {}),
@@ -146,7 +146,7 @@
     if (!a) return
     sheetError = null
     try {
-      const r = await command('asset.record_disposal', { anlage_id: a.anlage_id, date: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
+      const r = await command('asset.record_disposal', { asset_id: a.asset_id, date: abDatum, erloes: dezimal(c(abErloes) ?? 0), ...(zeit ? { zeitanteil: zeit as 'tage' } : {}) })
       abWarn = r.warnings
       zeitFrage = null
       zeit = ''
@@ -253,7 +253,7 @@
       neuWarn = r.warnings
       toast(t('av.neu.done'))
       neu++
-      go(`${base}/${r.anlage_id}`, { jahr: String(jahr) })
+      go(`${base}/${r.asset_id}`, { jahr: String(jahr) })
     } catch (err) {
       sheetError = err
     }
@@ -287,15 +287,15 @@
           </tr>
         </thead>
         {#each GRUPPEN as gr (gr)}
-          {@const teil = liste.filter((x) => x.behandlung === gr)}
+          {@const teil = liste.filter((x) => x.treatment === gr)}
           {#if teil.length}
             <tbody>
               <tr class="gruppe"><th scope="rowgroup" colspan="6"><span use:tip={t(`av.g.${gr}.tip` as Key)}>{t(`av.g.${gr}` as Key)}</span></th></tr>
-              {#each teil as x (x.anlage_id)}
+              {#each teil as x (x.asset_id)}
                 <tr>
-                  <td class="first"><a href={href(`${base}/${x.anlage_id}`, { jahr: String(jahr) })}>{x.name}</a>{#if x.abgang}<span class="quiet"> · {t('av.abgang.am', { datum: datum(x.abgang) })}</span>{/if}</td>
+                  <td class="first"><a href={href(`${base}/${x.asset_id}`, { jahr: String(jahr) })}>{x.name}</a>{#if x.abgang}<span class="quiet"> · {t('av.abgang.am', { datum: datum(x.abgang) })}</span>{/if}</td>
                   <td>{datum(x.lieferung)}</td>
-                  <td class="num"><span class="m-lab">{t('av.col.ak')}:&nbsp;</span>{geld(x.anschaffungskosten)}</td>
+                  <td class="num"><span class="m-lab">{t('av.col.ak')}:&nbsp;</span>{geld(x.acquisition_cost)}</td>
                   <td class="num"><span class="m-lab">{t('av.col.nd')}:&nbsp;</span>{nd(x)}</td>
                   <td class="num"><span class="m-lab">{t('av.col.afa', { jahr })}:&nbsp;</span>{geld(afa(x))}</td>
                   <td class="num amount">{geld(buchwert(x))}</td>
@@ -374,13 +374,13 @@
 
 {#if a}
   {@const x = a}
-  <Sheet title={x.name} sub={`${t(`av.g.${x.behandlung}` as Key)} · ${t('av.col.bw', { datum: tag(jahr, true) })} ${geld(buchwert(x))}`} {close} trail={[[t('av.titel'), close]]}>
+  <Sheet title={x.name} sub={`${t(`av.g.${x.treatment}` as Key)} · ${t('av.col.bw', { datum: tag(jahr, true) })} ${geld(buchwert(x))}`} {close} trail={[[t('av.titel'), close]]}>
     <dl class="kv">
       <div><dt>{t('av.col.datum')}</dt><dd>{datum(x.lieferung)}</dd></div>
-      <div><dt>{t('av.col.ak')}</dt><dd>{geld(x.anschaffungskosten)}</dd></div>
+      <div><dt>{t('av.col.ak')}</dt><dd>{geld(x.acquisition_cost)}</dd></div>
       <div><dt>{t('av.beleg')}</dt><dd><a href={`#/auswertungen/journal/${x.buchung_id}`}>{t('av.beleg')}</a></dd></div>
-      <div><dt>{t('av.behandlung')}</dt><dd><span use:tip={t(`av.g.${x.behandlung}.tip` as Key)}>{t(`av.g.${x.behandlung}` as Key)}</span></dd></div>
-      {#if x.behandlung === 'anlage'}
+      <div><dt>{t('av.behandlung')}</dt><dd><span use:tip={t(`av.g.${x.treatment}.tip` as Key)}>{t(`av.g.${x.treatment}` as Key)}</span></dd></div>
+      {#if x.treatment === 'anlage'}
         <div><dt>{t('av.col.nd')}</dt><dd>{nd(x)}{#if x.origin}{' · '}{t(`av.herkunft.${x.origin}` as Key)}{/if}</dd></div>
         {#if x.rationale}<div><dt>{t('av.begruendung')}</dt><dd>{x.rationale}</dd></div>{/if}
       {/if}
@@ -407,7 +407,7 @@
         <div class="actions left"><button class="btn primary" disabled={!feArt}>{t('av6.fertig.do')}</button></div>
       </form>
     {/if}
-    {#if x.behandlung === 'anlage' && !x.abgang && !imBau(x) && x.years != null}
+    {#if x.treatment === 'anlage' && !x.abgang && !imBau(x) && x.years != null}
       {#if afaGebucht(x)}
         <p class="quiet">{t('av.nd.fest')}</p>
       {:else if !ndAuf}
@@ -451,10 +451,10 @@
       <dl class="kv">
         <div><dt>{t('av.abgang.tag')}</dt><dd>{datum(x.abgang)}</dd></div>
         <div><dt>{t('av.abgang.erloes')}</dt><dd>{geld(x.erloes)}</dd></div>
-        {#if x.behandlung === 'anlage'}<div><dt>{t('av.abgang.rest')}</dt><dd>{geld(x.plan.at(-1)?.buchwert)}</dd></div>{/if}
+        {#if x.treatment === 'anlage'}<div><dt>{t('av.abgang.rest')}</dt><dd>{geld(x.plan.at(-1)?.buchwert)}</dd></div>{/if}
       </dl>
       <Warnungen warnungen={abWarn} />
-      {#if !abWarn?.length}<p class="note">{t(x.behandlung === 'sammelposten' ? 'av.sammel.bleibt' : 'av.abgang.hand')}</p>{/if}
+      {#if !abWarn?.length}<p class="note">{t(x.treatment === 'sammelposten' ? 'av.sammel.bleibt' : 'av.abgang.hand')}</p>{/if}
     {:else}
       <form class="form" onsubmit={abgang}>
         <div class="field"><label for="ab-tag">{t('av.abgang.tag')}</label><input id="ab-tag" type="date" min={x.lieferung} bind:value={abDatum} required /></div>

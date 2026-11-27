@@ -529,7 +529,7 @@ pub(crate) async fn inhaltsdublette(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> R
 
 /// Opens a Rückfrage of Books 2 on a Vorgang; `bezug` carries its question (`frage_de`,
 /// `frage_en`), the line for the Eingang (`zeile`, `betrag`) and what it is about.
-pub(crate) async fn rueckfrage_anlegen(
+pub async fn rueckfrage_anlegen(
     ctx: &mut Ctx,
     vorgang: Uuid,
     art: &str,
@@ -670,7 +670,7 @@ pub struct Einliefern;
 
 impl Command for Einliefern {
     const NAME: &'static str = "beleg.deliver";
-    const DESCRIPTION: &'static str = "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured.";
+    const DESCRIPTION: &'static str = "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = EinliefernPayload;
@@ -880,7 +880,7 @@ pub(crate) async fn mit_port_lesen(
             } else {
                 ctx.warn(
                     "not_read",
-                    "The Beleg could not be read automatically; enter its data.",
+                    "The Beleg could not be read automatically; enter its data (beleg_data.correct).",
                     "Der Beleg konnte nicht automatisch gelesen werden; erfasse seine Daten.",
                 );
             }
@@ -961,7 +961,7 @@ pub struct BelegReadAgain;
 
 impl Command for BelegReadAgain {
     const NAME: &'static str = "beleg.read_again";
-    const DESCRIPTION: &'static str = "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag.";
+    const DESCRIPTION: &'static str = "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ReadAgainPayload;
     type Output = ReadAgain;
@@ -1009,7 +1009,7 @@ impl Command for BelegReadAgain {
     }
 }
 
-pub(crate) async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid, Error> {
+pub async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
     sqlx::query(
         "insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
@@ -1175,7 +1175,7 @@ pub struct Einstellungen;
 
 impl Command for Einstellungen {
     const NAME: &'static str = "inbox.settings";
-    const DESCRIPTION: &'static str = "The settings of the Eingang: what happens to the same file sent twice.";
+    const DESCRIPTION: &'static str = "The settings of the inbox: what happens to the same file sent twice.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = EingangEinstellungen;
@@ -1254,6 +1254,7 @@ pub struct Vorgangszeile {
     #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
@@ -1283,7 +1284,7 @@ const EINGANG: Spalten = Spalten {
         "state",
         "zeile",
         "amount",
-        "waehrung",
+        "currency",
         "created_at",
         "question_open",
         "category",
@@ -1451,7 +1452,7 @@ pub struct EingangListe;
 
 impl Command for EingangListe {
     const NAME: &'static str = "inbox.list";
-    const DESCRIPTION: &'static str = "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each.";
+    const DESCRIPTION: &'static str = "The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = Liste<Vorgangszeile>;
@@ -1475,7 +1476,7 @@ pub struct Zaehler;
 
 impl Command for Zaehler {
     const NAME: &'static str = "inbox.count";
-    const DESCRIPTION: &'static str = "The count of the Eingang: open Vorgänge and those with an open Rückfrage.";
+    const DESCRIPTION: &'static str = "The count of the inbox: open cases and those with an open question.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Zahlen;
@@ -1636,7 +1637,7 @@ pub struct BelegLesen;
 impl Command for BelegLesen {
     const NAME: &'static str = "beleg.get";
     const DESCRIPTION: &'static str =
-        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen.";
+        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.";
     const KIND: Kind = Kind::Query;
     type Payload = BelegId;
     type Output = Beleg;
@@ -1667,6 +1668,7 @@ pub struct Rueckfrage {
     pub zeilen: Vec<crate::bank::VorgelegteZeile>,
     /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
     /// exchange_rate.record and this rueckfrage_id.
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     #[serde(rename = "month")]
     pub monat: Option<String>,
@@ -1811,6 +1813,7 @@ pub struct Vorgang {
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Option<Uuid>,
     // Internal: Books 4
     /// The conversion of its current Buchung from a foreign currency, else null.
@@ -1853,7 +1856,7 @@ pub struct VorgangLesen;
 
 impl Command for VorgangLesen {
     const NAME: &'static str = "case.get";
-    const DESCRIPTION: &'static str = "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step.";
+    const DESCRIPTION: &'static str = "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Vorgang;
@@ -2034,6 +2037,7 @@ pub struct Belegzeile {
     pub nummer: i64,
     pub eingang_am: DateTime<Utc>,
     pub belegart: Option<Belegart>,
+    #[serde(rename = "issuer", alias = "aussteller")]
     pub aussteller: Option<String>,
     pub belegdatum: Option<NaiveDate>,
     pub rechnungsnummer: Option<String>,
@@ -2063,7 +2067,7 @@ pub struct Belegzeile {
 }
 
 const BELEGE: Spalten = Spalten {
-    text: &["aussteller", "rechnungsnummer", "number"],
+    text: &["issuer", "rechnungsnummer", "number"],
     datum: Some("eingang_am"),
     kategorien: &["status", "belegart", "payment", "betrieb_id"],
     sortierbar: &["eingang_am", "belegdatum", "brutto", "number"],
@@ -2071,7 +2075,7 @@ const BELEGE: Spalten = Spalten {
         "number",
         "eingang_am",
         "belegart",
-        "aussteller",
+        "issuer",
         "belegdatum",
         "rechnungsnummer",
         "brutto",
@@ -2228,7 +2232,7 @@ pub struct VorgangZustand {
     pub zustand: String,
 }
 
-pub(crate) async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<&str>) -> Result<(), Error> {
+pub async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<&str>) -> Result<(), Error> {
     let zustand: Option<String> = sqlx::query_scalar("select zustand from vorgang where id = $1")
         .bind(vorgang)
         .fetch_optional(ctx.db())
@@ -2272,7 +2276,8 @@ pub struct OhneBuchungErledigen;
 
 impl Command for OhneBuchungErledigen {
     const NAME: &'static str = "case.resolve_without_buchung";
-    const DESCRIPTION: &'static str = "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.";
+    const DESCRIPTION: &'static str =
+        "Close a case without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ErledigenPayload;
     type Output = VorgangZustand;
@@ -2325,7 +2330,7 @@ pub struct Zuordnen;
 impl Command for Zuordnen {
     const NAME: &'static str = "beleg.assign";
     const DESCRIPTION: &'static str =
-        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed.";
+        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
@@ -2402,7 +2407,7 @@ pub struct Zusammenfuehren;
 
 impl Command for Zusammenfuehren {
     const NAME: &'static str = "beleg.merge";
-    const DESCRIPTION: &'static str = "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed.";
+    const DESCRIPTION: &'static str = "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their cases are closed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZusammenPayload;
     type Output = Zusammengefuehrt;
@@ -2549,7 +2554,7 @@ pub struct RueckfrageBeantworten;
 impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
     const DESCRIPTION: &'static str =
-        "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once.";
+        "Answer a question with one of its typed answers; an answer that completes the proposal books it at once.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AntwortPayload;
     type Output = Beantwortet;
@@ -2755,7 +2760,10 @@ impl Command for RueckfrageBeantworten {
                         vec![]
                     });
                 }
-                buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id;
+                buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None)
+                    .await
+                    .map_err(Error::without_retry)?
+                    .buchung_id;
             }
         }
         let zustand = sqlx::query_scalar("select zustand from vorgang where id = $1")
@@ -2793,7 +2801,7 @@ pub struct RueckfrageZurueckziehen;
 
 impl Command for RueckfrageZurueckziehen {
     const NAME: &'static str = "question.withdraw";
-    const DESCRIPTION: &'static str = "Withdraw an open Rückfrage; the Vorgang returns to the state before it.";
+    const DESCRIPTION: &'static str = "Withdraw an open question; the case returns to the state before it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = RueckfrageId;
     type Output = Zurueckgezogen;
@@ -2927,7 +2935,10 @@ pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Resu
     };
     let mut e = v.erfassung;
     e.vorgang_id = Some(vorgang);
-    Ok(crate::erfassung::erfassen(ctx, e, None, None, None).await?.buchung_id)
+    Ok(crate::erfassung::erfassen(ctx, e, None, None, None)
+        .await
+        .map_err(Error::without_retry)?
+        .buchung_id)
 }
 
 /// The Belegdaten of the first page that is a structured E-Rechnung (an XML file, or a PDF with

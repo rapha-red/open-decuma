@@ -280,7 +280,7 @@ async fn dauerfristverlaengerung_als_meldung() {
     let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
     let ab: Vec<&str> = f["fristen"].as_array().unwrap()[..2]
         .iter()
-        .map(|f| f["abgabe_bis"].as_str().unwrap())
+        .map(|f| f["due_on"].as_str().unwrap())
         .collect();
     assert_eq!(ab, ["2027-03-10", "2027-04-12"]);
     // The form of 2027 (a copy of 2026 for the test) to read December.
@@ -370,7 +370,7 @@ async fn dauerfristverlaengerung_als_meldung() {
     let f = i.q(&t3, &m3, "frist.list", json!({ "year": 2027 })).await;
     let ab: Vec<&str> = f["fristen"].as_array().unwrap()[..2]
         .iter()
-        .map(|f| f["abgabe_bis"].as_str().unwrap())
+        .map(|f| f["due_on"].as_str().unwrap())
         .collect();
     assert_eq!(
         ab,
@@ -594,7 +594,7 @@ async fn bescheid_vergleich_und_einspruch() {
             .unwrap()
             .iter()
             .filter(|f| f["meldungsart"] == "einspruchsfrist")
-            .map(|f| f["abgabe_bis"].as_str().unwrap().to_string())
+            .map(|f| f["due_on"].as_str().unwrap().to_string())
             .collect::<Vec<_>>()
     };
     assert_eq!(
@@ -746,7 +746,7 @@ async fn steuerzahlungen_plan() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 3), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 3), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
         )
         .await["bank_account_id"]
         .clone();
@@ -830,7 +830,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
         )
         .await["bank_account_id"]
         .clone();
@@ -854,8 +854,8 @@ async fn steuerzahlung_bucht_einmal() {
     i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
     let anzahl = |j: Value| j["total"].as_u64().unwrap();
     let einliefern = |von: &str, bis: &str, betrag: &str, tag: &str, vwz: &str| {
-        json!({ "bank_account_id": bk, "anfangssaldo": { "amount": von, "date": tag }, "endsaldo": { "amount": bis, "date": tag },
-                "umsaetze": [{ "buchungstag": tag, "amount": betrag, "name": "Finanzamt", "verwendungszweck": vwz }] })
+        json!({ "bank_account_id": bk, "opening_balance": { "amount": von, "date": tag }, "closing_balance": { "amount": bis, "date": tag },
+                "umsaetze": [{ "posting_date": tag, "amount": betrag, "name": "Finanzamt", "remittance_info": vwz }] })
     };
 
     // Order A: recorded as paid from the Bankkonto, one Buchung "3820 an Bank".
@@ -869,7 +869,7 @@ async fn steuerzahlung_bucht_einmal() {
         .await;
     assert!(v["zeile"]["buchung_id"].is_string(), "{v}");
     assert_eq!(
-        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3820" })).await["endsaldo"],
+        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3820" })).await["closing_balance"],
         "3492.00"
     );
     assert_eq!(anzahl(i.q(&t, &m, "journal.list", json!({})).await), 1);
@@ -907,7 +907,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.reconcile",
-            json!({ "year": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "bank_transaction_id": u1 }),
         )
         .await;
     assert_eq!(a["zeile"]["bank_transaction_id"], u1);
@@ -921,7 +921,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.reconcile",
-            json!({ "year": 2027, "schluessel": "ustva-2026-12", "umsatz_id": u1 }),
+            json!({ "year": 2027, "schluessel": "ustva-2026-12", "bank_transaction_id": u1 }),
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
@@ -953,7 +953,7 @@ async fn steuerzahlung_bucht_einmal() {
             &t,
             &m,
             "tax_payment.reconcile",
-            json!({ "year": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "umsatz_id": u2, "paid_on": "2027-03-10" }),
+            json!({ "year": 2027, "schluessel": "vz-koerperschaftsteuer-2027-1", "bank_transaction_id": u2, "paid_on": "2027-03-10" }),
         )
         .await;
     assert_eq!(
@@ -962,7 +962,7 @@ async fn steuerzahlung_bucht_einmal() {
     );
     for (k, saldo) in [("7600", "2254.00"), ("7608", "123.97")] {
         assert_eq!(
-            i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": k })).await["endsaldo"],
+            i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": k })).await["closing_balance"],
             saldo
         );
     }
@@ -1001,7 +1001,7 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 &t,
                 &m,
                 "bank_account.create",
-                json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 9), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+                json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 9), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
             )
             .await["bank_account_id"]
             .clone();
@@ -1016,7 +1016,7 @@ async fn abschlusszahlung_gegen_rueckstellung() {
                 &m,
                 "buchung.post",
                 json!({ "date": "2026-12-31", "text": "Steuerrückstellung 2026", "rows": [
-                    { "konto": aufwand, "seite": "soll", "amount": betrag }, { "konto": rs, "seite": "haben", "amount": betrag } ],
+                    { "konto": aufwand, "side": "debit", "amount": betrag }, { "konto": rs, "side": "credit", "amount": betrag } ],
                     "eigenbeleg": { "rationale": "Berechnungsblatt", "empfaenger": "Finanzamt", "zweck": "Rückstellung 2026" } }),
             )
             .await;
@@ -1050,14 +1050,14 @@ async fn abschlusszahlung_gegen_rueckstellung() {
         let blatt = |konto: &'static str| i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": konto }));
         i.ok(&t, &m, "tax_payment.record", zahle(&ids[0], 0)).await;
         i.ok(&t, &m, "tax_payment.record", zahle(&ids[1], 0)).await;
-        assert_eq!(blatt(k("3040", "0963")).await["endsaldo"], "0.00");
-        assert_eq!(blatt(k("3035", "0956")).await["endsaldo"], "0.00");
-        assert_eq!(blatt(k("7643", "2283")).await["endsaldo"], "-212.00", "043");
+        assert_eq!(blatt(k("3040", "0963")).await["closing_balance"], "0.00");
+        assert_eq!(blatt(k("3035", "0956")).await["closing_balance"], "0.00");
+        assert_eq!(blatt(k("7643", "2283")).await["closing_balance"], "-212.00", "043");
         if kr == "skr04" {
             i.ok(&t, &m, "tax_payment.record", zahle(&ids[0], 1)).await;
-            assert_eq!(blatt("7603").await["endsaldo"], "300.00", "042");
-            assert_eq!(blatt("7609").await["endsaldo"], "16.50", "042");
-            assert_eq!(blatt("3020").await["endsaldo"], "0.00");
+            assert_eq!(blatt("7603").await["closing_balance"], "300.00", "042");
+            assert_eq!(blatt("7609").await["closing_balance"], "16.50", "042");
+            assert_eq!(blatt("3020").await["closing_balance"], "0.00");
             continue;
         }
         // SKR03: the Solidaritätszuschlag 250,00 below its Rückstellung 275,99 is asked.
@@ -1127,7 +1127,7 @@ async fn fristen_ohne_va(i: &I, t: &str, m: &str) -> Vec<(String, String)> {
         .map(|f| {
             (
                 f["meldungsart"].as_str().unwrap().to_string(),
-                f["abgabe_bis"].as_str().unwrap().to_string(),
+                f["due_on"].as_str().unwrap().to_string(),
             )
         })
         .collect()
@@ -1160,7 +1160,7 @@ async fn offenlegung_und_kalender() {
     assert!(!l.iter().any(|x| x.0 == "rundfunkbeitrag"), "no Betriebsstätte: {l:?}");
     let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2027 })).await;
     let e = |k: &Value, id: &str| {
-        k["eintraege"]
+        k["entries"]
             .as_array()
             .unwrap()
             .iter()
@@ -1236,7 +1236,7 @@ async fn antraege_als_einreichungen() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 11), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 11), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
         )
         .await["bank_account_id"]
         .clone();
@@ -1478,8 +1478,8 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
     )
     .await;
     assert_eq!(
-        est_frist(&i, &t, m).await["abgabe_bis"],
-        vorher["abgabe_bis"],
+        est_frist(&i, &t, m).await["due_on"],
+        vorher["due_on"],
         "filed changes nothing"
     );
     i.ok(
@@ -1491,7 +1491,7 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
     .await;
     let nachher = est_frist(&i, &t, m).await;
     assert_eq!(
-        (nachher["abgabe_bis"].as_str(), &nachher["antrag_id"]),
+        (nachher["due_on"].as_str(), &nachher["antrag_id"]),
         (Some("2026-09-30"), &id),
         "{nachher}"
     );
@@ -1737,7 +1737,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     assert_eq!((s, e["code"].as_str()), (404, Some("not_found")), "{e}");
     let geliefert = i.einliefern(&t, &m, "Gesellschaftsvertrag").await;
     let beleg = geliefert["beleg_id"].as_str().unwrap().to_string();
-    let zeilen = |b: &str| json!([{ "konto": "1800", "seite": "soll", "amount": b }, { "konto": "2900", "seite": "haben", "amount": "25000.00" }]);
+    let zeilen = |b: &str| json!([{ "konto": "1800", "side": "debit", "amount": b }, { "konto": "2900", "side": "credit", "amount": "25000.00" }]);
     let (s, e) = i
         .cmd(
             &t,
@@ -2040,7 +2040,7 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     )
     .await;
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Erwerb eigener Anteile", "rows": [
-            { "konto": "2909", "seite": "soll", "amount": "1000.00" }, { "konto": "1800", "seite": "haben", "amount": "1000.00" } ],
+            { "konto": "2909", "side": "debit", "amount": "1000.00" }, { "konto": "1800", "side": "credit", "amount": "1000.00" } ],
             "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Martin Muster", "zweck": "eigene Anteile" } }))
         .await;
     let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
@@ -2195,7 +2195,7 @@ async fn rund_um_den_abschluss() {
             .map(|f| {
                 (
                     f["meldungsart"].as_str().unwrap().to_string(),
-                    f["abgabe_bis"].as_str().unwrap().to_string(),
+                    f["due_on"].as_str().unwrap().to_string(),
                 )
             })
             .collect()
@@ -2211,11 +2211,11 @@ async fn rund_um_den_abschluss() {
 
     // the Rückstellung of 2026 is the Abschlusszahlung to expect; the projection of 2027 from the books
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-12-31", "text": "Körperschaftsteuerrückstellung", "rows": [
-        { "konto": "7600", "seite": "soll", "amount": "6000.00" }, { "konto": "3040", "seite": "haben", "amount": "6000.00" } ],
+        { "konto": "7600", "side": "debit", "amount": "6000.00" }, { "konto": "3040", "side": "credit", "amount": "6000.00" } ],
         "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Rückstellung" } }))
         .await;
     i.ok(&t, &m, "buchung.post", json!({ "date": "2027-03-31", "text": "Zinserträge", "rows": [
-        { "konto": "1800", "seite": "soll", "amount": "12000.00" }, { "konto": "7100", "seite": "haben", "amount": "12000.00" } ],
+        { "konto": "1800", "side": "debit", "amount": "12000.00" }, { "konto": "7100", "side": "credit", "amount": "12000.00" } ],
         "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Zinsen" } }))
         .await;
     let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2027 })).await;
@@ -2244,12 +2244,12 @@ async fn rund_um_den_abschluss() {
 
     // intra-Community deliveries above the threshold in the books bring Intrastat into the calendar
     i.ok(&t, &m, "buchung.post", json!({ "date": "2027-04-30", "text": "Lieferung EU", "rows": [
-        { "konto": "1200", "seite": "soll", "amount": "1000000.01" },
-        { "konto": "4125", "seite": "haben", "amount": "1000000.01", "steuerschluessel": "FREI_IGL" } ], "leistungsdatum": "2027-04-30",
+        { "konto": "1200", "side": "debit", "amount": "1000000.01" },
+        { "konto": "4125", "side": "credit", "amount": "1000000.01", "steuerschluessel": "FREI_IGL" } ], "leistungsdatum": "2027-04-30",
         "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Lieferung" } }))
         .await;
     let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2027 })).await;
-    let intra = k["eintraege"]
+    let intra = k["entries"]
         .as_array()
         .unwrap()
         .iter()
@@ -2260,7 +2260,7 @@ async fn rund_um_den_abschluss() {
     assert!(h.contains("Versendung") && h.contains("Pflicht ab April"), "{intra}");
     assert_eq!(intra["von"], "2027-04-01", "{intra}");
     assert!(intra["question"].as_str().unwrap().contains("ohne Verkauf"), "{intra}");
-    let tr = k["eintraege"]
+    let tr = k["entries"]
         .as_array()
         .unwrap()
         .iter()
@@ -2322,7 +2322,7 @@ async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {
             m,
             "buchung.post",
             json!({ "date": "2026-06-30", "text": text, "rows": [
-                { "konto": "1800", "seite": "soll", "amount": betrag }, { "konto": konto, "seite": "haben", "amount": betrag } ],
+                { "konto": "1800", "side": "debit", "amount": betrag }, { "konto": konto, "side": "credit", "amount": betrag } ],
                 "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": text } }),
         )
         .await;
@@ -2343,7 +2343,7 @@ async fn ausschuettung_rahmen_und_beschluss() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 5), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 5), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
         )
         .await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
@@ -2491,7 +2491,7 @@ async fn ug_ruecklage_und_ausschuettung() {
                 &m,
                 "buchung.post",
                 json!({ "date": "2026-06-30", "text": text, "rows": [
-                    { "konto": k("1800", "1200"), "seite": "soll", "amount": betrag }, { "konto": konto, "seite": "haben", "amount": betrag } ],
+                    { "konto": k("1800", "1200"), "side": "debit", "amount": betrag }, { "konto": konto, "side": "credit", "amount": betrag } ],
                     "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster UG", "zweck": text } }),
             )
             .await;
@@ -2583,11 +2583,11 @@ async fn ug_ruecklage_und_ausschuettung() {
         assert_eq!(
             (
                 rl[0]["konto"].as_str(),
-                rl[0]["seite"].as_str(),
+                rl[0]["side"].as_str(),
                 rl[1]["konto"].as_str(),
-                rl[1]["seite"].as_str()
+                rl[1]["side"].as_str()
             ),
-            (Some(einst), Some("soll"), Some(rueck), Some("haben")),
+            (Some(einst), Some("debit"), Some(rueck), Some("credit")),
             "{w}"
         );
         let gv = &vorschlag(&w, "ug_gewinnvortrag")["rows"];
@@ -2755,7 +2755,7 @@ async fn ug_ruecklage_und_ausschuettung() {
         .await;
     }
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Aufwand", "rows": [
-        { "konto": "6310", "seite": "soll", "amount": "500.00" }, { "konto": "1800", "seite": "haben", "amount": "500.00" } ],
+        { "konto": "6310", "side": "debit", "amount": "500.00" }, { "konto": "1800", "side": "credit", "amount": "500.00" } ],
         "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster", "zweck": "Miete" } })).await;
     let w = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
     assert!(
@@ -2919,7 +2919,7 @@ async fn ausschuettung_buchen_und_anmelden() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "anfangssaldo": "0.00", "eroeffnet_am": "2027-01-01" }),
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "opening_balance": "0.00", "opened_on": "2027-01-01" }),
         )
         .await;
     let d: Value = i
@@ -3011,7 +3011,7 @@ async fn ausschuettung_buchen_und_anmelden() {
         assert_eq!(d[n]["daten"]["kirchensteuer"], g["kirchensteuer"], "{d}");
     }
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3760" })).await;
-    assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
+    assert_eq!(blatt["closing_balance"], "-0.87", "{blatt}");
     // The Steuerbescheinigung of A as PDF (vw-aus-016): Kirchensteuer withheld needs the
     // Religionsgemeinschaft, given or stored with the Kirchensteuermerkmal (B has none stored);
     // issued once, then locked (the same one again).
@@ -3118,7 +3118,7 @@ async fn feststellung_mit_jahresfehlbetrag() {
     buecher(&i, &t, &m, "10000.00", "0.01").await;
     let aufwand = |betrag: &'static str| {
         json!({ "date": "2026-09-30", "text": "Aufwand", "rows": [
-            { "konto": "6300", "seite": "soll", "amount": betrag }, { "konto": "1800", "seite": "haben", "amount": betrag } ],
+            { "konto": "6300", "side": "debit", "amount": betrag }, { "konto": "1800", "side": "credit", "amount": betrag } ],
             "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Aufwand" } })
     };
     i.ok(&t, &m, "buchung.post", aufwand("15000.01")).await;
@@ -3226,12 +3226,12 @@ async fn ausloeser_aus_den_buechern() {
             &t,
             &m,
             "payment.record",
-            json!({ "posten": [{ "posten_id": p }], "date": tag, "weg": "privat_ausgelegt" }),
+            json!({ "posten": [{ "open_item_id": p }], "date": tag, "weg": "privat_ausgelegt" }),
         )
         .await;
     }
     let ksa = |k: &Value| {
-        k["eintraege"]
+        k["entries"]
             .as_array()
             .unwrap()
             .iter()
@@ -3281,7 +3281,7 @@ async fn ausloeser_aus_den_buechern() {
         )
         .await;
     let e = |k: &Value, id: &str| {
-        k["eintraege"]
+        k["entries"]
             .as_array()
             .unwrap()
             .iter()
@@ -3321,4 +3321,79 @@ async fn ausloeser_aus_den_buechern() {
         }
     }
     i.ende().await;
+}
+
+/// formation.fragebogen_file (#198, kb verwaltung/fragebogen-datensatz-elsterfse.md): open answers come back
+/// as questions without a file (never preset); with them the ELSTER data set of the GmbH, with the
+/// Geschäftsführerin as Vertreter and neither Steuerberater nor Empfangsbevollmächtigter.
+#[tokio::test]
+async fn gruendung_fragebogen_datensatz() {
+    // SAFETY: only this test reads the variable; the installation's Hersteller-ID (synthetic).
+    unsafe { std::env::set_var("DECUMA_ELSTER_HERSTELLER_ID", "12345") };
+    let i = start("2027-01-05T09:00:00Z").await;
+    let (t, m) = i.gmbh("fse@example.com", "monat").await;
+    let stnr = format!("{}0{}", 5133, "12345678");
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": stnr, "street": "Musterweg 1", "postal_code": "12345", "city": "Musterstadt" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "formation.start",
+        json!({ "beurkundung": "2027-01-04", "start": "2027-02-01", "start_kind": "new" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "gesellschaftsvertrag.record",
+        json!({ "valid_from": "2027-01-04", "stammkapital": "25000", "geschaeftsfuehrer": ["Anna Muster"] }),
+    )
+    .await;
+    i.ok(&t, &m, "gesellschafter.record", json!({ "valid_from": "2027-01-04", "name": "Anna Muster", "kind": "natuerliche_person", "geschaeftsanteil": "25000.00", "date_of_birth": "1980-05-01" }))
+        .await;
+    let f = i
+        .q(
+            &t,
+            &m,
+            "formation.fragebogen_file",
+            json!({ "umsatz_gruendungsjahr": "60000.00" }),
+        )
+        .await;
+    let felder: Vec<&str> = f["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["field"].as_str().unwrap())
+        .collect();
+    assert!(f["content"].is_null(), "{f}");
+    for k in ["persons[Anna Muster]", "finanzamt", "einlage", "treuhand", "zahllast"] {
+        assert!(felder.contains(&k), "{k}: {felder:?}");
+    }
+    let f = i
+        .q(&t, &m, "formation.fragebogen_file", json!({
+            "taetigkeit": "Beratung", "finanzamt": "5133", "umsatz_gruendungsjahr": "60000.00", "umsatz_folgejahr": "90000.00",
+            "zahllast": "6000.00", "profit_start_year": "-5000.00", "profit_next_year": "20000.00", "einlage": "bar", "treuhand": false,
+            "persons": [{ "first_name": "Anna", "last_name": "Muster", "date_of_birth": "1980-05-01",
+                          "address": { "street": "Musterweg 2", "postcode": "12345", "city": "Musterstadt" } }]
+        }))
+        .await;
+    assert_eq!(f["questions"], json!([]), "{f}");
+    let x = f["content"].as_str().unwrap();
+    assert!(
+        x.contains("<OrdNrArt>S</OrdNrArt>") && x.contains("<HerstellerID>12345</HerstellerID>"),
+        "{x}"
+    );
+    assert!(
+        x.contains("<Vertreter>")
+            && x.contains("<Name>Muster</Name>")
+            && x.contains("<KleinUnternUStVerzicht>true</KleinUnternUStVerzicht>"),
+        "{x}"
+    );
+    assert!(!x.contains("Steuerberater") && !x.contains("Empfangsbev"), "{x}");
+    assert_eq!(f["file_name"], "fragebogen-kapg.xml");
 }

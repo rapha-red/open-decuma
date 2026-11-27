@@ -100,7 +100,7 @@ pub struct Suche;
 
 impl Command for Suche {
     const NAME: &'static str = "search";
-    const DESCRIPTION: &'static str = "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.";
+    const DESCRIPTION: &'static str = "One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.";
     const KIND: Kind = Kind::Query;
     type Payload = SuchePayload;
     type Output = SucheAusgabe;

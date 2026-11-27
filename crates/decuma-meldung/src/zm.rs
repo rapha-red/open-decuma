@@ -970,6 +970,7 @@ pub struct Zusammenfassende {
     pub berichtigung_bis: Option<NaiveDate>,
     #[serde(rename = "release")]
     pub freigabe: Option<FreigabeInfo>,
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<Gesendet>,

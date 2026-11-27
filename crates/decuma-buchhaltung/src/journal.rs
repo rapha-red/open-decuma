@@ -14,9 +14,12 @@ use crate::regeln::{self, KONTENRAHMEN, SchluesselRegel, Status, Tage, Version};
 use crate::{DE, actor_json, betrieb, not_found, sha256, validation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
 pub enum Seite {
+    /// Soll.
+    #[serde(rename = "debit", alias = "soll")]
     Soll,
+    /// Haben.
+    #[serde(rename = "credit", alias = "haben")]
     Haben,
 }
 
@@ -182,6 +185,14 @@ impl Plan {
     }
 
     pub fn regel(&self, key: &str) -> Result<&SchluesselRegel, Error> {
+        if self.schluessel.is_empty() {
+            return Err(validation(
+                format!("no Steuerschlüssel is valid on the day of this Buchung ({key})"),
+                format!("Für den Tag dieser Buchung gilt kein Steuerschlüssel ({key})."),
+            )
+            .next("Book the lines of that day without a Steuerschlüssel, or update Decuma to a release with the rules of that year.")
+            .next_de("Buche die Zeilen dieses Tags ohne Steuerschlüssel oder aktualisiere Decuma auf eine Version mit den Regeln dieses Jahres."));
+        }
         self.schluessel.iter().find(|s| s.schluessel == key).ok_or_else(|| {
             let gueltig: Vec<_> = self.schluessel.iter().map(|s| s.schluessel.as_str()).collect();
             validation(
@@ -324,13 +335,19 @@ pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool)
             },
         );
     }
-    let (sv, schluessel) = regeln::schluessel(ctx, datum).await?;
+    // A day without Steuerschlüssel (a year before the rule data of the keys, #193) still books
+    // lines without a key; a line with one is refused (`regel`).
+    let (schluessel_ab, schluessel) = match regeln::schluessel(ctx, datum).await {
+        Ok((sv, s)) => (sv.gueltig_ab, s),
+        Err(e) if e.code == decuma_commands::Code::Validation => (datum, vec![]),
+        Err(e) => return Err(e),
+    };
     Ok(Plan {
         betrieb,
         version,
         gliederung,
         konten,
-        schluessel_ab: sv.gueltig_ab,
+        schluessel_ab,
         schluessel,
     })
 }
@@ -846,6 +863,42 @@ async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Res
     }
 }
 
+/// Whether a Nachschuss is resolved, without Abandonrecht and expected to be paid is not in the books
+/// (kb jahresabschluss/gliederung-bilanz-und-guv.md, "Kapitalrücklage und eingeforderte Nachschüsse in
+/// beiden Kontenrahmen"): the first Buchung on the claim (SKR04 1299) asks for the
+/// Gesellschafterbeschluss and is not posted without it.
+async fn nachschuss_pruefen(ctx: &mut Ctx, plan: &Plan, neu: &Neu) -> Result<(), Error> {
+    let Ok(konto) = plan.konto_der_regel("1299") else {
+        return Ok(());
+    };
+    if !neu.zeilen.iter().any(|z| z.konto == konto)
+        || neu
+            .erfassung
+            .as_ref()
+            .is_some_and(|e| e.get("nachschuss_beschluss").is_some())
+    {
+        return Ok(());
+    }
+    let frueher: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b join buchungszeile l on l.buchung_id = b.id
+          where b.betrieb_id = $1 and l.konto = $2 and b.storno_von is null
+            and not exists (select 1 from buchung s where s.storno_von = b.id))",
+    )
+    .bind(neu.betrieb)
+    .bind(&konto)
+    .fetch_one(ctx.db())
+    .await?;
+    if frueher {
+        return Ok(());
+    }
+    Err(validation(
+        format!("Konto {konto} holds called-up Nachschüsse: the first Buchung on it needs the Gesellschafterbeschluss"),
+        format!("Auf dem Konto {konto} stehen eingeforderte Nachschüsse: Die erste Buchung darauf braucht den Gesellschafterbeschluss."),
+    )
+    .next("Book it with buchung.post and nachschuss_beschluss { resolved_on, abandonrecht, payment_expected }.")
+    .next_de("Gib den Tag des Gesellschafterbeschlusses an und bestätige, dass kein Abandonrecht besteht und mit der Zahlung zu rechnen ist."))
+}
+
 pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.storno_von.is_none() {
         let mut ist = BTreeMap::new();
@@ -864,6 +917,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     }
     if neu.storno_von.is_none() {
         rechtsform_pruefen(ctx, plan, &neu.zeilen).await?;
+        nachschuss_pruefen(ctx, plan, &neu).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
     let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();
@@ -1280,14 +1334,16 @@ pub enum BetragIst {
 #[serde(deny_unknown_fields)]
 pub struct ZeileEingabe {
     pub konto: String,
+    /// debit or credit.
+    #[serde(rename = "side", alias = "seite")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
     /// A base line: the tax lines are derived from it.
     #[serde(default)]
     pub steuerschluessel: Option<String>,
-    /// Whether `betrag` of a base line is net (default) or gross.
-    #[serde(default)]
+    /// Whether `amount` of a base line is netto (default) or brutto.
+    #[serde(default, rename = "amount_is", alias = "betrag_ist")]
     pub betrag_ist: BetragIst,
     /// The tax as the invoice states it; computed when absent.
     #[serde(default)]
@@ -1327,6 +1383,22 @@ pub struct ManuelleBuchung {
     #[serde(default)]
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
+    /// The answer to the question on the first Buchung on the claim of called-up Nachschüsse
+    /// (SKR04 1299, SKR03 0839): the Gesellschafterbeschluss that calls them in.
+    #[serde(default)]
+    pub nachschuss_beschluss: Option<NachschussBeschluss>,
+}
+
+/// § 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the
+/// Gesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NachschussBeschluss {
+    /// The day of the Gesellschafterbeschluss.
+    pub resolved_on: NaiveDate,
+    /// The Gesellschafter may free themselves by abandoning their share (§ 27 GmbHG).
+    pub abandonrecht: bool,
+    pub payment_expected: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1359,7 +1431,10 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
             .await?
             .ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
     Ok(Tage {
-        leistung: tag("leistungsdatum"),
+        leistung: match tag("leistungsdatum") {
+            Some(l) => Some(l),
+            None => crate::rechnungsbesitz::supply_confirmed(ctx, beleg).await?,
+        },
         rechnung: if eigen { None } else { tag("belegdatum") },
         erhalten: crate::rechnungsbesitz::bestaetigt(ctx, beleg).await?,
         eingang: Some(ctx.zeitzone().tag(eingang)),
@@ -1367,6 +1442,17 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
+    if p.nachschuss_beschluss
+        .as_ref()
+        .is_some_and(|n| n.abandonrecht || !n.payment_expected)
+    {
+        return Err(validation(
+            "a Nachschuss with an Abandonrecht or without an expected payment is not shown as a claim (§ 42 Abs. 2 GmbHG)",
+            "Ein Nachschuss mit Abandonrecht oder ohne erwartete Zahlung wird nicht als Forderung gezeigt (§ 42 Abs. 2 GmbHG).",
+        )
+        .next("Do not book the call-in on the claim Konto.")
+        .next_de("Die Einforderung nicht auf das Forderungskonto buchen"));
+    }
     let betrieb = betrieb(ctx, p.betrieb_id).await?;
     let plan = plan(ctx, betrieb, p.datum, true).await?;
     let mut belege = p.belege.clone();
@@ -1375,7 +1461,8 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         tage = belegtage(ctx, *b).await?;
     }
     tage.leistung = p.leistungsdatum.or(tage.leistung);
-    tage.erhalten = p.rechnung_erhalten_am;
+    // The day given here, else the one confirmed for the Beleg (invoice_receipt.confirm).
+    tage.erhalten = p.rechnung_erhalten_am.or(tage.erhalten);
     if p.eigenbeleg.is_some() {
         tage.rechnung = None;
     }
@@ -1485,7 +1572,10 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
             vorgang,
             storno_von: None,
             korrektur_von,
-            erfassung: None,
+            erfassung: p
+                .nachschuss_beschluss
+                .as_ref()
+                .map(|n| json!({ "nachschuss_beschluss": n })),
         },
     )
     .await?;
@@ -1707,7 +1797,7 @@ pub struct Stornieren;
 
 impl Command for Stornieren {
     const NAME: &'static str = "buchung.storno";
-    const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\").";
+    const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also \"Rückgängig\").";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = BuchungId;
@@ -1754,7 +1844,8 @@ impl Command for Korrigieren {
         let buchung_id = match p.neu {
             Ersatz::Buchung(m) => manuell(ctx, m, Some(p.buchung_id)).await?.buchung_id,
             Ersatz::Erfassung(e) => crate::erfassung::erfassen(ctx, e, Some(p.buchung_id), None, None)
-                .await?
+                .await
+                .map_err(|e| e.nest("erfassung").nest("neu"))?
                 .buchung_id
                 .ok_or_else(|| {
                     validation(
@@ -1777,6 +1868,7 @@ pub struct Buchungszeile {
     pub pos: i32,
     pub konto: String,
     pub konto_bezeichnung: Option<String>,
+    #[serde(rename = "side")]
     pub seite: Seite,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -2166,6 +2258,12 @@ pub struct KontenplanPayload {
     /// Balances up to this day (default today).
     #[serde(default)]
     pub bis: Option<NaiveDate>,
+    /// Only Konten whose number starts with it or whose name contains it (any case).
+    #[serde(default)]
+    pub query: Option<String>,
+    /// Only Konten of this role (`vorsteuer`, `bank`, ...).
+    #[serde(default)]
+    pub role: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2241,8 +2339,7 @@ pub struct KontenplanLesen;
 
 impl Command for KontenplanLesen {
     const NAME: &'static str = "chart_of_accounts.get";
-    const DESCRIPTION: &'static str =
-        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day.";
+    const DESCRIPTION: &'static str = "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown).";
     const KIND: Kind = Kind::Query;
     type Payload = KontenplanPayload;
     type Output = Kontenplan;
@@ -2252,7 +2349,18 @@ impl Command for KontenplanLesen {
         let plan = plan(ctx, betrieb, bis, false).await?;
         let salden = salden(ctx, betrieb, None, Some(bis)).await?;
         let mut klassen: BTreeMap<u8, Klasse> = BTreeMap::new();
+        let q = p
+            .query
+            .as_deref()
+            .map(|q| q.trim().to_lowercase())
+            .filter(|q| !q.is_empty());
         for (_, mut k) in plan.konten {
+            if q.as_deref()
+                .is_some_and(|q| !k.nummer.starts_with(q) && !k.bezeichnung.to_lowercase().contains(q))
+                || p.role.as_deref().is_some_and(|r| k.rolle.as_deref() != Some(r))
+            {
+                continue;
+            }
             k.saldo = Some(salden.get(&k.nummer).copied().unwrap_or_default());
             let e = klassen.entry(k.klasse).or_insert_with(|| Klasse {
                 klasse: k.klasse,
@@ -2301,9 +2409,11 @@ pub struct BlattZeile {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Blatt {
     pub konto: Konto,
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Betrag,
     #[serde(rename = "rows")]
     pub zeilen: Vec<BlattZeile>,
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Betrag,
 }
 

@@ -367,6 +367,8 @@ pub struct Gruendung {
     pub personal: bool,
     /// The day the Gewerbeanzeige was made ("angezeigt am").
     pub gewerbeanzeige: Option<NaiveDate>,
+    /// An Einzelunternehmen with the activity the person stated; None: a GmbH or UG.
+    pub einzelunternehmen: Option<crate::elsterfse::Activity>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -408,10 +410,19 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
             // A new company gets no Organisationskonto before its Steuernummer: the account for the
             // Fragebogen is registered with an e-mail address only (kb
             // verwaltung/gruendung-steuerliche-erfassung.md, vw-gruend-001).
-            sp.pick(
-                "Create an ELSTER user account with an e-mail address only",
-                "ELSTER-Benutzerkonto nur mit E-Mail-Adresse anlegen",
-            ),
+            // An Einzelunternehmer registers with the steuerliche Identifikationsnummer, account
+            // type "Für eine Privatperson" (kb verwaltung/gruendung-einzelunternehmen.md, step 1).
+            if g.einzelunternehmen.is_some() {
+                sp.pick(
+                    "Create your ELSTER user account with your tax identification number (for a private person)",
+                    "ELSTER-Benutzerkonto mit deiner Identifikationsnummer anlegen (für eine Privatperson)",
+                )
+            } else {
+                sp.pick(
+                    "Create an ELSTER user account with an e-mail address only",
+                    "ELSTER-Benutzerkonto nur mit E-Mail-Adresse anlegen",
+                )
+            },
             g.beurkundung,
             None,
             Some(sp.pick("before the Fragebogen", "vor dem Fragebogen")),
@@ -465,6 +476,13 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
             None,
         ),
     ];
+    // An Einzelunternehmen has no Transparenzregister entry here; a freier Beruf makes no
+    // Gewerbeanzeige, the Fragebogen is its notification (§ 138 Abs. 1 Satz 3 AO).
+    if let Some(a) = g.einzelunternehmen {
+        v.retain(|x| {
+            x.id != "transparenzregister" && (a == crate::elsterfse::Activity::Gewerbe || x.id != "gewerbeanzeige")
+        });
+    }
     // § 192 Abs. 1 Satz 2 SGB VII: a Gewerbeanzeige within the week fulfils the notification.
     let woche = g
         .beginn
@@ -559,6 +577,7 @@ mod tests {
                 beginn,
                 personal: false,
                 gewerbeanzeige: NaiveDate::from_ymd_opt(2027, 2, tag),
+                einzelunternehmen: None,
             };
             let c = checkliste(&w, &g, |d| d, Sprache::De);
             let u = c.iter().find(|s| s.id == "unfallversicherung").unwrap();

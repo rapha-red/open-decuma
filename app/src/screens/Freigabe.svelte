@@ -40,25 +40,25 @@
   let geprueft = $state(false)
   let ohne = $state(false)
   let busy = $state(false)
-  const offen = $derived(m?.offene_vorgaenge ?? [])
+  const offen = $derived(m?.open_cases ?? [])
   /** Unresolved Bankumsätze of the period (#141): a warning under Soll; under Ist each incoming one needs a reason. */
-  const bank = $derived(m?.offene_bankumsaetze ?? [])
+  const bank = $derived(m?.open_bank_transactions ?? [])
   let gruende = $state<Record<string, string>>({})
   const entfaellt = $derived(m?.state === 'entfaellt' || m?.organkreis === 'ja')
   /** What keeps the button disabled: a reason of the instance first, then the two checkboxes. */
   const fehlt = $derived.by((): { text: string; href?: string } | null => {
     if (!m) return null
-    const f = m.freigabe_fehlt
+    const f = m.release_missing
     if (f && !['vorgaenge_bestaetigen', 'bankumsaetze_bestaetigen', 'geprueft'].includes(f.code)) return { text: f.text, href: f.href ? (f.href.startsWith('#') ? f.href : '#' + f.href) : undefined }
     if (offen.length && !ohne) return { text: t('fr.fehlt.offen') }
-    if (bank.some((b) => !gruende[b.umsatz_id]?.trim())) return { text: t('fr.fehlt.bank') }
+    if (bank.some((b) => !gruende[b.bank_transaction_id]?.trim())) return { text: t('fr.fehlt.bank') }
     if (!geprueft) return { text: t('fr.fehlt.geprueft') }
     return null
   })
   const hash = $derived(m ? m.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
   /** What goes out: every field with a value; the sums of the form stay on the Meldung. */
   const werte = $derived(m ? m.kennzahlen.filter((k) => k.kennzahl !== '83' && k.kind !== 'summe' && (Number(k.gemeldet) !== 0 || k.buchungen.length)) : [])
-  const zeigen = (k: Meldung['result']) => (k.kind === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
+  const zeigen = (k: Meldung['result']) => (k.kind === 'angabe' && k.unit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
   const fehlgeschlagen = $derived(m?.checks.filter((p) => !p.ok) ?? [])
   const zurMeldung = `#/steuern/${id}`
 
@@ -67,7 +67,7 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.map((b) => ({ umsatz_id: b.umsatz_id, reason: gruende[b.umsatz_id] })) } : {}) })
+      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.map((b) => ({ bank_transaction_id: b.bank_transaction_id, reason: gruende[b.bank_transaction_id] })) } : {}) })
       warnungen = r.warnings ?? []
       await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
       geprueft = false
@@ -162,7 +162,7 @@
     <main class="col">
       <div class="head">
         <h1>{t(entfaellt ? 'organ.entfaellt' : m.versions.length ? 'fr.titel.again' : 'fr.titel')}</h1>
-        <p class="quiet">{m.name}{#if m.frist}{' · '}{t('frist.faellig', { datum: datum(m.frist.abgabe_bis) })}{/if}</p>
+        <p class="quiet">{m.name}{#if m.frist}{' · '}{t('frist.faellig', { datum: datum(m.frist.due_on) })}{/if}</p>
       </div>
       <Organkreis {m} neu={laden} />
       {#if m.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
@@ -227,9 +227,9 @@
         <section class="note attn" data-testid="bankumsaetze">
           <p><strong>{t('fr.bank', { n: bank.length })}</strong></p>
           <ul class="plain">
-            {#each bank as b (b.umsatz_id)}
+            {#each bank as b (b.bank_transaction_id)}
               <li>{b.zeile} <a href="#/ausgaben/zahlungen">{t('fr.offen.klaeren')}</a>
-                <label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.umsatz_id]} /></label>
+                <label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.bank_transaction_id]} /></label>
               </li>
             {/each}
           </ul>

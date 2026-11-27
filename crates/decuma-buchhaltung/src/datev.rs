@@ -182,6 +182,7 @@ pub struct Vorlauf {
     #[serde(rename = "name")]
     pub bezeichnung: String,
     pub festschreibung: bool,
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// Field 27, a voluntary hint on the Kontenrahmen ("03", "04"); `None` when empty or malformed.
     pub sachkontenrahmen: Option<String>,
@@ -294,11 +295,18 @@ fn lesen_vorlauf(datei: &str, z: &str) -> Result<Vorlauf, Error> {
             "20" => "Sachkontenbeschriftungen".to_string(),
             x => format!("Formatkategorie {x}"),
         };
-        return Err(err(
+        let e = err(
             Some(3),
             &format!("the file is of the kind {art}, not a Buchungsstapel; no Buchung is read from it"),
             &format!("Die Datei ist der Art {art}, kein Buchungsstapel; aus ihr wird keine Buchung gelesen."),
-        ));
+        );
+        // The master data file's fields are not read (#204): contacts come as a CSV list.
+        return Err(if f[2] == "16" {
+            e.next("Export the Kunden and Lieferanten of the previous program as a CSV list and add it as contacts (migration.add_contacts).")
+                .next_de("Exportiere die Kunden und Lieferanten im bisherigen Programm als CSV-Liste und füge sie als Kontakte hinzu.")
+        } else {
+            e
+        });
     }
     let formatversion: u32 = f[4].parse().unwrap_or(0);
     if spalten(formatversion).is_none() {

@@ -334,6 +334,11 @@ async fn vertrag(ctx: &mut Ctx, am: NaiveDate) -> Result<Option<Vertrag>, Error>
         .max_by_key(|v| v.gueltig_ab))
 }
 
+/// The Geschäftsführer by name, as the Gesellschaftsvertrag valid on the day records them.
+pub async fn geschaeftsfuehrer(ctx: &mut Ctx, am: NaiveDate) -> Result<Vec<String>, Error> {
+    Ok(vertrag(ctx, am).await?.map(|v| v.geschaeftsfuehrer).unwrap_or_default())
+}
+
 pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
     let alle = zeilen(ctx).await?;
     let rows: Vec<(Uuid, Angaben)> = alle.iter().map(|(i, a, _)| (*i, a.clone())).collect();

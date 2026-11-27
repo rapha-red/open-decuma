@@ -41,6 +41,7 @@ pub struct Zeile {
     #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// Steuernummer, Steuerart and period, as every transfer needs them.
+    #[serde(rename = "remittance_info", alias = "verwendungszweck")]
     pub verwendungszweck: String,
     /// The Solidaritätszuschlag in `betrag`, shown apart.
     pub solidaritaetszuschlag: Option<Betrag>,
@@ -915,6 +916,7 @@ pub struct AbgleichenPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
     pub schluessel: String,
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     /// For a row not recorded as paid yet: the day of the credit at the Finanzamt.
     #[serde(default)]

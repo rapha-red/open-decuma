@@ -138,16 +138,27 @@ fn kein_jahr_ohne_regeldaten() {
     let e = lohnsteuer::pap(&w, &Eingabe::default()).unwrap_err();
     assert_eq!(serde_json::to_value(e.code).unwrap(), "conflict");
     assert!(e.next_step_de.as_deref() == Some("Regelwerk aktualisieren"));
+    // A value of 2027 not final yet refuses only the branch it changes, naming the value and the year.
     let w27 = werte(2027);
-    let e = decuma_lohn::sv::beitraege(
+    let b = decuma_lohn::sv::beitraege(
         &w27,
-        &serde_json::from_value(serde_json::json!({"krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true})).unwrap(),
+        &serde_json::from_value(serde_json::json!({"krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true, "kinderlos_ueber_23": true})).unwrap(),
         &Default::default(),
         d(5000),
         30,
     )
-    .unwrap_err();
-    assert!(e.message.contains("2027"), "{}", e.message);
+    .unwrap();
+    assert_eq!(b.offen.len(), 1, "{:?}", b.offen);
+    assert!(
+        b.offen[0].message.contains("2027") && b.offen[0].message.contains("Kinderlose"),
+        "{}",
+        b.offen[0].message
+    );
+    assert!(
+        b.zeilen
+            .iter()
+            .any(|z| z.zweig == decuma_lohn::sv::Zweig::Rentenversicherung)
+    );
 }
 
 /// No code, rule data or asset of the product calls the BMF programming interface (kb case

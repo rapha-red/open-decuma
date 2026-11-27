@@ -91,6 +91,9 @@ struct KGegeben {
     /// "keine": the forms of 2027 are no rule data yet (ustva-zr-005); the build's rule data say it.
     #[serde(default)]
     regeldaten_vordruck_2027: Option<String>,
+    /// Periods named without events (the line 55 case of the 2025 catalog).
+    #[serde(default)]
+    zeitraeume: Vec<String>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -237,6 +240,18 @@ struct Vorgang {
     fahrzeug: Option<String>,
     #[serde(default)]
     fahrt_nachgewiesen: Option<bool>,
+    /// The items of a Beleg with their own rates (a restaurant Beleg: Speisen, Getränke).
+    #[serde(default)]
+    posten: Vec<Posten>,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Posten {
+    art: String,
+    steuersatz: String,
+    netto: Betrag,
+    steuer: Betrag,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -1312,6 +1327,109 @@ fn gesamtumsatz_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
 /// "Laufende Wertabgabe je Voranmeldungszeitraum und Konten des privaten Anteils"): the first month and
 /// the amount of the distribution, its key in Kennzahl 81, the split of a running cost, the Konto of
 /// the Gesellschafter, the refusals.
+/// The Voranmeldung of 2025 (kb umsatzsteuer/ustva-2025-vordruck.md): the rule data valid in the
+/// period of the case; a restaurant Beleg is captured under the Kategorie of its year (its items each
+/// with the key of their rate, a rate the Kategorie asks about refused); line 55 by the Vordruck of
+/// each year; no Formulardefinition before 2025.
+fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
+    let tag = |z: &str| NaiveDate::parse_from_str(&format!("{}-15", &z[..7]), "%Y-%m-%d").map_err(|e| e.to_string());
+    if k.id == "ustva-2025-004" {
+        for (z, soll) in k.gegeben.zeitraeume.iter().zip(
+            k.erwartet
+                .get("vordruck_zeile_55")
+                .and_then(|x| x.as_array())
+                .ok_or("vordruck_zeile_55")?,
+        ) {
+            let r = Regeln::am(Some(tag(z)?));
+            let kz = soll.get("kz").and_then(|x| x.as_str()).ok_or("kz")?;
+            if !r
+                .def
+                .vordruck
+                .kennzahlen
+                .iter()
+                .any(|v| v.kennzahl == kz && v.zeilen == "55")
+            {
+                return Err(format!(
+                    "{z}: line 55 is not Kennzahl {kz} in the Vordruck of {}",
+                    r.def.gueltig_ab
+                ));
+            }
+        }
+        return Ok(Gedeckt::new());
+    }
+    let erster = k.gegeben.vorgaenge.first().ok_or("vorgang")?;
+    let am = erster.leistungsdatum.ok_or("leistungsdatum")?;
+    if k.id == "ustva-2025-005" {
+        // No version of the form is valid in the period: the Meldung refuses (decuma_meldung::definition).
+        let gilt = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+            .iter()
+            .any(|v| v.0 == decuma_regelwerk::Art::Formulardefinition && v.1 == "ustva" && v.2 <= am);
+        return if gilt || k.erwartet_ablehnung != Some(true) {
+            Err(format!("a Formulardefinition of the Voranmeldung covers {am}"))
+        } else {
+            Ok(Gedeckt::new())
+        };
+    }
+    let r = Regeln::am(Some(am));
+    let mut k2 = KFall {
+        id: k.id.clone(),
+        klasse: None,
+        quelle_kb: k.quelle_kb.clone(),
+        norm: k.norm.clone(),
+        gegeben: serde_json::from_value(serde_json::to_value(&k.gegeben).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?,
+        erwartet: k.erwartet.clone(),
+        erwartet_status: k.erwartet_status.clone(),
+        grund: None,
+        erwartet_ablehnung: k.erwartet_ablehnung,
+    };
+    if let Some(satz) = &erster.kategorie {
+        // The Kategorien valid on the day of the supply (each rule set's newest version up to it).
+        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+        let kat = alle
+            .iter()
+            .filter(|v| v.0 == decuma_regelwerk::Art::Kategorie && v.2 <= am)
+            .filter(|v| !alle.iter().any(|w| w.0 == v.0 && w.1 == v.1 && w.2 > v.2 && w.2 <= am))
+            .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
+            .find(|e| e["satz"] == satz.as_str())
+            .ok_or(format!("no Kategorie {satz}"))?;
+        let mut vorgaenge = vec![];
+        for (i, p) in erster.posten.iter().enumerate() {
+            if kat["rueckfrage_je_satz"].get(&p.steuersatz).is_some() {
+                return if k.erwartet_ablehnung == Some(true) {
+                    Ok(Gedeckt::new())
+                } else {
+                    Err(format!("{}: the Kategorie asks about rate {}", p.art, p.steuersatz))
+                };
+            }
+            if kat["steuerschluessel"].get(&p.steuersatz).is_none() {
+                return Err(format!("{}: the Kategorie has no rate {}", p.art, p.steuersatz));
+            }
+            let mut v = erster.clone();
+            (v.nr, v.kategorie, v.posten) = (i as u32 + 1, None, vec![]);
+            v.behandlung = Some("Vorsteuer aus Rechnung".into());
+            (v.steuersatz, v.netto, v.steuer) = (Some(p.steuersatz.clone()), Some(p.netto), Some(p.steuer));
+            vorgaenge.push(v);
+        }
+        if let Some(z) = k2.erwartet.get_mut("zeitraum").and_then(|x| x.as_array_mut()) {
+            for z in z {
+                z.as_table_mut().ok_or("zeitraum")?.insert(
+                    "vorgaenge".into(),
+                    toml::Value::Array((1..=vorgaenge.len() as i64).map(toml::Value::Integer).collect()),
+                );
+            }
+        }
+        k2.gegeben.vorgaenge = vorgaenge;
+    }
+    fall(
+        &r,
+        &KFall {
+            id: format!("{}.{}", k.id, r.def.gueltig_ab),
+            ..k2
+        },
+    )
+}
+
 fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
     let n: u32 = k.id.strip_prefix("ustva-vst-")?.parse().ok()?;
     if !(18..=23).contains(&n) && n != 26 {
@@ -1470,6 +1588,9 @@ fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
+    }
+    if k.id.starts_with("ustva-2025-") && !k.id.contains('.') {
+        return jahr_2025_fall(k);
     }
     // A fee captured under its Kategorie (the given sentence, rule data kategorie) at the rate given:
     // the Kategorie says what the fee is (payment_or_platform_fee), the capture refuses 7 percent and

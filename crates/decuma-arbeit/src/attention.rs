@@ -55,8 +55,11 @@ pub struct Item {
     pub next_command: String,
     /// Its payload where it is known from the item; otherwise see the tool's schema.
     pub next_payload: Option<Value>,
-    /// Set when only a person takes this step (a program is answered `needs_human`): why.
-    pub needs_person: Option<String>,
+    /// A person of the Mandant takes or answers this step (a program is answered `needs_human`
+    /// for a release, or asks the person before it records an answer that is theirs).
+    pub needs_person: bool,
+    /// Why a person takes it; none when `needs_person` is false.
+    pub person_reason: Option<String>,
     /// The screen of the app for it.
     pub href: Option<String>,
     /// The Frist of the item, as `frist.list` gives it.
@@ -84,6 +87,11 @@ pub struct Attention {
     pub items: Vec<Item>,
 }
 
+/// `n` with the singular or plural noun.
+fn zahl(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 fn t(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
     match sp {
         Sprache::De => de.into(),
@@ -103,7 +111,8 @@ fn item(kind: AttentionKind, text: String, next_command: &str, next_payload: Opt
         source: None,
         next_command: next_command.into(),
         next_payload,
-        needs_person: None,
+        needs_person: false,
+        person_reason: None,
         href: None,
         frist: None,
         state: None,
@@ -122,12 +131,24 @@ async fn erlaubt(ctx: &mut Ctx, name: &str) -> Result<bool, Error> {
     Ok(policy.abfrage_erlaubt(ctx.db(), &actor, target, entry).await.is_ok())
 }
 
-fn freigabe_grund(sp: Sprache) -> String {
+fn freigabe_grund(sp: Sprache, lesen: &str) -> String {
     t(
         sp,
-        "A person of the Mandant releases exactly the values shown (bound to their hash); read them with the Meldung's read query and ask the person.",
-        "Eine Person des Mandanten gibt genau die angezeigten Werte frei (an ihren Hash gebunden); lies sie mit der Abfrage der Meldung und bitte die Person darum.",
+        format!(
+            "A person of the Mandant releases exactly the values shown (bound to their hash); read them with {lesen} and ask the person."
+        ),
+        format!(
+            "Eine Person des Mandanten gibt genau die angezeigten Werte frei (an ihren Hash gebunden); lies sie mit {lesen} und bitte die Person darum."
+        ),
     )
+}
+
+impl Item {
+    fn person(mut self, reason: String) -> Self {
+        self.needs_person = true;
+        self.person_reason = Some(reason);
+        self
+    }
 }
 
 /// Query: what needs attention.
@@ -135,7 +156,7 @@ pub struct List;
 
 impl Command for List {
     const NAME: &'static str = "attention.list";
-    const DESCRIPTION: &'static str = "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.";
+    const DESCRIPTION: &'static str = "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step.";
     const KIND: Kind = Kind::Query;
     type Payload = Payload;
     type Output = Attention;
@@ -202,7 +223,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
             // Its period still runs: nothing to do yet but to know the day.
             _ if !ende => item(AttentionKind::Frist, String::new(), lesen, p.clone()),
             "freigeben" | "berichtigen" => {
-                let mut i = item(
+                item(
                     AttentionKind::Release,
                     String::new(),
                     if zm {
@@ -211,9 +232,8 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                         "filing.release"
                     },
                     None,
-                );
-                i.needs_person = Some(freigabe_grund(sp));
-                i
+                )
+                .person(freigabe_grund(sp, lesen))
             }
             "uebermitteln" if !zm => item(AttentionKind::Filing, String::new(), "filing.transmit", p.clone()),
             "vorgaenge_klaeren" => item(
@@ -228,7 +248,11 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                 "bank_transaction.list",
                 Some(json!({ "filter": { "state": ["offen"] } })),
             ),
-            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.answer", None),
+            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.answer", None).person(t(
+                sp,
+                "Whether the Unternehmen belongs to an Organkreis is the person's answer; ask them, then record it.",
+                "Ob das Unternehmen zu einem Organkreis gehört, beantwortet die Person; frag sie und erfasse dann die Antwort.",
+            )),
             "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "master_data.set", None),
             _ => item(AttentionKind::Filing, String::new(), lesen, p.clone()),
         };
@@ -334,16 +358,13 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
         }
         let payload = Some(json!({ "period": z.zeitraum }));
         let mut i = match schritt {
-            "freigeben" | "berichtigung" => {
-                let mut i = item(
-                    AttentionKind::Release,
-                    String::new(),
-                    "lohnsteuer_anmeldung.release",
-                    None,
-                );
-                i.needs_person = Some(freigabe_grund(sp));
-                i
-            }
+            "freigeben" | "berichtigung" => item(
+                AttentionKind::Release,
+                String::new(),
+                "lohnsteuer_anmeldung.release",
+                None,
+            )
+            .person(freigabe_grund(sp, "lohnsteuer_anmeldung.get")),
             "uebermitteln" => item(
                 AttentionKind::Filing,
                 String::new(),
@@ -433,7 +454,7 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
             payload,
         );
         if next == "year.festschreiben" {
-            i.needs_person = Some(t(
+            i = i.person(t(
                 sp,
                 "A person of the Mandant locks the year.",
                 "Eine Person des Mandanten schreibt das Jahr fest.",
@@ -471,8 +492,14 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                 AttentionKind::BankTransaction,
                 t(
                     sp,
-                    format!("{n} Bankumsätze not resolved, {passt} of them with exactly one fitting candidate"),
-                    format!("{n} Bankumsätze nicht geklärt, {passt} davon mit genau einem passenden Gegenstück"),
+                    format!(
+                        "{} not resolved (all periods), {passt} of them with exactly one fitting candidate",
+                        zahl(n, "Bankumsatz", "Bankumsätze")
+                    ),
+                    format!(
+                        "{} nicht geklärt (alle Zeiträume), {passt} davon mit genau einem passenden Gegenstück",
+                        zahl(n, "Bankumsatz", "Bankumsätze")
+                    ),
                 ),
                 "bank_transaction.assign_matching",
                 Some(json!({})),
@@ -482,8 +509,11 @@ async fn queues(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
                 AttentionKind::BankTransaction,
                 t(
                     sp,
-                    format!("{n} Bankumsätze not resolved"),
-                    format!("{n} Bankumsätze nicht geklärt"),
+                    format!("{} not resolved (all periods)", zahl(n, "Bankumsatz", "Bankumsätze")),
+                    format!(
+                        "{} nicht geklärt (alle Zeiträume)",
+                        zahl(n, "Bankumsatz", "Bankumsätze")
+                    ),
                 ),
                 "bank_transaction.list",
                 Some(json!({ "filter": { "state": ["offen"] } })),
@@ -510,7 +540,18 @@ async fn eingang_queues(
         let n = fragen.gesamt;
         let mut i = item(
             AttentionKind::Question,
-            t(sp, format!("{n} open Rückfragen"), format!("{n} offene Rückfragen")),
+            t(
+                sp,
+                format!("{n} open {}", if n == 1 { "Rückfrage" } else { "Rückfragen" }),
+                format!(
+                    "{n} {}",
+                    if n == 1 {
+                        "offene Rückfrage"
+                    } else {
+                        "offene Rückfragen"
+                    }
+                ),
+            ),
             "inbox.list",
             Some(eingang(&["rueckfrage"])),
         );
@@ -526,8 +567,8 @@ async fn eingang_queues(
             AttentionKind::Beleg,
             t(
                 sp,
-                format!("{n} Belege not booked yet"),
-                format!("{n} Belege noch nicht gebucht"),
+                format!("{} not booked yet", zahl(n, "Beleg", "Belege")),
+                format!("{} noch nicht gebucht", zahl(n, "Beleg", "Belege")),
             ),
             "inbox.list",
             Some(eingang(&offen)),

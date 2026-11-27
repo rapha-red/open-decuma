@@ -120,14 +120,14 @@
               <li class="row frist" data-testid="start-frist">
                 <span class="row-label"><a href="#/steuern/fristen">{t('start.fristen.ueberfaellig', { n: ueberfaellig.length })}</a></span>
                 <span class="status attn" data-testid="start-frist-stand">{t('frist.ueberfaellig.kurz')}</span>
-                <span class="row-value"><span class="quiet">{t('start.fristen.seit')}</span>&nbsp;<strong>{tag(ueberfaellig[0].f.abgabe_bis)}</strong></span>
+                <span class="row-value"><span class="quiet">{t('start.fristen.seit')}</span>&nbsp;<strong>{tag(ueberfaellig[0].f.due_on)}</strong></span>
               </li>
             {/if}
             {#each fristen as { f, z } (fristKey(f))}
               <li class="row frist" data-testid="start-frist">
                 <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>
                 {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}" data-testid="start-frist-stand">{st.text}</span>{:else}<span></span>{/if}
-                <span class="row-value"><strong>{tag(f.abgabe_bis)}</strong>{#if z?.amount != null && Number(z.amount) !== 0}<span class="quiet">&nbsp;·&nbsp;{geld(z.amount)}</span>{/if}</span>
+                <span class="row-value"><strong>{tag(f.due_on)}</strong>{#if z?.amount != null && Number(z.amount) !== 0}<span class="quiet">&nbsp;·&nbsp;{geld(z.amount)}</span>{/if}</span>
               </li>
             {/each}
           </ul>

@@ -53,7 +53,7 @@
   const gruppe = (z: Zeile) => (z.lead.kind === 'vorsteuer' ? 'vst' : z.lead.kind === 'summe' || z.lead.kind === 'angabe' ? 'rest' : 'ust')
   const offen = $derived(route.query.kz)
   const auf = (z: Zeile) => href(`/steuern/${id}`, { ...route.query, kz: offen === z.lead.schluessel ? undefined : z.lead.schluessel })
-  const wert = (k: Kennzahlwert | undefined) => (!k ? '' : k.kind === 'angabe' && k.einheit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
+  const wert = (k: Kennzahlwert | undefined) => (!k ? '' : k.kind === 'angabe' && k.unit !== 'cent' ? k.gemeldet : geld(k.gemeldet))
   /** The Buchungen behind a row, one line each, with what they add to the base and to the tax. */
   function beitraege(z: Zeile) {
     const by = new Map<string, { b: Beitrag; base: number; tax: number }>()
@@ -177,11 +177,11 @@
     </div>
     <p class="actions left"><a class="link-btn" href={href(`/steuern/${id}`, { ...route.query, alle: alle ? undefined : '1' })}>{t(alle ? 'meldung.nur_werte' : 'meldung.alle_zeilen')}</a></p>
 
-    {#if m.offene_vorgaenge.length && m.state !== 'entfaellt'}
+    {#if m.open_cases.length && m.state !== 'entfaellt'}
       <section class="note attn offen">
-        <p><strong><span class="term" use:tip={t('meldung.offen.tip')}>{t('meldung.offen', { n: m.offene_vorgaenge.length })}</span></strong></p>
+        <p><strong><span class="term" use:tip={t('meldung.offen.tip')}>{t('meldung.offen', { n: m.open_cases.length })}</span></strong></p>
         <ul class="plain">
-          {#each m.offene_vorgaenge as v (v.case_id)}
+          {#each m.open_cases as v (v.case_id)}
             <li>
               <a href={`#/eingang/${v.case_id}`}>{v.belegdatum ? t('meldung.offen.vorgang', { datum: datum(v.belegdatum) }) : t('meldung.offen.ohne_datum')}</a>
               {#if v.wirkung}<span class="quiet">{t('meldung.offen.wirkung', { betrag: geld(v.wirkung.zahllast) })}</span>{/if}

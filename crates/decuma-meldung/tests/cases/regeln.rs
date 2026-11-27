@@ -29,14 +29,23 @@ pub struct Regeln {
 }
 
 impl Regeln {
-    // ponytail: one version per rule set (all of 2026); select by the period's date once a
-    // second year is loaded.
+    /// The rule data of 2026 (the newest version of each rule set).
     pub fn laden() -> Self {
+        Self::am(None)
+    }
+
+    /// The rule data valid on a day: per rule set the newest version starting on or before it (the
+    /// newest of all without a day, or when the rule set starts later; ponytail: a rule set without
+    /// a version of that year falls back to its newest one, enough for the Voranmeldung runner).
+    pub fn am(tag: Option<NaiveDate>) -> Self {
         let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
         let eine = |art: Art, kennung: &str| {
             let v: Vec<_> = alle.iter().filter(|v| v.0 == art && v.1 == kennung).collect();
-            assert_eq!(v.len(), 1, "{art:?} {kennung}: one version expected");
-            v[0].clone()
+            let passend = v.iter().filter(|v| tag.is_none_or(|t| v.2 <= t)).max_by_key(|v| v.2);
+            (*passend
+                .or(v.iter().max_by_key(|v| v.2))
+                .unwrap_or_else(|| panic!("{art:?} {kennung}")))
+            .clone()
         };
         let (_, kennung, ab, inhalt) = eine(Art::Formulardefinition, "ustva");
         let def = Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap();
@@ -49,7 +58,7 @@ impl Regeln {
         let bis_von = |prefix: &str| -> NaiveDate {
             decuma_regelwerk::eingebaut()
                 .iter()
-                .find(|d| d.name.starts_with(prefix))
+                .find(|d| d.name.contains(prefix))
                 .and_then(|d| {
                     d.text
                         .lines()
@@ -57,10 +66,10 @@ impl Regeln {
                 })
                 .unwrap_or_else(|| panic!("gueltig_bis of {prefix}"))
         };
-        let bis = bis_von("frist-feiertage");
+        let bis = bis_von("frist-feiertage-");
         Regeln {
             def,
-            def_bis: bis_von("formulardefinition-ustva-"),
+            def_bis: bis_von(&format!("formulardefinition-ustva-{ab}.toml")),
             schluessel: serde_json::from_value(s).unwrap(),
             schluessel_ab,
             frist: Regel {

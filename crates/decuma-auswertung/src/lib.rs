@@ -689,7 +689,8 @@ pub struct Knoten {
     pub konten: Vec<KontoWert>,
     // Internal: § 268 Abs. 1 Satz 2 HGB; kb abschlussbuchungen.md, section 10
     /// The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
-    /// Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; not in the
+    /// Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; under the
+    /// Kapitalrücklage the called-up Nachschusskapital (§ 42 Abs. 2 Satz 3 GmbHG); not in the
     /// Kleinst form.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub davon: Option<KontoWert>,
@@ -1341,6 +1342,11 @@ fn virtuell_benennen(ctx: &Ctx, knoten: &mut [Knoten]) {
         if let Some(d) = &mut n.davon {
             d.bezeichnung = match d.virtuell.as_deref() {
                 Some("davon_gewinnvortrag") => tx(ctx, "of which Gewinnvortrag", "davon Gewinnvortrag"),
+                Some("davon_nachschusskapital") => tx(
+                    ctx,
+                    "of which called-up Nachschusskapital",
+                    "davon eingefordertes Nachschusskapital",
+                ),
                 _ => tx(ctx, "of which Verlustvortrag", "davon Verlustvortrag"),
             };
         }
@@ -1483,6 +1489,16 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
             }
         }
     }
+    // § 42 Abs. 2 Satz 3 GmbHG: the amount of the claim on called-up Nachschüsse stands in the
+    // Kapitalrücklage separately (kb jahresabschluss/gliederung-bilanz-und-guv.md, "Kapitalrücklage
+    // und eingeforderte Nachschüsse in beiden Kontenrahmen"; ja-bilanz-028).
+    let nachschuss = konten
+        .get("aktiva.B.II.eingeforderte_nachschuesse")
+        .into_iter()
+        .flatten()
+        .fold((Betrag::ZERO, Betrag::ZERO), |a, k: &KontoWert| {
+            (a.0 + k.wert, a.1 + k.vergleich)
+        });
     let g = &b.plan.gliederung;
     let max = match form {
         Form::Gross => 3,
@@ -1534,6 +1550,20 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
                 }
                 .into(),
             ),
+        });
+    }
+    if nachschuss != (Betrag::ZERO, Betrag::ZERO)
+        && let Some(n) = passiva
+            .iter_mut()
+            .flat_map(|n| n.kinder.iter_mut())
+            .find(|n| n.position == "passiva.A.II")
+    {
+        n.davon = Some(KontoWert {
+            konto: None,
+            bezeichnung: "davon eingefordertes Nachschusskapital".into(),
+            wert: nachschuss.0,
+            vergleich: nachschuss.1,
+            virtuell: Some("davon_nachschusskapital".into()),
         });
     }
     if b.einzelunternehmen {
@@ -2030,6 +2060,7 @@ pub struct Zahlungsposten {
     #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub text: String,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     pub meldung: Option<String>,
 }

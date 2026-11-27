@@ -64,7 +64,7 @@
     </p>
   </header>
 
-  <Naechster text={a.next_step.text} attn={!!a.freigabe_fehlt} />
+  <Naechster text={a.next_step.text} attn={!!a.release_missing} />
 
   {#if rf && zustand !== 'uebermittelt'}
     <section class="note" class:attn={offen86} data-testid="kz86">
@@ -121,9 +121,9 @@
   {/if}
 
   <div class="actions left cta">
-    {#if a.freigabe_fehlt && zustand !== 'uebermittelt' && zustand !== 'freigegeben'}
+    {#if a.release_missing && zustand !== 'uebermittelt' && zustand !== 'freigegeben'}
       <button type="button" class="btn primary" disabled>{t(cta as Key)}</button>
-      <span class="small quiet" data-testid="fehlt">{a.freigabe_fehlt.text}</span>
+      <span class="small quiet" data-testid="fehlt">{a.release_missing.text}</span>
     {:else}
       <a class="btn primary" href={freigabe}>{t(cta as Key)}</a>
     {/if}

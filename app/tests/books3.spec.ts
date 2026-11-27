@@ -56,7 +56,7 @@ async function kunde(page: Page, h: H, extra: Record<string, unknown> = {}) {
 async function produkt(page: Page, h: H, preis = '100.00') {
   const r = await api(page.request, 'commands', 'product.create', { name: 'Beratung', einheit: 'Stunde', preis_netto: preis, category: 'erloes_inland_19', steuersatz: '19' }, h)
   ok(r)
-  return r.body.produkt_id as string
+  return r.body.product_id as string
 }
 /** An issued Rechnung over 10 hours at 100 euros: 1,190.00 gross. */
 async function rechnung(page: Page, h: H, k: string, p: string) {
@@ -64,7 +64,7 @@ async function rechnung(page: Page, h: H, k: string, p: string) {
   ok(e)
   const a = await api(page.request, 'commands', 'invoice.issue', { invoice_id: e.body.invoice_id }, h)
   ok(a)
-  return a.body as { invoice_id: string; posten_id: string; number: string }
+  return a.body as { invoice_id: string; open_item_id: string; number: string }
 }
 const pruefen = async (page: Page, isMobile: boolean) => {
   await a11y(page)
@@ -252,7 +252,7 @@ test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die
   await alt.getByRole('button', { name: 'Trotzdem senden' }).click()
   await expect(fall.getByTestId('verlauf')).toContainText('Stufe 1 · gesendet')
 
-  ok(await api(page.request, 'commands', 'payment.record', { posten: [{ posten_id: r.posten_id, amount: '190.00' }], date: '2026-03-24', weg: 'bar' }, h))
+  ok(await api(page.request, 'commands', 'payment.record', { posten: [{ open_item_id: r.open_item_id, amount: '190.00' }], date: '2026-03-24', weg: 'bar' }, h))
   await page.reload()
   await fall.getByRole('button', { name: 'Aussetzen' }).click()
   await expect(fall.getByRole('alert')).toHaveAttribute('data-code', 'validation')

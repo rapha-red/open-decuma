@@ -99,12 +99,15 @@ struct Row {
     konten: Value,
     checkliste: Value,
     buchungen: Vec<Uuid>,
+    kontakte: Value,
+    belege: Value,
+    angelegt: Value,
 }
 
 async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Row, Error> {
     sqlx::query_as(
         "select id, betrieb_id, art, beginn, zustand, dateien, salden, eroeffnung, akzeptiert, meldungen,
-                antworten, konten, checkliste, buchungen
+                antworten, konten, checkliste, buchungen, kontakte, belege, angelegt
          from umstieg where id = $1",
     )
     .bind(id)
@@ -150,6 +153,8 @@ async fn setzen(ctx: &mut Ctx, id: Uuid, feld: &str, wert: Value) -> Result<(), 
         "meldungen" => "update umstieg set meldungen = $2 where id = $1",
         "antworten" => "update umstieg set antworten = $2 where id = $1",
         "konten" => "update umstieg set konten = $2 where id = $1",
+        "kontakte" => "update umstieg set kontakte = $2 where id = $1",
+        "belege" => "update umstieg set belege = $2 where id = $1",
         _ => "update umstieg set checkliste = $2 where id = $1",
     };
     sqlx::query(sql).bind(id).bind(wert).execute(ctx.db()).await?;
@@ -355,21 +360,7 @@ impl Command for DateiHinzufuegen {
         if dateien.iter().any(|d| d.hash == hash) {
             return Ok(antwort(true));
         }
-        let ablage = ctx.services.get::<Ablage>()?;
-        let h = ablage.ablegen(ctx, bytes, "text/csv").await?;
-        let einlieferung = Uuid::new_v4();
-        sqlx::query(
-            "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
-             values ($1, $2, 'datei_import', $3, $4, $5, $6)",
-        )
-        .bind(ctx.target.id())
-        .bind(einlieferung)
-        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
-        .bind(format!("umstieg:{}:{hash}", r.id))
-        .bind(vec![h.to_vec()])
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?;
+        let einlieferung = ablegen(ctx, r.id, bytes, "text/csv").await?;
         dateien.push(DateiEintrag {
             name: p.name,
             hash: hash.clone(),
@@ -410,6 +401,277 @@ impl Command for DateiEntfernen {
         }
         setzen(ctx, r.id, "dateien", json!(d)).await?;
         Ok(Zugeordnet { umstieg_id: r.id })
+    }
+}
+
+/// Stores a file of an Umstieg unchanged in the Belegablage with its Einlieferung (channel
+/// datei_import, key `umstieg:<id>:<hash>`): the provenance of every imported file.
+async fn ablegen(ctx: &mut Ctx, umstieg: Uuid, bytes: Vec<u8>, medientyp: &str) -> Result<Uuid, Error> {
+    let ablage = ctx.services.get::<Ablage>()?;
+    let h = ablage.ablegen(ctx, bytes, medientyp).await?;
+    let einlieferung = Uuid::new_v4();
+    sqlx::query(
+        "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
+         values ($1, $2, 'datei_import', $3, $4, $5, $6)",
+    )
+    .bind(ctx.target.id())
+    .bind(einlieferung)
+    .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+    .bind(format!("umstieg:{umstieg}:{}", hex::encode(h)))
+    .bind(vec![h.to_vec()])
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(einlieferung)
+}
+
+fn hash_von(h: &str) -> Result<decuma_belege::Hash, Error> {
+    hex::decode(h)
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| internal("stored hash"))
+}
+
+fn base64_lesen(inhalt: &str) -> Result<Vec<u8>, Error> {
+    base64::engine::general_purpose::STANDARD
+        .decode(inhalt.as_bytes())
+        .map_err(|_| validation("content is not base64", "content ist kein base64."))
+}
+
+// ---------- contacts and Belege (#204) ----------
+
+/// A contacts file of an Umstieg: what business_partner.import reads, kept until applying.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegContactsFile")]
+pub struct KontakteEintrag {
+    pub name: String,
+    pub hash: String,
+    pub role: String,
+    #[serde(default)]
+    pub assignment: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    #[serde(rename = "customer_kind")]
+    pub kundenart: Option<String>,
+    /// Rows that become a new Geschäftspartner.
+    pub new: usize,
+    /// Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the
+    /// file: the partner stays unchanged, nothing is merged.
+    pub existing: usize,
+    /// Partner number to name: an imported Personenkonto of that number takes the name.
+    #[serde(default)]
+    pub numbers: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegContactsPayload")]
+pub struct KontaktePayload {
+    pub umstieg_id: Uuid,
+    /// The file name, for the messages.
+    pub name: String,
+    /// kunde or lieferant.
+    pub role: String,
+    /// The contacts list of the previous program as CSV (columns as business_partner.import reads
+    /// them), base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
+    pub content: String,
+    /// Column name to field or nicht_uebernehmen; absent: proposed from the column names.
+    #[serde(default)]
+    pub assignment: Option<BTreeMap<String, String>>,
+    /// For Kunden: the kundenart of every row without a value of its own.
+    #[serde(default)]
+    #[serde(rename = "customer_kind")]
+    pub kundenart: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegContactsAdded")]
+pub struct KontakteAufgenommen {
+    pub umstieg_id: Uuid,
+    pub hash: String,
+    pub new: usize,
+    pub existing: usize,
+}
+
+pub struct KontakteHinzufuegen;
+
+impl Command for KontakteHinzufuegen {
+    const NAME: &'static str = "migration.add_contacts";
+    const DESCRIPTION: &'static str = "Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const SECRET: &'static [&'static str] = &["content"];
+    type Payload = KontaktePayload;
+    type Output = KontakteAufgenommen;
+    async fn handle(p: KontaktePayload, ctx: &mut Ctx) -> Result<KontakteAufgenommen, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let bytes = base64_lesen(&p.content)?;
+        if bytes.starts_with(b"\"EXTF\"") || bytes.starts_with(b"EXTF;") {
+            return Err(validation(
+                format!("{}: a DATEV-Format master data file is not read for contacts", p.name),
+                format!("{}: Eine Stammdatendatei im DATEV-Format wird für Kontakte nicht gelesen.", p.name),
+            )
+            .next("Export the Kunden and Lieferanten of the previous program as a CSV list (name, number, address) and add that file.")
+            .next_de("Exportiere die Kunden und Lieferanten im bisherigen Programm als CSV-Liste (Name, Nummer, Anschrift) und füge diese Datei hinzu."));
+        }
+        let hash = hex::encode(Sha256::digest(&bytes));
+        let mut kontakte: Vec<KontakteEintrag> = von(&r.kontakte);
+        if let Some(k) = kontakte.iter().find(|k| k.hash == hash) {
+            return Ok(KontakteAufgenommen {
+                umstieg_id: r.id,
+                hash,
+                new: k.new,
+                existing: k.existing,
+            });
+        }
+        let v = ctx
+            .ausfuehren(
+                "business_partner.import",
+                json!({ "content": p.content, "role": p.role, "assignment": p.assignment, "kundenart": p.kundenart, "preview": true }),
+                None,
+            )
+            .await?;
+        let fehler: Vec<String> = v["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|z| z["status"] == "fehler")
+            .map(|z| format!("{} {}: {}", p.name, z["zeile"], z["error"].as_str().unwrap_or_default()))
+            .collect();
+        if !fehler.is_empty() {
+            return Err(validation(fehler.join("; "), fehler.join("; "))
+                .next("Correct the named rows, or map the columns (assignment) and give the kundenart.")
+                .next_de("Berichtige die genannten Zeilen, oder ordne die Spalten zu und gib die Kundenart an."));
+        }
+        let spalte = |f: &str| {
+            v["columns"]
+                .as_array()
+                .and_then(|c| c.iter().position(|s| s["feld"] == f))
+        };
+        let mut numbers = BTreeMap::new();
+        if let (Some(n), Some(m)) = (spalte("number"), spalte("name")) {
+            for z in decuma_buchhaltung::partner::csv_lesen(&bytes).iter().skip(1) {
+                if let (Some(nr), Some(name)) = (z.get(n), z.get(m))
+                    && !nr.trim().is_empty()
+                {
+                    numbers
+                        .entry(nr.trim().to_string())
+                        .or_insert_with(|| name.trim().to_string());
+                }
+            }
+        }
+        let zahl = |k: &str| v[k].as_u64().unwrap_or(0) as usize;
+        let (new, existing) = (zahl("neu"), zahl("schon_vorhanden"));
+        ablegen(ctx, r.id, bytes, "text/csv").await?;
+        kontakte.push(KontakteEintrag {
+            name: p.name,
+            hash: hash.clone(),
+            role: p.role,
+            assignment: p.assignment,
+            kundenart: p.kundenart,
+            new,
+            existing,
+            numbers,
+        });
+        setzen(ctx, r.id, "kontakte", json!(kontakte)).await?;
+        Ok(KontakteAufgenommen {
+            umstieg_id: r.id,
+            hash,
+            new,
+            existing,
+        })
+    }
+}
+
+/// A document of the previous program added to an Umstieg.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegBelegFile")]
+pub struct BelegEintrag {
+    pub name: String,
+    pub hash: String,
+    #[serde(rename = "media_type")]
+    pub medientyp: String,
+    pub belegfeld1: String,
+    #[serde(rename = "delivery_id")]
+    pub einlieferung_id: Uuid,
+    /// Imported Buchungen whose Belegfeld 1 it is (filled by the analysis); none: the file goes to
+    /// the Eingang with a Rückfrage when applying.
+    #[serde(default)]
+    pub buchungen: usize,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "UmstiegBelegPayload")]
+pub struct BelegPayload {
+    pub umstieg_id: Uuid,
+    /// The file name; without belegfeld1, the name without its extension is the Belegfeld 1.
+    pub name: String,
+    /// The document (PDF, PNG, JPEG or XML), base64. Not written to the Command-Log.
+    #[schemars(extend("contentEncoding" = "base64"))]
+    pub content: String,
+    /// The Belegfeld 1 (invoice or document number) of the imported Buchungen it belongs to.
+    #[serde(default)]
+    pub belegfeld1: Option<String>,
+}
+
+pub struct BelegHinzufuegen;
+
+impl Command for BelegHinzufuegen {
+    const NAME: &'static str = "migration.add_beleg";
+    const DESCRIPTION: &'static str = "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const SECRET: &'static [&'static str] = &["content"];
+    type Payload = BelegPayload;
+    type Output = BelegEintrag;
+    async fn handle(p: BelegPayload, ctx: &mut Ctx) -> Result<BelegEintrag, Error> {
+        let r = offen(ctx, p.umstieg_id).await?;
+        let bytes = base64_lesen(&p.content)?;
+        let medientyp = if bytes.starts_with(b"%PDF") {
+            "application/pdf"
+        } else if bytes.starts_with(b"\x89PNG") {
+            "image/png"
+        } else if bytes.starts_with(b"\xFF\xD8\xFF") {
+            "image/jpeg"
+        } else if bytes.trim_ascii_start().starts_with(b"<") {
+            "application/xml"
+        } else if bytes.starts_with(b"PK") {
+            return Err(validation(
+                format!("{}: a package (ZIP) is not read", p.name),
+                format!("{}: Ein Paket (ZIP) wird nicht gelesen.", p.name),
+            )
+            .next("Unpack it and add each document with the Belegfeld 1 of its Buchung.")
+            .next_de("Entpacke es und füge jeden Beleg einzeln hinzu, mit dem Belegfeld 1 seiner Buchung."));
+        } else {
+            return Err(validation(
+                format!("{}: a Beleg is a PDF, PNG, JPEG or XML file", p.name),
+                format!("{}: Ein Beleg ist eine PDF-, PNG-, JPEG- oder XML-Datei.", p.name),
+            )
+            .next("Save the document as PDF and add it again.")
+            .next_de("Speichere den Beleg als PDF und füge ihn erneut hinzu."));
+        };
+        let belegfeld1 = p
+            .belegfeld1
+            .clone()
+            .unwrap_or_else(|| p.name.rsplit_once('.').map_or(p.name.as_str(), |x| x.0).to_string())
+            .trim()
+            .to_string();
+        let hash = hex::encode(Sha256::digest(&bytes));
+        let mut belege: Vec<BelegEintrag> = von(&r.belege);
+        if let Some(b) = belege.iter().find(|b| b.hash == hash) {
+            return Ok(b.clone());
+        }
+        let einlieferung_id = ablegen(ctx, r.id, bytes, medientyp).await?;
+        let e = BelegEintrag {
+            name: p.name,
+            hash,
+            medientyp: medientyp.into(),
+            belegfeld1,
+            einlieferung_id,
+            buchungen: 0,
+        };
+        belege.push(e.clone());
+        setzen(ctx, r.id, "belege", json!(belege)).await?;
+        Ok(e)
     }
 }
 
@@ -571,7 +833,7 @@ pub struct Zuordnen;
 
 impl Command for Zuordnen {
     const NAME: &'static str = "migration.assign";
-    const DESCRIPTION: &'static str = "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.";
+    const DESCRIPTION: &'static str = "Answer a mapping question of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
@@ -663,7 +925,7 @@ pub struct ZeileBeantworten;
 
 impl Command for ZeileBeantworten {
     const NAME: &'static str = "migration.answer_row";
-    const DESCRIPTION: &'static str = "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.";
+    const DESCRIPTION: &'static str = "Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZeilePayload;
     type Output = Zugeordnet;
@@ -789,7 +1051,7 @@ impl Command for MeldungBeantworten {
 
 /// What the DATEV-Format does not carry: the rows of the checklist (kb "Was das Format nicht
 /// trägt"; issue #126), each with its screen.
-const CHECKLISTE: [(&str, &str, &str); 7] = [
+const CHECKLISTE: [(&str, &str, &str); 6] = [
     (
         "anlagen",
         "Anlagevermögen ins Anlagenverzeichnis übernehmen",
@@ -819,12 +1081,6 @@ const CHECKLISTE: [(&str, &str, &str); 7] = [
         "kontoauszug",
         "Ersten Kontoauszug nach dem Stichtag einlesen",
         "#/konto/unternehmen/bank",
-    ),
-    // A known limit (requirements answer 3): the master data files and the Belegpaket are not read.
-    (
-        "kontakte_belege",
-        "Kontakte und Belege werden nicht übernommen",
-        "#/einnahmen/kunden",
     ),
 ];
 
@@ -998,6 +1254,15 @@ pub struct Analyse {
     pub zur_bestaetigung: Vec<Bestaetigung>,
     #[serde(rename = "checklist")]
     pub checkliste: Vec<Punkt>,
+    /// The contacts files; applying creates `contacts_new` partners.
+    pub contacts: Vec<KontakteEintrag>,
+    pub contacts_new: usize,
+    pub contacts_existing: usize,
+    /// The documents; `belege_linked` hang at an imported Buchung, `belege_to_inbox` go to the
+    /// Eingang with a Rückfrage.
+    pub belege: Vec<BelegEintrag>,
+    pub belege_linked: usize,
+    pub belege_to_inbox: usize,
     /// Nothing is open: the Umstieg can be applied.
     #[serde(rename = "ready")]
     pub bereit: bool,
@@ -1018,6 +1283,15 @@ struct Stand {
     entwuerfe: Vec<Entwurf>,
     konten_neu: Vec<(String, String, String)>,
     dateien: Vec<DateiEintrag>,
+}
+
+/// The draft carries this Belegfeld 1: on its own line, or on one of the opening lines.
+fn belegfeld_von(e: &Entwurf, feld: &str) -> bool {
+    !feld.is_empty()
+        && (e.herkunft["belegfeld1"] == feld
+            || e.herkunft["eroeffnung"]
+                .as_array()
+                .is_some_and(|l| l.iter().any(|x| x["belegfeld1"] == feld)))
 }
 
 /// An amount with two decimals and without a negative zero, as the analysis shows it.
@@ -1638,6 +1912,19 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
         })
         .collect();
     let rueckfragen: Vec<Rueckfrage> = rueckfragen.into_values().collect();
+    let contacts: Vec<KontakteEintrag> = von(&r.kontakte);
+    for k in &contacts {
+        for (nr, name) in &k.numbers {
+            if let Some(x) = konten_neu.get_mut(nr) {
+                x.1 = name.clone();
+            }
+        }
+    }
+    let mut belege: Vec<BelegEintrag> = von(&r.belege);
+    for b in &mut belege {
+        b.buchungen = entwuerfe.iter().filter(|e| belegfeld_von(e, &b.belegfeld1)).count();
+    }
+    let belege_linked = belege.iter().filter(|b| b.buchungen > 0).count();
     let bereit = !stapel.is_empty() || eroeffnung_liste.is_some();
     let bereit = bereit
         && rueckfragen.is_empty()
@@ -1672,6 +1959,12 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
             })
             .collect(),
         checkliste,
+        contacts_new: contacts.iter().map(|k| k.new).sum(),
+        contacts_existing: contacts.iter().map(|k| k.existing).sum(),
+        contacts,
+        belege_to_inbox: belege.len() - belege_linked,
+        belege_linked,
+        belege,
         bereit,
         analyse_hash: String::new(),
     };
@@ -1703,7 +1996,7 @@ pub struct AnalyseLesen;
 
 impl Command for AnalyseLesen {
     const NAME: &'static str = "migration.analysis";
-    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.";
+    const DESCRIPTION: &'static str = "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping questions, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply.";
     const KIND: Kind = Kind::Query;
     type Payload = IdPayload;
     type Output = Analyse;
@@ -1771,13 +2064,16 @@ pub struct Angewendet {
     pub konten_angelegt: usize,
     /// Meldungen recorded as extern abgegeben.
     pub meldungen_erfasst: Vec<String>,
+    pub contacts_created: usize,
+    pub belege_linked: usize,
+    pub belege_to_inbox: usize,
 }
 
 pub struct Anwenden;
 
 impl Command for Anwenden {
     const NAME: &'static str = "migration.apply";
-    const DESCRIPTION: &'static str = "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed.";
+    const DESCRIPTION: &'static str = "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a question, a difference or a period is open, or when the analysis changed.";
     // Marked like the Freigabe: a person of the Mandant with the Freigabe capability, never a
     // program, whatever the Freigaberichtlinie says.
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -1846,6 +2142,30 @@ impl Command for Anwenden {
                 "Füge die Dateien und die Summen- und Saldenliste zum Stichtag hinzu.",
             ));
         }
+        let ablage = ctx.services.get::<Ablage>()?;
+        let Target::Mandant(mandant) = ctx.target else {
+            return Err(internal("an Umstieg belongs to a Mandant"));
+        };
+        let mut partner: Vec<Value> = vec![];
+        for k in &a.contacts {
+            let (_, bytes) = ablage.lesen(ctx.db(), mandant, &hash_von(&k.hash)?).await?;
+            let v = ctx
+                .ausfuehren(
+                    "business_partner.import",
+                    json!({ "content": base64::engine::general_purpose::STANDARD.encode(bytes), "role": k.role,
+                        "assignment": k.assignment, "kundenart": k.kundenart, "preview": false }),
+                    None,
+                )
+                .await?;
+            partner.extend(
+                v["rows"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|z| z["status"] == "neu")
+                    .map(|z| z["business_partner_id"].clone()),
+            );
+        }
         for (k, art, bez) in &s.konten_neu {
             ctx.ausfuehren(
                 "konto.create",
@@ -1886,8 +2206,37 @@ impl Command for Anwenden {
             )
             .await?
         };
+        // The documents: a Beleg each, at every Buchung of its Belegfeld 1, or in the Eingang with a
+        // Rückfrage when no imported Buchung carries it (never at another one).
+        let mut dokumente = vec![];
+        let mut vorgaenge = vec![];
+        for b in &a.belege {
+            let seite = hash_von(&b.hash)?.to_vec();
+            if b.buchungen > 0 {
+                let id = journal::neuer_beleg(ctx, &[seite], Some(b.einlieferung_id), None, None, &[], None).await?;
+                dokumente.push((b.belegfeld1.clone(), id));
+            } else {
+                let v = decuma_buchhaltung::eingang::vorgang_anlegen(ctx, r.betrieb_id).await?;
+                journal::neuer_beleg(ctx, &[seite], Some(b.einlieferung_id), Some(v), None, &[], None).await?;
+                decuma_buchhaltung::eingang::rueckfrage_anlegen(
+                    ctx,
+                    v,
+                    "migration_beleg_without_buchung",
+                    &["book", "assign"],
+                    json!({
+                        "frage_de": format!("Zum Beleg {} gibt es keine übernommene Buchung mit dem Belegfeld {}. Buchen oder einer Buchung zuordnen?", b.name, b.belegfeld1),
+                        "frage_en": format!("No imported Buchung carries the Belegfeld {} of the document {}. Book it, or assign it to a Buchung?", b.belegfeld1, b.name),
+                        "zeile": b.name,
+                    }),
+                )
+                .await?;
+                vorgaenge.push(v);
+            }
+        }
         let mut ids = vec![];
         for e in s.entwuerfe {
+            let mut belege = vec![beleg];
+            belege.extend(dokumente.iter().filter(|d| belegfeld_von(&e, &d.0)).map(|d| d.1));
             let plan = journal::plan(ctx, r.betrieb_id, e.datum, true).await?;
             let (id, _) = journal::buchen(
                 ctx,
@@ -1897,7 +2246,7 @@ impl Command for Anwenden {
                     datum: e.datum,
                     text: e.text,
                     zeilen: e.zeilen,
-                    belege: vec![beleg],
+                    belege,
                     vorgang: None,
                     storno_von: None,
                     korrektur_von: None,
@@ -1933,11 +2282,12 @@ impl Command for Anwenden {
                 .await?;
             erfasst.push(meldung.clone());
         }
-        sqlx::query("update umstieg set zustand = 'angewendet', buchungen = $2, analyse_hash = $3, angewendet_am = $4 where id = $1")
+        sqlx::query("update umstieg set zustand = 'angewendet', buchungen = $2, analyse_hash = $3, angewendet_am = $4, angelegt = $5 where id = $1")
             .bind(r.id)
             .bind(&ids)
             .bind(&p.analyse_hash)
             .bind(ctx.now)
+            .bind(json!({ "partner": partner, "vorgaenge": vorgaenge }))
             .execute(ctx.db())
             .await?;
         ctx.emit(
@@ -1949,6 +2299,9 @@ impl Command for Anwenden {
             buchungen: ids.len(),
             konten_angelegt: s.konten_neu.len(),
             meldungen_erfasst: erfasst,
+            contacts_created: partner.len(),
+            belege_linked: a.belege_linked,
+            belege_to_inbox: a.belege_to_inbox,
         })
     }
 }
@@ -2020,6 +2373,37 @@ impl Command for Zuruecknehmen {
         for id in r.buchungen.iter().rev() {
             journal::stornieren(ctx, *id).await?;
             n += 1;
+        }
+        // What applying created besides Buchungen: its partners go (archived when something else
+        // refers to them meanwhile), its Vorgänge in the Eingang are closed. The stored files stay
+        // as evidence (GoBD), at reversed Buchungen only.
+        let partner: Vec<Uuid> = von(&r.angelegt["partner"]);
+        sqlx::query(
+            "delete from geschaeftspartner g where id = any($1)
+               and not exists (select 1 from rechnung x where x.kunde_id = g.id)
+               and not exists (select 1 from angebot x where x.kunde_id = g.id)
+               and not exists (select 1 from serie x where x.kunde_id = g.id)
+               and not exists (select 1 from buchung_partner x where x.geschaeftspartner_id = g.id)
+               and not exists (select 1 from fixkosten x where x.lieferant_id = g.id)
+               and not exists (select 1 from ustid_abfrage x where x.geschaeftspartner_id = g.id)",
+        )
+        .bind(&partner)
+        .execute(ctx.db())
+        .await?;
+        sqlx::query("update geschaeftspartner set archiviert_am = $2 where id = any($1) and archiviert_am is null")
+            .bind(&partner)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        let vorgaenge: Vec<Uuid> = von(&r.angelegt["vorgaenge"]);
+        let offen: Vec<Uuid> = sqlx::query_scalar(
+            "select id from vorgang where id = any($1) and zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+        )
+        .bind(&vorgaenge)
+        .fetch_all(ctx.db())
+        .await?;
+        for v in offen {
+            decuma_buchhaltung::eingang::erledigen(ctx, v, "umstieg_zurueckgenommen", None).await?;
         }
         sqlx::query("update umstieg set zustand = 'zurueckgenommen' where id = $1")
             .bind(r.id)
@@ -2316,7 +2700,7 @@ impl Command for DatevExportieren {
         if offene > 0 {
             ctx.warn(
                 "export_has_open_cases",
-                &format!("{offene} Vorgänge in the Eingang are not booked yet; the export holds only what is booked."),
+                &format!("{offene} Vorgänge in the Eingang are not booked yet (inbox.list); the export holds only what is booked."),
                 &format!("{offene} Vorgänge im Eingang sind noch nicht gebucht; der Export enthält nur Gebuchtes."),
             );
         }

@@ -977,6 +977,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Datei zum Umstieg hinzugefügt",
     ),
     (
+        "migration.add_contacts",
+        "Contacts added to the Umstieg",
+        "Kontakte zum Umstieg hinzugefügt",
+    ),
+    (
+        "migration.add_beleg",
+        "Beleg added to the Umstieg",
+        "Beleg zum Umstieg hinzugefügt",
+    ),
+    (
         "migration.remove_file",
         "File removed from the Umstieg",
         "Datei aus dem Umstieg entfernt",

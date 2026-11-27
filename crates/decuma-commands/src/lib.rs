@@ -440,6 +440,9 @@ pub struct Error {
     /// ([`Code::next_step`]).
     pub next_step: Option<String>,
     pub next_step_de: Option<String>,
+    /// Fields that complete the refused call when the refusal carries a proposal: merged into its
+    /// payload, the same call goes through (`retry_payload` of a problem).
+    pub retry_payload: Option<Box<serde_json::Value>>,
 }
 
 impl Error {
@@ -450,7 +453,23 @@ impl Error {
             message_de: None,
             next_step: None,
             next_step_de: None,
+            retry_payload: None,
         }
+    }
+    /// The fields that complete the refused call ([`Error::retry_payload`]).
+    pub fn retry(mut self, payload: serde_json::Value) -> Self {
+        self.retry_payload = Some(Box::new(payload));
+        self
+    }
+    /// The retry fields under `key`, for a Command whose payload holds the refused part there.
+    pub fn nest(mut self, key: &str) -> Self {
+        self.retry_payload = self.retry_payload.map(|v| Box::new(serde_json::json!({ key: *v })));
+        self
+    }
+    /// Without retry fields: the caller's payload does not have the refused part's shape.
+    pub fn without_retry(mut self) -> Self {
+        self.retry_payload = None;
+        self
     }
     /// The German text of the message.
     pub fn de(mut self, message: impl Into<String>) -> Self {
@@ -484,12 +503,12 @@ impl Error {
     /// The Command the English next step names, for an agent whatever the language of the text
     /// (`next_command` of a problem): the first word of it that is the name of a registered Command.
     pub fn next_command(&self) -> Option<&'static str> {
-        befehl_in(self.next_step.as_deref()?)
+        named_command(self.next_step.as_deref()?)
     }
 }
 
-/// The first word of a text that is the name of a registered Command or query.
-fn befehl_in(text: &str) -> Option<&'static str> {
+/// The first word of an English text that is the name of a registered Command.
+pub fn named_command(text: &str) -> Option<&'static str> {
     let namen = BEFEHLE.get()?;
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
         .find_map(|w| namen.get(w.trim_matches('.')).copied())
@@ -979,8 +998,7 @@ impl Ctx {
         self.warnungen.push(Warnung {
             code: code.into(),
             text: self.sprache.pick(en, de).into(),
-            // From the English text: the German one names no Command (it is read by people).
-            next_command: befehl_in(en).map(Into::into),
+            next_command: named_command(en).map(Into::into),
         });
     }
     /// Emits an Event, written to the outbox with the log entry.
@@ -1826,7 +1844,7 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
             }
         }
         for w in alle.iter_mut().filter(|w| w.get("next_command").is_none()) {
-            if let Some(n) = w["text"].as_str().and_then(befehl_in) {
+            if let Some(n) = w["text"].as_str().and_then(named_command) {
                 w["next_command"] = n.into();
             }
         }

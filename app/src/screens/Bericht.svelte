@@ -185,7 +185,7 @@
           {@const posten = lq.posten.filter((p) => p.date >= w.von && p.date <= w.bis)}
           <tr>
             <td class="first">{t('lq.ab', { date: datum(w.von) })}</td>
-            <td data-label={t('lq.was')}>{#each posten as p, i (i)}{i ? ', ' : ''}<a href={p.meldung ? `#/steuern/${p.meldung}` : p.posten_id ? `#/auswertungen/offene-posten/${p.posten_id}` : undefined}>{p.text}</a>{/each}</td>
+            <td data-label={t('lq.was')}>{#each posten as p, i (i)}{i ? ', ' : ''}<a href={p.meldung ? `#/steuern/${p.meldung}` : p.open_item_id ? `#/auswertungen/offene-posten/${p.open_item_id}` : undefined}>{p.text}</a>{/each}</td>
             <td class="num" data-label={t('lq.rein')}>{Number(w.eingaenge) ? geld(w.eingaenge) : ''}</td>
             <td class="num" data-label={t('lq.raus')}>{Number(w.ausgaenge) ? geld(-(cent(String(w.ausgaenge)) ?? 0)) : ''}</td>
             <td class="num" data-label={t('lq.steuern')}>{Number(w.steuern) ? geld(-(cent(String(w.steuern)) ?? 0)) : ''}</td>

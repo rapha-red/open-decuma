@@ -44,7 +44,7 @@ class AbgangErgebnis(TypedDict):
 
 
 class AbgangPayload(TypedDict):
-    anlage_id: str
+    asset_id: str
     date: str
     erloes: Decimal | str
     zeitanteil: NotRequired[Zeitanteil | None]
@@ -74,22 +74,22 @@ class Abgerechnet(TypedDict):
 class Abgleich(TypedDict):
     assigned: Decimal | str
     assignments: list[Zuordnung]
+    balance_after: Decimal | str
     bank_account: KontoKurz
     candidates: list[Kandidat]
     case_id: NotRequired[str | None]
+    matches: bool
     offen: Decimal | str
-    passt: bool
     question: NotRequired[EingangRueckfrage | None]
-    saldo_danach: Decimal | str
     state: str
     umsatz: Bankumsatz
 
 
 class AbgleichGeklaert(TypedDict):
+    bank_transaction_id: str
     beleg_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
     question_id: str
-    umsatz_id: str
 
 
 class AbgleichGrund(TypedDict):
@@ -99,35 +99,36 @@ class AbgleichGrund(TypedDict):
 
 class AbgleichKlaerenPayload(TypedDict):
     answer: Antwort
+    bank_transaction_id: str
     category: NotRequired[str | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
     steuersatz: NotRequired[Decimal | str | None]
-    umsatz_id: str
 
 
 class AbgleichZugeordnet(TypedDict):
+    bank_transaction_id: str
     buchung_id: str
+    difference: NotRequired[BookedDifference | None]
     posten: list[PostenStand]
-    umsatz_id: str
 
 
 class AbgleichZuordnenPayload(TypedDict):
+    bank_transaction_id: str
     difference: NotRequired[AbgleichDifferenz | None]
     erfassung: NotRequired[Erfassung | None]
     fixkosten_lauf_id: NotRequired[str | None]
     posten: NotRequired[list[str] | None]
-    umbuchung_umsatz_id: NotRequired[str | None]
-    umsatz_id: str
+    transfer_bank_transaction_id: NotRequired[str | None]
     zahlung_buchung_id: NotRequired[str | None]
 
 
 class AbgleichenPayload(TypedDict):
+    bank_transaction_id: str
     konto: NotRequired[str | None]
     paid_on: NotRequired[str | None]
     rationale: NotRequired[str | None]
     schluessel: str
-    umsatz_id: str
     year: int
 
 
@@ -384,8 +385,14 @@ class Altersklasse(TypedDict):
 
 class Analyse(TypedDict):
     analyse_hash: str
+    belege: list[UmstiegBelegFile]
+    belege_linked: int
+    belege_to_inbox: int
     buchungen: int
     checklist: list[Punkt]
+    contacts: list[UmstiegContactsFile]
+    contacts_existing: int
+    contacts_new: int
     eroeffnung: NotRequired[Eroeffnung | None]
     files: list[DateiInfo]
     kind: str
@@ -564,17 +571,20 @@ class Angelegt(TypedDict):
 
 
 class Angewendet(TypedDict):
+    belege_linked: int
+    belege_to_inbox: int
     buchungen: int
+    contacts_created: int
     konten_angelegt: int
     meldungen_erfasst: list[str]
     umstieg_id: str
 
 
 class AnlageAngelegt(TypedDict):
-    anlage_id: str
-    anschaffungskosten: Decimal | str
-    behandlung: str
+    acquisition_cost: Decimal | str
+    asset_id: str
     origin: NotRequired[AfaHerkunft | None]
+    treatment: str
     years: NotRequired[int | None]
 
 
@@ -618,10 +628,9 @@ class AnlageV(TypedDict):
 class AnlageZeile(TypedDict):
     "An Anlage with its record id and current state."
     abgang: NotRequired[str | None]
+    acquisition_cost: Decimal | str
     afa_konto: NotRequired[str | None]
-    anlage_id: str
-    anschaffungskosten: Decimal | str
-    behandlung: str
+    asset_id: str
     buchung_id: str
     category: NotRequired[str | None]
     erloes: NotRequired[Decimal | str | None]
@@ -635,6 +644,7 @@ class AnlageZeile(TypedDict):
     plan: list[PlanZeile]
     rationale: NotRequired[str | None]
     satz: NotRequired[Decimal | str | None]
+    treatment: str
     umgebucht_am: NotRequired[str | None]
     voll_im_ersten_jahr: NotRequired[bool]
     years: NotRequired[int | None]
@@ -668,7 +678,6 @@ class AnmeldenPayload(TypedDict):
 class Anmeldung(TypedDict):
     bis: str
     deviations: list[LstaAbweichung]
-    freigabe_fehlt: NotRequired[LstaSchritt | None]
     frist: NotRequired[str | None]
     journal_stimmt: bool
     kennzahlen: list[AnmeldungKennzahl]
@@ -678,6 +687,7 @@ class Anmeldung(TypedDict):
     payment_until: NotRequired[str | None]
     period: str
     release: NotRequired[LstaFreigabe | None]
+    release_missing: NotRequired[LstaSchritt | None]
     rueckfrage_zahl_arbeitnehmer: NotRequired[LstaRueckfrageKz86 | None]
     stand: Any
     stand_hash: str
@@ -871,10 +881,11 @@ class AttentionItem(TypedDict):
     frist: NotRequired[Frist | None]
     href: NotRequired[str | None]
     kind: AttentionKind
-    needs_person: NotRequired[str | None]
+    needs_person: bool
     next_command: str
     next_payload: NotRequired[Any]
     overdue: bool
+    person_reason: NotRequired[str | None]
     reference: NotRequired[str | None]
     source: NotRequired[str | None]
     state: NotRequired[str | None]
@@ -927,7 +938,7 @@ class AusblickPayload(TypedDict):
 class AusbuchenPayload(TypedDict):
     befugnis: NotRequired[Befugnis | None]
     date: str
-    posten_id: str
+    open_item_id: str
     reason: AusfallGrund
 
 
@@ -950,7 +961,7 @@ class Ausgabe(TypedDict):
 class Ausgebucht(TypedDict):
     buchung_id: str
     number: int
-    posten_id: str
+    open_item_id: str
 
 
 class Ausgefuehrt(TypedDict):
@@ -1023,8 +1034,8 @@ class Aussetzung(TypedDict):
 
 
 class AusstellenPayload(TypedDict):
+    invoice_date: NotRequired[str | None]
     invoice_id: str
-    rechnungsdatum: NotRequired[str | None]
     unrelated_anzahlungen: NotRequired[bool]
 
 
@@ -1106,7 +1117,7 @@ class BankConnectionAccount(TypedDict):
 class BankEintrag(TypedDict):
     "The statement entry of a batch item: the bank's reference and the entry's total."
     amount: Decimal | str
-    bankreferenz: NotRequired[str | None]
+    bank_reference: NotRequired[str | None]
 
 
 class BankUndSteuerSetzen(TypedDict):
@@ -1136,41 +1147,41 @@ class Bankkonten(TypedDict):
 
 
 class Bankkonto(TypedDict):
-    anfangssaldo: Decimal | str
     anfangssaldo_eur: NotRequired[Decimal | str | None]
+    balance_not_checked: list[OffeneSaldenpruefung]
     bank_account_id: str
     betrieb_id: str
-    eroeffnet_am: str
+    closed_on: NotRequired[str | None]
+    currency: str
     euro_saldo: NotRequired[Decimal | str | None]
-    geschlossen_am: NotRequired[str | None]
     iban: str
     konto: str
     name: str
+    opened_on: str
+    opening_balance: Decimal | str
     profile_id: NotRequired[str | None]
     saldo: Saldo
-    saldo_nicht_geprueft: list[OffeneSaldenpruefung]
-    waehrung: str
 
 
 class BankkontoAenderung(TypedDict):
-    anfangssaldo: NotRequired[Decimal | str | None]
     bank_account_id: str
-    eroeffnet_am: NotRequired[str | None]
     iban: NotRequired[str | None]
     konto: NotRequired[str | None]
     name: NotRequired[str | None]
+    opened_on: NotRequired[str | None]
+    opening_balance: NotRequired[Decimal | str | None]
     profile_id: NotRequired[str | None]
 
 
 class BankkontoNeu(TypedDict):
-    anfangssaldo: Decimal | str
     anfangssaldo_eur: NotRequired[Decimal | str | None]
     betrieb_id: NotRequired[str | None]
-    eroeffnet_am: str
+    currency: NotRequired[str | None]
     iban: str
     konto: NotRequired[str | None]
     name: str
-    waehrung: NotRequired[str | None]
+    opened_on: str
+    opening_balance: Decimal | str
 
 
 class Bankprofil(TypedDict):
@@ -1183,9 +1194,9 @@ class Bankprofil(TypedDict):
 class Bankumsatz(TypedDict):
     amount: Decimal | str
     bank_account_id: str
-    bankreferenz: NotRequired[str | None]
+    bank_reference: NotRequired[str | None]
+    bank_transaction_id: str
     beleg_id: str
-    buchungstag: str
     delivery_id: str
     eintrag: NotRequired[BankEintrag | None]
     ende_zu_ende_referenz: NotRequired[str | None]
@@ -1193,9 +1204,9 @@ class Bankumsatz(TypedDict):
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     position: int
-    umsatz_id: str
-    valuta: NotRequired[str | None]
-    verwendungszweck: str
+    posting_date: str
+    remittance_info: str
+    value_date: NotRequired[str | None]
 
 
 class Bankverbindung(TypedDict):
@@ -1263,6 +1274,7 @@ class Beispiele(TypedDict):
 
 class Beitraege(TypedDict):
     beitragsgruppe: str
+    open_parts: list[OpenPart]
     rows: list[SvZeile]
     zuschuss: NotRequired[Zuschuss | None]
     zuschuss_versorgung: NotRequired[tuple[Decimal | str, Decimal | str] | None]
@@ -1344,22 +1356,22 @@ class Belegdaten(TypedDict):
 
 class BelegdatenEingabe(TypedDict):
     "The Belegdaten as a person or a caller types them."
-    aussteller: NotRequired[str | None]
-    aussteller_anschrift: NotRequired[str | None]
-    aussteller_steuernummer: NotRequired[str | None]
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
     brutto: NotRequired[Decimal | str | None]
+    currency: NotRequired[str | None]
     empfaenger: NotRequired[str | None]
-    empfaenger_anschrift: NotRequired[str | None]
+    issuer: NotRequired[str | None]
+    issuer_postal_address: NotRequired[str | None]
+    issuer_steuernummer: NotRequired[str | None]
     issuer_ust_idnr: NotRequired[str | None]
     leistung: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
+    recipient_postal_address: NotRequired[str | None]
     rows: NotRequired[list[ZeileErfassung]]
     skonto: NotRequired[Skonto | None]
-    waehrung: NotRequired[str | None]
 
 
 class BelegfeldBelegart(TypedDict):
@@ -1394,7 +1406,6 @@ class Belegfeldstring(TypedDict):
 
 class Belegzeile(TypedDict):
     amount_posted: NotRequired[Decimal | str | None]
-    aussteller: NotRequired[str | None]
     beleg_id: str
     belegart: NotRequired[Belegart | None]
     belegdatum: NotRequired[str | None]
@@ -1403,6 +1414,7 @@ class Belegzeile(TypedDict):
     buchung_ids: list[str]
     case_id: NotRequired[str | None]
     eingang_am: str
+    issuer: NotRequired[str | None]
     next_steps: list[str]
     number: int
     payment: NotRequired[str | None]
@@ -1412,10 +1424,10 @@ class Belegzeile(TypedDict):
 
 
 class Benachrichtigung(TypedDict):
-    anlass: str
     created_at: str
     link: NotRequired[str | None]
     notification_id: str
+    occasion: str
     read: bool
     text: str
 
@@ -1457,12 +1469,13 @@ class Berechnet(TypedDict):
 
 
 class Bereitschaft(TypedDict):
-    abzugeben: bool
     meldung: str
     missing: list[Fehlend]
+    next_command: NotRequired[str | None]
     next_step: str
     ready: bool
     reason: NotRequired[str | None]
+    to_file: bool
 
 
 class BerichtigungErhalten(TypedDict):
@@ -1709,8 +1722,8 @@ class BetriebPayload(TypedDict):
 
 
 class Bewirtung(TypedDict):
-    anlass: str
-    teilnehmer: list[str]
+    occasion: str
+    participants: list[str]
 
 
 class BilanzAusgabe(TypedDict):
@@ -1738,9 +1751,9 @@ class BilanzAusgabe(TypedDict):
 
 
 class Blatt(TypedDict):
-    anfangssaldo: Decimal | str
-    endsaldo: Decimal | str
+    closing_balance: Decimal | str
     konto: Konto
+    opening_balance: Decimal | str
     rows: list[BlattZeile]
 
 
@@ -1761,6 +1774,12 @@ class BlattZeile(TypedDict):
     saldo: Decimal | str
     soll: Decimal | str
     text: str
+
+
+class BookedDifference(TypedDict):
+    amount: Decimal | str
+    kind: AbgleichDifferenz
+    konto: str
 
 
 class BuchPayload(TypedDict):
@@ -1813,7 +1832,7 @@ class BuchungenZeile(TypedDict):
     "One line of a Buchungssatz."
     amount: Decimal | str
     konto: str
-    seite: str
+    side: Side
 
 
 class BuchungstagFestlegung(TypedDict):
@@ -1832,7 +1851,7 @@ class Buchungszeile(TypedDict):
     meldedatum: NotRequired[str | None]
     pos: int
     role: NotRequired[Rolle | None]
-    seite: Seite
+    side: Seite
     steuerschluessel: NotRequired[str | None]
     steuerschluessel_version: NotRequired[str | None]
 
@@ -1960,9 +1979,9 @@ class DateiEntfernenPayload(TypedDict):
 
 class DateiImport(TypedDict):
     bank_account_id: str
+    closing_balance: NotRequired[Decimal | str | None]
     content: str
-    endsaldo: NotRequired[Decimal | str | None]
-    kodierung: NotRequired[Kodierung | None]
+    encoding: NotRequired[Kodierung | None]
     kurse: NotRequired[list[KursAngabe]]
     profile_id: NotRequired[str | None]
     ueberschriften_uebernehmen: NotRequired[bool]
@@ -2014,8 +2033,8 @@ class DatevNummernPayload(TypedDict):
 
 
 class Datierung(TypedDict):
-    buchungstag: str
     nr: int
+    posting_date: str
 
 
 class Datum(TypedDict):
@@ -2244,6 +2263,7 @@ class EingangRueckfrage(TypedDict):
     andere_beleg_id: NotRequired[str | None]
     answer: NotRequired[str | None]
     antworten: list[EingangSchritt]
+    currency: NotRequired[str | None]
     kind: str
     month: NotRequired[str | None]
     proposal: NotRequired[AntwortVorschlag | None]
@@ -2251,7 +2271,6 @@ class EingangRueckfrage(TypedDict):
     question_id: str
     rows: list[VorgelegteZeile]
     state: str
-    waehrung: NotRequired[str | None]
 
 
 class EingangSchritt(TypedDict):
@@ -2296,21 +2315,21 @@ class Eingangsrechnungszeile(TypedDict):
     buchungstext: NotRequired[str | None]
     case_id: NotRequired[str | None]
     check: str
+    currency: str
     ohne_belegdaten: bool
+    open_item_id: NotRequired[str | None]
     payment: str
-    posten_id: NotRequired[str | None]
     question_open: bool
     rechnungsnummer: NotRequired[str | None]
     remainder: NotRequired[Decimal | str | None]
     state: str
     supplier: NotRequired[str | None]
-    waehrung: str
     wartet_auf_berichtigung: NotRequired[str | None]
 
 
 class Eingeladen(TypedDict):
+    expires_at: str
     invitation_id: str
-    laeuft_ab_am: str
     link: str
     per_mail: bool
 
@@ -2361,8 +2380,8 @@ class EinladungInfo(TypedDict):
     beruf: NotRequired[Beruf | None]
     eingeladen_von: str
     email: str
+    expires_at: str
     kind: Zugriffsart
-    laeuft_ab_am: str
     mandant_anzeigename: str
     permissions: Rechte
     state: str
@@ -2624,10 +2643,9 @@ class ErfassenPayload(TypedDict):
 
 
 class Erfassung(TypedDict):
-    auf_berichtigung_warten: NotRequired[bool]
+    amendment_received_on: NotRequired[str | None]
     beleg_id: NotRequired[str | None]
     belegdaten: BelegdatenEingabe
-    berichtigung_zugang: NotRequired[str | None]
     betrieb_id: NotRequired[str | None]
     bewirtung: NotRequired[Bewirtung | None]
     business_partner_id: NotRequired[str | None]
@@ -2635,15 +2653,16 @@ class Erfassung(TypedDict):
     deducted_on_invoice: NotRequired[Decimal | str | None]
     e_rechnung_weg: NotRequired[FormWeg | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
-    erstattet: NotRequired[bool | None]
-    erstattung: NotRequired[bool]
     gesellschafter_id: NotRequired[str | None]
     paid: NotRequired[Bezahlt | None]
     prepaid_period: NotRequired[PrepaidPeriod | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
     prepayments: NotRequired[list[str] | None]
+    refund: NotRequired[bool]
+    refunded: NotRequired[bool | None]
     refunded_on: NotRequired[str | None]
     text: NotRequired[str | None]
+    wait_for_amendment: NotRequired[bool]
 
 
 class ErfassungErfasst(TypedDict):
@@ -2745,7 +2764,7 @@ class ErklaerungVermerkt(TypedDict):
 class ErlassenPayload(TypedDict):
     date: str
     lieferant_verzichtet: NotRequired[bool]
-    posten_id: str
+    open_item_id: str
 
 
 class ErledigenPayload(TypedDict):
@@ -2800,7 +2819,7 @@ class EroeffnungPayload(TypedDict):
 class EroeffnungZeile(TypedDict):
     amount: Decimal | str
     konto: str
-    seite: Seite
+    side: Seite
 
 
 class ErsatzBuchung(TypedDict):
@@ -2832,6 +2851,7 @@ class ErtragsteuerErgebnis(TypedDict):
     questions: list[ErtragsteuerRueckfrage]
     rows: list[ErtragsteuerZeile]
     ruecktrag: Decimal | str
+    ruecktrag_second_prior_year: Decimal | str
     steuer: NotRequired[Steuer | None]
     summe_der_einkuenfte: Decimal | str
     verlustabzug: Decimal | str
@@ -2965,13 +2985,13 @@ class EstJahr(TypedDict):
 class EstMeldung(TypedDict):
     anlage_euer: list[str]
     deviations: list[EstAbweichung]
-    freigabe_fehlt: NotRequired[EstMeldungSchritt | None]
     haftung: NotRequired[str | None]
     meldung: str
     name: str
     offene_punkte: list[EstPunkt]
     persons: list[str]
     release: NotRequired[EstFreigabe | None]
+    release_missing: NotRequired[EstMeldungSchritt | None]
     schaetzung: NotRequired[Schaetzung | None]
     stand: Any
     stand_hash: str
@@ -3126,6 +3146,7 @@ class Fehlend(TypedDict):
 
 class FehlendeAngabe(TypedDict):
     feld: str
+    next_command: NotRequired[str | None]
     text: str
 
 
@@ -3157,7 +3178,7 @@ class Felder(TypedDict):
 
 
 class FertigstellenPayload(TypedDict):
-    anlage_id: str
+    asset_id: str
     date: str
     erstes_jahr: NotRequired[str | None]
     gebaeude: NotRequired[GebaeudeAngabe | None]
@@ -3229,6 +3250,11 @@ class FieldOrigin(TypedDict):
     source: str
 
 
+class FilingGetPayload(TypedDict):
+    meldung: str
+    only_nonzero: NotRequired[bool]
+
+
 class FinanzamtVazNotice(TypedDict):
     received_on: str
     voranmeldungszeitraum: Voranmeldungszeitraum
@@ -3282,12 +3308,12 @@ class FixkostenAendernPayload(TypedDict):
 
 class FixkostenAngaben(TypedDict):
     "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung (§ 14\nAbs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG). A statement the contract does not show stays empty."
-    aussteller_anschrift: NotRequired[str | None]
-    aussteller_steuernummer: NotRequired[str | None]
     empfaenger: NotRequired[str | None]
-    empfaenger_anschrift: NotRequired[str | None]
+    issuer_postal_address: NotRequired[str | None]
+    issuer_steuernummer: NotRequired[str | None]
     leistung: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
+    recipient_postal_address: NotRequired[str | None]
 
 
 class FixkostenAusfuehrenPayload(TypedDict):
@@ -3376,7 +3402,6 @@ class FormularAusgabe(TypedDict):
 
 
 class FormularKennzahl(TypedDict):
-    einheit: str
     kennzahl: NotRequired[str | None]
     kind: str
     label: str
@@ -3384,6 +3409,7 @@ class FormularKennzahl(TypedDict):
     notice: NotRequired[str | None]
     quelle: Fundstelle
     schluessel: str
+    unit: str
     zeile: int
 
 
@@ -3448,6 +3474,48 @@ class FragebogenAbschnitt(TypedDict):
     title: str
 
 
+class FragebogenAddress(TypedDict):
+    city: str
+    postcode: str
+    street: str
+
+
+class FragebogenDatei(TypedDict):
+    content: NotRequired[str | None]
+    datenart: Datenart
+    eroeffnungsbilanz: bool
+    file_name: NotRequired[str | None]
+    media_type: str
+    questions: list[FragebogenQuestion]
+    sha256: NotRequired[str | None]
+    version: str
+
+
+class FragebogenFilePayload(TypedDict):
+    "The answers of the person beyond the master data (all optional; what is missing comes back as a\nquestion). Choices are taken only from here or from the master data, never preset."
+    activity: NotRequired[Activity | None]
+    besteuerung: NotRequired[Besteuerung | None]
+    eingezahlt: NotRequired[Decimal | str | None]
+    einlage: NotRequired[Einlage | None]
+    employee: NotRequired[int | None]
+    finanzamt: NotRequired[str | None]
+    gewinnermittlung: NotRequired[FragebogenGewinnermittlung | None]
+    kleinunternehmer: NotRequired[Kleinunternehmer | None]
+    lohnsteuer: NotRequired[Decimal | str | None]
+    no_steuernummer_confirmed: NotRequired[bool]
+    persons: NotRequired[list[FragebogenPerson]]
+    profit_next_year: NotRequired[Decimal | str | None]
+    profit_start_year: NotRequired[Decimal | str | None]
+    religion: NotRequired[str | None]
+    sacheinlage: NotRequired[str | None]
+    taetigkeit: NotRequired[str]
+    treuhand: NotRequired[bool | None]
+    umsatz_folgejahr: NotRequired[Decimal | str | None]
+    umsatz_gruendungsjahr: NotRequired[Decimal | str | None]
+    ust_idnr_beantragen: NotRequired[bool | None]
+    zahllast: NotRequired[Decimal | str | None]
+
+
 class FragebogenPayload(TypedDict):
     bank_account_id: NotRequired[str | None]
     employee: NotRequired[int | None]
@@ -3457,6 +3525,19 @@ class FragebogenPayload(TypedDict):
     umsatz_gruendungsjahr: NotRequired[Decimal | str | None]
     ust_idnr_beantragen: NotRequired[bool | None]
     zahllast: NotRequired[Decimal | str | None]
+
+
+class FragebogenPerson(TypedDict):
+    address: NotRequired[FragebogenAddress | None]
+    date_of_birth: NotRequired[str | None]
+    first_name: str
+    last_name: str
+
+
+class FragebogenQuestion(TypedDict):
+    "An answer the data set still needs, named by the field of [`Data`] (or of the payload)."
+    field: str
+    question: str
 
 
 class Freigabe(TypedDict):
@@ -3473,19 +3554,19 @@ class Freigabe(TypedDict):
 class Fremd(TypedDict):
     "The currency side of a line of an account in another currency."
     amount: Decimal | str
+    currency: str
     exchange_rate: Decimal | str
     kursquelle: str
     kurstag: str
-    waehrung: str
 
 
 class Frist(TypedDict):
-    abgabe_bis: str
     anlagen: list[str]
     antrag_id: NotRequired[str | None]
     bescheid_id: NotRequired[str | None]
     conditional: bool
     dauerfristverlaengerung: bool
+    due_on: str
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
     folge_ohne_zahllast: NotRequired[str | None]
@@ -3495,10 +3576,10 @@ class Frist(TypedDict):
     notice: str
     payment_until: NotRequired[str | None]
     period: ZeitraumInfo
+    postponed: list[Verschiebung]
     quelle_url: str
-    schonfrist_bis: NotRequired[str | None]
+    schonfrist_until: NotRequired[str | None]
     tage: int
-    verschoben: list[Verschiebung]
 
 
 class FristenListe(TypedDict):
@@ -3550,9 +3631,9 @@ class Geloescht(TypedDict):
 
 
 class Geloest(TypedDict):
+    bank_transaction_id: str
     posten: list[str]
     storno_ids: list[str]
-    umsatz_id: str
 
 
 class Geprueft(TypedDict):
@@ -3571,9 +3652,9 @@ class Geschaeftspartner(TypedDict):
     business_partner_id: str
     city: NotRequired[str | None]
     created_at: str
-    e_rechnung: NotRequired[EFormat | None]
+    customer_kind: NotRequired[Kundenart | None]
+    e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
-    kundenart: NotRequired[Kundenart | None]
     land: str
     leitweg_id: NotRequired[str | None]
     name: str
@@ -3592,9 +3673,9 @@ class GeschaeftspartnerEingabe(TypedDict):
     beziehung: NotRequired[Beziehung | None]
     business_partner_id: NotRequired[str | None]
     city: NotRequired[str | None]
-    e_rechnung: NotRequired[EFormat | None]
+    customer_kind: NotRequired[Kundenart | None]
+    e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
-    kundenart: NotRequired[Kundenart | None]
     land: NotRequired[str | None]
     leitweg_id: NotRequired[str | None]
     name: NotRequired[str | None]
@@ -3687,6 +3768,7 @@ class GewErgebnis(TypedDict):
     hinzurechnung_8_nr_1: Decimal | str
     hinzurechnung_8_nr_5: Decimal | str
     kuerzung_gewerbeverlust: Decimal | str
+    kuerzung_zuwendungen: Decimal | str
     kuerzungen: Decimal | str
     markers: list[ErtragsteuerMarkierung]
     massgebender_gewerbeertrag: Decimal | str
@@ -3695,6 +3777,7 @@ class GewErgebnis(TypedDict):
     steuer: NotRequired[Decimal | str | None]
     steuermessbetrag: Decimal | str
     summe_finanzierungsanteile: Decimal | str
+    verbleibender_zuwendungsvortrag: Decimal | str
 
 
 class Gewerbesteuer(TypedDict):
@@ -3792,7 +3875,7 @@ class Gruppe(TypedDict):
 
 
 class GueltigKategorie(TypedDict):
-    eintraege: list[Kategorie]
+    entries: list[Kategorie]
     version: RegelnVersion
 
 
@@ -3803,7 +3886,7 @@ class GueltigPayload(TypedDict):
 
 
 class GueltigSteuerschluessel(TypedDict):
-    eintraege: list[Steuerschluessel]
+    entries: list[Steuerschluessel]
     version: RegelnVersion
 
 
@@ -3913,24 +3996,24 @@ class ImBau(TypedDict):
 
 
 class Import(TypedDict):
-    anfangssaldo: NotRequired[Saldo | None]
     bank_account_id: str
+    bank_transaction_ids: list[str]
     beleg_id: str
+    closing_balance: NotRequired[Saldo | None]
     delivery_id: str
-    endsaldo: NotRequired[Saldo | None]
     format: str
+    opening_balance: NotRequired[Saldo | None]
     question_ids: list[str]
+    rows_known: int
+    rows_new: int
+    rows_presented: int
     saldo: Saldo
-    umsatz_ids: list[str]
-    zeilen_bekannt: int
-    zeilen_neu: int
-    zeilen_vorgelegt: int
 
 
 class ImportPayload(TypedDict):
     assignment: NotRequired[dict[str, str] | None]
     content: str
-    kundenart: NotRequired[Kundenart | None]
+    customer_kind: NotRequired[Kundenart | None]
     preview: bool
     role: PartnerRolle
 
@@ -4156,7 +4239,7 @@ class JournalZeile(TypedDict):
 class Kalender(TypedDict):
     angaben: AngabenPayload
     angaben_vorjahr: AngabenPayload
-    eintraege: list[KalenderEintrag]
+    entries: list[KalenderEintrag]
     year: int
 
 
@@ -4178,22 +4261,22 @@ class KalenderPayload(TypedDict):
 
 
 class Kanaele(TypedDict):
-    anlass: str
     email: bool
+    occasion: str
     push: bool
 
 
 class Kandidat(TypedDict):
     amount: Decimal | str
+    bank_transaction_id: NotRequired[str | None]
     buchung_id: NotRequired[str | None]
     date: str
     kind: str
     lauf_id: NotRequired[str | None]
-    passt: bool
-    posten_id: NotRequired[str | None]
+    matches: bool
+    open_item_id: NotRequired[str | None]
     reasons: list[AbgleichGrund]
     text: str
-    umsatz_id: NotRequired[str | None]
 
 
 class KanzleiZeile(TypedDict):
@@ -4210,10 +4293,10 @@ class KanzleiZeile(TypedDict):
 class Kasse(TypedDict):
     anfangsbestand: Decimal | str
     bestand: Decimal | str
-    eroeffnet_am: str
     kasse_id: str
     konto: str
     name: str
+    opened_on: str
 
 
 class KasseEintrag(TypedDict):
@@ -4234,15 +4317,15 @@ class KasseEintrag(TypedDict):
 class KasseNeu(TypedDict):
     anfangsbestand: Decimal | str
     betrieb_id: NotRequired[str | None]
-    eroeffnet_am: str
     konto: NotRequired[str | None]
     name: str
+    opened_on: str
 
 
 class Kassenbuch(TypedDict):
     anfangsbestand: Decimal | str
-    eintraege: list[KasseEintrag]
     endbestand: Decimal | str
+    entries: list[KasseEintrag]
     kasse: Kasse
 
 
@@ -4298,7 +4381,6 @@ class Kennzahlwert(TypedDict):
     buchungen: list[Beitrag]
     date: NotRequired[str | None]
     difference: Decimal | str
-    einheit: str
     exakt: Decimal | str
     gemeldet: Decimal | str
     kennzahl: NotRequired[str | None]
@@ -4308,6 +4390,7 @@ class Kennzahlwert(TypedDict):
     notice: NotRequired[str | None]
     quelle: Fundstelle
     schluessel: str
+    unit: str
     zeile: int
 
 
@@ -4362,6 +4445,8 @@ class Kontenplan(TypedDict):
 class KontenplanPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
     bis: NotRequired[str | None]
+    query: NotRequired[str | None]
+    role: NotRequired[str | None]
 
 
 class KontenrahmenGewaehlt(TypedDict):
@@ -4540,13 +4625,13 @@ class KuenstlerPayload(TypedDict):
 
 class Kurs(TypedDict):
     "A rate found for a currency and month."
+    currency: str
     exchange_rate: Decimal | str
     fundstelle: str
     month: str
     quelle: str
     quelle_url: NotRequired[str | None]
     veroeffentlicht_am: NotRequired[str | None]
-    waehrung: str
 
 
 class KursAngabe(TypedDict):
@@ -4558,23 +4643,23 @@ class KursAngabe(TypedDict):
 
 
 class KursEingabe(TypedDict):
+    currency: str
     exchange_rate: Decimal | str
     fundstelle: str
     month: str
     question_id: NotRequired[str | None]
     veroeffentlicht_am: str
-    waehrung: str
 
 
 class KursErfasst(TypedDict):
     buchung_id: NotRequired[str | None]
+    currency: str
     exchange_rate: Decimal | str
     month: str
-    waehrung: str
 
 
 class KursListePayload(TypedDict):
-    waehrung: NotRequired[str | None]
+    currency: NotRequired[str | None]
 
 
 class LaufId(TypedDict):
@@ -4598,9 +4683,9 @@ class LesenPayload(TypedDict):
 
 
 class Lieferung(TypedDict):
-    anfangssaldo: Saldo
     bank_account_id: str
-    endsaldo: Saldo
+    closing_balance: Saldo
+    opening_balance: Saldo
     umsaetze: list[UmsatzEingabe]
 
 
@@ -4895,8 +4980,8 @@ class LohnNichtUeberwiesen(TypedDict):
     due: NotRequired[str | None]
     empfaenger: str
     reason: str
+    remittance_info: NotRequired[str | None]
     schluessel: str
-    verwendungszweck: NotRequired[str | None]
 
 
 class LohnOk(TypedDict):
@@ -4915,7 +5000,7 @@ class LohnVorschlagPayload(TypedDict):
 
 class LohnZahlungKandidat(TypedDict):
     bank_transaction_id: str
-    buchungstag: str
+    posting_date: str
 
 
 class LohnZahlungVermerkenPayload(TypedDict):
@@ -4975,9 +5060,9 @@ class LohnZahlungsposten(TypedDict):
     lastschrift: bool
     notice: NotRequired[str | None]
     paid: NotRequired[LohnBezahlt | None]
+    remittance_info: NotRequired[str | None]
     rule: str
     schluessel: str
-    verwendungszweck: NotRequired[str | None]
 
 
 class Lohnkonto(TypedDict):
@@ -5381,14 +5466,15 @@ class ManuelleBuchung(TypedDict):
     date: str
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     leistungsdatum: NotRequired[str | None]
+    nachschuss_beschluss: NotRequired[NachschussBeschluss | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rows: list[ZeileEingabe]
     text: str
 
 
 class MarkPayoutPayload(TypedDict):
+    bank_transaction_id: str
     payment_provider_id: str
-    umsatz_id: str
 
 
 class Meiner(TypedDict):
@@ -5405,7 +5491,6 @@ class Meldung(TypedDict):
     checks: list[FormularPruefung]
     deviations: list[Abweichung]
     formular: Formular
-    freigabe_fehlt: NotRequired[MeldungSchritt | None]
     frist: NotRequired[Frist | None]
     kennzahlen: list[Kennzahlwert]
     kleinunternehmer: bool
@@ -5414,12 +5499,12 @@ class Meldung(TypedDict):
     name: str
     next_step: MeldungSchritt
     notices: list[MeldungHinweis]
-    offene_bankumsaetze: list[OffenerBankumsatz]
-    offene_vorgaenge: list[OffenerVorgang]
-    ohne_buchungen: bool
+    open_bank_transactions: list[OffenerBankumsatz]
+    open_cases: list[OffenerVorgang]
     organkreis: str
     period: ZeitraumAusgabe
     release: NotRequired[Freigabe | None]
+    release_missing: NotRequired[MeldungSchritt | None]
     result: Kennzahlwert
     rules: list[RegelVersion]
     stand: Any
@@ -5430,6 +5515,7 @@ class Meldung(TypedDict):
     versions: list[MeldungVersion]
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
     wege: list[MeldungWeg]
+    without_buchungen: bool
 
 
 class MeldungBegonnen(TypedDict):
@@ -5576,6 +5662,7 @@ class MinijobErgebnis(TypedDict):
     gesamtkosten: Decimal | str
     insolvenzgeldumlage: Decimal | str
     krankenversicherung_pauschal: Decimal | str
+    open_parts: list[OpenPart]
     pauschsteuer: Decimal | str
     personengruppe: str
     rentenversicherung_arbeitgeber: Decimal | str
@@ -5626,6 +5713,7 @@ class Monat(TypedDict):
     beitragsnachweise: dict[str, list[tuple[str, Decimal | str]]]
     buchungen: list[MonatZeile]
     lohnsteuer_anmeldung: list[tuple[str, Decimal | str]]
+    open_parts: list[OpenPart]
     ueber_versicherungspflichtgrenze: list[int]
 
 
@@ -5641,6 +5729,13 @@ class MonatZeile(TypedDict):
     nr: int
     soll: bool
     text: str
+
+
+class NachschussBeschluss(TypedDict):
+    "§ 42 Abs. 2 GmbHG: the claim is shown as an asset only when the call-in is resolved, the\nGesellschafter have no Abandonrecht (§ 27 GmbHG) and payment can be expected."
+    abandonrecht: bool
+    payment_expected: bool
+    resolved_on: str
 
 
 class Nachtrag(TypedDict):
@@ -5661,7 +5756,7 @@ class NachtragEingabe(TypedDict):
 
 
 class NaechsteFrist(TypedDict):
-    abgabe_bis: str
+    due_on: str
     meldung: str
     name: str
 
@@ -5714,7 +5809,7 @@ class NutzungPayload(TypedDict):
 
 
 class NutzungsdauerAendern(TypedDict):
-    anlage_id: str
+    asset_id: str
     origin: AfaHerkunft
     rationale: str
     years: int
@@ -5747,11 +5842,11 @@ class OffeneSaldenpruefung(TypedDict):
 
 class Offener(TypedDict):
     "One Beleg whose day of receipt decides its period."
-    aussteller: NotRequired[str | None]
     beleg_id: str
     belegdatum: str
     card_payment_day: NotRequired[str | None]
     eingang: str
+    issuer: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     next_step: NotRequired[str | None]
     period: str
@@ -5765,8 +5860,8 @@ class Offener(TypedDict):
 class OffenerBankumsatz(TypedDict):
     "A Bankumsatz of the period that is not resolved: its effect on the Meldung is unknown, it can\nhide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received turnover.\nListed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and under\nIstversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`)."
     amount: Decimal | str
-    buchungstag: str
-    umsatz_id: str
+    bank_transaction_id: str
+    posting_date: str
     zeile: str
 
 
@@ -5791,9 +5886,9 @@ class OffenerPosten(TypedDict):
     kind: ZahlungArt
     leistungsdatum: NotRequired[str | None]
     number: int
+    open_item_id: str
     paid: Decimal | str
     payments: list[Zahlung]
-    posten_id: str
     rechnungsnummer: NotRequired[str | None]
     remainder: Decimal | str
     state: str
@@ -5835,8 +5930,18 @@ class OffenlegungVorschlagPayload(TypedDict):
 
 
 class OhneBankumsatz(TypedDict):
+    bank_transaction_id: str
     reason: str
-    umsatz_id: str
+
+
+class OpenPart(TypedDict):
+    "A part of a run that a value not final yet would change: not computed, with the refusal that\nnames the value."
+    message: str
+    message_de: NotRequired[str | None]
+    next_step: NotRequired[str | None]
+    next_step_de: NotRequired[str | None]
+    part: str
+    person: NotRequired[int | None]
 
 
 class OpeningBalanceSheet(TypedDict):
@@ -5894,10 +5999,10 @@ class PartnerAkte(TypedDict):
     business_partner_id: str
     city: NotRequired[str | None]
     created_at: str
-    e_rechnung: NotRequired[EFormat | None]
+    customer_kind: NotRequired[Kundenart | None]
+    e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
     invoices: list[Rechnungszeile]
-    kundenart: NotRequired[Kundenart | None]
     land: str
     leitweg_id: NotRequired[str | None]
     name: str
@@ -5968,9 +6073,9 @@ class PaymentProvider(TypedDict):
 
 
 class PayoutMarked(TypedDict):
+    bank_transaction_id: str
     payment_provider_id: str
     question_id: NotRequired[str | None]
-    umsatz_id: str
 
 
 class PayrollDocument(TypedDict):
@@ -6057,27 +6162,27 @@ class PlanZeile(TypedDict):
 
 
 class Position(TypedDict):
-    behandlung: str
     category: str
-    einheit: str
-    menge: Decimal | str
     name: str
+    net_price: Decimal | str
     netto: Decimal | str
     pos: int
-    preis_netto: Decimal | str
-    produkt_id: NotRequired[str | None]
+    product_id: NotRequired[str | None]
+    quantity: Decimal | str
     steuersatz: Decimal | str
     steuerschluessel: str
+    treatment: str
+    unit: str
 
 
 class PositionEingabe(TypedDict):
     category: NotRequired[str | None]
-    einheit: NotRequired[str | None]
-    menge: NotRequired[Decimal | str]
     name: NotRequired[str | None]
-    preis_netto: NotRequired[Decimal | str | None]
-    produkt_id: NotRequired[str | None]
+    net_price: NotRequired[Decimal | str | None]
+    product_id: NotRequired[str | None]
+    quantity: NotRequired[Decimal | str]
     steuersatz: NotRequired[Decimal | str | None]
+    unit: NotRequired[str | None]
 
 
 class Posten(TypedDict):
@@ -6090,11 +6195,11 @@ class Posten(TypedDict):
 
 class PostenBetrag(TypedDict):
     amount: NotRequired[Decimal | str | None]
-    posten_id: str
+    open_item_id: str
 
 
 class PostenId(TypedDict):
-    posten_id: str
+    open_item_id: str
 
 
 class PostenListe(TypedDict):
@@ -6113,7 +6218,7 @@ class PostenListe(TypedDict):
 
 class PostenStand(TypedDict):
     amount: Decimal | str
-    posten_id: str
+    open_item_id: str
     remainder: Decimal | str
 
 
@@ -6168,27 +6273,27 @@ class Produkt(TypedDict):
     category: str
     created_at: str
     description: NotRequired[str | None]
-    einheit: str
     kind: ProduktArt
     name: str
-    preis_netto: Decimal | str
-    produkt_id: str
+    net_price: Decimal | str
+    product_id: str
     steuersatz: NotRequired[Decimal | str | None]
+    unit: str
 
 
 class ProduktEingabe(TypedDict):
     category: NotRequired[str | None]
     description: NotRequired[str | None]
-    einheit: NotRequired[str | None]
     kind: NotRequired[ProduktArt | None]
     name: NotRequired[str | None]
-    preis_netto: NotRequired[Decimal | str | None]
-    produkt_id: NotRequired[str | None]
+    net_price: NotRequired[Decimal | str | None]
+    product_id: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
+    unit: NotRequired[str | None]
 
 
 class ProduktId(TypedDict):
-    produkt_id: str
+    product_id: str
 
 
 class Profil(TypedDict):
@@ -6197,8 +6302,8 @@ class Profil(TypedDict):
     currency: NotRequired[str | None]
     datumsformat: Datumsformat
     dezimaltrenner: str
+    encoding: Kodierung
     fusszeilen: NotRequired[int]
-    kodierung: Kodierung
     kopfzeilen: int
     ohne_ueberschriften: NotRequired[bool]
     tausendertrenner: NotRequired[str | None]
@@ -6328,29 +6433,29 @@ class Rechnung(TypedDict):
     deductions: list[AnzahlungAbzug]
     deliveries: list[RechnungZustellung]
     due_on: NotRequired[str | None]
+    effective_on: NotRequired[str | None]
     eigene_nummer: bool
     empfaenger_unternehmer: NotRequired[bool | None]
     files: list[RechnungDatei]
     format: EFormat
+    invoice_date: NotRequired[str | None]
     invoice_id: str
     kind: str
     korrektur_von: NotRequired[str | None]
     korrigiert_durch: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
-    leistungszeitraum: NotRequired[Leistungszeitraum | None]
+    line_items: list[Position]
     missing: list[FehlendeAngabe]
     next_step: RechnungSchritt
     notices: list[RechnungHinweis]
     number: NotRequired[str | None]
     offen: Decimal | str
+    open_item_id: NotRequired[str | None]
     paid: Decimal | str
-    positionen: list[Position]
-    posten_id: NotRequired[str | None]
     quelle: NotRequired[str | None]
     quote_id: NotRequired[str | None]
     reason: NotRequired[str | None]
     received_on: NotRequired[str | None]
-    rechnungsdatum: NotRequired[str | None]
     recurring_invoice_id: NotRequired[str | None]
     sender: Absender
     service_time_not_agreed: bool
@@ -6358,19 +6463,19 @@ class Rechnung(TypedDict):
     state: str
     storniert_durch: NotRequired[str | None]
     storno_von: NotRequired[str | None]
+    supply_period: NotRequired[Leistungszeitraum | None]
     teilleistungen: bool
     text: NotRequired[str | None]
     totals: Summen
     unsettled_anzahlungen: list[str]
-    wirksam_am: NotRequired[str | None]
     zahlungstermin_vereinbart: bool
     zahlungsziel_tage: NotRequired[int | None]
 
 
 class RechnungBezug(TypedDict):
     "The Rechnung a Storno, Korrektur or Berichtigung refers to, as its document names it."
+    invoice_date: str
     number: str
-    rechnungsdatum: str
 
 
 class RechnungDatei(TypedDict):
@@ -6387,11 +6492,11 @@ class RechnungEingabe(TypedDict):
     invoice_id: NotRequired[str | None]
     kind: NotRequired[Rechnungsart | None]
     leistungsdatum: NotRequired[str | None]
-    leistungszeitraum: NotRequired[Leistungszeitraum | None]
-    positionen: list[PositionEingabe]
+    line_items: list[PositionEingabe]
     quote_id: NotRequired[str | None]
     received_on: NotRequired[str | None]
     service_time_not_agreed: NotRequired[bool]
+    supply_period: NotRequired[Leistungszeitraum | None]
     teilleistungen: NotRequired[bool]
     text: NotRequired[str | None]
     zahlungstermin_vereinbart: NotRequired[bool]
@@ -6403,15 +6508,15 @@ class RechnungEinliefern(TypedDict):
     category: NotRequired[str | None]
     customer_id: str
     due_on: NotRequired[str | None]
+    invoice_date: str
     leistungsdatum: NotRequired[str | None]
-    leistungszeitraum: NotRequired[Leistungszeitraum | None]
+    line_items: NotRequired[list[PositionEingabe] | None]
     netto: NotRequired[Decimal | str | None]
     number: str
     pages: NotRequired[list[str] | None]
-    positionen: NotRequired[list[PositionEingabe] | None]
     quelle: NotRequired[str | None]
-    rechnungsdatum: str
     steuersatz: NotRequired[Decimal | str | None]
+    supply_period: NotRequired[Leistungszeitraum | None]
     text: NotRequired[str | None]
 
 
@@ -6508,13 +6613,13 @@ class Rechnungszeile(TypedDict):
     customer: str
     customer_id: str
     due_on: NotRequired[str | None]
+    invoice_date: NotRequired[str | None]
     invoice_id: str
     kind: str
     netto: Decimal | str
     number: NotRequired[str | None]
     offen: Decimal | str
     quelle: NotRequired[str | None]
-    rechnungsdatum: NotRequired[str | None]
     state: str
 
 
@@ -6723,8 +6828,8 @@ class RueckfrageId(TypedDict):
 
 class Rueckgekehrt(TypedDict):
     case_id: str
+    matches: bool
     offen: bool
-    passt: bool
 
 
 class Ruecknahme(TypedDict):
@@ -6803,8 +6908,8 @@ class Saldo(TypedDict):
 
 class SaldoPruefung(TypedDict):
     bank_account_id: str
+    closing_balance: Decimal | str
     delivery_id: str
-    endsaldo: Decimal | str
 
 
 class SaldoZeile(TypedDict):
@@ -6827,7 +6932,7 @@ class Schaetzung(TypedDict):
 
 class Schliessung(TypedDict):
     bank_account_id: str
-    geschlossen_am: str
+    closed_on: str
 
 
 class SchluesselAnlegenPayload(TypedDict):
@@ -6864,10 +6969,10 @@ class Serie(TypedDict):
     intervall: Intervall
     laeufe: list[SerieLauf]
     last_day: NotRequired[str | None]
+    line_items: list[PositionEingabe]
     naechste_termine: list[str]
     naechster_lauf: NotRequired[NaechsterLauf | None]
     paused_by: NotRequired[str | None]
-    positionen: list[PositionEingabe]
     recurring_invoice_id: str
     senden: bool
     state: str
@@ -6887,7 +6992,7 @@ class SerieEingabe(TypedDict):
     erster_lauf: NotRequired[str | None]
     intervall: NotRequired[Intervall | None]
     last_day: NotRequired[str | None]
-    positionen: NotRequired[list[PositionEingabe] | None]
+    line_items: NotRequired[list[PositionEingabe] | None]
     recurring_invoice_id: NotRequired[str | None]
     senden: NotRequired[bool | None]
     text: NotRequired[str | None]
@@ -6919,13 +7024,13 @@ class SitzungInfo(TypedDict):
     address: NotRequired[str | None]
     created_at: str
     diese: bool
-    laeuft_ab_am: str
+    expires_at: str
     session_id: str
 
 
 class SitzungNeu(TypedDict):
     account_id: str
-    laeuft_ab_am: str
+    expires_at: str
     session_id: str
     token: str
 
@@ -6959,13 +7064,13 @@ class Sonderausgaben(TypedDict):
 
 class Spalten(TypedDict):
     amount: int
-    bankreferenz: NotRequired[int | None]
-    buchungstag: int
+    bank_reference: NotRequired[int | None]
     iban: NotRequired[int | None]
     name: NotRequired[int | None]
+    posting_date: int
+    remittance_info: NotRequired[int | None]
     saldo: NotRequired[int | None]
-    valuta: NotRequired[int | None]
-    verwendungszweck: NotRequired[int | None]
+    value_date: NotRequired[int | None]
 
 
 class Spiegelzeile(TypedDict):
@@ -7480,9 +7585,9 @@ class TeamZurueckgezogen(TypedDict):
 class Teamzeile(TypedDict):
     beruf: NotRequired[Beruf | None]
     email: str
+    expires_at: NotRequired[str | None]
     id: str
     kind: str
-    laeuft_ab_am: NotRequired[str | None]
     name: str
     nur_lesen: bool
     permissions: NotRequired[Rechte | None]
@@ -7602,7 +7707,7 @@ class UmbuchungEintrag(TypedDict):
     buchung_id: str
     konto: str
     number: int
-    posten_id: str
+    open_item_id: str
 
 
 class Umgebucht(TypedDict):
@@ -7617,27 +7722,27 @@ class Umsatz(TypedDict):
 
 
 class UmsatzBuchung(TypedDict):
+    bank_transaction_id: str
     buchung_id: str
-    umsatz_id: str
 
 
 class UmsatzEingabe(TypedDict):
     amount: Decimal | str
-    bankreferenz: NotRequired[str | None]
-    buchungstag: str
+    bank_reference: NotRequired[str | None]
     ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
-    valuta: NotRequired[str | None]
-    verwendungszweck: NotRequired[str | None]
+    posting_date: str
+    remittance_info: NotRequired[str | None]
+    value_date: NotRequired[str | None]
 
 
 class UmsatzId(TypedDict):
-    umsatz_id: str
+    bank_transaction_id: str
 
 
 class UmsatzPayload(TypedDict):
-    umsatz_id: str
+    bank_transaction_id: str
 
 
 class Umsatzliste(TypedDict):
@@ -7648,10 +7753,10 @@ class Umsatzliste(TypedDict):
     page: int
     per_page: int
     rows: list[Umsatzzeile]
-    summe_ausgang: Decimal | str
-    summe_eingang: Decimal | str
     total: int
+    total_incoming: Decimal | str
     total_open: Decimal | str
+    total_outgoing: Decimal | str
 
 
 class UmsatzsteuerZeitraum(TypedDict):
@@ -7667,22 +7772,22 @@ class Umsatzzeile(TypedDict):
     amount: Decimal | str
     assigned: Decimal | str
     bank_account_id: str
-    bankreferenz: NotRequired[str | None]
+    bank_reference: NotRequired[str | None]
+    bank_transaction_id: str
     beleg_id: str
-    buchungstag: str
     case_id: NotRequired[str | None]
     delivery_id: str
     eintrag: NotRequired[BankEintrag | None]
     ende_zu_ende_referenz: NotRequired[str | None]
     fremd: NotRequired[Fremd | None]
     iban: NotRequired[str | None]
+    matches: bool
     name: NotRequired[str | None]
-    passt: bool
     position: int
+    posting_date: str
+    remittance_info: str
     state: str
-    umsatz_id: str
-    valuta: NotRequired[str | None]
-    verwendungszweck: str
+    value_date: NotRequired[str | None]
 
 
 class UmstiegAngelegt(TypedDict):
@@ -7696,10 +7801,55 @@ class UmstiegAnlegenPayload(TypedDict):
     start: str
 
 
+class UmstiegBelegFile(TypedDict):
+    "A document of the previous program added to an Umstieg."
+    belegfeld1: str
+    buchungen: NotRequired[int]
+    delivery_id: str
+    hash: str
+    media_type: str
+    name: str
+
+
+class UmstiegBelegPayload(TypedDict):
+    belegfeld1: NotRequired[str | None]
+    content: str
+    name: str
+    umstieg_id: str
+
+
 class UmstiegBestaetigung(TypedDict):
     gemerkt: str
     schluessel: str
     table: str
+
+
+class UmstiegContactsAdded(TypedDict):
+    existing: int
+    hash: str
+    new: int
+    umstieg_id: str
+
+
+class UmstiegContactsFile(TypedDict):
+    "A contacts file of an Umstieg: what business_partner.import reads, kept until applying."
+    assignment: NotRequired[dict[str, str] | None]
+    customer_kind: NotRequired[str | None]
+    existing: int
+    hash: str
+    name: str
+    new: int
+    numbers: NotRequired[dict[str, str]]
+    role: str
+
+
+class UmstiegContactsPayload(TypedDict):
+    assignment: NotRequired[dict[str, str] | None]
+    content: str
+    customer_kind: NotRequired[str | None]
+    name: str
+    role: str
+    umstieg_id: str
 
 
 class UmstiegDateiPayload(TypedDict):
@@ -7813,7 +7963,7 @@ class UstIdErgebnis(TypedDict):
     abgleich: NotRequired[dict[str, str]]
     checked_at: str
     folge: NotRequired[str | None]
-    format_gueltig: NotRequired[bool | None]
+    format_valid: NotRequired[bool | None]
     id: NotRequired[str | None]
     kind: NotRequired[str | None]
     quelle: str
@@ -7856,7 +8006,7 @@ class Verbilligt(TypedDict):
 
 class VerbindlichkeitPayload(TypedDict):
     date: str
-    posten_id: str
+    open_item_id: str
 
 
 class Vergleich(TypedDict):
@@ -8003,6 +8153,7 @@ class Vorbereitet(TypedDict):
 
 class Vorgang(TypedDict):
     amount: NotRequired[Decimal | str | None]
+    bank_transaction_id: NotRequired[str | None]
     belege: list[Beleg]
     buchungen: list[BuchungVerweis]
     case_id: str
@@ -8017,7 +8168,6 @@ class Vorgang(TypedDict):
     state: str
     title: NotRequired[str | None]
     umrechnung: NotRequired[Any]
-    umsatz_id: NotRequired[str | None]
 
 
 class VorgangPayload(TypedDict):
@@ -8036,11 +8186,11 @@ class Vorgangszeile(TypedDict):
     category: NotRequired[str | None]
     created_at: str
     created_by: Any
+    currency: NotRequired[str | None]
     next_step: EingangSchritt
     quelle: NotRequired[str | None]
     question_open: bool
     state: str
-    waehrung: NotRequired[str | None]
     zeile: str
 
 
@@ -8050,25 +8200,25 @@ class VorgelegtEntscheidung(TypedDict):
 
 
 class VorgelegtEntschieden(TypedDict):
+    bank_transaction_ids: list[str]
     question_id: str
     question_ids: list[str]
-    umsatz_ids: list[str]
 
 
 class VorgelegteZeile(TypedDict):
     "A line held back by an import: equal to a line held already (a file without balances), or\nwithout booking day (MT940 over several days)."
     amount: Decimal | str
-    bankreferenz: NotRequired[str | None]
-    buchungstag: NotRequired[str | None]
+    bank_reference: NotRequired[str | None]
     buchungstag_ohne_jahr: NotRequired[str | None]
     ende_zu_ende_referenz: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     nr: int
     position: int
+    posting_date: NotRequired[str | None]
+    remittance_info: str
     uebernommen: NotRequired[bool | None]
-    valuta: NotRequired[str | None]
-    verwendungszweck: str
+    value_date: NotRequired[str | None]
 
 
 class Vorgemerkt(TypedDict):
@@ -8344,12 +8494,12 @@ class Zahlen(TypedDict):
 class Zahlung(TypedDict):
     amount: Decimal | str
     bank_account_id: NotRequired[str | None]
+    bank_transaction_ids: list[str]
     buchung_id: str
     date: str
     number: int
     payment_id: str
     storniert: bool
-    umsatz_ids: list[str]
     weg: str
 
 
@@ -8357,9 +8507,9 @@ class ZahlungEingabe(TypedDict):
     bank_account_id: NotRequired[str | None]
     date: str
     difference: NotRequired[AbgleichDifferenz | None]
-    erstattet: NotRequired[bool | None]
     gesellschafter_id: NotRequired[str | None]
     posten: list[PostenBetrag]
+    refunded: NotRequired[bool | None]
     text: NotRequired[str | None]
     weg: ZahlungWeg
 
@@ -8405,11 +8555,11 @@ class ZahlungsplanZeile(TypedDict):
     name: str
     next_step: NotRequired[str | None]
     paid_on: NotRequired[str | None]
+    remittance_info: str
     schluessel: str
     solidaritaetszuschlag: NotRequired[Decimal | str | None]
     state: str
     steuerart: str
-    verwendungszweck: str
     year: int
 
 
@@ -8418,16 +8568,16 @@ class Zahlungsposten(TypedDict):
     date: str
     kind: str
     meldung: NotRequired[str | None]
-    posten_id: NotRequired[str | None]
+    open_item_id: NotRequired[str | None]
     text: str
 
 
 class ZeileEingabe(TypedDict):
     amount: Decimal | str
-    betrag_ist: NotRequired[BetragIst]
+    amount_is: NotRequired[BetragIst]
     cost_center_id: NotRequired[str | None]
     konto: str
-    seite: Seite
+    side: Seite
     steuer: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
     vorsteuer_abziehbar: NotRequired[bool | None]
@@ -8741,7 +8891,6 @@ class Zusammenfassende(TypedDict):
     berichtigung_bis: NotRequired[str | None]
     bis: str
     erkannt_am: NotRequired[str | None]
-    freigabe_fehlt: NotRequired[ZmSchritt | None]
     frist: NotRequired[Frist | None]
     meldezeilen: list[ZmMeldezeile]
     meldung: str
@@ -8750,6 +8899,7 @@ class Zusammenfassende(TypedDict):
     ohne_ustid: list[ZmPosten]
     period: str
     release: NotRequired[ZmFreigabe | None]
+    release_missing: NotRequired[ZmSchritt | None]
     rows: list[ZmZeile]
     stand: Any
     stand_hash: str
@@ -8799,6 +8949,7 @@ class ZweiterFaktor(TypedDict):
 
 
 AbgleichDifferenz = Literal["rest_offen", "bankgebuehr", "kursdifferenz", "skonto"]
+Activity = Literal["gewerbe", "freier_beruf"]
 AfaHerkunft = Literal["tabelle", "bmf_computer", "eigene_schaetzung"]
 AndererWeg = Literal["post", "eigenes_mailprogramm", "persoenlich"]
 AngebotZustand = Literal["offen", "angenommen", "abgelehnt"]
@@ -8814,6 +8965,7 @@ Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug",
 Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
 Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage"]
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
+Besteuerung = Literal["soll", "ist_umsatz", "ist_befreiung", "ist_freier_beruf"]
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
 Bezahlt = Literal["bank", "bar", "noch_offen", "card", "credit_card", "privat_ausgelegt"]
@@ -8821,11 +8973,13 @@ Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person"
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
+Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
 EingangGrund = Literal["kein_geschaeftsvorfall", "privat", "doppelt", "kein_beleg", "sonstiges"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
+Einlage = Literal["bar", "sach"]
 EinrichtungZustellung = Literal["smtp", "dev_post", "protokoll"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
@@ -8836,6 +8990,7 @@ Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
+FragebogenGewinnermittlung = Literal["einnahmenueberschussrechnung", "betriebsvermoegensvergleich"]
 Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission", "administration"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
 Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
@@ -8848,6 +9003,7 @@ Kanal = Literal["app", "api"]
 KasseArt = Literal["betriebseinnahme", "betriebsausgabe", "privateinlage", "kassendifferenz", "storno", "privatentnahme", "geldtransit", "tagesabschluss"]
 KategorieVorschlagErgebnis = Literal["vorgeschlagen", "rueckfrage", "nichts", "beleg_fehlt"]
 Kind = Literal["command", "query"]
+Kleinunternehmer = Literal["applies", "waived"]
 Kodierung = Literal["utf-8", "iso-8859-1", "windows-1252"]
 Konfession = Literal["ev", "rk"]
 Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "freiwillig_selbstzahler", "keine"]
@@ -8880,7 +9036,8 @@ RegelwerkArt = Literal["kontenrahmen", "steuerschluessel", "kategorie", "formula
 Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
 Seat = Literal["inland", "drittland", "eu"]
-Seite = Literal["soll", "haben"]
+Seite = Literal["debit", "credit"]
+Side = Literal["debit", "credit"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
@@ -9294,6 +9451,10 @@ MasterDataSetFromPayload = AbPayload
 MasterDataSetFromOutput = AbPayload
 MigrationAcceptDifferencePayload = DifferenzPayload
 MigrationAcceptDifferenceOutput = UmstiegZugeordnet
+MigrationAddBelegPayload = UmstiegBelegPayload
+MigrationAddBelegOutput = UmstiegBelegFile
+MigrationAddContactsPayload = UmstiegContactsPayload
+MigrationAddContactsOutput = UmstiegContactsAdded
 MigrationAddFilePayload = UmstiegDateiPayload
 MigrationAddFileOutput = DateiAufgenommen
 MigrationAnswerFilingPayload = UmstiegMeldungPayload
@@ -9661,7 +9822,6 @@ FileGetPayload = HashPayload
 FileGetOutput = BelegMitInhalt
 FilingFilePayload = MeldungPayload
 FilingFileOutput = Upload
-FilingGetPayload = MeldungPayload
 FilingGetOutput = Meldung
 FilingInputSheetPayload = MeldungPayload
 FilingInputSheetOutput = EingabeblattAusgabe
@@ -9673,6 +9833,8 @@ FormDefinitionGetPayload = FormularPayload
 FormDefinitionGetOutput = FormularAusgabe
 FormationChecklistPayload = Leer
 FormationChecklistOutput = Gruendungscheckliste
+FormationFragebogenFilePayload = FragebogenFilePayload
+FormationFragebogenFileOutput = FragebogenDatei
 FristListPayload = FristenListePayload
 FristListOutput = FristenListe
 GesellschafterListPayload = Leer
@@ -9923,7 +10085,7 @@ class Methods:
         return self.command("access.invite", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def access_revoke(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Entzogen:
-        "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the Verlauf."
+        "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history."
         return self.command("access.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def access_set_permissions(self, payload: RechtePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zugriff:
@@ -10075,7 +10237,7 @@ class Methods:
         return self.command("bank_import.check_balance", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_import_set_start_date(self, payload: AnfangsdatumFestlegung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
-        "Answer the Rückfrage anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one Rückfrage buchungstag_fehlt)."
+        "Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one question buchungstag_fehlt)."
         return self.command("bank_import.set_start_date", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_profile_create(self, payload: ProfilNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankprofil:
@@ -10095,11 +10257,11 @@ class Methods:
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
-        "Answer the Rückfrage of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same Vorgang), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
+        "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
         return self.command("bank_transaction.clarify", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_decide_held_back(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
-        "Answer the Rückfrage bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the Rückfrage needs an answer."
+        "Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the question needs an answer."
         return self.command("bank_transaction.decide_held_back", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_deliver(self, payload: Lieferung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
@@ -10111,15 +10273,15 @@ class Methods:
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
-        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
+        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a question asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
         return self.command("bank_transaction.mark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
-        "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln)."
+        "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln)."
         return self.command("bank_transaction.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_set_posting_date(self, payload: BuchungstagFestlegung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
-        "Answer the Rückfrage buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then."
+        "Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then."
         return self.command("bank_transaction.set_posting_date", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_unassign(self, payload: UmsatzId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geloest:
@@ -10127,11 +10289,11 @@ class Methods:
         return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_assign(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZugeordnet:
-        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own Vorgang is closed."
+        "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed."
         return self.command("beleg.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_deliver(self, payload: EinliefernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEingeliefert:
-        "Turn stored files (pages in order) into one Beleg in the Eingang: Einlieferung, duplicates by file and content, Vorgang, reading through the OCR port if one is configured."
+        "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured."
         return self.command("beleg.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_export_zip(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
@@ -10139,11 +10301,11 @@ class Methods:
         return self.command("beleg.export_zip", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_merge(self, payload: ZusammenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zusammengefuehrt:
-        "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their Vorgänge are closed."
+        "Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their cases are closed."
         return self.command("beleg.merge", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_read_again(self, payload: ReadAgainPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ReadAgain:
-        "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the Einlieferung, the Vorgang gelesen or with its Vorschlag."
+        "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal."
         return self.command("beleg.read_again", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_data_correct(self, payload: KorrekturPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungKorrigiert:
@@ -10183,11 +10345,11 @@ class Methods:
         return self.command("buchung.post", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def buchung_record(self, payload: Erfassung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungErfasst:
-        "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the Vorgang, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung."
+        "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung."
         return self.command("buchung.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def buchung_storno(self, payload: BuchungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Storniert:
-        "Reverse a Buchung in full by a Storno of its own; its Vorgang returns to the state before (this is also \"Rückgängig\")."
+        "Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also \"Rückgängig\")."
         return self.command("buchung.storno", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def business_partner_archive(self, payload: PartnerId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
@@ -10211,11 +10373,11 @@ class Methods:
         return self.command("business_partner.update", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def case_propose_category(self, payload: VorgangPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
-        "Ask the decision port for the Kategorie of each line of a read Vorgang that has none: when every line is confident the answers become the Vorschlag with its reason; otherwise a Rückfrage with the closed set for each uncertain line only, and the last answer makes the split Vorschlag (the installation only, after the Regeln)."
+        "Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln)."
         return self.command("case.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def case_resolve_without_buchung(self, payload: ErledigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgangZustand:
-        "Close a Vorgang without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."
+        "Close a case without a Buchung (not relevant), with a reason from a short list and a note; it counts nowhere."
         return self.command("case.resolve_without_buchung", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def cash_book_enter(self, payload: EintragNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingetragen:
@@ -10323,7 +10485,7 @@ class Methods:
         return self.command("dunning_case.suspend", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def dunning_notice_create(self, payload: MahnfallId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnung:
-        "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, Rückfrage) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date."
+        "Create the Mahnung of the next level of an overdue Rechnung as a draft with text, amounts and PDF. Held (conflict, question) while a payment that may belong waits; warns bankdaten_alt when the last bank data is older than the due date."
         return self.command("dunning_notice.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def dunning_notice_discard(self, payload: MahnungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mahnung:
@@ -10355,7 +10517,7 @@ class Methods:
         return self.command("elstam.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def email_receive(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Empfangen:
-        "A message for the e-mail address of the Mandant (the receiver of the installation only): one Einlieferung with a Beleg per attachment, or a refusal with its reason."
+        "A message for the e-mail address of the Mandant (the receiver of the installation only): one delivery with a Beleg per attachment, or a refusal with its reason."
         return self.command("email.receive", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def email_inbound_create_address(self, payload: AdressePayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Adresse:
@@ -10415,7 +10577,7 @@ class Methods:
         return self.command("euer.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def exchange_rate_record(self, payload: KursEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> KursErfasst:
-        "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting Vorschlag is booked with it."
+        "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it."
         return self.command("exchange_rate.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def file_store(self, payload: EingangDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Abgelegt:
@@ -10431,7 +10593,7 @@ class Methods:
         return self.command("filing.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_release(self, payload: MeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungFreigegeben:
-        "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open Vorgänge are not confirmed, without a Steuernummer or with a failed check."
+        "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check."
         return self.command("filing.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_set_input(self, payload: ErtragAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AngabeGesetzt:
@@ -10487,7 +10649,7 @@ class Methods:
         return self.command("gewerbesteuererklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def inbox_deliver_webhook(self, payload: WebhookPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> WebhookEingeliefert:
-        "A request of the inbound webhook becomes an Einlieferung (the route of the installation only)."
+        "A request of the inbound webhook becomes a delivery (the route of the installation only)."
         return self.command("inbox.deliver_webhook", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def inbox_set_settings(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEinstellungen:
@@ -10587,7 +10749,7 @@ class Methods:
         return self.command("invoice_details.set_sender_identity", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def invoice_receipt_confirm(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bestaetigt:
-        "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
+        "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
         return self.command("invoice_receipt.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def jahresabschluss_prepare(self, payload: AbschlussJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gespeichert:
@@ -10655,7 +10817,7 @@ class Methods:
         return self.command("loan.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def lohnsteuer_anmeldung_confirm_employee_count(self, payload: LstaZahlPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaZahlBestaetigt:
-        "Answers the Rückfrage on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again."
+        "Answers the question on Kennzahl 86 of an Anmeldungszeitraum whose staff changed: confirms the proposal or corrects it. The number becomes part of the Meldungsstand; a later change of the settled persons asks again."
         return self.command("lohnsteuer_anmeldung.confirm_employee_count", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def lohnsteuer_anmeldung_mark_as_transmitted(self, payload: LstaVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LstaVermerkt:
@@ -10698,6 +10860,14 @@ class Methods:
         "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log)."
         return self.command("migration.accept_difference", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def migration_add_beleg(self, payload: UmstiegBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegBelegFile:
+        "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one."
+        return self.command("migration.add_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def migration_add_contacts(self, payload: UmstiegContactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegContactsAdded:
+        "Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name."
+        return self.command("migration.add_contacts", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def migration_add_file(self, payload: UmstiegDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DateiAufgenommen:
         "Add a DATEV-Format Buchungsstapel to an Umstieg. The file is stored unchanged with its hash; a file the reader does not understand is refused as a whole (file, line, field). The same file again returns the first result."
         return self.command("migration.add_file", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10707,15 +10877,15 @@ class Methods:
         return self.command("migration.answer_filing", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_answer_row(self, payload: ZeilePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
-        "Answer the Rückfrage of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly."
+        "Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly."
         return self.command("migration.answer_row", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_apply(self, payload: AnwendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angewendet:
-        "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a Rückfrage, a difference or a period is open, or when the analysis changed."
+        "Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before. Only a person of the Mandant gives it; refused while a question, a difference or a period is open, or when the analysis changed."
         return self.command("migration.apply", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_assign(self, payload: UmstiegZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
-        "Answer a mapping Rückfrage of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb."
+        "Answer a mapping question of an Umstieg: the own Steuerschlüssel of a BU-Schlüssel, or of an account with an automatic function in the old program (none: no tax). The answer is remembered for the next file of the Betrieb."
         return self.command("migration.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_create(self, payload: UmstiegAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegAngelegt:
@@ -10791,7 +10961,7 @@ class Methods:
         return self.command("open_item.write_off_remainder", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def organkreis_answer(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> OrgankreisAntwort:
-        "Answers the Rückfrage \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
+        "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
         return self.command("organkreis.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def ownership_transfer(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebertragen:
@@ -10811,7 +10981,7 @@ class Methods:
         return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_set_receipt_method(self, payload: MethodPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused."
+        "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused."
         return self.command("payment_provider.set_receipt_method", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
@@ -10879,11 +11049,11 @@ class Methods:
         return self.command("push.unsubscribe", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_answer(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beantwortet:
-        "Answer a Rückfrage with one of its typed answers; an answer that completes the Vorschlag books it at once."
+        "Answer a question with one of its typed answers; an answer that completes the proposal books it at once."
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
-        "Withdraw an open Rückfrage; the Vorgang returns to the state before it."
+        "Withdraw an open question; the case returns to the state before it."
         return self.command("question.withdraw", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def quote_convert_to_invoice(self, payload: AngebotId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnung:
@@ -10911,7 +11081,7 @@ class Methods:
         return self.command("recurring_expense.assign_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_expense_clarify_deviation(self, payload: FixkostenKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> FixkostenGeklaert:
-        "Answer the Rückfrage fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
+        "Answer the question fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open."
         return self.command("recurring_expense.clarify_deviation", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_expense_confirm_received(self, payload: LaufId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Erfuellt:
@@ -10919,7 +11089,7 @@ class Methods:
         return self.command("recurring_expense.confirm_received", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_expense_create(self, payload: FixkostenEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
-        "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the Rückfrage fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate."
+        "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the question fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate."
         return self.command("recurring_expense.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_expense_end(self, payload: FixkostenBeendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
@@ -10931,7 +11101,7 @@ class Methods:
         return self.command("recurring_expense.execute", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_expense_supplement_inputs(self, payload: ErgaenzenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
-        "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the Rückfrage fixkosten_angabe_fehlt is settled when nothing is missing any more."
+        "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the question fixkosten_angabe_fehlt is settled when nothing is missing any more."
         return self.command("recurring_expense.supplement_inputs", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_expense_update(self, payload: FixkostenAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Fixkosten:
@@ -10943,7 +11113,7 @@ class Methods:
         return self.command("recurring_invoice.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_invoice_execute(self, payload: SerieAusfuehrenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgefuehrt:
-        "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the Rückfrage serie_unvollstaendig when it cannot be made."
+        "One run of a series on a due date, started by the instance clock only: the Entwurf with the values of the day, or the question serie_unvollstaendig when it cannot be made."
         return self.command("recurring_invoice.execute", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def recurring_invoice_pause(self, payload: SerieId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Serie:
@@ -10971,7 +11141,7 @@ class Methods:
         return self.command("rule.activate", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def rule_apply_again(self, payload: ErneutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Erneut:
-        "Apply the Regel as it now stands to the Vorgänge one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. Vorgänge the condition no longer matches stay in the Eingang."
+        "Apply the Regel as it now stands to the cases one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. cases the condition no longer matches stay in the inbox."
         return self.command("rule.apply_again", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def rule_create(self, payload: RegelAnlegenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
@@ -10983,7 +11153,7 @@ class Methods:
         return self.command("rule.pause", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def rule_roll_back(self, payload: ZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zurueckgenommen:
-        "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the Vorgänge back in the Eingang, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again."
+        "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the cases back in the inbox, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again."
         return self.command("rule.roll_back", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def rule_stage_rollback(self, payload: RuecknahmeVormerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Vorgemerkt:
@@ -11095,7 +11265,7 @@ class Methods:
         return self.command("verfahrensdokumentation.export", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def voranmeldungszeitraum_check(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geprueft:
-        "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays."
+        "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one question. The stated period stays."
         return self.command("voranmeldungszeitraum.check", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def webhook_activate(self, payload: WebhookId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Webhook:
@@ -11187,7 +11357,7 @@ class Methods:
         return self.query("account.history.check", payload)
 
     def advisor_firm_list(self, payload: Leer | None = None) -> list[KanzleiZeile]:
-        "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open Rückfragen, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
+        "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
         return self.query("advisor_firm.list", payload)
 
     def androhung_list(self, payload: Leer | None = None) -> list[Androhung]:
@@ -11219,7 +11389,7 @@ class Methods:
         return self.query("asset.list", payload)
 
     def attention_list(self, payload: AttentionListPayload | None = None) -> AttentionList:
-        "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open Rückfragen, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step."
+        "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step."
         return self.query("attention.list", payload)
 
     def automation_list(self, payload: AutomatikListePayload | None = None) -> list[Posten]:
@@ -11239,7 +11409,7 @@ class Methods:
         return self.query("bank_profile.list", payload)
 
     def bank_transaction_get(self, payload: UmsatzId) -> Abgleich:
-        "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its Rückfrage."
+        "The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its question."
         return self.query("bank_transaction.get", payload)
 
     def bank_transaction_list(self, payload: Listenabfrage | None = None) -> Umsatzliste:
@@ -11247,7 +11417,7 @@ class Methods:
         return self.query("bank_transaction.list", payload)
 
     def beleg_get(self, payload: BelegId) -> Beleg:
-        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its Vorgang and Buchungen."
+        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen."
         return self.query("beleg.get", payload)
 
     def beleg_list(self, payload: Listenabfrage | None = None) -> ListeBelegzeile:
@@ -11283,7 +11453,7 @@ class Methods:
         return self.query("business_partner.list", payload)
 
     def case_get(self, payload: EingangVorgangId) -> Vorgang:
-        "Read a Vorgang: its title and amount, its Belege with Belegdaten, the Vorschlag, the Rückfragen, its Buchungen and the next step."
+        "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step."
         return self.query("case.get", payload)
 
     def cash_book_get(self, payload: BuchPayload) -> Kassenbuch:
@@ -11299,7 +11469,7 @@ class Methods:
         return self.query("category.list", payload)
 
     def chart_of_accounts_get(self, payload: KontenplanPayload | None = None) -> Kontenplan:
-        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day."
+        "The Kontenplan of a Betrieb grouped by Kontenklasse, with the balance of each Konto and class up to a day; query (number prefix or part of the name) and role narrow it to the Konten asked for (a class sums the Konten shown)."
         return self.query("chart_of_accounts.get", payload)
 
     def closing_feststellungsbeschluss(self, payload: FeststellungsbeschlussPayload) -> Feststellungsbeschluss:
@@ -11359,7 +11529,7 @@ class Methods:
         return self.query("dunning.settings", payload)
 
     def dunning_case_get(self, payload: MahnfallId) -> Mahnfall:
-        "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting Rückfrage."
+        "The Mahnung case of one Rechnung: level, next level with its day, remainder, fees, interest, the draft, the history, suspension, the date of the last bank data and a waiting question."
         return self.query("dunning_case.get", payload)
 
     def dunning_notice_list(self, payload: Listenabfrage | None = None) -> MahnListe:
@@ -11391,7 +11561,7 @@ class Methods:
         return self.query("entgeltbescheinigung.get", payload)
 
     def ertragsteuer_get(self, payload: ErtragJahrPayload) -> Ertragsteuern:
-        "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
+        "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
         return self.query("ertragsteuer.get", payload)
 
     def est_get_filing(self, payload: EstMeldungPayload) -> EstMeldung:
@@ -11434,7 +11604,7 @@ class Methods:
         "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format."
         return self.query("filing.file", payload)
 
-    def filing_get(self, payload: MeldungPayload) -> Meldung:
+    def filing_get(self, payload: FilingGetPayload) -> Meldung:
         "One Umsatzsteuer-Voranmeldung computed from the Journal now: every Kennzahl with exact and reported value and the Buchungen behind it, checks, hash of the Meldungsstand, state, Freigabe, transmitted versions and the next step."
         return self.query("filing.get", payload)
 
@@ -11458,6 +11628,10 @@ class Methods:
         "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted."
         return self.query("formation.checklist", payload)
 
+    def formation_fragebogen_file(self, payload: FragebogenFilePayload | None = None) -> FragebogenDatei:
+        "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it."
+        return self.query("formation.fragebogen_file", payload)
+
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
         "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today."
         return self.query("frist.list", payload)
@@ -11479,23 +11653,23 @@ class Methods:
         return self.query("history.check", payload)
 
     def history_get(self, payload: SeqPayload) -> VerlaufDetail:
-        "One entry of the Verlauf with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value."
+        "One entry of the history with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value."
         return self.query("history.get", payload)
 
     def history_list(self, payload: Listenabfrage | None = None) -> ListeVerlaufseintrag:
-        "The Verlauf of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object."
+        "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object."
         return self.query("history.list", payload)
 
     def inbox_count(self, payload: Leer | None = None) -> Zahlen:
-        "The count of the Eingang: open Vorgänge and those with an open Rückfrage."
+        "The count of the inbox: open cases and those with an open question."
         return self.query("inbox.count", payload)
 
     def inbox_list(self, payload: Listenabfrage | None = None) -> ListeVorgangszeile:
-        "The Eingang: the Vorgänge with state, one line, amount and the next step; unless sorted, what waits for a person comes first (Rückfrage, new, read, Vorschlag), then booked and closed, the newest first within each."
+        "The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each."
         return self.query("inbox.list", payload)
 
     def inbox_settings(self, payload: Leer | None = None) -> EingangEinstellungen:
-        "The settings of the Eingang: what happens to the same file sent twice."
+        "The settings of the inbox: what happens to the same file sent twice."
         return self.query("inbox.settings", payload)
 
     def inbox_webhook_get(self, payload: Leer | None = None) -> EingangInfo | None:
@@ -11503,7 +11677,7 @@ class Methods:
         return self.query("inbox_webhook.get", payload)
 
     def incoming_invoice_list(self, payload: Listenabfrage | None = None) -> ListeEingangsrechnungszeile:
-        "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open Rückfragen per Vorgang; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay."
+        "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open questions per case; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay."
         return self.query("incoming_invoice.list", payload)
 
     def installation_flags(self, payload: Leer | None = None) -> list[FlagState]:
@@ -11551,7 +11725,7 @@ class Methods:
         return self.query("invoice_details.get", payload)
 
     def invoice_receipt_pending(self, payload: Leer | None = None) -> OffeneListe:
-        "The Belege not booked yet whose Belegdatum and Eingang in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm."
+        "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm."
         return self.query("invoice_receipt.pending", payload)
 
     def jahresabschluss_get(self, payload: LesenPayload) -> JahresabschlussAusgabe:
@@ -11567,7 +11741,7 @@ class Methods:
         return self.query("kapitalertragsteuer_anmeldung.get", payload)
 
     def kleinunternehmer_status(self, payload: KleinunternehmerJahrPayload | None = None) -> KleinunternehmerStatus:
-        "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open Rückfrage, and its consequences."
+        "The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open question, and its consequences."
         return self.query("kleinunternehmer.status", payload)
 
     def koerperschaftsteuererklaerung_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
@@ -11631,7 +11805,7 @@ class Methods:
         return self.query("master_data.valid", payload)
 
     def migration_analysis(self, payload: UmstiegIdPayload) -> Analyse:
-        "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping Rückfragen, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply."
+        "The analysis of an Umstieg, without posting: files, period, Buchungen, Konten, mapping questions, lines to correct, the balance check against the old program's list, the Voranmeldungszeiträume before the cut and the checklist; analyse_hash for migration.apply."
         return self.query("migration.analysis", payload)
 
     def migration_list(self, payload: Leer | None = None) -> list[UmstiegKurz]:
@@ -11787,7 +11961,7 @@ class Methods:
         return self.query("report.trial_balance", payload)
 
     def rule_draft_from_case(self, payload: RegelVorgangId) -> Entwurf:
-        "The Kontierungsregel a booked Vorgang suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create."
+        "The Kontierungsregel a booked case suggests (\"Immer so behandeln\"): condition Aussteller and an amount range, action the capture with its Kategorie. Send it to rule.create."
         return self.query("rule.draft_from_case", payload)
 
     def rule_get(self, payload: RegelId) -> Automatisierungsregel:
@@ -11807,7 +11981,7 @@ class Methods:
         return self.query("rule.rollback_preview", payload)
 
     def rule_rollbacks(self, payload: RegelId) -> list[Ruecknahme]:
-        "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned Vorgänge with whether the Regel as it now stands matches each (the preview of rule.apply_again)."
+        "The Rücknahmen of a Regel, newest first: who, when, Begründung, counts, the skip list as it stands (it shrinks as items are settled) and the returned cases with whether the Regel as it now stands matches each (the preview of rule.apply_again)."
         return self.query("rule.rollbacks", payload)
 
     def rule_templates(self, payload: Leer | None = None) -> list[Vorlage]:
@@ -11831,7 +12005,7 @@ class Methods:
         return self.query("schedule.due", payload)
 
     def search(self, payload: SuchePayload) -> SucheAusgabe:
-        "One search over Vorgänge, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
+        "One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
         return self.query("search", payload)
 
     def session_list(self, payload: Listenabfrage | None = None) -> ListeSitzungInfo:

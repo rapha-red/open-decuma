@@ -4,6 +4,10 @@
 //! `offen` that the calling check refuses on ([`Werte::offen`]); a parameter whose worst case is a
 //! rounding difference has status `vorbehalt` (the internal reservation list, ADR 0039 and
 //! D-262): it is used silently and listed by [`Werte::vorbehalte`] for the guarding test.
+//!
+//! A value that is not final refuses only what it changes: a limit not final yet may carry
+//! `kandidaten` (the values the drafts leave open), and a pay at or below all of them is computed
+//! ([`Werte::untergrenze`]); a run lists what stays refused as [`OpenPart`]s (issue #184).
 
 use std::collections::BTreeMap;
 
@@ -37,6 +41,57 @@ pub struct Eintrag {
     pub status: Status,
     #[serde(default)]
     pub norm: Option<String>,
+    /// The values an entry that is not final can still take.
+    #[serde(default)]
+    pub kandidaten: Vec<String>,
+}
+
+/// A part of a run that a value not final yet would change: not computed, with the refusal that
+/// names the value.
+#[derive(Clone, Debug, serde::Serialize, schemars::JsonSchema)]
+pub struct OpenPart {
+    /// The Personalnummer, in a month run.
+    pub person: Option<u32>,
+    /// What is not computed (Lohnsteuer, Pflegeversicherung, ...).
+    pub part: String,
+    pub message: String,
+    pub message_de: Option<String>,
+    pub next_step: Option<String>,
+    pub next_step_de: Option<String>,
+}
+
+impl OpenPart {
+    pub fn new(part: &str, e: Error) -> Self {
+        OpenPart {
+            person: None,
+            part: part.into(),
+            message: e.message,
+            message_de: e.message_de,
+            next_step: e.next_step,
+            next_step_de: e.next_step_de,
+        }
+    }
+    /// The refusal of a run that cannot leave the part open (posting, a Meldung).
+    pub fn error(&self) -> Error {
+        let mut e = Error::new(Code::Conflict, self.message.clone())
+            .de(self.message_de.clone().unwrap_or_else(|| self.message.clone()));
+        e.next_step = self.next_step.clone();
+        e.next_step_de = self.next_step_de.clone();
+        e
+    }
+}
+
+/// Splits a result: a refusal for a value not final yet becomes an open part, any other refusal
+/// stays one.
+pub fn teil<T>(part: &str, r: Result<T, Error>, offen: &mut Vec<OpenPart>) -> Result<Option<T>, Error> {
+    match r {
+        Ok(x) => Ok(Some(x)),
+        Err(e) if nicht_endgueltig(&e) => {
+            offen.push(OpenPart::new(part, e));
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// The payroll values valid for one year, merged from the rule sets of that year.
@@ -71,17 +126,75 @@ fn satz(schluessel: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// A value by name for a person, where one value decides a part of a run.
+fn name(schluessel: &str) -> Option<(&'static str, &'static str)> {
+    Some(match schluessel {
+        "sv.bbg_kv_pv_jahr" => (
+            "the Beitragsbemessungsgrenze of the Krankenversicherung",
+            "Die Beitragsbemessungsgrenze der Krankenversicherung",
+        ),
+        "sv.bbg_pv_jahr" => (
+            "the Beitragsbemessungsgrenze of the Pflegeversicherung",
+            "Die Beitragsbemessungsgrenze der Pflegeversicherung",
+        ),
+        "sv.bbg_rv_alv_jahr" => (
+            "the Beitragsbemessungsgrenze of the Renten- und Arbeitslosenversicherung",
+            "Die Beitragsbemessungsgrenze der Renten- und Arbeitslosenversicherung",
+        ),
+        "sv.versicherungspflichtgrenze_jahr" => ("the Versicherungspflichtgrenze", "Die Versicherungspflichtgrenze"),
+        "sv.pv_zuschlag" => (
+            "the Beitragszuschlag für Kinderlose",
+            "Der Beitragszuschlag für Kinderlose",
+        ),
+        "midijob.faktor_f" => (
+            "the Faktor F of the Übergangsbereich",
+            "Der Faktor F des Übergangsbereichs",
+        ),
+        "minijob.pauschsteuer" => ("the einheitliche Pauschsteuer", "Die einheitliche Pauschsteuer"),
+        "minijob.u1" | "minijob.u2" => (
+            "the Umlagesätze of the Minijob-Zentrale",
+            "Die Umlagesätze der Minijob-Zentrale",
+        ),
+        "minijob.rv_arbeitgeber" | "minijob.rv_mindestbemessung" => (
+            "the Rentenversicherung of a Minijob",
+            "Die Rentenversicherung im Minijob",
+        ),
+        k if k == "pap" || k.starts_with("pap.") || k.starts_with("lohnsteuer.") => (
+            "the Programmablaufplan of the Lohnsteuer",
+            "Der Programmablaufplan für die Lohnsteuer",
+        ),
+        _ => return None,
+    })
+}
+
+const NAECHSTER_SCHRITT: &str = "Update the Regelwerk (a newer release of the product), then run again.";
+
 pub fn fehlt(jahr: i32, schluessel: &str) -> Error {
-    let (en, de) = satz(schluessel);
-    Error::new(
-        Code::Conflict,
-        format!("The rule data {en} for {jahr} are not complete yet; nothing falls back to another year."),
-    )
-    .de(format!(
-        "Das Regelwerk {de} für {jahr} ist noch nicht vollständig; es wird nicht mit Werten eines anderen Jahres gerechnet."
-    ))
-    .next("Update the Regelwerk (a newer release of the product), then run again.")
-    .next_de("Regelwerk aktualisieren")
+    let e = match name(schluessel) {
+        Some((en, de)) => Error::new(
+            Code::Conflict,
+            format!("{} for {jahr} is not settled yet; what it changes is not computed, and nothing falls back to another year.", en[..1].to_uppercase() + &en[1..]),
+        )
+        .de(format!(
+            "{de} für {jahr} steht noch nicht fest; was davon abhängt, wird nicht berechnet, und es wird nicht mit Werten eines anderen Jahres gerechnet."
+        )),
+        None => {
+            let (en, de) = satz(schluessel);
+            Error::new(
+                Code::Conflict,
+                format!("The rule data {en} for {jahr} are not complete yet; nothing falls back to another year."),
+            )
+            .de(format!(
+                "Das Regelwerk {de} für {jahr} ist noch nicht vollständig; es wird nicht mit Werten eines anderen Jahres gerechnet."
+            ))
+        }
+    };
+    e.next(NAECHSTER_SCHRITT).next_de("Regelwerk aktualisieren")
+}
+
+/// True for the refusal of a value missing or not final ([`fehlt`]).
+pub fn nicht_endgueltig(e: &Error) -> bool {
+    e.code == Code::Conflict && e.next_step.as_deref() == Some(NAECHSTER_SCHRITT)
 }
 
 impl Werte {
@@ -128,6 +241,26 @@ impl Werte {
                 .ok_or_else(|| fehlt(self.jahr, schluessel)),
             _ => Err(fehlt(self.jahr, schluessel)),
         }
+    }
+
+    /// True when the value is final (or a parameter of the reservation list).
+    pub fn endgueltig(&self, schluessel: &str) -> bool {
+        self.eintraege
+            .get(schluessel)
+            .is_some_and(|e| matches!(e.status, Status::Endgueltig | Status::Vorbehalt))
+    }
+
+    /// The lowest value the entry can take: its value when final, else the lowest of its
+    /// `kandidaten`; refused when it has neither.
+    pub fn untergrenze(&self, schluessel: &str) -> Result<Decimal, Error> {
+        if self.endgueltig(schluessel) {
+            return self.d(schluessel);
+        }
+        self.merken(schluessel);
+        self.eintraege
+            .get(schluessel)
+            .and_then(|e| e.kandidaten.iter().map(|k| k.parse::<Decimal>().ok()).min().flatten())
+            .ok_or_else(|| fehlt(self.jahr, schluessel))
     }
 
     /// A text value (a key or a choice), with the same rule as [`Werte::d`].

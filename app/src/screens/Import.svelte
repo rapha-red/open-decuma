@@ -23,7 +23,7 @@
   let error = $state<unknown>(null)
   Promise.all([query('bank_account.list', {}), query('bank_profile.list', {})]).then(
     ([k, p]) => {
-      konten = k.bank_accounts.filter((x) => !x.geschlossen_am)
+      konten = k.bank_accounts.filter((x) => !x.closed_on)
       profile = p
       if (konten.length) waehle(konten[0].bank_account_id)
     },
@@ -76,7 +76,7 @@
     if (error) schluessel = crypto.randomUUID()
     error = null
     try {
-      ergebnis = await command('bank_file.import', { bank_account_id: kontoId, content: await base64(datei), profile_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, endsaldo: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
+      ergebnis = await command('bank_file.import', { bank_account_id: kontoId, content: await base64(datei), profile_id: art === 'csv' ? profilId || undefined : undefined, ueberschriften_uebernehmen: (ohneKopf && uebernehmen) || undefined, closing_balance: ohneSaldo && endsaldo.trim() ? dezimal(cent(endsaldo) ?? 0) : undefined }, { idempotencyKey: schluessel })
       zaehlen()
     } catch (e) {
       error = e
@@ -161,20 +161,20 @@
 
     {#if ergebnis}
       <section aria-labelledby="imp-ok" data-testid="import-ergebnis">
-        <h3 id="imp-ok">{ergebnis.zeilen_neu === 1 ? t('import.ergebnis.eins') : t('import.ergebnis', { n: ergebnis.zeilen_neu })}</h3>
+        <h3 id="imp-ok">{ergebnis.rows_new === 1 ? t('import.ergebnis.eins') : t('import.ergebnis', { n: ergebnis.rows_new })}</h3>
         <dl class="facts">
           <div class="fact"><dt>{t('import.format')}</dt><dd>{FORMAT[ergebnis.format] ?? ergebnis.format}</dd></div>
-          <div class="fact"><dt>{t('import.neu')}</dt><dd data-testid="zeilen-neu">{ergebnis.zeilen_neu}</dd></div>
-          <div class="fact"><dt use:tip={t('import.bekannt.tip')}>{t('import.bekannt')}</dt><dd data-testid="zeilen-bekannt">{ergebnis.zeilen_bekannt}</dd></div>
-          {#if ergebnis.zeilen_vorgelegt}<div class="fact"><dt use:tip={t('import.vorgelegt.tip')}>{t('import.vorgelegt')}</dt><dd data-testid="zeilen-vorgelegt">{ergebnis.zeilen_vorgelegt}</dd></div>{/if}
-          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{ergebnis.anfangssaldo ? `${geld(ergebnis.anfangssaldo.amount)} · ${datum(ergebnis.anfangssaldo.date)}` : t('import.ohne_saldo')}</dd></div>
-          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{ergebnis.endsaldo ? `${geld(ergebnis.endsaldo.amount)} · ${datum(ergebnis.endsaldo.date)}` : t('import.ohne_saldo')}</dd></div>
+          <div class="fact"><dt>{t('import.neu')}</dt><dd data-testid="zeilen-neu">{ergebnis.rows_new}</dd></div>
+          <div class="fact"><dt use:tip={t('import.bekannt.tip')}>{t('import.bekannt')}</dt><dd data-testid="zeilen-bekannt">{ergebnis.rows_known}</dd></div>
+          {#if ergebnis.rows_presented}<div class="fact"><dt use:tip={t('import.vorgelegt.tip')}>{t('import.vorgelegt')}</dt><dd data-testid="zeilen-vorgelegt">{ergebnis.rows_presented}</dd></div>{/if}
+          <div class="fact"><dt>{t('import.anfangssaldo')}</dt><dd>{ergebnis.opening_balance ? `${geld(ergebnis.opening_balance.amount)} · ${datum(ergebnis.opening_balance.date)}` : t('import.ohne_saldo')}</dd></div>
+          <div class="fact"><dt>{t('import.endsaldo')}</dt><dd>{ergebnis.closing_balance ? `${geld(ergebnis.closing_balance.amount)} · ${datum(ergebnis.closing_balance.date)}` : t('import.ohne_saldo')}</dd></div>
           <div class="fact"><dt>{t('import.saldo')}</dt><dd data-testid="saldo">{geld(ergebnis.saldo.amount)} · {datum(ergebnis.saldo.date)}</dd></div>
         </dl>
-        {#if ergebnis.endsaldo}<p class="quiet">{t('import.lueckenlos')}</p>{/if}
+        {#if ergebnis.closing_balance}<p class="quiet">{t('import.lueckenlos')}</p>{/if}
         <!-- Without balances the warning says it once; the closing balance is entered at the Bankkonto. -->
         <Warnungen warnungen={ergebnis.warnings} />
-        {#if !ergebnis.endsaldo}<p><a class="btn" href="#/konto/unternehmen/bank" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
+        {#if !ergebnis.closing_balance}<p><a class="btn" href="#/konto/unternehmen/bank" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
       </section>
     {/if}
   {/if}

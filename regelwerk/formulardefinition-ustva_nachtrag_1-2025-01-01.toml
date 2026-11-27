@@ -1,0 +1,43 @@
+# 2025 version (issue #193; kb umsatzsteuer/ustva-2025-vordruck.md, "Was eine Version 2025 enthalten muss"):
+# the content of formulardefinition-ustva_nachtrag_1-2026-01-01.toml, valid for 2025 only. Lines 10 to 54 and their Kennzahlen are
+# the same in USt 1 A 2025 (BMF vom 09.12.2024 Abs. 1 and 5, compared line by line in the kb); line 55 is
+# Kennzahl 23 (1 = Ja), line 22 is worded without the EU regulations (SAFE, from 2026). Source: the BMF letter
+# of 09.12.2024 with its USt 1 A 2025, read from the archived copy the kb cites (the official address was not found).
+#
+# Nachtrag to formulardefinition ustva 2026 (regelwerk/README.md, "Nachtrag"; Books 6): the Wertabgabe of an
+# object used privately counts in Kennzahl 81 or 86 with its rate (kb umsatzsteuer/gemischte-nutzung-und-
+# unentgeltliche-wertabgabe.md, "Laufende Wertabgabe je Voranmeldungszeitraum", Nr. 3). Each entry adds
+# the key of the Wertabgabe to the selection of the field it names (ergaenzt).
+art = "formulardefinition"
+kennung = "ustva_nachtrag_1"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://web.archive.org/web/20250528085041/http://collmex.de/ust_voranmeldung.pdf"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "81.wertabgabe"
+ergaenzt = "81"
+auswahl = [{ schluessel = ["UST_19_WERTABGABE"], rolle = "basis", plus = "haben" }]
+
+[[eintrag]]
+schluessel = "z13.steuer.wertabgabe"
+ergaenzt = "z13.steuer"
+auswahl = [{ schluessel = ["UST_19_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+
+[[eintrag]]
+schluessel = "86.wertabgabe"
+ergaenzt = "86"
+auswahl = [{ schluessel = ["UST_7_WERTABGABE"], rolle = "basis", plus = "haben" }]
+
+[[eintrag]]
+schluessel = "z14.steuer.wertabgabe"
+ergaenzt = "z14.steuer"
+auswahl = [{ schluessel = ["UST_7_WERTABGABE"], rolle = "steuer", plus = "haben" }]

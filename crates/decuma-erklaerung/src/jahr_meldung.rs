@@ -469,7 +469,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
             .map(|(code, en, de)| decuma_commands::Warnung {
                 code: code.to_string(),
                 text: sp.pick(en, de).to_string(),
-                next_command: None,
+                next_command: decuma_commands::named_command(en).map(Into::into),
             })
             .collect(),
     }
@@ -1052,10 +1052,20 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     (
         "eigenkapital",
-        "Eigenkapital laut Steuerbilanz",
-        "Equity per the tax balance sheet",
+        "Eigenkapital laut Steuerbilanz zum Schluss des Vorjahres",
+        "Equity per the tax balance sheet at the end of the previous year",
     ),
     ("nennkapital", "Nennkapital", "Nominal capital"),
+    (
+        "einlagekonto_vorjahr",
+        "Positiver Bestand des steuerlichen Einlagekontos zum Schluss des Vorjahres",
+        "Positive Steuerliches Einlagekonto at the end of the previous year",
+    ),
+    (
+        "ausschuettbarer_gewinn",
+        "Ausschüttbarer Gewinn zum Schluss des Vorjahres",
+        "Distributable profit at the end of the previous year",
+    ),
     (
         "einlagekonto",
         "Steuerliches Einlagekonto zum Schluss des Vorjahres",
@@ -1198,6 +1208,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Reduction for real estate",
     ),
     ("kuerzung_zuwendungen", "Kürzung für Spenden", "Reduction for donations"),
+    (
+        "verbleibender_zuwendungsvortrag",
+        "Verbleibender Zuwendungsvortrag",
+        "Donations carried forward remaining",
+    ),
     (
         "massgebender_gewerbeertrag",
         "Maßgebender Gewerbeertrag",

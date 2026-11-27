@@ -244,9 +244,23 @@
   .knopf p {
     margin: var(--s2) 0 0;
   }
+  /* Phone: number and label on the first row, value and Kopieren on the second; the label spans the
+     button's column so a long label never squeezes the value under the button. */
   @media (max-width: 760px) {
     .blatt li {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: 3em minmax(0, 1fr) auto;
+    }
+    .blatt li > :nth-child(2) {
+      grid-column: 2 / -1;
+      grid-row: 1;
+    }
+    .blatt li > :nth-child(3) {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+    .blatt li > :nth-child(4) {
+      grid-column: 3;
+      grid-row: 2;
     }
   }
 </style>

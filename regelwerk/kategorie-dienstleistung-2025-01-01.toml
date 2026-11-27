@@ -1,0 +1,363 @@
+# 2025 version (issue #193; kb umsatzsteuer/ustva-2025-vordruck.md, "Was eine Version 2025 enthalten muss"): the
+# content of kategorie-dienstleistung-2026-01-01.toml, valid for 2025 only (the same rates and keys in 2025, § 12 UStG),
+# so that a Beleg of 2025 is captured with the Kategorie it would have in 2026.
+#
+# Kategorien for a service company: the sentence a user sees, standing for a Konto of the
+# Kontenrahmen and one Steuerschlüssel per rate ("0" where no tax is shown). Konto and
+# Steuerschlüssel are shown only in the Profi-Ansicht. Every Kategorie names the knowledge base
+# document its tax treatment rests on (kb, a path in the knowledge base of the project) and the
+# primary source. First list, written fresh for the owner's approval in the pull request.
+#
+# Per entry: satz, richtung (ausgabe, einnahme), konto, steuerschluessel (rate -> key), kb;
+# nachfrage (optional): the question a capture must answer before booking; no rate is taken by
+# default; vorschlag (optional): the rate the form preselects. Set where the Beleg decides the tax
+# (kb umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md).
+# Labels and treatments are checked against the kb's category catalog
+# (tests/cases/katalog/kategorien/, runner crates/decuma-meldung/tests/cases/kategorien.rs).
+art = "kategorie"
+kennung = "dienstleistung"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # the list awaits the owner's approval
+zweite_ableitung = false
+golden_tests = false
+
+# ---------- Ausgaben ----------
+
+[[eintrag]]
+schluessel = "miete_ohne_ust"
+satz = "Miete ohne Umsatzsteuer (Büro, Lager)"
+richtung = "ausgabe"
+konto = "6310"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "miete_mit_ust"
+satz = "Miete mit ausgewiesener Umsatzsteuer"
+richtung = "ausgabe"
+konto = "6310"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "versicherung"
+satz = "Versicherung für den Betrieb"
+richtung = "ausgabe"
+konto = "6400"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "bankgebuehren"
+satz = "Kontoführung und Bankgebühren"
+richtung = "ausgabe"
+konto = "6855"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "telefon_internet"
+satz = "Telefon, Mobilfunk und Internet"
+richtung = "ausgabe"
+konto = "6805"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "buerobedarf"
+satz = "Bürobedarf und Verbrauchsmaterial"
+richtung = "ausgabe"
+konto = "6815"
+steuerschluessel = { "19" = "VST_19", "7" = "VST_7" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "fachliteratur"
+satz = "Fachbücher und Fachzeitschriften"
+richtung = "ausgabe"
+konto = "6820"
+steuerschluessel = { "7" = "VST_7", "19" = "VST_19", "0" = "VST_KEINE" }
+# kb umsatzsteuer/steuerfreie-und-ermaessigte-eingangsleistungen.md: the tax comes from the Beleg;
+# 7 percent preselected, 19 percent for content outside Anlage 2 (catalog kat-aus-007).
+nachfrage = "Welche Umsatzsteuer steht auf dem Beleg: 7 Prozent, 19 Prozent oder keine?"
+vorschlag = "7"
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "beratung"
+satz = "Rechts- und Steuerberatung"
+richtung = "ausgabe"
+konto = "6825"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "jahresabschluss"
+satz = "Kosten des Jahresabschlusses"
+richtung = "ausgabe"
+konto = "6827"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "buchfuehrung"
+satz = "Laufende Buchführung durch einen Dienstleister"
+richtung = "ausgabe"
+konto = "6830"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "porto"
+satz = "Porto und Versand"
+richtung = "ausgabe"
+konto = "6800"
+steuerschluessel = { "0" = "VST_KEINE", "19" = "VST_19" }
+# kb steuerfreie-und-ermaessigte-eingangsleistungen.md: universal postal services are tax-free
+# (§ 4 Nr. 11b UStG), courier and parcel services are not; the Beleg decides, "kein
+# Vorsteuerabzug" preselected (catalog kat-aus-011).
+nachfrage = "Steht auf dem Beleg Umsatzsteuer (19 Prozent) oder keine?"
+vorschlag = "0"
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "fortbildung"
+satz = "Fortbildung, Seminare und Kurse"
+richtung = "ausgabe"
+konto = "6821"
+steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
+# kb steuerfreie-und-ermaessigte-eingangsleistungen.md: tax-free by provider (§ 4 Nr. 21, 22 UStG)
+# or taxable; the Beleg decides, nothing preselected (catalog kat-aus-012).
+nachfrage = "Steht auf dem Beleg Umsatzsteuer (19 Prozent) oder keine?"
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "beitraege"
+satz = "Beiträge an Kammern und Verbände"
+richtung = "ausgabe"
+konto = "6420"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "werbung"
+satz = "Werbung und Anzeigen bei einem Anbieter aus Deutschland"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+# kb umsatzsteuer/reverse-charge-eingangsleistungen.md (Werbung, § 3a Abs. 2, § 13b UStG): the key
+# sits on the line, the Konto stays the advertising Konto in GuV 8 (kat-aus-020, 021). Offered to a
+# Kleinunternehmer too: he owes the tax without Vorsteuer (§ 13b Abs. 5, § 18 Abs. 4a UStG).
+[[eintrag]]
+schluessel = "werbung_eu"
+satz = "Werbung bei einem Anbieter aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "RC_EU_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "werbung_drittland"
+satz = "Werbung bei einem Anbieter außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "6600"
+steuerschluessel = { "19" = "RC_AUSLAND_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+# Fees of marketplaces, app stores and booking platforms (kb reverse-charge-eingangsleistungen.md,
+# "Ergebnis"; Abschnitt 3a.7 Abs. 1 Satz 4, 3a.3 Abs. 9 Nr. 2 UStAE): § 13b only for a taxable fee;
+# a payment service tax-free under § 4 Nr. 8 UStG gets no entry. The provider's document decides,
+# so the capture asks and preselects nothing (kat-aus-022, 023). Owner decision 2026-11-24: the
+# taxable fee on the § 13b Konto (the catalog's candidate), the tax-free payment service on the
+# Konto of the bank fees (6855, GuV 8); a fee tax-free for another reason is not booked here.
+[[eintrag]]
+schluessel = "plattform_eu"
+satz = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5923"
+steuerschluessel = { "19" = "RC_EU_19", "0" = "VST_KEINE" }
+nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich. Ist sie aus einem anderen Grund steuerfrei, passt diese Kategorie nicht; frage beim Anbieter nach dem Grund."
+konto_je_schluessel = { VST_KEINE = "6855" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "plattform_drittland"
+satz = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5925"
+steuerschluessel = { "19" = "RC_AUSLAND_19", "0" = "VST_KEINE" }
+nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich. Ist sie aus einem anderen Grund steuerfrei, passt diese Kategorie nicht; frage beim Anbieter nach dem Grund."
+konto_je_schluessel = { VST_KEINE = "6855" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "fremdleistung_inland"
+satz = "Leistung eines Subunternehmers aus Deutschland"
+richtung = "ausgabe"
+konto = "5900"
+steuerschluessel = { "19" = "VST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+[[eintrag]]
+schluessel = "software_inland"
+satz = "Software und Cloud-Dienste eines Anbieters aus Deutschland"
+richtung = "ausgabe"
+konto = "6837"
+steuerschluessel = { "19" = "VST_19" }
+kb = "accounting/umsatzsteuer-faelle.md"
+
+# A domestic subscription on 6837 (GuV 8.) and an EU supplier's service on 5923 (GuV 5. b), the
+# publisher's § 13b Konto: both follow the kind of cost as the kb settles it (kat-aus-016, 017).
+[[eintrag]]
+schluessel = "software_eu"
+satz = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5923"
+steuerschluessel = { "19" = "RC_EU_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "software_drittland"
+satz = "Software und Cloud-Dienste eines Unternehmers außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5925"
+steuerschluessel = { "19" = "RC_AUSLAND_19" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "ohne_steuerausweis"
+satz = "Ausgabe bei einem Anbieter aus Deutschland ohne ausgewiesene Umsatzsteuer (z. B. Kleinunternehmer, steuerfreie Leistung)"
+richtung = "ausgabe"
+konto = "6300"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+
+# ---------- Einnahmen ----------
+
+[[eintrag]]
+schluessel = "erloes_inland_19"
+satz = "Leistung an Kunden in Deutschland, 19 Prozent"
+richtung = "einnahme"
+konto = "4400"
+steuerschluessel = { "19" = "UST_19" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+# Konto 4184: the publisher's SKR04 list for 2026 has a Konto of its own for the tax-free
+# revenue of a Kleinunternehmer under § 19 Abs. 1 UStG (4100 is § 4 Nr. 8 ff. UStG there).
+schluessel = "erloes_kleinunternehmer"
+satz = "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)"
+richtung = "einnahme"
+konto = "4184"
+steuerschluessel = { "0" = "KLEINUNTERNEHMER" }
+kb = "umsatzsteuer/kleinunternehmer-19-ustg.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+abgerufen_am = 2026-11-22
+
+[[eintrag]]
+schluessel = "erloes_inland_7"
+satz = "Leistung an Kunden in Deutschland, 7 Prozent"
+richtung = "einnahme"
+konto = "4300"
+steuerschluessel = { "7" = "UST_7" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_eu_unternehmer"
+satz = "Dienstleistung an ein Unternehmen in einem anderen EU-Staat für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)"
+richtung = "einnahme"
+konto = "4336"
+steuerschluessel = { "0" = "NSTB_EU_B2B" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_drittland_unternehmer"
+satz = "Dienstleistung an ein Unternehmen außerhalb der EU für dessen Unternehmen (Grundregel des § 3a Abs. 2 UStG)"
+richtung = "einnahme"
+konto = "4338"
+steuerschluessel = { "0" = "NSTB_AUSLAND" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_igl"
+satz = "Lieferung an ein Unternehmen mit USt-IdNr. in einem anderen EU-Staat (steuerfrei, mit Zusammenfassender Meldung)"
+richtung = "einnahme"
+konto = "4125"
+steuerschluessel = { "0" = "FREI_IGL" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__6a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_ausfuhr"
+satz = "Lieferung von Waren in ein Land außerhalb der EU (Ausfuhr, steuerfrei)"
+richtung = "einnahme"
+konto = "4120"
+steuerschluessel = { "0" = "FREI_MIT_VST" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_steuerfrei"
+satz = "Steuerfreie Leistung ohne Vorsteuerabzug (z. B. Vermietung einer Wohnung)"
+richtung = "einnahme"
+konto = "4100"
+steuerschluessel = { "0" = "FREI_OHNE_VST" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "erloes_kunde_schuldet_steuer"
+satz = "Leistung, für die dein Kunde die Steuer schuldet (z. B. Bauleistung an einen Unternehmer, der selbst Bauleistungen erbringt)"
+richtung = "einnahme"
+konto = "4337"
+steuerschluessel = { "0" = "UST_13B_AUSGANG" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23

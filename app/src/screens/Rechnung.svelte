@@ -135,12 +135,12 @@
         <div class="links">
           <dl class="kv">
             <div><dt>{t('re.kunde')}</dt><dd><a href={'#/einnahmen/kunden/' + r.customer.business_partner_id}>{r.customer.name}</a></dd></div>
-            <div><dt>{t('re.datum')}</dt><dd>{datum(r.rechnungsdatum)}</dd></div>
+            <div><dt>{t('re.datum')}</dt><dd>{datum(r.invoice_date)}</dd></div>
             {#if r.due_on}<div><dt>{t('re.faellig')}</dt><dd>{datum(r.due_on)}</dd></div>{/if}
             <div><dt>{t('re.offen')}</dt><dd class="betrag" data-testid="offen">{geld(r.offen)}</dd></div>
             <div><dt>{t('re.quelle')}</dt><dd>{quelle}</dd></div>
             <div><dt>{t('re.format')}</dt><dd data-testid="format">{t(`re.format.${r.format ?? 'pdf'}` as Key)}</dd></div>
-            {#if r.reason}<div><dt>{t('re.grund')}</dt><dd>{t(`re.grund.${r.reason}` as Key)}{r.wirksam_am ? ` · ${datum(r.wirksam_am)}` : ''}</dd></div>{/if}
+            {#if r.reason}<div><dt>{t('re.grund')}</dt><dd>{t(`re.grund.${r.reason}` as Key)}{r.effective_on ? ` · ${datum(r.effective_on)}` : ''}</dd></div>{/if}
             {#if zustellung}
               <div><dt>{t('re.zustellung')}</dt><dd data-testid="zustellung">{t(`re.weg.${zustellung.weg}` as Key)} · <span class="status {punkt(zustellung.state)}">{t(`re.zustellung.${zustellung.state}` as Key)}</span>{zustellung.reason ? ` · ${zustellung.reason}` : ''}{zustellung.an ? ` · ${zustellung.an}` : ''}</dd></div>
             {/if}
@@ -156,10 +156,10 @@
           {/if}
           <Warnungen {warnungen} />
           <Refusal {error} />
-          {#if alsERechnung || (r.posten_id && Number(r.offen) > 0)}
+          {#if alsERechnung || (r.open_item_id && Number(r.offen) > 0)}
             <div class="actions left">
               {#if alsERechnung}<button type="button" class="btn primary" data-testid="als-e-rechnung" onclick={berichtigen}>{t('re.als_e_rechnung')}</button>{/if}
-              {#if r.posten_id && Number(r.offen) > 0}<a class="btn" href={'#/auswertungen/offene-posten/' + r.posten_id}>{t('op.erfassen')}</a>{/if}
+              {#if r.open_item_id && Number(r.offen) > 0}<a class="btn" href={'#/auswertungen/offene-posten/' + r.open_item_id}>{t('op.erfassen')}</a>{/if}
             </div>
           {/if}
           {#if versendbar}

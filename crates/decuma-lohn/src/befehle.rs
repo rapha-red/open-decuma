@@ -127,13 +127,14 @@ pub(crate) fn monat_parse(s: &str) -> Result<NaiveDate, Error> {
 
 /// The payroll rule data valid on a day, merged (all sets of art `lohn`).
 pub async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
-    let saetze: Vec<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'lohn' and gueltig_ab <= $1
+    let saetze: Vec<(String, Value)> = sqlx::query_as(
+        "select kennung, inhalt from regelwerk_version where art = 'lohn' and gueltig_ab <= $1
            and (gueltig_bis is null or gueltig_bis >= $1)",
     )
     .bind(tag)
     .fetch_all(ctx.db())
     .await?;
+    let saetze = decuma_regelwerk::mit_nachtraegen(saetze);
     Werte::aus(tag.year(), &saetze.iter().collect::<Vec<_>>()).map_err(internal)
 }
 
@@ -1236,7 +1237,23 @@ fn rechnen(ctx: &mut Ctx, d: &Daten) -> Result<Monat, Error> {
     let m = monat::abrechnen(&d.werte, &d.einstellungen.land, &personen)?;
     // The Kirchensteuer method is a fact the Abrechnung states once beside the amount (the screen),
     // not a warning of every run.
-    let vpg = d.werte.d("sv.versicherungspflichtgrenze_jahr")?;
+    let vpg = d.werte.untergrenze("sv.versicherungspflichtgrenze_jahr")?;
+    for o in &m.offen {
+        let name = d
+            .personen
+            .iter()
+            .find(|p| Some(p.3.nr) == o.person)
+            .map_or("", |p| p.1.as_str());
+        ctx.warn(
+            "payroll_part_open",
+            &format!("{name}: {} not computed. {}", o.part, o.message),
+            &format!(
+                "{name}: {} nicht berechnet. {}",
+                o.part,
+                o.message_de.as_deref().unwrap_or(&o.message)
+            ),
+        );
+    }
     for (_, name, _, p) in d
         .personen
         .iter()
@@ -1347,6 +1364,10 @@ pub(crate) async fn erwartete_beitraege(
     let d = daten_am(ctx, Some(betrieb), monat, Some(stichtag)).await?;
     let personen: Vec<Person> = d.personen.iter().map(|p| p.3.clone()).collect();
     let m = monat::abrechnen(&d.werte, &d.einstellungen.land, &personen)?;
+    // The Lohnsteuer does not change a Beitragsnachweis; an open contribution does.
+    if let Some(o) = m.offen.iter().find(|o| o.part != "Lohnsteuer") {
+        return Err(o.error());
+    }
     Ok(crate::schaetzung::gesamtsummen(&m.beitragsnachweise))
 }
 
@@ -1417,6 +1438,11 @@ impl Command for Abrechnen {
                 .de("In diesem Monat ist niemand beschäftigt."));
         }
         let ergebnis = rechnen(ctx, &d)?;
+        // A month with a part left open is neither posted nor announced (payroll_run.preview shows
+        // what is computed).
+        if let Some(o) = ergebnis.offen.first() {
+            return Err(o.error());
+        }
         let plan = journal::plan(ctx, d.betrieb, p.lohnzahlung, true).await?;
         let mut fs: Vec<Funktion> = ergebnis.buchungen.iter().map(|z| z.funktion).collect();
         fs.sort();

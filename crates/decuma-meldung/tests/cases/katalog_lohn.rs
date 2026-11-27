@@ -56,7 +56,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let gruppe = id.trim_start_matches("lohn-").split('-').next().unwrap_or_default();
     match gruppe {
         "lst" | "lzz" | "sb" => lohnsteuer_fall(w, g, f.get("erwartet").ok_or("erwartet")?),
-        "sv" => sv_fall(r, id, g, f),
+        "sv" => sv_fall(&r.lohn, id, g, f),
+        "2027" => jahr_2027_fall(id, g, f),
         "mini" | "midi" => minijob_fall(r, id, g, f.get("erwartet").ok_or("erwartet")?),
         "muster" => muster_fall(r, id, g, f.get("erwartet").ok_or("erwartet")?),
         "offen" => offen_fall(r, id, g, f),
@@ -173,8 +174,96 @@ fn zeilen_vergleich(diff: &mut Vec<String>, soll: &[Value], ist: &[sv::Zeile]) {
     }
 }
 
-fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
-    let w = &r.lohn;
+/// The year 2027 (`jahr-2027.toml`, kb lohn/werte-2027.md): what the final values compute, and that a
+/// value not final yet refuses only the part it changes, naming the value.
+fn jahr_2027_fall(id: &str, g: &Value, f: &Value) -> Result<(), String> {
+    let w = lohn_werte(2027).ok_or("payroll rule data 2027")?;
+    let a = g.get("abrechnung").ok_or("abrechnung")?;
+    let ae = dz(a, "arbeitsentgelt").ok_or("arbeitsentgelt")?;
+    // The open part and the word its refusal names the value by.
+    let offen =
+        |teile: &[decuma_lohn::werte::OpenPart], teil: &str, wert: &str| match teile.iter().find(|o| o.part == teil) {
+            Some(o) if o.message_de.as_deref().is_some_and(|m| m.contains(wert)) => Ok(()),
+            Some(o) => Err(format!(
+                "{teil} open, but the refusal does not name {wert}: {:?}",
+                o.message_de
+            )),
+            None => Err(format!(
+                "{teil} computed, expected it refused ({:?})",
+                teile.iter().map(|o| &o.part).collect::<Vec<_>>()
+            )),
+        };
+    match id {
+        "lohn-2027-003" => sv_fall(&w, id, g, f),
+        "lohn-2027-004" => {
+            let mut m = sv_merkmale(g.get("arbeitnehmer").ok_or("arbeitnehmer")?);
+            m.zusatzbeitragssatz = Decimal::new(29, 1);
+            let b = sv::beitraege(&w, &m, &Umlagen::default(), ae, 30).map_err(|x| x.message)?;
+            offen(&b.offen, "Pflegeversicherung", "Pflegeversicherung")?;
+            // The other branches are computed where their values allow: the Rentenversicherung
+            // (7.000 below every candidate limit, rate final).
+            match b.zeilen.iter().find(|z| z.zweig == sv::Zweig::Rentenversicherung) {
+                Some(z) if z.arbeitnehmer == Decimal::new(65100, 2) => Ok(()),
+                z => Err(format!("Rentenversicherung: {z:?}")),
+            }
+        }
+        "lohn-2027-005" => {
+            let p: Person = serde_json::from_value(serde_json::json!({
+                "nr": 1, "art": "angestellte", "arbeitslohn": ae.to_string(),
+                "lohnsteuer": { "steuerklasse": 1 },
+                "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true, "zusatzbeitragssatz": "2.90", "kinder_unter_25": 1 },
+                "einzugsstelle": "Muster-Kasse"
+            }))
+            .map_err(|x| x.to_string())?;
+            let m = monat::abrechnen(&w, "NW", &[p]).map_err(|x| x.message)?;
+            offen(&m.offen, "Lohnsteuer", "Programmablaufplan")?;
+            let x = &m.abrechnungen[0];
+            if !(x.lohnsteuer.is_zero() && x.solidaritaetszuschlag.is_zero() && x.kirchensteuer.is_zero()) {
+                return Err("a Lohnsteuer was computed".into());
+            }
+            // The contributions are computed, the month is neither posted nor announced.
+            if m.offen.len() != 1 || x.beitraege.zeilen.is_empty() || !m.beitragsnachweise.contains_key("Muster-Kasse")
+            {
+                return Err(format!("contributions not computed: {:?}", m.offen));
+            }
+            if !m.buchungen.is_empty() || !m.lohnsteuer_anmeldung.is_empty() {
+                return Err("posted or announced with an open Lohnsteuer".into());
+            }
+            Ok(())
+        }
+        "lohn-2027-006" => {
+            match minijob::uebergangsbereich(&w, ae, false) {
+                Err(e) if e.message_de.as_deref().is_some_and(|m| m.contains("Faktor F")) => {}
+                x => return Err(format!("BE with Faktor F 2027: {x:?}")),
+            }
+            let be_an = minijob::einnahme_arbeitnehmeranteil(&w, ae).map_err(|x| x.message)?;
+            if be_an != Decimal::new(53694, 2) {
+                return Err(format!("BE_AN: expected 536.94, engine {be_an}"));
+            }
+            Ok(())
+        }
+        "lohn-2027-007" => {
+            let m = minijob::minijob(
+                &w,
+                &minijob::Minijob {
+                    arbeitsentgelt: ae,
+                    gesetzlich_krankenversichert: true,
+                    von_rv_befreit: false,
+                    u1_pflichtig: false,
+                },
+            )
+            .map_err(|x| x.message)?;
+            offen(&m.offen, "Pauschsteuer", "Pauschsteuer")?;
+            if m.krankenversicherung_pauschal != Decimal::new(8750, 2) || !m.summe_arbeitgeber.is_zero() {
+                return Err(format!("expected KV 87.50 and no total: {m:?}"));
+            }
+            Ok(())
+        }
+        _ => Err(format!("no runner for {id}")),
+    }
+}
+
+fn sv_fall(w: &Werte, id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let mut diff = vec![];
     let e = f.get("erwartet").ok_or("erwartet")?;
     if let Some(liste) = g.get("zeitraeume").and_then(Value::as_array) {
@@ -279,6 +368,7 @@ fn sv_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
                                 wert: Some(v?.to_string()),
                                 status: decuma_lohn::werte::Status::Endgueltig,
                                 norm: None,
+                                kandidaten: vec![],
                             },
                         ))
                     })

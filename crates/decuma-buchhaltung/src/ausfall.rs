@@ -150,6 +150,7 @@ pub(crate) async fn der_posten(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AusbuchenPayload {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     #[serde(rename = "date")]
     pub datum: NaiveDate,
@@ -165,6 +166,7 @@ pub struct Ausgebucht {
     pub buchung_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
 }
 
@@ -186,8 +188,8 @@ impl Command for ForderungAusbuchen {
                 "a Forderungsausfall needs a Begründung",
                 "Ein Forderungsausfall braucht eine Begründung.",
             )
-            .next("Give the reason (begruendung), for example the court order or why the Entgelt cannot be collected.")
-            .next_de("Gib die Begründung an (begruendung), etwa den Beschluss des Gerichts oder warum das Entgelt nicht einzutreiben ist."));
+            .next("Give the reason as the call's rationale, for example the court order or why the Entgelt cannot be collected.")
+            .next_de("Gib die Begründung an (rationale), etwa den Beschluss des Gerichts oder warum das Entgelt nicht einzutreiben ist."));
         }
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Forderung {
@@ -410,6 +412,7 @@ pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveD
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ErlassenPayload {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     /// The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
     #[serde(rename = "date")]
@@ -437,8 +440,8 @@ impl Command for RestErlassen {
                 "waiving a rest needs a Begründung",
                 "Einen Rest zu erlassen braucht eine Begründung.",
             )
-            .next("Give the reason (begruendung), for example the agreement with the other side.")
-            .next_de("Gib die Begründung an (begruendung), etwa die Vereinbarung mit der Gegenseite."));
+            .next("Give the reason as the call's rationale, for example the agreement with the other side.")
+            .next_de("Gib die Begründung an (rationale), etwa die Vereinbarung mit der Gegenseite."));
         }
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.ausfall.is_some() || op.rest <= Betrag::ZERO {
@@ -610,6 +613,7 @@ pub struct VerbindlichkeitAusbuchen;
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VerbindlichkeitPayload {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     /// The day of the decision: the Vorsteuer is corrected in its period.
     #[serde(rename = "date")]
@@ -632,7 +636,7 @@ impl Command for VerbindlichkeitAusbuchen {
                 "Die Berichtigung der Vorsteuer einer unbezahlten Verbindlichkeit braucht die begründete Entscheidung einer Person.",
             )
             .next("Give the reason (begruendung) why the Verbindlichkeit will not be paid.")
-            .next_de("Gib die Begründung an (begruendung), warum die Verbindlichkeit nicht bezahlt wird."));
+            .next_de("Gib die Begründung an (rationale), warum die Verbindlichkeit nicht bezahlt wird."));
         }
         let op = zahlung::einer(ctx, p.posten_id).await?;
         if op.art != Art::Verbindlichkeit {

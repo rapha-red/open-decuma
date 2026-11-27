@@ -82,13 +82,7 @@ fn skr03_konten_resolve_to_skr04_counterparts_of_the_same_position() {
         assert_eq!(k.nummer[..1].parse::<u8>().unwrap(), k.klasse, "{}", k.nummer);
     }
     assert!(skr04.iter().all(|k| k.skr04.is_none()));
-    // The Kapitalrücklage and the Nachschusskapital one to one (kb koerperschaftsteuer-erklaerung.md,
-    // "Konten der Zeile 95"), so that the Nachschusskapital of SKR03 stays one when read as SKR04.
-    let gegen = |n: &str| skr03.iter().find(|k| k.nummer == n).and_then(|k| k.skr04.clone());
-    assert_eq!(
-        ["0840", "0841", "0842", "0843", "0844", "0845"].map(gegen),
-        ["2920", "2925", "2926", "2927", "2928", "2929"].map(|n| Some(n.to_string()))
-    );
+    // The pairs of the Kapitalrücklage and of the Nachschüsse one to one: catalog case ja-bilanz-028.
     // A side is decided per claim or netted only where the Konto has a second position.
     for k in skr04.iter().chain(&skr03) {
         if let Some(w) = &k.seitenwechsel {
