@@ -1117,6 +1117,14 @@ pub struct AusblickPayload {
     /// which the Hinweis "Anpassung vorbereiten" appears; set by the Mandant, no built-in value.
     #[serde(default)]
     pub schwelle: Option<Betrag>,
+    /// A natürliche Person: Einkünfte outside the books for the whole year, as the person states
+    /// them (zero or more). Without it the income tax estimate counts the Betriebe only and says so.
+    #[serde(default)]
+    pub other_income: Option<Betrag>,
+    /// A natürliche Person: tax already withheld for the year, such as Lohnsteuer and
+    /// Solidaritätszuschlag on wages (§ 36 Abs. 2 Nr. 2 EStG).
+    #[serde(default)]
+    pub tax_withheld: Option<Betrag>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1156,6 +1164,223 @@ pub struct Ausblick {
     pub jahr: i32,
     pub abschlusszahlungen: Vec<Erwartet>,
     pub hochrechnung: Option<Hochrechnung>,
+    /// A natürliche Person: the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer
+    /// of the year against the fixed Vorauszahlungen.
+    pub income_tax: Option<IncomeTaxEstimate>,
+    /// Why the income tax estimate is withheld, with the next step.
+    pub income_tax_question: Option<EstimateQuestion>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EstimateStep {
+    pub key: String,
+    pub label: String,
+    pub norm: String,
+    pub amount: Betrag,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct EstimateQuestion {
+    pub code: String,
+    pub text: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct IncomeTaxEstimate {
+    /// Always true: an estimate from the books, never a Bescheid.
+    pub is_estimate: bool,
+    /// What the estimate rests on, in one sentence.
+    pub basis: String,
+    /// Payments booked up to this day.
+    pub until: NaiveDate,
+    pub months: u32,
+    pub betriebe: Vec<decuma_einkommensteuer::estimate::BetriebEstimate>,
+    /// Each step with its norm, from the Summe der Einkünfte to the Gewerbesteuer.
+    pub steps: Vec<EstimateStep>,
+    /// Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer of the year.
+    pub total: Betrag,
+    pub tax_withheld: Betrag,
+    /// Einkommensteuer (with Solidaritätszuschlag) and Gewerbesteuer fixed as Vorauszahlungen for the
+    /// year by confirmed Bescheide, without Kirchensteuer.
+    pub prepayments: Betrag,
+    /// Total minus tax withheld minus prepayments: above zero the expected Nachzahlung, below zero
+    /// the expected Erstattung.
+    pub difference: Betrag,
+    /// The amount to put aside: the expected Nachzahlung, zero when a refund is expected.
+    pub reserve: Betrag,
+    /// Whether the person stated her other income; without it the estimate counts the Betriebe only.
+    pub other_income_stated: bool,
+    /// The assumptions the person confirms.
+    pub assumptions: Vec<String>,
+    /// "Anpassung der Vorauszahlungen vorbereiten" above the threshold of the Mandant.
+    pub notice: Option<String>,
+}
+
+/// The income tax estimate of a natürliche Person (#207), or the question that withholds it.
+async fn est_schaetzung(
+    ctx: &mut Ctx,
+    p: &AusblickPayload,
+) -> Result<Result<Option<IncomeTaxEstimate>, EstimateQuestion>, Error> {
+    use decuma_einkommensteuer::estimate as es;
+    use decuma_einkommensteuer::veranlagung::{Betrieb, Einkunftsart};
+    let sp = ctx.sprache;
+    let frage = |o: decuma_einkommensteuer::Offen| EstimateQuestion {
+        code: o.code.into(),
+        text: sp.pick(o.text_en, o.text).into(),
+    };
+    let heute = ctx.heute();
+    // The running year from its second month on, a past year in full; a later year has no figures.
+    let (bis, monate) = match heute.year().cmp(&p.jahr) {
+        std::cmp::Ordering::Equal if heute.month() > 1 => (heute, heute.month()),
+        std::cmp::Ordering::Greater => (
+            NaiveDate::from_ymd_opt(p.jahr, 12, 31).ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?,
+            12,
+        ),
+        _ => return Ok(Ok(None)),
+    };
+    let Some(r) = decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "veranlagung", bis).await? else {
+        return Ok(Ok(None));
+    };
+    let par = decuma_einkommensteuer::Parameter::aus_inhalt(p.jahr, &r.inhalt);
+    // Zusammenveranlagung stays a Rückfrage: the estimate computes one person alone.
+    let zwei: bool = sqlx::query_scalar(
+        "select (select count(*) from person) > 1 or exists(select 1 from est_stamm where art = 'ehe')",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    if zwei {
+        return Ok(Err(frage(es::MARRIED)));
+    }
+    let rows: Vec<(Uuid, String, Option<String>)> =
+        sqlx::query_as("select id, bezeichnung, taetigkeitsart from betrieb order by haupt desc, angelegt_am, id")
+            .fetch_all(ctx.db())
+            .await?;
+    let mut betriebe = vec![];
+    for (id, bezeichnung, art) in rows {
+        // The profit to date: line 98 of the Anlage EÜR 2026 from the payments booked so far.
+        let gewinn = match decuma_erklaerung::euer_befehle::rechnen(ctx, p.jahr, Some(id)).await {
+            Ok(e) => e.e.zeilen.get(&98).copied().unwrap_or_default(),
+            Err(e) => {
+                return Ok(Err(EstimateQuestion {
+                    code: "estimate_profit".into(),
+                    text: match sp {
+                        decuma_commands::Sprache::De => e.message_de.unwrap_or(e.message),
+                        decuma_commands::Sprache::En => e.message,
+                    },
+                }));
+            }
+        };
+        let hebesatz: Option<Value> = sqlx::query_scalar(
+            "select wert from abschluss_angabe where betrieb_id = $1 and jahr <= $2 and schluessel = 'hebesatz'
+              order by jahr desc, erfasst_am desc limit 1",
+        )
+        .bind(id)
+        .bind(p.jahr)
+        .fetch_optional(ctx.db())
+        .await?;
+        betriebe.push(Betrieb {
+            bezeichnung,
+            einkunftsart: match art.as_deref() {
+                Some(crate::taetigkeit::GEWERBEBETRIEB) => Some(Einkunftsart::Gewerbebetrieb),
+                Some(crate::taetigkeit::FREIBERUFLICH) => Some(Einkunftsart::SelbstaendigeArbeit),
+                _ => None,
+            },
+            gewinn,
+            hebesatz: hebesatz.and_then(|v| {
+                v.as_str()
+                    .or(v["hebesatz"].as_str())
+                    .or(v["prozent"].as_str())
+                    .and_then(|x| x.parse().ok())
+            }),
+            ..Default::default()
+        });
+    }
+    let input = es::EstimateInput {
+        year: p.jahr,
+        months: monate,
+        betriebe,
+        other_income: p.other_income,
+    };
+    let e = match es::estimate(&par, &input).map_err(|f| crate::internal(f.to_string()))? {
+        Ok(e) => e,
+        Err(o) => return Ok(Err(frage(o))),
+    };
+    let plan_j = plan_lesen(ctx, p.jahr).await?;
+    let vz: Betrag = plan_j
+        .zeilen
+        .iter()
+        .filter(|z| matches!(z.steuerart.as_str(), "einkommensteuer" | "gewerbesteuer") && z.art == "vorauszahlung")
+        .filter_map(|z| Some(z.betrag? - z.kirchensteuer.unwrap_or_default()))
+        .sum();
+    let einbehalten = p.tax_withheld.unwrap_or_default();
+    let differenz = e.total - einbehalten - vz;
+    let notice = p.schwelle.filter(|s| differenz.abs() > *s).map(|_| {
+        sp.pick(
+            "The estimated tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung der Vorauszahlungen (antrag.prepare, vorauszahlung_anpassen). That depends on your case.",
+            "Die geschätzte Steuer weicht um mehr als deine Schwelle von den festgesetzten Vorauszahlungen ab: Anpassung der Vorauszahlungen vorbereiten. Das hängt von deinem Fall ab.",
+        )
+        .to_string()
+    });
+    let datum = sp.tag(bis);
+    let mut annahmen = vec![
+        match sp {
+            decuma_commands::Sprache::De => format!("Der Gewinn jedes Betriebs aus den bis {datum} gebuchten Zahlungen, auf zwölf Monate hochgerechnet."),
+            decuma_commands::Sprache::En => format!("The profit of each Betrieb from the payments booked up to {datum}, converted to twelve months."),
+        },
+        sp.pick(
+            "One person alone (Grundtarif), without Vorsorgeaufwendungen and other Sonderausgaben above the Pauschbetrag, without Kirchensteuer and loss carried forward.",
+            "Eine Person allein (Grundtarif), ohne Vorsorgeaufwendungen und andere Sonderausgaben über dem Pauschbetrag, ohne Kirchensteuer und Verlustvortrag.",
+        )
+        .into(),
+    ];
+    if e.betriebe.iter().any(|b| b.gewerbesteuer.is_some()) {
+        annahmen.push(
+            sp.pick(
+                "Gewerbeertrag equal to the profit, without Hinzurechnungen and Kürzungen.",
+                "Gewerbeertrag gleich Gewinn, ohne Hinzurechnungen und Kürzungen.",
+            )
+            .into(),
+        );
+    }
+    if p.other_income.is_none() {
+        annahmen.push(
+            sp.pick(
+                "Without other income: only the Betriebe in your books count. If you have other income (wages, rent, interest), state it.",
+                "Ohne weitere Einkünfte: nur die Betriebe in deinen Büchern zählen. Hast du weitere Einkünfte (Lohn, Miete, Zinsen), gib sie an.",
+            )
+            .into(),
+        );
+    }
+    Ok(Ok(Some(IncomeTaxEstimate {
+        is_estimate: true,
+        basis: sp
+            .pick(
+                "An estimate from your books, not a Bescheid: the Finanzamt and the Gemeinde compute the tax.",
+                "Eine Schätzung aus deinen Büchern, kein Bescheid: die Steuer rechnen Finanzamt und Gemeinde.",
+            )
+            .into(),
+        until: bis,
+        months: monate,
+        steps: e
+            .steps
+            .iter()
+            .map(|s| EstimateStep {
+                key: s.key.into(),
+                label: sp.pick(s.label_en, s.label).into(),
+                norm: s.norm.into(),
+                amount: s.amount,
+            })
+            .collect(),
+        betriebe: e.betriebe,
+        total: e.total,
+        tax_withheld: einbehalten,
+        prepayments: vz,
+        difference: differenz,
+        reserve: differenz.max(Betrag::ZERO),
+        other_income_stated: p.other_income.is_some(),
+        assumptions: annahmen,
+        notice,
+    })))
 }
 
 async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> {
@@ -1219,7 +1444,20 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
     // converted to twelve months, times the rate of the Körperschaftsteuer of the rule data.
     let heute = ctx.heute();
     let jan = NaiveDate::from_ymd_opt(p.jahr, 1, 1).unwrap_or(heute);
-    let hochrechnung = if heute.year() == p.jahr && heute.month() > 1 {
+    // A natürliche Person owes no Körperschaftsteuer: her estimate is the income tax one (#207).
+    let person = sqlx::query_scalar::<_, String>("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?
+        == "natuerliche_person";
+    let (income_tax, income_tax_question) = if person {
+        match est_schaetzung(ctx, &p).await? {
+            Ok(x) => (x, None),
+            Err(q) => (None, Some(q)),
+        }
+    } else {
+        (None, None)
+    };
+    let hochrechnung = if !person && heute.year() == p.jahr && heute.month() > 1 {
         let bis = heute;
         let plan = journal::plan(ctx, b, bis, true).await?;
         let konten: Vec<String> = plan
@@ -1293,6 +1531,8 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
         jahr: p.jahr,
         abschlusszahlungen,
         hochrechnung,
+        income_tax,
+        income_tax_question,
     })
 }
 
@@ -1300,7 +1540,7 @@ pub struct AusblickLesen;
 
 impl Command for AusblickLesen {
     const NAME: &'static str = "tax_payment.outlook";
-    const DESCRIPTION: &'static str = "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.";
+    const DESCRIPTION: &'static str = "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer from the profit of her Betriebe and the other income she states, each step with its norm, as the expected Nachzahlung or Erstattung to put aside.";
     const KIND: Kind = Kind::Query;
     type Payload = AusblickPayload;
     type Output = Ausblick;
