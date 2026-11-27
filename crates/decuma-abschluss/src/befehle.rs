@@ -28,9 +28,7 @@ fn err(code: Code, en: impl Into<String>, de: impl Into<String>) -> Error {
     Error::new(code, en).de(de)
 }
 
-fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+use decuma_commands::internal;
 
 fn actor(ctx: &Ctx) -> Value {
     serde_json::to_value(&ctx.actor).unwrap_or(Value::Null)

@@ -678,6 +678,66 @@ pub async fn ersetzen(owner: &PgPool, files: &[Datei], now: DateTime<Utc>) -> an
     Ok(ersetzt)
 }
 
+/// The content of a rule set valid on a day, as product code reads it (see [`gueltig`]).
+#[derive(Debug)]
+pub struct Gelesen {
+    pub gueltig_ab: NaiveDate,
+    pub quelle_url: String,
+    pub abgerufen_am: NaiveDate,
+    /// Internal (ADR 0039).
+    pub verifikation: Value,
+    /// The entries, every Nachtrag valid on the day applied.
+    pub inhalt: Value,
+}
+
+/// The one reader of rule data for product code: the version of `art` `kennung` valid on `tag`
+/// (`gueltig_ab <= tag`, and `tag <= gueltig_bis` where the range is closed), with every Nachtrag
+/// valid on `tag` applied in the order of its kennung (regelwerk/README.md, "Nachtrag"); none
+/// when no version is valid, so that the caller refuses with its own next step.
+pub async fn gueltig(
+    db: &mut sqlx::PgConnection,
+    art: &str,
+    kennung: &str,
+    tag: NaiveDate,
+) -> Result<Option<Gelesen>, sqlx::Error> {
+    let row: Option<(NaiveDate, String, NaiveDate, Value, Value)> = sqlx::query_as(
+        "select gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt from regelwerk_version
+         where art = $1 and kennung = $2 and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)
+         order by gueltig_ab desc limit 1",
+    )
+    .bind(art)
+    .bind(kennung)
+    .bind(tag)
+    .fetch_optional(&mut *db)
+    .await?;
+    let Some((gueltig_ab, quelle_url, abgerufen_am, verifikation, mut inhalt)) = row else {
+        return Ok(None);
+    };
+    if !kennung.contains(NACHTRAG)
+        && let Some(basis) = inhalt.as_array().cloned()
+    {
+        let nachtraege: Vec<Value> = sqlx::query_scalar(
+            "select inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
+             and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3) order by kennung",
+        )
+        .bind(art)
+        .bind(format!("{kennung}{NACHTRAG}"))
+        .bind(tag)
+        .fetch_all(&mut *db)
+        .await?;
+        inhalt = Value::Array(nachtraege.into_iter().fold(basis, |b, n| {
+            nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
+        }));
+    }
+    Ok(Some(Gelesen {
+        gueltig_ab,
+        quelle_url,
+        abgerufen_am,
+        verifikation,
+        inhalt,
+    }))
+}
+
 // Its verification state is internal (ADR 0039).
 /// A loaded version with its source.
 #[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]

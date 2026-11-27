@@ -470,13 +470,15 @@ class Angabefrage(TypedDict):
 
 class Angaben(TypedDict):
     date_of_birth: NotRequired[str | None]
-    geschaeftsanteil: Decimal | str
+    geschaeftsanteil: NotRequired[Decimal | str]
     id: NotRequired[str | None]
     kind: Art
     kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
     kirchensteuermerkmal_am: NotRequired[str | None]
     name: str
+    notary_involved: NotRequired[bool]
     postal_address: NotRequired[str]
+    shares: NotRequired[list[Geschaeftsanteil]]
     staatsangehoerigkeiten: NotRequired[list[str]]
     valid_from: str
     wohnort: NotRequired[str | None]
@@ -715,10 +717,14 @@ class Anschaffungsnah(TypedDict):
 
 class Anteilsstand(TypedDict):
     am: str
+    eigene_anteile: Decimal | str
     gesellschafter: list[GesellschafterStand]
     kontosaldo: Decimal | str
     stammkapital: Decimal | str
+    stammkapital_weicht_ab: bool
+    sum_of_shares: Decimal | str
     transparenzregister: Transparenz
+    verteilungsmassstab: NotRequired[str | None]
 
 
 class AntragFristverlaengerung(TypedDict):
@@ -777,6 +783,7 @@ class AnwendenPayload(TypedDict):
 
 class AnzahlungAbzug(TypedDict):
     "An Anzahlung a Schlussrechnung deducts (§ 14 Abs. 5 Satz 2 UStG; Abschnitt 14.8 Abs. 7 UStAE):\nthe Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received."
+    issued_on: str
     net: Decimal | str
     number: str
     received_until: str
@@ -1493,6 +1500,7 @@ class BescheidZeile(TypedDict):
     deviation: Decimal | str
     erklaert: Decimal | str
     folgt_aus: list[str]
+    formula_result: NotRequired[Decimal | str | None]
     name: str
     schluessel: str
 
@@ -1526,6 +1534,7 @@ class BescheideZahlung(TypedDict):
 class Bescheinigung(TypedDict):
     daten: Bescheinigungsdaten
     gesellschafter: str
+    religionsgemeinschaft: NotRequired[str | None]
 
 
 class BescheinigungPayload(TypedDict):
@@ -2601,6 +2610,7 @@ class Erfassung(TypedDict):
     prepaid_period: NotRequired[PrepaidPeriod | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
     prepayments: NotRequired[list[str] | None]
+    refunded_on: NotRequired[str | None]
     text: NotRequired[str | None]
 
 
@@ -3187,6 +3197,11 @@ class FieldOrigin(TypedDict):
     source: str
 
 
+class FinanzamtVazNotice(TypedDict):
+    received_on: str
+    voranmeldungszeitraum: Voranmeldungszeitraum
+
+
 class FixLauf(TypedDict):
     brutto: Decimal | str
     buchung_id: NotRequired[str | None]
@@ -3510,6 +3525,12 @@ class Geprueft(TypedDict):
     question_id: NotRequired[str | None]
 
 
+class Geschaeftsanteil(TypedDict):
+    "One numbered Geschäftsanteil."
+    nominal: Decimal | str
+    number: int
+
+
 class Geschaeftspartner(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
@@ -3567,17 +3588,32 @@ class GesellschafterNeu(TypedDict):
 
 class GesellschafterStand(TypedDict):
     date_of_birth: NotRequired[str | None]
-    geschaeftsanteil: Decimal | str
+    geschaeftsanteil: NotRequired[Decimal | str]
     id: str | None
     kind: Art
     kirchensteuermerkmal: NotRequired[Kirchensteuermerkmal | None]
     kirchensteuermerkmal_am: NotRequired[str | None]
     name: str
+    notary_involved: NotRequired[bool]
     percent: Decimal | str
     postal_address: NotRequired[str]
+    share_percent: list[Decimal | str]
+    shares: NotRequired[list[Geschaeftsanteil]]
     staatsangehoerigkeiten: NotRequired[list[str]]
     valid_from: str
     wohnort: NotRequired[str | None]
+
+
+class GesellschafterlisteFiled(TypedDict):
+    filed_on: str
+
+
+class Gesellschaftsvertrag(TypedDict):
+    "The Gesellschaftsvertrag as far as the product reads it, from a day."
+    geschaeftsfuehrer: NotRequired[list[str]]
+    stammkapital: Decimal | str
+    valid_from: str
+    verteilungsmassstab: NotRequired[str | None]
 
 
 class Gesendet(TypedDict):
@@ -3677,8 +3713,10 @@ class GruendungTage(TypedDict):
     beurkundung: NotRequired[str | None]
     eintragung: NotRequired[str | None]
     erste_einstellung: NotRequired[str | None]
+    finanzamt_notice: NotRequired[FinanzamtVazNotice | None]
     gewerbeanzeige_am: NotRequired[str | None]
     start: NotRequired[str | None]
+    start_kind: NotRequired[StartKind | None]
     voraussichtliche_steuer: NotRequired[Decimal | str | None]
 
 
@@ -4240,6 +4278,7 @@ class Kennzahlwert(TypedDict):
 
 
 class Kirchensteuermerkmal(TypedDict):
+    religionsgemeinschaft: NotRequired[str | None]
     satz: Decimal | str
     year: int
 
@@ -5313,6 +5352,11 @@ class ManuelleBuchung(TypedDict):
     text: str
 
 
+class MarkPayoutPayload(TypedDict):
+    payment_provider_id: str
+    umsatz_id: str
+
+
 class Meiner(TypedDict):
     beruf: NotRequired[Beruf | None]
     freigabe_erlaubt: bool
@@ -5484,6 +5528,11 @@ class Meldungszeile(TypedDict):
     version: int
     von: str
     year: str
+
+
+class MethodPayload(TypedDict):
+    payment_provider_id: str
+    receipt_method: ReceiptMethod
 
 
 class MinijobErgebnis(TypedDict):
@@ -5667,6 +5716,7 @@ class Offener(TypedDict):
     aussteller: NotRequired[str | None]
     beleg_id: str
     belegdatum: str
+    card_payment_day: NotRequired[str | None]
     eingang: str
     leistungsdatum: NotRequired[str | None]
     next_step: NotRequired[str | None]
@@ -5730,6 +5780,23 @@ class OffenlegungPayload(TypedDict):
     am: str
     beleg_id: NotRequired[str | None]
     weg: str
+    year: int
+
+
+class OffenlegungVorschlag(TypedDict):
+    "What the file holds and leaves out, and the proposed way."
+    bestandteile: list[str]
+    erklaerung_zu_den_merkmalen: bool
+    feststellung_am: str
+    format: str
+    hinweis: str
+    next_step: str
+    nicht_enthalten: list[str]
+    vorschlag: str
+    year: int
+
+
+class OffenlegungVorschlagPayload(TypedDict):
     year: int
 
 
@@ -5857,9 +5924,25 @@ class Pausiert(TypedDict):
     reason: str
 
 
+class PaymentProvider(TypedDict):
+    created_at: str
+    name: str
+    payment_provider_id: str
+    receipt_method: NotRequired[ReceiptMethod | None]
+    receipt_method_since: NotRequired[str | None]
+    seat: Seat
+
+
+class PayoutMarked(TypedDict):
+    payment_provider_id: str
+    question_id: NotRequired[str | None]
+    umsatz_id: str
+
+
 class PayrollDocument(TypedDict):
     employee_id: str
     file: PayrollDocumentFile
+    incomplete: bool
     kind: str
     name: str
     period: str
@@ -6099,6 +6182,16 @@ class ProfilAenderung(TypedDict):
 class ProfilNeu(TypedDict):
     name: str
     profile: Profil
+
+
+class ProviderList(TypedDict):
+    rows: list[PaymentProvider]
+
+
+class ProviderNew(TypedDict):
+    name: str
+    receipt_method: NotRequired[ReceiptMethod | None]
+    seat: Seat
 
 
 class PruefungDateien(TypedDict):
@@ -6993,6 +7086,49 @@ class SteuerZeile(TypedDict):
     steuer: Decimal | str
 
 
+class Steuerbescheinigung(TypedDict):
+    ausgestellt_am: str
+    content: str
+    daten: SteuerbescheinigungDaten
+    file_name: str
+    id: str
+    media_type: str
+
+
+class SteuerbescheinigungBetraege(TypedDict):
+    "The amounts a Steuerbescheinigung states."
+    kapitalertraege: Decimal | str
+    kapitalertragsteuer: Decimal | str
+    kirchensteuer: NotRequired[Decimal | str]
+    solidaritaetszuschlag: Decimal | str
+
+
+class SteuerbescheinigungDaten(TypedDict):
+    "What the document shows."
+    beschluss_vom: str
+    betraege: SteuerbescheinigungBetraege
+    ergaenzend: bool
+    glaeubiger: str
+    glaeubiger_anschrift: str
+    leistungen_aus_dem_einlagekonto: Decimal | str
+    religionsgemeinschaft: NotRequired[str | None]
+    schuldner: str
+    schuldner_anschrift: str
+    zahlungstag: str
+    zeitraum: int
+
+
+class SteuerbescheinigungListePayload(TypedDict):
+    beschluss_id: str
+
+
+class SteuerbescheinigungPayload(TypedDict):
+    anschrift: str
+    beschluss_id: str
+    gesellschafter: str
+    religionsgemeinschaft: NotRequired[str | None]
+
+
 class Steuerschluessel(TypedDict):
     "A Steuerschlüssel as the queries show it, with its source."
     abgerufen_am: str
@@ -7344,6 +7480,9 @@ class Testlauf(TypedDict):
 
 class Transparenz(TypedDict):
     erinnerung: NotRequired[str | None]
+    fictitious: bool
+    gesellschafterliste: NotRequired[str | None]
+    gesellschafterliste_filed_on: NotRequired[str | None]
     letzte_mitteilung: NotRequired[str | None]
     mittelbar: bool
     wirtschaftlich_berechtigte: list[str]
@@ -7653,7 +7792,9 @@ class UstIdErgebnis(TypedDict):
 class VazVorschlag(TypedDict):
     "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `master_data.set_from` from the day of the start)."
     bestaetigt: NotRequired[Voranmeldungszeitraum | None]
+    next_year: NotRequired[Voranmeldungszeitraum | None]
     proposal: NotRequired[Voranmeldungszeitraum | None]
+    question: NotRequired[str | None]
     reason: str
     year: int
 
@@ -8267,12 +8408,16 @@ class ZeileErfassung(TypedDict):
     brutto: NotRequired[Decimal | str | None]
     category: NotRequired[str | None]
     cost_center_id: NotRequired[str | None]
+    foreign_vat: NotRequired[Decimal | str | None]
     leistungsdatum: NotRequired[str | None]
     mitbenutzung: NotRequired[MitbenutzungEingabe | None]
     netto: NotRequired[Decimal | str | None]
+    partly_deductible: NotRequired[bool]
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
+    trip_documented: NotRequired[bool]
+    vehicle: NotRequired[Vehicle | None]
     wirtschaftsgut: NotRequired[WirtschaftsgutEingabe | None]
 
 
@@ -8637,7 +8782,7 @@ Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag",
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
-Bezahlt = Literal["bank", "bar", "noch_offen", "privat_ausgelegt"]
+Bezahlt = Literal["bank", "bar", "noch_offen", "card", "credit_card", "privat_ausgelegt"]
 Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person", "keine"]
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
@@ -8691,6 +8836,7 @@ PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 PrepaidPeriod = Literal["payment", "supply"]
 PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
 ProduktArt = Literal["leistung", "lieferung"]
+ReceiptMethod = Literal["customer_payment", "available_balance", "bank_credit"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
 Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
@@ -8699,14 +8845,17 @@ RegelArt = Literal["kontierungsregel", "automatisierung", "webhook_aktion"]
 RegelwerkArt = Literal["kontenrahmen", "steuerschluessel", "kategorie", "formulardefinition", "frist", "grenze", "gliederung", "bwa", "einkommensteuer", "lohn", "zins", "e_rechnung", "ustid", "kurs", "storno", "abschluss", "verwaltung", "datev"]
 Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
+Seat = Literal["inland", "drittland", "eu"]
 Seite = Literal["soll", "haben"]
 Sitz = Literal["inland", "eu", "drittland"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
+StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel"]
 SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
+Vehicle = Literal["company", "owner", "other"]
 Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelveranlagung_ehegatten"]
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
 Vorzeichen = VorzeichenImBetrag | VorzeichenKennzeichen
@@ -8818,6 +8967,8 @@ BankTransactionDeliverPayload = Lieferung
 BankTransactionDeliverOutput = Import
 BankTransactionFetchPayload = Fetch
 BankTransactionFetchOutput = Import
+BankTransactionMarkPayoutPayload = MarkPayoutPayload
+BankTransactionMarkPayoutOutput = PayoutMarked
 BankTransactionProposeCategoryPayload = UmsatzPayload
 BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden
 BankTransactionSetPostingDatePayload = BuchungstagFestlegung
@@ -8905,6 +9056,8 @@ DauerfristverlaengerungReleasePayload = DauerfristFreigebenPayload
 DauerfristverlaengerungReleaseOutput = DfvFreigegeben
 DauerfristverlaengerungTransmitPayload = NurJahr
 DauerfristverlaengerungTransmitOutput = DfvBegonnen
+DistributionIssueCertificatePayload = SteuerbescheinigungPayload
+DistributionIssueCertificateOutput = Steuerbescheinigung
 DistributionPostPayload = BuchenPayload
 DistributionPostOutput = AusschuettungenGebucht
 DistributionRecordSignedPayload = UnterschriebenPayload
@@ -8987,6 +9140,10 @@ GesellschafterCreatePayload = GesellschafterNeu
 GesellschafterCreateOutput = Gesellschafter
 GesellschafterRecordPayload = Angaben
 GesellschafterRecordOutput = Anteilsstand
+GesellschafterlisteRecordFiledPayload = GesellschafterlisteFiled
+GesellschafterlisteRecordFiledOutput = Anteilsstand
+GesellschaftsvertragRecordPayload = Gesellschaftsvertrag
+GesellschaftsvertragRecordOutput = Anteilsstand
 GewerbesteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
 GewerbesteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt
 GewerbesteuererklaerungRecordExternalPayload = JahrMeldungExternPayload
@@ -9153,6 +9310,10 @@ PayableWriteOffPayload = VerbindlichkeitPayload
 PayableWriteOffOutput = Ausgebucht
 PaymentRecordPayload = ZahlungEingabe
 PaymentRecordOutput = ZahlungErfasst
+PaymentProviderCreatePayload = ProviderNew
+PaymentProviderCreateOutput = PaymentProvider
+PaymentProviderSetReceiptMethodPayload = MethodPayload
+PaymentProviderSetReceiptMethodOutput = PaymentProvider
 PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload
 PayrollConfirmKirchensteuerRateOutput = LohnOk
 PayrollRecordChecklistStepPayload = RecordStepPayload
@@ -9412,10 +9573,14 @@ CostCenterListPayload = Listenabfrage
 CostCenterListOutput = ListeKostenstelleZeile
 DauerfristverlaengerungGetPayload = DauerfristJahrPayload
 DauerfristverlaengerungGetOutput = Dfv
+DisclosureProposalPayload = OffenlegungVorschlagPayload
+DisclosureProposalOutput = OffenlegungVorschlag
 DistributionAvailablePayload = RahmenPayload
 DistributionAvailableOutput = Rahmen
 DistributionCertificateDataPayload = BescheinigungPayload
 DistributionCertificateDataOutput = list[Bescheinigung]
+DistributionCertificatesPayload = SteuerbescheinigungListePayload
+DistributionCertificatesOutput = list[Steuerbescheinigung]
 DistributionGetResolutionPayload = BeschlussIdPayload
 DistributionGetResolutionOutput = Beschluss
 DunningSettingsPayload = Leer
@@ -9580,6 +9745,8 @@ OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload
 OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei
 OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload
 OpeningBalanceSheetGetOutput = OpeningBalanceSheet
+PaymentProviderListPayload = Leer
+PaymentProviderListOutput = ProviderList
 PayrollCalendarPayload = CalendarPayload
 PayrollCalendarOutput = Calendar
 PayrollChecklistPayload = ChecklistPayload
@@ -9905,6 +10072,10 @@ class Methods:
         "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key."
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
+        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
+        return self.command("bank_transaction.mark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
         "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its Rückfrage, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the Rückfrage as it is. Nothing is booked (the installation only, after the Regeln)."
         return self.command("bank_transaction.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10081,6 +10252,10 @@ class Methods:
         "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
         return self.command("dauerfristverlaengerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def distribution_issue_certificate(self, payload: SteuerbescheinigungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Steuerbescheinigung:
+        "Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen. Locked once issued: called again it returns the issued one. When the posted amounts are higher than the issued ones, it issues the Ergänzende Steuerbescheinigung over the difference; any other correction is refused. Not for income received before 2026."
+        return self.command("distribution.issue_certificate", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def distribution_post(self, payload: BuchenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AusschuettungenGebucht:
         "Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes."
         return self.command("distribution.post", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10244,6 +10419,14 @@ class Methods:
     def gesellschafter_record(self, payload: Angaben, *, idempotency_key: str | None = None, rationale: str | None = None) -> Anteilsstand:
         "Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check."
         return self.command("gesellschafter.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gesellschafterliste_record_filed(self, payload: GesellschafterlisteFiled, *, idempotency_key: str | None = None, rationale: str | None = None) -> Anteilsstand:
+        "Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs. 1 GmbHG); the reminder after a change of the Gesellschafter without a notary ends once the day is on or after the change. Not a day in the future. Returns the Stand of today."
+        return self.command("gesellschafterliste.record_filed", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def gesellschaftsvertrag_record(self, payload: Gesellschaftsvertrag, *, idempotency_key: str | None = None, rationale: str | None = None) -> Anteilsstand:
+        "Records from a day what the product reads of the Gesellschaftsvertrag of a GmbH or UG: the Stammkapital in whole Euro (a GmbH at least the amount of § 5 Abs. 1 GmbHG), another key of distribution if the articles set one, and the Geschäftsführer by name. Returns the Stand with the check of the Stammkapital against the Geschäftsanteile and the books."
+        return self.command("gesellschaftsvertrag.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def gewerbesteuererklaerung_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
         "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
@@ -10576,6 +10759,14 @@ class Methods:
     def payment_record(self, payload: ZahlungEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungErfasst:
         "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed."
         return self.command("payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payment_provider_create(self, payload: ProviderNew, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
+        "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider."
+        return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payment_provider_set_receipt_method(self, payload: MethodPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
+        "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused."
+        return self.command("payment_provider.set_receipt_method", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
         "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."
@@ -11097,6 +11288,10 @@ class Methods:
         "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
         return self.query("dauerfristverlaengerung.get", payload)
 
+    def disclosure_proposal(self, payload: OffenlegungVorschlagPayload) -> OffenlegungVorschlag:
+        "What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure."
+        return self.query("disclosure.proposal", payload)
+
     def distribution_available(self, payload: RahmenPayload) -> Rahmen:
         "What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step."
         return self.query("distribution.available", payload)
@@ -11104,6 +11299,10 @@ class Methods:
     def distribution_certificate_data(self, payload: BescheinigungPayload) -> list[Bescheinigung]:
         "The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (distribution.post). The document itself is not built."
         return self.query("distribution.certificate_data", payload)
+
+    def distribution_certificates(self, payload: SteuerbescheinigungListePayload) -> list[Steuerbescheinigung]:
+        "The Steuerbescheinigungen issued for a distribution, each with its PDF."
+        return self.query("distribution.certificates", payload)
 
     def distribution_get_resolution(self, payload: BeschlussIdPayload) -> Beschluss:
         "A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step."
@@ -11286,7 +11485,7 @@ class Methods:
         return self.query("invoice.get", payload)
 
     def invoice_list(self, payload: Listenabfrage | None = None) -> RechnungListe:
-        "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows."
+        "Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows."
         return self.query("invoice.list", payload)
 
     def invoice_preview(self, payload: RechnungId) -> RechnungInhalt:
@@ -11432,6 +11631,10 @@ class Methods:
     def opening_balance_sheet_get(self, payload: OpeningBalanceSheetPayload | None = None) -> OpeningBalanceSheet:
         "The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download."
         return self.query("opening_balance_sheet.get", payload)
+
+    def payment_provider_list(self, payload: Leer | None = None) -> ProviderList:
+        "The payment providers of the Mandant with seat and receipt method, by name."
+        return self.query("payment_provider.list", payload)
 
     def payroll_calendar(self, payload: CalendarPayload) -> Calendar:
         "The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state. The same entries appear in frist.list."

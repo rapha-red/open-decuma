@@ -36,9 +36,7 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
 // ---------- the query shape ----------
 

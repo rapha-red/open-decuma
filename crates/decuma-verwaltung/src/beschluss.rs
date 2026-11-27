@@ -16,24 +16,7 @@ use serde_json::Value;
 
 use crate::ausschuettung::{self as a, Grundlagen};
 use crate::ausschuettungen::Gesellschafter;
-use crate::zahlung::Werte;
 use crate::{conflict, internal, validation};
-
-async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'ausschuettung' and gueltig_ab <= $1
-          order by gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.map(|v| Werte::aus(&v)).ok_or_else(|| {
-        validation(
-            "no rule data of the distribution are loaded",
-            "Für diesen Tag sind keine Regeldaten der Ausschüttung geladen.",
-        )
-    })
-}
 
 /// The value of a position in a tree of the Jahresabschluss.
 fn knoten(baum: &Value, position: &str) -> Option<Betrag> {
@@ -98,7 +81,7 @@ pub async fn rahmen(ctx: &mut Ctx, p: &RahmenPayload) -> Result<Rahmen, Error> {
     let j = ja::jahr_laden(ctx, p.geschaeftsjahr, true).await?;
     let (x, v, _) = ja::werte(ctx, &j, false, Some(decuma_auswertung::Form::Klein)).await?;
     let st = ja::stand(ctx, p.geschaeftsjahr).await?;
-    let w = werte(ctx, j.stichtag).await?;
+    let w = crate::kalender::werte(ctx, "ausschuettung", j.stichtag).await?;
     // A UG (haftungsbeschränkt): the quarter of the year (§ 5a Abs. 3 GmbHG) is posted with the closing
     // entries and is not distributable; the Bilanzgewinn is what remains (§ 29 Abs. 1 GmbHG). The year
     // without a reserve (base zero or below) is a year like that of a GmbH.
@@ -420,18 +403,34 @@ impl Command for Beschliessen {
                 kirchensteuermerkmal: g.angaben.kirchensteuermerkmal.clone(),
             })
             .collect();
+        // While the Stammkapital disagrees, who receives how much is not derived (kb
+        // verwaltung/gesellschafter-stammdaten.md, "Folgen für die Software").
+        if !stamm.eigene_anteile.is_zero() {
+            return Err(crate::conflict(
+                "the company holds its own shares (warning eigene_anteile); the distribution is not split onto the Gesellschafter",
+                "Die Gesellschaft hält eigene Anteile; die Ausschüttung wird deshalb nicht auf die Gesellschafter verteilt.",
+                "Clarify how the own shares are treated, then prepare the resolution outside Decuma or once they are gone.",
+                "Behandlung der eigenen Anteile klären, dann den Beschluss außerhalb von Decuma vorbereiten",
+            ));
+        }
+        if stamm.stammkapital_weicht_ab {
+            return Err(crate::conflict(
+                "the Stammkapital disagrees with the Geschäftsanteile or the books (stammkapital_weicht_ab); the distribution is not split onto the Gesellschafter",
+                "Das Stammkapital stimmt nicht mit den Geschäftsanteilen oder den Büchern überein; die Ausschüttung wird deshalb nicht auf die Gesellschafter verteilt.",
+                "Correct the Geschäftsanteile (gesellschafter.record) or the Stammkapital (gesellschaftsvertrag.record), or the Buchung of the Gezeichnetes Kapital, then resolve again.",
+                "Geschäftsanteile, Stammkapital oder die Buchung des Gezeichneten Kapitals berichtigen, dann erneut beschließen",
+            ));
+        }
         if p.gesellschafter.is_empty() {
             p.gesellschafter = anteile;
         } else if !anteile.is_empty() {
-            let mut a: Vec<(String, Betrag)> = anteile.iter().map(|g| (g.name.clone(), g.anteil_prozent)).collect();
-            let mut b: Vec<(String, Betrag)> = p
+            let a: Vec<(String, Betrag)> = anteile.iter().map(|g| (g.name.clone(), g.anteil_prozent)).collect();
+            let b: Vec<(String, Betrag)> = p
                 .gesellschafter
                 .iter()
                 .map(|g| (g.name.clone(), g.anteil_prozent))
                 .collect();
-            a.sort();
-            b.sort();
-            if a != b {
+            if crate::anteile::verteilung_weicht_ab(&a, &b, stamm.verteilungsmassstab.is_some()) {
                 ctx.warn(
                     "verteilung_weicht_ab",
                     "The split deviates from the Geschäftsanteile in the master data; by law it follows them unless the articles provide otherwise (§ 29 Abs. 3 GmbHG). That depends on your case.",

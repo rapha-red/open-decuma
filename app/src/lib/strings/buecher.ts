@@ -11,6 +11,7 @@ export const BUECHER = {
   'eingang.quelle.email': { de: 'E-Mail', en: 'E-mail' },
   'eingang.quelle.bank': { de: 'Bank', en: 'Bank' },
   'eingang.quelle.api': { de: 'API', en: 'API' },
+  'eingang.quelle.created': { de: 'In Decuma erstellt', en: 'Created in Decuma' },
   'eingang.bulk.label': { de: 'Vorschläge gemeinsam buchen', en: 'Book Vorschläge together' },
   'eingang.bulk.alle': { de: 'Alle Vorschläge dieser Seite auswählen', en: 'Select every Vorschlag on this page' },
   'eingang.bulk.eine': { de: '{was} auswählen', en: 'Select {was}' },

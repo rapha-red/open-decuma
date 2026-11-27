@@ -124,6 +124,19 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             soll: x["soll"].as_str()?.into(),
             haben: x["haben"].as_str()?.into(),
             auffang: x["auffang"].as_bool() == Some(true),
+            unzulaessig: false,
+        });
+    }
+    // Posten not permitted for tax (kb, Regel 3): a balance in their range is refused.
+    for x in typ("unzulaessig").filter(|x| x["kontenrahmen"] == kontenrahmen) {
+        let p: String = x["position"].as_str()?.into();
+        zuordnung.push(Zuordnung {
+            konto: x["konto"].as_str()?.into(),
+            steuerschluessel: None,
+            soll: p.clone(),
+            haben: p,
+            auffang: false,
+            unzulaessig: true,
         });
     }
     let mut positionen = vec![];
@@ -179,6 +192,9 @@ pub struct Zuordnung {
     pub soll: String,
     pub haben: String,
     pub auffang: bool,
+    /// The row names a Posten not permitted for tax (`notPermittedFor` steuerlich): a balance
+    /// there needs a tax balance sheet that differs, which is not supported.
+    pub unzulaessig: bool,
 }
 
 fn trifft(z: &Zuordnung, s: &Saldo) -> bool {
@@ -216,6 +232,8 @@ pub struct Lauf {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fehler {
     OhneZuordnung(Vec<String>),
+    /// Konten with a balance on a Posten not permitted for tax.
+    SteuerlichUnzulaessig(Vec<String>),
     AktivaPassiva {
         aktiva: Betrag,
         passiva: Betrag,
@@ -249,6 +267,7 @@ pub fn lauf(
 ) -> Result<Lauf, Fehler> {
     let pos: BTreeMap<&str, &Position> = positionen.iter().map(|p| (p.name.as_str(), p)).collect();
     let mut ohne = vec![];
+    let mut unzulaessig = vec![];
     let mut blatt: Vec<(&Saldo, &Position, bool)> = vec![];
     for s in salden.iter().filter(|s| !s.saldo.is_zero()) {
         // The most specific row wins: a key before the plain Konto before a range.
@@ -267,10 +286,19 @@ pub fn lauf(
             _ if s.saldo > Betrag::ZERO => &z.soll,
             _ => &z.haben,
         });
+        if z.is_some_and(|z| z.unzulaessig) {
+            unzulaessig.push(s.konto.clone());
+            continue;
+        }
         match ziel.and_then(|n| pos.get(n.as_str())) {
             Some(p) => blatt.push((s, p, z.is_some_and(|z| z.auffang))),
             None => ohne.push(s.konto.clone()),
         }
+    }
+    if !unzulaessig.is_empty() {
+        unzulaessig.sort();
+        unzulaessig.dedup();
+        return Err(Fehler::SteuerlichUnzulaessig(unzulaessig));
     }
     if !ohne.is_empty() {
         ohne.sort();

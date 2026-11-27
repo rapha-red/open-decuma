@@ -205,12 +205,17 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     } else {
         einspruchsfrist.as_ref().map(|e| e.fristende)
     };
-    let quelle = erklaerung(ctx, &steuerart, jahr).await?;
+    let quelle = erklaerung(ctx, &steuerart, jahr, &art).await?;
     let bescheid_wert = |k: &str| angaben.zeilen.get(k).copied();
     let (verglichen, erklaert_herkunft, erklaert_meldung) = match &quelle {
         Some(q) => {
             let mut v = bs::vergleich_zeilen(&q.zeilen, &|k| q.werte.get(k).copied(), &bescheid_wert);
-            bs::markieren(&mut v, &q.formeln, &bescheid_wert);
+            bs::markieren(&mut v, &q.formeln, &bescheid_wert, &|k| q.werte.get(k).copied());
+            // The Messbetrag of a Gemeinde is the one of the Messbescheid: compared there, here only
+            // the source of the mark.
+            if art == "gemeinde" {
+                v.retain(|z| z.bescheid_schluessel != "steuermessbetrag");
+            }
             (v, q.herkunft.clone(), Some(q.meldung.clone()))
         }
         None if steuerart == "koerperschaftsteuer" => (
@@ -323,10 +328,11 @@ struct Erklaerung {
 /// The newest transmitted or externally filed Meldung of the year for the Steuerart: the
 /// Körperschaftsteuererklärung by the lines of the kb checklist, the Umsatzsteuererklärung by the
 /// fields of its Formulardefinition (the Bescheid lines typed by their keys) with its formulas.
-async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32) -> Result<Option<Erklaerung>, Error> {
+async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32, art: &str) -> Result<Option<Erklaerung>, Error> {
     let meldungsart = match steuerart {
         "koerperschaftsteuer" => "koerperschaftsteuererklaerung",
         "umsatzsteuer" => "umsatzsteuererklaerung",
+        "gewerbesteuer" => "gewerbesteuererklaerung",
         _ => return Ok(None),
     };
     let r: Option<(String, String, Value)> = sqlx::query_as(
@@ -375,27 +381,96 @@ async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32) -> Result<Option<
                 werte.insert(zu.into(), b);
             }
         }
+        for s in ["koerperschaftsteuer", "solidaritaetszuschlag"] {
+            if let (Some(st), Some(vz)) = (werte.get(s), werte.get(&format!("vorauszahlungen_{s}"))) {
+                werte.insert(format!("abschlusszahlung_{s}"), *st - *vz);
+            }
+        }
+        // The formulas read Bescheid keys; the declared Vorauszahlungen stand under their own keys.
+        for (b, e) in [
+            (
+                "angerechnete_vorauszahlungen_koerperschaftsteuer",
+                "vorauszahlungen_koerperschaftsteuer",
+            ),
+            (
+                "angerechnete_vorauszahlungen_solidaritaetszuschlag",
+                "vorauszahlungen_solidaritaetszuschlag",
+            ),
+        ] {
+            if let Some(v) = werte.get(e).copied() {
+                werte.insert(b.into(), v);
+            }
+        }
         let zeilen = bs::KST_ZEILEN
             .iter()
             .map(|(l, b, e)| ((*l).into(), (*b).into(), (*e).into()))
             .collect();
+        let formeln = saetze(ctx, jahr)
+            .await?
+            .map(|s| bs::kst_formeln(&s))
+            .unwrap_or_default();
         return Ok(Some(Erklaerung {
             herkunft,
             meldung,
             zeilen,
             werte,
-            formeln: vec![],
+            formeln,
+        }));
+    }
+    if steuerart == "gewerbesteuer" {
+        let summe = |w: &BTreeMap<String, Betrag>, p: &str| {
+            w.iter()
+                .filter(|(k, _)| k.starts_with(p))
+                .map(|(_, v)| *v)
+                .sum::<Betrag>()
+        };
+        let mut g = BTreeMap::new();
+        for (zu, von) in [
+            ("gewinn_aus_gewerbebetrieb", "gewinn"),
+            ("gewerbeertrag_abgerundet", "gewerbeertrag"),
+            ("steuermessbetrag", "steuermessbetrag"),
+            ("gewerbesteuer", "gewerbesteuer"),
+        ] {
+            if let Some(b) = werte.get(von) {
+                g.insert(zu.to_string(), *b);
+            }
+        }
+        g.insert("hinzurechnungen".into(), summe(&werte, "hinzurechnung_8_"));
+        // The Meldung writes Kürzungen and the Gewerbeverlust as negative lines.
+        g.insert("kuerzungen".into(), -summe(&werte, "kuerzung_"));
+        g.insert(
+            "gewerbeverlust".into(),
+            -werte.get("gewerbeverlust").copied().unwrap_or_default(),
+        );
+        if let Some(h) = stand["angaben"].get("hebesatz").and_then(betrag) {
+            g.insert("hebesatz_prozent".into(), h);
+        }
+        let liste: &[(&str, &str)] = if art == "gemeinde" {
+            &bs::GEWST_GEMEINDE_ZEILEN
+        } else {
+            &bs::GEWST_MESS_ZEILEN
+        };
+        let zeilen = liste
+            .iter()
+            .map(|(l, k)| ((*l).into(), (*k).into(), (*k).into()))
+            .collect();
+        let formeln = saetze(ctx, jahr)
+            .await?
+            .map(|s| bs::gewst_formeln(&s))
+            .unwrap_or_default();
+        return Ok(Some(Erklaerung {
+            herkunft,
+            meldung,
+            zeilen,
+            werte: g,
+            formeln,
         }));
     }
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
-    let v: Option<(String, NaiveDate, Value)> = sqlx::query_as(
-        "select kennung, gueltig_ab, inhalt from regelwerk_version where art = 'formulardefinition' and kennung = 'ust2a'
-           and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
-    )
-    .bind(ende)
-    .fetch_optional(ctx.db())
-    .await?;
-    let def = v.and_then(|(k, g, i)| decuma_meldung::formular::Definition::aus_eintraegen(&k, g, i.as_array()?).ok());
+    let v = decuma_regelwerk::gueltig(ctx.db(), "formulardefinition", "ust2a", ende).await?;
+    let def = v.and_then(|v| {
+        decuma_meldung::formular::Definition::aus_eintraegen("ust2a", v.gueltig_ab, v.inhalt.as_array()?).ok()
+    });
     let label = |k: &str| {
         def.as_ref()
             .and_then(|d| d.felder.iter().find(|f| f.schluessel == k))
@@ -410,6 +485,8 @@ async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32) -> Result<Option<
             schluessel: f.schluessel.clone(),
             plus: f.plus.clone(),
             minus: f.minus.clone(),
+            faktor: bs::Faktor::Eins,
+            rundung: bs::Rundung::Keine,
         })
         .collect();
     Ok(Some(Erklaerung {
@@ -419,6 +496,18 @@ async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32) -> Result<Option<
         werte,
         formeln,
     }))
+}
+
+/// The rates of the income taxes of the year (rule data `abschluss ertragsteuern`); None without a
+/// version: then no formula marks the lines and every difference stands on its own.
+async fn saetze(ctx: &mut Ctx, jahr: i32) -> Result<Option<decuma_abschluss::steuern::Saetze>, Error> {
+    let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
+    Ok(
+        decuma_buchhaltung::regeln::version(ctx, "abschluss", "ertragsteuern", tag)
+            .await
+            .ok()
+            .and_then(|v| decuma_abschluss::steuern::Saetze::aus(&v.inhalt)),
+    )
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

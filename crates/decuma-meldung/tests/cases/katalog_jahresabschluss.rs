@@ -1792,7 +1792,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         // The lines of the official forms on the input sheet (rule data abschluss formularzeilen
         // with its Nachtrag): a value of the books to its line of the scheme, then to its form line.
-        "ja-steuer-038" | "ja-steuer-039" => {
+        "ja-steuer-038" | "ja-steuer-039" | "ja-steuer-040" => {
             let e = e.ok_or("erwartet")?;
             let jahr: i32 = s(g.get("mandant").ok_or("mandant")?, "wirtschaftsjahr")
                 .and_then(|x| x.parse().ok())
@@ -1810,13 +1810,18 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 _ => None,
             };
             let werte = g.get("werte").and_then(Value::as_table).ok_or("werte")?;
+            // Kapitalertragsteuer withheld with a certificate is credited (§ 36 Abs. 2 Nr. 2 EStG).
+            let kest = g.get("beteiligung").is_some_and(|x| {
+                x.get("steuerbescheinigung").and_then(Value::as_bool) == Some(true)
+                    && b(x, "kapitalertragsteuer").is_some_and(|k| !k.is_zero())
+            });
             let mut ist: Vec<(String, i64, String)> = vec![];
             let mut ohne: Vec<String> = vec![];
             for (k, v) in werte {
                 let (art, zeile) = linie(k).ok_or(format!("value {k} has no line of the scheme"))?;
                 match zeilen
                     .as_deref()
-                    .and_then(|z| decuma_erklaerung::ertrag_befehle::formularzeile(z, art, zeile))
+                    .and_then(|z| decuma_erklaerung::ertrag_befehle::formularzeile(z, art, zeile, kest))
                 {
                     Some(x) => {
                         let (vordruck, nr) = x.rsplit_once(", Zeile ").ok_or("form line")?;
@@ -3519,6 +3524,38 @@ fn arten_pruefen(r: &Regeln, f: &Value, n: u32) -> Result<(), String> {
                     && sp.values().map(|z| z.umbuchungen).sum::<Betrag>() != summe
                 {
                     diff.push("Umbuchungen do not sum to zero".into());
+                }
+                // The same rows in the Anlagenspiegel of the E-Bilanz: the Umbuchung is gross.movements
+                // (no Abschreibung moved: accDepr.movements NIL), and the Anlagevermögen sums them to 0.
+                let pos = decuma_erklaerung::ebilanz::regeldaten(&ebilanz, "skr04")
+                    .ok_or("ebilanz")?
+                    .positionen;
+                let zeilen: Vec<_> = sp.clone().into_iter().collect();
+                let eb = decuma_erklaerung::ebilanz_teile::anlagenspiegel(
+                    &zeilen,
+                    &pos,
+                    decuma_erklaerung::ebilanz_teile::Sofortart::Regular,
+                );
+                let spalte = |p: &str, k: &str| {
+                    eb.zeilen
+                        .iter()
+                        .find(|z| z.position == p)
+                        .and_then(|z| z.spalten.get(k).copied().flatten())
+                };
+                for z in arr(x, "anlagenspiegel") {
+                    let p = s(z, "zeile").unwrap_or_default();
+                    if b(z, "umbuchung") != spalte(p, "gross.movements") || spalte(p, "accDepr.movements").is_some() {
+                        diff.push(format!(
+                            "{jahr} {p}: E-Bilanz movements {:?}",
+                            spalte(p, "gross.movements")
+                        ));
+                    }
+                }
+                if jahr == 2027 && spalte("bs.ass.fixAss", "gross.movements") != Some(Betrag::ZERO) {
+                    diff.push(format!(
+                        "bs.ass.fixAss movements {:?}",
+                        spalte("bs.ass.fixAss", "gross.movements")
+                    ));
                 }
             }
             let konten = e.get("jahr_2026").and_then(|x| s(x, "konto")).unwrap_or_default();

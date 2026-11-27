@@ -17,9 +17,7 @@ use crate::ebilanz_befehle::{Datei, lauf_fehler, mandant_daten};
 use crate::ebilanz_teile::{Anlagenspiegel, Bvv};
 use crate::ebilanz_xbrl::{self as xbrl, Bilanzart, Instanz};
 
-fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
 /// A refusal that sends the person to another program for the file.
 fn anderes_programm(en: &str, de: &str) -> Error {

@@ -15,7 +15,7 @@ export type Mahnung = Schemas['Mahnung']
 export type Mahnwesen = Schemas['Mahnwesen']
 export type Rechnungsangaben = Schemas['Rechnungsangaben']
 
-export const ZUSTAENDE = ['entwurf', 'ausgestellt', 'gesendet', 'nicht_zugestellt', 'ueberfaellig', 'teilweise_bezahlt', 'bezahlt', 'storniert'] as const
+export const ZUSTAENDE = ['entwurf', 'ausgestellt', 'gesendet', 'nicht_zugestellt', 'ueberfaellig', 'teilweise_bezahlt', 'bezahlt', 'written_off', 'storniert'] as const
 export const WEGE = ['post', 'eigenes_mailprogramm', 'persoenlich'] as const
 
 /** The dot of a state: attention for what needs a person, filled for what runs, hollow for the rest. */

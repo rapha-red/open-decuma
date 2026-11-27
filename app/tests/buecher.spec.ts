@@ -73,6 +73,8 @@ test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und de
   await page.goto(`/#/eingang/${neu.case_id}`)
   const s = page.getByRole('dialog')
   await expect(s.getByRole('button', { name: 'Buchen' })).toBeDisabled()
+  await expect(s.getByLabel('Belegdatum')).toHaveValue('')
+  await s.getByLabel('Belegdatum').fill('2026-03-18')
   await s.getByLabel('Leistungsdatum').fill('2026-03-18')
   await s.getByLabel('Kategorie').first().selectOption({ label: kat.satz })
   await s.getByLabel('Betrag brutto').first().fill('11,90')

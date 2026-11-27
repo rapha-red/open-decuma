@@ -1,6 +1,6 @@
 // What the shell knows about the signed-in person: the Account, its Mandanten, the active one,
 // and what the installation offers (feature flags, legal links, mail delivery, registration).
-import { query, mandantHeader, aktiverBetrieb, Problem, type Schemas } from './api'
+import { query, aufruf, mandantHeader, aktiverBetrieb, Problem, type Schemas } from './api'
 import { liste } from './liste'
 import { setLang, type Lang } from './i18n.svelte'
 import { go, route } from './router.svelte'
@@ -36,7 +36,16 @@ export const app = $state({
 
 /** A page of an extension: a Konto tab (`konto/<name>`, the Inhaber's) or a public page without
  * sign-in (`oeffentlich`, shown bare with a link under the sign-in screens). */
-export type Seite = { pfad: string; ort: 'konto' | 'oeffentlich'; titel: { de: string; en: string }; tip?: { de: string; en: string } }
+export type Seite = {
+  pfad: string
+  ort: 'konto' | 'oeffentlich'
+  titel: { de: string; en: string }
+  tip?: { de: string; en: string }
+  /** Whether the app shows the page to this caller (e.g. only to whom its queries answer); asked
+   * when the extension loads, after sign-in and after sign-out. Without it the page is shown; a
+   * throw or rejection hides it. The server still decides what the page's calls may do. */
+  visible?: (k: { angemeldet: boolean; call: ErweiterungKontext['call'] }) => boolean | Promise<boolean>
+}
 /** The ES module of an extension. `zeigen` renders the page of `pfad` into `el` and returns its
  * clean-up; it is called again when the route or the language changes. */
 export type Erweiterung = {
@@ -97,7 +106,7 @@ export async function installation() {
   if (app.links.erweiterung) {
     try {
       erweiterung.modul = (await import(/* @vite-ignore */ app.links.erweiterung)).default as Erweiterung
-      app.seiten = erweiterung.modul.seiten
+      await seitenPruefen()
     } catch (e) {
       console.error('extension', e)
     }
@@ -142,6 +151,17 @@ export function betriebWechseln(id: string) {
   }
 }
 
+/** The pages of the extension this caller sees (`Seite.visible`). */
+let pruefung = 0
+async function seitenPruefen() {
+  const n = ++pruefung
+  const alle = erweiterung.modul?.seiten ?? []
+  const k = { angemeldet: !!app.account, call: aufruf }
+  const ok = await Promise.all(alle.map((p) => (p.visible ? Promise.resolve().then(() => p.visible!(k)).then(Boolean, () => false) : true)))
+  // the last check wins: a sign-in and the loading of the extension may overlap
+  if (n === pruefung) app.seiten = alle.filter((_, i) => ok[i])
+}
+
 /** Loads the Account and its Mandanten; throws the refusal when there is no session. */
 export async function laden() {
   const [account, mandanten] = await Promise.all([
@@ -160,6 +180,7 @@ export async function laden() {
   // The flags as they apply to this person (a hosted build switches some on for admins only).
   query('access.flags', {}).then((f) => (app.flags = Object.fromEntries(f.map((x) => [x.name, x.on]))), () => {})
   kanzleiLaden()
+  seitenPruefen()
   const keep = mandanten.find((m) => m.mandant_id === (app.mandant?.mandant_id ?? remembered()))
   waehlen(keep ?? mandanten[0] ?? null)
 }
@@ -194,6 +215,7 @@ export function abgemeldet() {
   app.account = null
   app.mandanten = []
   waehlen(null)
+  seitenPruefen()
   // The counts were the last person's; the next one starts from nothing.
   Object.assign(zaehler, { eingang: 0, erledigen: 0, rueckfrage: false, glocke: 0 })
 }

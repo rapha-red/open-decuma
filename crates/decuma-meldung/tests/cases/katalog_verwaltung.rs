@@ -870,6 +870,31 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             soll(e, "summe_abzug", summe, &mut diff);
         }
+        "vw-aus-016" => return steuerbescheinigung(r, &w, f),
+        "vw-aus-017" => {
+            use decuma_verwaltung::steuerbescheinigung as sb;
+            let betr = |v: &Value| -> Result<sb::Betraege, String> {
+                Ok(sb::Betraege {
+                    kapitalertraege: b(v, &["kapitalertraege"])?,
+                    kapitalertragsteuer: b(v, &["kapitalertragsteuer"])?,
+                    solidaritaetszuschlag: b(v, &["solidaritaetszuschlag"])?,
+                    kirchensteuer: Betrag::ZERO,
+                })
+            };
+            let aus = betr(&g["ausgestellt"])?;
+            for (x, soll_) in g["richtig"]
+                .as_array()
+                .ok_or("richtig")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                match (sb::korrektur(&aus, &betr(x)?), s(soll_, &["art"])) {
+                    (Ok(d), Some("Ergänzende Steuerbescheinigung")) if d == betr(soll_)? => {}
+                    (Err(e), Some("abgelehnt")) if e.next_step_de.as_deref().is_some_and(|n| n.contains("ELSTER")) => {}
+                    (r, _) => diff.push(format!("nr {}: {:?}", x["nr"], r.map_err(|e| e.message))),
+                }
+            }
+        }
         "vw-aus-015" => {
             let ab = a::abzug(
                 &w,
@@ -903,6 +928,286 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// The document of the Steuerbescheinigung (vw-aus-016): the lines of Muster II in its order, the
+/// PDF as a golden file whose printed text is exactly those lines, and the refusal before 2026.
+fn steuerbescheinigung(r: &Regeln, w: &decuma_verwaltung::zahlung::Werte, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::ausschuettung as a;
+    use decuma_verwaltung::steuerbescheinigung as sb;
+    let e = &f["erwartet"];
+    let g = &f["gegeben"];
+    let mut diff = vec![];
+    // The facts of vw-aus-001: 40.000,00 to a natural person without Kirchensteuer.
+    let ab = a::abzug(
+        w,
+        Betrag::from(40000),
+        a::Empfaenger::Person {
+            kirchensteuer_satz: None,
+        },
+        None,
+    );
+    let tag = |x: &str| x.parse::<chrono::NaiveDate>().unwrap();
+    let daten = sb::Daten {
+        ergaenzend: false,
+        schuldner: "Muster GmbH".into(),
+        schuldner_anschrift: "Musterstraße 1, 12345 Musterstadt".into(),
+        glaeubiger: "Martin Muster".into(),
+        glaeubiger_anschrift: "Beispielweg 2, 12345 Musterstadt".into(),
+        beschluss_vom: tag("2027-06-14"),
+        zahlungstag: d(g, "zahlungstag").ok_or("zahlungstag")?,
+        zeitraum: 2026,
+        betraege: sb::Betraege {
+            kapitalertraege: ab.brutto,
+            kapitalertragsteuer: ab.kapitalertragsteuer,
+            solidaritaetszuschlag: ab.solidaritaetszuschlag,
+            kirchensteuer: ab.kirchensteuer,
+        },
+        religionsgemeinschaft: None,
+        leistungen_aus_dem_einlagekonto: Betrag::ZERO,
+    };
+    let z = sb::zeilen(&daten);
+    // The expected lines by their start, with the amount at their end.
+    let rolle = |x: &str| -> Option<sb::Rolle> {
+        use sb::Rolle::*;
+        Some(match x {
+            _ if x.starts_with("Bezeichnung des Schuldners") => Schuldner,
+            "Adressfeld" => Adressfeld,
+            "Überschrift" => Ueberschrift,
+            _ if x.starts_with("Ankreuzfeld Einzel") => Ankreuzfeld,
+            _ if x.starts_with("An Name") => Einleitung,
+            _ if x.starts_with("Kapitalerträge im Sinne") => Kapitalertraege,
+            _ if x.starts_with("einbehaltene Kapitalertragsteuer") => Kapitalertragsteuer,
+            _ if x.starts_with("Solidaritätszuschlag") => Solidaritaetszuschlag,
+            _ if x.starts_with("Leistungen aus dem steuerlichen Einlagekonto") => Einlagekonto,
+            _ => return None,
+        })
+    };
+    let soll_z: Vec<&str> = e["zeilen_in_reihenfolge"]
+        .as_array()
+        .ok_or("zeilen")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let ist: Vec<&sb::Zeile> = z.iter().filter(|x| x.0 != sb::Rolle::Erlaeuterung).collect();
+    if ist.len() != soll_z.len() {
+        diff.push(format!("{} lines, expected {}", ist.len(), soll_z.len()));
+    }
+    for (x, y) in ist.iter().zip(&soll_z) {
+        let betrag = y.rsplit(' ').next().and_then(|t| t.parse::<Betrag>().ok());
+        if rolle(y) != Some(x.0) || (betrag.is_some() && betrag != x.2) {
+            diff.push(format!("{y}: {x:?}"));
+        }
+    }
+    if z.iter().find(|x| x.0 == sb::Rolle::Ueberschrift).map(|x| x.1.as_str()) != s(e, &["ueberschrift"]) {
+        diff.push("heading".into());
+    }
+    let einl = z
+        .iter()
+        .find(|x| x.0 == sb::Rolle::Einleitung)
+        .map(|x| x.1.clone())
+        .unwrap_or_default();
+    if !(einl.contains("14.06.2027") && einl.contains("30.06.2027") && einl.contains("für 2026")) {
+        diff.push(einl);
+    }
+    if z.iter()
+        .any(|x| x.1.contains("Ordnungsnummer") || x.1.starts_with("Unterschrift"))
+    {
+        diff.push("Ordnungsnummer or signature line".into());
+    }
+    // The writer: a golden file, and the text it prints is exactly the lines.
+    let pdf = sb::pdf(&daten);
+    crate::golden(
+        "steuerbescheinigung-vw-aus-016.pdf.sha256",
+        &format!(
+            "{}  # SHA-256, no tax id (leakguard: allow)\n",
+            hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&pdf))
+        ),
+    )?;
+    let dir = crate::wurzel().join("target/orakel");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("steuerbescheinigung-vw-aus-016.pdf"), &pdf).map_err(|e| e.to_string())?;
+    let gedruckt = pdf_text(&pdf);
+    for x in &z {
+        if !gedruckt.contains(&x.1.replace(' ', "")) {
+            diff.push(format!("not printed: {}", x.1));
+        }
+    }
+    // Income received before 2026: no document.
+    let ab_tag: chrono::NaiveDate = werte(r, "steuerbescheinigung")
+        .text("muster_ii_2025_ab")
+        .parse()
+        .map_err(|_| "ab")?;
+    let frueh = d(&g["weitere_ausschuettung"], "zahlungstag").ok_or("weitere")?;
+    if sb::muster_pruefen(ab_tag, frueh).is_ok() || sb::muster_pruefen(ab_tag, daten.zahlungstag).is_err() {
+        diff.push("Muster before 2026".into());
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// The text of the Tj operators of an uncompressed PDF, spaces removed (lines may wrap).
+fn pdf_text(pdf: &[u8]) -> String {
+    let mut out = String::new();
+    let t = pdf.iter().map(|&b| char::from(b)).collect::<String>();
+    let mut rest = t.as_str();
+    while let Some(i) = rest.find('(') {
+        let mut j = i + 1;
+        let mut s = String::new();
+        let bytes = rest.as_bytes();
+        while j < bytes.len() && bytes[j] != b')' {
+            if bytes[j] == b'\\' && j + 1 < bytes.len() {
+                j += 1;
+                // An octal escape of WinAnsi (\344 for ä).
+                if bytes[j].is_ascii_digit() && j + 2 < bytes.len() {
+                    let o = std::str::from_utf8(&bytes[j..j + 3])
+                        .ok()
+                        .and_then(|o| u8::from_str_radix(o, 8).ok());
+                    if let Some(o) = o {
+                        s.push(winansi(o));
+                        j += 3;
+                        continue;
+                    }
+                }
+            }
+            s.push(winansi(bytes[j]));
+            j += 1;
+        }
+        out.push_str(&s.replace(' ', ""));
+        rest = &rest[(j + 1).min(rest.len())..];
+    }
+    out
+}
+
+/// WinAnsiEncoding to char for the letters the documents use.
+fn winansi(b: u8) -> char {
+    match b {
+        0x96 => '–',
+        0x80 => '€',
+        x => char::from(x),
+    }
+}
+
+/// The file for the Unternehmensregister (vw-offen-010): parts and proposal by
+/// offenlegung_datei::umfang; the XBRL writer as a golden file, and with DECUMA_ORAKEL=1 Arelle with
+/// the HGB taxonomy 6.9 (scripts/orakel/offenlegung-pruefen.sh) must accept it. The product offers
+/// PDF while the platform's footnote rules are unchecked (kb protective default).
+fn offenlegung_datei(f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::offenlegung_datei as od;
+    let mut diff = vec![];
+    let namen = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect()
+    };
+    let gs = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
+    for (x, soll_) in gs.iter().zip(f["erwartet"]["datei"].as_array().ok_or("datei")?) {
+        let beide = s(x, &["groessenklasse_an_beiden_massgeblichen_stichtagen"]).map(|k| k == "kleinst");
+        let u = od::umfang(s(x, &["groessenklasse"]).unwrap_or_default(), beide).ok_or("umfang")?;
+        let mut soll_b = namen(&soll_["bestandteile"]);
+        // The catalog names the day of the Feststellung of its case.
+        for b in &mut soll_b {
+            if b.starts_with("Datum der Feststellung") {
+                *b = "Datum der Feststellung".into();
+            }
+        }
+        let vorschlag = match s(soll_, &["vorschlag"]) {
+            Some("Hinterlegen") => "hinterlegung",
+            _ => "veroeffentlichung",
+        };
+        if u.bestandteile != soll_b
+            || u.nicht_enthalten != namen(&soll_["nicht_enthalten"])
+            || u.vorschlag != vorschlag
+            || u.erklaerung_zu_den_merkmalen != soll_.get("erklaerung_zu_den_merkmalen").is_some()
+        {
+            diff.push(format!("nr {}: {u:?}", x["nr"]));
+        }
+    }
+    let bilanz: Vec<(String, Betrag, Option<Betrag>)> = [
+        ("bs.ass", "30000", "25000"),
+        ("bs.ass.currAss", "30000", "25000"),
+        ("bs.ass.currAss.cashEquiv", "30000", "25000"),
+        ("bs.eqLiab", "30000", "25000"),
+        ("bs.eqLiab.equity", "30000", "25000"),
+        ("bs.eqLiab.equity.subscribed", "25000", "25000"),
+        ("bs.eqLiab.equity.netIncome", "5000", "0"),
+    ]
+    .iter()
+    .map(|(n, a, v)| (n.to_string(), a.parse().unwrap(), Some(v.parse().unwrap())))
+    .collect();
+    let anhang: Vec<(String, String)> = [
+        (
+            "Allgemeine Angaben",
+            "Der Jahresabschluss ist nach den Vorschriften des HGB für kleine Kapitalgesellschaften aufgestellt.",
+        ),
+        (
+            "Bilanzierungs- und Bewertungsmethoden",
+            "Die flüssigen Mittel sind zum Nennwert angesetzt.\n\nRückstellungen bestehen nicht.",
+        ),
+        (
+            "Sonstige Angaben",
+            "Im Geschäftsjahr waren durchschnittlich 0 Arbeitnehmer beschäftigt.",
+        ),
+    ]
+    .iter()
+    .map(|(k, t)| (k.to_string(), t.to_string()))
+    .collect();
+    for kleinst in [false, true] {
+        let tag = |x: &str| x.parse::<chrono::NaiveDate>().unwrap();
+        let xml = od::instanz(&od::Datei {
+            firma: "Muster GmbH",
+            sitz: "Musterstadt",
+            registergericht: "Amtsgericht Musterstadt",
+            registernummer: "HRB 1",
+            rechtsform: "GMBH",
+            kleinst,
+            beginn: tag("2026-01-01"),
+            ende: tag("2026-12-31"),
+            feststellung_am: tag("2027-06-14"),
+            bilanz: &bilanz,
+            anhang: &anhang,
+            unter_der_bilanz: Some(od::UnterDerBilanz {
+                haftungsverhaeltnisse: (Betrag::ZERO, Some(Betrag::ZERO)),
+                organkredite: Some("Es bestehen keine Vorschüsse und Kredite an Mitglieder der Geschäftsführung."),
+                weitere: None,
+            }),
+        });
+        for nie in ["is.", "appropriationProfits", "incomeUse"] {
+            if xml.contains(&format!("de-gaap-ci:{nie}")) {
+                diff.push(format!("{nie} in the file"));
+            }
+        }
+        // Klein: the Anhang as footnotes, no Angaben unter der Bilanz; Kleinst the other way round
+        // (§ 326 Abs. 1, § 264 Abs. 1 Satz 5 HGB).
+        let hat = |x: &str| xml.contains(x);
+        if hat("<link:footnote ") == kleinst
+            || hat("Bilanzierungs- und Bewertungsmethoden") == kleinst
+            || hat("de-gaap-ci:bs.contingLiab") != kleinst
+            || hat("de-gaap-ci:nt.relationships.creditsToMembers") != kleinst
+            || hat("reportElements.H") != kleinst
+        {
+            diff.push(format!("kleinst {kleinst}: Anhang or Angaben unter der Bilanz"));
+        }
+        let name = format!("offenlegung-{}-2026.xml", if kleinst { "kleinst" } else { "klein" });
+        crate::golden(&name, &xml)?;
+        if std::env::var("DECUMA_ORAKEL").as_deref() == Ok("1") {
+            let dir = crate::wurzel().join("target/orakel");
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let p = dir.join(&name);
+            std::fs::write(&p, &xml).map_err(|e| e.to_string())?;
+            let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/offenlegung-pruefen.sh"))
+                .arg(&p)
+                .output()
+                .map_err(|e| e.to_string())?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            println!("offenlegung oracle: {}", text.lines().collect::<Vec<_>>().join(" | "));
+            if !text.lines().any(|l| l.starts_with("OK ")) {
+                diff.push(format!("{name}: {text}"));
+            }
+        }
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
@@ -1124,6 +1429,7 @@ fn offenlegung(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push("the resolution without a distribution was refused".into());
             }
         }
+        "vw-offen-010" => return offenlegung_datei(f),
         "vw-offen-009" => {
             let kapital = b(g, &["gezeichnetes_kapital"])?;
             for (x, soll_) in g["eigenkapital_laut_jahresbilanz"]
@@ -1288,8 +1594,175 @@ fn bescheid(f: &Value) -> Result<(), String> {
             }
         }
         "vw-bescheid-004" | "vw-bescheid-005" | "vw-bescheid-006" => {}
+        "vw-bescheid-008" | "vw-bescheid-009" | "vw-bescheid-010" | "vw-bescheid-011" => {
+            return folgt_aus(f);
+        }
         "vw-bescheid-007" => {
             let _ = bs::empfehlung();
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// The rule "folgt aus Zeile" (vw-bescheid-008 to -011): bescheid::markieren with the formulas of
+/// the Körperschaftsteuer and Gewerbesteuer (rates 2026) and of the Formulardefinition USt 2 A 2026.
+fn folgt_aus(f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::bescheid as bs;
+    let g = &f["gegeben"];
+    let e = &f["erwartet"];
+    let wert = |v: &Value, k: &str| s(v, &[k]).and_then(|x| x.parse::<Betrag>().ok());
+    let saetze = decuma_abschluss::steuern::Saetze::aus(
+        &crate::katalog_jahreserklaerung::abschluss("ertragsteuern", 2026).ok_or("ertragsteuern 2026")?,
+    )
+    .ok_or("Saetze")?;
+    // Compares the marked lines with the expected deviations by label.
+    let pruefe = |z: &[bs::Zeile], soll_: &Value, diff: &mut Vec<String>| {
+        let abw: Vec<&bs::Zeile> = z.iter().filter(|x| !x.abweichung.is_zero()).collect();
+        let soll_v = soll_.as_array().cloned().unwrap_or_default();
+        if abw.len() != soll_v.len() {
+            diff.push(format!("{} deviations, expected {}", abw.len(), soll_v.len()));
+        }
+        for (x, y) in abw.iter().zip(&soll_v) {
+            let marke = if x.folgt_aus.is_empty() {
+                "eigene Abweichung"
+            } else {
+                "folgt aus Zeile"
+            };
+            if s(y, &["betrag"]) != Some(x.bezeichnung.as_str())
+                || wert(y, "differenz") != Some(x.abweichung)
+                || s(y, &["marke"]) != Some(marke)
+                || s(y, &["folgt_aus"]).map(|v| vec![v.to_string()]).unwrap_or_default() != x.folgt_aus
+                || wert(y, "formel_ergibt") != x.formula_result
+            {
+                diff.push(format!("{x:?}"));
+            }
+        }
+    };
+    let mut diff = vec![];
+    let zeilen = |l: &[(&str, &str, &str)]| -> Vec<(String, String, String)> {
+        l.iter()
+            .map(|(a, b, c)| ((*a).into(), (*b).into(), (*c).into()))
+            .collect()
+    };
+    match s(f, &["id"]).unwrap_or_default() {
+        "vw-bescheid-008" | "vw-bescheid-009" => {
+            let (er, bes) = (&g["erklaert"], &g["bescheid"]);
+            // The declared side by key of the Bescheid.
+            let erkl = |k: &str| wert(er, k.strip_prefix("angerechnete_").unwrap_or(k));
+            let mut z = bs::vergleich_alle(&|k| wert(er, k), &|k| wert(bes, k));
+            bs::markieren(&mut z, &bs::kst_formeln(&saetze), &|k| wert(bes, k), &erkl);
+            pruefe(&z, &e["abweichungen"], &mut diff);
+            let eigene = z
+                .iter()
+                .filter(|x| !x.abweichung.is_zero() && x.folgt_aus.is_empty())
+                .count();
+            if e["eigene_abweichungen"].as_integer() != Some(eigene as i64) {
+                diff.push(format!("{eigene} own deviations"));
+            }
+        }
+        "vw-bescheid-010" => {
+            let er = &g["erklaert"];
+            let erkl = |k: &str| wert(er, k).or((k == "gewerbeverlust").then_some(Betrag::ZERO));
+            let l = |v: &[(&str, &str)]| zeilen(&v.iter().map(|(a, b)| (*a, *b, *b)).collect::<Vec<_>>());
+            let mess = &g["messbescheid"];
+            let mut z = bs::vergleich_zeilen(&l(&bs::GEWST_MESS_ZEILEN), &erkl, &|k| wert(mess, k));
+            bs::markieren(&mut z, &bs::gewst_formeln(&saetze), &|k| wert(mess, k), &erkl);
+            pruefe(&z, &e["messbescheid_abweichungen"], &mut diff);
+            let gem = &g["bescheid_der_gemeinde"];
+            let mut z = bs::vergleich_zeilen(&l(&bs::GEWST_GEMEINDE_ZEILEN), &erkl, &|k| wert(gem, k));
+            bs::markieren(&mut z, &bs::gewst_formeln(&saetze), &|k| wert(gem, k), &erkl);
+            z.retain(|x| x.bescheid_schluessel != "steuermessbetrag");
+            pruefe(&z, &e["gemeinde_abweichungen"], &mut diff);
+            let eigen: Vec<&str> = z
+                .iter()
+                .map(|x| x.bezeichnung.as_str())
+                .filter(|n| *n != "Gewerbesteuer")
+                .collect();
+            let soll_e: Vec<&str> = e["eigene_vergleichszeile_der_gemeinde"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            if eigen != soll_e {
+                diff.push(format!("own lines of the Gemeinde {eigen:?}"));
+            }
+        }
+        "vw-bescheid-011" => {
+            let def = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+                .into_iter()
+                .find(|v| {
+                    v.0 == decuma_regelwerk::Art::Formulardefinition
+                        && v.1 == "ust2a"
+                        && v.2.to_string() == "2026-01-01"
+                })
+                .ok_or("ust2a 2026")?;
+            let def = Definition::aus_eintraegen("ust2a", def.2, def.3.as_array().ok_or("inhalt")?)?;
+            let formeln: Vec<bs::Formel> = def
+                .felder
+                .iter()
+                .filter(|f| !f.plus.is_empty() || !f.minus.is_empty())
+                .map(|f| bs::Formel {
+                    schluessel: f.schluessel.clone(),
+                    plus: f.plus.clone(),
+                    minus: f.minus.clone(),
+                    faktor: bs::Faktor::Eins,
+                    rundung: bs::Rundung::Keine,
+                })
+                .collect();
+            // The catalog's lines on the fields of the Formulardefinition.
+            let felder = [
+                (
+                    "Bemessungsgrundlage 19 Prozent (Zeile 24)",
+                    "177",
+                    "zeile_24_bemessungsgrundlage",
+                    "zeile_24_bemessungsgrundlage",
+                ),
+                (
+                    "Steuer 19 Prozent (Zeile 24)",
+                    "z24.steuer",
+                    "zeile_24_steuer",
+                    "zeile_24_steuer",
+                ),
+                ("Steuer Zeile 74", "z74", "zeile_74_steuer", "zeile_74_steuer"),
+                (
+                    "Vorsteuer (Zeile 93)",
+                    "z93",
+                    "zeile_93_vorsteuer",
+                    "zeile_93_vorsteuer",
+                ),
+                (
+                    "festgesetzte Umsatzsteuer (Zeile 124)",
+                    "816",
+                    "zeile_124",
+                    "festgesetzte_umsatzsteuer",
+                ),
+                (
+                    "Vorauszahlungssoll (Zeile 125)",
+                    "z125",
+                    "zeile_125_vorauszahlungssoll",
+                    "vorauszahlungssoll",
+                ),
+                ("Abschlusszahlung (Zeile 126)", "820", "zeile_126", "abschlusszahlung"),
+            ];
+            let (er, bes) = (&g["erklaert"], &g["bescheid"]);
+            let erkl = |k: &str| match felder.iter().find(|x| x.1 == k) {
+                Some(x) => wert(er, x.2),
+                None => Some(Betrag::ZERO),
+            };
+            let bescheid = |k: &str| felder.iter().find(|x| x.1 == k).and_then(|x| wert(bes, x.3));
+            let z: Vec<(String, String, String)> =
+                felder.iter().map(|x| (x.0.into(), x.1.into(), x.1.into())).collect();
+            let mut v = bs::vergleich_zeilen(&z, &erkl, &bescheid);
+            bs::markieren(&mut v, &formeln, &bescheid, &erkl);
+            pruefe(&v, &e["abweichungen"], &mut diff);
+            // The Vorauszahlungssoll is its own line against the transmitted Voranmeldungen.
+            let soll_v = &e["vorauszahlungssoll"];
+            let va = b(g, &["summe_kennzahl_83_der_uebermittelten_voranmeldungen"])?;
+            if (wert(bes, "vorauszahlungssoll") != Some(va)) != soll_v["abweichung"].as_bool().unwrap_or(true) {
+                diff.push("Vorauszahlungssoll".into());
+            }
         }
         _ => return Err("no runner for this case".into()),
     }
@@ -1695,6 +2168,70 @@ fn gruendung(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The proposal of the Voranmeldungszeitraum by the kind of start (vw-gruend-005):
+/// voranmeldungszeitraum::gruendung_vorschlag.
+fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_mandant::voranmeldungszeitraum::{StartKind, gruendung_vorschlag};
+    let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
+    let name = |v: Voranmeldungszeitraum| match v {
+        Voranmeldungszeitraum::Monat => "Kalendermonat",
+        Voranmeldungszeitraum::Quartal => "Kalendervierteljahr",
+        _ => "anderer",
+    };
+    let mut diff = vec![];
+    let gs = f["gegeben"]["gesellschaften"].as_array().ok_or("gesellschaften")?;
+    for (x, soll_) in gs.iter().zip(f["erwartet"]["vorschlag"].as_array().ok_or("vorschlag")?) {
+        let art = match s(x, &["art_des_beginns"]) {
+            Some("Vorratsgesellschaft erworben") => Some(StartKind::Vorratsgesellschaft),
+            Some("Firmenmantel übernommen") => Some(StartKind::Firmenmantel),
+            Some("neu gegründet") => Some(StartKind::New),
+            _ => None,
+        };
+        let start = ["beginn_der_taetigkeit", "uebernahme", "aufnahme_der_taetigkeit"]
+            .iter()
+            .find_map(|k| d(x, k))
+            .ok_or("start")?;
+        let notiz = x.get("mitteilung_des_finanzamts").map(|m| {
+            let v = if s(m, &["zeitraum"]) == Some("Kalendervierteljahr") {
+                Voranmeldungszeitraum::Quartal
+            } else {
+                Voranmeldungszeitraum::Monat
+            };
+            (v, d(m, "eingegangen_am").unwrap_or(start))
+        });
+        let nr = &x["nr"];
+        if soll_.get("rueckfrage").is_some() {
+            if gruendung_vorschlag(art, start, start.year(), None, bis, None).is_ok() {
+                diff.push(format!("nr {nr}: no question"));
+            }
+            continue;
+        }
+        for j in soll_["jahre"].as_array().ok_or("jahre")? {
+            let jahr = j["jahr"].as_integer().ok_or("jahr")? as i32;
+            let ist = gruendung_vorschlag(art, start, jahr, None, bis, notiz).map_err(|e| e.0)?;
+            if ist.as_ref().map(|v| name(v.0)) != s(j, &["zeitraum"]) {
+                diff.push(format!("nr {nr} {jahr}: {:?}", ist.map(|v| v.0)));
+            }
+        }
+        // After the year that follows the start: the rule by the tax of the previous year.
+        if let Some(k) = soll_.as_table().and_then(|t| t.keys().find(|k| k.starts_with("ab_"))) {
+            let jahr: i32 = k[3..].parse().map_err(|_| "ab_")?;
+            if gruendung_vorschlag(art, start, jahr, None, bis, None) != Ok(None) {
+                diff.push(format!("nr {nr} {jahr}: decided without the tax"));
+            }
+        }
+        if s(soll_, &["vorschlag_ohne_mitteilung"]).is_some() {
+            for jahr in [start.year(), start.year() + 1] {
+                let ist = gruendung_vorschlag(art, start, jahr, None, bis, None).map_err(|e| e.0)?;
+                if ist.map(|v| v.0) != Some(Voranmeldungszeitraum::Monat) {
+                    diff.push(format!("nr {nr} {jahr} without the notice"));
+                }
+            }
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 /// The code of a Land as the catalog names it.
 fn land_code(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -1857,8 +2394,155 @@ fn sitz(f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Gesellschafter of a GmbH as master data (vw-ges-*): decuma_verwaltung::anteile over the rule
+/// data `verwaltung gesellschafter` and `verwaltung offenlegung`.
+fn gesellschafter(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::anteile as an;
+    let g = &f["gegeben"];
+    let e = &f["erwartet"];
+    let mut diff = vec![];
+    let arr = |v: &Value, k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    let pct = |n: Betrag, k: Betrag| (n * Betrag::from(100) / k).round_dp(2);
+    match s(f, &["id"]).unwrap_or_default() {
+        "vw-ges-001" => {
+            for (x, soll_) in arr(g, "gesellschaften").iter().zip(arr(e, "ergebnis")) {
+                let k = b(x, &["stammkapital"])?;
+                let summe: Betrag = arr(x, "nennbetraege")
+                    .iter()
+                    .filter_map(|n| n.as_str()?.parse::<Betrag>().ok())
+                    .sum();
+                // The Gezeichnetes Kapital is passiva.A.I; the nicht eingeforderte Einlagen (2910) are not in it.
+                let ab = an::abweichung(k, summe, b(x, &["haben_saldo_2900_bis_2908"])?);
+                let warnt = !arr(&soll_, "warnung").is_empty();
+                let dif = match ab {
+                    Some(an::Abweichung::Nennbetraege(d) | an::Abweichung::Buecher(d)) => Some(d),
+                    None => None,
+                };
+                if warnt != ab.is_some()
+                    || soll_["ausschuettung_verteilt"].as_bool() != Some(ab.is_none())
+                    || s(&soll_, &["differenz"]).map(|d| d.parse::<Betrag>().ok())
+                        != s(&soll_, &["differenz"]).map(|_| dif)
+                {
+                    diff.push(format!("nr {}: {ab:?}", x["nr"]));
+                }
+            }
+        }
+        "vw-ges-002" => {
+            let w = werte(r, "gesellschafter");
+            for (x, soll_) in arr(g, "eingaben").iter().zip(arr(e, "ergebnis")) {
+                let k = b(x, &["stammkapital"])?;
+                let anteile = arr(x, "anteile");
+                let nenn: Vec<Betrag> = anteile
+                    .iter()
+                    .map(|a| b(a, &["nennbetrag"]))
+                    .collect::<Result<_, _>>()?;
+                let ug = s(x, &["rechtsform"]).is_some_and(|r| r.starts_with("UG"));
+                let ist = an::pruefen(&w, ug, Some(k), &nenn).is_err();
+                if Some(ist) != soll_["abgelehnt"].as_bool() {
+                    diff.push(format!("nr {}: refused {ist}", x["nr"]));
+                }
+                for (a, p) in anteile.iter().zip(arr(&soll_, "prozent")) {
+                    if Some(pct(b(a, &["nennbetrag"])?, k)) != s(&p, &["prozent"]).and_then(|v| v.parse().ok()) {
+                        diff.push(format!("nr {} share {}", x["nr"], a["lfd_nr"]));
+                    }
+                }
+                for p in arr(&soll_, "gesamt_je_gesellschafter") {
+                    let summe: Betrag = anteile
+                        .iter()
+                        .filter(|a| a["inhaber"] == p["inhaber"])
+                        .filter_map(|a| b(a, &["nennbetrag"]).ok())
+                        .sum();
+                    if Some(pct(summe, k)) != s(&p, &["prozent"]).and_then(|v| v.parse().ok()) {
+                        diff.push(format!("nr {} total {}", x["nr"], p["inhaber"]));
+                    }
+                }
+            }
+        }
+        "vw-ges-003" => {
+            let k = b(g, &["stammkapital"])?;
+            let anteile = arr(g, "anteile");
+            let prozent: Vec<Betrag> = anteile
+                .iter()
+                .map(|a| Ok(pct(b(a, &["nennbetrag"])?, k)))
+                .collect::<Result<_, String>>()?;
+            let betrag = b(g, &["ausschuettung"])?;
+            let paar = |v: &Value, k: &str| -> Vec<(String, Betrag)> {
+                v.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| Some((s(x, &["inhaber"])?.to_string(), s(x, &[k])?.parse().ok()?)))
+                    .collect()
+            };
+            let nach: Vec<(String, Betrag)> = anteile
+                .iter()
+                .filter_map(|a| s(a, &["inhaber"]).map(String::from))
+                .zip(decuma_verwaltung::ausschuettung::verteilen(betrag, &prozent))
+                .collect();
+            if nach != paar(&e["nach_anteilen"], "betrag") {
+                diff.push(format!("by shares {nach:?}"));
+            }
+            for (x, soll_) in arr(g, "beschluesse").iter().zip(arr(e, "ergebnis")) {
+                let massstab = s(x, &["massstab_im_gesellschaftsvertrag"]) != Some("keiner erfasst");
+                let ist = an::verteilung_weicht_ab(&nach, &paar(&x["betraege"], "betrag"), massstab);
+                if ist == arr(&soll_, "warnung").is_empty() {
+                    diff.push(format!("nr {}: deviates {ist}", x["nr"]));
+                }
+            }
+        }
+        "vw-ges-004" => {
+            let ab = werte(r, "offenlegung").betrag("wirtschaftlich_berechtigt_ab_prozent");
+            let lies = |x: &Value| -> Vec<(String, Betrag, bool)> {
+                arr(x, "anteile")
+                    .iter()
+                    .filter_map(|a| {
+                        let (n, nat) = match s(a, &["person"]) {
+                            Some(p) => (p, true),
+                            None => (s(a, &["gesellschaft"])?, false),
+                        };
+                        Some((n.to_string(), s(a, &["prozent"])?.parse().ok()?, nat))
+                    })
+                    .collect()
+            };
+            let namen = |v: &Value| -> Vec<String> {
+                v.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            };
+            let gs = arr(g, "gesellschaften");
+            for (x, soll_) in gs.iter().zip(arr(e, "vorschlag")) {
+                let v = an::berechtigte(ab, &lies(x), &namen(&x["geschaeftsfuehrer"]));
+                if v.personen != namen(&soll_["personen"])
+                    || v.mittelbar != soll_.get("rueckfrage").is_some()
+                    || v.fiktiv != soll_.get("grundlage").is_some()
+                {
+                    diff.push(format!("nr {}: {:?} {} {}", x["nr"], v.personen, v.mittelbar, v.fiktiv));
+                }
+            }
+            // B's share goes to C: A 50, C 50.
+            let nach = an::berechtigte(
+                ab,
+                &[
+                    ("A".into(), Betrag::from(50), true),
+                    ("C".into(), Betrag::from(50), true),
+                ],
+                &["A".into()],
+            );
+            if nach.personen != namen(&e["nach_der_aenderung"]["personen"]) {
+                diff.push(format!("after the change {:?}", nach.personen));
+            }
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
+    if id.starts_with("vw-ges-") {
+        return gesellschafter(r, f);
+    }
     if id.starts_with("vw-sitz-") {
         return sitz(f);
     }
@@ -1890,6 +2574,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             svz_im_jahr(r, &f)
         }
         "vw-gruend-002" => gruendung(r, f),
+        "vw-gruend-005" => gruendung_art(r, f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }

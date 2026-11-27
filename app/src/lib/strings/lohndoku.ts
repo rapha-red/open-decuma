@@ -62,6 +62,8 @@ export const LOHNDOKU = {
   'lohn.d.zeit': { de: 'Zeitraum', en: 'Period' },
   'lohn.d.bis': { de: 'Aufbewahren bis', en: 'Keep until' },
   'lohn.d.ersetzt': { de: 'ersetzt', en: 'replaced' },
+  'lohn.d.unvollstaendig': { de: 'Entwurf, Angaben fehlen', en: 'Draft, details missing' },
+  'lohn.d.unvollstaendig.tip': { de: 'Der Bescheinigung fehlen Angaben nach § 1 EBV. Trag sie bei der Person ein, dann korrigiere den Lauf und rechne ihn neu ab.', en: 'The Bescheinigung lacks items of § 1 EBV. Enter them for the person, then correct the run and settle it again.' },
   'lohn.d.leer': { de: 'In {jahr} ist noch kein Monat abgerechnet; Dokumente entstehen mit dem Abrechnen.', en: 'No month of {jahr} is settled yet; documents are made when a month is settled.' },
   'lohn.d.art.entgeltbescheinigung': { de: 'Entgeltbescheinigung', en: 'Pay statement' },
   'lohn.d.art.lohnkonto': { de: 'Lohnkonto', en: 'Payroll account' },

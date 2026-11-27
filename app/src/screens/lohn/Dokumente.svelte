@@ -10,6 +10,7 @@
   import { monatName } from '../../lib/lohn'
   import Refusal from '../../lib/Refusal.svelte'
   import Icon from '../../lib/Icon.svelte'
+  import { tip } from '../../lib/tip'
 
   const jahr = $derived(/^\d{4}$/.test(route.query.jahr ?? '') ? +route.query.jahr : +heute().slice(0, 4))
   let docs = $state<Schemas['PayrollDocument'][]>([])
@@ -53,7 +54,7 @@
         <tbody>
           {#each docs as d (d.file.hash + d.run_month + d.kind + d.employee_id)}
             <tr class:ersetzt={d.replaced} data-testid="dokument">
-              <td class="first">{t(`lohn.d.art.${d.kind}` as Key)}{#if d.replaced}{' '}<span class="status">{t('lohn.d.ersetzt')}</span>{/if}</td>
+              <td class="first">{t(`lohn.d.art.${d.kind}` as Key)}{#if d.replaced}{' '}<span class="status">{t('lohn.d.ersetzt')}</span>{:else if d.incomplete}{' '}<span class="status attn" use:tip={t('lohn.d.unvollstaendig.tip')}>{t('lohn.d.unvollstaendig')}</span>{/if}</td>
               <td data-label={t('lohn.d.wer')}>{d.name}</td>
               <td data-label={t('lohn.d.zeit')}>{d.period.length === 7 ? monatName(d.period) : d.period}</td>
               <td data-label={t('lohn.d.bis')}>{d.retain_until ? datum(d.retain_until) : '–'}</td>

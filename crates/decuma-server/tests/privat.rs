@@ -11,7 +11,8 @@ use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -25,43 +26,36 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    start_mit(zeit, false).await
+    seeded(zeit, false, None).await.0
 }
 
 /// With `fakes` the OCR fake and the fake Hinweis provider are the installation's ports.
 async fn start_mit(zeit: &str, fakes: bool) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    seeded(zeit, fakes, None).await.0
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed` (with the seed's variables),
+/// or on an empty database; with `fakes`, the reading and the Hinweis source are fakes.
+async fn seeded(zeit: &str, fakes: bool, seed: Option<&str>) -> (I, std::collections::BTreeMap<String, String>) {
+    let o = common::open(zeit, seed).await;
     let (app, lesung, quelle) = if fakes {
-        let (app, l) = app.mit_lesung_fake();
+        let (app, l) = o.app.mit_lesung_fake();
         let (app, q) = app.mit_hinweisquelle_fake();
         (app, l, q)
     } else {
-        (app, Default::default(), Default::default())
+        (o.app, Default::default(), Default::default())
     };
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    I {
-        ablage_dir,
-        db,
-        url,
+    let i = I {
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
         app,
-        _clock: clock,
+        _clock: o.clock,
         http: reqwest::Client::new(),
         lesung,
         quelle,
-    }
+    };
+    (i, o.vars)
 }
 
 impl I {
@@ -1145,8 +1139,7 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
 /// Frist one line says so and nothing is blocked.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seeded_households() {
-    let i = start("2026-08-03T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-haushalt").await.unwrap();
+    let (i, vars) = seeded("2026-08-03T09:00:00Z", false, Some("muster-haushalt")).await;
     let r: Value = i
         .http
         .post(format!("{}/v1/commands/session.sign_in", i.url))

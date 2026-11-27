@@ -29,6 +29,10 @@ pub struct Kirchensteuermerkmal {
     /// The year it holds for.
     #[serde(rename = "year")]
     pub jahr: i32,
+    /// The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
+    /// Steuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religionsgemeinschaft: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
@@ -121,22 +125,6 @@ pub(crate) fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> JZeile {
     }
 }
 
-async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<crate::zahlung::Werte, Error> {
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = 'ausschuettung' and gueltig_ab <= $1
-          order by gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.map(|v| crate::zahlung::Werte::aus(&v)).ok_or_else(|| {
-        validation(
-            "no rule data of the distribution are loaded",
-            "Für diesen Tag sind keine Regeldaten der Ausschüttung geladen.",
-        )
-    })
-}
-
 pub struct Buchen;
 
 impl Command for Buchen {
@@ -189,7 +177,7 @@ impl Command for Buchen {
             return Err(validation("the amount is positive", "Der Betrag ist positiv."));
         }
         let zufluss = a::zufluss(p.beschluss_am, p.auszahlungstag);
-        let w = werte(ctx, zufluss).await?;
+        let w = crate::kalender::werte(ctx, "ausschuettung", zufluss).await?;
         let anteile: Vec<Betrag> = p.gesellschafter.iter().map(|g| g.anteil_prozent).collect();
         let je: Vec<(Betrag, Empfaenger)> = a::verteilen(p.betrag, &anteile)
             .into_iter()
@@ -657,6 +645,8 @@ pub struct BescheinigungPayload {
 pub struct Bescheinigung {
     pub gesellschafter: String,
     pub daten: a::Bescheinigungsdaten,
+    /// From the Kirchensteuermerkmal of the resolution, where recorded.
+    pub religionsgemeinschaft: Option<String>,
 }
 
 pub struct Bescheinigungsdaten;
@@ -701,6 +691,10 @@ impl Command for Bescheinigungsdaten {
                 Ok(Bescheinigung {
                     gesellschafter: g.name.clone(),
                     daten: a::bescheinigungsdaten(beschluss, zufluss, jahr, abzug, abgefuehrt)?,
+                    religionsgemeinschaft: g
+                        .kirchensteuermerkmal
+                        .as_ref()
+                        .and_then(|m| m.religionsgemeinschaft.clone()),
                 })
             })
             .collect()

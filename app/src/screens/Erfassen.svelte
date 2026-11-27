@@ -31,7 +31,8 @@
   const schliessen = zurueck('/eingang')
   let beleg = $state<Beleg | null>(null)
   let liste = $state<Kategorie[]>([])
-  const f = $state({ aussteller: '', belegdatum: heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '' })
+  // A Beleg not read yet leaves the Belegdatum empty: today would be a guess that looks like a reading.
+  const f = $state({ aussteller: '', belegdatum: belegId ? '' : heute(), leistungsdatum: '', erhalten: '', rechnungsnummer: '', erstattung: false, bezahlt: (umsatzId ? 'bank' : 'noch_offen') as Bezahlt, empfaenger: '', zweck: '', begruendung: '', warten: false, anzahlung: false, bestellt: 'service' as Bestellt, abgesetzt: '' })
   let zeilen = $state<Zeile[]>([leereZeile()])
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)

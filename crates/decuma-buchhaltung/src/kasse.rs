@@ -510,6 +510,7 @@ impl Command for Eintragen {
                         ..Default::default()
                     },
                     erstattung: false,
+                    refunded_on: None,
                     bezahlt: Some(Bezahlt::Bar),
                     text: Some(format!("Tagesabschluss {}", t.nummer)),
                     geschaeftspartner_id: None,

@@ -12,7 +12,8 @@ use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -48,30 +49,22 @@ impl Uebermittlungsweg for Skript {
 }
 
 async fn start(zeit: &str, skript: Option<Arc<Skript>>) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let mut app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
+    seeded(zeit, skript, None).await
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed`, or on an empty database.
+async fn seeded(zeit: &str, skript: Option<Arc<Skript>>, seed: Option<&str>) -> I {
+    let o = common::open(zeit, seed).await;
+    let mut app = o.app;
     if let Some(s) = skript {
         app = app.mit_weg(s);
     }
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
-        ablage_dir,
-        db,
-        url,
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
         app,
-        clock,
+        clock: o.clock,
         http: reqwest::Client::new(),
         geheimnisse: Default::default(),
     }
@@ -249,15 +242,14 @@ fn codes(r: &Value) -> Vec<String> {
 
 /// The seeded Muster GmbH end to end: January recorded as filed elsewhere, April and May
 /// transmitted by hand, a later invoice of April (Berichtigung nötig with both values), June
-/// open, February and March blocked by the keys whose period no source settles. The values of
+/// open, February and March (with the keys whose period no source settles) transmitted later. The values of
 /// April and June are worked out by hand from the seed's Belege (19 percent of round amounts).
 /// Then the Berichtigung of April: its input sheet says "berichtigte Anmeldung" and the first
 /// version stays readable with its Transferticket; a Buchung into May warns with period and
 /// Transferticket; an independent script recomputes the stored hash; the export holds it all.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seeded_muster_gmbh_end_to_end() {
-    let i = start("2026-06-15T09:00:00Z", None).await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = seeded("2026-06-15T09:00:00Z", None, Some("muster-gmbh")).await;
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
         .await
@@ -281,13 +273,21 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     assert_eq!(
         zustaende,
         [
+            // July to November transmitted (Year-end 3); a Meldung with a Übermittlung is listed
+            // even after the day of the clock.
+            s("ustva-2026-11", "uebermittelt"),
+            s("ustva-2026-10", "uebermittelt"),
+            s("ustva-2026-09", "uebermittelt"),
+            s("ustva-2026-08", "uebermittelt"),
+            s("ustva-2026-07", "uebermittelt"),
             s("ustva-2026-06", "entwurf"),
             s("ustva-2026-05", "uebermittelt"),
             s("ustva-2026-04", "berichtigung_noetig"),
-            s("ustva-2026-03", "entwurf"),
+            // February and March transmitted later (Year-end 3).
+            s("ustva-2026-03", "uebermittelt"),
             // The seed's service to a business in another member state (Filing 2).
             s("zm-2026-Q1", "entwurf"),
-            s("ustva-2026-02", "entwurf"),
+            s("ustva-2026-02", "uebermittelt"),
             s("ustva-2026-01", "uebermittelt"),
         ]
     );

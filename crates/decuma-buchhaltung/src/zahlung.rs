@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};
@@ -42,9 +42,7 @@ pub(crate) async fn regel_konto(ctx: &mut Ctx, datum: NaiveDate, skr04: &str) ->
     journal::plan(ctx, b, datum, false).await?.konto_der_regel(skr04)
 }
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "ZahlungArt")]
@@ -573,28 +571,15 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 let ist = regeln::status(ctx, md).await?.ist;
                 let ku = regeln::status(ctx, datum).await?.kleinunternehmer;
-                zaehlt = self::zaehlt(
-                    r,
-                    Some(md),
-                    p.leistungsdatum,
-                    p.rechnung_erhalten,
-                    datum,
-                    ist,
-                    ku,
-                    betrag,
-                );
                 // Vorsteuer of an invoice paid before the supply: deductible once invoice and
                 // payment exist (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; Abschnitt 15.3 Abs. 1 Satz 2
-                // UStAE; catalog op-anzahlung-007).
-                if rolle == "vorsteuer"
-                    && r.vorsteuer_aus_rechnung()
-                    && r.anzahlung_bei_zahlung
-                    && betrag > Betrag::ZERO
-                    && let Some(besitz) = rechnungsbesitz(ctx, p).await?
-                    && datum.max(besitz) < md
-                {
-                    zaehlt = Zaehlt::VorsteuerAm(datum.max(besitz));
-                }
+                // UStAE; catalog op-anzahlung-007, ustva-vst-007).
+                let besitz = if r.vorsteuer_aus_rechnung() {
+                    rechnungsbesitz(ctx, p).await?
+                } else {
+                    p.rechnung_erhalten
+                };
+                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, besitz, datum, ist, ku, betrag);
             }
         }
         let zeile = Zeile {
@@ -782,10 +767,21 @@ pub fn zaehlt(
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
     let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
-    let vorsteuer = regel.vorsteuer_aus_rechnung() && erhalten.is_some_and(|e| e <= datum);
-    if regel.anzahlung_bei_zahlung
-        && vorher
-        && (empfaenger || vorsteuer || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
+    // Vorsteuer of an invoice paid before its deciding day: due on the day invoice and payment
+    // both exist (an Anzahlungsrechnung included, catalog ustva-vst-007, op-anzahlung-007).
+    if regel.vorsteuer_aus_rechnung()
+        && regel.anzahlung_bei_zahlung
+        && betrag > Betrag::ZERO
+        && let Some(t) = erhalten.map(|e| e.max(datum))
+        && meldedatum.is_some_and(|m| t < m)
+    {
+        return if t == datum {
+            Zaehlt::Anzahlung
+        } else {
+            Zaehlt::VorsteuerAm(t)
+        };
+    }
+    if regel.anzahlung_bei_zahlung && vorher && (empfaenger || (regel.eigene_steuer() && !ist_am_tag && !ku_am_zahltag))
     {
         return Zaehlt::Anzahlung;
     }

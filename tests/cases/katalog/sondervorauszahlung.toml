@@ -39,7 +39,7 @@ erwartet = { zeitraum = [{ zeitraum = "2026-08", vorgaenge = [1], kennzahlen = [
 
 [[fall]]
 id = "ustva-svz-006"
-quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitt „Offene Punkte“ (Abzug der angemeldeten, noch nicht gezahlten Sondervorauszahlung)"
-norm = "§ 48 Abs. 4 Satz 1 UStDV („festgesetzte Sondervorauszahlung“); § 168 AO"
-erwartet_status = "nicht_berechenbar"
+quelle_kb = "kb/umsatzsteuer/dauerfristverlaengerung.md, Abschnitte „Anrechnung, § 48 Abs. 4 UStDV“ und „Folgen für die Software“ (Anrechnungsregel, nicht gezahlte Sondervorauszahlung)"
+norm = "§ 48 Abs. 4 Satz 1 und 2 UStDV („festgesetzte Sondervorauszahlung“); Abschnitt 18.4 Abs. 5 Satz 1 UStAE; § 168 Satz 1 AO; Vordruck USt 1 A 2026 Zeile 49"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = true }, sondervorauszahlung = { fuer_jahr = 2026, angemeldet_kennzahl_38 = "4000", angemeldet_am = "2026-02-10", gezahlt = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "25000.00", steuer = "4750.00", leistungsdatum = "2026-12-15", rechnungsdatum = "2026-12-15", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-12", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "25000", exakt = "25000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "4750.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "4750.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "4750.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "4750.00" }, { kz = "39", zeile = 49, gemeldet = "4000.00" }, { kz = "83", zeile = 50, gemeldet = "750.00" }], ergebnis = "Zahllast", warnung = "Die Sondervorauszahlung von 4.000,00 ist angemeldet, aber nicht gezahlt; sie bleibt neben der Vorauszahlung für Dezember fällig." }] }

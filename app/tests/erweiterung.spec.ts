@@ -6,8 +6,10 @@ import type { Page } from '@playwright/test'
 
 const MODUL = `export default {
   seiten: [
-    { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' } },
+    { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' }, visible: (k) => k.angemeldet },
     { pfad: 'oeffentlich', ort: 'oeffentlich', titel: { de: 'Öffentlich', en: 'Public' } },
+    // shown only to whom its query answers (no installation knows this one)
+    { pfad: 'konto/versteckt', ort: 'konto', titel: { de: 'Versteckt', en: 'Hidden' }, visible: (k) => k.angemeldet && k.call('queries', 'example.unknown', {}).then(() => true) },
   ],
   zeigen(el, k) { el.innerHTML = '<h2>Seite ' + k.pfad + ' ' + k.lang + ' ' + (k.angemeldet ? 'mit' : 'ohne') + ' Sitzung</h2>' },
 }`
@@ -20,7 +22,7 @@ async function mitErweiterung(page: Page) {
   })
 }
 
-test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung', async ({ page }) => {
+test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung, Sichtbarkeit je Seite', async ({ page }) => {
   await mitErweiterung(page)
   await page.goto('/#/oeffentlich')
   await expect(page.getByRole('heading', { name: 'Seite /oeffentlich de ohne Sitzung' })).toBeVisible()
@@ -29,6 +31,8 @@ test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung',
   await konto(page, { mandant: 'Erweiterung GmbH' })
   await page.goto('/#/konto/beispiel')
   await expect(page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'Beispiel' })).toBeVisible()
+  // `visible` per page: Beispiel needs the session, a rejected check hides Versteckt
+  await expect(page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'Versteckt' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Seite /konto/beispiel de mit Sitzung' })).toBeVisible()
   // five groups (a hosted build's Tarif is such a fifth tab) fit a phone: no tab is cut at the edge
   const breite = page.viewportSize()!.width

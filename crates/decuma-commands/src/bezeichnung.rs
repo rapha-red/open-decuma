@@ -115,6 +115,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Austritt erfasst",
     ),
     ("distribution.post", "Distribution posted", "Ausschüttung gebucht"),
+    (
+        "distribution.issue_certificate",
+        "Steuerbescheinigung issued",
+        "Steuerbescheinigung ausgestellt",
+    ),
+    (
+        "gesellschaftsvertrag.record",
+        "Gesellschaftsvertrag recorded",
+        "Gesellschaftsvertrag erfasst",
+    ),
+    (
+        "gesellschafterliste.record_filed",
+        "Filing of the Gesellschafterliste recorded",
+        "Einreichung der Gesellschafterliste erfasst",
+    ),
     ("bank_file.import", "Bank statement imported", "Kontoauszug importiert"),
     (
         "bank_import.set_start_date",
@@ -158,6 +173,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Kategorie vorgeschlagen",
     ),
     ("bank_transaction.clarify", "Bankumsatz clarified", "Bankumsatz geklärt"),
+    (
+        "bank_transaction.mark_payout",
+        "Bankumsatz marked as a payout",
+        "Bankumsatz als Auszahlung markiert",
+    ),
+    (
+        "payment_provider.create",
+        "Payment provider created",
+        "Zahlungsdienstleister angelegt",
+    ),
+    (
+        "payment_provider.set_receipt_method",
+        "Receipt method chosen",
+        "Methode der Vereinnahmung festgelegt",
+    ),
     (
         "bank_transaction.unassign",
         "Link of a Bankumsatz ended",

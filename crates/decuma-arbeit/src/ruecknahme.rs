@@ -1064,9 +1064,7 @@ pub struct Zurueckgenommen {
     pub teile: usize,
 }
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 fn ungueltig(en: impl Into<String>, de: impl Into<String>) -> Error {
     Error::new(Code::Validation, en).de(de)

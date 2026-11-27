@@ -424,6 +424,7 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         if let Some(am) = am {
             b.deductions.push(erechnung::Abzug {
                 number: nr,
+                issued_on: tag(a, "datum")?,
                 received_until: am,
                 net: betrag(s(a, "netto").unwrap_or_default()),
                 tax: betrag(s(a, "steuer").unwrap_or_default()),
@@ -440,8 +441,9 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     let bt72 = lieferung
         .first()
         .and_then(|l| zwischen(l, "format=\"102\">", "<").first().copied());
-    let bt72_soll = s(e, "bt72").map(|d| d.replace('-', ""));
-    soll("bt72", bt72, bt72_soll.as_deref())?;
+    if let Some(d) = s(e, "bt72") {
+        soll("bt72", bt72, Some(d.replace('-', "").as_str()))?;
+    }
     let kopf = zwischen(
         &x,
         "<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
@@ -458,12 +460,17 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         ("bt113", "ram:TotalPrepaidAmount"),
         ("bt115", "ram:DuePayableAmount"),
     ] {
-        soll(bt, feld(&kopf, t), s(e, bt))?;
+        // re-summe-014 states only some of the sums.
+        if s(e, bt).is_some() {
+            soll(bt, feld(&kopf, t), s(e, bt))?;
+        }
     }
     let bt110 = zwischen(&kopf, "<ram:TaxTotalAmount currencyID=\"EUR\">", "<")
         .first()
         .copied();
-    soll("bt110", bt110, s(e, "bt110"))?;
+    if s(e, "bt110").is_some() {
+        soll("bt110", bt110, s(e, "bt110"))?;
+    }
     let bg3: Vec<(String, String)> = zwischen(
         &x,
         "<ram:InvoiceReferencedDocument>",
@@ -481,7 +488,8 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         )
     })
     .collect();
-    let soll_bg3: Vec<(String, String)> = liste(e, "bg3")
+    // In CII one BG-3 only (re-summe-014: bg3_cii; the UBL list bg3_ubl is the writer's UBL path).
+    let soll_bg3: Vec<(String, String)> = liste(e, if e.get("bg3_cii").is_some() { "bg3_cii" } else { "bg3" })
         .iter()
         .map(|x| {
             (
@@ -491,6 +499,30 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         })
         .collect();
     soll("BG-3", bg3, soll_bg3)?;
+    if e.get("bg3_ubl").is_some() {
+        let u = erechnung::schreiben(&b, &crate::einnahmen::formate(r), erechnung::Syntax::XrechnungUbl)
+            .map_err(|x| x.message)?;
+        let ist: Vec<(String, String)> =
+            zwischen(&u, "<cac:InvoiceDocumentReference>", "</cac:InvoiceDocumentReference>")
+                .iter()
+                .map(|d| {
+                    (
+                        feld(d, "cbc:ID").unwrap_or_default().into(),
+                        feld(d, "cbc:IssueDate").unwrap_or_default().into(),
+                    )
+                })
+                .collect();
+        let soll_ubl: Vec<(String, String)> = liste(e, "bg3_ubl")
+            .iter()
+            .map(|x| {
+                (
+                    s(x, "bt25").unwrap_or_default().into(),
+                    s(x, "bt26").unwrap_or_default().into(),
+                )
+            })
+            .collect();
+        soll("BG-3 UBL", ist, soll_ubl)?;
+    }
     let noten = zwischen(&x, "<ram:Content>", "</ram:Content>").join(" ");
     let d = |v: &str| rechnung::betrag_text(betrag(v));
     for a in liste(e, "bt22_absetzung") {
@@ -498,6 +530,9 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         for teil in [
             s(a, "beleg").unwrap_or_default().to_string(),
             am.format("%d.%m.%Y").to_string(),
+            tag(a, "beleg_datum")
+                .map(|d| d.format("%d.%m.%Y").to_string())
+                .unwrap_or_default(),
             d(s(a, "entgelt").unwrap_or("0")),
             d(s(a, "steuer").unwrap_or("0")),
             d(s(a, "brutto").unwrap_or("0")),
@@ -1897,6 +1932,49 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 }
             }
         }
+        "re-eingang-026" | "re-eingang-027" => {
+            // The limit on the day of the supply: the version of the rule data valid then (the DB
+            // query of rp::kleinbetrag_grenze); before the first version (2007) none is loaded, and
+            // the engine grants no relief (rp::KLEINBETRAG_OHNE_REGEL; -027, nicht_berechenbar).
+            let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let leistung = tag(b, "leistungsdatum")?;
+                let grenze = alle
+                    .iter()
+                    .filter(|(a, k, ab, _)| *a == Art::Grenze && k == "kleinbetragsrechnung" && *ab <= leistung)
+                    .max_by_key(|x| x.2)
+                    .map_or(rp::KLEINBETRAG_OHNE_REGEL, |(_, _, _, v)| {
+                        betrag(v[0]["betrag"].as_str().unwrap())
+                    });
+                let brutto = betrag(s(b, "brutto").ok_or("brutto")?);
+                let x = rp::pruefen(&bon(s(b, "brutto").unwrap()), brutto, grenze);
+                if id == "re-eingang-027" {
+                    soll(&format!("nr {n} limit"), grenze, rp::KLEINBETRAG_OHNE_REGEL)?;
+                    soll(&format!("nr {n} Kleinbetragsrechnung"), x.kleinbetrag, false)?;
+                    continue;
+                }
+                let want = nr(e, n)?;
+                soll(
+                    &format!("nr {n} Kleinbetragsrechnung"),
+                    x.kleinbetrag,
+                    s(want, "belegart") == Some("Kleinbetragsrechnung"),
+                )?;
+                soll(
+                    &format!("nr {n} limit"),
+                    grenze,
+                    betrag(s(want, "grenze").ok_or("grenze")?),
+                )?;
+                if x.kleinbetrag {
+                    soll(
+                        &format!("nr {n} Vorsteuer"),
+                        steuer_aus_brutto(brutto, Betrag::from(19)),
+                        betrag(s(want, "vorsteuer").ok_or("vorsteuer")?),
+                    )?;
+                }
+            }
+            Ok(())
+        }
         x => Err(format!("not expressible: no rule for {x}")),
     }
 }
@@ -1967,7 +2045,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             );
             soll("O mixed with S refused", x.is_err(), true)
         }
-        "summe" if id == "re-summe-012" => endrechnung_fall(r, &g, e),
+        "summe" if id == "re-summe-012" || id == "re-summe-014" => endrechnung_fall(r, &g, e),
         "summe" if id == "re-summe-013" => anzahlungsrechnung_fall(r, &g, e),
         "summe" if f.get("erwartet").is_some() => summen_fall(r, &g, e),
         "code" | "typ" | "nummer" => code_fall(r, id, &g, e),

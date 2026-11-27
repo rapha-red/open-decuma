@@ -3,7 +3,7 @@
 // acceptance criterion with a screen; every one runs at 390 px and at 1280 px.
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { test, expect, a11y, api, konto, anmelden, keinQuerscrollen, png, pdf, einliefern, lesung, kasse } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen, png, pdf, einliefern, lesung, kasse } from './hilfe'
 
 type Kat = { schluessel: string; satz: string; direction: string; konto: string; steuerschluessel: Record<string, string> }
 const heute = () => new Date().toLocaleDateString('sv-SE')
@@ -46,6 +46,9 @@ test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Pa
 
   const form = page.getByRole('dialog', { name: 'Beleg erfassen' })
   await form.getByLabel('Aussteller').fill('Bürobedarf Muster')
+  // an unread Beleg leaves the Belegdatum empty (no guess)
+  await expect(form.getByLabel('Belegdatum')).toHaveValue('')
+  await form.getByLabel('Belegdatum').fill(heute())
   await form.getByLabel('Leistungsdatum').fill(heute())
   await form.getByLabel('Kategorie').first().selectOption({ label: a.satz })
   if (Object.keys(a.steuerschluessel).length > 1) await form.getByLabel(/^Steuersatz/).first().selectOption(sa)
@@ -266,6 +269,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   const sheet = page.getByRole('dialog')
   await sheet.getByRole('link', { name: 'Erfassen' }).click()
   const form = page.getByRole('dialog', { name: 'Beleg erfassen' })
+  await form.getByLabel('Belegdatum').fill(heute())
   await form.getByLabel('Leistungsdatum').fill(heute())
   await form.getByLabel('Kategorie').first().selectOption({ label: a.satz })
   await form.getByLabel('Betrag brutto').first().fill('11,90')
@@ -463,21 +467,4 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   await page.locator('.queue > li', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
   await expect(page.locator('.toast')).toContainText('Beantwortet.')
   expect((await journal(page, mandant!)).rows).toHaveLength(0)
-})
-
-test('Journal der Muster GmbH: die Fußsummen gleich der Summe, die der Test aus den Buchungen des Seeds rechnet', async ({ page }) => {
-  await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
-  await expect(page).toHaveURL(/#\/startseite/)
-  const mandant = (await api(page.request, 'queries', 'mandant.list')).body.rows.find((m: { display_name: string }) => m.display_name === 'Muster GmbH').mandant_id
-  const alle = await journal(page, mandant)
-  expect(alle.rows.length).toBeGreaterThan(0)
-  const cents = (v: string | number) => Math.round(Number(v) * 100)
-  const soll = alle.rows.reduce((s: number, b: { soll: string }) => s + cents(b.soll), 0)
-  const haben = alle.rows.reduce((s: number, b: { haben: string }) => s + cents(b.haben), 0)
-  const euro = (c: number) => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`
-  await page.goto('/#/auswertungen/journal?pro=100')
-  await expect(page.getByTestId('summe-soll')).toHaveText(euro(soll))
-  await expect(page.getByTestId('summe-haben')).toHaveText(euro(haben))
-  await a11y(page)
-  await keinQuerscrollen(page)
 })

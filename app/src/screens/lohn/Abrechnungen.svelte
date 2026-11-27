@@ -156,7 +156,7 @@
         <tbody>
           {#each ergebnis.abrechnungen as a (a.nr)}
             <tr>
-              <td class="first">{#if idVon(a.nr)}<a href={href(`/lohn/abrechnungen/konto-${idVon(a.nr)}`, { monat: route.query.monat })}>{name(a.nr)}</a>{#if lauf}{' · '}<a class="small" href={href(`/lohn/abrechnungen/schein-${idVon(a.nr)}`, { monat: route.query.monat })} data-testid="schein-link">{t('lohn.eb')}</a>{/if}{:else}{name(a.nr)}{/if}</td>
+              <td class="first">{#if idVon(a.nr)}<a href={href(`/lohn/abrechnungen/konto-${idVon(a.nr)}`, { monat: route.query.monat })}>{name(a.nr)}</a>{#if lauf}<br /><a class="small" href={href(`/lohn/abrechnungen/schein-${idVon(a.nr)}`, { monat: route.query.monat })} data-testid="schein-link">{t('lohn.eb')}</a>{/if}{:else}{name(a.nr)}{/if}</td>
               <td class="num" data-label={t('lohn.c.brutto')}>{geld(a.brutto)}</td>
               <td class="num" data-label={t('lohn.c.lst')}>{geld(a.lohnsteuer)}</td>
               <td class="num" data-label={t('lohn.c.soli')}>{geld(a.solidaritaetszuschlag)}</td>

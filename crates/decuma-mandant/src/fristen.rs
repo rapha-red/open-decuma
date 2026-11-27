@@ -734,15 +734,8 @@ impl Verlauf {
 }
 
 async fn regel(ctx: &mut Ctx, meldungsart: &str, d: NaiveDate) -> Result<Regel, Error> {
-    let (quelle_url, inhalt): (String, Value) = sqlx::query_as(
-        "select quelle_url, inhalt from regelwerk_version where art = 'frist' and kennung = $1
-           and gueltig_ab <= $2 and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",
-    )
-    .bind(meldungsart)
-    .bind(d)
-    .fetch_optional(ctx.db())
-    .await?
-    .ok_or_else(|| {
+    let r = decuma_regelwerk::gueltig(ctx.db(), "frist", meldungsart, d).await?;
+    let (quelle_url, inhalt) = r.map(|r| (r.quelle_url, r.inhalt)).ok_or_else(|| {
         Error::new(
             Code::NotFound,
             format!("no Fristen rule data of {meldungsart} for a period ending {d}"),

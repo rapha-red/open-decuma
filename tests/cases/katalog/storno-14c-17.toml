@@ -27,8 +27,8 @@ erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [
 id = "ustva-kor-uneinbringlich-002"
 quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Anwendung“, Beispiel 4 (letzter Absatz) und Abschnitt „Offene Punkte“"
 norm = "§ 17 Abs. 2 Nr. 1 UStG; Abschnitt 17.1 Abs. 5 Satz 2 UStAE"
-erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-12", rechnungsdatum = "2026-01-12", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-06", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-kor-uneinbringlich-003"

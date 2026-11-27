@@ -38,9 +38,7 @@ pub struct Beleg {
     pub eingang_am: DateTime<Utc>,
 }
 
-fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+use decuma_commands::internal;
 
 fn key(mandant: MandantId, hash: &Hash) -> Path {
     Path::from(format!("{mandant}/{}", hex::encode(hash)))

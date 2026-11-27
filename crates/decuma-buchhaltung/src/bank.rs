@@ -32,9 +32,7 @@ async fn mit_betrieb(ctx: &mut Ctx) -> Result<(), Error> {
     })
 }
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 /// Upper case without spaces; two letters, two characters, then 11 to 30 letters or digits.
 /// ponytail: the form only, no check digits; a mistyped IBAN surfaces as a file of another account.

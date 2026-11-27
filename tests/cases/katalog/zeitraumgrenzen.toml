@@ -29,3 +29,10 @@ quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Ergebnis�
 norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 3 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-12", rechnungsdatum = "2026-03-16", zahlungen = [{ datum = "2026-04-01", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-zr-005"
+quelle_kb = "kb/umsatzsteuer/ustva-2027-vordruck.md, Abschnitt „Ergebnis“"
+norm = "§ 18 Abs. 1 UStG; BMF-Schreiben vom 29.12.2025, Rn. 1 (Muster 2026 für Zeiträume ab Januar 2026)"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2027-01-15", rechnungsdatum = "2027-01-15" }], regeldaten_vordruck_2027 = "keine" }

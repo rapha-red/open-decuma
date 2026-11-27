@@ -48,12 +48,22 @@ pub struct Monat {
     pub zeitraum: String,
     pub buecher: BTreeMap<String, Betrag>,
     pub gemeldet: Option<BTreeMap<String, Betrag>>,
+    /// The cent-exact values of the books ([`exakt`]): the pairs compare these.
+    pub exakt: BTreeMap<String, Betrag>,
+}
+
+/// The cent-exact value of every field of a computed form, by field.
+pub fn exakt(e: &Ergebnis) -> BTreeMap<String, Betrag> {
+    e.werte.iter().map(|w| (w.feld.schluessel.clone(), w.exakt)).collect()
 }
 
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Abstimmung {
-    /// Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of
-    /// the transmitted Voranmeldungen).
+    // Internal: kb umsatzsteuererklaerung-jahr.md, "Harte Abstimmung"
+    /// Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,
+    /// cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact:
+    /// the cents each Voranmeldung drops are no difference; a Voranmeldung that went out
+    /// differently is in `differenzen`.
     pub paare: Vec<(String, Betrag, Betrag)>,
     /// Every field of every transmitted Voranmeldung that differs from the books today.
     pub differenzen: Vec<Differenz>,
@@ -91,9 +101,10 @@ pub fn abstimmung(d: &Definition, jahr: &Ergebnis, monate: &[Monat]) -> Abstimmu
         let va = f.voranmeldung.as_deref().unwrap_or_default();
         let summe = monate
             .iter()
-            .filter_map(|m| m.gemeldet.as_ref()?.get(va).copied())
+            .filter(|m| m.gemeldet.is_some())
+            .filter_map(|m| m.exakt.get(va).copied())
             .sum::<Betrag>();
-        let wert = jahr.wert(&f.schluessel).map_or(Betrag::ZERO, |w| w.gemeldet);
+        let wert = jahr.wert(&f.schluessel).map_or(Betrag::ZERO, |w| w.exakt);
         a.paare.push((f.schluessel.clone(), wert, summe));
     }
     a

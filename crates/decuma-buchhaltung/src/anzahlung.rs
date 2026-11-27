@@ -275,6 +275,7 @@ pub(crate) async fn angaben(ctx: &mut Ctx, r: &Roh, bis: NaiveDate) -> Result<An
         if let Some(am) = zuletzt {
             out.deductions.push(Abzug {
                 number: nummer,
+                issued_on: datum,
                 received_until: am,
                 net,
                 tax,

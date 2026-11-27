@@ -137,11 +137,26 @@ async fn start_mit(registrierung: decuma_mandant::Registrierung) -> I {
 }
 
 async fn start_voll(registrierung: decuma_mandant::Registrierung, gehostet: bool) -> I {
+    start_seed(registrierung, gehostet, None).await
+}
+/// On a copy of the seeded template of `seed`, or on an empty database.
+async fn start_seed(registrierung: decuma_mandant::Registrierung, gehostet: bool, seed: Option<&str>) -> I {
     server_log();
-    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let (db, ablage_dir) = match seed {
+        Some(name) => {
+            let (db, dir, _) =
+                decuma_server::seeded_database(&admin_url(), name, "2026-01-01T00:00:00Z".parse().unwrap())
+                    .await
+                    .unwrap();
+            (db, dir)
+        }
+        None => (
+            DevDatabase::create(&admin_url()).await.unwrap(),
+            std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple())),
+        ),
+    };
     let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
     let clock = Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
     let mut app = App::open(pool, clock.clone(), registry(), ablage, true)
         .unwrap()
@@ -1956,8 +1971,7 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
 
 #[tokio::test]
 async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_files_alone() {
-    let i = start().await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = start_seed(decuma_mandant::Registrierung::Offen, false, Some("muster-gmbh")).await;
     let anmelden = json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026" });
     let (_, r) = i.cmd("session.sign_in", None, None, anmelden.clone()).await;
     let t = r["token"].as_str().unwrap().to_string();

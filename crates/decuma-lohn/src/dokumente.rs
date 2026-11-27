@@ -770,7 +770,7 @@ impl Command for EntgeltbescheinigungLesen {
     type Payload = EntgeltbescheinigungPayload;
     type Output = Entgeltbescheinigung;
     async fn handle(p: EntgeltbescheinigungPayload, ctx: &mut Ctx) -> Result<Entgeltbescheinigung, Error> {
-        monat_parse(&p.monat)?;
+        let erster = monat_parse(&p.monat)?;
         let r: Option<(Value, Vec<u8>, String)> = sqlx::query_as(
             "select d.daten, d.hash, d.dateiname from lohn_dokument d
               where d.arbeitnehmer_id = $1 and d.art = 'entgeltbescheinigung' and d.zeitraum = $2
@@ -792,11 +792,27 @@ impl Command for EntgeltbescheinigungLesen {
             .next("Settle the month (payroll_run.finalize); its run stores the Entgeltbescheinigung.")
             .next_de("Monat abrechnen")
         })?;
+        let items: Vec<Item> = serde_json::from_value(daten).map_err(internal)?;
+        // An Entgeltbescheinigung lacking an item of § 1 EBV is not handed out (§ 108 Abs. 3 GewO).
+        let leer = fehlend(&items);
+        if !leer.is_empty() {
+            let x = leer.join(", ");
+            return Err(Error::new(
+                Code::Validation,
+                format!("the Entgeltbescheinigung {} lacks items of § 1 EBV: {x}", p.monat),
+            )
+            .de(format!(
+                "Der Entgeltbescheinigung {} fehlen Angaben nach § 1 EBV: {x}.",
+                Sprache::De.monat(erster)
+            ))
+            .next("Enter them in the master data of the person (employee.update), then correct the run (payroll_run.correct) and settle it again.")
+            .next_de("Trag die Angaben bei der Person ein, dann korrigiere den Lauf und rechne ihn neu ab"));
+        }
         Ok(Entgeltbescheinigung {
             arbeitnehmer_id: p.arbeitnehmer_id,
             monat: p.monat,
             marking: KENNZEICHNUNG.into(),
-            items: serde_json::from_value(daten).map_err(internal)?,
+            items,
             file: Datei {
                 hash: hex::encode(hash),
                 file_name,
@@ -828,6 +844,9 @@ pub struct Dokument {
     pub run_month: String,
     /// The run was corrected: the document is kept, a new run stores a new one.
     pub replaced: bool,
+    /// An Entgeltbescheinigung lacking an item of § 1 EBV: kept as stored, not to be handed out
+    /// (entgeltbescheinigung.get refuses it with the next step).
+    pub incomplete: bool,
     pub retain_until: Option<NaiveDate>,
     pub file: Datei,
 }
@@ -860,10 +879,11 @@ impl Command for DokumenteLesen {
             Option<NaiveDate>,
             Vec<u8>,
             String,
+            Value,
         );
         let rows: Vec<Row> = sqlx::query_as(
             "select d.art, d.arbeitnehmer_id, a.name, d.zeitraum, l.monat,
-                    exists(select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id), d.aufbewahren_bis, d.hash, d.dateiname
+                    exists(select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id), d.aufbewahren_bis, d.hash, d.dateiname, d.daten
                from lohn_dokument d join lohnlauf l on l.id = d.lohnlauf_id join arbeitnehmer a on a.id = d.arbeitnehmer_id
               where l.betrieb_id = $1 and extract(year from l.monat) = $2
               order by l.monat desc, l.angelegt_am desc, a.personalnummer, d.art",
@@ -877,7 +897,9 @@ impl Command for DokumenteLesen {
             documents: rows
                 .into_iter()
                 .map(
-                    |(kind, id, name, period, m, replaced, retain_until, hash, file_name)| Dokument {
+                    |(kind, id, name, period, m, replaced, retain_until, hash, file_name, daten)| Dokument {
+                        incomplete: kind == "entgeltbescheinigung"
+                            && serde_json::from_value::<Vec<Item>>(daten).is_ok_and(|i| !fehlend(&i).is_empty()),
                         kind,
                         arbeitnehmer_id: id,
                         name,

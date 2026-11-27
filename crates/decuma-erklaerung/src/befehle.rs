@@ -27,22 +27,11 @@ fn name(jahr: i32) -> String {
     format!("ust-{jahr}")
 }
 
-fn conflict(
-    en: impl Into<String>,
-    de: impl Into<String>,
-    next: impl Into<String>,
-    next_de: impl Into<String>,
-) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
-fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+use decuma_commands::validation;
 
-fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+use decuma_commands::internal;
 
 /// The fields compared to decide whether the values changed since the last transmitted version:
 /// every Kennzahl except the mark of a Berichtigung and the final line.
@@ -196,7 +185,12 @@ async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
             "Decuma aktualisieren oder die Erklärung von Hand abgeben und als extern abgegeben vermerken",
         )
     })?;
-    let def = Definition::aus_eintraegen(&version.kennung, version.gueltig_ab, &version.inhalt).map_err(internal)?;
+    let mut def =
+        Definition::aus_eintraegen(&version.kennung, version.gueltig_ab, &version.inhalt).map_err(internal)?;
+    // The rounding of the Voranmeldung, one setting (Definition::rundung_von).
+    if let Ok(va) = regeln::version(ctx, "formulardefinition", "ustva", bis).await {
+        def.rundung_von(&Definition::aus_eintraegen(&va.kennung, va.gueltig_ab, &va.inhalt).map_err(internal)?);
+    }
     let zeilen = decuma_meldung::zeilen(ctx, &z, None).await?;
     let v = Verlauf::laden(ctx).await?;
     let mut monate = vec![];
@@ -206,6 +200,7 @@ async fn stand(ctx: &mut Ctx, jahr: i32) -> Result<Stand, Error> {
                 zeitraum: p.kennung(),
                 buecher: betraege(&st.b.werte),
                 gemeldet: st.gesendet.last().map(|g| betraege(&g.werte)),
+                exakt: ust::exakt(&st.b.ergebnis),
             }),
             // A period a Kleinunternehmer files nothing for.
             Err(e) if e.code == Code::Validation => {}
@@ -807,6 +802,27 @@ pub struct ExternErfasst {
     pub version: i32,
 }
 
+/// The values of a return filed elsewhere stand by Kennzahl, never by line: the lines of the form
+/// differ between years while the Kennzahlen stay (USt 2 A 2025: 816 in line 118 and 820 in line
+/// 120, 2026: lines 124 and 126; kb jahresabschluss/umsatzsteuererklaerung-jahr.md, "Vordruck USt
+/// 2 A 2025 (Vorjahr)", catalog ja-ust-015).
+pub fn extern_werte_pruefen(w: &BTreeMap<String, String>) -> Result<(), Error> {
+    let zeilen: Vec<&str> = w
+        .keys()
+        .filter(|k| k.len() != 3 || !k.bytes().all(|b| b.is_ascii_digit()))
+        .map(String::as_str)
+        .collect();
+    if zeilen.is_empty() {
+        return Ok(());
+    }
+    Err(validation(
+        format!("werte {} are no Kennzahlen: give the values by Kennzahl (816, 820), not by line; the lines of the form differ between years", zeilen.join(", ")),
+        format!("Die Werte {} sind keine Kennzahlen: Gib die Werte nach Kennzahl an (816, 820), nicht nach Zeile; die Zeilen des Vordrucks unterscheiden sich zwischen den Jahren.", zeilen.join(", ")),
+    )
+    .next("Take the Kennzahl printed next to the value on the filed return, for example 816 and 820.")
+    .next_de("Nimm die Kennzahl, die auf der abgegebenen Erklärung neben dem Wert steht, zum Beispiel 816 und 820."))
+}
+
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
@@ -826,6 +842,7 @@ impl Command for ExternErfassen {
         let meldung = name(p.jahr);
         let (werte, version) = match &p.werte {
             Some(w) => {
+                extern_werte_pruefen(w)?;
                 let g = angaben::gesendet(ctx, &meldung).await?;
                 (w.clone(), g.last().map_or(1, |g| g.version + 1))
             }
