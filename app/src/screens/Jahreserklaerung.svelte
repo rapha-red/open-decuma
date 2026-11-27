@@ -171,6 +171,11 @@
                   <button class="btn" disabled={busy || !feld(q.schluessel).wert}>{t('je.angabe.setzen')}</button>
                 </div>
               {/if}
+            {:else if q.schluessel.startsWith('car.acquired')}
+              <div class="felder">
+                <label class="field"><span>{t('je.angabe.datum')}</span><input type="date" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
+                <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
+              </div>
             {:else if q.schluessel === 'beteiligungen'}
               <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => setzen(q.schluessel, [])}>{t('je.angabe.keine')}</button></div>
               <p class="small quiet">{t('je.angabe.liste')}</p>
