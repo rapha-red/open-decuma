@@ -18,7 +18,6 @@ export const BOOKS6 = {
   'av6.fertig.done': { de: 'Fertiggestellt und umgebucht', en: 'Completed and transferred' },
   'av6.satz': { de: '{satz} % jährlich (§ 7 Abs. 4 EStG)', en: '{satz} % a year (§ 7 Abs. 4 EStG)' },
   'av6.keine_nd': { de: 'keine planmäßige Abschreibung', en: 'no planned Abschreibung' },
-  'av6.im_bau': { de: 'Im Bau seit {datum}', en: 'Under construction since {datum}' },
   'b6.waehrung': { de: 'Kontowährung', en: 'Account currency' },
   'b6.waehrung.tip': { de: 'Die Währung, in der die Bank das Konto führt (EUR, USD, …). Auszüge werden in dieser Währung gelesen, jeder Umsatz zusätzlich in Euro gebucht.', en: 'The currency the bank keeps the account in (EUR, USD, …). Statements are read in it; each line is also booked in euro.' },
   'b6.anfangssaldo_eur': { de: 'Anfangssaldo in Euro', en: 'Opening balance in euro' },

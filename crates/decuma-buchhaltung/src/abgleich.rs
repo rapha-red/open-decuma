@@ -7,7 +7,7 @@
 use chrono::Datelike;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_commands::liste::{Liste, Listenabfrage};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -23,9 +23,7 @@ use crate::{DE, betrieb, not_found, validation};
 /// Days a payment recorded before, or the other side of a transfer, may lie from a Bankumsatz.
 const TAGE: i64 = 5;
 
-fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Conflict, en).de(de)
-}
+use decuma_commands::konflikt;
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichGrund")]
@@ -86,6 +84,10 @@ struct Frei {
     konto: String,
     betrag: Betrag,
     text: String,
+    /// A capture paid with the card to the Bankkonto (paid `card`): booked on the Belegdatum.
+    karte: bool,
+    /// The issuer of the captured Beleg.
+    aussteller: Option<String>,
 }
 
 /// Everything the rules need, read once.
@@ -149,12 +151,14 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
             .await?;
     // Every Buchung that moved money on the Konto of a Bankkonto (a payment by hand, a capture
     // paid by bank, a manual Buchung) is a payment a Bankumsatz may be.
-    let frei_rows: Vec<(Uuid, i64, NaiveDate, String, Betrag, String)> = sqlx::query_as(
-        "select b.id, b.nummer, b.datum, l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), b.text
+    #[allow(clippy::type_complexity)]
+    let frei_rows: Vec<(Uuid, i64, NaiveDate, String, Betrag, String, bool, Option<String>)> = sqlx::query_as(
+        "select b.id, b.nummer, b.datum, l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), b.text,
+           coalesce(b.erfassung->>'paid' = 'card', false), b.erfassung->'belegdaten'->>'aussteller'
          from buchung b join buchungszeile l on l.buchung_id = b.id
          where l.konto in (select konto from bankkonto) and b.storno_von is null
            and not exists (select 1 from buchung s where s.storno_von = b.id)
-         group by b.id, b.nummer, b.datum, l.konto, b.text
+         group by b.id, b.nummer, b.datum, l.konto, b.text, b.erfassung
          having sum(case when l.seite = 'soll' then l.betrag else -l.betrag end) <> 0",
     )
     .fetch_all(ctx.db())
@@ -169,6 +173,8 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
             konto: r.3,
             betrag: r.4,
             text: r.5,
+            karte: r.6,
+            aussteller: r.7,
         })
         .collect();
     let vorgaenge: Vec<(Uuid, Uuid, bool)> = sqlx::query_as(
@@ -206,7 +212,7 @@ impl Lage {
             .sum()
     }
 
-    fn umsatz(&self, id: Uuid) -> Result<&Bankumsatz, Error> {
+    pub(crate) fn umsatz(&self, id: Uuid) -> Result<&Bankumsatz, Error> {
         self.umsaetze
             .iter()
             .find(|u| u.umsatz_id == id)
@@ -518,6 +524,32 @@ impl Lage {
         out
     }
 
+    /// A card payment on the Konto of the movement, at most TAGE days before it, that the movement
+    /// does not confirm: another amount in the same direction, or the same amount back.
+    fn kartenzahlung(&self, u: &Bankumsatz) -> Option<(&'static str, &Frei)> {
+        let (konto, _) = self.konto(u.bankkonto_id);
+        // The movement names the issuer of the card payment's Beleg.
+        let name = norm(u.name.as_deref().unwrap_or_default());
+        self.frei
+            .iter()
+            .filter(|f| f.karte && f.konto == konto && (0..=TAGE).contains(&(u.buchungstag - f.datum).num_days()))
+            .filter(|f| {
+                f.aussteller
+                    .as_deref()
+                    .map(norm)
+                    .is_some_and(|a| !a.is_empty() && !name.is_empty() && (name.contains(&a) || a.contains(&name)))
+            })
+            .find_map(|f| {
+                if f.betrag == -u.betrag {
+                    Some(("card_payment_returned", f))
+                } else if (f.betrag > Betrag::ZERO) == (u.betrag > Betrag::ZERO) && f.betrag != u.betrag {
+                    Some(("card_payment_differs", f))
+                } else {
+                    None
+                }
+            })
+    }
+
     fn zustand(&self, u: &Bankumsatz) -> &'static str {
         if !self.offen(u) {
             "zugeordnet"
@@ -542,7 +574,16 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
         .await?;
     for id in neu {
         let u = l.umsatz(*id)?;
-        if !l.offen(u) || !l.kandidaten(u).is_empty() {
+        if !l.offen(u) {
+            continue;
+        }
+        // A card payment the movement returns or does not match (a returned one before any candidate).
+        let karte = l.kartenzahlung(u);
+        if let Some((art, f)) = karte.filter(|(a, _)| *a == "card_payment_returned" || l.kandidaten(u).is_empty()) {
+            karte_fragen(ctx, art, f, Some(u)).await?;
+            continue;
+        }
+        if !l.kandidaten(u).is_empty() {
             continue;
         }
         let mut antworten = vec!["beleg_folgt", "kein_beleg"];
@@ -568,6 +609,104 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             }),
         )
         .await?;
+        sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(u.umsatz_id)
+            .bind(v)
+            .execute(ctx.db())
+            .await?;
+    }
+    // A card payment whose movement has not come although the statements of its Bankkonto cover
+    // its day and run more than TAGE days past it.
+    let ausbleibend: Vec<&Frei> = l
+        .frei
+        .iter()
+        .filter(|f| {
+            let umsaetze = || l.umsaetze.iter().filter(|u| l.konto(u.bankkonto_id).0 == f.konto);
+            f.karte
+                && umsaetze().any(|u| u.buchungstag <= f.datum)
+                && umsaetze().any(|u| (u.buchungstag - f.datum).num_days() > TAGE)
+                && !umsaetze()
+                    .any(|u| l.offen(u) && u.betrag == f.betrag && (u.buchungstag - f.datum).num_days().abs() <= TAGE)
+        })
+        .collect();
+    for f in ausbleibend {
+        karte_fragen(ctx, "card_payment_missing", f, None).await?;
+    }
+    Ok(())
+}
+
+/// A card payment and a bank movement that does not confirm it (kb buchfuehrung/belegfunktion-und-
+/// aufbewahrung.md, rule 7: a movement of another amount, a return, or none at all): a Rückfrage, once
+/// per card payment; the Buchung of the card payment and any transmitted Voranmeldung stay as they
+/// are. The person answers that the payment stands, or corrects the capture (a Storno and a new
+/// Buchung, which for a transmitted period belongs to a berichtigte Voranmeldung).
+async fn karte_fragen(ctx: &mut Ctx, art: &str, f: &Frei, u: Option<&Bankumsatz>) -> Result<(), Error> {
+    let da: bool = sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where art like 'card_payment_%' and bezug->>'buchung_id' = $1)",
+    )
+    .bind(f.buchung_id.to_string())
+    .fetch_one(ctx.db())
+    .await?;
+    if da {
+        return Ok(());
+    }
+    let karte = format!("Kartenzahlung vom {} über {}", DE.tag(f.datum), DE.eur(f.betrag.abs()));
+    let (de, en) = match (art, u) {
+        ("card_payment_differs", Some(u)) => (
+            format!(
+                "Zur {karte} kam ein Kontoumsatz über {} vom {}. Stimmt die Kartenzahlung so?",
+                DE.eur(u.betrag.abs()),
+                DE.tag(u.buchungstag)
+            ),
+            format!(
+                "For the card payment of {} over {} a bank movement over {} of {} arrived. Does the card payment stand?",
+                f.datum,
+                f.betrag.abs(),
+                u.betrag.abs(),
+                u.buchungstag
+            ),
+        ),
+        ("card_payment_returned", Some(u)) => (
+            format!(
+                "Die {karte} kam am {} zurück. Stimmt die Kartenzahlung so?",
+                DE.tag(u.buchungstag)
+            ),
+            format!(
+                "The card payment of {} over {} came back on {}. Does the card payment stand?",
+                f.datum,
+                f.betrag.abs(),
+                u.buchungstag
+            ),
+        ),
+        _ => (
+            format!("Zur {karte} ist kein Kontoumsatz gekommen. Stimmt die Kartenzahlung so?"),
+            format!(
+                "No bank movement arrived for the card payment of {} over {}. Does the card payment stand?",
+                f.datum,
+                f.betrag.abs()
+            ),
+        ),
+    };
+    let hinweis = "Die gebuchte Zahlung und eine übermittelte Voranmeldung bleiben, wie sie sind; korrigierst du die Erfassung, gehört die Änderung eines übermittelten Zeitraums in eine berichtigte Voranmeldung.";
+    let b = betrieb(ctx, None).await?;
+    let v = eingang::vorgang_anlegen(ctx, b).await?;
+    eingang::rueckfrage_anlegen(
+        ctx,
+        v,
+        art,
+        &["payment_stands", "capture_corrected"],
+        json!({
+            "buchung_id": f.buchung_id,
+            "umsatz_id": u.map(|u| u.umsatz_id),
+            "betrag": f.betrag.to_string(),
+            "zeile": karte,
+            "frage_de": format!("{de} {hinweis}"),
+            "frage_en": format!("{en} The booked payment and a transmitted Voranmeldung stay as they are; if you correct the capture, the change of a transmitted period belongs to a berichtigte Voranmeldung."),
+        }),
+    )
+    .await?;
+    if let Some(u) = u {
         sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
             .bind(ctx.target.id())
             .bind(u.umsatz_id)
@@ -985,6 +1124,13 @@ async fn an_posten(
             "Nenne mindestens einen Offenen Posten.",
         ));
     }
+    // The payout of a payment provider: under Istversteuerung its method decides the day of receipt.
+    let anbieter = crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await?;
+    if let Some(a) = &anbieter {
+        let ist = regeln::status(ctx, u.buchungstag).await?.ist;
+        crate::zahlungsdienstleister::receipt_day(&a.name, a.receipt_method, ist, u.buchungstag)?;
+    }
+    let mut gebuehr_betrag = None;
     let mut posten = Vec::new();
     for id in ids {
         posten.push(zahlung::einer(ctx, *id).await?);
@@ -1176,6 +1322,7 @@ async fn an_posten(
                     .next_de("Wähle Rest bleibt offen, oder ordne den Mehrbetrag als Überzahlung zu."));
                 }
                 let diff = gebuehr;
+                gebuehr_betrag = Some(gebuehr);
                 let b = betrieb(ctx, None).await?;
                 let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
                 let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
@@ -1261,6 +1408,9 @@ async fn an_posten(
     )
     .await?;
     verknuepfen(ctx, u, g.buchung_id, true).await?;
+    if let (Some(a), Some(f)) = (&anbieter, gebuehr_betrag) {
+        crate::zahlungsdienstleister::gebuehr_fragen(ctx, a, u.umsatz_id, u.buchungstag, f).await?;
+    }
     if let ([(p, _)], true) = (teile.as_slice(), passend) {
         crate::ausfall::rest_offen_melden(ctx, p.posten_id, u.buchungstag).await?;
     }
@@ -1848,6 +1998,7 @@ impl Command for Klaeren {
                         ..Default::default()
                     },
                     erstattung: false,
+                    refunded_on: None,
                     bezahlt: Some(Bezahlt::Bank),
                     text: None,
                     geschaeftspartner_id: None,

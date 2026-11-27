@@ -3,7 +3,7 @@
 //! disclosure, calendar, founding) read by the case catalog `tests/cases/katalog-verwaltung`.
 //! The Antrag auf Dauerfristverlängerung is a Meldung and lives in `decuma_meldung::dauerfrist`.
 
-use decuma_commands::{Code, Entry, Error, entry};
+use decuma_commands::{Entry, entry};
 
 pub mod androhung;
 pub mod anteile;
@@ -17,7 +17,9 @@ pub mod einreichung;
 pub mod gruendung;
 pub mod kalender;
 pub mod offenlegung;
+pub mod offenlegung_datei;
 pub mod pflichten;
+pub mod steuerbescheinigung;
 pub mod zahlung;
 pub mod zahlungsplan;
 
@@ -32,6 +34,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<androhung::Liste>(),
         entry::<anteile::Erfassen>(),
         entry::<anteile::StandLesen>(),
+        entry::<anteile::VertragErfassen>(),
+        entry::<anteile::ListeEingereicht>(),
         entry::<antrag::Vorbereiten>(),
         entry::<antrag::Katalog>(),
         entry::<einreichung::Vorbereiten>(),
@@ -70,20 +74,17 @@ pub fn commands() -> Vec<Entry> {
         entry::<ausschuettungen::AnmeldungVermerken>(),
         entry::<ausschuettungen::AnmeldungExtern>(),
         entry::<ausschuettungen::Bescheinigungsdaten>(),
+        entry::<steuerbescheinigung::Ausstellen>(),
+        entry::<steuerbescheinigung::Liste>(),
+        entry::<offenlegung_datei::VorschlagLesen>(),
     ]
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
-pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+pub(crate) use decuma_commands::validation;
 
-pub(crate) fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+pub(crate) use decuma_commands::conflict;
 
 /// Warning `formularname_alt`: the name of a form in the catalogue was read longer ago than the
 /// span the installation sets (DECUMA_FORMULARNAME_TAGE, default 365 days); the portal may list it

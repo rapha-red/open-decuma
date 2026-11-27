@@ -1,0 +1,1575 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 5 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; year-end4): the further Posten of the
+# catch-all table of kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, "Auffangposition je
+# Posten der Gliederung (Regel 6)", by the ranges of regelwerk/gliederung-hgb-2026-01-01.toml: Aktiva A. II. 1.
+# and 3., A. III. 1., 2. and 4., B. IV.; Passiva B. 1. to 3., C. 2., 4., 6. and 7.; GuV 5 a) and b), 6 a) and b),
+# 7 a) and b), 9 to 13. The Posten with one position (Aktiva A. I. 4., B. I. 4., B. II. 2. and 3., Passiva C. 1.,
+# 3. and 5.) map exactly, without the catch-all mark. The Posten not permitted for tax (Regel 3; Aktiva A. I. 1.,
+# D., E., Passiva E.) have rows of typ "unzulaessig": a balance there refuses the E-Bilanz. Passiva C. 8., GuV
+# 14 and 16 have no catch-all position ("Konto zuordnen"). An exact row wins over a range; the Personenkonten
+# (five digits) are not transmitted. Not here: Aktiva A. III. 3. and A. III. 6.: their catch-all positions are
+# children of the positions the rows skr04.0820 / skr03.0510 and skr04.0940 / skr03.0550 of ebilanz_nachtrag_1
+# target; with children those rows would put a value on a sum, so a Konto outside the list there keeps "Konto
+# zuordnen" until a new version of those rows. The positions (catch-alls, their parents and the Mussfelder beside
+# them, NIL in the run) were read by scripts/ebilanz-taxonomie.py regeldaten (identifiers and structure only).
+art = "abschluss"
+kennung = "ebilanz_nachtrag_5"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.cashEquiv.misc"
+typ = "position"
+eltern = "bs.ass.currAss.cashEquiv"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip"
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.corporations"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToParticip"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToParticip"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnNonOwnedLand"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.costAllocItem"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.misc"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.rightEquivalentToLandWithoutBuildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.misc"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.otherEquipm"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.other.misc"
+typ = "position"
+eltern = "bs.eqLiab.accruals.other"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions"
+typ = "position"
+eltern = "bs.eqLiab.accruals"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.direct"
+typ = "position"
+eltern = "bs.eqLiab.accruals.pensions"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.externalFunds"
+typ = "position"
+eltern = "bs.eqLiab.accruals.pensions"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.other"
+typ = "position"
+eltern = "bs.eqLiab.accruals.pensions"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.shareholder"
+typ = "position"
+eltern = "bs.eqLiab.accruals.pensions"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.assocComp.misc"
+typ = "position"
+eltern = "bs.eqLiab.liab.assocComp"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.bank.misc"
+typ = "position"
+eltern = "bs.eqLiab.liab.bank"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.particip"
+typ = "position"
+eltern = "bs.eqLiab.liab"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.particip.misc"
+typ = "position"
+eltern = "bs.eqLiab.liab.particip"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.particip.silentPartner"
+typ = "position"
+eltern = "bs.eqLiab.liab.particip"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.trade.misc"
+typ = "position"
+eltern = "bs.eqLiab.liab.trade"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.misc"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.misc"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.income"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+typ = "position"
+eltern = "is.netIncome.regular.fin"
+gewicht = -1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecAllowance"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecLumSumAllow"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.other"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.secCurrAss"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities"
+typ = "position"
+eltern = "is.netIncome.regular.fin"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.corporations"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.earningSecurities"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.misc"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.earningSecurities"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.partnerships"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.earningSecurities"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.inventory"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.currAss"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.currAss"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.salaries"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.other"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.social"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "skr04.0200-0399"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0200-0399"
+soll = "bs.ass.fixAss.tan.landBuildings.misc"
+haben = "bs.ass.fixAss.tan.landBuildings.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0050-0075"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0050-0075"
+soll = "bs.ass.fixAss.tan.landBuildings.misc"
+haben = "bs.ass.fixAss.tan.landBuildings.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0080-0115"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0080-0115"
+soll = "bs.ass.fixAss.tan.landBuildings.misc"
+haben = "bs.ass.fixAss.tan.landBuildings.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0140-0149"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0140-0149"
+soll = "bs.ass.fixAss.tan.landBuildings.misc"
+haben = "bs.ass.fixAss.tan.landBuildings.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0160-0179"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0160-0179"
+soll = "bs.ass.fixAss.tan.landBuildings.misc"
+haben = "bs.ass.fixAss.tan.landBuildings.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0190-0194"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0190-0194"
+soll = "bs.ass.fixAss.tan.landBuildings.misc"
+haben = "bs.ass.fixAss.tan.landBuildings.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0500-0699"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0500-0699"
+soll = "bs.ass.fixAss.tan.otherEquipm.misc"
+haben = "bs.ass.fixAss.tan.otherEquipm.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0300-0490"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0300-0490"
+soll = "bs.ass.fixAss.tan.otherEquipm.misc"
+haben = "bs.ass.fixAss.tan.otherEquipm.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.II.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0800-0809"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0800-0809"
+soll = "bs.ass.fixAss.fin.sharesInAffil.other"
+haben = "bs.ass.fixAss.fin.sharesInAffil.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0500-0504"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0500-0504"
+soll = "bs.ass.fixAss.fin.sharesInAffil.other"
+haben = "bs.ass.fixAss.fin.sharesInAffil.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0509"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0509"
+soll = "bs.ass.fixAss.fin.sharesInAffil.other"
+haben = "bs.ass.fixAss.fin.sharesInAffil.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0538"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0538"
+soll = "bs.ass.fixAss.fin.sharesInAffil.other"
+haben = "bs.ass.fixAss.fin.sharesInAffil.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0810-0819"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0810-0819"
+soll = "bs.ass.fixAss.fin.loansToAffil.other"
+haben = "bs.ass.fixAss.fin.loansToAffil.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0505-0508"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0505-0508"
+soll = "bs.ass.fixAss.fin.loansToAffil.other"
+haben = "bs.ass.fixAss.fin.loansToAffil.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0880-0899"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0880-0899"
+soll = "bs.ass.fixAss.fin.loansToParticip.other"
+haben = "bs.ass.fixAss.fin.loansToParticip.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.4); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0520-0524"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0520-0524"
+soll = "bs.ass.fixAss.fin.loansToParticip.other"
+haben = "bs.ass.fixAss.fin.loansToParticip.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.4); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1550-1899"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1550-1899"
+soll = "bs.ass.currAss.cashEquiv.misc"
+haben = "bs.ass.currAss.cashEquiv.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.B.IV); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1000-1020"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1000-1020"
+soll = "bs.ass.currAss.cashEquiv.misc"
+haben = "bs.ass.currAss.cashEquiv.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.B.IV); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1100-1295"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1100-1295"
+soll = "bs.ass.currAss.cashEquiv.misc"
+haben = "bs.ass.currAss.cashEquiv.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.B.IV); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3000-3019"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3000-3019"
+soll = "bs.eqLiab.accruals.pensions.other"
+haben = "bs.eqLiab.accruals.pensions.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0950-0954"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0950-0954"
+soll = "bs.eqLiab.accruals.pensions.other"
+haben = "bs.eqLiab.accruals.pensions.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.1); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3020-3059"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3020-3059"
+soll = "bs.eqLiab.accruals.tax.misc"
+haben = "bs.eqLiab.accruals.tax.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3810-3816"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3810-3816"
+soll = "bs.eqLiab.accruals.tax.misc"
+haben = "bs.eqLiab.accruals.tax.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0955-0956"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0955-0956"
+soll = "bs.eqLiab.accruals.tax.misc"
+haben = "bs.eqLiab.accruals.tax.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0962-0963"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0962-0963"
+soll = "bs.eqLiab.accruals.tax.misc"
+haben = "bs.eqLiab.accruals.tax.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1760-1766"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1760-1766"
+soll = "bs.eqLiab.accruals.tax.misc"
+haben = "bs.eqLiab.accruals.tax.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3070-3099"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3070-3099"
+soll = "bs.eqLiab.accruals.other.misc"
+haben = "bs.eqLiab.accruals.other.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0961"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0961"
+soll = "bs.eqLiab.accruals.other.misc"
+haben = "bs.eqLiab.accruals.other.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0964-0967"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0964-0967"
+soll = "bs.eqLiab.accruals.other.misc"
+haben = "bs.eqLiab.accruals.other.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0970-0979"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0970-0979"
+soll = "bs.eqLiab.accruals.other.misc"
+haben = "bs.eqLiab.accruals.other.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.B.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3150-3249"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3150-3249"
+soll = "bs.eqLiab.liab.bank.misc"
+haben = "bs.eqLiab.liab.bank.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0630-0699"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0630-0699"
+soll = "bs.eqLiab.liab.bank.misc"
+haben = "bs.eqLiab.liab.bank.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.2); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3300-3349"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3300-3349"
+soll = "bs.eqLiab.liab.trade.misc"
+haben = "bs.eqLiab.liab.trade.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.4); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1600-1628"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1600-1628"
+soll = "bs.eqLiab.liab.trade.misc"
+haben = "bs.eqLiab.liab.trade.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.4); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1650-1659"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1650-1659"
+soll = "bs.eqLiab.liab.trade.misc"
+haben = "bs.eqLiab.liab.trade.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.4); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3400-3449"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3400-3449"
+soll = "bs.eqLiab.liab.assocComp.misc"
+haben = "bs.eqLiab.liab.assocComp.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0700-0710"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0700-0710"
+soll = "bs.eqLiab.liab.assocComp.misc"
+haben = "bs.eqLiab.liab.assocComp.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1630-1638"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1630-1638"
+soll = "bs.eqLiab.liab.assocComp.misc"
+haben = "bs.eqLiab.liab.assocComp.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3450-3499"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3450-3499"
+soll = "bs.eqLiab.liab.particip.misc"
+haben = "bs.eqLiab.liab.particip.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.7); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0715-0725"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0715-0725"
+soll = "bs.eqLiab.liab.particip.misc"
+haben = "bs.eqLiab.liab.particip.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.7); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1640-1648"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1640-1648"
+soll = "bs.eqLiab.liab.particip.misc"
+haben = "bs.eqLiab.liab.particip.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens passiva.C.7); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.5000-5899"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5000-5899"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.5.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.3000-3092"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3000-3092"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.5.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.3200-3969"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3200-3969"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.5.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.3990-4099"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3990-4099"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.5.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.5900-5999"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5900-5999"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.unknownVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.unknownVAT"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.5.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.3100-3185"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3100-3185"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.unknownVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.unknownVAT"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.5.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.6000-6099"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6000-6099"
+soll = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4100-4129"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4100-4129"
+soll = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4145-4159"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4145-4159"
+soll = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4170-4199"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4170-4199"
+soll = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+haben = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.6100-6199"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6100-6199"
+soll = "is.netIncome.regular.operatingTC.staff.social.other"
+haben = "is.netIncome.regular.operatingTC.staff.social.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4130-4138"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4130-4138"
+soll = "is.netIncome.regular.operatingTC.staff.social.other"
+haben = "is.netIncome.regular.operatingTC.staff.social.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4140-4144"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4140-4144"
+soll = "is.netIncome.regular.operatingTC.staff.social.other"
+haben = "is.netIncome.regular.operatingTC.staff.social.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4160-4169"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4160-4169"
+soll = "is.netIncome.regular.operatingTC.staff.social.other"
+haben = "is.netIncome.regular.operatingTC.staff.social.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.6.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.6200-6269"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6200-6269"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4815-4865"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4815-4865"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.a); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.6270-6299"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6270-6299"
+soll = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+haben = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2430-2441"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2430-2441"
+soll = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+haben = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4880-4882"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4880-4882"
+soll = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+haben = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4892-4893"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4892-4893"
+soll = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+haben = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.b); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7000-7009"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7000-7009"
+soll = "is.netIncome.regular.fin.netParticipation.earnings.other"
+haben = "is.netIncome.regular.fin.netParticipation.earnings.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.9); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2600-2619"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2600-2619"
+soll = "is.netIncome.regular.fin.netParticipation.earnings.other"
+haben = "is.netIncome.regular.fin.netParticipation.earnings.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.9); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7010-7099"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7010-7099"
+soll = "is.netIncome.regular.fin.netParticipation.earningSecurities.misc"
+haben = "is.netIncome.regular.fin.netParticipation.earningSecurities.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.10); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2620-2649"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2620-2649"
+soll = "is.netIncome.regular.fin.netParticipation.earningSecurities.misc"
+haben = "is.netIncome.regular.fin.netParticipation.earningSecurities.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.10); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7100-7189"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7100-7189"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2650-2659"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2650-2659"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2680-2689"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2680-2689"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.8650-8660"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "8650-8660"
+soll = "is.netIncome.regular.fin.netInterest.income.misc"
+haben = "is.netIncome.regular.fin.netInterest.income.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.11); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7200-7299"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7200-7299"
+soll = "is.netIncome.regular.fin.netParticipation.amortFinanc.other"
+haben = "is.netIncome.regular.fin.netParticipation.amortFinanc.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.12); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.4866-4878"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4866-4878"
+soll = "is.netIncome.regular.fin.netParticipation.amortFinanc.other"
+haben = "is.netIncome.regular.fin.netParticipation.amortFinanc.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.12); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.7300-7389"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7300-7389"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.2100-2149"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2100-2149"
+soll = "is.netIncome.regular.fin.netInterest.expenses.misc"
+haben = "is.netIncome.regular.fin.netInterest.expenses.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.13); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0170-0199"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0170-0199"
+soll = "bs.ass.fixAss.intan.advPaym"
+haben = "bs.ass.fixAss.intan.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.A.I.4 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0038-0039"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0038-0039"
+soll = "bs.ass.fixAss.intan.advPaym"
+haben = "bs.ass.fixAss.intan.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.A.I.4 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1180-1189"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1180-1189"
+soll = "bs.ass.currAss.inventory.advPaymPaid"
+haben = "bs.ass.currAss.inventory.advPaymPaid"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.I.4 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1510-1518"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1510-1518"
+soll = "bs.ass.currAss.inventory.advPaymPaid"
+haben = "bs.ass.currAss.inventory.advPaymPaid"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.I.4 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1260-1279"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1260-1279"
+soll = "bs.ass.currAss.receiv.affil"
+haben = "bs.ass.currAss.receiv.affil"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.2 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1470-1475"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1470-1475"
+soll = "bs.ass.currAss.receiv.affil"
+haben = "bs.ass.currAss.receiv.affil"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.2 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1478-1479"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1478-1479"
+soll = "bs.ass.currAss.receiv.affil"
+haben = "bs.ass.currAss.receiv.affil"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.2 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1594-1596"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1594-1596"
+soll = "bs.ass.currAss.receiv.affil"
+haben = "bs.ass.currAss.receiv.affil"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.2 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1280-1297"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "1280-1297"
+soll = "bs.ass.currAss.receiv.particip"
+haben = "bs.ass.currAss.receiv.particip"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.3 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1480-1485"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1480-1485"
+soll = "bs.ass.currAss.receiv.particip"
+haben = "bs.ass.currAss.receiv.particip"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.3 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1488-1489"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1488-1489"
+soll = "bs.ass.currAss.receiv.particip"
+haben = "bs.ass.currAss.receiv.particip"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.3 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1597-1599"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1597-1599"
+soll = "bs.ass.currAss.receiv.particip"
+haben = "bs.ass.currAss.receiv.particip"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten aktiva.B.II.3 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3100-3149"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3100-3149"
+soll = "bs.eqLiab.liab.securities"
+haben = "bs.eqLiab.liab.securities"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten passiva.C.1 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0600-0625"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0600-0625"
+soll = "bs.eqLiab.liab.securities"
+haben = "bs.eqLiab.liab.securities"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten passiva.C.1 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3250-3299"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3250-3299"
+soll = "bs.eqLiab.liab.advPaym"
+haben = "bs.eqLiab.liab.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten passiva.C.3 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1710-1721"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1710-1721"
+soll = "bs.eqLiab.liab.advPaym"
+haben = "bs.eqLiab.liab.advPaym"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten passiva.C.3 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3350-3399"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "3350-3399"
+soll = "bs.eqLiab.liab.notes"
+haben = "bs.eqLiab.liab.notes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten passiva.C.5 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1660-1664"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "1660-1664"
+soll = "bs.eqLiab.liab.notes"
+haben = "bs.eqLiab.liab.notes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: der Posten passiva.C.5 ist eine einzige Position ohne Unterpositionen); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0143-0149"
+typ = "unzulaessig"
+kontenrahmen = "skr04"
+konto = "0143-0149"
+position = "bs.ass.fixAss.intan.selfmade"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.A.I.1 ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0043-0048"
+typ = "unzulaessig"
+kontenrahmen = "skr03"
+konto = "0043-0048"
+position = "bs.ass.fixAss.intan.selfmade"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.A.I.1 ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1950"
+typ = "unzulaessig"
+kontenrahmen = "skr04"
+konto = "1950"
+position = "bs.ass.defTax"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.D ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0983"
+typ = "unzulaessig"
+kontenrahmen = "skr03"
+konto = "0983"
+position = "bs.ass.defTax"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.D ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1381"
+typ = "unzulaessig"
+kontenrahmen = "skr04"
+konto = "1381"
+position = "bs.ass.SurplusFromOffsetting"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.E ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.1383"
+typ = "unzulaessig"
+kontenrahmen = "skr04"
+konto = "1383"
+position = "bs.ass.SurplusFromOffsetting"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.E ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1354"
+typ = "unzulaessig"
+kontenrahmen = "skr03"
+konto = "1354"
+position = "bs.ass.SurplusFromOffsetting"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.E ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.1357"
+typ = "unzulaessig"
+kontenrahmen = "skr03"
+konto = "1357"
+position = "bs.ass.SurplusFromOffsetting"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten aktiva.E ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.3065"
+typ = "unzulaessig"
+kontenrahmen = "skr04"
+konto = "3065"
+position = "bs.eqLiab.defTax"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten passiva.E ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0968"
+typ = "unzulaessig"
+kontenrahmen = "skr03"
+konto = "0968"
+position = "bs.eqLiab.defTax"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 3: der Posten passiva.E ist steuerlich unzulässig, notPermittedFor steuerlich; abweichende Steuerbilanz nicht unterstützt); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }

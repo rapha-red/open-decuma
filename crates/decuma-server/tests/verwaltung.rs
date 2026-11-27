@@ -8,7 +8,8 @@ use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -21,30 +22,23 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), clock.now())
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    I {
-        ablage_dir,
-        db,
-        url,
-        app,
-        clock,
+    seeded(zeit, None).await.0
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed` (with the seed's variables),
+/// or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>) -> (I, std::collections::BTreeMap<String, String>) {
+    let o = common::open(zeit, seed).await;
+    let i = I {
+        url: common::serve(&o.app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app: o.app,
+        clock: o.clock,
         http: reqwest::Client::new(),
         geheimnisse: Default::default(),
-    }
+    };
+    (i, o.vars)
 }
 
 impl I {
@@ -619,6 +613,27 @@ async fn bescheid_vergleich_und_einspruch() {
         .find(|f| f["meldungsart"] == "einspruchsfrist")
         .unwrap();
     assert_eq!(ef["bescheid_id"], b["id"], "{liste}");
+    // What needs attention names the Bescheid as its next step, and that step runs as given.
+    let a = i.q(&t, &m, "attention.list", json!({ "horizon_days": 90 })).await;
+    let x = a["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| {
+            x["reference"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("einspruchsfrist"))
+        })
+        .unwrap_or_else(|| panic!("{a}"));
+    let (s, r) = i
+        .post(
+            &format!("/v1/queries/{}", x["next_command"].as_str().unwrap()),
+            Some(&t),
+            Some(&m),
+            x["next_payload"].clone(),
+        )
+        .await;
+    assert_eq!((s, &r["id"]), (200, &b["id"]), "{x} {r}");
 
     let e = i
         .ok(&t, &m, "einspruch.prepare", json!({ "bescheid_id": b["id"] }))
@@ -1425,8 +1440,7 @@ async fn est_frist(i: &I, t: &str, m: &str) -> Value {
 /// Einkommensteuererklärung of the seeded household ends on that day and names the Antrag.
 #[tokio::test(flavor = "multi_thread")]
 async fn fristverlaengerung_wirkt_bei_bewilligung() {
-    let i = start("2026-06-01T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-haushalt").await.unwrap();
+    let (i, vars) = seeded("2026-06-01T09:00:00Z", Some("muster-haushalt")).await;
     let (_, r) = i
         .post(
             "/v1/commands/session.sign_in",
@@ -1546,6 +1560,21 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     let tage = json!({ "beurkundung": "2027-01-04", "eintragung": "2027-01-25", "start": "2027-02-01" });
     let (s, e) = i.cmd(&t, &m, "formation.prepare_fragebogen", json!({})).await;
     assert_eq!(s, 422, "{e}");
+    // Asked first how the activity began (vw-gruend-005); a Vorratsgesellschaft is monthly at once.
+    let c = i.ok(&t, &m, "formation.start", tage.clone()).await;
+    let v = &c["voranmeldungszeitraum"];
+    assert!(v["proposal"].is_null() && v["question"].is_string(), "{v}");
+    let mut vorrat = tage.clone();
+    vorrat["start_kind"] = json!("vorratsgesellschaft");
+    let c = i.ok(&t, &m, "formation.start", vorrat).await;
+    let v = &c["voranmeldungszeitraum"];
+    assert_eq!(
+        (v["proposal"].as_str(), v["next_year"].as_str()),
+        (Some("monat"), Some("monat")),
+        "{v}"
+    );
+    let mut tage = tage;
+    tage["start_kind"] = json!("new");
     let c = i.ok(&t, &m, "formation.start", tage.clone()).await;
     // No Vorauszahlung before the founding: the plan of 2026 lists none, 2027 starts after the Beurkundung.
     for jahr in [2026, 2027] {
@@ -1869,7 +1898,35 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     .await;
     let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     assert!(st["transparenzregister"]["erinnerung"].is_null(), "{st}");
-    // half of the share goes to a company from 10.06.2027: flagged, the reminder is back
+    // the Gesellschafterliste without a notary is reminded of until its day of filing is recorded
+    // (§ 40 Abs. 1 GmbHG); a day in the future is refused
+    assert!(st["transparenzregister"]["gesellschafterliste"].is_string(), "{st}");
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "gesellschafterliste.record_filed",
+            json!({ "filed_on": "2027-06-15" }),
+        )
+        .await;
+    assert_eq!(s, 422);
+    let st = i
+        .ok(
+            &t,
+            &m,
+            "gesellschafterliste.record_filed",
+            json!({ "filed_on": "2027-06-02" }),
+        )
+        .await;
+    assert_eq!(
+        (
+            st["transparenzregister"]["gesellschafterliste"].is_null(),
+            st["transparenzregister"]["gesellschafterliste_filed_on"].as_str()
+        ),
+        (true, Some("2027-06-02")),
+        "{st}"
+    );
+    // half of the share goes to a company from 10.06.2027: flagged, the reminders are back
     let mut halb = martin("12500.00", Some(&id));
     halb["valid_from"] = json!("2027-06-10");
     i.ok(&t, &m, "gesellschafter.record", halb).await;
@@ -1879,8 +1936,12 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     let tr = &st["transparenzregister"];
     assert_eq!(
-        (tr["mittelbar"].as_bool(), tr["erinnerung"].is_string()),
-        (Some(true), true),
+        (
+            tr["mittelbar"].as_bool(),
+            tr["erinnerung"].is_string(),
+            tr["gesellschafterliste"].is_string()
+        ),
+        (Some(true), true, true),
         "{tr}"
     );
     assert_eq!(
@@ -1930,6 +1991,68 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
             "gesellschafter": [{ "name": "Martin Muster", "anteil_prozent": "60" }, { "name": "Muster Holding GmbH", "anteil_prozent": "40", "kapitalgesellschaft": true }] }))
         .await;
     assert!(warn_codes(&b).contains(&"verteilung_weicht_ab".into()), "{b}");
+
+    // the Stammkapital of the Gesellschaftsvertrag (vw-ges-001, -002): a GmbH below 25.000 Euro is
+    // refused; one that disagrees with the Nennbeträge warns and stops the split of a distribution
+    let vertrag =
+        |k: &str| json!({ "valid_from": "2026-01-01", "stammkapital": k, "geschaeftsfuehrer": ["Martin Muster"] });
+    let (s, e) = i.cmd(&t, &m, "gesellschaftsvertrag.record", vertrag("10000")).await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("30000")).await;
+    assert!(
+        warn_codes(&st).contains(&"stammkapital_weicht_ab".into()) && st["stammkapital_weicht_ab"] == true,
+        "{st}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "distribution.resolve",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": "10000.00" }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
+    let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("25000")).await;
+    assert!(!warn_codes(&st).contains(&"stammkapital_weicht_ab".into()), "{st}");
+    // a share with cents is refused (§ 5 Abs. 2 GmbHG)
+    let (s, _) = i
+        .cmd(&t, &m, "gesellschafter.record", martin("12500.50", Some(&id)))
+        .await;
+    assert_eq!(s, 422);
+    // erworbene eigene Anteile (SKR04 2909) stay out of the Gezeichnetes Kapital; a balance on them
+    // warns and stops the split of a distribution (vw-ges-001; kb gesellschafter-stammdaten.md)
+    i.ok(
+        &t,
+        &m,
+        "konto.create",
+        json!({ "number": "2909", "kind": "eigenkapital", "name": "Eigene Anteile" }),
+    )
+    .await;
+    i.ok(&t, &m, "buchung.post", json!({ "date": "2026-07-01", "text": "Erwerb eigener Anteile", "rows": [
+            { "konto": "2909", "seite": "soll", "amount": "1000.00" }, { "konto": "1800", "seite": "haben", "amount": "1000.00" } ],
+            "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Martin Muster", "zweck": "eigene Anteile" } }))
+        .await;
+    let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
+    assert_eq!(
+        (
+            st["kontosaldo"].as_str(),
+            st["eigene_anteile"].as_str(),
+            st["stammkapital_weicht_ab"].as_bool()
+        ),
+        (Some("25000.00"), Some("1000.00"), Some(false)),
+        "{st}"
+    );
+    let st = i.ok(&t, &m, "gesellschaftsvertrag.record", vertrag("25000")).await;
+    assert!(warn_codes(&st).contains(&"eigene_anteile".into()), "{st}");
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "distribution.resolve",
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "amount": "10000.00" }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
 
     // the recipient of the Gewerbesteuer with a SEPA mandate: its rows are collected
     let r = i
@@ -2141,8 +2264,7 @@ async fn rund_um_den_abschluss() {
 /// deviation and its Einspruchsfrist, and the Neu Muster GmbH in Gründung with the days of the kb example.
 #[tokio::test]
 async fn seed_der_verwaltung() {
-    let i = start("2027-03-10T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-gmbh-verwaltung").await.unwrap();
+    let (i, vars) = seeded("2027-03-10T09:00:00Z", Some("muster-gmbh-verwaltung")).await;
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
         .post(
@@ -2804,14 +2926,30 @@ async fn ausschuettung_buchen_und_anmelden() {
         .unwrap();
     let beleg = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     buecher(&i, &t, &m, "10000.00", "100000.00").await;
+    // The payees from the master data: the Kirchensteuermerkmal with its Religionsgemeinschaft
+    // (A) or without (B).
+    for (n, merkmal) in [
+        (
+            "A",
+            json!({ "satz": "9", "year": 2027, "religionsgemeinschaft": "römisch-katholisch" }),
+        ),
+        ("B", json!({ "satz": "8", "year": 2027 })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            "gesellschafter.record",
+            json!({ "valid_from": "2026-01-01", "name": n, "kind": "natuerliche_person", "geschaeftsanteil": "12500",
+                    "kirchensteuermerkmal": merkmal, "kirchensteuermerkmal_am": "2026-10-15" }),
+        )
+        .await;
+    }
     let b = i
         .ok(
             &t,
             &m,
             "distribution.resolve",
-            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "amount": "80000.00", "gesellschafter": [
-                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "year": 2027 } },
-                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "year": 2027 } } ] }),
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "amount": "80000.00" }),
         )
         .await;
     i.ok(
@@ -2863,6 +3001,42 @@ async fn ausschuettung_buchen_und_anmelden() {
     }
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3760" })).await;
     assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
+    // The Steuerbescheinigung of A as PDF (vw-aus-016): Kirchensteuer withheld needs the
+    // Religionsgemeinschaft, given or stored with the Kirchensteuermerkmal (B has none stored);
+    // issued once, then locked (the same one again).
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "distribution.issue_certificate",
+            json!({ "beschluss_id": b["id"], "gesellschafter": "B", "anschrift": "Beispielweg 3, 12345 Musterstadt" }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    let aus =
+        json!({ "beschluss_id": b["id"], "gesellschafter": "A", "anschrift": "Beispielweg 2, 12345 Musterstadt" });
+    let c1 = i.ok(&t, &m, "distribution.issue_certificate", aus.clone()).await;
+    assert_eq!(
+        (
+            c1["media_type"].as_str(),
+            c1["daten"]["ergaenzend"].as_bool(),
+            c1["daten"]["religionsgemeinschaft"].as_str()
+        ),
+        (Some("application/pdf"), Some(false), Some("römisch-katholisch"))
+    );
+    assert_eq!(
+        c1["daten"]["betraege"]["kapitalertragsteuer"],
+        d[0]["daten"]["kapitalertragsteuer"]
+    );
+    let c2 = i.ok(&t, &m, "distribution.issue_certificate", aus).await;
+    assert_eq!(
+        (c2["id"].clone(), c2["content"].clone()),
+        (c1["id"].clone(), c1["content"].clone())
+    );
+    let alle = i
+        .q(&t, &m, "distribution.certificates", json!({ "beschluss_id": b["id"] }))
+        .await;
+    assert_eq!(alle.as_array().unwrap().len(), 1);
 
     let a = i
         .q(

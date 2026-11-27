@@ -83,7 +83,7 @@ test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BW
   await expect(page.getByTestId('letzte-bankdaten')).toContainText('Stand der Bankdaten')
 })
 
-test('Ohne Bilanz: eine Personengesellschaft ohne Gewinnermittlung hat keine Tabs GuV und Bilanz', async ({ page }) => {
+test('Ohne Bilanz: eine Personengesellschaft ohne Gewinnermittlung hat keine Tabs GuV und Bilanz @desktop', async ({ page }) => {
   await konto(page)
   const m = await api(page.request, 'commands', 'mandant.create', { display_name: 'Muster und Partner GbR', mandantenart: 'personengesellschaft', rechtsform: 'gbr' })
   expect(m.status, JSON.stringify(m.body)).toBe(200)

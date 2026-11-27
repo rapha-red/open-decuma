@@ -67,16 +67,18 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
   await expect(page.getByTestId('aufbewahren')).toContainText('31.12.2032')
   await a11y(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click()
-  // the Entgeltbescheinigung stored with the run, every item of § 1 EBV; the Dokumente of the year
+  // the Entgeltbescheinigung stored with the run lacks items of § 1 EBV (no address, Steuer-ID, ...):
+  // not handed out, the refusal names them and the next step; in the Dokumente it is a draft
   await page.getByTestId('schein-link').click()
-  await expect(page.getByRole('dialog')).toContainText('Bescheinigung nach § 108 Abs. 3 Satz 1 der Gewerbeordnung')
-  await expect(page.getByRole('dialog')).toContainText('1-1-1-1')
-  await expect(page.getByTestId('eb-pdf')).toBeVisible()
+  await expect(page.getByRole('dialog')).toContainText('fehlen Angaben nach § 1 EBV: Anschrift des Arbeitgebers')
+  await expect(page.getByRole('dialog')).toContainText('Trag die Angaben bei der Person ein')
+  await expect(page.getByTestId('eb-pdf')).toHaveCount(0)
   await a11y(page)
   await keinQuerscrollen(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click()
   await page.goto('/#/lohn/dokumente?jahr=2026')
   await expect(page.getByTestId('dokument')).toHaveCount(2)
+  await expect(page.getByTestId('dokument').filter({ hasText: 'Entgeltbescheinigung' })).toContainText('Entwurf, Angaben fehlen')
   await a11y(page)
   await keinQuerscrollen(page)
   await page.goto('/#/lohn/abrechnungen?monat=2026-01')

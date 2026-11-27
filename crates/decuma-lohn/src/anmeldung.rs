@@ -26,13 +26,9 @@ use crate::monat::Funktion;
 pub const MELDUNGSART: &str = "lohnsteuer_anmeldung";
 pub const FORMULAR: &str = "lsta";
 
-fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
-fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+use decuma_commands::validation;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

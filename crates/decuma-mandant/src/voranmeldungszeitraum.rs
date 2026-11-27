@@ -15,7 +15,10 @@
 //! - The exemption (Satz 3) is never derived; at most 2.000 Euro only a hint that the Finanzamt
 //!   can grant it.
 //!
-//! Open point, not built: a Vorratsgesellschaft (Satz 5 Nr. 1), for which Satz 6 does not apply.
+//! - Satz 5: a Vorratsgesellschaft from the start of its activity and a Firmenmantel from the
+//!   takeover file monthly in that year and the next; Satz 6 does not reach them (kb
+//!   verwaltung/gruendung-steuerliche-erfassung.md, a1960c6). Whether a purchase is a Firmenmantel
+//!   is the person's answer, never derived.
 
 use chrono::{Datelike, NaiveDate};
 use decuma_commands::{Command, Ctx, Error, Kind};
@@ -109,6 +112,86 @@ pub fn vorschlag(
         Voranmeldungszeitraum::Quartal
     };
     (vaz, en, de)
+}
+
+/// How the activity of a new company began (kb verwaltung/gruendung-steuerliche-erfassung.md,
+/// "Folgen für die Software": the question the product asks).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StartKind {
+    /// Newly founded.
+    New,
+    /// A Vorratsgesellschaft bought; the start is the day its activity began.
+    Vorratsgesellschaft,
+    /// An existing company taken over that was dormant or barely active; the start is the takeover.
+    Firmenmantel,
+}
+
+/// A period with its reason (en, de).
+pub type Begruendet = (Voranmeldungszeitraum, String, String);
+
+/// The proposal of the Voranmeldungszeitraum of a new company for `jahr`, for the person to
+/// confirm: the notice of the Finanzamt first; a Vorratsgesellschaft or Firmenmantel monthly in the
+/// year of the start and the next (Satz 5); a new company by `vorschlag`. Ok(None) while the tax it
+/// depends on is missing; Err with the question (en, de) while the kind of start is not given.
+pub fn gruendung_vorschlag(
+    art: Option<StartKind>,
+    start: NaiveDate,
+    jahr: i32,
+    steuer: Option<Betrag>,
+    aussetzung_bis: i32,
+    mitteilung: Option<(Voranmeldungszeitraum, NaiveDate)>,
+) -> Result<Option<Begruendet>, (String, String)> {
+    let Some(art) = art else {
+        return Err((
+            "How did the activity start: newly founded, a Vorratsgesellschaft bought, or an existing company taken over?".into(),
+            "Wie hat die Tätigkeit begonnen: neu gegründet, Vorratsgesellschaft erworben oder bestehende Gesellschaft übernommen?".into(),
+        ));
+    };
+    if let Some((v, am)) = mitteilung {
+        return Ok(Some((
+            v,
+            format!("The notice of the Finanzamt of {am} sets the period."),
+            format!(
+                "Die Mitteilung des Finanzamts vom {} legt den Zeitraum fest.",
+                am.format("%d.%m.%Y")
+            ),
+        )));
+    }
+    let s = start.year();
+    if art != StartKind::New && (jahr == s || jahr == s + 1) {
+        let (en, de) = if art == StartKind::Vorratsgesellschaft {
+            (
+                "the activity of the Vorratsgesellschaft began",
+                "die Tätigkeit der Vorratsgesellschaft begann",
+            )
+        } else {
+            ("the Firmenmantel was taken over", "der Firmenmantel wurde übernommen")
+        };
+        let ab = start.format("%m/%Y");
+        return Ok(Some((
+            Voranmeldungszeitraum::Monat,
+            format!("{en} in {ab}: in that year and the next the Voranmeldung is monthly (§ 18 Abs. 2 Satz 5 UStG)."),
+            format!(
+                "{} {ab}: in diesem und im folgenden Jahr ist die Voranmeldung monatlich (§ 18 Abs. 2 Satz 5 UStG).",
+                capitalize(de)
+            ),
+        )));
+    }
+    let beginn = (art == StartKind::New).then_some(start);
+    let gruender = art == StartKind::New && (jahr == s || jahr == s + 1);
+    match steuer {
+        _ if gruender && jahr > aussetzung_bis => Ok(Some(vorschlag(jahr, beginn, Betrag::ZERO, aussetzung_bis))),
+        Some(t) => Ok(Some(vorschlag(jahr, beginn, t, aussetzung_bis))),
+        None => Ok(None),
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// A stated quarterly period that the rule makes monthly for `jahr`: the founder of 2026 or later

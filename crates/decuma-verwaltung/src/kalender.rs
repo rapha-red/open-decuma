@@ -16,15 +16,8 @@ use crate::zahlung::Werte;
 use crate::{internal, validation};
 
 pub(crate) async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
-    let v: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'verwaltung' and kennung = $1 and gueltig_ab <= $2
-           and (gueltig_bis is null or gueltig_bis >= $2) order by gueltig_ab desc limit 1",
-    )
-    .bind(kennung)
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.map(|v| Werte::aus(&v)).ok_or_else(|| {
+    let v = decuma_regelwerk::gueltig(ctx.db(), "verwaltung", kennung, tag).await?;
+    v.map(|v| Werte::aus(&v.inhalt)).ok_or_else(|| {
         validation(
             format!("no rule data verwaltung {kennung} for {tag}"),
             "Für diesen Tag sind keine Regeldaten geladen.",
@@ -42,7 +35,7 @@ async fn angaben(ctx: &mut Ctx) -> Result<std::collections::HashMap<String, Valu
     Ok(rows.into_iter().filter_map(|(k, v)| Some((k, v?))).collect())
 }
 
-async fn angabe_schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Result<(), Error> {
+pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Result<(), Error> {
     let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
     sqlx::query(
         "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, $4, $5, $6)",

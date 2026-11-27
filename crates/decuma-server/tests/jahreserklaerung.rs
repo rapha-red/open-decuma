@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use decuma_core::{SettableClock, Uuid};
+use decuma_core::SettableClock;
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     _clock: Arc<SettableClock>,
@@ -19,28 +20,21 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    I {
-        _clock: clock,
-        _db: db,
-        url,
-        app,
+    seeded(zeit, None).await.0
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed` (with the seed's variables),
+/// or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>) -> (I, std::collections::BTreeMap<String, String>) {
+    let o = common::open(zeit, seed).await;
+    let i = I {
+        url: common::serve(&o.app).await,
+        _clock: o.clock,
+        _db: o.db,
+        app: o.app,
         http: reqwest::Client::new(),
-    }
+    };
+    (i, o.vars)
 }
 
 impl I {
@@ -331,10 +325,7 @@ fn golden(name: &str, inhalt: &str) {
 /// the Jahresabschluss: neutral answer like 2028) and is recorded as filed elsewhere with its values.
 #[tokio::test]
 async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
-    let i = start("2027-03-01T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-gmbh-jahresabschluss")
-        .await
-        .unwrap();
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-gmbh-jahresabschluss")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
@@ -798,8 +789,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
 /// balance sheet is refused with not_allowed.
 #[tokio::test]
 async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
-    let i = start("2027-03-01T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-freiberuflerin").await.unwrap();
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let m = vars["freib"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i
@@ -948,8 +938,7 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
 /// following year.
 #[tokio::test]
 async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_year() {
-    let i = start("2027-03-01T09:00:00Z").await;
-    let vars = decuma_server::seed(&i.app, "muster-freiberuflerin").await.unwrap();
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let m = vars["freib"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
     let (_, r) = i

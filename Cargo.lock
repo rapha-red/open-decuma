@@ -926,6 +926,7 @@ dependencies = [
  "decuma-mandant",
  "decuma-meldung",
  "decuma-ports",
+ "decuma-regelwerk",
  "hex",
  "rust_decimal",
  "schemars",
@@ -1032,6 +1033,7 @@ dependencies = [
 name = "decuma-verwaltung"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "decuma-abschluss",
  "decuma-auswertung",
@@ -1040,6 +1042,7 @@ dependencies = [
  "decuma-core",
  "decuma-mandant",
  "decuma-meldung",
+ "decuma-regelwerk",
  "hex",
  "rust_decimal",
  "schemars",

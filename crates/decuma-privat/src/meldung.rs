@@ -4,7 +4,7 @@
 //! `uebermittlung_ergebnis`, `uebermittelt`) with `meldungsart = 'einkommensteuer'`.
 
 use chrono::NaiveDate;
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Sprache};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Sprache};
 use decuma_core::Uuid;
 use decuma_einkommensteuer::formular::{self, Formularwert};
 use decuma_einkommensteuer::veranlagung::{Ergebnis, Veranlagungsart};
@@ -17,9 +17,7 @@ use crate::*;
 
 pub const MELDUNGSART: &str = "einkommensteuer";
 
-fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
 /// `est-2025`, `est-2025-a`, `est-2025-b`.
 fn name_lesen(m: &str) -> Result<(i32, Option<usize>), Error> {

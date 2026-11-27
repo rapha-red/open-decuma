@@ -4,16 +4,16 @@
 //! booked here as Buchungen; the sum checks are computed by the test, not by product code.
 //! Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::sync::Arc;
 use std::time::Instant;
 
 use base64::Engine;
-use decuma_core::{Betrag, SettableClock, Uuid};
+use decuma_core::{Betrag, Uuid};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 fn dec(v: &Value) -> Betrag {
     v.as_str().unwrap_or("0").parse().unwrap()
@@ -31,25 +31,16 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", dir.display())).unwrap();
-    let app = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    seeded(zeit, None).await
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed`, or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>) -> I {
+    let o = common::open(zeit, seed).await;
     I {
-        _db: db,
-        url,
-        app,
+        url: common::serve(&o.app).await,
+        _db: o.db,
+        app: o.app,
         http: reqwest::Client::new(),
     }
 }
@@ -547,8 +538,7 @@ fn every_erfolgskonto_falls_into_exactly_one_bwa_row() {
 /// rows, and the CLI writes the same file; Kostenstellen; Liquidität.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seeded_year_reports_exports_and_liquiditaet() {
-    let i = start("2026-07-20T09:00:00Z").await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = seeded("2026-09-25T09:00:00Z", Some("muster-gmbh")).await;
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
     let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
@@ -574,11 +564,8 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         // Guards an order-of-magnitude regression, not a benchmark: 3000 ms holds under gate load.
         assert!(ms < 3000, "{name} took {ms} ms");
     }
+    // SuSa Soll = Haben and Bilanz Aktiva = Passiva: szenarien.rs invariants_of_the_seed_*.
     let s = i.q(&t, &m, "report.trial_balance", jahr.clone()).await;
-    let sum = |f: &str| s["rows"].as_array().unwrap().iter().map(|z| dec(&z[f])).sum::<Betrag>();
-    assert_eq!(sum("soll"), sum("haben"), "Soll = Haben");
-    let bil = i.q(&t, &m, "report.balance_sheet", jahr.clone()).await;
-    assert!(bil["checked"].as_bool().unwrap(), "{}", bil["difference"]);
     let guv = i.q(&t, &m, "report.profit_and_loss", jahr.clone()).await;
     let bwa = i.q(&t, &m, "report.bwa", jahr.clone()).await;
     assert_eq!(
@@ -729,15 +716,15 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         .await;
     let p = offen["rows"][0].clone();
     let konto_bank = bk["bank_accounts"][0]["bank_account_id"].clone();
-    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": p["posten_id"] }], "date": "2026-07-20", "weg": "bank", "bank_account_id": konto_bank })).await;
+    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": p["posten_id"] }], "date": "2026-09-25", "weg": "bank", "bank_account_id": konto_bank })).await;
     let l2 = i.q(&t, &m, "report.liquidity", json!({})).await;
     assert_eq!(
         dec(&l2["bestand"]["amount"]),
         dec(&l1["bestand"]["amount"]) - dec(&p["remainder"])
     );
     assert_eq!(
-        l2["letzte_bankdaten"], "2026-07-20",
-        "after the last bank statement of the seed (2026-07-18), on the day of the instance clock"
+        l2["letzte_bankdaten"], "2026-09-25",
+        "after the last bank payment of the seed (2026-09-15), on the day of the instance clock"
     );
 }
 
@@ -1064,8 +1051,7 @@ async fn two_bankkonten_on_one_konto_stand_on_their_own_sides() {
 /// Rechnungsnummer; another Mandant's rows never appear.
 #[tokio::test(flavor = "multi_thread")]
 async fn verlauf_and_search() {
-    let i = start("2026-06-15T09:00:00Z").await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = seeded("2026-06-15T09:00:00Z", Some("muster-gmbh")).await;
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
     let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();

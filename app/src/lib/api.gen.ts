@@ -854,6 +854,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.mark_payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a Rückfrage asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
+        post: operations["bank_transaction.mark_payout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.propose_category": {
         parameters: {
             query?: never;
@@ -1602,6 +1619,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/distribution.issue_certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen. Locked once issued: called again it returns the issued one. When the posted amounts are higher than the issued ones, it issues the Ergänzende Steuerbescheinigung over the difference; any other correction is refused. Not for income received before 2026. */
+        post: operations["distribution.issue_certificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/distribution.post": {
         parameters: {
             query?: never;
@@ -2293,6 +2327,40 @@ export interface paths {
         put?: never;
         /** Records a Gesellschafter of a GmbH or UG, or a change of one from a day: name, address, natural person or Kapitalgesellschaft, nominal Geschäftsanteil (0 when leaving), the Kirchensteuermerkmal with its day, the details for the Transparenzregister. Returns the Stand on that day with the Stammkapital check. */
         post: operations["gesellschafter.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/gesellschafterliste.record_filed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs. 1 GmbHG); the reminder after a change of the Gesellschafter without a notary ends once the day is on or after the change. Not a day in the future. Returns the Stand of today. */
+        post: operations["gesellschafterliste.record_filed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/gesellschaftsvertrag.record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records from a day what the product reads of the Gesellschaftsvertrag of a GmbH or UG: the Stammkapital in whole Euro (a GmbH at least the amount of § 5 Abs. 1 GmbHG), another key of distribution if the articles set one, and the Geschäftsführer by name. Returns the Stand with the check of the Stammkapital against the Geschäftsanteile and the books. */
+        post: operations["gesellschaftsvertrag.record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3704,6 +3772,40 @@ export interface paths {
         put?: never;
         /** Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed. */
         post: operations["payment.record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payment_provider.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider. */
+        post: operations["payment_provider.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payment_provider.set_receipt_method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open Rückfragen for it are settled. A different method later is refused. */
+        post: operations["payment_provider.set_receipt_method"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5954,6 +6056,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/disclosure.proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure. */
+        post: operations["disclosure.proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/distribution.available": {
         parameters: {
             query?: never;
@@ -5982,6 +6101,23 @@ export interface paths {
         put?: never;
         /** The data of the Steuerbescheinigung per Gesellschafter of a posted distribution (§ 45a Abs. 2 EStG): Kapitalerträge, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer, day of payment. Refused before the distribution with the payment of the withheld tax is posted (distribution.post). The document itself is not built. */
         post: operations["distribution.certificate_data"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/distribution.certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Steuerbescheinigungen issued for a distribution, each with its PDF. */
+        post: operations["distribution.certificates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6762,7 +6898,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows. */
+        /** Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows. */
         post: operations["invoice.list"];
         delete?: never;
         options?: never;
@@ -7376,6 +7512,23 @@ export interface paths {
         put?: never;
         /** The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download. */
         post: operations["opening_balance_sheet.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/payment_provider.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The payment providers of the Mandant with seat and receipt method, by name. */
+        post: operations["payment_provider.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8821,8 +8974,10 @@ export interface components {
             /** @description The periods neither transmitted nor recorded as filed elsewhere. */
             offen: string[];
             /**
-             * @description Per field of the yearly form with a Voranmeldung pair: (field, value of the year, sum of
-             *     the transmitted Voranmeldungen).
+             * @description Per field of the yearly form with a Voranmeldung pair: (field, cent-exact value of the year,
+             *     cent-exact sum of the same Buchungen over the Voranmeldungen). Both sides are cent-exact: the
+             *     cents each Voranmeldung drops are no difference (kb umsatzsteuererklaerung-jahr.md, "Harte
+             *     Abstimmung"); a Voranmeldung that went out differently is in `differenzen`.
              */
             paare: [
                 string,
@@ -9139,8 +9294,12 @@ export interface components {
              * @default null
              */
             date_of_birth?: string | null;
-            /** @description The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left. */
-            geschaeftsanteil: string | number;
+            /**
+             * @description The nominal Geschäftsanteil in whole Euro (§ 5 Abs. 2 GmbHG), all shares together; 0 when
+             *     the Gesellschafter left. With `shares` it is their sum and may be left out.
+             * @default 0
+             */
+            geschaeftsanteil?: string | number;
             /**
              * Format: uuid
              * @description Set to change a Gesellschafter recorded before; absent for a new one.
@@ -9160,8 +9319,19 @@ export interface components {
              */
             kirchensteuermerkmal_am?: string | null;
             name: string;
+            /**
+             * @description A notary took part in the change: the notary files the new Gesellschafterliste (§ 40 Abs. 2
+             *     GmbHG), so no reminder to the Geschäftsführer.
+             * @default false
+             */
+            notary_involved?: boolean;
             /** @default  */
             postal_address?: string;
+            /**
+             * @description The numbered Geschäftsanteile of the Gesellschafterliste (§ 40 Abs. 1 GmbHG), each in whole Euro.
+             * @default []
+             */
+            shares?: components["schemas"]["Geschaeftsanteil"][];
             /** @default [] */
             staatsangehoerigkeiten?: string[];
             /**
@@ -9614,12 +9784,29 @@ export interface components {
         Anteilsstand: {
             /** Format: date */
             am: string;
+            /**
+             * @description The balance of the Konto of erworbene eigene Anteile (SKR04 2909, SKR03 0819; Soll minus
+             *     Haben): not 0 opens the warning eigene_anteile, and a distribution is not split.
+             */
+            eigene_anteile: string | number;
             gesellschafter: components["schemas"]["GesellschafterStand"][];
-            /** @description The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll). */
+            /**
+             * @description The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll), without
+             *     erworbene eigene Anteile and nicht eingeforderte ausstehende Einlagen.
+             */
             kontosaldo: string | number;
-            /** @description The sum of the Geschäftsanteile. */
+            /**
+             * @description The Stammkapital of the Gesellschaftsvertrag (gesellschaftsvertrag.record), else the sum of
+             *     the Geschäftsanteile.
+             */
             stammkapital: string | number;
+            /** @description Warning stammkapital_weicht_ab is open: a distribution is not split onto the Gesellschafter. */
+            stammkapital_weicht_ab: boolean;
+            /** @description The sum of the Nennbeträge of all Geschäftsanteile. */
+            sum_of_shares: string | number;
             transparenzregister: components["schemas"]["Transparenz"];
+            /** @description The other key of distribution the Gesellschaftsvertrag sets, if recorded (§ 29 Abs. 3 Satz 2 GmbHG). */
+            verteilungsmassstab?: string | null;
         };
         Antrag: {
             /**
@@ -9701,6 +9888,12 @@ export interface components {
          *     the Anzahlungsrechnung, the day of the last receipt, the Entgelt and the tax received.
          */
         AnzahlungAbzug: {
+            /**
+             * Format: date
+             * @description The date of the Anzahlungsrechnung: in CII only the first one fits BG-3, so BT-22 names
+             *     each with number and date (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md 4.5, Regel 2).
+             */
+            issued_on: string;
             net: string | number;
             number: string;
             /** Format: date */
@@ -10892,10 +11085,16 @@ export interface components {
             deviation: string | number;
             erklaert: string | number;
             /**
-             * @description The lines a difference follows from by the formulas of the Formulardefinition ("folgt aus
-             *     Zeile ..."); empty for an own difference or where no formula holds.
+             * @description The lines a difference follows from ("folgt aus Zeile ..."): the formula of the line,
+             *     applied to the lines of the same Bescheid, gives exactly its amount. Empty for an own
+             *     difference.
              */
             folgt_aus: string[];
+            /**
+             * @description What the formula of the line gives over the lines of the Bescheid when that is not the
+             *     amount of the Bescheid ("nicht aus den Zeilen des Bescheids nachvollziehbar"; no tolerance).
+             */
+            formula_result?: string | number | null;
             name: string;
             /** @description The key of the declared value (a line of the Meldung or of the typed values). */
             schluessel: string;
@@ -10971,6 +11170,8 @@ export interface components {
         Bescheinigung: {
             daten: components["schemas"]["Bescheinigungsdaten"];
             gesellschafter: string;
+            /** @description From the Kirchensteuermerkmal of the resolution, where recorded. */
+            religionsgemeinschaft?: string | null;
         };
         BescheinigungPayload: {
             /**
@@ -11211,7 +11412,7 @@ export interface components {
             teilnehmer: string[];
         };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
-        Bezahlt: ("bank" | "bar") | "noch_offen" | "privat_ausgelegt";
+        Bezahlt: ("bank" | "bar") | "noch_offen" | "card" | "credit_card" | "privat_ausgelegt";
         /**
          * @description How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
          *     (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
@@ -12792,7 +12993,8 @@ export interface components {
             /** @default null */
             erstattet?: boolean | null;
             /**
-             * @description Money back from the issuer: the Buchung has the opposite sign.
+             * @description Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
+             *     the opposite sign.
              * @default false
              */
             erstattung?: boolean;
@@ -12828,6 +13030,13 @@ export interface components {
              * @default null
              */
             prepayments?: string[] | null;
+            /**
+             * Format: date
+             * @description With `erstattung`: the day the money went back, which decides the period of the change of
+             *     the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+             * @default null
+             */
+            refunded_on?: string | null;
             /** @default null */
             text?: string | null;
         };
@@ -13674,6 +13883,11 @@ export interface components {
             /** @description person, port or struktur. */
             source: string;
         };
+        FinanzamtVazNotice: {
+            /** Format: date */
+            received_on: string;
+            voranmeldungszeitraum: components["schemas"]["Voranmeldungszeitraum"];
+        };
         FixLauf: {
             brutto: string | number;
             /** Format: uuid */
@@ -14257,6 +14471,16 @@ export interface components {
              */
             question_id?: string | null;
         };
+        /** @description One numbered Geschäftsanteil. */
+        Geschaeftsanteil: {
+            /** @description The Nennbetrag in whole Euro. */
+            nominal: string | number;
+            /**
+             * Format: uint32
+             * @description The laufende Nummer in the Gesellschafterliste.
+             */
+            number: number;
+        };
         Geschaeftspartner: {
             /** Format: date-time */
             archived_at?: string | null;
@@ -14365,8 +14589,12 @@ export interface components {
              * @default null
              */
             date_of_birth?: string | null;
-            /** @description The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left. */
-            geschaeftsanteil: string | number;
+            /**
+             * @description The nominal Geschäftsanteil in whole Euro (§ 5 Abs. 2 GmbHG), all shares together; 0 when
+             *     the Gesellschafter left. With `shares` it is their sum and may be left out.
+             * @default 0
+             */
+            geschaeftsanteil?: string | number;
             /**
              * Format: uuid
              * @description Set to change a Gesellschafter recorded before; absent for a new one.
@@ -14386,10 +14614,23 @@ export interface components {
              */
             kirchensteuermerkmal_am?: string | null;
             name: string;
-            /** @description Share of the Stammkapital in percent (two decimals). */
+            /**
+             * @description A notary took part in the change: the notary files the new Gesellschafterliste (§ 40 Abs. 2
+             *     GmbHG), so no reminder to the Geschäftsführer.
+             * @default false
+             */
+            notary_involved?: boolean;
+            /** @description Share of the Stammkapital in percent (two decimals), all shares together. */
             percent: string | number;
             /** @default  */
             postal_address?: string;
+            /** @description The percent of each numbered share, in the order of `shares` (§ 40 Abs. 1 Satz 1 GmbHG). */
+            share_percent: (string | number)[];
+            /**
+             * @description The numbered Geschäftsanteile of the Gesellschafterliste (§ 40 Abs. 1 GmbHG), each in whole Euro.
+             * @default []
+             */
+            shares?: components["schemas"]["Geschaeftsanteil"][];
             /** @default [] */
             staatsangehoerigkeiten?: string[];
             /**
@@ -14399,6 +14640,31 @@ export interface components {
             valid_from: string;
             /** @default null */
             wohnort?: string | null;
+        };
+        GesellschafterlisteFiled: {
+            /**
+             * Format: date
+             * @description The day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister.
+             */
+            filed_on: string;
+        };
+        /** @description The Gesellschaftsvertrag as far as the product reads it, from a day. */
+        Gesellschaftsvertrag: {
+            /**
+             * @description The Geschäftsführer by name: proposed as fictitious wirtschaftlich Berechtigte when nobody
+             *     else is (§ 3 Abs. 2 Satz 5 GwG).
+             * @default []
+             */
+            geschaeftsfuehrer?: string[];
+            /** @description The Stammkapital in whole Euro. */
+            stammkapital: string | number;
+            /** Format: date */
+            valid_from: string;
+            /**
+             * @description Another key of distribution than the Geschäftsanteile, as the articles word it.
+             * @default null
+             */
+            verteilungsmassstab?: string | null;
         };
         Gesendet: {
             dispatch: components["schemas"]["RechnungZustellung"];
@@ -14537,6 +14803,11 @@ export interface components {
              */
             erste_einstellung?: string | null;
             /**
+             * @description The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal.
+             * @default null
+             */
+            finanzamt_notice?: components["schemas"]["FinanzamtVazNotice"] | null;
+            /**
              * Format: date
              * @description The day the Gewerbeanzeige was made ("angezeigt am").
              * @default null
@@ -14547,6 +14818,12 @@ export interface components {
              * @default null
              */
             start?: string | null;
+            /**
+             * @description How the activity began; asked before a Voranmeldungszeitraum is proposed. For a
+             *     Vorratsgesellschaft `start` is the day its activity began, for a Firmenmantel the takeover.
+             * @default null
+             */
+            start_kind?: components["schemas"]["StartKind"] | null;
             /**
              * @description The expected Umsatzsteuer of the year of the start (a planning figure of the founders); the
              *     Voranmeldungszeitraum of a start within the suspension of § 18 Abs. 2 Satz 4 UStG follows it.
@@ -15345,6 +15622,11 @@ export interface components {
         /** @enum {string} */
         Kind: "command" | "query";
         Kirchensteuermerkmal: {
+            /**
+             * @description The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
+             *     Steuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.
+             */
+            religionsgemeinschaft?: string | null;
             /** @description 8 or 9 (percent), as the Bundeszentralamt für Steuern returned it. */
             satz: string | number;
             /**
@@ -17205,6 +17487,12 @@ export interface components {
             rows: components["schemas"]["ZeileEingabe"][];
             text: string;
         };
+        MarkPayoutPayload: {
+            /** Format: uuid */
+            payment_provider_id: string;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         /**
          * @description The remote MCP endpoint `/mcp` (`DECUMA_MCP`): `aus` (default), `an` (with an API-Schlüssel),
          *     `oauth` (also apps a person connects over OAuth, with this installation as authorization server).
@@ -17436,6 +17724,11 @@ export interface components {
             /** Format: date */
             von: string;
             year: string;
+        };
+        MethodPayload: {
+            /** Format: uuid */
+            payment_provider_id: string;
+            receipt_method: components["schemas"]["ReceiptMethod"];
         };
         MinijobErgebnis: {
             an_die_minijob_zentrale: string | number;
@@ -17725,6 +18018,13 @@ export interface components {
             belegdatum: string;
             /**
              * Format: date
+             * @description Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as the
+             *     day of payment, confirmed with this list; a payment before the supply moves the Vorsteuer to
+             *     it (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7). Nothing else is asked.
+             */
+            card_payment_day?: string | null;
+            /**
+             * Format: date
              * @description The day the Beleg came into Decuma.
              */
             eingang: string;
@@ -17842,6 +18142,30 @@ export interface components {
             beleg_id?: string | null;
             /** @description hinterlegung (Kleinstkapitalgesellschaft only) or veroeffentlichung. */
             weg: string;
+            /** Format: int32 */
+            year: number;
+        };
+        /** @description What the file holds and leaves out, and the proposed way. */
+        OffenlegungVorschlag: {
+            bestandteile: string[];
+            /** @description Hinterlegung needs the declaration of § 326 Abs. 2 Satz 2 HGB, which the person confirms. */
+            erklaerung_zu_den_merkmalen: boolean;
+            /** Format: date */
+            feststellung_am: string;
+            /**
+             * @description pdf: the documents to upload. The XBRL file is not offered while it is not checked against
+             *     every rule of the platform.
+             */
+            format: string;
+            hinweis: string;
+            next_step: string;
+            nicht_enthalten: string[];
+            /** @description veroeffentlichung or hinterlegung (the way of jahresabschluss.record_disclosure). */
+            vorschlag: string;
+            /** Format: int32 */
+            year: number;
+        };
+        OffenlegungVorschlagPayload: {
             /** Format: int32 */
             year: number;
         };
@@ -18031,10 +18355,38 @@ export interface components {
             posten: components["schemas"]["Posten"][];
             reason: string;
         };
+        PaymentProvider: {
+            /** Format: date-time */
+            created_at: string;
+            name: string;
+            /** Format: uuid */
+            payment_provider_id: string;
+            /** @description Null until chosen (payment_provider.set_receipt_method or the Rückfrage). */
+            receipt_method?: components["schemas"]["ReceiptMethod"] | null;
+            /** Format: date */
+            receipt_method_since?: string | null;
+            seat: components["schemas"]["Seat"];
+        };
+        PayoutMarked: {
+            /** Format: uuid */
+            payment_provider_id: string;
+            /**
+             * Format: uuid
+             * @description The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).
+             */
+            question_id?: string | null;
+            /** Format: uuid */
+            umsatz_id: string;
+        };
         PayrollDocument: {
             /** Format: uuid */
             employee_id: string;
             file: components["schemas"]["PayrollDocumentFile"];
+            /**
+             * @description An Entgeltbescheinigung lacking an item of § 1 EBV: kept as stored, not to be handed out
+             *     (entgeltbescheinigung.get refuses it with the next step).
+             */
+            incomplete: boolean;
             /** @description entgeltbescheinigung or lohnkonto. */
             kind: string;
             name: string;
@@ -18406,6 +18758,15 @@ export interface components {
             name: string;
             profile: components["schemas"]["Profil"];
         };
+        ProviderList: {
+            rows: components["schemas"]["PaymentProvider"][];
+        };
+        ProviderNew: {
+            name: string;
+            /** @default null */
+            receipt_method?: components["schemas"]["ReceiptMethod"] | null;
+            seat: components["schemas"]["Seat"];
+        };
         PruefungDateien: {
             files: components["schemas"]["ExportDatei"][];
         };
@@ -18529,6 +18890,7 @@ export interface components {
             /** Format: uuid */
             beleg_id: string;
         };
+        ReceiptMethod: "customer_payment" | "available_balance" | "bank_credit";
         Rechnung: {
             /** @description The gross less the Anzahlungen deducted. */
             amount_due: string | number;
@@ -19345,6 +19707,8 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /** @description Where the provider is seated. */
+        Seat: ("inland" | "drittland") | "eu";
         /** @enum {string} */
         Seite: "soll" | "haben";
         SeiteInfo: {
@@ -19855,6 +20219,11 @@ export interface components {
              */
             am?: string | null;
         };
+        /**
+         * @description How the activity of a new company began (kb verwaltung/gruendung-steuerliche-erfassung.md,
+         *     "Folgen für die Software": the question the product asks).
+         */
+        StartKind: "new" | "vorratsgesellschaft" | "firmenmantel";
         StatusPayload: {
             /** Format: uuid */
             quote_id: string;
@@ -19903,6 +20272,73 @@ export interface components {
             netto: string | number;
             satz: string | number;
             steuer: string | number;
+        };
+        Steuerbescheinigung: {
+            /** Format: date */
+            ausgestellt_am: string;
+            /** @description The PDF, base64. */
+            content: string;
+            daten: components["schemas"]["SteuerbescheinigungDaten"];
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            media_type: string;
+        };
+        /** @description The amounts a Steuerbescheinigung states. */
+        SteuerbescheinigungBetraege: {
+            kapitalertraege: string | number;
+            kapitalertragsteuer: string | number;
+            /** @default 0 */
+            kirchensteuer?: string | number;
+            solidaritaetszuschlag: string | number;
+        };
+        /** @description What the document shows. */
+        SteuerbescheinigungDaten: {
+            /** Format: date */
+            beschluss_vom: string;
+            betraege: components["schemas"]["SteuerbescheinigungBetraege"];
+            /** @description The Ergänzende Steuerbescheinigung over a difference (Rn. 6). */
+            ergaenzend: boolean;
+            /** @description The Gesellschafter (Gläubiger) and the address. */
+            glaeubiger: string;
+            glaeubiger_anschrift: string;
+            leistungen_aus_dem_einlagekonto: string | number;
+            /** @description The Religionsgemeinschaft that levies the Kirchensteuer; only with Kirchensteuer. */
+            religionsgemeinschaft?: string | null;
+            /**
+             * @description The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a
+             *     short name only with a WKN or ISIN, Rn. 46), and its address.
+             */
+            schuldner: string;
+            schuldner_anschrift: string;
+            /** Format: date */
+            zahlungstag: string;
+            /**
+             * Format: int32
+             * @description The business year the distribution is for.
+             */
+            zeitraum: number;
+        };
+        SteuerbescheinigungListePayload: {
+            /** Format: uuid */
+            beschluss_id: string;
+        };
+        SteuerbescheinigungPayload: {
+            /** @description The Gesellschafter's address for the address field. */
+            anschrift: string;
+            /**
+             * Format: uuid
+             * @description The Gesellschafterbeschluss of the posted distribution.
+             */
+            beschluss_id: string;
+            /** @description The Gesellschafter as named in the distribution. */
+            gesellschafter: string;
+            /**
+             * @description Needed when Kirchensteuer was withheld; default the one stored with the Kirchensteuermerkmal
+             *     of the Gesellschafter.
+             * @default null
+             */
+            religionsgemeinschaft?: string | null;
         };
         /** @description A Steuerschlüssel as the queries show it, with its source. */
         Steuerschluessel: {
@@ -20498,13 +20934,32 @@ export interface components {
             /** @description Set while a change of the Gesellschafter is newer than the last notification. */
             erinnerung?: string | null;
             /**
+             * @description The proposal is the Geschäftsführer (§ 3 Abs. 2 Satz 5 GwG): nobody holds more than the share
+             *     and no company is involved.
+             */
+            fictitious: boolean;
+            /**
+             * @description Set after a change of the Gesellschafter without a notary until the day the new
+             *     Gesellschafterliste was filed is recorded (gesellschafterliste.record_filed): the
+             *     Geschäftsführer file it (§ 40 Abs. 1 GmbHG).
+             */
+            gesellschafterliste?: string | null;
+            /**
+             * Format: date
+             * @description The day the Geschäftsführer last filed the Gesellschafterliste, as recorded.
+             */
+            gesellschafterliste_filed_on?: string | null;
+            /**
              * Format: date
              * @description The day of the last notification filed (an Einreichung of kind registermitteilung).
              */
             letzte_mitteilung?: string | null;
-            /** @description A Gesellschafter is a company: who stands behind it is not derived. */
+            /** @description A Gesellschafter is a company: who stands behind it is not derived; asked instead. */
             mittelbar: boolean;
-            /** @description Natural persons holding directly more than the share of § 3 Abs. 2 GwG. */
+            /**
+             * @description The proposal for the person to confirm: natural persons holding directly more than the
+             *     share of § 3 Abs. 2 GwG, or the Geschäftsführer as fictitious ones (`fictitious`).
+             */
             wirtschaftlich_berechtigte: string[];
         };
         Treffer: {
@@ -20962,12 +21417,18 @@ export interface components {
         VazVorschlag: {
             /** @description The period in the master data from a day of the year of the start, once confirmed. */
             bestaetigt?: components["schemas"]["Voranmeldungszeitraum"] | null;
+            /** @description The proposal for the year after the start (§ 18 Abs. 2 Satz 4 and 5 UStG), where it follows. */
+            next_year?: components["schemas"]["Voranmeldungszeitraum"] | null;
             /** @description None while the planning figure it depends on is missing. */
             proposal?: components["schemas"]["Voranmeldungszeitraum"] | null;
+            /** @description The question asked first: how the activity began (start_kind). */
+            question?: string | null;
             reason: string;
             /** Format: int32 */
             year: number;
         };
+        /** @description Whose vehicle a fuel or vehicle cost is for. */
+        Vehicle: "company" | "owner" | "other";
         VeranlagungErgebnis: {
             /**
              * @description The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
@@ -21286,7 +21747,10 @@ export interface components {
             created_at: string;
             created_by: unknown;
             next_step: components["schemas"]["EingangSchritt"];
-            /** @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook). */
+            /**
+             * @description How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
+             *     webhook), created (made in Decuma itself, such as an issued Rechnung).
+             */
             quelle?: string | null;
             question_open: boolean;
             state: string;
@@ -21961,6 +22425,12 @@ export interface components {
              */
             cost_center_id?: string | null;
             /**
+             * @description A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):
+             *     never Vorsteuer; the base of the line is asked.
+             * @default null
+             */
+            foreign_vat?: string | number | null;
+            /**
              * Format: date
              * @description A line performed on a day of its own (a Teilleistung of a Rechnung); default the
              *     Leistungsdatum of the Beleg.
@@ -21976,6 +22446,12 @@ export interface components {
             /** @default null */
             netto?: string | number | null;
             /**
+             * @description The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
+             *     deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+             * @default false
+             */
+            partly_deductible?: boolean;
+            /**
              * @description As the invoice states it; computed per line to the cent when absent.
              * @default null
              */
@@ -21990,6 +22466,17 @@ export interface components {
              * @default null
              */
             steuerschluessel?: string | null;
+            /**
+             * @description With `vehicle`: the business trip is documented (date, destination, occasion, km).
+             * @default false
+             */
+            trip_documented?: boolean;
+            /**
+             * @description Fuel or another running cost of a vehicle: whose vehicle it is (kb
+             *     umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen").
+             * @default null
+             */
+            vehicle?: components["schemas"]["Vehicle"] | null;
             /**
              * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
              *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
@@ -24465,6 +24952,46 @@ export interface operations {
             };
         };
     };
+    "bank_transaction.mark_payout": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["MarkPayoutPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutMarked"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bank_transaction.propose_category": {
         parameters: {
             query?: never;
@@ -26247,6 +26774,46 @@ export interface operations {
             };
         };
     };
+    "distribution.issue_certificate": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SteuerbescheinigungPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Steuerbescheinigung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "distribution.post": {
         parameters: {
             query?: never;
@@ -27861,6 +28428,86 @@ export interface operations {
             content: {
                 "application/json": {
                     payload?: components["schemas"]["Angaben"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anteilsstand"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "gesellschafterliste.record_filed": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["GesellschafterlisteFiled"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anteilsstand"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "gesellschaftsvertrag.record": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Gesellschaftsvertrag"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
@@ -31196,6 +31843,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZahlungErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.create": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["ProviderNew"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvider"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.set_receipt_method": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["MethodPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvider"];
                 };
             };
             /** @description Problem */
@@ -36461,6 +37188,46 @@ export interface operations {
             };
         };
     };
+    "disclosure.proposal": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["OffenlegungVorschlagPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffenlegungVorschlag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "distribution.available": {
         parameters: {
             query?: never;
@@ -36528,6 +37295,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bescheinigung"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "distribution.certificates": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SteuerbescheinigungListePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Steuerbescheinigung"][];
                 };
             };
             /** @description Problem */
@@ -39778,6 +40585,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpeningBalanceSheet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderList"];
                 };
             };
             /** @description Problem */

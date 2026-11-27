@@ -7,7 +7,7 @@ use base64::Engine;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_belege::Ablage;
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
+use decuma_commands::{BoxFuture, Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::{Lesung, ReadError, Seite};
 use serde::{Deserialize, Serialize};
@@ -750,7 +750,7 @@ impl Command for Einliefern {
                         .bind(id)
                         .fetch_one(ctx.db())
                         .await?;
-                if unread && ctx.services.get::<Lesung>().is_ok() {
+                if unread && reading_offered(ctx).await? {
                     ctx.warn(
                         "read_again",
                         &format!("Beleg {nummer} is still unread; read it again with beleg.read_again."),
@@ -1045,6 +1045,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistungsdatum: None,
                 mitbenutzung: None,
                 wirtschaftsgut: None,
+                ..Default::default()
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1087,6 +1088,7 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 zeilen,
             },
             erstattung: false,
+            refunded_on: None,
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,
@@ -1261,7 +1263,8 @@ pub struct Vorgangszeile {
     /// names it).
     #[serde(rename = "category")]
     pub kategorie: Option<String>,
-    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
+    /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     pub quelle: Option<String>,
 }
 
@@ -1296,6 +1299,7 @@ type VorgangRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<Betrag>,
 );
 
 impl Felder {
@@ -1340,19 +1344,30 @@ fn rang(zustand: &str) -> u8 {
 }
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
+    // The Belege of a Vorgang as case.get reads them: delivered to it, or cited by its Buchung.
     let rows: Vec<VorgangRow> = sqlx::query_as(
-        "select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
-           (select array_agg(b.id order by b.nummer) from beleg b where b.vorgang_id = v.id),
-           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
+        "with vorgang_beleg as (select vorgang_id as vorgang, id from beleg where vorgang_id is not null
+           union select b.vorgang_id, bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id is not null)
+         select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
+           (select array_agg(b.id order by b.nummer) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
+           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)
              order by d.erfasst_am desc, d.id desc limit 1),
-           (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
+           (select min(b.eingang_am) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
            (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
-             (select case e.kanal when 'app' then 'upload' when 'email' then 'email' when 'datei_import' then 'bank' else 'api' end
-              from beleg b join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
-           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie')
+             (select case when e.id is null then 'created' when e.kanal = 'app' then 'upload' when e.kanal = 'email' then 'email'
+                when e.kanal = 'datei_import' then 'bank' else 'api' end
+              from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id) order by b.nummer limit 1) end,
+           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'),
+           -- The gross amount where the Belegdaten carry none (lines typed net): the lines of the first
+           -- standing Buchung without a tax role are the Gegenkonto, the amount owed or paid (also under
+           -- reverse charge); a Buchung without roles counts its Soll side.
+           (select case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
+      else sum(z.betrag) filter (where z.seite = 'soll') end
+    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
+      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1))
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
@@ -1375,6 +1390,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 buchungstext,
                 quelle,
                 vorgeschlagen,
+                gebucht_brutto,
             )| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
@@ -1403,7 +1419,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     zeile,
                     betrag: f
                         .brutto_gesamt()
-                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
+                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok()))
+                        .or(gebucht_brutto),
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
@@ -1520,6 +1537,25 @@ type BelegRow = (
     Option<Uuid>,
 );
 
+/// Extension point: whether `beleg.read_again` would read for this caller now. A build that
+/// installs its reading port per Command (behind a feature flag, a balance or a limit) answers it;
+/// without one, the installation reads when it has a reading port.
+pub trait ReadingCheck: Send + Sync {
+    fn offered<'a>(&'a self, ctx: &'a mut Ctx) -> BoxFuture<'a, Result<bool, Error>>;
+}
+
+/// The service that carries a build's `ReadingCheck`.
+#[derive(Clone)]
+pub struct ReadingOffered(pub std::sync::Arc<dyn ReadingCheck>);
+
+/// Whether reading a Beleg again is offered: `can_read_again` and the hint on a duplicate.
+async fn reading_offered(ctx: &mut Ctx) -> Result<bool, Error> {
+    match ctx.services.get::<ReadingOffered>() {
+        Ok(c) => c.0.offered(ctx).await,
+        Err(_) => Ok(ctx.services.get::<Lesung>().is_ok()),
+    }
+}
+
 pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error> {
     let row: Option<BelegRow> = sqlx::query_as(
         "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id from beleg where id = $1",
@@ -1566,7 +1602,7 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         None
     };
     Ok(Beleg {
-        can_read_again: unread && ctx.services.get::<Lesung>().is_ok(),
+        can_read_again: unread && reading_offered(ctx).await?,
         reading_failure: reading_failure.map(|r| if r { "retryable" } else { "final" }.into()),
         wartet_auf_berichtigung,
         beleg_id,
@@ -1714,6 +1750,13 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         "eu" => s.pick("In another EU member state", "In einem anderen EU-Staat"),
         "drittland" => s.pick("Outside the EU", "Außerhalb der EU"),
         "sofortabzug" => s.pick("Immediate write-off", "Sofortabzug"),
+        "customer_payment" => s.pick("The day the customer paid the provider", "Der Tag, an dem der Kunde an den Zahlungsdienstleister zahlte"),
+        "available_balance" => s.pick("The day the amount was available at the provider", "Der Tag, an dem der Betrag beim Zahlungsdienstleister verfügbar war"),
+        "bank_credit" => s.pick("The day of the credit to the Bankkonto", "Der Tag der Gutschrift auf dem Bankkonto"),
+        "tax_free" => s.pick("Tax-free payment service", "Steuerfrei als Zahlungsverkehr"),
+        "reverse_charge" => s.pick("Taxable, I owe the tax (§ 13b UStG)", "Steuerpflichtig, ich schulde die Steuer (§ 13b UStG)"),
+        "payment_stands" => s.pick("The card payment stands as recorded", "Die Kartenzahlung stimmt so"),
+        "capture_corrected" => s.pick("I correct the capture", "Ich korrigiere die Erfassung"),
         "sammelposten" => s.pick("Sammelposten (pool)", "Sammelposten"),
         other => other,
     }
@@ -2622,7 +2665,14 @@ impl Command for RueckfrageBeantworten {
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == crate::zahlungsdienstleister::METHODE_RUECKFRAGE {
+            crate::zahlungsdienstleister::methode_beantworten(ctx, p.rueckfrage_id, &p.antwort).await?;
+            erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == crate::zahlungsdienstleister::GEBUEHR_RUECKFRAGE {
+            buchung_id = crate::zahlungsdienstleister::gebuehr_beantworten(ctx, p.rueckfrage_id, &p.antwort).await?;
+            erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "ueberzahlung"
+            || art.starts_with("card_payment_")
             || art == "voranmeldungszeitraum"
             || art == "serie_unvollstaendig"
             || art == "zahlung_vor_mahnung"

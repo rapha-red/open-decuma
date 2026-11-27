@@ -1,0 +1,22 @@
+# The Gesellschafter of a GmbH or UG as master data (Verwaltung, #134; kb verwaltung/gesellschafter-stammdaten.md):
+# the least Stammkapital of a GmbH. Read by decuma-verwaltung::anteile, checked by the cases vw-ges-*.
+art = "verwaltung"
+kennung = "gesellschafter"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__5.html"
+abgerufen_am = 2026-11-26
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "mindeststammkapital_gmbh"
+wert = "25000"
+norm = "§ 5 Abs. 1 GmbHG: Stammkapital mindestens 25.000 Euro; darunter nur als UG (haftungsbeschränkt), § 5a Abs. 1 GmbHG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gmbhg/__5.html"
+abgerufen_am = 2026-11-26

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use decuma_core::{Clock as _, SettableClock, Uuid};
+use decuma_core::{Clock as _, SettableClock};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 const FR: &str = "FR12345678901"; // leakguard: allow (format pattern of the kb)
 const NL: &str = "NL123456789B01"; // leakguard: allow (format pattern of the kb)
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 struct I {
     ablage_dir: std::path::PathBuf,
@@ -26,27 +27,18 @@ struct I {
 }
 
 async fn start(zeit: &str) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    seeded(zeit, None).await
+}
+
+/// The instance at `zeit` on a copy of the seeded template of `seed`, or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>) -> I {
+    let o = common::open(zeit, seed).await;
     I {
-        ablage_dir,
-        db,
-        url,
-        app,
-        clock,
+        url: common::serve(&o.app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app: o.app,
+        clock: o.clock,
         http: reqwest::Client::new(),
         geheimnisse: Default::default(),
     }

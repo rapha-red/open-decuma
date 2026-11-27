@@ -1,0 +1,38 @@
+# Nachtrag to steuerschluessel standard 2026 (regelwerk/README.md, "Nachtrag"; ustva9): the keys of a tax-free
+# or non-taxable own turnover (Kennzahl 43, 48, 45, 60) whose period of a change of the base (a refund, a credit
+# note) the sources leave open: § 17 Abs. 1 UStG names the steuerpflichtiger Umsatz, the Anleitung USt 1 E 2026
+# names no period for a change of these lines (kb umsatzsteuer/steuerschluessel-und-kennzahlen.md, "Meldezeitraum
+# je Kennzahl", last point, and "Offene Punkte"; catalog ustva-kor-rueckzahlung-frei-001). A refund on such a key
+# is refused with a next step (erfassung::erstattung_tag). `merkmale` is a list, so a Nachtrag can add it.
+art = "steuerschluessel"
+kennung = "standard_nachtrag_2"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "FREI_MIT_VST.erstattung"
+ergaenzt = "FREI_MIT_VST"
+merkmale = ["erstattung_zeitraum_offen"]
+
+[[eintrag]]
+schluessel = "FREI_OHNE_VST.erstattung"
+ergaenzt = "FREI_OHNE_VST"
+merkmale = ["erstattung_zeitraum_offen"]
+
+[[eintrag]]
+schluessel = "NSTB_AUSLAND.erstattung"
+ergaenzt = "NSTB_AUSLAND"
+merkmale = ["erstattung_zeitraum_offen"]
+
+[[eintrag]]
+schluessel = "UST_13B_AUSGANG.erstattung"
+ergaenzt = "UST_13B_AUSGANG"
+merkmale = ["erstattung_zeitraum_offen"]

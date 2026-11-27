@@ -16,14 +16,7 @@ use crate::ebilanz::{self as eb, Fehler, Saldo};
 use crate::ebilanz_teile::{self as teile, Anlagenspiegel, Bvv, BvvEingabe};
 use crate::jahr_meldung::{Berechnung, Frage, Zeile};
 
-fn conflict(
-    en: impl Into<String>,
-    de: impl Into<String>,
-    next: impl Into<String>,
-    next_de: impl Into<String>,
-) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+use decuma_commands::conflict;
 
 fn wartet(jahr: i32) -> Error {
     conflict(
@@ -345,6 +338,18 @@ pub fn lauf_fehler(f: Fehler) -> Error {
             ),
             "Konto zuordnen",
             "Konto zuordnen",
+        ),
+        Fehler::SteuerlichUnzulaessig(k) => conflict(
+            format!(
+                "the Konten {} have a balance on a Posten that is not permitted in the tax balance sheet; a tax balance sheet that differs from the commercial one is not supported",
+                k.join(", ")
+            ),
+            format!(
+                "Die Konten {} haben einen Saldo auf einem Posten, der in der Steuerbilanz nicht zulässig ist; eine Steuerbilanz, die von der Handelsbilanz abweicht, unterstützt Decuma nicht.",
+                k.join(", ")
+            ),
+            "Hand in the E-Bilanz with another program and record it as filed elsewhere.",
+            "E-Bilanz mit einem anderen Programm abgeben und als extern abgegeben vermerken",
         ),
         Fehler::AktivaPassiva { aktiva, passiva } => conflict(
             format!("Aktiva {aktiva} and Passiva {passiva} differ; no E-Bilanz is made"),

@@ -106,17 +106,11 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
-pub(crate) fn conflict(en: impl Into<String>, de: impl Into<String>, next: &str, next_de: &str) -> Error {
-    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
-}
+pub(crate) use decuma_commands::conflict;
 
-pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+pub(crate) use decuma_commands::validation;
 
 /// The text in the caller's language.
 pub fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
@@ -472,6 +466,23 @@ pub(crate) async fn berechnen(
         ergebnis
             .pruefungen
             .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
+    }
+    // A payout without receipt method (Ist) or a provider's fee not classified, credited in the period.
+    let anbieter: Vec<(String, NaiveDate, Option<String>)> = sqlx::query_as(
+        "select r.art, u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+         where r.art in ('payout_receipt_method', 'provider_fee') and r.zustand = 'offen' and u.buchungstag between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    for (art, d, betrag) in anbieter {
+        if art == "provider_fee" {
+            let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
+            ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
+        } else {
+            ergebnis.pruefungen.push(formular::auszahlung_offen(ctx.sprache, d));
+        }
     }
     // A month of an unentgeltliche Wertabgabe ended in the period and not booked: the period is not
     // complete (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Verteilung Nr. 3).
@@ -837,6 +848,16 @@ pub async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
         status.ist = g.ist;
     }
     let abzug = abzug(ctx, meldung).await?;
+    if let Some(b) = abzug {
+        // The payment state of the Sondervorauszahlung: recorded as paid in the payment plan.
+        let gezahlt: bool = sqlx::query_scalar("select exists(select 1 from steuerzahlung where schluessel = $1)")
+            .bind(format!("svz-{}", z.von.year()))
+            .fetch_one(ctx.db())
+            .await?;
+        if let Some((en, de)) = formular::sondervorauszahlung_unbezahlt(b, gezahlt, z.von) {
+            ctx.warn("special_prepayment_unpaid", &en, &de);
+        }
+    }
     let letzte = gesendet.last().map_or(0, |g| g.version);
     let mut nummer = letzte + 1;
     let fest = gesendet.last().map(|g| g.ist);

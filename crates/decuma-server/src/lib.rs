@@ -29,7 +29,7 @@ pub mod ratenbegrenzung;
 pub mod referenzkurse;
 mod run;
 mod web;
-pub use run::run;
+pub use run::{run, seeded_database};
 
 pub use decuma_mandant::Mcp;
 
@@ -1018,7 +1018,7 @@ fn seed_text(name: &str) -> Result<&'static str> {
 }
 
 /// The names of every seed `seed` loads; each is loaded by at least one integration test
-/// (`decuma_server::seed` in crates/decuma-server/tests).
+/// (`Some("<seed>")` in crates/decuma-server/tests, a copy of its seeded template).
 pub const SEEDS: [&str; 6] = [
     "muster-gmbh",
     "muster-haushalt",
@@ -1095,6 +1095,17 @@ impl Abspielen {
             schritte: seed.schritte.into(),
             sprache,
         })
+    }
+
+    /// Continues from a database the seed was already replayed into (a copy of its seeded
+    /// template): the variables it kept.
+    pub fn mit_variablen(mut self, vars: &std::collections::BTreeMap<String, String>) -> Self {
+        self.schritte.clear();
+        self.vars.extend(
+            vars.iter()
+                .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))),
+        );
+        self
     }
 
     /// The variables kept so far (strings only).
@@ -1387,10 +1398,7 @@ mod seed_tests {
         assert_eq!(dateien, bekannt);
         for s in super::SEEDS {
             super::seed_zugang(s).unwrap();
-            assert!(
-                tests.contains(&format!("seed(&i.app, \"{s}\")")) || tests.contains(&format!("seed(&app, \"{s}\")")),
-                "no test loads the seed {s}"
-            );
+            assert!(tests.contains(&format!("Some(\"{s}\")")), "no test loads the seed {s}");
         }
     }
 }

@@ -3,16 +3,15 @@
 //! arrive through the API delivery (the file formats are tests/bank.rs). Amounts are round and
 //! synthetic; the IBANs are built at runtime. Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::sync::Arc;
-
-use decuma_core::{Betrag, SettableClock, Uuid};
+use decuma_core::Betrag;
 use decuma_regelwerk::Datei;
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::Connection;
 
-const PASSWORT: &str = "Muster-Passwort-4711";
+mod common;
+use common::PASSWORT;
 
 fn iban(n: u32) -> String {
     format!("DE{}{n:018}", "00")
@@ -42,26 +41,18 @@ fn regeln(f: impl Fn(&mut Vec<Datei>)) -> Vec<Datei> {
 }
 
 async fn start(zeit: &str, dateien: Vec<Datei>) -> I {
-    let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
-        .await
-        .unwrap();
-    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
-    let clock = Arc::new(SettableClock::new(zeit.parse().unwrap()));
-    decuma_regelwerk::laden(&pool, &dateien, decuma_core::Clock::now(&*clock))
-        .await
-        .unwrap();
-    let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
-    let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let app = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true).unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let router = decuma_server::router(app.clone());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    seeded(zeit, None, dateien).await
+}
+
+/// The instance at `zeit` with the rule files `dateien`, on a copy of the seeded template of `seed`
+/// or on an empty database.
+async fn seeded(zeit: &str, seed: Option<&str>, dateien: Vec<Datei>) -> I {
+    let o = common::open_with(zeit, seed, &dateien).await;
     I {
-        ablage_dir,
-        db,
-        url,
-        app,
+        url: common::serve(&o.app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app: o.app,
         http: reqwest::Client::new(),
     }
 }
@@ -1324,8 +1315,12 @@ async fn the_export_contains_payments_and_links() {
 /// each month in the other two formats adds nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seed_reconciles() {
-    let i = start("2026-06-15T09:00:00Z", decuma_regelwerk::eingebaut()).await;
-    decuma_server::seed(&i.app, "muster-gmbh").await.unwrap();
+    let i = seeded(
+        "2026-06-15T09:00:00Z",
+        Some("muster-gmbh"),
+        decuma_regelwerk::eingebaut(),
+    )
+    .await;
     let (_, r) = i
         .post(
             "/v1/commands/session.sign_in",

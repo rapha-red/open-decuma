@@ -20,6 +20,7 @@ The guarantees stay above the port, whatever you implement:
 - An `Err`, or an answer that is not Belegdaten, leaves the Beleg stored unread with the warning `not_read`, exactly as without a provider.
 - `verbrauch` (`Verbrauch { einheiten, kosten, modell }`, your provider's own count) becomes the Event `reading.usage` or `decision.usage`, so you meter from the outbox exactly once.
 - Without a registered decision port its consumer does not exist: nothing is asked, nothing changes.
+- A build that registers its reading port per Command instead of on the installation (behind a feature flag, a balance or a limit) registers `ReadingOffered(Arc<dyn ReadingCheck>)` (`decuma_buchhaltung::eingang`): it answers whether `beleg.read_again` would read for the caller now, which `beleg.get` reports as `can_read_again`. Without it, reading is offered when the installation has a reading port.
 
 ## Way 1: implement the trait (in process)
 

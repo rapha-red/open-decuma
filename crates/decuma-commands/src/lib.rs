@@ -483,6 +483,31 @@ impl Error {
     }
 }
 
+/// The refusals the domain crates share: an internal error (its text stays technical), a
+/// validation refusal and a conflict, each in English and German.
+pub fn internal(e: impl std::fmt::Display) -> Error {
+    Error::new(Code::Internal, e.to_string())
+}
+
+pub fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(Code::Validation, en).de(de)
+}
+
+/// A conflict with its next step.
+pub fn conflict(
+    en: impl Into<String>,
+    de: impl Into<String>,
+    next: impl Into<String>,
+    next_de: impl Into<String>,
+) -> Error {
+    Error::new(Code::Conflict, en).de(de).next(next).next_de(next_de)
+}
+
+/// A conflict whose next step is the default of the code.
+pub fn konflikt(en: impl Into<String>, de: impl Into<String>) -> Error {
+    Error::new(Code::Conflict, en).de(de)
+}
+
 /// Words a person in the web app never reads: they are for API, CLI and MCP callers.
 pub const TECHNISCH: &[&str] = &[
     "header",

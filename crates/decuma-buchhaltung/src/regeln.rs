@@ -51,66 +51,25 @@ impl Version {
 }
 
 pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) -> Result<Version, Error> {
-    let row: Option<(NaiveDate, String, NaiveDate, Value, Value)> = sqlx::query_as(
-        "select gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt from regelwerk_version
-         where art = $1 and kennung = $2 and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)
-         order by gueltig_ab desc limit 1",
-    )
-    .bind(art)
-    .bind(kennung)
-    .bind(datum)
-    .fetch_optional(ctx.db())
-    .await?;
-    let (gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt) = row.ok_or_else(|| {
-        Error::new(Code::Validation, format!("no {art} {kennung} is valid on {datum}"))
-            .de(format!(
-                "Für den {} gilt kein Regelwerk {art} {kennung}.",
-                crate::DE.tag(datum)
-            ))
-            .next("Choose a date inside the range of the loaded rule data (rule_data.versions).")
-            .next_de("Wähle ein Datum, für das Regeln geladen sind.")
-    })?;
+    let r = decuma_regelwerk::gueltig(ctx.db(), art, kennung, datum)
+        .await?
+        .ok_or_else(|| {
+            Error::new(Code::Validation, format!("no {art} {kennung} is valid on {datum}"))
+                .de(format!(
+                    "Für den {} gilt kein Regelwerk {art} {kennung}.",
+                    crate::DE.tag(datum)
+                ))
+                .next("Choose a date inside the range of the loaded rule data (rule_data.versions).")
+                .next_de("Wähle ein Datum, für das Regeln geladen sind.")
+        })?;
     Ok(Version {
         kennung: kennung.into(),
-        gueltig_ab,
-        quelle_url,
-        abgerufen_am,
-        verifikation,
-        inhalt: nachtraege(
-            ctx,
-            art,
-            kennung,
-            datum,
-            serde_json::from_value(inhalt).map_err(internal)?,
-        )
-        .await?,
+        gueltig_ab: r.gueltig_ab,
+        quelle_url: r.quelle_url,
+        abgerufen_am: r.abgerufen_am,
+        verifikation: r.verifikation,
+        inhalt: serde_json::from_value(r.inhalt).map_err(internal)?,
     })
-}
-
-/// The entries of `basis` with every Nachtrag of `art` `kennung` valid on `datum` applied, in the
-/// order of their kennung (regelwerk/README.md, "Nachtrag").
-async fn nachtraege(
-    ctx: &mut Ctx,
-    art: &str,
-    kennung: &str,
-    datum: NaiveDate,
-    basis: Vec<Value>,
-) -> Result<Vec<Value>, Error> {
-    if kennung.contains(NACHTRAG) {
-        return Ok(basis);
-    }
-    let rows: Vec<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
-         and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3) order by kennung",
-    )
-    .bind(art)
-    .bind(format!("{kennung}{NACHTRAG}"))
-    .bind(datum)
-    .fetch_all(ctx.db())
-    .await?;
-    Ok(rows.into_iter().fold(basis, |b, n| {
-        nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
-    }))
 }
 
 pub use decuma_regelwerk::{NACHTRAG, nachtrag_anwenden};
@@ -267,11 +226,19 @@ pub struct SchluesselRegel {
     pub norm: String,
     #[serde(default)]
     pub hinweis: Option<String>,
+    /// Markers a Nachtrag can add to a key (a list, ADR 0019 amendment): `erstattung_zeitraum_offen`,
+    /// the period of a change of the base of this turnover (a refund) is open in the sources.
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub merkmale: Vec<String>,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
 }
 
 impl SchluesselRegel {
+    pub fn merkmal(&self, m: &str) -> bool {
+        self.merkmale.iter().any(|x| x == m)
+    }
     /// Vorsteuer is part of the treatment.
     pub fn vorsteuer(&self) -> bool {
         self.konto_vorsteuer.is_some()
@@ -660,6 +627,7 @@ mod tests {
             erklaerung_auch_kleinunternehmer: false,
             norm: String::new(),
             hinweis: None,
+            merkmale: vec![],
             quelle: None,
         }
     }

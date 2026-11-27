@@ -44,13 +44,9 @@ pub fn commands() -> Vec<Entry> {
 /// The years an Erklärung is offered for: forms documented and rule data loaded.
 pub const JAHRE: &[i32] = &[2025];
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
-pub(crate) fn validation(en: impl Into<String>, de: impl Into<String>) -> Error {
-    Error::new(Code::Validation, en).de(de)
-}
+pub(crate) use decuma_commands::validation;
 
 pub(crate) fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
     match sp {
@@ -110,15 +106,10 @@ pub(crate) async fn erklaerung_da(ctx: &mut Ctx, jahr: i32) -> Result<(), Error>
 /// The rule data of the Veranlagungsjahr.
 pub(crate) async fn parameter(ctx: &mut Ctx, jahr: i32) -> Result<Parameter, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?;
-    let inhalt: Option<Value> = sqlx::query_scalar(
-        "select inhalt from regelwerk_version where art = 'einkommensteuer' and kennung = 'veranlagung'
-         and gueltig_ab <= $1 and (gueltig_bis is null or gueltig_bis >= $1) order by gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    let inhalt = inhalt.ok_or_else(|| internal(format!("no rule data einkommensteuer for {jahr}")))?;
-    Ok(Parameter::aus_inhalt(jahr, &inhalt))
+    let r = decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "veranlagung", tag)
+        .await?
+        .ok_or_else(|| internal(format!("no rule data einkommensteuer for {jahr}")))?;
+    Ok(Parameter::aus_inhalt(jahr, &r.inhalt))
 }
 
 // --- Typed records ------------------------------------------------------------------------------

@@ -29,5 +29,5 @@ Implemented in `scripts/affected.py`. A changed spec selects itself. A path with
 ## Rules
 
 - PostgreSQL: `DECUMA_DEV_POSTGRES_URL` (default `postgres://postgres:postgres@127.0.0.1:55432/postgres`). Test databases are copies of a migrated template; leftovers older than six hours are dropped automatically.
-- Playwright: `PW_WORKERS` (default 2 in L1); L1 desktop only (`PW_PHONE=1` for both projects). A seeded instance with a fixed clock starts from a seeded template in about 2 s.
+- Playwright: `PW_WORKERS` (default 2 in L1); L1 desktop only (`PW_PHONE=1` for both projects). A seeded instance with a fixed clock starts from a seeded template in about 2 s. A server test on a seed takes a copy of the same template (`seeded(..., Some("<seed>"))` in the test file, `decuma_server::seeded_database`), never `seed()` from scratch. A browser test that checks copy or logic, not the layout, carries `@desktop` in its title: the phone project leaves it out.
 - The full gate stays the merge criterion: L1 is the agent's evidence, not a replacement for L2.

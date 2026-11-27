@@ -1,25 +1,15 @@
 // Hosted edition (DECUMA_EDITION=gehostet) with registration closed: never the set-up hint or a server
 // command of a self-hosted installation; the closed screen names a next step ("Schreib uns").
-import { test as basis, expect, a11y } from './hilfe'
-import { starte } from './instanz'
+import { test, expect, a11y } from './hilfe'
 
-const test = basis.extend<object, { instanz: string }>({
-  instanz: [
-    async ({}, use) => {
-      const i = await starte([], { DECUMA_EDITION: 'gehostet', DECUMA_REGISTRATION: 'geschlossen', DECUMA_LINK_IMPRESSUM: 'https://example.com/impressum' })
-      await use(i.url)
-      await i.stop()
-    },
-    { scope: 'worker' },
-  ],
-  baseURL: async ({ instanz }, use) => use(instanz),
-})
-
+// The hosted edition as the installation reports it (installation.links), on the shared instance:
+// the app's texts depend only on these fields; the server side is zugang.rs (registration closed).
 test('gehostet: Anmeldung ohne Einrichtungshinweis und Befehl, Registrierung geschlossen mit Kontakt', async ({ page }) => {
   // The case of production: no Account yet (`eingerichtet: false`), which on a self-hosted installation shows the hint.
   await page.route('**/v1/queries/installation.links', async (route) => {
     const res = await route.fetch()
-    await route.fulfill({ response: res, json: { ...(await res.json()), eingerichtet: false } })
+    const echt = await res.json()
+    await route.fulfill({ response: res, json: { ...echt, eingerichtet: false, gehostet: true, registrierung: 'geschlossen', impressum: 'https://example.com/impressum' } })
   })
   await page.goto('/#/anmelden')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()

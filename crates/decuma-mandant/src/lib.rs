@@ -2,7 +2,7 @@
 //! the Freigaberichtlinie, and the authentication of REST calls.
 
 use chrono::{DateTime, Utc};
-use decuma_commands::{Code, Entry, Error, entry};
+use decuma_commands::{Entry, Error, entry};
 use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 
@@ -107,9 +107,7 @@ pub fn random_secret() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-pub(crate) fn internal(e: impl std::fmt::Display) -> Error {
-    Error::new(Code::Internal, e.to_string())
-}
+pub(crate) use decuma_commands::internal;
 
 /// A bearer token: `<prefix>.<owner id>.<own id>.<secret>`; only the hash of the secret is stored.
 pub fn token(prefix: &str, owner: Uuid, id: Uuid, secret: &str) -> String {

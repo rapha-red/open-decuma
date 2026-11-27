@@ -127,3 +127,10 @@ quelle_kb = "kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitte „M
 norm = "§ 13b Abs. 1, Abs. 3 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.12 Abs. 2 UStAE; Vordruck USt 1 A 2026 Zeile 30 und 41"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "18000.00", leistung_von = "2026-07-01", leistung_bis = "2027-12-31", rechnungsdatum = "2028-01-10", gegenpartei = "Unternehmer, Irland" }] }
+
+[[fall]]
+id = "ustva-rc-satz-002"
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Zahlungsstrom über einen Zahlungsdienstleister“ (Steuersatz der Gebühr)"
+norm = "§ 12 Abs. 1 und 2, § 13b Abs. 1 UStG; Abschnitt 13b.13 Abs. 4 Satz 1 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Steuerschuldnerschaft des Leistungsempfängers, § 13b Abs. 1", steuersatz = "7", netto = "100.00", gegenpartei = "IE, Unternehmer mit USt-IdNr.", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-31" }] }
