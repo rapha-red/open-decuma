@@ -30,9 +30,14 @@ pub struct Vorauszahlung {
     pub termin: NaiveDate,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
-    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer amount; the row pays both.
+    /// The Solidaritätszuschlag of the Termin beside a Körperschaftsteuer or Einkommensteuer
+    /// amount; the row pays both.
     #[serde(default)]
     pub solidaritaetszuschlag: Option<Betrag>,
+    /// The Kirchensteuer of the Termin beside an Einkommensteuer amount, as the Bescheid sets it
+    /// (never computed from the Einkommensteuer: § 51a EStG, Landesrecht).
+    #[serde(default)]
+    pub kirchensteuer: Option<Betrag>,
 }
 
 /// What is recorded of a Bescheid besides its head.
@@ -150,6 +155,7 @@ fn steuer_name(s: &str) -> String {
         "koerperschaftsteuer" => "Körperschaftsteuer".into(),
         "gewerbesteuer" => "Gewerbesteuer".into(),
         "umsatzsteuer" => "Umsatzsteuer".into(),
+        "einkommensteuer" => "Einkommensteuer".into(),
         "solidaritaetszuschlag" => "Solidaritätszuschlag".into(),
         x => x.into(),
     }

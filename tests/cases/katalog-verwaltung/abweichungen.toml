@@ -15,3 +15,13 @@ herleitung = "Not expressible without the database: the joined determinations an
 id = "vw-bescheid-006"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: einspruch.prepare creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
+
+[[abweichung]]
+id = "vw-vzp-005"
+urteil = "nicht_gebaut"
+herleitung = "Entries 1 and 2 pass (Gewerbeertrag over 24.500 Euro, festgestellter Fehlbetrag). Entry 3, a request of the Finanzamt (§ 25 Abs. 1 Nr. 7 GewStDV), is not recorded by any Command yet; the list of yearly returns keeps the Gewerbesteuererklärung conditional only while the Gewerbeertrag is unknown."
+
+[[abweichung]]
+id = "vw-idm-005"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible as a pure case: no writer of a Meldung reads the Wirtschafts-Identifikationsnummer (the Voranmeldung and the yearly returns carry the Steuernummer, crates/decuma-meldung), and no readiness check of a Meldung asks for it, so a missing one is never an error."

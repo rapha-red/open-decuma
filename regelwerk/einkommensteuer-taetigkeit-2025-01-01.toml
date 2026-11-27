@@ -1,0 +1,324 @@
+# Gewerbe or freier Beruf (#208): what the official sources say about an activity and what each
+# answer of the person entails. The product shows this and never decides (kb
+# einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, "Folgen der Einordnung", "Was die amtlichen
+# Hinweise zu verbreiteten Berufen sagen", "Folgen für die Software"). Read by
+# decuma-einkommensteuer::taetigkeit; cases est-fb-001 to -007.
+# `beruf` entries: `begriffe` are lower-case parts of the activity a person names; `eingeordnet` is
+# false where no source read names the activity (the `aussage` then gives only the nearest points).
+# `folge` entries: what an answer entails, `fuer` gewerbebetrieb or freiberuflich.
+art = "einkommensteuer"
+kennung = "taetigkeit"
+gueltig_ab = 2025-01-01
+
+[quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # catalog est-fb-001 to -007
+golden_tests = true
+
+[[eintrag]]
+schluessel = "beruf.software"
+begriffe = ["software", "edv", "programmier", "it-beratung"]
+eingeordnet = true
+aussage = "Systemsoftware: regelmäßig eine ingenieurähnliche Tätigkeit. Anwendersoftware: selbständige Arbeit nur bei klassischer ingenieursmäßiger Vorgehensweise (Planung, Konstruktion, Überwachung) und einer Ausbildung, die der eines Ingenieurs vergleichbar ist; fehlt beides, Gewerbebetrieb."
+fundstelle = "H 15.6, BFH vom 04.05.2004, XI R 9/03"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.it_projektleitung"
+begriffe = ["projektleit"]
+eingeordnet = true
+aussage = "IT-Projektleiter: selbständige Arbeit, wenn Kenntnisse und Fähigkeiten in Breite und Tiefe denen eines Diplom-Informatikers entsprechen."
+fundstelle = "H 15.6, BFH vom 22.09.2009, VIII R 79/06"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.lernprogramme"
+begriffe = ["lernprogramm", "anleitung"]
+eingeordnet = true
+aussage = "Softwarelernprogramme und Anleitungen zu technischen Geräten sind schriftstellerisch, wenn eigene Gedanken für die Öffentlichkeit verfasst werden."
+fundstelle = "H 15.6, BFH vom 10.09.1998, IV R 16/97 und vom 25.04.2002, IV R 4/01"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.webdesign"
+begriffe = ["webdesign", "webentwicklung", "website"]
+eingeordnet = false
+aussage = ""
+fundstelle = "H 15.6 EStH 2025"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.grafik_werbung"
+begriffe = ["grafik", "werbe", "werbung", "industriedesign", "industrie-design"]
+eingeordnet = false
+aussage = "Grafikdesign ist nicht als Beruf eingeordnet. Industrie-Designer: selbständige Arbeit; ein gewerblicher Verwendungszweck schließt eine künstlerische Tätigkeit nicht aus. Die Tätigkeit eines Künstlers in der Werbung kann künstlerisch sein, wenn sie als eigenschöpferische Leistung zu werten ist. Werbeberater: Gewerbebetrieb."
+fundstelle = "H 15.6, BFH VIII R 76/75, IV R 33/90, I R 106/72"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.fotografie"
+begriffe = ["foto", "kamera", "bildbericht"]
+eingeordnet = true
+aussage = "Fotograf, der Werbeaufnahmen macht: Gewerbebetrieb. Bildberichterstatter: Katalogberuf. Kameramann und Tontechniker, die Filmmaterial über aktuelle Ereignisse herstellen: Bildberichterstatter. Fotomodell: Gewerbebetrieb."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG; H 15.6, BFH IV R 50/96, XI R 8/00, IV 62/65"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.unternehmensberatung"
+begriffe = ["unternehmensberat", "betriebswirt", "marktforsch", "personalberat", "finanzberat", "kreditberat", "anlageberat", "datenschutzbeauftrag", "politikberat"]
+eingeordnet = true
+aussage = "Beratender Betriebswirt ist Katalogberuf; ein ähnlicher Beruf muss sich wenigstens auf einen betrieblichen Hauptbereich der Betriebswirtschaft beziehen. Gewerbebetrieb: Marktforschungsberater, Werbeberater, Personalberater mit Kandidatenvermittlung, Politikberater (Schwerpunkt Informationsbeschaffung), Promotionsberater, Finanz- und Kreditberater, Anlageberater, externer Datenschutzbeauftragter."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG; H 15.6"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.coaching"
+begriffe = ["coach"]
+eingeordnet = false
+aussage = "Eine Beratung zu einem Teilbereich zwischenmenschlicher Beziehungen ist nicht erzieherisch; eine praxisorientierte Beratung ist nicht wissenschaftlich."
+fundstelle = "H 15.6, BFH XI R 2/95, IV R 27/90"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.unterricht"
+begriffe = ["unterricht", "dozent", "nachhilfe", "lehrer", "fahrschul", "fahrlehrer"]
+eingeordnet = true
+aussage = "Unterrichtende Tätigkeit ist freiberuflich; sie erfordert ein Tätigwerden gegenüber Menschen. Eine Unterrichtsanstalt ist freiberuflich, wenn der Inhaber über entsprechende Fachkenntnisse verfügt und den Betrieb eigenverantwortlich leitet. Fitness-Studio mit im Wesentlichen Geräteeinweisung: nicht unterrichtend. Fahrschule ohne Fahrlehrererlaubnis: Gewerbebetrieb."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG; H 15.6"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.uebersetzung"
+begriffe = ["übersetz", "dolmetsch"]
+eingeordnet = true
+aussage = "Übersetzer und Dolmetscher sind Katalogberufe. Gewerbebetrieb: ein Übersetzer, der die beauftragten Sprachen nicht selbst beherrscht, sondern Übersetzungen in nicht unerheblichem Umfang hinzukauft; Subunternehmer zählen als Mithilfe."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG; H 15.6, BFH vom 21.02.2017, VIII R 45/13"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.journalismus"
+begriffe = ["journalis"]
+eingeordnet = true
+aussage = "Journalist ist Katalogberuf."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__18.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.influencer"
+begriffe = ["influencer", "blog"]
+eingeordnet = false
+aussage = "Schriftstellerisch nur bei Schreiben für die Öffentlichkeit mit eigenen Gedanken; Moderator von Verkaufssendungen und Fotomodell sind Gewerbebetrieb."
+fundstelle = "H 15.6, BFH VIII R 5/12, IV 62/65"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.heilpraktiker"
+begriffe = ["heilpraktiker"]
+eingeordnet = true
+aussage = "Heilpraktiker ist Katalogberuf."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__18.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.therapie"
+begriffe = ["therap", "logopäd", "podolog", "krankengymnast", "masseur", "hebamme", "diätassist", "orthoptist"]
+eingeordnet = true
+aussage = "Freiberuflich nach der Liste des BMF-Schreibens, unter anderem Ergotherapeuten, Logopäden, Psychologische Psychotherapeuten, Podologen, Hebammen, Diätassistenten; Krankengymnast ist Katalogberuf; Masseure nur ohne überwiegend kosmetische Massagen."
+fundstelle = "§ 18 Abs. 1 Nr. 1 EStG; BMF vom 20.11.2019 (EStH 2025, Anhang 17b)"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-17b/inhalt.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.ernaehrungsberatung"
+begriffe = ["ernährung"]
+eingeordnet = false
+aussage = "Ernährungsberater sind nicht eingeordnet; Diätassistenten sind freiberuflich (BMF-Liste); für andere gelten die Kriterien des BMF-Schreibens."
+fundstelle = "BMF vom 20.11.2019 (EStH 2025, Anhang 17b)"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-17b/inhalt.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.pilot"
+begriffe = ["pilot"]
+eingeordnet = true
+aussage = "Pilot: Gewerbebetrieb."
+fundstelle = "H 15.6 EStH 2025, BFH vom 16.05.2002, IV R 94/99"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "beruf.energieberatung"
+begriffe = ["energieberat"]
+eingeordnet = false
+aussage = "Es gelten die allgemeinen Kriterien der Ingenieurähnlichkeit: vergleichbare Ausbildung und Tätigkeit."
+fundstelle = "H 15.6 EStH 2025"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+# Trading goods beside a freier Beruf (H 15.6, Gemischte Tätigkeit): a second activity of its own.
+[[eintrag]]
+schluessel = "beruf.warenhandel"
+begriffe = ["handel", "verkauf", "shop"]
+eingeordnet = true
+aussage = "Der Ankauf und Verkauf von Waren ist der freiberuflichen Tätigkeit derart wesensfremd, dass er zur Gewerblichkeit führt. Neben einer freiberuflichen Tätigkeit wird er regelmäßig getrennt erfasst: als eigene Tätigkeit anlegen."
+fundstelle = "H 15.6, BFH vom 24.04.1997, IV R 60/95 und vom 11.07.1991, IV R 33/90"
+zweite_taetigkeit = true
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/8-Die-einzelnen-Einkunftsarten-13-24b/b-Gewerbebetrieb-15-17/Paragraf-15/h-15-6.html"
+abgerufen_am = 2026-11-27
+
+# A change that can turn a freier Beruf (staff or subcontractors doing the work): ask again.
+[[eintrag]]
+schluessel = "beruf.mithilfe"
+begriffe = ["subunternehmer", "mitarbeiter", "angestellte"]
+eingeordnet = true
+aussage = "Freiberuflich bleibt nur, wer auf Grund eigener Fachkenntnisse leitend und eigenverantwortlich tätig wird; jeder Auftrag muss der Person zuzurechnen sein. Subunternehmer zählen als Mithilfe. Bei einer solchen Änderung die Einordnung neu angeben."
+fundstelle = "§ 18 Abs. 1 Nr. 1 Satz 3 EStG; H 15.6, BFH vom 21.02.2017, VIII R 45/13"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__18.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.gewerbeanzeige"
+fuer = "gewerbebetrieb"
+folge = "Gewerbeanzeige bei der Gemeinde gleichzeitig mit dem Beginn; sie gilt zugleich als Mitteilung an das Finanzamt."
+norm = "§ 14 Abs. 1 Satz 1 GewO; § 138 Abs. 1 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewo/__14.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.mitteilung_finanzamt"
+fuer = "freiberuflich"
+folge = "Keine Gewerbeanzeige; Mitteilung an das Finanzamt mit dem Fragebogen zur steuerlichen Erfassung."
+norm = "§ 138 Abs. 1 Satz 3 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__138.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.gewerbesteuer"
+fuer = "gewerbebetrieb"
+folge = "Gewerbesteuer mit einem Freibetrag von 24.500 Euro auf den Gewerbeertrag."
+norm = "§ 2 Abs. 1, § 11 Abs. 1 Satz 3 Nr. 1 GewStG"
+freibetrag = "24500"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.gewerbesteuererklaerung"
+fuer = "gewerbebetrieb"
+folge = "Gewerbesteuererklärung nur bei einem Gewerbeertrag über 24.500 Euro, einem festgestellten Fehlbetrag oder auf Aufforderung."
+norm = "§ 25 Abs. 1 Nr. 1, 6, 7 GewStDV"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.gewerbesteuer_vorauszahlungen"
+fuer = "gewerbebetrieb"
+folge = "Gewerbesteuer-Vorauszahlungen am 15.02., 15.05., 15.08. und 15.11."
+norm = "§ 19 Abs. 1 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__19.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.ihk"
+fuer = "gewerbebetrieb"
+folge = "Mitglied der Industrie- und Handelskammer, sofern zur Gewerbesteuer veranlagt und mit Betriebsstätte im Bezirk."
+norm = "§ 2 Abs. 1 IHKG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ihkg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.buchfuehrung_141"
+fuer = "gewerbebetrieb"
+folge = "Bücher nach Mitteilung des Finanzamts, wenn der Umsatz 800.000 Euro oder der Gewinn 80.000 Euro im Jahr übersteigt."
+norm = "§ 141 Abs. 1 und 2 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__141.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.istversteuerung_nr_1"
+fuer = "gewerbebetrieb"
+folge = "Istversteuerung auf Antrag nach § 20 Satz 1 Nr. 1 UStG, Vorjahresumsatz höchstens 800.000 Euro."
+norm = "§ 20 Satz 1 Nr. 1 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__20.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.istversteuerung_nr_3"
+fuer = "freiberuflich"
+folge = "Istversteuerung auf Antrag nach § 20 Satz 1 Nr. 3 UStG, ohne Umsatzgrenze, soweit Umsätze aus dem freien Beruf."
+norm = "§ 20 Satz 1 Nr. 3 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__20.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.anlage_g"
+fuer = "gewerbebetrieb"
+folge = "Gewinn in der Anlage G zur Einkommensteuererklärung."
+norm = "§ 15 EStG"
+anlage = "G"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__15.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.anlage_s"
+fuer = "freiberuflich"
+folge = "Gewinn in der Anlage S zur Einkommensteuererklärung."
+norm = "§ 18 EStG"
+anlage = "S"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__18.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "folge.steuerermaessigung_35"
+fuer = "gewerbebetrieb"
+folge = "Steuerermäßigung auf die Einkommensteuer um das Vierfache des Gewerbesteuer-Messbetrags."
+norm = "§ 35 Abs. 1 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__35.html"
+abgerufen_am = 2026-11-27

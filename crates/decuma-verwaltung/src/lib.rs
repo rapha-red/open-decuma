@@ -21,6 +21,7 @@ pub mod offenlegung;
 pub mod offenlegung_datei;
 pub mod pflichten;
 pub mod steuerbescheinigung;
+pub mod taetigkeit;
 pub mod zahlung;
 pub mod zahlungsplan;
 
@@ -79,6 +80,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<steuerbescheinigung::Ausstellen>(),
         entry::<steuerbescheinigung::Liste>(),
         entry::<offenlegung_datei::VorschlagLesen>(),
+        entry::<taetigkeit::Leitfaden>(),
     ]
 }
 

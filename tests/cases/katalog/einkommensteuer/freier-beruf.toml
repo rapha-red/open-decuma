@@ -1,0 +1,106 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/freier-beruf.toml of the knowledge base
+# (decuma-plugin 03181f7). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Freier Beruf oder Gewerbebetrieb: Abfrage, Folgen der Antwort, Hinweise aus den amtlichen Fundstellen.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Die Einordnung ist eine Angabe der Person je Tätigkeit; das Produkt ordnet nie selbst ein (StB-Frage der kb).
+
+[[fall]]
+id = "est-fb-001"
+klasse = "Antwort „Gewerbe“: Gewerbeanzeige, Gewerbesteuer mit Freibetrag, bedingte Gewerbesteuererklärung, IHK-Hinweis, Prüfung der Grenzen des § 141 AO, Istversteuerung nur bis 800.000 Euro Vorjahresumsatz, Anlage G, § 35 EStG, Gewerbesteuer-Vorauszahlungen."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Folgen der Einordnung“ und „Folgen für die Software“"
+norm = "§ 14 Abs. 1 GewO; § 2 Abs. 1, § 11 Abs. 1 Satz 3 Nr. 1, § 19 GewStG; § 25 Abs. 1 GewStDV; § 2 IHKG; § 141 AO; § 20 Satz 1 Nr. 1 UStG; § 15, § 35 EStG"
+[fall.gegeben]
+taetigkeiten = [{ nr = 1, bezeichnung = "Onlinehandel", antwort_der_person = "Gewerbe" }]
+[fall.erwartet]
+gewerbeanzeige = true
+gewerbesteuer = true
+freibetrag_gewerbeertrag = "24500.00"
+gewerbesteuererklaerung = "nur bei Gewerbeertrag über 24.500 Euro, festgestelltem Fehlbetrag oder Aufforderung"
+ihk_hinweis = true
+pruefung_141_ao = true
+istversteuerung_grund = "§ 20 Satz 1 Nr. 1 UStG, Vorjahresumsatz höchstens 800.000 Euro"
+anlage = "G"
+steuerermaessigung_35 = true
+gewerbesteuer_vorauszahlungstermine = ["15.02.", "15.05.", "15.08.", "15.11."]
+
+[[fall]]
+id = "est-fb-002"
+klasse = "Antwort „freier Beruf“: keine Gewerbeanzeige, sondern Mitteilung an das Finanzamt; keine Gewerbesteuer, keine IHK, keine Buchführungspflicht nach § 141 AO, Istversteuerung ohne Umsatzgrenze, Anlage S, kein § 35 EStG."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Folgen der Einordnung“ und „Folgen für die Software“"
+norm = "§ 138 Abs. 1 Satz 3 AO; § 141 Abs. 1 AO; § 20 Satz 1 Nr. 3 UStG; § 18 EStG"
+[fall.gegeben]
+taetigkeiten = [{ nr = 1, bezeichnung = "Übersetzung", antwort_der_person = "freier Beruf" }]
+[fall.erwartet]
+gewerbeanzeige = false
+mitteilung_an_das_finanzamt = true
+gewerbesteuer = false
+gewerbesteuer_vorauszahlungen = false
+ihk_hinweis = false
+pruefung_141_ao = false
+istversteuerung_grund = "§ 20 Satz 1 Nr. 3 UStG, ohne Umsatzgrenze"
+anlage = "S"
+steuerermaessigung_35 = false
+
+[[fall]]
+id = "est-fb-003"
+klasse = "Keine Antwort auf „Gewerbe oder freier Beruf“: das Feld ist nie vorbelegt; Rückfrage statt Einordnung."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Ergebnis“ und „Folgen für die Software“ (Pflichtfeld)"
+norm = "§ 15 Abs. 2 Satz 1, § 18 Abs. 1 Nr. 1 EStG"
+erwartet_ablehnung = "Das Produkt legt die Tätigkeit nicht an, ohne dass die Person „Gewerbe“ oder „freier Beruf“ wählt; es zeigt die Folgen beider Antworten und die Fundstelle zur Berufsbezeichnung, wählt aber nicht selbst."
+[fall.gegeben]
+taetigkeiten = [{ nr = 1, bezeichnung = "Entwicklung von Anwendersoftware für Kunden", antwort_der_person = "" }]
+
+[[fall]]
+id = "est-fb-004"
+klasse = "Berufsbezeichnung, zu der die amtlichen Hinweise etwas sagen: Hinweis mit Fundstelle, ohne Ergebnis; die Antwort der Person gilt."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Was die amtlichen Hinweise zu verbreiteten Berufen sagen“ und „Synthetische Beispiele“"
+norm = "H 15.6 EStH 2025; BFH vom 04.05.2004, XI R 9/03"
+[fall.gegeben]
+taetigkeiten = [{ nr = 1, bezeichnung = "Softwareentwicklung, Anwendersoftware", antwort_der_person = "freier Beruf" }]
+[fall.erwartet]
+hinweis_fundstelle = "H 15.6, BFH vom 04.05.2004, XI R 9/03"
+hinweis_inhalt = "selbständige Arbeit nur bei ingenieurmäßiger Vorgehensweise und einer einem Ingenieur vergleichbaren Ausbildung; fehlt beides, Gewerbebetrieb"
+einordnung = "freier Beruf (Angabe der Person)"
+eigene_einordnung_durch_das_produkt = false
+
+[[fall]]
+id = "est-fb-005"
+klasse = "Berufsbezeichnung, die keine abgerufene Quelle einordnet (Webdesign): das Produkt sagt, dass keine Fundstelle vorliegt."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Was die amtlichen Hinweise zu verbreiteten Berufen sagen“, „Folgen für die Software“ (Nur Hinweis) und „Offene Punkte“"
+norm = "H 15.6 EStH 2025"
+[fall.gegeben]
+taetigkeiten = [{ nr = 1, bezeichnung = "Webdesign", antwort_der_person = "Gewerbe" }]
+[fall.erwartet]
+hinweis = "keine Einordnung in H 15.6 EStH 2025 oder im BMF-Schreiben vom 20.11.2019"
+einordnung = "Gewerbe (Angabe der Person)"
+eigene_einordnung_durch_das_produkt = false
+
+[[fall]]
+id = "est-fb-006"
+klasse = "Freiberufliche Tätigkeit und Warenhandel derselben Person: zwei Tätigkeiten, Anlage S und Anlage G."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Ergebnis“ (gemischte Tätigkeit), „Synthetische Beispiele“ und „Folgen für die Software“"
+norm = "H 15.6 EStH 2025 (Gemischte Tätigkeit)"
+anmerkung = "Ob die Trennung im Einzelfall trägt, entscheidet die Person mit ihrer Beratung."
+[fall.gegeben]
+taetigkeiten = [
+  { nr = 1, bezeichnung = "Übersetzung", antwort_der_person = "freier Beruf" },
+  { nr = 2, bezeichnung = "Verkauf von Wörterbüchern im Onlineshop", antwort_der_person = "" },
+]
+[fall.erwartet]
+taetigkeiten_angelegt = 2
+anlagen = ["S", "G"]
+frage_an_die_person = "Einordnung der Tätigkeit 2; Vorschlag zweite Tätigkeit, weil Warenhandel der freiberuflichen Tätigkeit wesensfremd ist"
+
+[[fall]]
+id = "est-fb-007"
+klasse = "Änderung der Verhältnisse (Übersetzungsaufträge an Subunternehmer für nicht beherrschte Sprachen): Hinweis mit Fundstelle und erneute Abfrage; die bisherige Antwort bleibt bis zur neuen."
+quelle_kb = "kb/einkommensteuer/abgrenzung-freier-beruf-und-gewerbe.md, Abschnitte „Mithilfe anderer Personen (H 15.6)“, „Synthetische Beispiele“ und „Folgen für die Software“ (Nur Hinweis)"
+norm = "§ 18 Abs. 1 Nr. 1 Satz 3 EStG; H 15.6 EStH 2025; BFH vom 21.02.2017, VIII R 45/13"
+[fall.gegeben]
+taetigkeiten = [{ nr = 1, bezeichnung = "Übersetzung", antwort_der_person = "freier Beruf" }]
+ereignis = "Hälfte der Aufträge an Subunternehmer für Sprachen, die die Person nicht beherrscht"
+[fall.erwartet]
+hinweis_fundstelle = "H 15.6, BFH vom 21.02.2017, VIII R 45/13"
+erneute_abfrage = true
+einordnung_bis_zur_antwort = "freier Beruf (bisherige Angabe der Person)"

@@ -1,0 +1,7 @@
+# Cases of the ported Einkommensteuer catalog the engine does not follow: verdict and our derivation.
+# The expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
+
+[[abweichung]]
+id = "est-fb-006"
+urteil = "produktentscheidung"
+herleitung = "The second activity (trading goods beside a freier Beruf) is asked with the statement of H 15.6 (BFH IV R 60/95) and proposed as an activity of its own, but its Anlage G follows only the person's answer: the product never classifies an activity (#208). The catalog lists Anlage G before the answer."

@@ -130,21 +130,124 @@ pub fn vorauszahlung_gewst(w: &Werte, jahressteuer: Betrag) -> Betrag {
     }
 }
 
-/// The statutory days of the prepayments of a year: (Steuer, Nr, day).
-pub fn termine(w: &Werte, jahr: i32) -> Vec<(&'static str, usize, NaiveDate)> {
+/// The statutory days of the prepayments of a year: (Steuer, Nr, day). `steuern` names the taxes
+/// of the Mandant: gewerbesteuer, koerperschaftsteuer or einkommensteuer.
+pub fn termine(w: &Werte, jahr: i32, steuern: &[&'static str]) -> Vec<(&'static str, usize, NaiveDate)> {
     let mut out = vec![];
-    for (steuer, k) in [
-        ("gewerbesteuer", "gewst_termine"),
-        ("koerperschaftsteuer", "kst_termine"),
-    ] {
+    for steuer in steuern {
+        let k = match *steuer {
+            "gewerbesteuer" => "gewst_termine",
+            "koerperschaftsteuer" => "kst_termine",
+            _ => "est_termine",
+        };
         for (i, t) in w.tage(k).iter().enumerate() {
             if let Ok(d) = NaiveDate::parse_from_str(&format!("{jahr}-{t}"), "%Y-%m-%d") {
-                out.push((steuer, i + 1, d));
+                out.push((*steuer, i + 1, d));
             }
         }
     }
     out.sort_by_key(|x| x.2);
     out
+}
+
+/// The Einkommensteuer per Termin of a natürliche Person from a yearly amount: a quarter, none
+/// below the minimums of § 37 Abs. 5 Satz 1 EStG (the same entries the Körperschaftsteuer reads).
+/// The plan takes the amount of the Bescheid; this checks a Bescheid and a forecast.
+pub fn vorauszahlung_est(w: &Werte, jahressteuer: Betrag) -> Betrag {
+    let termin = jahressteuer / Betrag::from(4);
+    if jahressteuer < w.betrag("kst_vorauszahlung_mindestens_jahr")
+        || termin < w.betrag("kst_vorauszahlung_mindestens_termin")
+    {
+        Betrag::ZERO
+    } else {
+        termin
+    }
+}
+
+/// A Bescheid sets Einkommensteuer-Vorauszahlungen below the minimums of § 37 Abs. 5 Satz 1 EStG
+/// (per Termin or in the year): the Finanzamt sets none such, so the Bescheid is to be checked.
+pub fn est_unter_mindestbetrag(w: &Werte, je_termin: &[Betrag]) -> bool {
+    let jahr: Betrag = je_termin.iter().sum();
+    je_termin
+        .iter()
+        .any(|b| *b > Betrag::ZERO && *b < w.betrag("kst_vorauszahlung_mindestens_termin"))
+        || (jahr > Betrag::ZERO && jahr < w.betrag("kst_vorauszahlung_mindestens_jahr"))
+}
+
+/// An increase of the Einkommensteuer-Vorauszahlungen is set only from a minimum (§ 37 Abs. 5
+/// Satz 2 EStG): per Termin within the year, 5.000 Euro in all after its end.
+pub fn erhoehung_zulaessig(w: &Werte, nach_ablauf: bool, betrag: Betrag) -> bool {
+    betrag
+        >= w.betrag(if nach_ablauf {
+            "est_erhoehung_nach_ablauf_mindestens"
+        } else {
+            "kst_vorauszahlung_mindestens_termin"
+        })
+}
+
+/// An increase after the end of the year adjusts its last Termin and is due one month after the
+/// Bekanntgabe (§ 37 Abs. 4 EStG, § 108 Abs. 1 AO with § 188 Abs. 2 BGB), moved past weekends and
+/// holidays by `verschieben`: (adjusted Termin, due day).
+pub fn erhoehung_nach_ablauf(
+    w: &Werte,
+    jahr: i32,
+    bekanntgabe: NaiveDate,
+    verschieben: impl Fn(NaiveDate) -> NaiveDate,
+) -> Option<(NaiveDate, NaiveDate)> {
+    let letzter = termine(w, jahr, &["einkommensteuer"]).last()?.2;
+    Some((letzter, verschieben(bekanntgabe + Months::new(1))))
+}
+
+/// The Solidaritätszuschlag on Einkommensteuer-Vorauszahlungen of a single assessment: none while
+/// the year's sum stays within the Freigrenze (§ 3 Abs. 3 SolzG). Above it, whether the limit applies
+/// to the year or the Termin turns the result: None, the amount of the Bescheid holds.
+pub fn solidaritaetszuschlag_vorauszahlung(w: &Werte, je_termin: Betrag) -> Option<Betrag> {
+    (je_termin * Betrag::from(4) <= w.betrag("solidaritaetszuschlag_freigrenze_einzel")).then_some(Betrag::ZERO)
+}
+
+/// Sonderausgaben and außergewöhnliche Belastungen of a forecast count only above the limit of § 37
+/// Abs. 3 Satz 4 EStG, then in full (`summe`: of both spouses with Einzelveranlagung, R 37 EStR).
+/// Vorsorgeaufwendungen are outside the sum and always count.
+pub fn ansatz_satz_4(w: &Werte, summe: Betrag) -> Betrag {
+    if summe > w.betrag("est_grenze_satz_4") {
+        summe
+    } else {
+        Betrag::ZERO
+    }
+}
+
+/// A forecast of the year in four equal parts, never by the course of the profit (H 37 EStH).
+pub fn raten(jahr: Betrag) -> [Betrag; 4] {
+    [cent_ab(jahr / Betrag::from(4)); 4]
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct GewerbesteuerPerson {
+    /// Down to full 100 Euro.
+    pub gewerbeertrag_abgerundet: Betrag,
+    pub messbetrag: Betrag,
+    pub gewerbesteuer: Betrag,
+    /// None below the minimum of § 19 Abs. 5 GewStG.
+    pub je_termin: Betrag,
+}
+
+/// The Gewerbesteuer of a natürliche Person from a Gewerbeertrag and the Hebesatz in Prozent: the
+/// Freibetrag is deducted (never a threshold), the Messbetrag in full euros down, a quarter per Termin
+/// (§ 11 Abs. 1 Satz 3 Nr. 1 und Abs. 2, § 19 Abs. 2 und 5 GewStG). Checks a Bescheid; the plan takes
+/// the amounts of the Bescheid.
+pub fn gewerbesteuer_person(w: &Werte, gewerbeertrag: Betrag, hebesatz: Betrag) -> GewerbesteuerPerson {
+    let e = abrunden_auf(gewerbeertrag.max(Betrag::ZERO), w.betrag("gewerbeertrag_abrundung"));
+    let mess = volle_euro_ab(prozent(
+        (e - w.betrag("gewerbeertrag_freibetrag_natuerliche_person")).max(Betrag::ZERO),
+        w.betrag("gewerbesteuer_messzahl"),
+    ));
+    let steuer = cent_ab(prozent(mess, hebesatz));
+    GewerbesteuerPerson {
+        gewerbeertrag_abgerundet: e,
+        messbetrag: mess,
+        gewerbesteuer: steuer,
+        je_termin: vorauszahlung_gewst(w, steuer),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

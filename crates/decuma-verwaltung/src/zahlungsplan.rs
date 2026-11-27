@@ -45,6 +45,8 @@ pub struct Zeile {
     pub verwendungszweck: String,
     /// The Solidaritätszuschlag in `betrag`, shown apart.
     pub solidaritaetszuschlag: Option<Betrag>,
+    /// The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart.
+    pub kirchensteuer: Option<Betrag>,
     /// offen or bezahlt.
     #[serde(rename = "state")]
     pub zustand: String,
@@ -127,6 +129,7 @@ fn steuer(s: &str) -> &str {
         "koerperschaftsteuer" => "Körperschaftsteuer",
         "gewerbesteuer" => "Gewerbesteuer",
         "umsatzsteuer" => "Umsatzsteuer",
+        "einkommensteuer" => "Einkommensteuer",
         x => x,
     }
 }
@@ -146,6 +149,43 @@ const MONATE: [&str; 12] = [
     "November",
     "Dezember",
 ];
+
+/// The taxes with Vorauszahlungen: a natürliche Person the Einkommensteuer, the Gewerbesteuer only
+/// with a Gewerbebetrieb (never for a freier Beruf, vw-vzp-006); other Mandanten Gewerbesteuer and
+/// Körperschaftsteuer.
+pub fn steuern(natuerliche_person: bool, gewerblich: bool) -> &'static [&'static str] {
+    match (natuerliche_person, gewerblich) {
+        (true, true) => &["gewerbesteuer", "einkommensteuer"],
+        (true, false) => &["einkommensteuer"],
+        _ => &["gewerbesteuer", "koerperschaftsteuer"],
+    }
+}
+
+/// One Termin as a confirmed Bescheid sets it: the tax with Solidaritätszuschlag and Kirchensteuer
+/// taken as they stand, never computed or raised to a minimum (vw-vzp-012, -015).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Termin {
+    pub steuer: Betrag,
+    pub solidaritaetszuschlag: Option<Betrag>,
+    pub kirchensteuer: Option<Betrag>,
+}
+
+impl Termin {
+    pub fn summe(&self) -> Betrag {
+        self.steuer + self.solidaritaetszuschlag.unwrap_or_default() + self.kirchensteuer.unwrap_or_default()
+    }
+}
+
+/// The Termin of a new Vorauszahlung of a Bescheid (`neue_vorauszahlungen`); None without one: no
+/// amount is estimated (vw-vzp-016 to -018).
+pub fn aus_bescheid(v: Option<&Value>) -> Option<Termin> {
+    let teil = |k: &str| -> Option<Betrag> { v?[k].as_str()?.parse().ok() };
+    Some(Termin {
+        steuer: teil("amount")?,
+        solidaritaetszuschlag: teil("solidaritaetszuschlag"),
+        kirchensteuer: teil("kirchensteuer"),
+    })
+}
 
 async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     let jan =
@@ -202,6 +242,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         lastschrift: false,
         betrag,
         solidaritaetszuschlag: None,
+        kirchensteuer: None,
         zustand: "offen".into(),
         gezahlt_am: None,
         buchung_id: None,
@@ -281,18 +322,34 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     .await?;
     // A company founded later owes no Vorauszahlung on a day before it existed, unless a Bescheid says so.
     let gegruendet = crate::gruendung::erster_tag(ctx).await?;
-    for (steuerart, n, tag) in zahlung::termine(&w, jahr) {
+    // A natürliche Person (#206; kb einkommensteuer/vorauszahlungen-natuerliche-person.md): the
+    // Einkommensteuer with Solidaritätszuschlag and Kirchensteuer, the Gewerbesteuer only with a
+    // Gewerbebetrieb, and a row only where a confirmed Bescheid sets it: the product never estimates
+    // a prepayment of a person.
+    let (art, gewerblich): (String, bool) = sqlx::query_as(
+        "select mandantenart, exists(select 1 from betrieb where taetigkeitsart = 'gewerbebetrieb') from mandant",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    let person = art == "natuerliche_person";
+    let mut est_termine = vec![];
+    for (steuerart, n, tag) in zahlung::termine(&w, jahr, steuern(person, gewerblich)) {
         let v = vz
             .iter()
             .rev()
             .find(|(s, v)| s == steuerart && v["termin"].as_str().and_then(|t| t.parse().ok()) == Some(tag))
             .map(|(_, v)| v);
-        let soli: Option<Betrag> = v.and_then(|v| v["solidaritaetszuschlag"].as_str()?.parse().ok());
-        let betrag = v
-            .and_then(|v| v["amount"].as_str()?.parse::<Betrag>().ok())
-            .map(|b| b + soli.unwrap_or_default());
-        if betrag.is_none() && gegruendet.is_some_and(|g| tag < g) {
+        let aus = aus_bescheid(v);
+        let (betrag, soli, kist) = (
+            aus.map(|a| a.summe()),
+            aus.and_then(|a| a.solidaritaetszuschlag),
+            aus.and_then(|a| a.kirchensteuer),
+        );
+        if betrag.is_none() && (person || gegruendet.is_some_and(|g| tag < g)) {
             continue;
+        }
+        if steuerart == "einkommensteuer" {
+            est_termine.extend(aus.map(|a| a.steuer));
         }
         let mut z = zeile(
             format!("vz-{steuerart}-{jahr}-{n}"),
@@ -305,6 +362,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             &format!("{jahr} {}", ROEMISCH[n - 1]),
         );
         z.solidaritaetszuschlag = soli;
+        z.kirchensteuer = kist;
         if betrag.is_none() {
             z.naechster_schritt = Some(
                 ctx.sprache
@@ -313,6 +371,16 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             );
         }
         zeilen.push(z);
+    }
+
+    // The Finanzamt sets no Einkommensteuer-Vorauszahlung below the minimums (§ 37 Abs. 5 EStG):
+    // a Bescheid that does is checked, never corrected here (vw-vzp-007).
+    if zahlung::est_unter_mindestbetrag(&w, &est_termine) {
+        ctx.warn(
+            "prepayment_below_minimum",
+            "The Bescheid sets Einkommensteuer-Vorauszahlungen below 100 Euro per Termin or 400 Euro in the year (§ 37 Abs. 5 EStG); check the amounts against the Bescheid.",
+            "Der Bescheid setzt Einkommensteuer-Vorauszahlungen unter 100 Euro je Termin oder 400 Euro im Jahr fest (§ 37 Abs. 5 EStG); prüfe die Beträge am Bescheid.",
+        );
     }
 
     // Abschlusszahlungen of confirmed Bescheide.

@@ -14,6 +14,7 @@ pub mod email;
 pub mod fristen;
 pub mod konto;
 pub mod mandant;
+pub mod merkmale;
 pub mod rechtstexte;
 pub mod richtlinie;
 pub mod schluessel;
@@ -69,6 +70,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<mandant::PersonAnlegen>(),
         entry::<mandant::BetriebAnlegen>(),
         entry::<mandant::TaetigkeitSetzen>(),
+        entry::<mandant::IdnrSetzen>(),
+        entry::<mandant::BetriebMerkmaleSetzen>(),
         entry::<mandant::BuchfuehrungspflichtMitteilung>(),
         entry::<mandant::RechtsformSetzen>(),
         entry::<mandant::MandantLoeschen>(),

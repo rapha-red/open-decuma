@@ -240,6 +240,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Beginning or end of activity set",
         "Beginn oder Ende der Tätigkeit eingetragen",
     ),
+    (
+        "betrieb.set_tax_ids",
+        "Steuernummer or Wirtschafts-Identifikationsnummer of a Betrieb recorded",
+        "Steuernummer oder Wirtschafts-Identifikationsnummer des Betriebs eingetragen",
+    ),
+    (
+        "person.set_idnr",
+        "Identifikationsnummer recorded",
+        "Identifikationsnummer eingetragen",
+    ),
     ("buchung.post", "Buchung posted", "Buchung gebucht"),
     ("buchung.record", "Beleg booked", "Beleg gebucht"),
     ("buchung.correct", "Buchung corrected", "Buchung korrigiert"),
