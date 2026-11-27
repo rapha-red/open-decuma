@@ -771,8 +771,10 @@ pub struct Angaben {
     /// Natural person, for the Transparenzregister (§ 19 Abs. 1 GwG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_of_birth: Option<chrono::NaiveDate>,
-    /// The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left.
-    pub geschaeftsanteil: rust_decimal::Decimal,
+    /// The nominal Geschäftsanteil in whole Euro (§ 5 Abs. 2 GmbHG), all shares together; 0 when
+    /// the Gesellschafter left. With `shares` it is their sum and may be left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geschaeftsanteil: Option<rust_decimal::Decimal>,
     /// Set to change a Gesellschafter recorded before; absent for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
@@ -784,8 +786,15 @@ pub struct Angaben {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kirchensteuermerkmal_am: Option<chrono::NaiveDate>,
     pub name: String,
+    /// A notary took part in the change: the notary files the new Gesellschafterliste (§ 40 Abs. 2
+    /// GmbHG), so no reminder to the Geschäftsführer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notary_involved: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub postal_address: Option<String>,
+    /// The numbered Geschäftsanteile of the Gesellschafterliste (§ 40 Abs. 1 GmbHG), each in whole Euro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shares: Option<Vec<Geschaeftsanteil>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staatsangehoerigkeiten: Option<Vec<String>>,
     /// The day the values hold from (a change of share: the day of the transfer).
@@ -1197,12 +1206,24 @@ pub struct Anschaffungsnah {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Anteilsstand {
     pub am: chrono::NaiveDate,
+    /// The balance of the Konto of erworbene eigene Anteile (SKR04 2909, SKR03 0819; Soll minus
+    /// Haben): not 0 opens the warning eigene_anteile, and a distribution is not split.
+    pub eigene_anteile: rust_decimal::Decimal,
     pub gesellschafter: Vec<GesellschafterStand>,
-    /// The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll).
+    /// The balance of the Konten of the Gezeichnetes Kapital on the day (Haben minus Soll), without
+    /// erworbene eigene Anteile and nicht eingeforderte ausstehende Einlagen.
     pub kontosaldo: rust_decimal::Decimal,
-    /// The sum of the Geschäftsanteile.
+    /// The Stammkapital of the Gesellschaftsvertrag (gesellschaftsvertrag.record), else the sum of
+    /// the Geschäftsanteile.
     pub stammkapital: rust_decimal::Decimal,
+    /// Warning stammkapital_weicht_ab is open: a distribution is not split onto the Gesellschafter.
+    pub stammkapital_weicht_ab: bool,
+    /// The sum of the Nennbeträge of all Geschäftsanteile.
+    pub sum_of_shares: rust_decimal::Decimal,
     pub transparenzregister: Transparenz,
+    /// The other key of distribution the Gesellschaftsvertrag sets, if recorded (§ 29 Abs. 3 Satz 2 GmbHG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verteilungsmassstab: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2532,9 +2553,14 @@ pub struct BescheidZeile {
     pub bescheid: rust_decimal::Decimal,
     pub deviation: rust_decimal::Decimal,
     pub erklaert: rust_decimal::Decimal,
-    /// The lines a difference follows from by the formulas of the Formulardefinition ("folgt aus
-    /// Zeile ..."); empty for an own difference or where no formula holds.
+    /// The lines a difference follows from ("folgt aus Zeile ..."): the formula of the line,
+    /// applied to the lines of the same Bescheid, gives exactly its amount. Empty for an own
+    /// difference.
     pub folgt_aus: Vec<String>,
+    /// What the formula of the line gives over the lines of the Bescheid when that is not the
+    /// amount of the Bescheid ("nicht aus den Zeilen des Bescheids nachvollziehbar"; no tolerance).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula_result: Option<rust_decimal::Decimal>,
     pub name: String,
     /// The key of the declared value (a line of the Meldung or of the typed values).
     pub schluessel: String,
@@ -2594,6 +2620,9 @@ pub struct BescheideZahlung {
 pub struct Bescheinigung {
     pub daten: Bescheinigungsdaten,
     pub gesellschafter: String,
+    /// From the Kirchensteuermerkmal of the resolution, where recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religionsgemeinschaft: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5357,6 +5386,12 @@ pub struct FieldOrigin {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FinanzamtVazNotice {
+    pub received_on: chrono::NaiveDate,
+    pub voranmeldungszeitraum: Voranmeldungszeitraum,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FixLauf {
     pub brutto: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5941,6 +5976,15 @@ pub struct Geprueft {
     pub question_id: Option<uuid::Uuid>,
 }
 
+/// One numbered Geschäftsanteil.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Geschaeftsanteil {
+    /// The Nennbetrag in whole Euro.
+    pub nominal: rust_decimal::Decimal,
+    /// The laufende Nummer in the Gesellschafterliste.
+    pub number: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Geschaeftspartner {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6043,8 +6087,10 @@ pub struct GesellschafterStand {
     /// Natural person, for the Transparenzregister (§ 19 Abs. 1 GwG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_of_birth: Option<chrono::NaiveDate>,
-    /// The nominal Geschäftsanteil in Euro; 0 when the Gesellschafter left.
-    pub geschaeftsanteil: rust_decimal::Decimal,
+    /// The nominal Geschäftsanteil in whole Euro (§ 5 Abs. 2 GmbHG), all shares together; 0 when
+    /// the Gesellschafter left. With `shares` it is their sum and may be left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geschaeftsanteil: Option<rust_decimal::Decimal>,
     /// Set to change a Gesellschafter recorded before; absent for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
@@ -6056,16 +6102,46 @@ pub struct GesellschafterStand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kirchensteuermerkmal_am: Option<chrono::NaiveDate>,
     pub name: String,
-    /// Share of the Stammkapital in percent (two decimals).
+    /// A notary took part in the change: the notary files the new Gesellschafterliste (§ 40 Abs. 2
+    /// GmbHG), so no reminder to the Geschäftsführer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notary_involved: Option<bool>,
+    /// Share of the Stammkapital in percent (two decimals), all shares together.
     pub percent: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub postal_address: Option<String>,
+    /// The percent of each numbered share, in the order of `shares` (§ 40 Abs. 1 Satz 1 GmbHG).
+    pub share_percent: Vec<rust_decimal::Decimal>,
+    /// The numbered Geschäftsanteile of the Gesellschafterliste (§ 40 Abs. 1 GmbHG), each in whole Euro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shares: Option<Vec<Geschaeftsanteil>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staatsangehoerigkeiten: Option<Vec<String>>,
     /// The day the values hold from (a change of share: the day of the transfer).
     pub valid_from: chrono::NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wohnort: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GesellschafterlisteFiled {
+    /// The day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister.
+    pub filed_on: chrono::NaiveDate,
+}
+
+/// The Gesellschaftsvertrag as far as the product reads it, from a day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gesellschaftsvertrag {
+    /// The Geschäftsführer by name: proposed as fictitious wirtschaftlich Berechtigte when nobody
+    /// else is (§ 3 Abs. 2 Satz 5 GwG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geschaeftsfuehrer: Option<Vec<String>>,
+    /// The Stammkapital in whole Euro.
+    pub stammkapital: rust_decimal::Decimal,
+    pub valid_from: chrono::NaiveDate,
+    /// Another key of distribution than the Geschäftsanteile, as the articles word it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verteilungsmassstab: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6227,11 +6303,18 @@ pub struct GruendungTage {
     /// Employees from the start: the Betriebsnummer comes before the first notice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erste_einstellung: Option<chrono::NaiveDate>,
+    /// The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finanzamt_notice: Option<FinanzamtVazNotice>,
     /// The day the Gewerbeanzeige was made ("angezeigt am").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gewerbeanzeige_am: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<chrono::NaiveDate>,
+    /// How the activity began; asked before a Voranmeldungszeitraum is proposed. For a
+    /// Vorratsgesellschaft `start` is the day its activity began, for a Firmenmantel the takeover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_kind: Option<StartKind>,
     /// The expected Umsatzsteuer of the year of the start (a planning figure of the founders); the
     /// Voranmeldungszeitraum of a start within the suspension of § 18 Abs. 2 Satz 4 UStG follows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7101,6 +7184,10 @@ pub enum Kind {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kirchensteuermerkmal {
+    /// The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
+    /// Steuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religionsgemeinschaft: Option<String>,
     /// 8 or 9 (percent), as the Bundeszentralamt für Steuern returned it.
     pub satz: rust_decimal::Decimal,
     /// The year it holds for.
@@ -9615,6 +9702,29 @@ pub struct OffenlegungPayload {
     pub year: i32,
 }
 
+/// What the file holds and leaves out, and the proposed way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OffenlegungVorschlag {
+    pub bestandteile: Vec<String>,
+    /// Hinterlegung needs the declaration of § 326 Abs. 2 Satz 2 HGB, which the person confirms.
+    pub erklaerung_zu_den_merkmalen: bool,
+    pub feststellung_am: chrono::NaiveDate,
+    /// pdf: the documents to upload. The XBRL file is not offered while it is not checked against
+    /// every rule of the platform.
+    pub format: String,
+    pub hinweis: String,
+    pub next_step: String,
+    pub nicht_enthalten: Vec<String>,
+    /// veroeffentlichung or hinterlegung (the way of jahresabschluss.record_disclosure).
+    pub vorschlag: String,
+    pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OffenlegungVorschlagPayload {
+    pub year: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OhneBankumsatz {
     /// Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).
@@ -11791,6 +11901,18 @@ pub struct StandPayload {
     pub am: Option<chrono::NaiveDate>,
 }
 
+/// How the activity of a new company began (kb verwaltung/gruendung-steuerliche-erfassung.md,
+/// "Folgen für die Software": the question the product asks).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StartKind {
+    #[serde(rename = "new")]
+    New,
+    #[serde(rename = "vorratsgesellschaft")]
+    Vorratsgesellschaft,
+    #[serde(rename = "firmenmantel")]
+    Firmenmantel,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatusPayload {
     pub quote_id: uuid::Uuid,
@@ -11843,6 +11965,69 @@ pub struct SteuerZeile {
     pub netto: rust_decimal::Decimal,
     pub satz: rust_decimal::Decimal,
     pub steuer: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Steuerbescheinigung {
+    pub ausgestellt_am: chrono::NaiveDate,
+    /// The PDF, base64.
+    pub content: String,
+    pub daten: SteuerbescheinigungDaten,
+    pub file_name: String,
+    pub id: uuid::Uuid,
+    pub media_type: String,
+}
+
+/// The amounts a Steuerbescheinigung states.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SteuerbescheinigungBetraege {
+    pub kapitalertraege: rust_decimal::Decimal,
+    pub kapitalertragsteuer: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kirchensteuer: Option<rust_decimal::Decimal>,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+}
+
+/// What the document shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SteuerbescheinigungDaten {
+    pub beschluss_vom: chrono::NaiveDate,
+    pub betraege: SteuerbescheinigungBetraege,
+    /// The Ergänzende Steuerbescheinigung over a difference (Rn. 6).
+    pub ergaenzend: bool,
+    /// The Gesellschafter (Gläubiger) and the address.
+    pub glaeubiger: String,
+    pub glaeubiger_anschrift: String,
+    pub leistungen_aus_dem_einlagekonto: rust_decimal::Decimal,
+    /// The Religionsgemeinschaft that levies the Kirchensteuer; only with Kirchensteuer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religionsgemeinschaft: Option<String>,
+    /// The company (Schuldner der Kapitalerträge) with its full Firma, the name of the Mandant (a
+    /// short name only with a WKN or ISIN, Rn. 46), and its address.
+    pub schuldner: String,
+    pub schuldner_anschrift: String,
+    pub zahlungstag: chrono::NaiveDate,
+    /// The business year the distribution is for.
+    pub zeitraum: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SteuerbescheinigungListePayload {
+    pub beschluss_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SteuerbescheinigungPayload {
+    /// The Gesellschafter's address for the address field.
+    pub anschrift: String,
+    /// The Gesellschafterbeschluss of the posted distribution.
+    pub beschluss_id: uuid::Uuid,
+    /// The Gesellschafter as named in the distribution.
+    pub gesellschafter: String,
+    /// Needed when Kirchensteuer was withheld; default the one stored with the Kirchensteuermerkmal
+    /// of the Gesellschafter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religionsgemeinschaft: Option<String>,
 }
 
 /// A Steuerschlüssel as the queries show it, with its source.
@@ -12428,12 +12613,24 @@ pub struct Transparenz {
     /// Set while a change of the Gesellschafter is newer than the last notification.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erinnerung: Option<String>,
+    /// The proposal is the Geschäftsführer (§ 3 Abs. 2 Satz 5 GwG): nobody holds more than the share
+    /// and no company is involved.
+    pub fictitious: bool,
+    /// Set after a change of the Gesellschafter without a notary until the day the new
+    /// Gesellschafterliste was filed is recorded (gesellschafterliste.record_filed): the
+    /// Geschäftsführer file it (§ 40 Abs. 1 GmbHG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesellschafterliste: Option<String>,
+    /// The day the Geschäftsführer last filed the Gesellschafterliste, as recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gesellschafterliste_filed_on: Option<chrono::NaiveDate>,
     /// The day of the last notification filed (an Einreichung of kind registermitteilung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letzte_mitteilung: Option<chrono::NaiveDate>,
-    /// A Gesellschafter is a company: who stands behind it is not derived.
+    /// A Gesellschafter is a company: who stands behind it is not derived; asked instead.
     pub mittelbar: bool,
-    /// Natural persons holding directly more than the share of § 3 Abs. 2 GwG.
+    /// The proposal for the person to confirm: natural persons holding directly more than the
+    /// share of § 3 Abs. 2 GwG, or the Geschäftsführer as fictitious ones (`fictitious`).
     pub wirtschaftlich_berechtigte: Vec<String>,
 }
 
@@ -12904,9 +13101,15 @@ pub struct VazVorschlag {
     /// The period in the master data from a day of the year of the start, once confirmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bestaetigt: Option<Voranmeldungszeitraum>,
+    /// The proposal for the year after the start (§ 18 Abs. 2 Satz 4 and 5 UStG), where it follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_year: Option<Voranmeldungszeitraum>,
     /// None while the planning figure it depends on is missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<Voranmeldungszeitraum>,
+    /// The question asked first: how the activity began (start_kind).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
     pub reason: String,
     pub year: i32,
 }
@@ -14680,6 +14883,8 @@ pub type DauerfristverlaengerungReleasePayload = DauerfristFreigebenPayload;
 pub type DauerfristverlaengerungReleaseOutput = DfvFreigegeben;
 pub type DauerfristverlaengerungTransmitPayload = NurJahr;
 pub type DauerfristverlaengerungTransmitOutput = DfvBegonnen;
+pub type DistributionIssueCertificatePayload = SteuerbescheinigungPayload;
+pub type DistributionIssueCertificateOutput = Steuerbescheinigung;
 pub type DistributionPostPayload = BuchenPayload;
 pub type DistributionPostOutput = AusschuettungenGebucht;
 pub type DistributionRecordSignedPayload = UnterschriebenPayload;
@@ -14762,6 +14967,10 @@ pub type GesellschafterCreatePayload = GesellschafterNeu;
 pub type GesellschafterCreateOutput = Gesellschafter;
 pub type GesellschafterRecordPayload = Angaben;
 pub type GesellschafterRecordOutput = Anteilsstand;
+pub type GesellschafterlisteRecordFiledPayload = GesellschafterlisteFiled;
+pub type GesellschafterlisteRecordFiledOutput = Anteilsstand;
+pub type GesellschaftsvertragRecordPayload = Gesellschaftsvertrag;
+pub type GesellschaftsvertragRecordOutput = Anteilsstand;
 pub type GewerbesteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload;
 pub type GewerbesteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt;
 pub type GewerbesteuererklaerungRecordExternalPayload = JahrMeldungExternPayload;
@@ -15191,10 +15400,14 @@ pub type CostCenterListPayload = Listenabfrage;
 pub type CostCenterListOutput = ListeKostenstelleZeile;
 pub type DauerfristverlaengerungGetPayload = DauerfristJahrPayload;
 pub type DauerfristverlaengerungGetOutput = Dfv;
+pub type DisclosureProposalPayload = OffenlegungVorschlagPayload;
+pub type DisclosureProposalOutput = OffenlegungVorschlag;
 pub type DistributionAvailablePayload = RahmenPayload;
 pub type DistributionAvailableOutput = Rahmen;
 pub type DistributionCertificateDataPayload = BescheinigungPayload;
 pub type DistributionCertificateDataOutput = Vec<Bescheinigung>;
+pub type DistributionCertificatesPayload = SteuerbescheinigungListePayload;
+pub type DistributionCertificatesOutput = Vec<Steuerbescheinigung>;
 pub type DistributionGetResolutionPayload = BeschlussIdPayload;
 pub type DistributionGetResolutionOutput = Beschluss;
 pub type DunningSettingsPayload = Leer;
@@ -16244,6 +16457,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<DfvBegonnen>, crate::Error> {
         self.command("dauerfristverlaengerung.transmit", payload, opts).await
     }
+    /// Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen. Locked once issued: called again it returns the issued one. When the posted amounts are higher than the issued ones, it issues the Ergänzende Steuerbescheinigung over the difference; any other correction is refused. Not for income received before 2026.
+    pub async fn distribution_issue_certificate(
+        &self,
+        payload: &SteuerbescheinigungPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Steuerbescheinigung>, crate::Error> {
+        self.command("distribution.issue_certificate", payload, opts).await
+    }
     /// Posts the Gewinnausschüttung of a signed Gesellschafterbeschluss, which every Buchung cites as its Beleg: the resolution on its day (Gewinnvortrag to the liability to the Gesellschafter), and on the day of receipt the withholding of Kapitalertragsteuer, Solidaritätszuschlag and Kirchensteuer, the payout and the payment to the Finanzamt. The rest of the full-euro rounding of the day stays on the Konto of the withheld taxes.
     pub async fn distribution_post(
         &self,
@@ -16571,6 +16792,22 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Anteilsstand>, crate::Error> {
         self.command("gesellschafter.record", payload, opts).await
+    }
+    /// Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs. 1 GmbHG); the reminder after a change of the Gesellschafter without a notary ends once the day is on or after the change. Not a day in the future. Returns the Stand of today.
+    pub async fn gesellschafterliste_record_filed(
+        &self,
+        payload: &GesellschafterlisteFiled,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Anteilsstand>, crate::Error> {
+        self.command("gesellschafterliste.record_filed", payload, opts).await
+    }
+    /// Records from a day what the product reads of the Gesellschaftsvertrag of a GmbH or UG: the Stammkapital in whole Euro (a GmbH at least the amount of § 5 Abs. 1 GmbHG), another key of distribution if the articles set one, and the Geschäftsführer by name. Returns the Stand with the check of the Stammkapital against the Geschäftsanteile and the books.
+    pub async fn gesellschaftsvertrag_record(
+        &self,
+        payload: &Gesellschaftsvertrag,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Anteilsstand>, crate::Error> {
+        self.command("gesellschaftsvertrag.record", payload, opts).await
     }
     /// Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
     pub async fn gewerbesteuererklaerung_mark_as_transmitted(
@@ -18142,6 +18379,13 @@ impl crate::Client {
     pub async fn dauerfristverlaengerung_get(&self, payload: &DauerfristJahrPayload) -> Result<Dfv, crate::Error> {
         self.query("dauerfristverlaengerung.get", payload).await
     }
+    /// What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure.
+    pub async fn disclosure_proposal(
+        &self,
+        payload: &OffenlegungVorschlagPayload,
+    ) -> Result<OffenlegungVorschlag, crate::Error> {
+        self.query("disclosure.proposal", payload).await
+    }
     /// What may be distributed from the books of a business year (Jahresüberschuss plus Gewinnvortrag less Verlustvortrag) and the checks before the resolution: the amount covered, the Stammkapital preserved, the last day of the resolution, the bank balance beside the taxes still due. Refuses an amount above what may be distributed or into the Stammkapital. For a UG (haftungsbeschränkt) the statutory reserve posted for the year (§ 5a Abs. 3 GmbHG) is not distributable and shown apart; while it is not posted the query is refused with the next step.
     pub async fn distribution_available(&self, payload: &RahmenPayload) -> Result<Rahmen, crate::Error> {
         self.query("distribution.available", payload).await
@@ -18152,6 +18396,13 @@ impl crate::Client {
         payload: &BescheinigungPayload,
     ) -> Result<Vec<Bescheinigung>, crate::Error> {
         self.query("distribution.certificate_data", payload).await
+    }
+    /// The Steuerbescheinigungen issued for a distribution, each with its PDF.
+    pub async fn distribution_certificates(
+        &self,
+        payload: &SteuerbescheinigungListePayload,
+    ) -> Result<Vec<Steuerbescheinigung>, crate::Error> {
+        self.query("distribution.certificates", payload).await
     }
     /// A Gesellschafterbeschluss of a distribution: amount, payees, day of receipt, the text, the signed Beleg, whether booked, and the next step.
     pub async fn distribution_get_resolution(&self, payload: &BeschlussIdPayload) -> Result<Beschluss, crate::Error> {
