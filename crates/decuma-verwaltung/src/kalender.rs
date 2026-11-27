@@ -51,6 +51,38 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, schluessel: &str, wert: Opti
     Ok(())
 }
 
+/// The answer holding the start of the first Geschäftsjahr.
+pub(crate) const BEGINN: &str = "first_fiscal_year_start";
+
+/// The start of the first Geschäftsjahr: as stated, else the earliest recorded day of the Gründung
+/// (the earliest day lists the most duties; kb fristen/jahreskalender.md leaves open which day of a
+/// GmbH it is).
+pub async fn beginn_erstes_geschaeftsjahr(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
+    let a = angaben(ctx).await?;
+    if let Some(d) = a.get(BEGINN).and_then(|v| serde_json::from_value(v.clone()).ok()) {
+        return Ok(Some(d));
+    }
+    crate::gruendung::erster_tag(ctx).await
+}
+
+/// Whether the duties of the Geschäftsjahr ending on `stichtag` exist for this Mandant
+/// (`pflichten::jahrespflichten`); those of a natürliche Person are not tied to a first Geschäftsjahr.
+pub async fn jahrespflichten(ctx: &mut Ctx, stichtag: NaiveDate) -> Result<bool, Error> {
+    if !kapitalgesellschaft(ctx).await? {
+        return Ok(true);
+    }
+    Ok(p::jahrespflichten(beginn_erstes_geschaeftsjahr(ctx).await?, stichtag))
+}
+
+/// The key a duty is set aside under: Feststellung and Offenlegung per Geschäftsjahr (the year
+/// before the calendar's), the others once.
+fn zurueck_schluessel(pflicht: &str, jahr: i32) -> String {
+    match pflicht {
+        "feststellung" | "offenlegung" => format!("zurueckgelegt:{pflicht}:{}", jahr - 1),
+        _ => format!("zurueckgelegt:{pflicht}"),
+    }
+}
+
 async fn kapitalgesellschaft(ctx: &mut Ctx) -> Result<bool, Error> {
     let art: String = sqlx::query_scalar("select mandantenart from mandant")
         .fetch_one(ctx.db())
@@ -108,6 +140,12 @@ pub struct Kalender {
     pub angaben: AngabenPayload,
     /// The amounts answered for the year before.
     pub angaben_vorjahr: AngabenPayload,
+    /// The start of the first Geschäftsjahr of a Kapitalgesellschaft: as stated with
+    /// `obligation.set_inputs`, else the earliest day of the Gründung. Duties of a Geschäftsjahr ending
+    /// before it are not listed.
+    pub first_fiscal_year_start: Option<NaiveDate>,
+    /// Asked while that start is not known; until it is answered every year's duties are listed.
+    pub first_fiscal_year_start_question: Option<String>,
 }
 
 /// The answers kept per calendar year.
@@ -153,6 +191,10 @@ fn nicht_grund(sp: Sprache, id: &str) -> &'static str {
             "Trade in goods with other member states not above the thresholds.",
             "Warenverkehr mit anderen Mitgliedstaaten nicht über den Schwellen.",
         ),
+        "transparenzregister" => sp.pick(
+            "No Geschäftsjahr closed yet; the notice after the founding is a step of the Gründung.",
+            "Noch kein Geschäftsjahr abgeschlossen; die Mitteilung nach der Gründung ist ein Schritt der Gründung.",
+        ),
         _ => sp.pick("Does not apply to this Mandant.", "Trifft hier nicht zu."),
     }
 }
@@ -172,6 +214,25 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
             .unwrap_or_default()
     };
     let kg = kapitalgesellschaft(ctx).await?;
+    let sp = ctx.sprache;
+    let beginn = if kg {
+        beginn_erstes_geschaeftsjahr(ctx).await?
+    } else {
+        None
+    };
+    // Not known: asked, and every year's duties stay listed (never hidden silently).
+    let frage_beginn = (kg && beginn.is_none()).then(|| {
+        ctx.warn(
+            "first_fiscal_year_start_question",
+            "When did the first Geschäftsjahr of the company begin? Duties of Geschäftsjahre ending before it do not apply; until it is stated, every year's duties are listed. State first_fiscal_year_start with obligation.set_inputs.",
+            "Wann begann das erste Geschäftsjahr der Gesellschaft? Pflichten für Geschäftsjahre, die davor endeten, entfallen; bis du den Tag angibst, stehen die Pflichten jedes Jahres im Kalender.",
+        );
+        sp.pick(
+            "When did the first Geschäftsjahr of the company begin?",
+            "Wann begann das erste Geschäftsjahr der Gesellschaft?",
+        )
+        .to_string()
+    });
     // Triggers from the books beside the answers: the larger value counts, and the entry says what
     // the books show (kb verwaltung/weitere-pflichten-kalender.md, "Folgen für die Software").
     let b = aus_buechern(ctx, jahr).await?;
@@ -197,8 +258,8 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         kapitalgesellschaft: kg,
         klein: false,
         betriebsstaette: ja("betriebsstaette"),
+        beginn_erstes_geschaeftsjahr: beginn,
     };
-    let sp = ctx.sprache;
     let (sv, se) = p::intrastat_schwellen(&w);
     let mut eintraege: Vec<KalenderEintrag> = p::kalender(&w, jahr, &f, ctx.sprache)
         .into_iter()
@@ -284,7 +345,15 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         })
         .collect();
     // Feststellung and Offenlegung of the year before: dates and records of the year-end.
-    if let (true, Some(st)) = (kg, decuma_abschluss::befehle::stand(ctx, jahr - 1).await?) {
+    if let (true, Some(st)) = (kg, decuma_abschluss::befehle::stand(ctx, jahr - 1).await?)
+        && p::jahrespflichten(beginn, st.stichtag)
+    {
+        // Books in Decuma from a later day (a company taken over): the duties stay with their Frist,
+        // to be met outside Decuma, and are asked about once (kb fristen/jahreskalender.md).
+        let buecher_ab: Option<NaiveDate> = sqlx::query_scalar("select min(datum) from buchung")
+            .fetch_one(ctx.db())
+            .await?;
+        let aussen = p::ausserhalb(buecher_ab, st.stichtag);
         if let Some(t) = eintraege.iter_mut().find(|e| e.id == "transparenzregister") {
             t.datum = Some(st.termine.feststellung);
         }
@@ -302,16 +371,36 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 st.offengelegt_am,
             ),
         ] {
+            let zurueck = a
+                .get(&zurueck_schluessel(id, jahr))
+                .and_then(Value::as_str)
+                .map(String::from);
+            let vor = jahr - 1;
+            let frage = (aussen && id == "feststellung" && zurueck.is_none()).then(|| match sp {
+                Sprache::De => format!(
+                    "Die Bücher {vor} liegen nicht in Decuma. Sind der Jahresabschluss {vor} festgestellt und offengelegt und die Erklärungen {vor} abgegeben? Was erledigt ist, legst du mit „Betrifft mich nicht“ und dem Tag als Grund zurück."
+                ),
+                Sprache::En => format!(
+                    "The books of {vor} are not in Decuma. Are the Jahresabschluss {vor} festgestellt and disclosed and the returns of {vor} filed? Set aside what is done with obligation.set_aside, the day as reason."
+                ),
+            });
             eintraege.push(KalenderEintrag {
                 id: id.into(),
                 pflicht,
                 von: None,
                 datum: Some(datum),
-                hinweis: am.map(|d| format!("{} {}", sp.pick("recorded on", "festgehalten am"), sp.tag(d))),
+                hinweis: am
+                    .map(|d| format!("{} {}", sp.pick("recorded on", "festgehalten am"), sp.tag(d)))
+                    .or_else(|| {
+                        aussen.then(|| {
+                            sp.pick("to be met outside Decuma", "außerhalb von Decuma zu erfüllen")
+                                .into()
+                        })
+                    }),
                 trifft_zu: true,
-                zurueckgelegt: None,
-                frage: None,
-                verweis: Some(format!("#/steuern/jahresabschluss/{}", jahr - 1)),
+                zurueckgelegt: zurueck,
+                frage,
+                verweis: (!aussen).then(|| format!("#/steuern/jahresabschluss/{}", jahr - 1)),
                 norm: w
                     .norm(if id == "feststellung" {
                         "feststellung_monate_klein"
@@ -328,6 +417,8 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         eintraege,
         angaben: angaben_des_jahres(&a, jahr)?,
         angaben_vorjahr: angaben_des_jahres(&a, jahr - 1)?,
+        first_fiscal_year_start: beginn,
+        first_fiscal_year_start_question: frage_beginn,
     })
 }
 
@@ -632,6 +723,10 @@ pub struct AngabenPayload {
     /// The statistical value of goods received from other member states in `jahr`, as above.
     #[serde(default)]
     pub eingaenge_eu: Option<Betrag>,
+    /// The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before
+    /// it are not listed.
+    #[serde(default)]
+    pub first_fiscal_year_start: Option<NaiveDate>,
 }
 
 pub struct AngabenSetzen;
@@ -655,6 +750,7 @@ impl Command for AngabenSetzen {
                 p.versicherte_beschaeftigte_vorjahr.map(Value::from),
             ),
             ("kuenstler_entgelte_vorjahr", b(p.kuenstler_entgelte_vorjahr)),
+            (BEGINN, p.first_fiscal_year_start.map(|d| json!(d))),
         ] {
             if let Some(v) = v {
                 angabe_schreiben(ctx, k, Some(v)).await?;
@@ -680,6 +776,10 @@ impl Command for AngabenSetzen {
 pub struct ZuruecklegenPayload {
     /// `id` of the entry.
     pub pflicht: String,
+    /// The year of the calendar; Feststellung and Offenlegung are set aside for its year before
+    /// only. Default the current year.
+    #[serde(default)]
+    pub year: Option<i32>,
     #[serde(rename = "reason")]
     pub grund: String,
 }
@@ -701,13 +801,8 @@ impl Command for Zuruecklegen {
             .next("Say why (grund).")
             .next_de("Grund angeben"));
         }
-        angabe_schreiben(
-            ctx,
-            &format!("zurueckgelegt:{}", p.pflicht),
-            Some(json!(p.grund.trim())),
-        )
-        .await?;
-        let jahr = ctx.heute().year();
+        let jahr = p.year.unwrap_or(ctx.heute().year());
+        angabe_schreiben(ctx, &zurueck_schluessel(&p.pflicht, jahr), Some(json!(p.grund.trim()))).await?;
         kalender(ctx, jahr).await
     }
 }
@@ -716,6 +811,9 @@ impl Command for Zuruecklegen {
 #[serde(deny_unknown_fields)]
 pub struct AufnehmenPayload {
     pub pflicht: String,
+    /// The year of the calendar, as for `obligation.set_aside`.
+    #[serde(default)]
+    pub year: Option<i32>,
 }
 
 pub struct Aufnehmen;
@@ -727,8 +825,8 @@ impl Command for Aufnehmen {
     type Payload = AufnehmenPayload;
     type Output = Kalender;
     async fn handle(p: AufnehmenPayload, ctx: &mut Ctx) -> Result<Kalender, Error> {
-        angabe_schreiben(ctx, &format!("zurueckgelegt:{}", p.pflicht), None).await?;
-        let jahr = ctx.heute().year();
+        let jahr = p.year.unwrap_or(ctx.heute().year());
+        angabe_schreiben(ctx, &zurueck_schluessel(&p.pflicht, jahr), None).await?;
         kalender(ctx, jahr).await
     }
 }

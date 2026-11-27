@@ -246,6 +246,10 @@ impl Command for Abschliessen {
     type Payload = Leer;
     type Output = Checkliste;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Checkliste, Error> {
+        // The start of the first Geschäftsjahr outlives the Gründung it was read from.
+        if let Some(b) = crate::kalender::beginn_erstes_geschaeftsjahr(ctx).await? {
+            schreiben(ctx, crate::kalender::BEGINN, Some(json!(b))).await?;
+        }
         schreiben(ctx, "gruendung", None).await?;
         checkliste(ctx).await
     }
