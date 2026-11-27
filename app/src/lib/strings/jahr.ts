@@ -108,10 +108,11 @@ export const JE = {
   'je.wahl.combustion': { de: 'Verbrenner', en: 'Combustion engine' },
   'je.wahl.electric': { de: 'Elektro', en: 'Electric' },
   'je.wahl.hybrid': { de: 'Hybrid, extern aufladbar', en: 'Plug-in hybrid' },
-  'je.wahl.oder': { de: 'oder ab einem Datum (JJJJ-MM-TT):', en: 'or from a date (YYYY-MM-DD):' },
+  'je.wahl.oder': { de: 'oder ab einem Datum:', en: 'or from a date:' },
   'je.euer.weitere': { de: 'Homeoffice und Fahrzeug', en: 'Home office and car' },
   'je.euer.weitere.text': { de: 'Arbeitest du zu Hause oder nutzt du ein Auto für den Betrieb? Dann fragen wir dich, was wir dafür brauchen.', en: 'Do you work at home or use a car for the business? Then we ask what we need for it.' },
   'je.euer.homeoffice': { de: 'Ich arbeite zu Hause', en: 'I work at home' },
   'je.euer.auto': { de: 'Ich nutze ein Auto', en: 'I use a car' },
+  'je.euer.raum': { de: 'Wo arbeitest du zu Hause?', en: 'Where do you work at home?' },
   'je.euer.nutzung': { de: 'Betrieblicher Anteil der Nutzung in Prozent', en: 'Business share of the use in percent' },
 } as const

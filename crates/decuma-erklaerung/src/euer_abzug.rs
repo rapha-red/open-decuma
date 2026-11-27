@@ -443,7 +443,44 @@ pub async fn rechnen(
             }),
             business_km: km("car.business_km").unwrap_or(0),
         };
+        // Facts that decide the amount are asked once the method is known, never assumed (D-262):
+        // the drive (fraction of the list price), the months (acquisition date) and the total costs
+        // (Kostendeckelung), when nothing booked gives them.
+        let mut fehlend: Vec<(&str, &str, &str)> = vec![];
+        if c.method == Some(ba::CarMethod::OnePercent) {
+            if a("car.drive").is_none() {
+                fehlend.push((
+                    "car.drive",
+                    "Gib die Antriebsart des Fahrzeugs an.",
+                    "State the drive of the car.",
+                ));
+            }
+            if a("car.acquired").is_none() && a("car.months").is_none() {
+                fehlend.push((
+                    "car.acquired",
+                    "Gib an, seit wann das Fahrzeug zum Betrieb gehört (Anschaffungsdatum).",
+                    "State since when the car belongs to the business (acquisition date).",
+                ));
+            }
+        }
+        if c.method.is_some() && gesamt.is_zero() && a("car.total_costs").is_none() {
+            fehlend.push((
+                "car.total_costs",
+                "Gib die gesamten Kosten des Fahrzeugs im Jahr an, einschließlich AfA und Zinsen.",
+                "State the car's total costs of the year, including AfA and interest.",
+            ));
+        }
+        fehlend.sort_by_key(|f| f.0);
         match ba::car(&p, &c) {
+            Ok(r) if r.questions.is_empty() && !fehlend.is_empty() => {
+                for (k, de, en) in fehlend {
+                    out.fragen.push(Frage {
+                        schluessel: schl(k),
+                        frage: tx(sp, en, de),
+                        norm: norm.into(),
+                    });
+                }
+            }
             Ok(r) => {
                 for o in &r.questions {
                     let k = match o.code {

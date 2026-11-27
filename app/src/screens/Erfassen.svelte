@@ -169,9 +169,9 @@
         <label class="check"><input type="checkbox" bind:checked={f.streu} /><span>{t('erfassen.geschenk.streu')}</span></label>
       {/if}
       {#if zeilen.some((z) => z.kategorie === 'kleidung')}
-        <fieldset class="field" data-testid="berufskleidung"><legend>{t('erfassen.kleidung')}</legend>
-          <label class="check"><input type="radio" name="berufskleidung" checked={f.berufskleidung === true} onchange={() => (f.berufskleidung = true)} required /><span>{t('je.angabe.ja')}</span></label>
-          <label class="check"><input type="radio" name="berufskleidung" checked={f.berufskleidung === false} onchange={() => (f.berufskleidung = false)} /><span>{t('je.angabe.nein')}</span></label>
+        <fieldset class="choice" data-testid="berufskleidung"><legend>{t('erfassen.kleidung')}</legend>
+          <label class="option" class:on={f.berufskleidung === true}><input type="radio" name="berufskleidung" checked={f.berufskleidung === true} onchange={() => (f.berufskleidung = true)} required /><span>{t('je.angabe.ja')}</span></label>
+          <label class="option" class:on={f.berufskleidung === false}><input type="radio" name="berufskleidung" checked={f.berufskleidung === false} onchange={() => (f.berufskleidung = false)} /><span>{t('je.angabe.nein')}</span></label>
         </fieldset>
       {/if}
       <label class="check"><input type="checkbox" bind:checked={f.erstattung} /><span>{t('erfassen.erstattung')}</span></label>

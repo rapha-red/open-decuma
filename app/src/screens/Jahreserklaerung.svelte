@@ -195,7 +195,8 @@
           <button type="button" class="btn" aria-pressed={weitere === 'car'} onclick={() => (weitere = 'car')}>{t('je.euer.auto')}</button>
         </div>
         {#if weitere === 'home'}
-          <div class="actions left wrap" data-testid="home-office-room">
+          <p id="raum-frage"><strong>{t('je.euer.raum')}</strong></p>
+          <div class="actions left wrap" role="group" aria-labelledby="raum-frage" data-testid="home-office-room">
             {#each auswahl('home_office.room') ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen('home_office.room', w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
           </div>
         {:else if weitere === 'car'}

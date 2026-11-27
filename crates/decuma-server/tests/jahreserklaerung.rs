@@ -951,6 +951,16 @@ async fn home_office_car_and_gifts_in_the_euer() {
         ("car.list_price", json!("40000.00")),
         ("car.distance_km", json!(10)),
         ("car.commute_days", json!(200)),
+    ] {
+        setzen(k, w).await;
+    }
+    // Drive, months and total costs decide the amount: asked, never assumed (D-262).
+    let e = euer().await;
+    assert_eq!(fragen(&e), ["car.acquired", "car.drive", "car.total_costs"], "{e}");
+    assert!(zeile(&e, "zeile_20").is_none(), "{e}");
+    for (k, w) in [
+        ("car.drive", json!("combustion")),
+        ("car.acquired", json!("2024-03-15")),
         ("car.total_costs", json!("8000.00")),
     ] {
         setzen(k, w).await;
