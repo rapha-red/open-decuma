@@ -1392,6 +1392,9 @@ pub struct ArbeitnehmerNeu {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ArbeitnehmerZeile {
     pub employee_id: uuid::Uuid,
+    /// The account of the net wages (employee.set_bank_details).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     pub name: String,
     pub personalnummer: i32,
     /// Every state with its valid-from day, oldest first; the last is the newest.

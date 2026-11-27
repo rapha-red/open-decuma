@@ -278,7 +278,7 @@ pub(crate) async fn einzugsstelle(
 }
 
 /// The IBAN in the newest state of an Arbeitnehmer.
-async fn iban_person(ctx: &mut Ctx, id: Uuid) -> Result<Option<String>, Error> {
+pub(crate) async fn iban_person(ctx: &mut Ctx, id: Uuid) -> Result<Option<String>, Error> {
     // Set by employee.set_bank_details; a state from before it may still carry one.
     let gesetzt: Option<Option<String>> = sqlx::query_scalar(
         "select iban from arbeitnehmer_bankverbindung where arbeitnehmer_id = $1 order by angelegt_am desc, id limit 1",

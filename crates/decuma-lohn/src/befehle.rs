@@ -1724,6 +1724,8 @@ pub struct ArbeitnehmerZeile {
     pub name: String,
     /// Every state with its valid-from day, oldest first; the last is the newest.
     pub staende: Vec<StandAb>,
+    /// The account of the net wages (employee.set_bank_details).
+    pub iban: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1773,8 +1775,12 @@ impl Command for ArbeitnehmerListe {
                     personalnummer: nr,
                     name,
                     staende: vec![stand],
+                    iban: None,
                 }),
             }
+        }
+        for a in &mut arbeitnehmer {
+            a.iban = crate::zahlung::iban_person(ctx, a.arbeitnehmer_id).await?;
         }
         Ok(ArbeitnehmerListeAusgabe { arbeitnehmer })
     }
