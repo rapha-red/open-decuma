@@ -817,6 +817,7 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
         warnungen.push(Warnung {
             code: code.into(),
             text,
+            next_command: None,
         })
     };
     if r.aktiv {

@@ -672,6 +672,7 @@ impl Command for Testen {
             warnungen.push(decuma_commands::Warnung {
                 code: code.into(),
                 text: s.pick(&en, &de).into(),
+                next_command: None,
             })
         };
         if treffer == 0 {

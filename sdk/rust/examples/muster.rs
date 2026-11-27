@@ -18,7 +18,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         .session_sign_in(&anmeldung, &Default::default())
         .await?;
     let client = Client::new(&url).token(sitzung.value.token);
-    for m in client.mandant_list(&Default::default()).await?.rows {
+    for m in client.mandant_list(&Default::default()).await?.value.rows {
         let journal = client
             .clone()
             .mandant(m.mandant_id)

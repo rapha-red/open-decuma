@@ -263,21 +263,21 @@ erwartet = { art = "berechnet", rueckfrage = false, verlustabzug = "0.00", einko
 
 [[fall]]
 id = "ja-steuer-038"
-quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“; kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Vordrucke 2025“ (Zeile 39)"
-norm = "Anleitung zur Körperschaftsteuererklärung 2025 (Anlage GK Zeilen 11 und 82, Anlage KSt 1 F Zeile 95); Anleitung zur Gewerbesteuererklärung 2025 (Zeile 39)"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“; kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Vordrucke 2025“ (Zeile 39)"
+norm = "Mein ELSTER, leerer Vordruck 2025 (KSt 1 mit Anlagen GK, ZVE, KSt 1 F; GewSt 1 A), abgerufen 27.11.2026; Anleitung zur Gewerbesteuererklärung 2025 (Zeile 39)"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", sonderfaelle = "keine (kein § 5a EStG, keine besonderen Verrechnungskreise, keine Hinzurechnung nach § 2a EStG, kein § 11 Abs. 2 AStG)" }, werte = { jahresueberschuss = "40000.00", solidaritaetszuschlag = "450.00", einlage_in_die_kapitalruecklage = "10000.00", summe_der_einkuenfte = "48500.00", gewerbesteuer_aufwand = "7000.00", zu_versteuerndes_einkommen = "48500.00" } }
-erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "40000.00" }, { vordruck = "Anlage GK", zeile = 82, wert = "450.00" }, { vordruck = "Anlage KSt 1 F", zeile = 95, wert = "10000.00" }, { vordruck = "GewSt 1 A", zeile = 39, wert = "48500.00" }], ohne_zeile = ["gewerbesteuer_aufwand", "zu_versteuerndes_einkommen"] }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "40000.00" }, { vordruck = "Anlage GK", zeile = 82, wert = "450.00" }, { vordruck = "Anlage GK", zeile = 84, wert = "7000.00" }, { vordruck = "Anlage GK", zeile = 300, wert = "48500.00" }, { vordruck = "Anlage ZVE", zeile = 2, wert = "48500.00" }, { vordruck = "Anlage ZVE", zeile = 32, wert = "48500.00" }, { vordruck = "Anlage ZVE", zeile = 70, wert = "48500.00" }, { vordruck = "Anlage KSt 1 F", zeile = 95, wert = "10000.00" }, { vordruck = "GewSt 1 A", zeile = 39, wert = "48500.00" }], ohne_zeile = [] }
 
 [[fall]]
 id = "ja-steuer-039"
-quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (2026)"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“ (2026)"
 norm = "Anleitungen 2026 zur Körperschaft- und Gewerbesteuererklärung (am 26.11.2026 ohne Inhalt)"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2026" }, werte = { jahresueberschuss = "40000.00", solidaritaetszuschlag = "450.00" } }
 erwartet = { zeilen = [] }
 
 [[fall]]
 id = "ja-steuer-040"
-quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 26.11.2026“ (Zeile 82 und Kapitalertragsteuer) und Offene Punkte"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“ (Zeile 82 und Kapitalertragsteuer) und Offene Punkte"
 norm = "Anleitung zur Körperschaftsteuererklärung 2025, Anlage GK Zeilen 11 und 82; § 10 Nr. 2 KStG; § 36 Abs. 2 Nr. 2 EStG"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "300000.00", solidaritaetszuschlag = "2200.00" }, beteiligung = { dividende = "100000.00", quote_zu_jahresbeginn_prozent = "100", kapitalertragsteuer = "25000.00", solidaritaetszuschlag_darauf = "1375.00", steuerbescheinigung = true, buchung_der_abzugsteuern = "Forderung" } }
 erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "300000.00" }], ohne_zeile = ["solidaritaetszuschlag"] }
@@ -297,6 +297,33 @@ erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", kontenrahmen = "SKR03" }, buchungen = [{ soll = "0839", haben = "0845", betrag = "3000.00", text = "Nachschuss eingefordert" }] }
 
 [[fall]]
+id = "ja-steuer-043"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“ und Abschnitt „Spenden, § 9 Abs. 1 Nr. 2 KStG“"
+norm = "Mein ELSTER, leerer Vordruck 2025 (Anlagen GK, Z, ZVE), abgerufen 27.11.2026; § 9 Abs. 1 Nr. 2 und Abs. 2 KStG; § 10 Nr. 2 KStG; § 4 Abs. 5 Satz 1 Nr. 1 und 2, Abs. 5b EStG"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "200000.00", koerperschaftsteuer = "40000.00", solidaritaetszuschlag = "2200.00", gewerbesteuer = "36000.00", bewirtung_nicht_abziehbar = "1500.00", geschenke = "1000.00", zuwendungen = "3000.00", umsaetze_und_loehne = "900000.00", verlustvortrag = "0.00" } }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "200000.00" }, { vordruck = "Anlage GK", zeile = 81, wert = "40000.00" }, { vordruck = "Anlage GK", zeile = 82, wert = "2200.00" }, { vordruck = "Anlage GK", zeile = 84, wert = "36000.00" }, { vordruck = "Anlage GK", zeile = 90, wert = "2500.00" }, { vordruck = "Anlage GK", zeile = 92, wert = "3000.00" }, { vordruck = "Anlage GK", zeile = 300, wert = "283700.00" }, { vordruck = "Anlage Z", zeile = 5, wert = "3000.00" }, { vordruck = "Anlage Z", zeile = 7, wert = "3000.00" }, { vordruck = "Anlage Z", zeile = 10, wert = "900000.00" }, { vordruck = "Anlage ZVE", zeile = 2, wert = "283700.00" }, { vordruck = "Anlage ZVE", zeile = 32, wert = "283700.00" }, { vordruck = "Anlage ZVE", zeile = 34, wert = "3000.00" }, { vordruck = "Anlage ZVE", zeile = 53, wert = "280700.00" }, { vordruck = "Anlage ZVE", zeile = 68, wert = "280700.00" }, { vordruck = "Anlage ZVE", zeile = 70, wert = "280700.00" }], ohne_zeile = ["freibetraege"] }
+
+[[fall]]
+id = "ja-steuer-044"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“"
+norm = "Mein ELSTER, leerer Vordruck 2025, Anlage GK Zeilen 67, 70 bis 72, 93, 94, abgerufen 27.11.2026; § 7g Abs. 1 und 2 EStG; § 8 Abs. 3 Satz 3 KStG"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "50000.00", investitionsabzug_des_jahres = "8000.00", hinzurechnung_investitionsabzug = "10000.00", jahr_des_abzugs = "unbekannt", einlage_erfolgswirksam_gebucht = "5000.00", einlage_bis_ende_wirtschaftsjahr_geleistet = "unbekannt" } }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "50000.00" }, { vordruck = "Anlage GK", zeile = 67, wert = "8000.00" }], ohne_zeile = ["hinzurechnung_investitionsabzug", "einlagen"], rueckfrage = ["In welchem Jahr wurde der Investitionsabzugsbetrag von 10.000,00 Euro abgezogen?", "Wurde die Einlage von 5.000,00 Euro bis zum Ende des Wirtschaftsjahrs geleistet?"] }
+
+[[fall]]
+id = "ja-steuer-045"
+quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026“ und Rechenbeispiel „Holding“"
+norm = "Mein ELSTER, leerer Vordruck 2025, Anlage GK Zeilen 156, 160, 201, abgerufen 27.11.2026; § 8b Abs. 1, 4 und 5 KStG"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025" }, werte = { jahresueberschuss = "300000.00", solidaritaetszuschlag = "2200.00" }, beteiligung = { dividende = "100000.00", quote_zu_jahresbeginn_prozent = "100", kapitalertragsteuer = "25000.00", solidaritaetszuschlag_darauf = "1375.00", steuerbescheinigung = true, buchung_der_abzugsteuern = "Forderung" } }
+erwartet = { zeilen = [{ vordruck = "Anlage GK", zeile = 11, wert = "300000.00" }, { vordruck = "Anlage GK", zeile = 156, wert = "100000.00" }, { vordruck = "Anlage GK", zeile = 160, wert = "5000.00" }, { vordruck = "Anlage GK", zeile = 201, wert = "-95000.00" }], ohne_zeile = ["solidaritaetszuschlag"] }
+
+[[fall]]
+id = "ja-steuer-046"
+quelle_kb = "kb/jahresabschluss/gewerbesteuer-erklaerung.md, Abschnitt „Vordrucke 2025“ und Offene Punkte"
+norm = "Mein ELSTER, leerer Vordruck 2025 GewSt 1 A Zeilen 39, 50, 53, 55, 87, 92d, 94, 148, abgerufen 27.11.2026; Anleitung zur Gewerbesteuererklärung 2025 (Entgelte für Schulden „in voller Höhe“); § 9 Nr. 1 Satz 1 GewStG in der ab 2025 geltenden Fassung"
+gegeben = { mandant = { art = "GmbH", wirtschaftsjahr = "2025", sonderfaelle = "keine" }, werte = { gewinn = "48500.00", zinsaufwand = "12000.00", miete_bewegliche_wirtschaftsgueter = "6000.00", miete_unbewegliche_wirtschaftsgueter = "24000.00", grundsteuer_als_betriebsausgabe = "600.00", zuwendungen = "3000.00", umsaetze_und_loehne = "400000.00", fehlbetrag_vorjahr = "2000.00" } }
+erwartet = { zeilen = [{ vordruck = "GewSt 1 A", zeile = 39, wert = "48500.00" }, { vordruck = "GewSt 1 A", zeile = 50, wert = "12000.00" }, { vordruck = "GewSt 1 A", zeile = 87, wert = "600.00" }, { vordruck = "GewSt 1 A", zeile = "92d", wert = "3000.00" }, { vordruck = "GewSt 1 A", zeile = 94, wert = "400000.00" }, { vordruck = "GewSt 1 A", zeile = 148, wert = "2000.00" }], ohne_zeile = ["miete_bewegliche_wirtschaftsgueter", "miete_unbewegliche_wirtschaftsgueter", "hinzurechnung_8_nr_1", "kuerzung_zuwendungen", "gewerbeertrag", "steuermessbetrag", "gewerbesteuer"] }
+
 id = "ja-steuer-053"
 quelle_kb = "kb/jahresabschluss/koerperschaftsteuer-erklaerung.md, Abschnitt „Werte der Rechenschemata für 2027 und später (Stand 27.11.2026)“"
 norm = "§ 4 Abs. 5 Satz 1 Nr. 1 und 2 EStG; § 8b Abs. 1, 4 und 5, § 10 Nr. 2, § 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG; § 4 SolzG; § 36 Abs. 2 Nr. 2 Buchst. b EStG"

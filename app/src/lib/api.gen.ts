@@ -6626,7 +6626,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -14505,12 +14505,6 @@ export interface components {
         };
         FristenListe: {
             fristen: components["schemas"]["Frist"][];
-            /**
-             * @description Facts not recorded yet that decide which yearly returns are due (code
-             *     `annual_return_question`, the text names the field and the Command to state it); the returns
-             *     they decide are not listed until then.
-             */
-            questions: components["schemas"]["Warnung"][];
             /** Format: int32 */
             year: number;
         };
@@ -22102,10 +22096,12 @@ export interface components {
                 string
             ][];
         };
-        /** @description A warning in the result of a successful Command: it never blocks (a refusal does). */
+        /** @description A warning in the result of a successful Command or query: it never blocks (a refusal does). */
         Warnung: {
             /** @description Stable code, named in the ticket that introduces the warning. */
             code: string;
+            /** @description The Command or query the text names, whatever its language; absent when it names none. */
+            next_command?: string | null;
             text: string;
         };
         Webhook: {

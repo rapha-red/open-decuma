@@ -86,7 +86,8 @@ async fn main() -> Result<(), decuma_sdk::Error> {
                 payload: payload.clone(),
                 rationale: Some(rationale.into()),
             })
-            .await?;
+            .await?
+            .value;
         match pruefung.result {
             types::BefehlPruefenErgebnis::BrauchtMenschen => {
                 println!(

@@ -70,7 +70,7 @@ pub(crate) async fn beschaeftigt(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result
     let rows: Vec<(Uuid, String, Value)> = sqlx::query_as(
         "select a.id, a.name, s.daten from arbeitnehmer a
            join lateral (select daten from arbeitnehmer_stand where arbeitnehmer_id = a.id and gueltig_ab <= $2
-                         order by gueltig_ab desc, angelegt_am desc limit 1) s on true
+                         order by gueltig_ab desc, nr desc limit 1) s on true
           where a.betrieb_id = $1 order by a.personalnummer",
     )
     .bind(b)
