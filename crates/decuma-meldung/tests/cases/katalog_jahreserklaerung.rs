@@ -2818,11 +2818,13 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 // The kb names the two equity positions; their children are the development of
                 // the equity (previous year, movements), not parts of the value.
                 let kb = ["bs.eqLiab.equity.subscribed.corp", "bs.eqLiab.equity.retainedEarnings"];
-                if zuordnung
+                let auf_summe: Vec<&str> = zuordnung
                     .iter()
-                    .any(|z| !z.unzulaessig && summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
-                {
-                    diff.push("a row targets a sum".into());
+                    .filter(|z| !z.unzulaessig && summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
+                    .map(|z| z.konto.as_str())
+                    .collect();
+                if !auf_summe.is_empty() {
+                    diff.push(format!("a row targets a sum: {auf_summe:?}"));
                 }
             } else {
                 let red = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.reducedRateVAT";

@@ -92,21 +92,19 @@ ergebnis = [
 
 [[fall]]
 id = "jahresabschluss.ebilanz_bereich.aktiva_auffang"
-titel = "Aktiva A. II. 1. and 3., A. III. 1. to 4. and 6., B. IV.: catch-all position of the Posten"
+titel = "Aktiva A. II. 1. and 3., A. III. 1., 2. and 4., B. IV.: catch-all position of the Posten"
 klasse = "Posten of the Aktiva with a catch-all position"
 quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Auffangposition je Posten der Gliederung (Regel 6)"
 norm = "§ 266 Abs. 2 A. II., A. III., B. IV. HGB; BMF vom 28.09.2011, Rn. 19"
 norm_url = "https://www.gesetze-im-internet.de/hgb/__266.html"
-deckt = ["abschluss.ebilanz.skr04.0200-0399", "abschluss.ebilanz.skr04.0500-0699", "abschluss.ebilanz.skr04.0800-0809", "abschluss.ebilanz.skr04.0810-0819", "abschluss.ebilanz.skr04.0820-0879", "abschluss.ebilanz.skr04.0880-0899", "abschluss.ebilanz.skr04.0930-0979", "abschluss.ebilanz.skr04.1550-1899"]
+deckt = ["abschluss.ebilanz.skr04.0200-0399", "abschluss.ebilanz.skr04.0500-0699", "abschluss.ebilanz.skr04.0800-0809", "abschluss.ebilanz.skr04.0810-0819", "abschluss.ebilanz.skr04.0880-0899", "abschluss.ebilanz.skr04.1550-1899"]
 [fall.gegeben]
 konten = [
   { kontenrahmen = "skr04", konto = "0399", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "0699", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "0809", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "0819", saldo = "100.00" },
-  { kontenrahmen = "skr04", konto = "0879", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "0899", saldo = "100.00" },
-  { kontenrahmen = "skr04", konto = "0979", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "1899", saldo = "100.00" },
 ]
 [fall.erwartet]
@@ -115,9 +113,7 @@ ergebnis = [
   { position = "bs.ass.fixAss.tan.otherEquipm.misc", auffang = true },
   { position = "bs.ass.fixAss.fin.sharesInAffil.other", auffang = true },
   { position = "bs.ass.fixAss.fin.loansToAffil.other", auffang = true },
-  { position = "bs.ass.fixAss.fin.particip.other", auffang = true },
   { position = "bs.ass.fixAss.fin.loansToParticip.other", auffang = true },
-  { position = "bs.ass.fixAss.fin.otherLoans.misc", auffang = true },
   { position = "bs.ass.currAss.cashEquiv.misc", auffang = true },
 ]
 
@@ -192,16 +188,28 @@ klasse = "Posten not permitted for tax (notPermittedFor steuerlich)"
 quelle_kb = "jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md#Auffangposition je Posten der Gliederung (Regel 3)"
 norm = "§ 5b Abs. 1 EStG; § 266 Abs. 2 und 3 HGB"
 norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
-deckt = ["abschluss.ebilanz.skr04.0143-0149", "abschluss.ebilanz.skr04.1950", "abschluss.ebilanz.skr04.1381", "abschluss.ebilanz.skr04.3065"]
+deckt = ["abschluss.ebilanz.skr04.0143-0149", "abschluss.ebilanz.skr04.1950", "abschluss.ebilanz.skr04.1381", "abschluss.ebilanz.skr04.3065", "abschluss.ebilanz.skr04.1383", "abschluss.ebilanz.skr03.0043-0048", "abschluss.ebilanz.skr03.0983", "abschluss.ebilanz.skr03.1354", "abschluss.ebilanz.skr03.1357", "abschluss.ebilanz.skr03.0968"]
 [fall.gegeben]
 konten = [
   { kontenrahmen = "skr04", konto = "0149", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "1950", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "1381", saldo = "100.00" },
   { kontenrahmen = "skr04", konto = "3065", saldo = "-100.00" },
+  { kontenrahmen = "skr04", konto = "1383", saldo = "100.00" },
+  { kontenrahmen = "skr03", konto = "0043", saldo = "100.00" },
+  { kontenrahmen = "skr03", konto = "0983", saldo = "100.00" },
+  { kontenrahmen = "skr03", konto = "1354", saldo = "100.00" },
+  { kontenrahmen = "skr03", konto = "1357", saldo = "100.00" },
+  { kontenrahmen = "skr03", konto = "0968", saldo = "-100.00" },
 ]
 [fall.erwartet]
 ergebnis = [
+  { position = "keine", erzeugung = "abgelehnt" },
+  { position = "keine", erzeugung = "abgelehnt" },
+  { position = "keine", erzeugung = "abgelehnt" },
+  { position = "keine", erzeugung = "abgelehnt" },
+  { position = "keine", erzeugung = "abgelehnt" },
+  { position = "keine", erzeugung = "abgelehnt" },
   { position = "keine", erzeugung = "abgelehnt" },
   { position = "keine", erzeugung = "abgelehnt" },
   { position = "keine", erzeugung = "abgelehnt" },

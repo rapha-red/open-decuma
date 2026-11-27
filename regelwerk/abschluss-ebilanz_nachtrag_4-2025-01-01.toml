@@ -551,6 +551,10 @@ quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap
 # year-end4: the further Posten of the catch-all table of the kb (Regel 6), the Posten with one position
 # (exact, no catch-all mark) and the Posten not permitted for tax (Regel 3, typ "unzulaessig": a balance
 # there is refused). Positions read by scripts/ebilanz-taxonomie.py regeldaten (identifiers and structure).
+# Not here: Aktiva A. III. 3. and A. III. 6. Their catch-all positions are children of the positions the
+# rows skr04.0820 / skr03.0510 and skr04.0940 / skr03.0550 of ebilanz_nachtrag_1 target; with children
+# those rows would put a value on a sum. A Konto outside the list there keeps "Konto zuordnen" until a
+# new version of those rows.
 
 [[eintrag]]
 schluessel = "bs.ass.currAss.cashEquiv.misc"
@@ -584,44 +588,6 @@ mussfeld = true
 schluessel = "bs.ass.fixAss.fin.loansToParticip.other"
 typ = "position"
 eltern = "bs.ass.fixAss.fin.loansToParticip"
-gewicht = 1
-seite = "soll"
-stichtag = true
-mussfeld = false
-auffang = true
-
-[[eintrag]]
-schluessel = "bs.ass.fixAss.fin.otherLoans.assetManaging"
-typ = "position"
-eltern = "bs.ass.fixAss.fin.otherLoans"
-gewicht = 1
-seite = "soll"
-stichtag = true
-mussfeld = true
-
-[[eintrag]]
-schluessel = "bs.ass.fixAss.fin.otherLoans.misc"
-typ = "position"
-eltern = "bs.ass.fixAss.fin.otherLoans"
-gewicht = 1
-seite = "soll"
-stichtag = true
-mussfeld = false
-auffang = true
-
-[[eintrag]]
-schluessel = "bs.ass.fixAss.fin.particip.corporations"
-typ = "position"
-eltern = "bs.ass.fixAss.fin.particip"
-gewicht = 1
-seite = "soll"
-stichtag = true
-mussfeld = true
-
-[[eintrag]]
-schluessel = "bs.ass.fixAss.fin.particip.other"
-typ = "position"
-eltern = "bs.ass.fixAss.fin.particip"
 gewicht = 1
 seite = "soll"
 stichtag = true
@@ -1129,30 +1095,6 @@ norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, R
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
 
 [[eintrag]]
-schluessel = "skr04.0820-0879"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "0820-0879"
-soll = "bs.ass.fixAss.fin.particip.other"
-haben = "bs.ass.fixAss.fin.particip.other"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
-
-[[eintrag]]
-schluessel = "skr03.0510-0519"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "0510-0519"
-soll = "bs.ass.fixAss.fin.particip.other"
-haben = "bs.ass.fixAss.fin.particip.other"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.3); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
-
-[[eintrag]]
 schluessel = "skr04.0880-0899"
 typ = "zuordnung"
 kontenrahmen = "skr04"
@@ -1174,54 +1116,6 @@ haben = "bs.ass.fixAss.fin.loansToParticip.other"
 auffang = true
 taxonomie = "6.9"
 norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.4); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
-
-[[eintrag]]
-schluessel = "skr04.0930-0979"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "0930-0979"
-soll = "bs.ass.fixAss.fin.otherLoans.misc"
-haben = "bs.ass.fixAss.fin.otherLoans.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
-
-[[eintrag]]
-schluessel = "skr03.0540-0550"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "0540-0550"
-soll = "bs.ass.fixAss.fin.otherLoans.misc"
-haben = "bs.ass.fixAss.fin.otherLoans.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
-
-[[eintrag]]
-schluessel = "skr03.0580-0586"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "0580-0586"
-soll = "bs.ass.fixAss.fin.otherLoans.misc"
-haben = "bs.ass.fixAss.fin.otherLoans.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
-
-[[eintrag]]
-schluessel = "skr03.0590"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "0590"
-soll = "bs.ass.fixAss.fin.otherLoans.misc"
-haben = "bs.ass.fixAss.fin.otherLoans.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens aktiva.A.III.6); Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
 
 [[eintrag]]
