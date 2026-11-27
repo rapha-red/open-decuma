@@ -387,3 +387,63 @@ test('Bankumsatz ohne Beleg: "Kein Beleg" lehnt einen Vorsteuer-Schlüssel ab un
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gebucht.')
 })
+
+// Books input (prototype alignment, package B): the Eingang puts what waits first, a Vorgang is
+// named by its subject and books in its own sheet, the Zahlungen say how many Bankumsätze are not
+// matched and lead to the oldest.
+test('Eingang: Rückfrage vor Neu vor Gebucht; das Blatt trägt den Namen und den Betrag des Gegenstands; ein neuer Beleg wird im Blatt gebucht', async ({ page, isMobile }) => {
+  const { mandant: m, h, bankkonto } = await mandant(page, { bank: true })
+  const kat = (await api(page.request, 'queries', 'category.list', { date: '2026-03-20', direction: 'ausgabe' })).body.eintraege.find((x: { steuerschluessel: object }) => Object.keys(x.steuerschluessel).some((s) => Number(s) === 19))
+  // booked first, then a Beleg nobody read yet, then a payment without a Beleg
+  const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
+  ok(await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, case_id: e.case_id, paid: 'noch_offen', belegdaten: { belegart: 'rechnung', aussteller: 'Papier Muster KG', belegdatum: '2026-03-02', leistungsdatum: '2026-03-02', rechnungsnummer: 'PM-1', rows: [{ category: kat.schluessel, netto: '100.00' }] } }, h))
+  const neu = await einliefern(page.request, m, [pdf()], 'application/pdf')
+  await liefern(page, h, bankkonto, [['2026-03-10', '-50.00', 'Musterbank', 'Kontoführung']])
+
+  await page.goto('/#/eingang')
+  const zeilen = page.getByRole('table', { name: 'Eingang' }).locator('tbody tr')
+  await expect(zeilen).toHaveCount(3)
+  await expect(zeilen.nth(0)).toContainText('Musterbank')
+  await expect(zeilen.nth(1)).toContainText('Beleg vom')
+  await expect(zeilen.nth(2)).toContainText('Papier Muster KG')
+  await a11y(page)
+  if (isMobile) await keinQuerscrollen(page)
+
+  // the Rückfrage: named by who was paid, with the amount big
+  await zeilen.nth(0).getByRole('link').first().click()
+  const blatt = page.getByRole('dialog', { name: 'Musterbank' })
+  await expect(blatt.getByTestId('vorgang-betrag')).toHaveText('-50,00 €')
+  await expect(blatt).toContainText('10.03.2026')
+  await a11y(page)
+  await blatt.getByRole('button', { name: 'Schließen' }).click()
+
+  // the new Beleg: amount, rate and Kategorie in the sheet, "Buchen" in its foot
+  await page.goto(`/#/eingang/${neu.case_id}`)
+  const s = page.getByRole('dialog')
+  await expect(s.getByRole('button', { name: 'Buchen' })).toBeDisabled()
+  await expect(s.getByLabel('Belegdatum')).toHaveValue('')
+  await s.getByLabel('Belegdatum').fill('2026-03-18')
+  await s.getByLabel('Leistungsdatum').fill('2026-03-18')
+  await s.getByLabel('Kategorie').first().selectOption({ label: kat.satz })
+  await s.getByLabel('Betrag brutto').first().fill('11,90')
+  await a11y(page)
+  if (isMobile) await keinQuerscrollen(page)
+  await s.getByRole('button', { name: 'Buchen' }).click()
+  await expect(page.locator('.toast')).toContainText('Gebucht.')
+})
+
+test('Zahlungen: das Banner zählt die nicht abgeglichenen Bankumsätze und führt zum ältesten; die Liste beginnt mit dem neuesten', async ({ page, isMobile }) => {
+  const { h, bankkonto } = await mandant(page, { bank: true })
+  await liefern(page, h, bankkonto, [['2026-02-27', '-10.00', 'Alte Bank', 'Kontoführung'], ['2026-03-12', '-20.00', 'Neue Bank', 'Kontoführung']])
+  await page.goto('/#/ausgaben/zahlungen')
+  const banner = page.getByTestId('offene')
+  await expect(banner).toContainText('2 Bankumsätze sind noch nicht abgeglichen')
+  await expect(page.getByRole('table', { name: 'Zahlungen' }).locator('tbody tr').first()).toContainText('Neue Bank')
+  await a11y(page)
+  if (isMobile) await keinQuerscrollen(page)
+  await banner.getByRole('link', { name: 'Abgleichen' }).click()
+  await expect(page.getByRole('dialog', { name: 'Alte Bank' })).toBeVisible()
+  // the header action of Ausgaben is the upload of a Beleg
+  await page.goto('/#/ausgaben/kasse')
+  await expect(page.getByRole('link', { name: 'Beleg hochladen' })).toBeVisible()
+})

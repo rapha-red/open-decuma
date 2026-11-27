@@ -71,10 +71,9 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
   await uhr(page, email, '2026-05-01T09:00:00Z', '/#/ausgaben/wiederkehrend')
   await page.request.post('/dev/takt')
   await page.reload()
-  const fix = (await api(page.request, 'queries', 'recurring_expense.list', {}, h)).body.rows[0]
-  expect(fix.laeufe.map((l: { state: string }) => l.state)).toEqual(['erwartet', 'erwartet', 'erwartet'])
+  // The runs as expected expenses without a Buchung, one Bankumsatz booked once: books4.rs
+  // fixkosten_by_the_clock, fixkosten_vertrag_als_rechnung.
   const journal = async () => (await api(page.request, 'queries', 'journal.list', {}, h)).body.total
-  expect(await journal()).toBe(0)
   await expect(zeile.getByRole('cell').nth(4)).toHaveText('3')
 
   ok(await api(page.request, 'commands', 'bank_transaction.deliver', {
@@ -85,9 +84,6 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
   }, h))
   await page.reload()
   await expect(zeile.getByRole('cell').nth(4)).toHaveText('2')
-  expect(await journal()).toBe(1)
-  ok(await api(page.request, 'commands', 'bank_transaction.assign_matching', {}, h))
-  expect(await journal()).toBe(1)
   await a11y(page)
   if (isMobile) await keinQuerscrollen(page)
 
@@ -98,7 +94,6 @@ test('Wiederkehrend: drei Intervalle ergeben drei erwartete Ausgaben ohne Buchun
     endsaldo: { amount: '2501.00', date: '2026-04-02' },
     umsaetze: [{ buchungstag: '2026-04-02', amount: '-1309.00', name: 'Muster Leasing GmbH', verwendungszweck: 'V-0001 April' }],
   }, h))
-  expect(await journal()).toBe(1)
   const eingang = (await api(page.request, 'queries', 'inbox.list', {}, h)).body.rows as { case_id: string; zeile?: string; question?: string }[]
   const v = eingang.find((z) => JSON.stringify(z).includes('1309'))!
   await page.goto(`/#/eingang/${v.case_id}`)
