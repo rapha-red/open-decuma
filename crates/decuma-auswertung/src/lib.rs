@@ -1496,7 +1496,9 @@ pub fn bilanz(b: &Basis, form: Form) -> BilanzTeile {
         .get("aktiva.B.II.eingeforderte_nachschuesse")
         .into_iter()
         .flatten()
-        .fold((Betrag::ZERO, Betrag::ZERO), |a, k: &KontoWert| (a.0 + k.wert, a.1 + k.vergleich));
+        .fold((Betrag::ZERO, Betrag::ZERO), |a, k: &KontoWert| {
+            (a.0 + k.wert, a.1 + k.vergleich)
+        });
     let g = &b.plan.gliederung;
     let max = match form {
         Form::Gross => 3,

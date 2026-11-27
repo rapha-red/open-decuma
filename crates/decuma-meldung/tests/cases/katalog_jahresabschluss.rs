@@ -337,7 +337,9 @@ fn werte(k: &[Knoten], out: &mut BTreeMap<String, (Betrag, Betrag, String)>) {
 
 /// A node and every node below it.
 fn alle_knoten(k: &Knoten) -> Vec<&Knoten> {
-    std::iter::once(k).chain(k.kinder.iter().flat_map(alle_knoten)).collect()
+    std::iter::once(k)
+        .chain(k.kinder.iter().flat_map(alle_knoten))
+        .collect()
 }
 
 /// The key of a position in the catalog's text: "A.II. Sachanlagen" -> "A.II", "6 a) ..." -> "6.a".
@@ -2052,7 +2054,10 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     diff.push(format!("{kr} eingeforderte Nachschüsse: engine {n:?}"));
                 }
                 for x in arr(e, "nicht_in").iter().filter_map(Value::as_str) {
-                    let k = format!("aktiva.{}", x.trim_start_matches("Aktiva ").replace(' ', "").trim_end_matches('.'));
+                    let k = format!(
+                        "aktiva.{}",
+                        x.trim_start_matches("Aktiva ").replace(' ', "").trim_end_matches('.')
+                    );
                     if knoten(&k).is_some_and(|n| !n.wert.is_zero()) {
                         diff.push(format!("{kr}: a value in {k}"));
                     }

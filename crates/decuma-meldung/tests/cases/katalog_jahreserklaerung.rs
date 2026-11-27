@@ -391,14 +391,29 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
             };
             let erg = est::koerperschaftsteuer(&x, &r);
             if offen {
-                let gefragt = erg.rueckfragen.iter().any(|q| q.schluessel == "verlustruecktrag_hoechstbetrag");
-                let varianten = erg.markierungen.iter().find_map(|m| Some(m.varianten.clone()).filter(|_| m.schluessel == "verlustruecktrag_hoechstbetrag"));
-                if erg.steuer.is_some() || !gefragt || erg.ruecktrag != Betrag::from(800000) || !erg.ruecktrag_vorvorjahr.is_zero() {
-                    diff.push(format!("engine {:?} {} {}", erg.rueckfragen, erg.ruecktrag, erg.ruecktrag_vorvorjahr));
+                let gefragt = erg
+                    .rueckfragen
+                    .iter()
+                    .any(|q| q.schluessel == "verlustruecktrag_hoechstbetrag");
+                let varianten = erg.markierungen.iter().find_map(|m| {
+                    Some(m.varianten.clone()).filter(|_| m.schluessel == "verlustruecktrag_hoechstbetrag")
+                });
+                if erg.steuer.is_some()
+                    || !gefragt
+                    || erg.ruecktrag != Betrag::from(800000)
+                    || !erg.ruecktrag_vorvorjahr.is_zero()
+                {
+                    diff.push(format!(
+                        "engine {:?} {} {}",
+                        erg.rueckfragen, erg.ruecktrag, erg.ruecktrag_vorvorjahr
+                    ));
                 }
                 // The catalog's two candidates (kandidaten, prose): 200.000 and 700.000; an answer
                 // between them is taken, one outside is asked again.
-                let soll = Some(vec![("hoechstbetrag_insgesamt", Betrag::from(200000)), ("hoechstbetrag_je_jahr", Betrag::from(700000))]);
+                let soll = Some(vec![
+                    ("hoechstbetrag_insgesamt", Betrag::from(200000)),
+                    ("hoechstbetrag_je_jahr", Betrag::from(700000)),
+                ]);
                 if varianten != soll {
                     diff.push(format!("variants {varianten:?}"));
                 }
@@ -411,7 +426,12 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                 }
             } else {
                 gleich(&mut diff, e, &format!("ruecktrag_nach_{}", jahr - 1), erg.ruecktrag);
-                gleich(&mut diff, e, &format!("ruecktrag_nach_{}", jahr - 2), erg.ruecktrag_vorvorjahr);
+                gleich(
+                    &mut diff,
+                    e,
+                    &format!("ruecktrag_nach_{}", jahr - 2),
+                    erg.ruecktrag_vorvorjahr,
+                );
                 gleich(&mut diff, e, "verlustvortrag_koerperschaftsteuer", erg.verlustvortrag);
             }
         }
@@ -3267,7 +3287,11 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 let w = |n: &str| l.werte.get(n).copied();
                 for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
                     let nr = s(k, kr).unwrap();
-                    let ist = l.kontennachweis.iter().find(|n| n.konto == nr).map(|n| n.position.as_str());
+                    let ist = l
+                        .kontennachweis
+                        .iter()
+                        .find(|n| n.konto == nr)
+                        .map(|n| n.position.as_str());
                     if ist != s(soll, "position") {
                         diff.push(format!("{kr} {nr}: engine {ist:?}"));
                     }
@@ -3278,7 +3302,12 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                         diff.push(format!("{kr} {pos}: engine {:?}", w(pos)));
                     }
                     if let Some(sv) = s(soll, "summand_von")
-                        && rd.positionen.iter().find(|p| p.name == pos).and_then(|p| p.eltern.as_deref()) != Some(sv)
+                        && rd
+                            .positionen
+                            .iter()
+                            .find(|p| p.name == pos)
+                            .and_then(|p| p.eltern.as_deref())
+                            != Some(sv)
                     {
                         diff.push(format!("{pos}: no summand of {sv}"));
                     }
@@ -3298,13 +3327,21 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
             let mut sa = muster_nach_abschluss();
-            let bank = sa.iter().position(|x| x.konto == "1800").ok_or("1800")?;
-            sa[bank].saldo -= Betrag::from(2500);
+            // Both claims out of the bank, the Nachschusskapital out of the Gewinnvortrag: the Bilanzsumme, the
+            // equity and its Betriebsvermögensvergleich stay those of the Muster GmbH.
+            for (k, v) in [("1800", -5500), ("2970", 3000)] {
+                sa.iter_mut().find(|x| x.konto == k).ok_or(k)?.saldo += Betrag::from(v);
+            }
             for (k, v) in [("1298", 2500), ("1299", 3000), ("2929", -3000)] {
                 sa.push(saldo(k, Betrag::from(v), None));
             }
-            let l = eb::lauf(&sa, &muster_zuordnung(), &taxonomie().ok_or("positions")?, eb::Vorzeichen::Position)
-                .map_err(|x| format!("run: {x:?}"))?;
+            let l = eb::lauf(
+                &sa,
+                &muster_zuordnung(),
+                &taxonomie().ok_or("positions")?,
+                eb::Vorzeichen::Position,
+            )
+            .map_err(|x| format!("run: {x:?}"))?;
             let xml = instanz_aus(r, erzeugt(), &l, &muster_anlagen(), Sofortart::Regular, false, "GMBH");
             if !xml.contains(r#"<de-gaap-ci:bs.eqLiab.equity.capRes.cashRequGmbh contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">3000.00<"#) {
                 diff.push("cashRequGmbh not in the file".into());
@@ -3650,7 +3687,7 @@ pub fn fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
         return Some(ust_fall(r, f));
     }
     let n: u32 = id.strip_prefix("ja-steuer-").and_then(|n| n.parse().ok()).unwrap_or(0);
-    if (13..=32).contains(&n) {
+    if (13..=32).contains(&n) || (53..=55).contains(&n) {
         return Some(steuer_fall(f));
     }
     None

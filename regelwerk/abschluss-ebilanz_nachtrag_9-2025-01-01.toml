@@ -65,10 +65,21 @@ norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, E
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
 
 [[eintrag]]
-schluessel = "skr03.0830-0838"
+schluessel = "skr03.0830"
 typ = "zuordnung"
 kontenrahmen = "skr03"
-konto = "0830-0838"
+konto = "0830"
+soll = "bs.ass.currAss.receiv.other.unpaidCapital"
+haben = "bs.ass.currAss.receiv.other.unpaidCapital"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0831-0838"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0831-0838"
 soll = "bs.ass.currAss.receiv.other.unpaidCapital"
 haben = "bs.ass.currAss.receiv.other.unpaidCapital"
 taxonomie = "6.9"

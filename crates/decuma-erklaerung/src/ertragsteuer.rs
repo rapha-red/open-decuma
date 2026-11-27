@@ -397,7 +397,10 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
                             schluessel: "verlustruecktrag_hoechstbetrag",
                             norm: "§ 10d Abs. 1 Satz 1 und 2 EStG",
                             ausloeser: vec![],
-                            varianten: vec![("hoechstbetrag_insgesamt", insgesamt), ("hoechstbetrag_je_jahr", je_jahr)],
+                            varianten: vec![
+                                ("hoechstbetrag_insgesamt", insgesamt),
+                                ("hoechstbetrag_je_jahr", je_jahr),
+                            ],
                         });
                         rueckfragen.push(Rueckfrage {
                             schluessel: "verlustruecktrag_hoechstbetrag",

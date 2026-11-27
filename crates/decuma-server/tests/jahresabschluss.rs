@@ -703,7 +703,16 @@ async fn the_first_nachschuss_asks_for_the_gesellschafterbeschluss() {
     let i = start("2026-08-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     let (s, r) = i.buchen(&t, &m, "2026-07-01", "1299", "2929", "3000.00").await;
-    assert_eq!((s, r["detail"].as_str().is_some_and(|x| x.contains("Gesellschafterbeschluss"))), (422, true), "{r}");
+    assert_eq!(
+        (
+            s,
+            r["detail"]
+                .as_str()
+                .is_some_and(|x| x.contains("Gesellschafterbeschluss"))
+        ),
+        (422, true),
+        "{r}"
+    );
     let mit = |abandonrecht: bool| {
         json!({ "date": "2026-07-01", "text": "Nachschuss eingefordert", "rows": [
             { "konto": "1299", "seite": "soll", "amount": "3000.00" },
@@ -715,7 +724,12 @@ async fn the_first_nachschuss_asks_for_the_gesellschafterbeschluss() {
     i.ok(&t, &m, "buchung.post", mit(false)).await;
     assert_eq!(i.buchen(&t, &m, "2026-07-02", "1299", "2929", "500.00").await.0, 200);
     let b = i
-        .q(&t, &m, "report.balance_sheet", json!({ "von": "2026-01-01", "bis": "2026-12-31", "form": "gross" }))
+        .q(
+            &t,
+            &m,
+            "report.balance_sheet",
+            json!({ "von": "2026-01-01", "bis": "2026-12-31", "form": "gross" }),
+        )
         .await
         .to_string();
     assert!(

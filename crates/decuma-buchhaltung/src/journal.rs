@@ -855,7 +855,10 @@ async fn nachschuss_pruefen(ctx: &mut Ctx, plan: &Plan, neu: &Neu) -> Result<(),
         return Ok(());
     };
     if !neu.zeilen.iter().any(|z| z.konto == konto)
-        || neu.erfassung.as_ref().is_some_and(|e| e.get("nachschuss_beschluss").is_some())
+        || neu
+            .erfassung
+            .as_ref()
+            .is_some_and(|e| e.get("nachschuss_beschluss").is_some())
     {
         return Ok(());
     }
@@ -1417,7 +1420,10 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
-    if p.nachschuss_beschluss.as_ref().is_some_and(|n| n.abandonrecht || !n.payment_expected) {
+    if p.nachschuss_beschluss
+        .as_ref()
+        .is_some_and(|n| n.abandonrecht || !n.payment_expected)
+    {
         return Err(validation(
             "a Nachschuss with an Abandonrecht or without an expected payment is not shown as a claim (§ 42 Abs. 2 GmbHG)",
             "Ein Nachschuss mit Abandonrecht oder ohne erwartete Zahlung wird nicht als Forderung gezeigt (§ 42 Abs. 2 GmbHG).",
