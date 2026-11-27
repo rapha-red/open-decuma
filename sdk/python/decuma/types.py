@@ -3448,6 +3448,48 @@ class FragebogenAbschnitt(TypedDict):
     title: str
 
 
+class FragebogenAddress(TypedDict):
+    city: str
+    postcode: str
+    street: str
+
+
+class FragebogenDatei(TypedDict):
+    content: NotRequired[str | None]
+    datenart: Datenart
+    eroeffnungsbilanz: bool
+    file_name: NotRequired[str | None]
+    media_type: str
+    questions: list[FragebogenQuestion]
+    sha256: NotRequired[str | None]
+    version: str
+
+
+class FragebogenFilePayload(TypedDict):
+    "The answers of the person beyond the master data (all optional; what is missing comes back as a\nquestion). Choices are taken only from here or from the master data, never preset."
+    activity: NotRequired[Activity | None]
+    besteuerung: NotRequired[Besteuerung | None]
+    eingezahlt: NotRequired[Decimal | str | None]
+    einlage: NotRequired[Einlage | None]
+    employee: NotRequired[int | None]
+    finanzamt: NotRequired[str | None]
+    gewinnermittlung: NotRequired[FragebogenGewinnermittlung | None]
+    kleinunternehmer: NotRequired[Kleinunternehmer | None]
+    lohnsteuer: NotRequired[Decimal | str | None]
+    no_steuernummer_confirmed: NotRequired[bool]
+    persons: NotRequired[list[FragebogenPerson]]
+    profit_next_year: NotRequired[Decimal | str | None]
+    profit_start_year: NotRequired[Decimal | str | None]
+    religion: NotRequired[str | None]
+    sacheinlage: NotRequired[str | None]
+    taetigkeit: NotRequired[str]
+    treuhand: NotRequired[bool | None]
+    umsatz_folgejahr: NotRequired[Decimal | str | None]
+    umsatz_gruendungsjahr: NotRequired[Decimal | str | None]
+    ust_idnr_beantragen: NotRequired[bool | None]
+    zahllast: NotRequired[Decimal | str | None]
+
+
 class FragebogenPayload(TypedDict):
     bank_account_id: NotRequired[str | None]
     employee: NotRequired[int | None]
@@ -3457,6 +3499,19 @@ class FragebogenPayload(TypedDict):
     umsatz_gruendungsjahr: NotRequired[Decimal | str | None]
     ust_idnr_beantragen: NotRequired[bool | None]
     zahllast: NotRequired[Decimal | str | None]
+
+
+class FragebogenPerson(TypedDict):
+    address: NotRequired[FragebogenAddress | None]
+    date_of_birth: NotRequired[str | None]
+    first_name: str
+    last_name: str
+
+
+class FragebogenQuestion(TypedDict):
+    "An answer the data set still needs, named by the field of [`Data`] (or of the payload)."
+    field: str
+    question: str
 
 
 class Freigabe(TypedDict):
@@ -8799,6 +8854,7 @@ class ZweiterFaktor(TypedDict):
 
 
 AbgleichDifferenz = Literal["rest_offen", "bankgebuehr", "kursdifferenz", "skonto"]
+Activity = Literal["gewerbe", "freier_beruf"]
 AfaHerkunft = Literal["tabelle", "bmf_computer", "eigene_schaetzung"]
 AndererWeg = Literal["post", "eigenes_mailprogramm", "persoenlich"]
 AngebotZustand = Literal["offen", "angenommen", "abgelehnt"]
@@ -8814,6 +8870,7 @@ Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug",
 Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
 Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage"]
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
+Besteuerung = Literal["soll", "ist_umsatz", "ist_befreiung", "ist_freier_beruf"]
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
 Bezahlt = Literal["bank", "bar", "noch_offen", "card", "credit_card", "privat_ausgelegt"]
@@ -8821,11 +8878,13 @@ Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person"
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
+Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
 EingangGrund = Literal["kein_geschaeftsvorfall", "privat", "doppelt", "kein_beleg", "sonstiges"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
+Einlage = Literal["bar", "sach"]
 EinrichtungZustellung = Literal["smtp", "dev_post", "protokoll"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
@@ -8836,6 +8895,7 @@ Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
+FragebogenGewinnermittlung = Literal["einnahmenueberschussrechnung", "betriebsvermoegensvergleich"]
 Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission", "administration"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
 Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
@@ -8848,6 +8908,7 @@ Kanal = Literal["app", "api"]
 KasseArt = Literal["betriebseinnahme", "betriebsausgabe", "privateinlage", "kassendifferenz", "storno", "privatentnahme", "geldtransit", "tagesabschluss"]
 KategorieVorschlagErgebnis = Literal["vorgeschlagen", "rueckfrage", "nichts", "beleg_fehlt"]
 Kind = Literal["command", "query"]
+Kleinunternehmer = Literal["applies", "waived"]
 Kodierung = Literal["utf-8", "iso-8859-1", "windows-1252"]
 Konfession = Literal["ev", "rk"]
 Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "freiwillig_selbstzahler", "keine"]
@@ -9673,6 +9734,8 @@ FormDefinitionGetPayload = FormularPayload
 FormDefinitionGetOutput = FormularAusgabe
 FormationChecklistPayload = Leer
 FormationChecklistOutput = Gruendungscheckliste
+FormationFragebogenFilePayload = FragebogenFilePayload
+FormationFragebogenFileOutput = FragebogenDatei
 FristListPayload = FristenListePayload
 FristListOutput = FristenListe
 GesellschafterListPayload = Leer
@@ -11457,6 +11520,10 @@ class Methods:
     def formation_checklist(self, payload: Leer | None = None) -> Gruendungscheckliste:
         "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted."
         return self.query("formation.checklist", payload)
+
+    def formation_fragebogen_file(self, payload: FragebogenFilePayload | None = None) -> FragebogenDatei:
+        "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it."
+        return self.query("formation.fragebogen_file", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
         "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today."

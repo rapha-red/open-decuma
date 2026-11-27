@@ -561,6 +561,15 @@ pub struct AccountRegistrierenPayload {
     pub rechtstexte_angenommen: Option<bool>,
 }
 
+/// What the person says the activity is; the product does not classify it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Activity {
+    #[serde(rename = "gewerbe")]
+    Gewerbe,
+    #[serde(rename = "freier_beruf")]
+    FreierBeruf,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActorInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2843,6 +2852,19 @@ pub struct Bestandskonto {
     pub saldo: rust_decimal::Decimal,
 }
 
+/// Soll- or Istversteuerung; Ist with the reason the person gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Besteuerung {
+    #[serde(rename = "soll")]
+    Soll,
+    #[serde(rename = "ist_umsatz")]
+    IstUmsatz,
+    #[serde(rename = "ist_befreiung")]
+    IstBefreiung,
+    #[serde(rename = "ist_freier_beruf")]
+    IstFreierBeruf,
+}
+
 /// Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
 /// (https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3398,6 +3420,14 @@ pub struct DatenPayload {
     /// de or en.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<Sprache>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Datenart {
+    #[serde(rename = "KapG")]
+    Kapg,
+    #[serde(rename = "EUn")]
+    Eun,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4059,6 +4089,14 @@ pub struct EinladungInfo {
     pub permissions: Rechte,
     /// offen, abgelaufen, angenommen or zurueckgezogen.
     pub state: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Einlage {
+    #[serde(rename = "bar")]
+    Bar,
+    #[serde(rename = "sach")]
+    Sach,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5816,6 +5854,100 @@ pub struct FragebogenAbschnitt {
     pub title: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FragebogenAddress {
+    pub city: String,
+    pub postcode: String,
+    /// Street and house number, as written ("Musterweg 5a").
+    pub street: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FragebogenDatei {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    pub datenart: Datenart,
+    /// An Eröffnungsbilanz is due (KapG, or Betriebsvermögensvergleich).
+    pub eroeffnungsbilanz: bool,
+    /// `fragebogen-<datenart>.xml`, for the person to hand in; Decuma does not transmit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    pub media_type: String,
+    /// What the person still has to answer; while one is open there is no file.
+    pub questions: Vec<FragebogenQuestion>,
+    /// SHA-256 of the content, hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    pub version: String,
+}
+
+/// The answers of the person beyond the master data (all optional; what is missing comes back as a
+/// question). Choices are taken only from here or from the master data, never preset.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct FragebogenFilePayload {
+    /// Einzelunternehmen: default the kind of activity of the Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<Activity>,
+    /// Default Soll from the master data; Ist needs its reason here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub besteuerung: Option<Besteuerung>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingezahlt: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub einlage: Option<Einlage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee: Option<u32>,
+    /// The Finanzamt the person chose (four digits); default the Bundesfinanzamtsnummer of the master data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finanzamt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gewinnermittlung: Option<FragebogenGewinnermittlung>,
+    /// Default the answer in the master data (kleinunternehmer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kleinunternehmer: Option<Kleinunternehmer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lohnsteuer: Option<rust_decimal::Decimal>,
+    /// There is no Steuernummer yet: the Fragebogen asks for a new one (Neuaufnahme).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_steuernummer_confirmed: Option<bool>,
+    /// The natural persons named in the master data (Geschäftsführer, Gesellschafter), each with
+    /// first and last name as recorded together ("Anna Muster"), date of birth and address; an
+    /// Einzelunternehmer gives the own entry here too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persons: Option<Vec<FragebogenPerson>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profit_next_year: Option<rust_decimal::Decimal>,
+    /// KapG: expected Gewinn; Einzelunternehmen: expected Einkünfte of the activity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profit_start_year: Option<rust_decimal::Decimal>,
+    /// Einzelunternehmen: the Religionsschlüssel of the official list (11: not kirchensteuerpflichtig).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sacheinlage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taetigkeit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treuhand: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub umsatz_folgejahr: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub umsatz_gruendungsjahr: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr_beantragen: Option<bool>,
+    /// Expected Zahllast of the year of the start; negative: Überschuss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zahllast: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FragebogenGewinnermittlung {
+    #[serde(rename = "einnahmenueberschussrechnung")]
+    Einnahmenueberschussrechnung,
+    #[serde(rename = "betriebsvermoegensvergleich")]
+    Betriebsvermoegensvergleich,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct FragebogenPayload {
     /// The Bankkonto for the Bankverbindung; default the only one.
@@ -5840,6 +5972,23 @@ pub struct FragebogenPayload {
     pub ust_idnr_beantragen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zahllast: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FragebogenPerson {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<FragebogenAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_of_birth: Option<chrono::NaiveDate>,
+    pub first_name: String,
+    pub last_name: String,
+}
+
+/// An answer the data set still needs, named by the field of [`Data`] (or of the payload).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FragebogenQuestion {
+    pub field: String,
+    pub question: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7275,6 +7424,15 @@ pub struct KirchensteuersatzPayload {
     /// Percent of the Lohnsteuer: the proposed rate, or the rate of your payroll.
     pub satz: rust_decimal::Decimal,
     pub year: i32,
+}
+
+/// The answer on the Kleinunternehmerregelung (§ 19 UStG).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Kleinunternehmer {
+    #[serde(rename = "applies")]
+    Applies,
+    #[serde(rename = "waived")]
+    Waived,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -15534,6 +15692,8 @@ pub type FormDefinitionGetPayload = FormularPayload;
 pub type FormDefinitionGetOutput = FormularAusgabe;
 pub type FormationChecklistPayload = Leer;
 pub type FormationChecklistOutput = Gruendungscheckliste;
+pub type FormationFragebogenFilePayload = FragebogenFilePayload;
+pub type FormationFragebogenFileOutput = FragebogenDatei;
 pub type FristListPayload = FristenListePayload;
 pub type FristListOutput = FristenListe;
 pub type GesellschafterListPayload = Leer;
@@ -18698,6 +18858,13 @@ impl crate::Client {
         payload: &Leer,
     ) -> Result<crate::Outcome<Gruendungscheckliste>, crate::Error> {
         self.query("formation.checklist", payload).await
+    }
+    /// The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it.
+    pub async fn formation_fragebogen_file(
+        &self,
+        payload: &FragebogenFilePayload,
+    ) -> Result<crate::Outcome<FragebogenDatei>, crate::Error> {
+        self.query("formation.fragebogen_file", payload).await
     }
     /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.
     pub async fn frist_list(
