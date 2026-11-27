@@ -1097,6 +1097,15 @@ impl Abspielen {
         })
     }
 
+    /// Continues from a database the seed was already replayed into (a copy of its seeded
+    /// template): the variables it kept.
+    pub fn mit_variablen(mut self, vars: &std::collections::BTreeMap<String, String>) -> Self {
+        self.schritte.clear();
+        self.vars
+            .extend(vars.iter().map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))));
+        self
+    }
+
     /// The variables kept so far (strings only).
     pub fn variablen(&self) -> std::collections::BTreeMap<String, String> {
         self.vars

@@ -991,26 +991,15 @@ async fn journal_and_kontenplan_of_the_seed_add_up() {
     let (_, l) = i.post("/v1/queries/mandant.list", &t, None, json!({}), None).await;
     let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
     let j = i.q(&t, &m, "journal.list", json!({ "per_page": 500 })).await;
+    // Every Buchung balanced and the footer equal to its lines: szenarien.rs invariants_of_the_seed_*.
     let dec = |v: &Value| v.as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
-    let (mut soll, mut haben) = (decuma_core::Betrag::ZERO, decuma_core::Betrag::ZERO);
-    let mut keys = std::collections::BTreeSet::new();
-    for b in j["rows"].as_array().unwrap() {
-        assert_eq!(b["soll"], b["haben"], "balanced: {b}");
-        for z in b["rows"].as_array().unwrap() {
-            if z["seite"] == "soll" {
-                soll += dec(&z["amount"])
-            } else {
-                haben += dec(&z["amount"])
-            }
-            if let Some(k) = z["steuerschluessel"].as_str() {
-                keys.insert(k.to_string());
-            }
-        }
-    }
-    assert_eq!(
-        (dec(&j["soll"]), dec(&j["haben"]), dec(&j["saldo"])),
-        (soll, haben, decuma_core::Betrag::ZERO)
-    );
+    let keys: std::collections::BTreeSet<&str> = j["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|b| b["rows"].as_array().unwrap())
+        .filter_map(|z| z["steuerschluessel"].as_str())
+        .collect();
     let alle = i
         .q(&t, &m, "steuerschluessel.valid", json!({ "date": "2026-03-01" }))
         .await;

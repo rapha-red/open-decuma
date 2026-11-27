@@ -1,7 +1,8 @@
 //! Scenario runs (docs/verification.md, "Scenario runs"): a few synthetic businesses living
 //! through a year and the year change, replayed as Commands at their clock from
 //! `tests/fixtures/szenarien/*.json`, with generic invariants checked at every month end and a
-//! few anchor figures from the kb. Not part of quick or full: `scripts/test.sh szenarien`.
+//! few anchor figures from the kb. Not part of quick or full: `scripts/test.sh szenarien`. The same
+//! invariants run on the seeds in L2, once at their end (`invariants_of_the_seed_*`).
 //! Needs DECUMA_DEV_POSTGRES_URL.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -652,6 +653,89 @@ async fn szenario(name: &str, text: &str) {
         funde.len(),
         funde.join("\n")
     );
+}
+
+/// The invariants of the scenario runs on a seed as it is after its replay (a copy of its seeded
+/// template), checked once at the time of its last step: what the examples of single reports
+/// asserted (Journal sums, SuSa, Bilanz, the opening values of a year equal the closing balances of
+/// the year before) holds for every seed the browser tests and `decuma dev` start from. L2.
+async fn seed_invarianten(name: &str, text: &str, auf: &str, erstes_jahr: i32) {
+    let url = std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap();
+    let (db, dir, vars) = decuma_server::seeded_database(&url, name, "2026-01-01T00:00:00Z".parse().unwrap())
+        .await
+        .unwrap();
+    let roh: Value = serde_json::from_str(text).unwrap();
+    let ende = roh["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["time"].as_str())
+        .chain(roh["time"].as_str())
+        .max()
+        .unwrap()
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .unwrap();
+    let pool = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let ablage = decuma_belege::Ablage::new(&format!("file:{}", dir.display())).unwrap();
+    let registry = decuma_server::registry("").unwrap();
+    let befehle = registry.iter().map(|e| e.name).collect();
+    let app = App::open(pool, Arc::new(SettableClock::new(ende)), registry, ablage, true).unwrap();
+    let a = Abspielen::neu(&app, name, text, decuma_commands::Sprache::De)
+        .await
+        .unwrap()
+        .mit_variablen(&vars);
+    a.clock.set(ende);
+    let mut l = Lauf {
+        name: name.into(),
+        a,
+        roh: vec![],
+        als: "account".into(),
+        auf: auf.into(),
+        befehle,
+        funde: vec![],
+        spur: vec![],
+        gemeldet: BTreeMap::new(),
+        schritt: "end".into(),
+        erstes_jahr,
+    };
+    l.pruefen(ende.date_naive()).await;
+    drop(app);
+    let _ = std::fs::remove_dir_all(dir);
+    db.drop().await.unwrap();
+    assert!(l.funde.is_empty(), "{name}: {} findings:\n{}", l.funde.len(), l.funde.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invariants_of_the_seed_muster_gmbh() {
+    seed_invarianten("muster-gmbh", include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"), "mandant", 2026).await;
+}
+
+/// Its first year closed: the opening values of 2027 equal the closing balances of 2026.
+#[tokio::test(flavor = "multi_thread")]
+async fn invariants_of_the_seed_muster_gmbh_jahresabschluss() {
+    seed_invarianten(
+        "muster-gmbh-jahresabschluss",
+        include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
+        "mandant",
+        2026,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invariants_of_the_seed_muster_freiberuflerin() {
+    seed_invarianten(
+        "muster-freiberuflerin",
+        include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
+        "freib",
+        2026,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invariants_of_the_seed_muster_gmbh_lohn() {
+    seed_invarianten("muster-gmbh-lohn", include_str!("../../../tests/fixtures/seeds/muster-gmbh-lohn.json"), "mandant", 2026).await;
 }
 
 #[tokio::test]

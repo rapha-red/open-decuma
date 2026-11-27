@@ -613,6 +613,23 @@ async fn bescheid_vergleich_und_einspruch() {
         .find(|f| f["meldungsart"] == "einspruchsfrist")
         .unwrap();
     assert_eq!(ef["bescheid_id"], b["id"], "{liste}");
+    // What needs attention names the Bescheid as its next step, and that step runs as given.
+    let a = i.q(&t, &m, "attention.list", json!({ "horizon_days": 90 })).await;
+    let x = a["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["reference"].as_str().is_some_and(|r| r.starts_with("einspruchsfrist")))
+        .unwrap_or_else(|| panic!("{a}"));
+    let (s, r) = i
+        .post(
+            &format!("/v1/queries/{}", x["next_command"].as_str().unwrap()),
+            Some(&t),
+            Some(&m),
+            x["next_payload"].clone(),
+        )
+        .await;
+    assert_eq!((s, &r["id"]), (200, &b["id"]), "{x} {r}");
 
     let e = i
         .ok(&t, &m, "einspruch.prepare", json!({ "bescheid_id": b["id"] }))

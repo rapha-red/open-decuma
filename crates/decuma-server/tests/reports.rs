@@ -565,11 +565,8 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         // Guards an order-of-magnitude regression, not a benchmark: 3000 ms holds under gate load.
         assert!(ms < 3000, "{name} took {ms} ms");
     }
+    // SuSa Soll = Haben and Bilanz Aktiva = Passiva: szenarien.rs invariants_of_the_seed_*.
     let s = i.q(&t, &m, "report.trial_balance", jahr.clone()).await;
-    let sum = |f: &str| s["rows"].as_array().unwrap().iter().map(|z| dec(&z[f])).sum::<Betrag>();
-    assert_eq!(sum("soll"), sum("haben"), "Soll = Haben");
-    let bil = i.q(&t, &m, "report.balance_sheet", jahr.clone()).await;
-    assert!(bil["checked"].as_bool().unwrap(), "{}", bil["difference"]);
     let guv = i.q(&t, &m, "report.profit_and_loss", jahr.clone()).await;
     let bwa = i.q(&t, &m, "report.bwa", jahr.clone()).await;
     assert_eq!(
