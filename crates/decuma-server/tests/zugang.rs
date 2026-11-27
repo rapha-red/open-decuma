@@ -1083,11 +1083,30 @@ fn felder(v: &Value, out: &mut Vec<String>) {
     }
 }
 
-/// Security guard (security review of api-fix, 1 and 2): bank details are where money goes (an
-/// invoice's IBAN, a payee of pain.001). A Command that takes an IBAN, BIC, Kontonummer or
-/// Gläubiger-ID, at the top of its payload or one level down, is administration or a person's.
-/// It probes what serde accepts (a field hidden from the schema still counts): a name the payload
-/// does not take is refused as unknown (deny_unknown_fields).
+/// Whether a payload reader has a field `n` of its own at the top (`[]`), in an object under `o`
+/// (`[o]`) or in the items of an array under `o` (`[o, "[]"]`). It probes what serde accepts, so a
+/// field hidden from the schema still counts, with or without deny_unknown_fields: a value no
+/// field of a string, number, struct or list takes (`true`) is refused as of the wrong type by a
+/// field of that name, and passes a name the struct ignores or refuses as unknown. A free map
+/// (werte, data) holds no field of its own and takes it. A reader that refuses `true` for a
+/// made-up name as well (a string at `o`) has no such field.
+fn hat_feld(lesen: &dyn Fn(&Value) -> Result<(), String>, pfad: &[&str], n: &str) -> bool {
+    let probe = |name: &str| {
+        let mut v = json!({ name: true });
+        for teil in pfad.iter().rev() {
+            v = if *teil == "[]" { json!([v]) } else { json!({ *teil: v }) };
+        }
+        lesen(&v)
+            .err()
+            .is_some_and(|m| !m.contains("missing field") && !m.contains("unknown field"))
+    };
+    probe(n) && !probe("zz_unbekannt")
+}
+
+/// Security guard (security review of api-fix, 1 and 2; year-end5): bank details are where money
+/// goes (an invoice's IBAN, a payee of pain.001). A Command that takes an IBAN, BIC, Kontonummer
+/// or Gläubiger-ID, at the top of its payload, one level down or in the items of a list there, is
+/// administration or a person's (`hat_feld`).
 #[test]
 fn every_command_that_takes_bank_details_is_administration() {
     let bank = |n: &str| {
@@ -1109,12 +1128,6 @@ fn every_command_that_takes_bank_details_is_administration() {
     namen.extend(f.into_iter().filter(|n| bank(n)));
     namen.sort();
     namen.dedup();
-    // Taken: read, or read past it to a missing other field.
-    let nimmt = |e: &decuma_commands::Entry, p: Value| {
-        e.payload_lesen(&p)
-            .err()
-            .is_none_or(|x| x.message.contains("missing field"))
-    };
     // Read but refused by the handler with the administration Command that takes them (their
     // own tests: books3 tax_shown / XRechnung, lohn muster).
     let abgewiesen = [
@@ -1132,6 +1145,7 @@ fn every_command_that_takes_bank_details_is_administration() {
         // payee anything pays to.
         .filter(|e| e.name != "bank_transaction.deliver")
         .filter_map(|e| {
+            let lesen = |p: &Value| e.payload_lesen(p).map_err(|x| x.message);
             let schema = decuma_commands::inline_schema(e.payload_schema);
             let oben: Vec<String> = schema["properties"]
                 .as_object()
@@ -1141,17 +1155,15 @@ fn every_command_that_takes_bank_details_is_administration() {
                 .iter()
                 .flat_map(|n| {
                     let mut t = vec![];
-                    // Only where a made-up name is refused: a free map or a struct that ignores
-                    // unknown names (werte, data) holds no field of its own.
-                    let k = "zz_unbekannt";
-                    if nimmt(e, json!({ n.as_str(): "x" })) && !nimmt(e, json!({ k: "x" })) {
+                    if hat_feld(&lesen, &[], n) {
                         t.push(n.clone());
                     }
                     for o in &oben {
-                        if nimmt(e, json!({ o.as_str(): { n.as_str(): "x" } }))
-                            && !nimmt(e, json!({ o.as_str(): { k: "x" } }))
-                        {
+                        if hat_feld(&lesen, &[o], n) {
                             t.push(format!("{o}.{n}"));
+                        }
+                        if hat_feld(&lesen, &[o, "[]"], n) {
+                            t.push(format!("{o}[].{n}"));
                         }
                     }
                     t.retain(|x| !abgewiesen.contains(&format!("{} {x}", e.name).as_str()));
@@ -1162,13 +1174,53 @@ fn every_command_that_takes_bank_details_is_administration() {
         })
         .collect();
     assert!(falsch.is_empty(), "{falsch:#?}");
-    // The instrument can fail: the probe sees the fields the schema hides.
+    // The instrument can fail: it sees the fields the schema hides, in a struct that ignores
+    // unknown names, in one that refuses them, and in the items of a list.
     for a in abgewiesen {
         let (name, pfad) = a.split_once(' ').unwrap();
         let (o, n) = pfad.split_once('.').unwrap();
         let e = alle.iter().find(|e| e.name == name).unwrap();
-        assert!(nimmt(e, json!({ o: { n: "x" } })), "{a}");
+        let lesen = |p: &Value| e.payload_lesen(p).map_err(|x| x.message);
+        assert!(hat_feld(&lesen, &[o], n), "{a}");
     }
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct Zeile {
+        betrag: String,
+        iban: Option<String>,
+    }
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct Ohne {
+        name: String,
+        bic: Option<String>,
+        zeilen: Vec<Zeile>,
+        werte: std::collections::BTreeMap<String, Value>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    #[allow(dead_code)]
+    struct Mit {
+        name: String,
+        iban: String,
+    }
+    let ohne = |v: &Value| {
+        serde_json::from_value::<Ohne>(v.clone())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    let mit = |v: &Value| {
+        serde_json::from_value::<Mit>(v.clone())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    assert!(hat_feld(&ohne, &[], "bic"));
+    assert!(hat_feld(&ohne, &["zeilen", "[]"], "iban"));
+    assert!(hat_feld(&mit, &[], "iban"));
+    assert!(!hat_feld(&ohne, &[], "iban"));
+    assert!(!hat_feld(&ohne, &["werte"], "iban"));
+    assert!(!hat_feld(&ohne, &["name"], "iban"));
+    assert!(!hat_feld(&mit, &[], "bic"));
 }
 
 /// Security review of api-fix (3, 4): where money goes and the numbers of the registers are
