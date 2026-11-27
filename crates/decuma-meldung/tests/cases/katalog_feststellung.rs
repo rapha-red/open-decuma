@@ -171,23 +171,23 @@ pub fn fall(f: &Value) -> Result<(), String> {
         let Some(r) = r else {
             return Err(format!("no computation, open {offen:?}"));
         };
-        let mut gleich = |was: &str, engine: Option<Betrag>, soll: Option<Betrag>| {
+        fn gleich(diff: &mut Vec<String>, was: &str, engine: Option<Betrag>, soll: Option<Betrag>) {
             if let Some(soll) = soll
                 && engine != Some(soll)
             {
                 diff.push(format!("{was}: engine {engine:?}, expected {soll}"));
             }
-        };
+        }
         if let Some(a) = s(x, "anlage") {
             let engine = r.anlage.name().trim_start_matches("Anlage ");
             if engine != a {
                 diff.push(format!("anlage: engine {engine}, expected {a}"));
             }
         }
-        gleich("laufende Einkünfte Gesamthand", Some(r.laufend), b(x, "laufende_einkuenfte_gesamthand"));
-        gleich("Summe", Some(r.summe), b(x, "summe_gleich_gesellschaft"));
+        gleich(&mut diff, "laufende Einkünfte Gesamthand", Some(r.laufend), b(x, "laufende_einkuenfte_gesamthand"));
+        gleich(&mut diff, "Summe", Some(r.summe), b(x, "summe_gleich_gesellschaft"));
         let summe: Betrag = r.anteile.iter().map(|a| a.einkuenfte).sum();
-        gleich("Summe der Beteiligten", Some(summe), b(x, "summe_gleich_gesellschaft"));
+        gleich(&mut diff, "Summe der Beteiligten", Some(summe), b(x, "summe_gleich_gesellschaft"));
         let [z1, _, z3, z4] = r.anlage.zeilen();
         for p in arr(x, "beteiligte") {
             let nr = p.get("nr").and_then(Value::as_integer).ok_or("nr")?;
@@ -203,7 +203,7 @@ pub fn fall(f: &Value) -> Result<(), String> {
                     "zeile_124_anteil_messbetrag_prozent" => a.prozent,
                     k => return Err(format!("unknown expected field {k}")),
                 };
-                gleich(&format!("Beteiligter {nr} {k}"), engine, soll);
+                gleich(&mut diff, &format!("Beteiligter {nr} {k}"), engine, soll);
             }
         }
         if s(x, "gewerbesteuer_messbetrag_anteil").is_some_and(|t| t.starts_with("entfällt"))
@@ -211,8 +211,8 @@ pub fn fall(f: &Value) -> Result<(), String> {
         {
             diff.push("share of the Messbetrag computed for FE-S".into());
         }
-        gleich("massgebliche Schuldzinsen", r.schuldzinsen_massgeblich, b(x, "massgebliche_schuldzinsen"));
-        gleich("Hinzurechnung § 4 Abs. 4a", r.hinzurechnung_4_abs_4a, b(x, "hinzurechnung_4_abs_4a"));
+        gleich(&mut diff, "massgebliche Schuldzinsen", r.schuldzinsen_massgeblich, b(x, "massgebliche_schuldzinsen"));
+        gleich(&mut diff, "Hinzurechnung § 4 Abs. 4a", r.hinzurechnung_4_abs_4a, b(x, "hinzurechnung_4_abs_4a"));
         if let Some(z) = x.get("angaben_zeilen_75_bis_88").and_then(Value::as_bool)
             && r.angaben_schuldzinsen != z
         {
