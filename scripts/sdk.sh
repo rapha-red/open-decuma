@@ -5,7 +5,7 @@
 #   test   start a throwaway instance with the Muster GmbH seed (`decuma dev`, own database,
 #          dropped on exit) and run the test and the example of each language against it. No
 #          network beyond the local instance. Needs DECUMA_DEV_POSTGRES_URL; DECUMA_BIN defaults
-#          to the debug build.
+#          to the debug build (`cargo test --workspace --no-run` builds it).
 set -eu
 cd "$(dirname "$0")/.."
 case "${1:-}" in
@@ -17,6 +17,9 @@ case "${1:-}" in
     echo "sdk: up to date with openapi/openapi.json"
     ;;
   test)
+    # --workspace and the built examples below: the feature set of the gate's one build, so this
+    # builds nothing there (a -p selection resolves other features and rebuilds the tree).
+    cargo test -q --workspace --no-run
     bin=${DECUMA_BIN:-target/debug/decuma}
     log=$(mktemp)
     "$bin" dev --seed muster-gmbh >"$log" 2>&1 &
@@ -32,9 +35,9 @@ case "${1:-}" in
     echo "instance at $url"
     (cd sdk/python && python3 -m unittest -v tests/test_instanz.py && python3 examples/muster.py)
     (cd sdk/typescript && npm test && node examples/muster.ts)
-    cargo test -p decuma-sdk -- --include-ignored
-    cargo run -q -p decuma-sdk --example muster
-    cargo run -q -p decuma-sdk --example agent
+    cargo test -q --workspace --test instanz -- --include-ignored
+    target/debug/examples/muster
+    target/debug/examples/agent
     ;;
   *) echo "usage: scripts/sdk.sh check|test" >&2; exit 2 ;;
 esac

@@ -17,4 +17,4 @@ for i in $(seq 30); do
   [ "$i" = 30 ] && { docker logs "$name"; exit 1; }
   sleep 1
 done
-cargo test -q -p decuma-belege --test ablage s3_backend_passes_conformance
+cargo test -q --workspace --test ablage s3_backend_passes_conformance

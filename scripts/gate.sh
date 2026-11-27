@@ -32,18 +32,22 @@ step app-build app_build_wait
 (cd app && npm run check) >"$STEP_LOGS/app-check.log" 2>&1 &
 app=$!
 app_wait() { wait $app; local rc=$?; cat "$STEP_LOGS/app-check.log"; return $rc; }
-step regelwerk cargo run -q -p decuma-server --bin decuma -- check-rule-data regelwerk
+# One build of every test, binary and example. Every cargo call after it selects --workspace: a -p
+# selection resolves other dependency features and rebuilt the tree (about 85 s each, five times).
+step build cargo test --workspace --no-run
+step regelwerk target/debug/decuma check-rule-data regelwerk
 step regelwerk-versionen python3 scripts/regelwerk-versionen.py
 if command -v java >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then
   export DECUMA_ORAKEL=1
 else
   echo "gate: oracles skipped (no docker/java)"
 fi
-step domain-cases cargo test -q -p decuma-meldung --test cases
+# --test cases also runs decuma-auswertung's cases (a few seconds; nextest runs it again).
+step domain-cases cargo test -q --workspace --test cases
 # nextest runs every test in its own process; its default filter leaves out the two harness = false
 # targets (.config/nextest.toml): `cases` above, `katalog` here. The workspace has no doctests.
 if cargo nextest --version >/dev/null 2>&1; then
-  step cargo-test bash -c 'cargo nextest run --workspace --no-fail-fast && cargo test -q -p decuma-einkommensteuer --test katalog'
+  step cargo-test bash -c 'cargo nextest run --workspace --no-fail-fast && cargo test -q --workspace --test katalog'
 else
   step cargo-test cargo test --workspace --no-fail-fast --lib --bins --tests
 fi
@@ -52,7 +56,7 @@ if command -v docker >/dev/null 2>&1; then step s3 scripts/s3-conformance.sh; el
 step sdk-drift scripts/sdk.sh check
 step app app_wait
 if [ "${GATE_PLAYWRIGHT:-0}" = 1 ]; then
-  step playwright bash -c "cargo build -q -p decuma-server --bin decuma && cd app && npm test -- --workers=${PW_WORKERS:-2} --reporter=line"
+  step playwright bash -c "cd app && npm test -- --workers=${PW_WORKERS:-2} --reporter=line"
 else
   echo "gate: playwright skipped (browser tests on demand: GATE_PLAYWRIGHT=1)"
 fi
