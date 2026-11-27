@@ -441,8 +441,9 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     let bt72 = lieferung
         .first()
         .and_then(|l| zwischen(l, "format=\"102\">", "<").first().copied());
-    let bt72_soll = s(e, "bt72").map(|d| d.replace('-', ""));
-    soll("bt72", bt72, bt72_soll.as_deref())?;
+    if let Some(d) = s(e, "bt72") {
+        soll("bt72", bt72, Some(d.replace('-', "").as_str()))?;
+    }
     let kopf = zwischen(
         &x,
         "<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
@@ -459,12 +460,17 @@ fn endrechnung_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
         ("bt113", "ram:TotalPrepaidAmount"),
         ("bt115", "ram:DuePayableAmount"),
     ] {
-        soll(bt, feld(&kopf, t), s(e, bt))?;
+        // re-summe-014 states only some of the sums.
+        if s(e, bt).is_some() {
+            soll(bt, feld(&kopf, t), s(e, bt))?;
+        }
     }
     let bt110 = zwischen(&kopf, "<ram:TaxTotalAmount currencyID=\"EUR\">", "<")
         .first()
         .copied();
-    soll("bt110", bt110, s(e, "bt110"))?;
+    if s(e, "bt110").is_some() {
+        soll("bt110", bt110, s(e, "bt110"))?;
+    }
     let bg3: Vec<(String, String)> = zwischen(
         &x,
         "<ram:InvoiceReferencedDocument>",

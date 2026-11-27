@@ -618,14 +618,15 @@ pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error
             .execute(ctx.db())
             .await?;
     }
-    // A card payment whose movement has not come although the statements of its Bankkonto run
-    // more than TAGE days past it.
+    // A card payment whose movement has not come although the statements of its Bankkonto cover
+    // its day and run more than TAGE days past it.
     let ausbleibend: Vec<&Frei> = l
         .frei
         .iter()
         .filter(|f| {
             let umsaetze = || l.umsaetze.iter().filter(|u| l.konto(u.bankkonto_id).0 == f.konto);
             f.karte
+                && umsaetze().any(|u| u.buchungstag <= f.datum)
                 && umsaetze().any(|u| (u.buchungstag - f.datum).num_days() > TAGE)
                 && !umsaetze().any(|u| {
                     l.offen(u) && u.betrag == f.betrag && (u.buchungstag - f.datum).num_days().abs() <= TAGE

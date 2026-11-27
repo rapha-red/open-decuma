@@ -3328,6 +3328,7 @@ async fn card_payment_and_its_bank_movement() {
         &m,
         &konto,
         &[
+            ("2026-03-01", "-10.00", "Muster Bank", "Entgelt"),
             ("2026-04-01", "-121.00", "Aussteller K1", "Kartenzahlung"),
             ("2026-04-02", "119.00", "Aussteller K2", "Rückbuchung"),
             ("2026-04-02", "-119.00", "Aussteller K4", "Kartenzahlung"),

@@ -61,6 +61,16 @@ pub enum Seat {
     Drittland,
 }
 
+impl Seat {
+    fn as_str(self) -> &'static str {
+        match self {
+            Seat::Inland => "inland",
+            Seat::Eu => "eu",
+            Seat::Drittland => "drittland",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct PaymentProvider {
     pub payment_provider_id: Uuid,
@@ -320,7 +330,7 @@ impl Command for Create {
             .bind(ctx.target.id())
             .bind(id)
             .bind(&name)
-            .bind(json!(p.seat).as_str().unwrap_or_default())
+            .bind(p.seat.as_str())
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;

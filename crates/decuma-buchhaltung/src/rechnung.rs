@@ -3962,7 +3962,7 @@ pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
     const NAME: &'static str = "invoice.list";
-    const DESCRIPTION: &'static str = "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.";
+    const DESCRIPTION: &'static str = "Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = RechnungListe;
