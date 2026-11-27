@@ -22,7 +22,9 @@ async function mitErweiterung(page: Page) {
   })
 }
 
-test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung, Sichtbarkeit je Seite', async ({ page }) => {
+test('Erweiterung: ohne sie gibt es die Seiten nicht; Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung, Sichtbarkeit je Seite', async ({ page }) => {
+  await page.goto('/#/oeffentlich')
+  await expect(page).toHaveURL(/#\/anmelden/)
   await mitErweiterung(page)
   await page.goto('/#/oeffentlich')
   await expect(page.getByRole('heading', { name: 'Seite /oeffentlich de ohne Sitzung' })).toBeVisible()
@@ -41,11 +43,6 @@ test('Erweiterung: Konto-Tab für den Inhaber, öffentliche Seite ohne Sitzung, 
     expect(b.x + b.width, await a.innerText()).toBeLessThanOrEqual(breite)
   }
   await a11y(page)
-})
-
-test('ohne Erweiterung gibt es die Seiten nicht', async ({ page }) => {
-  await page.goto('/#/oeffentlich')
-  await expect(page).toHaveURL(/#\/anmelden/)
 })
 
 test('gehostet: die Zeile unter dem Feld der Startseite kommt aus der Erweiterung, nie „in den gehosteten Tarifen“', async ({ page }) => {
