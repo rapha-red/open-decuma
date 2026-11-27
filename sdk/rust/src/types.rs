@@ -4529,6 +4529,10 @@ pub struct Erfassung {
     /// der Betrag erstattet?" (false: Einlage; true is refused).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter_id: Option<uuid::Uuid>,
+    /// A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
+    /// together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gift: Option<GiftCapture>,
     /// Without it the Buchung is booked as noch offen, with a warning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paid: Option<Bezahlt>,
@@ -4552,6 +4556,10 @@ pub struct Erfassung {
     pub refunded_on: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
+    /// that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typical_work_clothing: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6295,6 +6303,14 @@ pub enum Gewinnermittlung {
     Bilanz,
     #[serde(rename = "einnahmenueberschuss")]
     Einnahmenueberschuss,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct GiftCapture {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipient: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scatter_items: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16817,7 +16833,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<MeldungFreigegeben>, crate::Error> {
         self.command("filing.release", payload, opts).await
     }
-    /// Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.
+    /// Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.
     pub async fn filing_set_input(
         &self,
         payload: &ErtragAngabePayload,

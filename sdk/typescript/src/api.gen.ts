@@ -2241,7 +2241,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only. */
+        /** Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only. */
         post: operations["filing.set_input"];
         delete?: never;
         options?: never;
@@ -13131,6 +13131,12 @@ export interface components {
              */
             gesellschafter_id?: string | null;
             /**
+             * @description A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
+             *     together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+             * @default null
+             */
+            gift?: components["schemas"]["GiftCapture"] | null;
+            /**
              * @description Without it the Buchung is booked as noch offen, with a warning.
              * @default null
              */
@@ -13164,6 +13170,12 @@ export interface components {
             refunded_on?: string | null;
             /** @default null */
             text?: string | null;
+            /**
+             * @description Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
+             *     that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+             * @default null
+             */
+            typical_work_clothing?: boolean | null;
         };
         ErfassungErfasst: {
             /** Format: uuid */
@@ -14861,6 +14873,12 @@ export interface components {
         };
         /** @enum {string} */
         Gewinnermittlung: "bilanz" | "einnahmenueberschuss";
+        GiftCapture: {
+            /** @default  */
+            recipient?: string;
+            /** @default false */
+            scatter_items?: boolean;
+        };
         GrenzenQuelle: {
             /** Format: date */
             abgerufen_am: string;

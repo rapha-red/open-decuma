@@ -2638,12 +2638,14 @@ class Erfassung(TypedDict):
     erstattet: NotRequired[bool | None]
     erstattung: NotRequired[bool]
     gesellschafter_id: NotRequired[str | None]
+    gift: NotRequired[GiftCapture | None]
     paid: NotRequired[Bezahlt | None]
     prepaid_period: NotRequired[PrepaidPeriod | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
     prepayments: NotRequired[list[str] | None]
     refunded_on: NotRequired[str | None]
     text: NotRequired[str | None]
+    typical_work_clothing: NotRequired[bool | None]
 
 
 class ErfassungErfasst(TypedDict):
@@ -3703,6 +3705,11 @@ class Gewerbesteuer(TypedDict):
     gewerbesteuer: Decimal | str
     hebesatz: Decimal | str
     messbetrag: Decimal | str
+
+
+class GiftCapture(TypedDict):
+    recipient: NotRequired[str]
+    scatter_items: NotRequired[bool]
 
 
 class GrenzenQuelle(TypedDict):
@@ -10435,7 +10442,7 @@ class Methods:
         return self.command("filing.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_set_input(self, payload: ErtragAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AngabeGesetzt:
-        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
+        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
         return self.command("filing.set_input", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_transmit(self, payload: UebermittelnPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebermittelt:
