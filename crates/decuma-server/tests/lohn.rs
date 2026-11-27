@@ -2294,7 +2294,12 @@ async fn elstam_and_payroll_fristen() {
         .clone();
     let tage: Vec<(&str, &Value)> = st
         .iter()
-        .map(|s| (s["valid_from"].as_str().unwrap(), &s["stand"]["lohnsteuer"]["steuerklasse"]))
+        .map(|s| {
+            (
+                s["valid_from"].as_str().unwrap(),
+                &s["stand"]["lohnsteuer"]["steuerklasse"],
+            )
+        })
         .collect();
     assert_eq!(tage, [("2026-01-01", &json!(4)), ("2026-03-01", &json!(1))], "{l}");
     let (_, h) = i.q(&t, &m, "elstam.list", json!({ "employee_id": anna })).await;

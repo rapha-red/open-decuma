@@ -8,22 +8,22 @@
   import { heute } from '../../lib/mandant'
   import Refusal from '../../lib/Refusal.svelte'
   import Warnungen from '../../lib/Warnungen.svelte'
+  import { shownNumber, typedNumber as zahl } from '../../lib/buch'
 
   let { id, lohnsteuer, geaendert }: { id: string; lohnsteuer: Schemas['LohnsteuerMerkmale']; geaendert: () => void } = $props()
   let verlauf = $state<QueryResult<'elstam.list'>['retrievals']>([])
   let fehler = $state<unknown>(null)
   let warnungen = $state<{ code: string; text: string }[]>([])
   let busy = $state(false)
-  const zahl = (s: string) => s.trim().replace(/\./g, '').replace(',', '.')
   const f = $state({ am: heute(), quelle: '', ab: '', klasse: '1', zkf: '0', konf: '', basis: '0', fbJahr: '0', fbMonat: '0', kappung: false })
   $effect(() => {
     f.klasse = String(lohnsteuer.steuerklasse)
-    f.zkf = String(lohnsteuer.kinderfreibetraege ?? '0')
+    f.zkf = shownNumber(lohnsteuer.kinderfreibetraege ?? '0')
     f.konf = lohnsteuer.konfession ?? ''
     f.kappung = lohnsteuer.kirchensteuer_kappung ?? false
-    f.basis = String(lohnsteuer.private_basisbeitraege_monat ?? '0')
-    f.fbJahr = String(lohnsteuer.freibetrag_jahr ?? '0')
-    f.fbMonat = String(lohnsteuer.freibetrag_monat ?? '0')
+    f.basis = shownNumber(lohnsteuer.private_basisbeitraege_monat ?? '0')
+    f.fbJahr = shownNumber(lohnsteuer.freibetrag_jahr ?? '0')
+    f.fbMonat = shownNumber(lohnsteuer.freibetrag_monat ?? '0')
   })
   async function laden() {
     verlauf = (await query('elstam.list', { employee_id: id })).retrievals

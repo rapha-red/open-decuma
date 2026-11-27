@@ -168,7 +168,7 @@
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.gewinn.tip')}>{t('einst.gewinn')}</span></span>
       {#if e.gewinnermittlung_vorschlag === 'bilanz'}
-        <span class="row-value">{t('einst.gewinn.fest')}</span>
+        <span class="row-value">{t('einst.gewinn.fest', { rechtsform: app.info?.rechtsform ? t(`rf.${app.info.rechtsform}`) : '' })}</span>
         <span></span>
       {:else}
         <label class="row-value">
