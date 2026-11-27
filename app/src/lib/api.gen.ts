@@ -15029,7 +15029,7 @@ export interface components {
             kind: string;
         };
         GueltigKategorie: {
-            eintraege: components["schemas"]["Kategorie"][];
+            entries: components["schemas"]["Kategorie"][];
             version: components["schemas"]["RegelnVersion"];
         };
         GueltigPayload: {
@@ -15039,7 +15039,7 @@ export interface components {
             kennung: string;
         };
         GueltigSteuerschluessel: {
-            eintraege: components["schemas"]["Steuerschluessel"][];
+            entries: components["schemas"]["Steuerschluessel"][];
             version: components["schemas"]["RegelnVersion"];
         };
         /** @description A loaded version with its source. */
@@ -19848,10 +19848,10 @@ export interface components {
             state: string;
         };
         Schaetzung: {
+            erstattung: string | number;
             festzusetzende_einkommensteuer: string | number;
             kirchensteuer?: string | number | null;
             notice: string;
-            refund: string | number;
             solidaritaetszuschlag: string | number;
         };
         Schliessung: {

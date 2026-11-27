@@ -6472,7 +6472,7 @@ pub struct Gruppe {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GueltigKategorie {
-    pub eintraege: Vec<Kategorie>,
+    pub entries: Vec<Kategorie>,
     pub version: RegelnVersion,
 }
 
@@ -6485,7 +6485,7 @@ pub struct GueltigPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GueltigSteuerschluessel {
-    pub eintraege: Vec<Steuerschluessel>,
+    pub entries: Vec<Steuerschluessel>,
     pub version: RegelnVersion,
 }
 
@@ -11511,11 +11511,11 @@ pub struct SaldoZeile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Schaetzung {
+    pub erstattung: rust_decimal::Decimal,
     pub festzusetzende_einkommensteuer: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kirchensteuer: Option<rust_decimal::Decimal>,
     pub notice: String,
-    pub refund: rust_decimal::Decimal,
     pub solidaritaetszuschlag: rust_decimal::Decimal,
 }
 

@@ -3808,7 +3808,7 @@ class Gruppe(TypedDict):
 
 
 class GueltigKategorie(TypedDict):
-    eintraege: list[Kategorie]
+    entries: list[Kategorie]
     version: RegelnVersion
 
 
@@ -3819,7 +3819,7 @@ class GueltigPayload(TypedDict):
 
 
 class GueltigSteuerschluessel(TypedDict):
-    eintraege: list[Steuerschluessel]
+    entries: list[Steuerschluessel]
     version: RegelnVersion
 
 
@@ -6836,10 +6836,10 @@ class SaldoZeile(TypedDict):
 
 
 class Schaetzung(TypedDict):
+    erstattung: Decimal | str
     festzusetzende_einkommensteuer: Decimal | str
     kirchensteuer: NotRequired[Decimal | str | None]
     notice: str
-    refund: Decimal | str
     solidaritaetszuschlag: Decimal | str
 
 

@@ -347,7 +347,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     assert_eq!(
         (
             v["format"].as_str(),
-            v["proposal"].as_str(),
+            v["vorschlag"].as_str(),
             v["feststellung_am"].as_str()
         ),
         (Some("pdf"), Some("veroeffentlichung"), Some("2027-02-15")),
@@ -580,12 +580,12 @@ async fn open_checks_are_listed_and_the_close_needs_a_reason() {
             format!(
                 "{} {} {}",
                 z["konto"].as_str().unwrap(),
-                z["seite"].as_str().unwrap(),
+                z["side"].as_str().unwrap(),
                 z["amount"].as_str().unwrap()
             )
         })
         .collect();
-    assert_eq!(z, ["2970 soll 20000.00", "2960 haben 20000.00"], "{bu}");
+    assert_eq!(z, ["2970 debit 20000.00", "2960 credit 20000.00"], "{bu}");
     // The close: refused naming the checks, refused without a reason, done with one.
     let (s, r) = i.cmd(&t, &m, "year.festschreiben", json!({ "year": 2026 })).await;
     assert_eq!(s, 409, "{r}");

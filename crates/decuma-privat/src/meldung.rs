@@ -116,7 +116,6 @@ pub struct Schaetzung {
     pub festzusetzende_einkommensteuer: Decimal,
     pub solidaritaetszuschlag: Decimal,
     pub kirchensteuer: Option<Decimal>,
-    #[serde(rename = "refund", alias = "erstattung")]
     pub erstattung: Decimal,
     #[serde(rename = "notice")]
     pub hinweis: String,

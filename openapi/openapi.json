@@ -19137,7 +19137,7 @@
       },
       "GueltigKategorie": {
         "properties": {
-          "eintraege": {
+          "entries": {
             "items": {
               "$ref": "#/components/schemas/Kategorie"
             },
@@ -19149,7 +19149,7 @@
         },
         "required": [
           "version",
-          "eintraege"
+          "entries"
         ],
         "type": "object"
       },
@@ -19176,7 +19176,7 @@
       },
       "GueltigSteuerschluessel": {
         "properties": {
-          "eintraege": {
+          "entries": {
             "items": {
               "$ref": "#/components/schemas/Steuerschluessel"
             },
@@ -19188,7 +19188,7 @@
         },
         "required": [
           "version",
-          "eintraege"
+          "entries"
         ],
         "type": "object"
       },
@@ -34039,6 +34039,13 @@
       },
       "Schaetzung": {
         "properties": {
+          "erstattung": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "festzusetzende_einkommensteuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -34057,13 +34064,6 @@
           "notice": {
             "type": "string"
           },
-          "refund": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "solidaritaetszuschlag": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -34075,7 +34075,7 @@
         "required": [
           "festzusetzende_einkommensteuer",
           "solidaritaetszuschlag",
-          "refund",
+          "erstattung",
           "notice"
         ],
         "type": "object"

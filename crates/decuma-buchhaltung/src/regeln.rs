@@ -520,6 +520,7 @@ pub struct Kategorie {
 #[schemars(rename = "Gueltig{T}")]
 pub struct Gueltig<T> {
     pub version: Version,
+    #[serde(rename = "entries")]
     pub eintraege: Vec<T>,
 }
 

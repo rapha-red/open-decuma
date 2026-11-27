@@ -461,9 +461,9 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
             .unwrap()
             .iter()
             .find(|z| z["konto"] == k)
-            .map(|z| (z["seite"].clone(), dec(&z["amount"])))
+            .map(|z| (z["side"].clone(), dec(&z["amount"])))
     };
-    assert_eq!(z("6881"), Some((json!("soll"), b("2.23"))), "{bu}");
+    assert_eq!(z("6881"), Some((json!("debit"), b("2.23"))), "{bu}");
     assert_eq!(r["posten"][0]["remainder"], "0.00", "{r}");
     // A euro Posten of 120.00 paid with a debit of 125.00: the bank's fee.
     let (s, p) = i
@@ -1568,14 +1568,14 @@ async fn fixkosten_by_the_clock() {
             .unwrap()
             .iter()
             .find(|z| z["konto"] == k)
-            .map(|z| (z["seite"].clone(), dec(&z["amount"])))
+            .map(|z| (z["side"].clone(), dec(&z["amount"])))
     };
     assert_eq!(
         (z("6310"), z("1406"), z("1800")),
         (
-            Some((json!("soll"), b("1000.00"))),
-            Some((json!("soll"), b("190.00"))),
-            Some((json!("haben"), b("1190.00")))
+            Some((json!("debit"), b("1000.00"))),
+            Some((json!("debit"), b("190.00"))),
+            Some((json!("credit"), b("1190.00")))
         ),
         "{bu}"
     );
@@ -1822,7 +1822,7 @@ async fn fixkosten_betrag_weicht_ab() {
         0,
         "nothing linked before the answer"
     );
-    let frage = |n: usize| r.iter().find(|x| x.1["bank_transaction_id"] == json!(u[n])).unwrap().0;
+    let frage = |n: usize| r.iter().find(|x| x.1["umsatz_id"] == json!(u[n])).unwrap().0;
     let nachtrag = i.beleg(&t, &m, "Nachtrag zu V-0001").await;
     let k = i
         .ok(
@@ -1979,7 +1979,7 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
         .map(|z| {
             (
                 z["konto"].as_str().unwrap().to_string(),
-                z["seite"].as_str().unwrap().to_string(),
+                z["side"].as_str().unwrap().to_string(),
                 z["amount"].as_str().unwrap().to_string(),
             )
         })
@@ -1987,10 +1987,10 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
     z.sort();
     let s = |k: &str, seite: &str, b: &str| (k.to_string(), seite.to_string(), b.to_string());
     let mut soll = vec![
-        s("1200", "haben", "1190.00"),
-        s("1246", "soll", "600.00"),
-        s("3806", "soll", "190.00"),
-        s("6936", "soll", "400.00"),
+        s("1200", "credit", "1190.00"),
+        s("1246", "debit", "600.00"),
+        s("3806", "debit", "190.00"),
+        s("6936", "debit", "400.00"),
     ];
     soll.sort();
     assert_eq!(z, soll, "{bu}");
@@ -2526,7 +2526,7 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
             "leistungsdatum": "2028-03-01", "rechnungsnummer": nr, "rechnung_erhalten_am": "2028-03-02",
             "rows": zeilen } });
         for (k, v) in extra.as_object().unwrap() {
-            if k == "aussteller_steuernummer" {
+            if k == "issuer_steuernummer" {
                 p["belegdaten"][k] = v.clone();
             } else {
                 p[k] = v.clone();

@@ -404,7 +404,7 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
     .fetch_optional(ctx.db())
     .await?;
     Ok(row.map(|(w, m, k, q, f, u, b)| {
-        json!({ "waehrung": w, "monat": monat_text(m), "kurs": k.normalize().to_string(), "quelle": q,
+        json!({ "currency": w, "monat": monat_text(m), "kurs": k.normalize().to_string(), "quelle": q,
                 "fundstelle": f, "quelle_url": u, "betraege": b })
     }))
 }

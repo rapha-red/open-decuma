@@ -2583,11 +2583,11 @@ async fn ug_ruecklage_und_ausschuettung() {
         assert_eq!(
             (
                 rl[0]["konto"].as_str(),
-                rl[0]["seite"].as_str(),
+                rl[0]["side"].as_str(),
                 rl[1]["konto"].as_str(),
-                rl[1]["seite"].as_str()
+                rl[1]["side"].as_str()
             ),
-            (Some(einst), Some("soll"), Some(rueck), Some("haben")),
+            (Some(einst), Some("debit"), Some(rueck), Some("credit")),
             "{w}"
         );
         let gv = &vorschlag(&w, "ug_gewinnvortrag")["rows"];
@@ -3020,12 +3020,12 @@ async fn ausschuettung_buchen_und_anmelden() {
             &t,
             &m,
             "distribution.issue_certificate",
-            json!({ "beschluss_id": b["id"], "gesellschafter": "B", "postal_address": "Beispielweg 3, 12345 Musterstadt" }),
+            json!({ "beschluss_id": b["id"], "gesellschafter": "B", "anschrift": "Beispielweg 3, 12345 Musterstadt" }),
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
     let aus =
-        json!({ "beschluss_id": b["id"], "gesellschafter": "A", "postal_address": "Beispielweg 2, 12345 Musterstadt" });
+        json!({ "beschluss_id": b["id"], "gesellschafter": "A", "anschrift": "Beispielweg 2, 12345 Musterstadt" });
     let c1 = i.ok(&t, &m, "distribution.issue_certificate", aus.clone()).await;
     assert_eq!(
         (

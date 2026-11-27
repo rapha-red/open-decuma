@@ -885,10 +885,10 @@ impl I {
     async fn beleg_zeilen(&self, t: &str, m: &str, n: &str, brutto: &str, zeilen: Value) -> Value {
         let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
         let felder = json!({
-            "belegart": f("rechnung"), "issuer": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+            "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
             "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f(brutto),
             "leistung": f("Bürobedarf und Papier"),
-            "rows": zeilen,
+            "zeilen": zeilen,
         });
         self.beleg_gelesen(t, m, n, felder).await
     }
@@ -1134,9 +1134,9 @@ async fn the_decision_ignores_unrelated_doubt_and_runs_again_once_after_a_correc
     let p = |w: &str| json!({ "wert": w, "zustand": "bitte_pruefen" });
     let zeile = json!([{ "netto": g("100.00"), "steuersatz": g("19"), "steuer": g("19.00"), "brutto": g("119.00") }]);
     let felder = |aussteller: Value, nummer: Value| {
-        json!({ "belegart": g("rechnung"), "issuer": aussteller, "belegdatum": g("2026-04-01"),
+        json!({ "belegart": g("rechnung"), "aussteller": aussteller, "belegdatum": g("2026-04-01"),
                 "leistungsdatum": g("2026-04-01"), "rechnungsnummer": nummer, "brutto": g("119.00"),
-                "leistung": g("Bürobedarf und Papier"), "rows": zeile })
+                "leistung": g("Bürobedarf und Papier"), "zeilen": zeile })
     };
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
     let b = i
@@ -1460,7 +1460,7 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     assert_eq!(verbrauch.len(), 3);
     assert_eq!(
         verbrauch[0],
-        json!({ "bank_transaction_id": u1, "einheiten": 321, "kosten": "0.0007", "modell": "beispiel-1" })
+        json!({ "umsatz_id": u1, "einheiten": 321, "kosten": "0.0007", "modell": "beispiel-1" })
     );
     assert_eq!(
         i.q(&t, &m, "journal.list", json!({})).await["total"],
@@ -1703,7 +1703,7 @@ async fn the_inbound_webhook_takes_each_request_once() {
     let r3 = senden("a", pdf("W-2"), "application/pdf", g).await.unwrap();
     assert_eq!(r3.status().as_u16(), 409);
     let j = serde_json::to_vec(
-        &json!({ "beleg": { "issuer": "Lieferant Muster", "belegdatum": "2026-04-01", "brutto": "50.00" } }),
+        &json!({ "beleg": { "aussteller": "Lieferant Muster", "belegdatum": "2026-04-01", "brutto": "50.00" } }),
     )
     .unwrap();
     let r4: Value = senden("b", j, "application/json", g)
