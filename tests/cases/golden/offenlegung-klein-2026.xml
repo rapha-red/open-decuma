@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gcd="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01">
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:de-gcd="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01">
   <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01/de-gcd-2025-04-01-shell.xsd"/>
   <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01/de-gaap-ci-2025-04-01-shell.xsd"/>
   <xbrli:context id="D-AKTJAHR"><xbrli:entity><xbrli:identifier scheme="http://www.handelsregister.de">HRB 1</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period></xbrli:context>
@@ -20,7 +20,7 @@
   <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.HRN contextRef="D-AKTJAHR">HRB 1</de-gcd:genInfo.company.id.idNo.type.companyId.HRN></de-gcd:genInfo.company.id.idNo>
   <de-gcd:genInfo.company.id.location.city contextRef="D-AKTJAHR">Musterstadt</de-gcd:genInfo.company.id.location.city>
   <de-gcd:genInfo.company.id.Incorporation.court contextRef="D-AKTJAHR">Amtsgericht Musterstadt</de-gcd:genInfo.company.id.Incorporation.court>
-  <de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">30000.00</de-gaap-ci:bs.ass>
+  <de-gaap-ci:bs.ass id="F-BILANZSUMME" contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">30000.00</de-gaap-ci:bs.ass>
   <de-gaap-ci:bs.ass contextRef="I-VORJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.ass>
   <de-gaap-ci:bs.ass.currAss contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">30000.00</de-gaap-ci:bs.ass.currAss>
   <de-gaap-ci:bs.ass.currAss contextRef="I-VORJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.ass.currAss>
@@ -34,4 +34,13 @@
   <de-gaap-ci:bs.eqLiab.equity.subscribed contextRef="I-VORJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.eqLiab.equity.subscribed>
   <de-gaap-ci:bs.eqLiab.equity.netIncome contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">5000.00</de-gaap-ci:bs.eqLiab.equity.netIncome>
   <de-gaap-ci:bs.eqLiab.equity.netIncome contextRef="I-VORJAHR" unitRef="EUR" decimals="2">0.00</de-gaap-ci:bs.eqLiab.equity.netIncome>
+  <link:footnoteLink xlink:type="extended" xlink:role="http://www.xbrl.org/2003/role/link">
+    <link:loc xlink:type="locator" xlink:href="#F-BILANZSUMME" xlink:label="bilanzsumme"/>
+    <link:footnote xlink:type="resource" xlink:label="anhang-1" xlink:role="http://www.xbrl.org/2003/role/footnote" xml:lang="de"><xhtml:p>Allgemeine Angaben</xhtml:p><xhtml:p>Der Jahresabschluss ist nach den Vorschriften des HGB für kleine Kapitalgesellschaften aufgestellt.</xhtml:p></link:footnote>
+    <link:footnoteArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/fact-footnote" xlink:from="bilanzsumme" xlink:to="anhang-1" order="1"/>
+    <link:footnote xlink:type="resource" xlink:label="anhang-2" xlink:role="http://www.xbrl.org/2003/role/footnote" xml:lang="de"><xhtml:p>Bilanzierungs- und Bewertungsmethoden</xhtml:p><xhtml:p>Die flüssigen Mittel sind zum Nennwert angesetzt.</xhtml:p><xhtml:p>Rückstellungen bestehen nicht.</xhtml:p></link:footnote>
+    <link:footnoteArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/fact-footnote" xlink:from="bilanzsumme" xlink:to="anhang-2" order="2"/>
+    <link:footnote xlink:type="resource" xlink:label="anhang-3" xlink:role="http://www.xbrl.org/2003/role/footnote" xml:lang="de"><xhtml:p>Sonstige Angaben</xhtml:p><xhtml:p>Im Geschäftsjahr waren durchschnittlich 0 Arbeitnehmer beschäftigt.</xhtml:p></link:footnote>
+    <link:footnoteArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/fact-footnote" xlink:from="bilanzsumme" xlink:to="anhang-3" order="3"/>
+  </link:footnoteLink>
 </xbrli:xbrl>

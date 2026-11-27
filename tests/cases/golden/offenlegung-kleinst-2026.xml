@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gcd="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01">
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:de-gcd="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01" xmlns:de-gaap-ci="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01">
   <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gcd-2025-04-01/de-gcd-2025-04-01-shell.xsd"/>
   <link:schemaRef xlink:type="simple" xlink:href="http://www.xbrl.de/taxonomies/de-gaap-ci-2025-04-01/de-gaap-ci-2025-04-01-shell-microbilg.xsd"/>
   <xbrli:context id="D-AKTJAHR"><xbrli:entity><xbrli:identifier scheme="http://www.handelsregister.de">HRB 1</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-12-31</xbrli:endDate></xbrli:period></xbrli:context>
@@ -8,7 +8,7 @@
   <xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>
   <de-gcd:genInfo.report.id.reportStatus><de-gcd:genInfo.report.id.reportStatus.reportStatus.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportStatus>
   <de-gcd:genInfo.report.id.reportStatus.reportStatus.dateofapproval contextRef="D-AKTJAHR">2027-06-14</de-gcd:genInfo.report.id.reportStatus.reportStatus.dateofapproval>
-  <de-gcd:genInfo.report.id.reportElement><de-gcd:genInfo.report.id.reportElement.reportElements.B contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportElement>
+  <de-gcd:genInfo.report.id.reportElement><de-gcd:genInfo.report.id.reportElement.reportElements.B contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.H contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportElement>
   <de-gcd:genInfo.report.id.statementType><de-gcd:genInfo.report.id.statementType.statementType.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.statementType>
   <de-gcd:genInfo.report.id.accountingStandard><de-gcd:genInfo.report.id.accountingStandard.accountingStandard.HGBM contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.accountingStandard>
   <de-gcd:genInfo.report.period.fiscalYearBegin contextRef="D-AKTJAHR">2026-01-01</de-gcd:genInfo.report.period.fiscalYearBegin>
@@ -34,4 +34,7 @@
   <de-gaap-ci:bs.eqLiab.equity.subscribed contextRef="I-VORJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.eqLiab.equity.subscribed>
   <de-gaap-ci:bs.eqLiab.equity.netIncome contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">5000.00</de-gaap-ci:bs.eqLiab.equity.netIncome>
   <de-gaap-ci:bs.eqLiab.equity.netIncome contextRef="I-VORJAHR" unitRef="EUR" decimals="2">0.00</de-gaap-ci:bs.eqLiab.equity.netIncome>
+  <de-gaap-ci:bs.contingLiab contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">0.00</de-gaap-ci:bs.contingLiab>
+  <de-gaap-ci:bs.contingLiab contextRef="I-VORJAHR" unitRef="EUR" decimals="2">0.00</de-gaap-ci:bs.contingLiab>
+  <de-gaap-ci:nt.relationships.creditsToMembers contextRef="D-AKTJAHR">Es bestehen keine Vorschüsse und Kredite an Mitglieder der Geschäftsführung.</de-gaap-ci:nt.relationships.creditsToMembers>
 </xbrli:xbrl>
