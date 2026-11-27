@@ -44,7 +44,7 @@ SELFTEST = [
     ("docs/verification.md", dict(specs=set(), nextest="")),
     ("regelwerk/README.md", dict(specs=set(), nextest="", regel="0", oracles="0")),
     ("crates/decuma-lohn/src/lib.rs", dict(specs=set(), tested={"package(decuma-lohn)", "package(decuma-server)"}, cases="1")),
-    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), nextest_build="-p decuma-server --test server", tested={"test(/^filing::/)"}, cases="0")),
+    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), tested={"binary_id(decuma-server::server) & (test(/^filing::/))"}, cases="0")),
     ("unbekannt/datei.txt", dict(specs="all")),
 ]
 if level == "selftest":
@@ -182,11 +182,6 @@ def bin_filter(c, t):
 
 filt = [f"package({c})" for c in sorted(tested)] + [bin_filter(c, t) for c, t in sorted(binaries - NO_NEXTEST)]
 nextest = f"({' | '.join(filt)}) & not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))" if filt else ""
-# Build and list only what the filter can select: the packages, and for test binaries alone just those.
-nx_bins = binaries - NO_NEXTEST
-nextest_build = " ".join(f"-p {c}" for c in sorted(tested | {c for c, _ in nx_bins}))
-if nx_bins and not tested:
-    nextest_build += "".join(f" --test {t}" for t in sorted({t for _, t in nx_bins}))
 
 # ---- Playwright ----------------------------------------------------------------------------------
 specs_dir = ROOT / "app/tests"
@@ -412,5 +407,5 @@ if level == "affected":
         say(f"    ... and {len(why) - 40} more paths")
 elif app:
     say("  app check:  yes")
-for k, v in dict(clippy=" ".join(clippy), nextest=nextest, nextest_build=nextest_build, cases=int(cases), katalog=int(katalog), oracles=int(oracles), regel=int(regel), app=int(app), specs=" ".join(sorted(specs))).items():
+for k, v in dict(clippy=" ".join(clippy), nextest=nextest, cases=int(cases), katalog=int(katalog), oracles=int(oracles), regel=int(regel), app=int(app), specs=" ".join(sorted(specs))).items():
     print(f"{k}={shlex.quote(str(v))}")
