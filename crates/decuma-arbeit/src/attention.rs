@@ -219,7 +219,7 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
             // Its period still runs: nothing to do yet but to know the day.
             _ if !ende => item(AttentionKind::Frist, String::new(), lesen, p.clone()),
             "freigeben" | "berichtigen" => {
-                let mut i = item(
+                let i = item(
                     AttentionKind::Release,
                     String::new(),
                     if zm {
@@ -356,7 +356,7 @@ async fn lohnsteuer(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) -
         let payload = Some(json!({ "period": z.zeitraum }));
         let mut i = match schritt {
             "freigeben" | "berichtigung" => {
-                let mut i = item(
+                let i = item(
                     AttentionKind::Release,
                     String::new(),
                     "lohnsteuer_anmeldung.release",

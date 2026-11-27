@@ -786,7 +786,7 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
     let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
     let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     assert_eq!(b["belegdaten"]["felder"]["brutto"]["zustand"], "bitte_pruefen");
-    assert_eq!(b["belegdaten"]["felder"]["issuer"]["zustand"], "gelesen");
+    assert_eq!(b["belegdaten"]["felder"]["aussteller"]["zustand"], "gelesen");
     assert_eq!(b["state"], "gelesen", "no Vorschlag while a field needs a look");
     let gelesen: Vec<Value> = i
         .http

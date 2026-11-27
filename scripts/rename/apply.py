@@ -298,7 +298,9 @@ def values(rel, t):
         t = quoted.sub(lambda m: m.group(1) + key + m.group(1) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
         if rel.endswith(('.ts', '.svelte')):
             t = bare.sub(lambda m: key + m.group(1) + m.group(2) + vals[m.group(3)] + m.group(2), t)
-        t = cmp.sub(lambda m: m.group(1).replace(k, key) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
+        # `.seite == "soll"` in Rust is a field of a Rust value, not of JSON: only `["seite"]` there
+        t = cmp.sub(lambda m: m.group(0) if m.group(1).startswith('.') and not rel.endswith(('.ts', '.svelte'))
+                    else m.group(1).replace(k, key) + m.group(2) + m.group(3) + vals[m.group(4)] + m.group(3), t)
     return t
 
 

@@ -177,7 +177,17 @@ impl Rechtsform {
 pub mod side {
     use serde::{Deserialize, Deserializer, Serializer};
 
-    pub fn serialize<S: Serializer>(s: &str, ser: S) -> Result<S::Ok, S::Error> {
+    /// The schema of the field: debit or credit.
+    #[derive(schemars::JsonSchema)]
+    #[serde(rename_all = "snake_case")]
+    #[allow(dead_code)]
+    pub enum Side {
+        Debit,
+        Credit,
+    }
+
+    #[allow(clippy::ptr_arg)] // serialize_with passes the field itself
+    pub fn serialize<S: Serializer>(s: &String, ser: S) -> Result<S::Ok, S::Error> {
         ser.serialize_str(if s == "soll" { "debit" } else { "credit" })
     }
 
