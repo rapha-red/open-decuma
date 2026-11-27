@@ -3503,6 +3503,7 @@ class Frist(TypedDict):
 
 class FristenListe(TypedDict):
     fristen: list[Frist]
+    questions: list[Warnung]
     year: int
 
 
@@ -11458,7 +11459,7 @@ class Methods:
         return self.query("formation.checklist", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question), computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:

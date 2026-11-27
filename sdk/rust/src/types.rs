@@ -5935,6 +5935,10 @@ pub struct Frist {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FristenListe {
     pub fristen: Vec<Frist>,
+    /// Facts not recorded yet that decide which yearly returns are due (code
+    /// `annual_return_question`, the text names the field and the Command to state it); the returns
+    /// they decide are not listed until then.
+    pub questions: Vec<Warnung>,
     pub year: i32,
 }
 
@@ -18598,7 +18602,7 @@ impl crate::Client {
     pub async fn formation_checklist(&self, payload: &Leer) -> Result<Gruendungscheckliste, crate::Error> {
         self.query("formation.checklist", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question), computed from rule data, master data and today.
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today.
     pub async fn frist_list(&self, payload: &FristenListePayload) -> Result<FristenListe, crate::Error> {
         self.query("frist.list", payload).await
     }

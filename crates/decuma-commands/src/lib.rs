@@ -968,6 +968,11 @@ impl Ctx {
             text: self.sprache.pick(en, de).into(),
         });
     }
+    /// The warnings so far, taken out: a query carries none, so one that collects them from the
+    /// parts it calls returns them in its own result (`frist.list` questions).
+    pub fn take_warnings(&mut self) -> Vec<Warnung> {
+        std::mem::take(&mut self.warnungen)
+    }
     /// Emits an Event, written to the outbox with the log entry.
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");

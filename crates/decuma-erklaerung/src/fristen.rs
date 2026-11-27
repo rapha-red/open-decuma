@@ -96,7 +96,7 @@ async fn fakten(ctx: &mut Ctx, v: &Verlauf, von: NaiveDate, bis: NaiveDate) -> R
 
 /// `frist.list`: the yearly returns of `jahr` by Rechtsform with their Abgabefrist (rule data `frist
 /// jahreserklaerung`; kb fristen/jahreserklaerungen-nach-rechtsform.md). A fact the list needs and
-/// that is not recorded is a warning `annual_return_question` naming the field, never an omission.
+/// that is not recorded is a question of `frist.list` (code `annual_return_question`) naming the field, never an omission.
 /// The Einkommensteuererklärung of a household with its Erklärung of the year is listed by
 /// decuma-privat.
 pub async fn jahreserklaerungen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<Frist>, Error> {
