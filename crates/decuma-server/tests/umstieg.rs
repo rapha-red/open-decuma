@@ -392,7 +392,7 @@ async fn umstieg_im_laufenden_jahr() {
         &t,
         &m,
         "business_partner.create",
-        json!({ "roles": ["kunde"], "name": "Muster AG", "kundenart": "unternehmer" }),
+        json!({ "roles": ["kunde"], "name": "Muster AG", "customer_kind": "unternehmer" }),
     )
     .await;
     let kunden = "Name;Kundennummer;Kundenart\nMuster AG;10000;unternehmer\nMuster AG;10000;unternehmer\nBeispiel KG;10001;unternehmer\n";

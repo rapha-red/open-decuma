@@ -450,6 +450,7 @@ pub struct KontakteEintrag {
     #[serde(default)]
     pub assignment: Option<BTreeMap<String, String>>,
     #[serde(default)]
+    #[serde(rename = "customer_kind")]
     pub kundenart: Option<String>,
     /// Rows that become a new Geschäftspartner.
     pub new: usize,
@@ -479,6 +480,7 @@ pub struct KontaktePayload {
     pub assignment: Option<BTreeMap<String, String>>,
     /// For Kunden: the kundenart of every row without a value of its own.
     #[serde(default)]
+    #[serde(rename = "customer_kind")]
     pub kundenart: Option<String>,
 }
 

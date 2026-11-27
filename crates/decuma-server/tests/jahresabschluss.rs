@@ -715,8 +715,8 @@ async fn the_first_nachschuss_asks_for_the_gesellschafterbeschluss() {
     );
     let mit = |abandonrecht: bool| {
         json!({ "date": "2026-07-01", "text": "Nachschuss eingefordert", "rows": [
-            { "konto": "1299", "seite": "soll", "amount": "3000.00" },
-            { "konto": "2929", "seite": "haben", "amount": "3000.00" }],
+            { "konto": "1299", "side": "debit", "amount": "3000.00" },
+            { "konto": "2929", "side": "credit", "amount": "3000.00" }],
             "eigenbeleg": { "rationale": "Gesellschafterbeschluss", "empfaenger": "Muster GmbH", "zweck": "Nachschuss" },
             "nachschuss_beschluss": { "resolved_on": "2026-06-30", "abandonrecht": abandonrecht, "payment_expected": true } })
     };
