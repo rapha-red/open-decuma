@@ -131,8 +131,8 @@ fn frage(k: &str, namen: &BTreeMap<String, String>, sp: Sprache) -> (String, Str
             "§ 35 Abs. 4 EStG",
         ),
         z if z.starts_with("ergaenzung.") => (
-            format!("What is the result of the Ergänzungsbilanz of {} as computed by your adviser (0 if none)?", name("ergaenzung.")),
-            format!("Wie hoch ist das Ergebnis der Ergänzungsbilanz von {} laut Rechnung deiner Steuerberatung (0, wenn es keine gibt)?", name("ergaenzung.")),
+            format!("What is the result of the Ergänzungsbilanz of {} (0 if there is none)?", name("ergaenzung.")),
+            format!("Wie hoch ist das Ergebnis der Ergänzungsbilanz von {} (0, wenn es keine gibt)?", name("ergaenzung.")),
             "Anlage FE-G, Zeile 104",
         ),
         z if z.starts_with("zahlung.") => (
@@ -147,8 +147,8 @@ fn frage(k: &str, namen: &BTreeMap<String, String>, sp: Sprache) -> (String, Str
 
 /// The neutral refusal of a limit of the core path, with its next step.
 fn grenze(k: &str, namen: &BTreeMap<String, String>, rf: Rechtsform) -> Error {
-    let anders = "That depends on your case. Decuma does not compute it; clarify it with your tax adviser and file the return from their figures (record_external).";
-    let anders_de = "Das hängt von deinem Fall ab. Decuma rechnet es nicht; klär es mit deiner Steuerberatung und vermerke die dort erstellte Erklärung als extern abgegeben.";
+    let anders = "That depends on your case. Decuma does not compute it; file the return by hand and record it as filed elsewhere (record_external).";
+    let anders_de = "Das hängt von deinem Fall ab. Decuma rechnet es nicht; gib die Erklärung von Hand ab und vermerke sie als extern abgegeben.";
     let e = |en: String, de: String| Error::new(Code::NotAllowed, en).de(de);
     match k {
         "rechtsform" => e(
@@ -161,8 +161,8 @@ fn grenze(k: &str, namen: &BTreeMap<String, String>, rf: Rechtsform) -> Error {
             "an OHG or KG is a Handelsgesellschaft and keeps books with a balance sheet; the Feststellung is not computed from an Einnahmenüberschussrechnung".into(),
             "Eine OHG oder KG ist Handelsgesellschaft und muss Bücher führen und bilanzieren; die Feststellung wird aus einer Einnahmenüberschussrechnung nicht gerechnet.".into(),
         )
-        .next("Check the Rechtsform or the Gewinnermittlung in the master data, or clarify it with your tax adviser.")
-        .next_de("Rechtsform oder Gewinnermittlung in den Stammdaten prüfen oder mit der Steuerberatung klären"),
+        .next("Check the Rechtsform or the Gewinnermittlung in the master data.")
+        .next_de("Rechtsform oder Gewinnermittlung in den Stammdaten prüfen"),
         "einkunftsart" => e(
             "whether the company is gewerblich or freiberuflich is not stated".into(),
             "Ob die Gesellschaft gewerblich oder freiberuflich tätig ist, ist nicht angegeben.".into(),
@@ -202,8 +202,8 @@ fn grenze(k: &str, namen: &BTreeMap<String, String>, rf: Rechtsform) -> Error {
                 format!("{n} is booked as expense of the company but classified as Vorabvergütung or Entnahme; that is not part of the core path"),
                 format!("{n} ist als Aufwand der Gesellschaft gebucht, aber als Vorabvergütung oder Entnahme eingeordnet; das rechnet Decuma nicht."),
             )
-            .next("Correct the Buchung (Storno, then book the Entnahme on the Privatkonto of the Gesellschafter), or clarify it with your tax adviser.")
-            .next_de("Buchung korrigieren (Storno, dann die Entnahme auf dem Privatkonto des Gesellschafters buchen) oder mit der Steuerberatung klären")
+            .next("Correct the Buchung (Storno, then book the Entnahme on the Privatkonto of the Gesellschafter).")
+            .next_de("Buchung korrigieren (Storno, dann die Entnahme auf dem Privatkonto des Gesellschafters buchen)")
         }
         _ => e(k.into(), k.into()),
     }
@@ -323,8 +323,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         .fetch_one(ctx.db())
         .await?;
     let gewinnermittlung = decuma_mandant::mandant::gewinnermittlung(ctx, bis).await?;
-    let mut b = Berechnung::leer(Error::new(Code::Conflict, ""));
-    b.wartet = None;
+    let mut b = Berechnung::default();
     let Some(gewinnermittlung) = gewinnermittlung else {
         b.nicht_unterstuetzt = Some(decuma_mandant::mandant::gewinnermittlung_fehlt(ctx).await?);
         return Ok(b);

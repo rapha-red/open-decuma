@@ -132,6 +132,7 @@ pub struct Markierung {
 }
 
 /// What a Meldungsart computes for a year.
+#[derive(Default)]
 pub struct Berechnung {
     /// The return waits for the stored Jahresabschluss (or another precondition): the refusal of
     /// its Freigabe.
@@ -154,14 +155,7 @@ impl Berechnung {
     pub fn leer(wartet: Error) -> Self {
         Self {
             wartet: Some(wartet),
-            nicht_unterstuetzt: None,
-            zeilen: vec![],
-            rueckfragen: vec![],
-            markierungen: vec![],
-            abschluss: None,
-            bericht: Value::Null,
-            zusatz: Value::Null,
-            warnungen: vec![],
+            ..Default::default()
         }
     }
 }
