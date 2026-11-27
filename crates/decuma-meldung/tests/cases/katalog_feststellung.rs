@@ -15,7 +15,10 @@ fn b(v: &Value, k: &str) -> Option<Betrag> {
 }
 
 fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
-    v.get(k).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
 }
 
 fn eingabe(g: &Value) -> Result<Eingabe, String> {
@@ -60,7 +63,9 @@ fn eingabe(g: &Value) -> Result<Eingabe, String> {
         .iter()
         .map(|n| Beteiligter {
             id: n.clone(),
-            schluessel: key.and_then(|t| t.get(n)?.as_str()?.parse().ok()).unwrap_or(Betrag::ONE),
+            schluessel: key
+                .and_then(|t| t.get(n)?.as_str()?.parse().ok())
+                .unwrap_or(Betrag::ONE),
             ..Default::default()
         })
         .collect();
@@ -151,7 +156,10 @@ pub fn fall(f: &Value) -> Result<(), String> {
     if f.get("erwartet_ablehnung").is_some() {
         let (k, grenze) = erwartet_offen(id).ok_or_else(|| format!("{id}: no expected open point named"))?;
         if !offen.iter().any(|o| o.schluessel.starts_with(k) && o.grenze == grenze) {
-            diff.push(format!("expected {} {k}, engine {offen:?}", if grenze { "limit" } else { "question" }));
+            diff.push(format!(
+                "expected {} {k}, engine {offen:?}",
+                if grenze { "limit" } else { "question" }
+            ));
         }
         // ja-fest-014: the percentages are shown already (60,00 and 40,00 in the catalog's sentence).
         if id == "ja-fest-014" {
@@ -184,14 +192,28 @@ pub fn fall(f: &Value) -> Result<(), String> {
                 diff.push(format!("anlage: engine {engine}, expected {a}"));
             }
         }
-        gleich(&mut diff, "laufende Einkünfte Gesamthand", Some(r.laufend), b(x, "laufende_einkuenfte_gesamthand"));
+        gleich(
+            &mut diff,
+            "laufende Einkünfte Gesamthand",
+            Some(r.laufend),
+            b(x, "laufende_einkuenfte_gesamthand"),
+        );
         gleich(&mut diff, "Summe", Some(r.summe), b(x, "summe_gleich_gesellschaft"));
         let summe: Betrag = r.anteile.iter().map(|a| a.einkuenfte).sum();
-        gleich(&mut diff, "Summe der Beteiligten", Some(summe), b(x, "summe_gleich_gesellschaft"));
+        gleich(
+            &mut diff,
+            "Summe der Beteiligten",
+            Some(summe),
+            b(x, "summe_gleich_gesellschaft"),
+        );
         let [z1, _, z3, z4] = r.anlage.zeilen();
         for p in arr(x, "beteiligte") {
             let nr = p.get("nr").and_then(Value::as_integer).ok_or("nr")?;
-            let a = r.anteile.iter().find(|a| i64::from(a.nr) == nr).ok_or(format!("Beteiligter {nr}"))?;
+            let a = r
+                .anteile
+                .iter()
+                .find(|a| i64::from(a.nr) == nr)
+                .ok_or(format!("Beteiligter {nr}"))?;
             for (k, v) in p.as_table().into_iter().flatten() {
                 let soll = v.as_str().and_then(|v| v.parse::<Betrag>().ok());
                 let engine = match k.as_str() {
@@ -211,12 +233,25 @@ pub fn fall(f: &Value) -> Result<(), String> {
         {
             diff.push("share of the Messbetrag computed for FE-S".into());
         }
-        gleich(&mut diff, "massgebliche Schuldzinsen", r.schuldzinsen_massgeblich, b(x, "massgebliche_schuldzinsen"));
-        gleich(&mut diff, "Hinzurechnung § 4 Abs. 4a", r.hinzurechnung_4_abs_4a, b(x, "hinzurechnung_4_abs_4a"));
+        gleich(
+            &mut diff,
+            "massgebliche Schuldzinsen",
+            r.schuldzinsen_massgeblich,
+            b(x, "massgebliche_schuldzinsen"),
+        );
+        gleich(
+            &mut diff,
+            "Hinzurechnung § 4 Abs. 4a",
+            r.hinzurechnung_4_abs_4a,
+            b(x, "hinzurechnung_4_abs_4a"),
+        );
         if let Some(z) = x.get("angaben_zeilen_75_bis_88").and_then(Value::as_bool)
             && r.angaben_schuldzinsen != z
         {
-            diff.push(format!("Zeilen 75 bis 88: engine {}, expected {z}", r.angaben_schuldzinsen));
+            diff.push(format!(
+                "Zeilen 75 bis 88: engine {}, expected {z}",
+                r.angaben_schuldzinsen
+            ));
         }
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }

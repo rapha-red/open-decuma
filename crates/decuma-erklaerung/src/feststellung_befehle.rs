@@ -242,7 +242,11 @@ async fn zahlungen(ctx: &mut Ctx, betrieb: Uuid, jahr: i32, aufwand: &[String]) 
             text: tx(
                 sp,
                 format!("Buchung {nr} of {d} to {name}, {} ({text})", sp.eur(betrag)),
-                format!("Buchung {nr} vom {} an {name}, {} ({text})", Sprache::De.tag(d), Sprache::De.eur(betrag)),
+                format!(
+                    "Buchung {nr} vom {} an {name}, {} ({text})",
+                    Sprache::De.tag(d),
+                    Sprache::De.eur(betrag)
+                ),
             ),
             betrag,
         })
@@ -259,7 +263,12 @@ async fn sonder_eintraege(ctx: &mut Ctx) -> Result<Vec<(Uuid, Eintrag)>, Error> 
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(k, v)| Some((k["sonderbereich:".len()..].parse().ok()?, serde_json::from_value(v).ok()?)))
+        .filter_map(|(k, v)| {
+            Some((
+                k["sonderbereich:".len()..].parse().ok()?,
+                serde_json::from_value(v).ok()?,
+            ))
+        })
         .collect())
 }
 
@@ -285,7 +294,9 @@ fn wartet_euer(jahr: i32) -> Error {
     .de(format!(
         "Die Einnahmenüberschussrechnung {jahr} hat offene Rückfragen; die Feststellung beginnt bei ihrem Gewinn."
     ))
-    .next(format!("Answer the questions of the Einnahmenüberschussrechnung (#/steuern/euer-{jahr})."))
+    .next(format!(
+        "Answer the questions of the Einnahmenüberschussrechnung (#/steuern/euer-{jahr})."
+    ))
     .next_de("Rückfragen der Einnahmenüberschussrechnung beantworten")
 }
 
@@ -295,12 +306,17 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         .fetch_one(ctx.db())
         .await?;
     if art != "personengesellschaft" {
-        return Err(Error::new(Code::NotAllowed, "the Feststellungserklärung is the return of a Personengesellschaft")
-            .de("Die Feststellungserklärung gibt eine Personengesellschaft ab."));
+        return Err(Error::new(
+            Code::NotAllowed,
+            "the Feststellungserklärung is the return of a Personengesellschaft",
+        )
+        .de("Die Feststellungserklärung gibt eine Personengesellschaft ab."));
     }
     let bis = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
-    let rf = decuma_mandant::mandant::rechtsform(ctx).await?.unwrap_or(Rechtsform::Gbr);
+    let rf = decuma_mandant::mandant::rechtsform(ctx)
+        .await?
+        .unwrap_or(Rechtsform::Gbr);
     let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
     let taetigkeit: Option<String> = sqlx::query_scalar("select taetigkeitsart from betrieb where id = $1")
         .bind(betrieb)
@@ -353,8 +369,14 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         .iter()
         .map(|(id, _)| Beteiligter {
             id: id.to_string(),
-            schluessel: verteilung.as_ref().and_then(|v| v.shares.get(id).copied()).unwrap_or_default(),
-            vorab: verteilung.as_ref().and_then(|v| v.vorab.get(id).copied()).unwrap_or_default(),
+            schluessel: verteilung
+                .as_ref()
+                .and_then(|v| v.shares.get(id).copied())
+                .unwrap_or_default(),
+            vorab: verteilung
+                .as_ref()
+                .and_then(|v| v.vorab.get(id).copied())
+                .unwrap_or_default(),
             sonder: sonder.get(id).copied().unwrap_or_default(),
             ergaenzung: (ergaenzung == Some(true)).then(|| betrag(angaben.get(&format!("ergaenzung.{id}")))),
             kommanditist: false,
@@ -373,7 +395,9 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         let e: Option<ZahlungEinordnung> = angaben
             .get(&format!("zahlung.{key}"))
             .and_then(|v| serde_json::from_value(v.clone()).ok());
-        let an = e.as_ref().and_then(|e| gesellschafter.iter().position(|g| g.0 == e.gesellschafter_id));
+        let an = e
+            .as_ref()
+            .and_then(|e| gesellschafter.iter().position(|g| g.0 == e.gesellschafter_id));
         namen.insert(key.clone(), z.text);
         liste.push(Zahlung {
             id: key,
@@ -383,8 +407,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         });
     }
     let schuldzinsen = betrag(angaben.get("schuldzinsen"));
-    let av = betrag(angaben.get("schuldzinsen_anlagevermoegen"))
-        .or(schuldzinsen.filter(|s| s.is_zero()));
+    let av = betrag(angaben.get("schuldzinsen_anlagevermoegen")).or(schuldzinsen.filter(|s| s.is_zero()));
     let messbetrag = messbescheid(ctx, jahr, false, "steuermessbetrag").await?;
     let gewerbesteuer = messbescheid(ctx, jahr, true, "gewerbesteuer").await?;
     let eingabe = Eingabe {
@@ -443,7 +466,13 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
 
 /// The form lines are those of the ELSTER Anleitung 2025 (kb, "Rechtsgrundlagen"); for another
 /// year the rows carry no line.
-fn zeilen(r: &fe::Rechnung, ges: &[(Uuid, String)], angaben: &BTreeMap<String, Value>, jahr: i32, sp: Sprache) -> Vec<Zeile> {
+fn zeilen(
+    r: &fe::Rechnung,
+    ges: &[(Uuid, String)],
+    angaben: &BTreeMap<String, Value>,
+    jahr: i32,
+    sp: Sprache,
+) -> Vec<Zeile> {
     let anlage = r.anlage;
     let linie = |z: u32, nr: Option<u32>, w: Betrag| -> Vec<(String, Betrag)> {
         if jahr != 2025 {
@@ -457,7 +486,13 @@ fn zeilen(r: &fe::Rechnung, ges: &[(Uuid, String)], angaben: &BTreeMap<String, V
             w,
         )]
     };
-    let zeile = |k: String, nr: Option<u32>, en: String, de: String, herkunft: &str, w: Option<Betrag>, f: Vec<(String, Betrag)>| Zeile {
+    let zeile = |k: String,
+                 nr: Option<u32>,
+                 en: String,
+                 de: String,
+                 herkunft: &str,
+                 w: Option<Betrag>,
+                 f: Vec<(String, Betrag)>| Zeile {
         formularzeile: f.first().map(|x| x.0.clone()),
         schluessel: k,
         nr,
@@ -468,13 +503,35 @@ fn zeilen(r: &fe::Rechnung, ges: &[(Uuid, String)], angaben: &BTreeMap<String, V
     };
     let mut v = vec![];
     for (z, en, de, w) in [
-        (3, "Laufende Einkünfte of the Gesamthand", "Laufende Einkünfte der Gesamthand", r.laufend),
-        (5, "Einkünfte from Ergänzungsbilanzen", "Einkünfte aus Ergänzungsbilanzen", r.ergaenzung),
+        (
+            3,
+            "Laufende Einkünfte of the Gesamthand",
+            "Laufende Einkünfte der Gesamthand",
+            r.laufend,
+        ),
+        (
+            5,
+            "Einkünfte from Ergänzungsbilanzen",
+            "Einkünfte aus Ergänzungsbilanzen",
+            r.ergaenzung,
+        ),
         (6, "Vorabvergütungen", "Vorabvergütungen", r.vorab),
-        (7, "Saldo of Sonderbetriebseinnahmen and -ausgaben", "Saldo Sonderbetriebseinnahmen und -ausgaben", r.sonder),
-    ]
-    {
-        v.push(zeile(format!("gesellschaft.zeile_{z}"), Some(z), en.into(), de.into(), "berechnet", Some(w), linie(z, None, w)));
+        (
+            7,
+            "Saldo of Sonderbetriebseinnahmen and -ausgaben",
+            "Saldo Sonderbetriebseinnahmen und -ausgaben",
+            r.sonder,
+        ),
+    ] {
+        v.push(zeile(
+            format!("gesellschaft.zeile_{z}"),
+            Some(z),
+            en.into(),
+            de.into(),
+            "berechnet",
+            Some(w),
+            linie(z, None, w),
+        ));
     }
     v.push(zeile(
         "gesellschaft.einkuenfte".into(),
@@ -510,16 +567,55 @@ fn zeilen(r: &fe::Rechnung, ges: &[(Uuid, String)], angaben: &BTreeMap<String, V
         let n = a.nr;
         let k = |x: &str| format!("beteiligter_{n}.{x}");
         let ergaenzt = angaben.contains_key(&format!("ergaenzung.{id}"));
-        let vorab = angaben.get("gewinnverteilung").is_some_and(|g| g["vorab"].get(id.to_string()).is_some());
+        let vorab = angaben
+            .get("gewinnverteilung")
+            .is_some_and(|g| g["vorab"].get(id.to_string()).is_some());
         for (x, z, en, de, herkunft, w) in [
-            ("laufend", z1, "laufende Einkünfte", "laufende Einkünfte", "berechnet", a.laufend),
-            ("ergaenzung", z2, "Ergänzungsbilanz", "Ergänzungsbilanz", if ergaenzt { "angabe" } else { "berechnet" }, a.ergaenzung),
-            ("vorab", z3, "Vorabvergütung", "Vorabvergütung", if vorab { "angabe" } else { "berechnet" }, a.vorab),
+            (
+                "laufend",
+                z1,
+                "laufende Einkünfte",
+                "laufende Einkünfte",
+                "berechnet",
+                a.laufend,
+            ),
+            (
+                "ergaenzung",
+                z2,
+                "Ergänzungsbilanz",
+                "Ergänzungsbilanz",
+                if ergaenzt { "angabe" } else { "berechnet" },
+                a.ergaenzung,
+            ),
+            (
+                "vorab",
+                z3,
+                "Vorabvergütung",
+                "Vorabvergütung",
+                if vorab { "angabe" } else { "berechnet" },
+                a.vorab,
+            ),
             ("sonder", z4, "Sonderbereich", "Sonderbereich", "berechnet", a.sonder),
         ] {
-            v.push(zeile(k(x), Some(z), format!("{name}: {en}"), format!("{name}: {de}"), herkunft, Some(w), linie(z, Some(n), w)));
+            v.push(zeile(
+                k(x),
+                Some(z),
+                format!("{name}: {en}"),
+                format!("{name}: {de}"),
+                herkunft,
+                Some(w),
+                linie(z, Some(n), w),
+            ));
         }
-        v.push(zeile(k("einkuenfte"), None, format!("{name}: Einkünfte"), format!("{name}: Einkünfte"), "rechenschritt", Some(a.einkuenfte), vec![]));
+        v.push(zeile(
+            k("einkuenfte"),
+            None,
+            format!("{name}: Einkünfte"),
+            format!("{name}: Einkünfte"),
+            "rechenschritt",
+            Some(a.einkuenfte),
+            vec![],
+        ));
         if let Some(p) = a.prozent {
             v.push(zeile(
                 k("prozent"),
@@ -591,15 +687,17 @@ pub struct Recorded {
 
 async fn anhaengen(ctx: &mut Ctx, id: Uuid, e: &Eintrag) -> Result<(), Error> {
     let actor = serde_json::to_value(&ctx.actor).map_err(|x| Error::new(Code::Internal, x.to_string()))?;
-    sqlx::query("insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, $4, $5, $6)")
-        .bind(ctx.target.id())
-        .bind(Uuid::new_v4())
-        .bind(format!("sonderbereich:{id}"))
-        .bind(serde_json::to_value(e).map_err(|x| Error::new(Code::Internal, x.to_string()))?)
-        .bind(actor)
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?;
+    sqlx::query(
+        "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(format!("sonderbereich:{id}"))
+    .bind(serde_json::to_value(e).map_err(|x| Error::new(Code::Internal, x.to_string()))?)
+    .bind(actor)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
     Ok(())
 }
 
@@ -658,7 +756,9 @@ impl Command for SonderbereichCancel {
             return Err(Error::new(Code::NotFound, "no such entry").de("Diesen Eintrag gibt es nicht."));
         };
         if e.cancelled {
-            return Err(Error::new(Code::Conflict, "the entry is cancelled already").de("Der Eintrag ist schon storniert."));
+            return Err(
+                Error::new(Code::Conflict, "the entry is cancelled already").de("Der Eintrag ist schon storniert.")
+            );
         }
         e.cancelled = true;
         anhaengen(ctx, p.id, &e).await?;

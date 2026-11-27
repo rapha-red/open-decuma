@@ -1299,7 +1299,13 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
         )
         .await;
     let m = r["mandant_id"].as_str().unwrap().to_string();
-    i.ok(&t, &m, "betrieb.set_activity", json!({ "betrieb_id": r["betrieb_id"], "taetigkeitsart": "gewerbebetrieb" })).await;
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_activity",
+        json!({ "betrieb_id": r["betrieb_id"], "taetigkeitsart": "gewerbebetrieb" }),
+    )
+    .await;
     i.ok(
         &t,
         &m,
@@ -1309,15 +1315,38 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
     .await;
     let mut ids = vec![];
     for n in ["Gesellschafterin A", "Gesellschafterin B"] {
-        ids.push(i.ok(&t, &m, "gesellschafter.create", json!({ "name": n, "haftung": "vollhafter" })).await["gesellschafter_id"].clone());
+        ids.push(
+            i.ok(
+                &t,
+                &m,
+                "gesellschafter.create",
+                json!({ "name": n, "haftung": "vollhafter" }),
+            )
+            .await["gesellschafter_id"]
+                .clone(),
+        );
     }
     let jahr = json!({ "year": 2026 });
     let fragen = |e: &Value| -> Vec<String> {
-        e["questions"].as_array().unwrap().iter().map(|q| q["schluessel"].as_str().unwrap().to_string()).collect()
+        e["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["schluessel"].as_str().unwrap().to_string())
+            .collect()
     };
     let (s, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
     assert_eq!(s, 200, "{e}");
-    assert_eq!(fragen(&e), ["ergaenzungsbilanz", "gesellschafterwechsel", "schuldzinsen", "gewinnverteilung"], "{e}");
+    assert_eq!(
+        fragen(&e),
+        [
+            "ergaenzungsbilanz",
+            "gesellschafterwechsel",
+            "schuldzinsen",
+            "gewinnverteilung"
+        ],
+        "{e}"
+    );
 
     // Revenue, and a Tätigkeitsvergütung to A booked as expense of the company.
     let (ir, tr, mr) = (&i, t.as_str(), m.as_str());
@@ -1339,12 +1368,22 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
     let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
     let zahlung = format!("zahlung.{}", v["buchung_id"].as_str().unwrap());
     assert!(fragen(&e).contains(&zahlung), "{e}");
-    angabe(zahlung, json!({ "gesellschafter_id": ids[0], "classification": "sonderverguetung" })).await;
+    angabe(
+        zahlung,
+        json!({ "gesellschafter_id": ids[0], "classification": "sonderverguetung" }),
+    )
+    .await;
     angabe("schuldzinsen".into(), json!("0")).await;
     angabe("ergaenzungsbilanz".into(), json!(false)).await;
     angabe("gesellschafterwechsel".into(), json!(true)).await;
     let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
-    assert!(e["nicht_unterstuetzt"].as_str().unwrap().contains("ein- oder ausgetreten"), "{e}");
+    assert!(
+        e["nicht_unterstuetzt"]
+            .as_str()
+            .unwrap()
+            .contains("ein- oder ausgetreten"),
+        "{e}"
+    );
     // The answer is changed: the newer one counts (the frozen clock moves on a second).
     i._clock.set("2027-03-02T09:00:01Z".parse().unwrap());
     angabe("gesellschafterwechsel".into(), json!(false)).await;
@@ -1361,19 +1400,57 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
     }
     let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
     assert!(fragen(&e).is_empty() && e["nicht_unterstuetzt"].is_null(), "{e}");
-    let w = |k: &str| e["rows"].as_array().unwrap().iter().find(|z| z["schluessel"] == k).unwrap_or_else(|| panic!("{k} {e}"))["wert"].as_str().unwrap().parse::<decuma_core::Betrag>().unwrap();
+    let w = |k: &str| {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .unwrap_or_else(|| panic!("{k} {e}"))["wert"]
+            .as_str()
+            .unwrap()
+            .parse::<decuma_core::Betrag>()
+            .unwrap()
+    };
     // Laufende Einkünfte after the expense, by the key; the Sondervergütung back with A.
     let laufend = w("gesellschaft.zeile_3");
     assert_eq!(w("beteiligter_1.laufend") + w("beteiligter_2.laufend"), laufend);
-    assert_eq!((w("beteiligter_1.sonder").to_string(), w("beteiligter_2.sonder").to_string()), ("24000.00".into(), "-1000.00".into()));
-    assert_eq!(w("beteiligter_1.einkuenfte") + w("beteiligter_2.einkuenfte"), w("gesellschaft.einkuenfte"));
+    assert_eq!(
+        (
+            w("beteiligter_1.sonder").to_string(),
+            w("beteiligter_2.sonder").to_string()
+        ),
+        ("24000.00".into(), "-1000.00".into())
+    );
+    assert_eq!(
+        w("beteiligter_1.einkuenfte") + w("beteiligter_2.einkuenfte"),
+        w("gesellschaft.einkuenfte")
+    );
     assert_eq!(w("gesellschaft.einkuenfte"), laufend + w("gesellschaft.zeile_7"));
-    assert_eq!((w("beteiligter_1.prozent").to_string(), w("gesellschaft.messbetrag").to_string()), ("50.00".into(), "1890.00".into()));
+    assert_eq!(
+        (
+            w("beteiligter_1.prozent").to_string(),
+            w("gesellschaft.messbetrag").to_string()
+        ),
+        ("50.00".into(), "1890.00".into())
+    );
 
-    i.ok(&t, &m, "feststellungserklaerung.release", json!({ "year": 2026, "hash": e["stand_hash"], "checked": true })).await;
+    i.ok(
+        &t,
+        &m,
+        "feststellungserklaerung.release",
+        json!({ "year": 2026, "hash": e["stand_hash"], "checked": true }),
+    )
+    .await;
     let b = i.ok(&t, &m, "feststellungserklaerung.transmit", jahr.clone()).await;
     assert!(b["eingabeblatt"].to_string().contains("-1000.00"), "{b}");
-    i.ok(&t, &m, "feststellungserklaerung.mark_as_transmitted", json!({ "year": 2026, "transferticket": "et-fe" })).await;
+    i.ok(
+        &t,
+        &m,
+        "feststellungserklaerung.mark_as_transmitted",
+        json!({ "year": 2026, "transferticket": "et-fe" }),
+    )
+    .await;
     let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr).await;
     assert_eq!(e["state"], "uebermittelt", "{e}");
 }
