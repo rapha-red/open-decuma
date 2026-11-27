@@ -1296,7 +1296,13 @@ async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
         .await;
     assert_eq!(s, 200, "{r}");
     let m = r["mandant_id"].as_str().unwrap().to_string();
-    i.ok(&t, &m, "master_data.set", json!({ "steuernummer": "Muster-Steuernummer" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
     i.ok(
         &t,
         &m,
@@ -1332,7 +1338,13 @@ async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
         ("haftungsverhaeltnisse", json!({ "keine": true })),
         ("vorschuesse_geschaeftsfuehrer", json!({ "keine": true })),
     ] {
-        i.ok(&t, &m, "closing.set_input", json!({ "year": 2025, "schluessel": s, "wert": w })).await;
+        i.ok(
+            &t,
+            &m,
+            "closing.set_input",
+            json!({ "year": 2025, "schluessel": s, "wert": w }),
+        )
+        .await;
     }
     i.ok(&t, &m, "abschlussbuchung.adopt", jahr.clone()).await;
     for s in [
@@ -1341,7 +1353,13 @@ async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
         "koerperschaftsteuer",
         "solidaritaetszuschlag",
     ] {
-        i.ok(&t, &m, "abschlussbuchung.adopt", json!({ "year": 2025, "schluessel": s })).await;
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2025, "schluessel": s }),
+        )
+        .await;
     }
     i.ok(&t, &m, "jahresabschluss.prepare", jahr.clone()).await;
 
@@ -1355,7 +1373,11 @@ async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
             .find(|z| z["schluessel"] == k)
             .and_then(|z| z["formularzeile"].as_str().map(str::to_owned))
     };
-    assert_eq!(linie(&k, "jahresueberschuss").as_deref(), Some("Anlage GK, Zeile 11"), "{k}");
+    assert_eq!(
+        linie(&k, "jahresueberschuss").as_deref(),
+        Some("Anlage GK, Zeile 11"),
+        "{k}"
+    );
     assert_eq!(
         linie(&k, "summe_der_einkuenfte").as_deref(),
         Some("Anlage GK, Zeile 300; Anlage ZVE, Zeile 2; Anlage ZVE, Zeile 32"),

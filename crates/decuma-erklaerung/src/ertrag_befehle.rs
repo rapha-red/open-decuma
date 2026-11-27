@@ -558,7 +558,11 @@ async fn rechnen_mit(
                     .konten
                     .values()
                     .filter(|x| x.position.as_deref() == Some("guv.13"))
-                    .filter(|x| !nebenleistungen_konten(&kr).iter().any(|l| l.contains(&x.nummer.as_str())))
+                    .filter(|x| {
+                        !nebenleistungen_konten(&kr)
+                            .iter()
+                            .any(|l| l.contains(&x.nummer.as_str()))
+                    })
                     .filter_map(|x| s.get(&x.nummer))
                     .sum(),
                 miete_unbeweglich: k("6310"),
@@ -841,7 +845,10 @@ pub async fn als_meldung(
                 });
             }
             if einlagen_offen > Betrag::ZERO {
-                let (de, en) = (decuma_commands::Sprache::De.eur(einlagen_offen), decuma_commands::Sprache::En.eur(einlagen_offen));
+                let (de, en) = (
+                    decuma_commands::Sprache::De.eur(einlagen_offen),
+                    decuma_commands::Sprache::En.eur(einlagen_offen),
+                );
                 b.rueckfragen.push(Frage {
                     schluessel: "eigenkapital_einlagen_offen".into(),
                     frage: tx(
@@ -921,8 +928,12 @@ fn blattfrage(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> String {
         ),
         "nebenleistungen_negativ" => tx(
             sp,
-            format!("The refunded Nachzahlungszinsen are higher than the non-deductible Nebenleistungen of the year (balance {en}). How is the balance entered in Anlage GK Zeile 88? Until then the line is not shown."),
-            format!("Die erstatteten Nachzahlungszinsen sind höher als die nicht abziehbaren Nebenleistungen des Jahrs (Saldo {de}). Wie wird der Saldo in Anlage GK Zeile 88 eingetragen? Bis dahin wird die Zeile nicht gezeigt."),
+            format!(
+                "The refunded Nachzahlungszinsen are higher than the non-deductible Nebenleistungen of the year (balance {en}). How is the balance entered in Anlage GK Zeile 88? Until then the line is not shown."
+            ),
+            format!(
+                "Die erstatteten Nachzahlungszinsen sind höher als die nicht abziehbaren Nebenleistungen des Jahrs (Saldo {de}). Wie wird der Saldo in Anlage GK Zeile 88 eingetragen? Bis dahin wird die Zeile nicht gezeigt."
+            ),
         ),
         _ => tx(
             sp,
@@ -1129,8 +1140,16 @@ pub fn gew_zusatzzeilen(x: &GewEingaben, sp: decuma_commands::Sprache) -> Vec<cr
 /// §§ 233a to 237 AO]. Erstattungszinsen and the other deductible Nebenleistungen have no line.
 pub fn nebenleistungen_konten(kontenrahmen: &str) -> [&'static [&'static str]; 3] {
     match kontenrahmen {
-        "skr03" => [&["2102", "2104", "2105", "2108", "4397"], &["2653", "2658"], &["2107", "2111"]],
-        _ => [&["6437", "7302", "7304", "7306", "7308"], &["7106", "7107"], &["7305", "7311"]],
+        "skr03" => [
+            &["2102", "2104", "2105", "2108", "4397"],
+            &["2653", "2658"],
+            &["2107", "2111"],
+        ],
+        _ => [
+            &["6437", "7302", "7304", "7306", "7308"],
+            &["7106", "7107"],
+            &["7305", "7311"],
+        ],
     }
 }
 
@@ -1153,10 +1172,7 @@ pub fn nennkapital(kontenrahmen: &str, saldo: &dyn Fn(&str) -> Betrag) -> (Betra
         "skr03" => ("0800", "0819", (820..=829).map(|n| format!("{n:04}")).collect()),
         _ => ("2900", "2909", vec!["2910".into()]),
     };
-    (
-        -saldo(gezeichnet) - saldo(eigene),
-        offen.iter().map(|n| saldo(n)).sum(),
-    )
+    (-saldo(gezeichnet) - saldo(eigene), offen.iter().map(|n| saldo(n)).sum())
 }
 
 /// The Konten of Anlage KSt 1 F Zeile 95 in a Kontenrahmen: the Kapitalrücklage whose credits

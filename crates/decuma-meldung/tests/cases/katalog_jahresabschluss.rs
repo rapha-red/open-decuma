@@ -2003,7 +2003,12 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 None => vec!["skr04".into(), "skr03".into()],
             };
             let salden = arr(g, "salden");
-            let steuer = |skr04: &str| salden.iter().find(|x| s(x, "skr04") == Some(skr04)).and_then(|x| b(x, "betrag"));
+            let steuer = |skr04: &str| {
+                salden
+                    .iter()
+                    .find(|x| s(x, "skr04") == Some(skr04))
+                    .and_then(|x| b(x, "betrag"))
+            };
             for kr in &rahmen {
                 let saldo = |n: &str| -> Betrag {
                     salden
@@ -2032,7 +2037,10 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     .filter_map(|z| Some((z.formularzeile?, z.wert)))
                     .collect();
                 if ablehnung {
-                    let zeile = kst.iter().find(|z| z.schluessel == "nebenleistungen_konten").and_then(|z| z.wert);
+                    let zeile = kst
+                        .iter()
+                        .find(|z| z.schluessel == "nebenleistungen_konten")
+                        .and_then(|z| z.wert);
                     if fragen != ["nebenleistungen_negativ"]
                         || ist.iter().any(|(l, _)| l == "Anlage GK, Zeile 88")
                         || zeile != Some("-500.00".parse().unwrap())
@@ -2086,8 +2094,17 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 einlagen_offen_abgesetzt: offen > Betrag::ZERO,
                 ..Default::default()
             };
-            eb::formular(&formularzeilen(r, 2025).ok_or("formularzeilen 2025")?, "kst", &mut kst, &a);
-            let linie = |k: &str| kst.iter().find(|z| z.schluessel == k).and_then(|z| z.formularzeile.clone());
+            eb::formular(
+                &formularzeilen(r, 2025).ok_or("formularzeilen 2025")?,
+                "kst",
+                &mut kst,
+                &a,
+            );
+            let linie = |k: &str| {
+                kst.iter()
+                    .find(|z| z.schluessel == k)
+                    .and_then(|z| z.formularzeile.clone())
+            };
             let e = e.ok_or("erwartet")?;
             let soll = &arr(e, "zeilen")[0];
             if linie("nennkapital").as_deref() != Some("Anlage KSt 1 F, Zeile 18")
