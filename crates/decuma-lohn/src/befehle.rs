@@ -277,8 +277,8 @@ pub struct KrankenkasseAnlegen;
 
 impl Command for KrankenkasseAnlegen {
     const NAME: &'static str = "krankenkasse.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Record a Krankenkasse as Einzugsstelle with its Zusatzbeitragssatz and Umlagesätze, valid from a day; a later state of the same Krankenkasse replaces it from its day. No default rate is ever used.";
-    const FREIGABEKLASSE: Option<Freigabeklasse> = None;
     type Payload = KrankenkasseNeu;
     type Output = KrankenkasseId;
     async fn handle(p: KrankenkasseNeu, ctx: &mut Ctx) -> Result<KrankenkasseId, Error> {
@@ -620,6 +620,7 @@ pub struct ArbeitnehmerAnlegen;
 
 impl Command for ArbeitnehmerAnlegen {
     const NAME: &'static str = "employee.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Add an Arbeitnehmer of a Betrieb with his first state (Beschäftigung, Lohnsteuerabzugsmerkmale as read in the official portal, Sozialversicherung status) valid from a day.";
     type Payload = ArbeitnehmerNeu;
     type Output = ArbeitnehmerId;
@@ -667,6 +668,7 @@ pub struct ArbeitnehmerAendern;
 
 impl Command for ArbeitnehmerAendern {
     const NAME: &'static str = "employee.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str =
         "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with.";
     type Payload = ArbeitnehmerAenderung;
@@ -718,6 +720,7 @@ pub struct AustrittErfassen;
 
 impl Command for AustrittErfassen {
     const NAME: &'static str = "employee.record_departure";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state.";
     type Payload = Austritt;
@@ -848,6 +851,8 @@ pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
     const NAME: &'static str = "payroll.set_settings";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Payroll settings of a Betrieb valid from a day: Land of the Betriebsstätte, participation in the Umlage U1, Anmeldungszeitraum, Betriebsstätte for the Lohnsteuer, Betriebsnummer, Sofortmeldung branch, Unternehmensnummer of the Unfallversicherung, procedure of the Beitragsschätzung.";
     type Payload = EinstellungenPayload;
     type Output = Ok_;
@@ -904,6 +909,7 @@ pub struct KirchensteuersatzBestaetigen;
 
 impl Command for KirchensteuersatzBestaetigen {
     const NAME: &'static str = "payroll.confirm_kirchensteuer_rate";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.";
     type Payload = KirchensteuersatzPayload;
     type Output = Ok_;

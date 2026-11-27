@@ -105,6 +105,8 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "automation.pause";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.";
     type Payload = GrundPayload;
@@ -137,6 +139,8 @@ pub struct Fortsetzen;
 
 impl Command for Fortsetzen {
     const NAME: &'static str = "automation.resume";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.";
     type Payload = GrundPayload;
     type Output = Pausiert;

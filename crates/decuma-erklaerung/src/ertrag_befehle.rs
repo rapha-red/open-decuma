@@ -98,6 +98,7 @@ pub struct AngabeSetzen;
 
 impl Command for AngabeSetzen {
     const NAME: &'static str = "filing.set_input";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.";
     type Payload = AngabePayload;
     type Output = AngabeGesetzt;

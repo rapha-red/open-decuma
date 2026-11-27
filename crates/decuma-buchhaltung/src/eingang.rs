@@ -1186,6 +1186,8 @@ pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
     const NAME: &'static str = "inbox.set_settings";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).";
     type Payload = EingangEinstellungen;
     type Output = EingangEinstellungen;

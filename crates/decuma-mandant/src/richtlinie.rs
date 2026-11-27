@@ -207,14 +207,18 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     if entry.kind == Kind::Query {
         return r;
     }
+    // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282),
+    // nobody else.
+    if entry.name.starts_with("pruefvermerk.") {
+        r.push("berater");
+        return r;
+    }
     match entry.freigabeklasse {
         Some(Freigabeklasse::Filing | Freigabeklasse::Einreichung) => r.push("freigabe"),
+        Some(Freigabeklasse::Administration) => r.push("verwalten"),
         Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
         None if entry.name.contains("export") => r.push("bearbeiten"),
-        // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282),
-        // nobody else.
-        None if entry.name.starts_with("pruefvermerk.") => r.push("berater"),
         None if entry.fuer_team => {}
         None => r.push("verwalten"),
     }
@@ -529,14 +533,19 @@ impl Policy for Richtlinie {
                     recht_pruefen(entry, &rechte)?;
                 }
             }
+            // A key runs only the Commands of its classes (ADR 0052): one without a class is a
+            // person's or the installation's (or an export, allowed above); a Regel or the Agent asks.
             let Some(klasse) = entry.freigabeklasse else {
-                // Administration (master data and the like): within an API-Schlüssel's Mandant;
-                // a Regel or the Agent asks.
-                return Ok(if kind == "api_schluessel" {
-                    Decision::Allow
+                return if kind == "api_schluessel" && !entry.nur_lesend {
+                    Err(Error::new(Code::NotAllowed, "only a person runs this Command")
+                        .de("Diesen Befehl führt nur ein Mensch aus.")
+                        .next("Ask a person of the Mandant to do it in the app.")
+                        .next_de("Bitte einen Menschen des Mandanten, es in der App zu tun."))
+                } else if kind == "api_schluessel" {
+                    Ok(Decision::Allow)
                 } else {
-                    Decision::AskHuman
-                });
+                    Ok(Decision::AskHuman)
+                };
             };
             // The cell Regel of Sammelkorrektur is fixed: a Regel never takes back Regeln.
             if kind == "regel" && klasse == Freigabeklasse::Sammelkorrektur {
@@ -564,6 +573,14 @@ impl Policy for Richtlinie {
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
+            }
+            // Administration has no cell: within its class a key runs it, a Regel or the Agent asks.
+            if klasse == Freigabeklasse::Administration {
+                return Ok(if kind == "api_schluessel" {
+                    Decision::Allow
+                } else {
+                    Decision::AskHuman
+                });
             }
             Ok(zeile(db, kind, Some(id), klasse, entry, payload)
                 .await?
@@ -630,11 +647,11 @@ impl Policy for Richtlinie {
                     if !e.run_by.admits(actor) {
                         return false;
                     }
-                    // A key lists what it can run: without Freigabeklassen only exports (ADR 0047),
-                    // else the Commands of its classes and those without a class.
+                    // A key lists what it can run: the exports and the Commands of its classes
+                    // (ADR 0047, 0052).
                     match &klassen {
                         Some(ks) if e.kind == Kind::Command => {
-                            (!ks.is_empty() || e.nur_lesend) && e.freigabeklasse.is_none_or(|k| in_klassen(ks, k))
+                            e.nur_lesend || e.freigabeklasse.is_some_and(|k| in_klassen(ks, k))
                         }
                         _ => true,
                     }
@@ -750,6 +767,15 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         )
     {
         return Err(nie());
+    }
+    if r.freigabeklasse == Freigabeklasse::Administration {
+        return Err(Error::new(
+            Code::Validation,
+            "administration has no row: a key with the class runs it, a Regel or the Agent asks",
+        )
+        .de("Verwaltung hat keine Zeile: ein Schlüssel mit der Klasse führt sie aus, eine Regel oder der Agent fragt nach.")
+        .next("Leave the rows of administration out.")
+        .next_de("Lass die Zeilen der Verwaltung weg."));
     }
     if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
         return Err(Error::new(Code::Validation, "entscheidung is allow or ask")

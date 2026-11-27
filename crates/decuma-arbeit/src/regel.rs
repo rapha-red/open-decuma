@@ -332,6 +332,8 @@ pub struct Anlegen;
 
 impl Command for Anlegen {
     const NAME: &'static str = "rule.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Create a Regel (trigger, condition, action); it is off until rule.activate.";
     type Payload = AnlegenPayload;
     type Output = Regel;
@@ -372,6 +374,8 @@ pub struct Aendern;
 
 impl Command for Aendern {
     const NAME: &'static str = "rule.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Change a Regel; one paused by the loop limit may be switched on again afterwards.";
     type Payload = AendernPayload;
@@ -413,6 +417,8 @@ pub struct Aktivieren;
 
 impl Command for Aktivieren {
     const NAME: &'static str = "rule.activate";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Switch a Regel on; warns regel_ungetestet without a test run of its current definition.";
     type Payload = AktivierenPayload;
@@ -468,6 +474,8 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "rule.pause";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a Regel: it issues nothing until switched on again.";
     type Payload = PausierenPayload;

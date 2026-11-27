@@ -841,6 +841,8 @@ pub struct FristenPruefen;
 
 impl Command for FristenPruefen {
     const NAME: &'static str = "notification.check_fristen";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).";
     type Payload = Leer;
     type Output = Faellig;

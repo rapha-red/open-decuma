@@ -638,6 +638,8 @@ pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "master_data.set";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";
     type Payload = StammdatenPayload;
     type Output = StammdatenGesetzt;
@@ -984,6 +986,8 @@ pub struct StammdatenAbSetzen;
 
 impl Command for StammdatenAbSetzen {
     const NAME: &'static str = "master_data.set_from";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.";
     type Payload = AbPayload;
     type Output = AbPayload;
@@ -1559,6 +1563,8 @@ pub struct RechtsformSetzen;
 
 impl Command for RechtsformSetzen {
     const NAME: &'static str = "legal_form.set";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "State or change the Rechtsform of a Mandant that is not a natürliche Person (within its Mandantenart). After the first Meldung a change needs a Begründung.";
     type Payload = RechtsformPayload;
     type Output = RechtsformGesetzt;
@@ -1617,6 +1623,8 @@ pub struct PersonAnlegen;
 
 impl Command for PersonAnlegen {
     const NAME: &'static str = "person.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Add the second Person to a natürliche Person (Zusammenveranlagung).";
     type Payload = PersonNeu;
     type Output = Id;
@@ -1659,6 +1667,8 @@ pub struct BetriebAnlegen;
 
 impl Command for BetriebAnlegen {
     const NAME: &'static str = "betrieb.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Add a Betrieb of one Person to a natürliche Person. Other Mandantenarten have exactly one Betrieb.";
     type Payload = BetriebNeu;
@@ -1727,6 +1737,8 @@ pub struct TaetigkeitSetzen;
 
 impl Command for TaetigkeitSetzen {
     const NAME: &'static str = "betrieb.set_activity";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.";
     type Payload = TaetigkeitPayload;
     type Output = Taetigkeit;
@@ -1799,6 +1811,8 @@ pub struct BuchfuehrungspflichtMitteilung;
 
 impl Command for BuchfuehrungspflichtMitteilung {
     const NAME: &'static str = "betrieb.set_buchfuehrungspflicht_notice";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs. 2 Satz 1 AO); from the following Wirtschaftsjahr the Einnahmenüberschussrechnung of the Betrieb is refused. Null removes it.";
     type Payload = MitteilungPayload;
     type Output = Mitteilung;

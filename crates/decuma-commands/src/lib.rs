@@ -46,6 +46,11 @@ pub enum Freigabeklasse {
     /// the Freigabe of a Meldung stays a human's whatever this row says.
     #[serde(rename = "submission")]
     Einreichung,
+    /// Administration (ADR 0052): master data, the Betriebe, the Bankkonten and their bank
+    /// details, settings, Regeln, webhooks and inbound channels. No row of the Freigaberichtlinie:
+    /// an API-Schlüssel with this class runs them, a Regel or the Agent asks, a team member needs
+    /// Verwalten.
+    Administration,
 }
 
 impl Freigabeklasse {
@@ -59,6 +64,7 @@ impl Freigabeklasse {
             Freigabeklasse::ExternalCommunication => ("External communication", "Kommunikation nach außen"),
             Freigabeklasse::Sammelkorrektur => ("Sammelkorrektur", "Sammelkorrektur"),
             Freigabeklasse::Einreichung => ("Einreichung", "Einreichung"),
+            Freigabeklasse::Administration => ("Administration", "Verwaltung"),
         };
         sp.pick(en, de)
     }
@@ -581,7 +587,8 @@ pub trait Command: Send + Sync + 'static {
     const DESCRIPTION: &'static str;
     const KIND: Kind = Kind::Command;
     const SCOPE: Scope = Scope::Mandant;
-    /// None for administration; queries have none.
+    /// Every Command a program can run has one (ADR 0052); none only for exports (`NUR_LESEND`)
+    /// and the Commands of persons or the installation. Queries have none.
     const FREIGABEKLASSE: Option<Freigabeklasse> = None;
     /// Accepts an idempotency key; a repeated key returns the first result.
     const IDEMPOTENT: bool = false;

@@ -32,6 +32,7 @@ pub struct ErklaerungAnlegen;
 
 impl Command for ErklaerungAnlegen {
     const NAME: &'static str = "tax_return.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.";
     const IDEMPOTENT: bool = true;
     type Payload = Jahr;
@@ -92,6 +93,8 @@ pub struct ErklaerungEinstellen;
 
 impl Command for ErklaerungEinstellen {
     const NAME: &'static str = "tax_return.configure";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Records the household's choices: the Veranlagungsart (changeable until the Freigabe), the Antrag on halving joint costs, and the answers to the cases outside the scope.";
     type Payload = EinstellenPayload;
     type Output = Eingestellt;
@@ -202,6 +205,7 @@ pub struct Abschnitt;
 
 impl Command for Abschnitt {
     const NAME: &'static str = "tax_return.set_section";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Marks a section of the interview as done, or reopens it.";
     type Payload = AbschnittPayload;
     type Output = AbschnittOut;
@@ -288,6 +292,8 @@ pub struct StammSetzen;
 
 impl Command for StammSetzen {
     const NAME: &'static str = "private.set_master_record";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.";
     const IDEMPOTENT: bool = true;
     type Payload = StammPayload;
@@ -356,6 +362,8 @@ pub struct StammEntfernen;
 
 impl Command for StammEntfernen {
     const NAME: &'static str = "private.remove_master_record";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Removes a master record (for example a Kind) and the Angaben of every year that belong to it.";
     type Payload = IdPayload;
@@ -527,6 +535,7 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
 
 impl Command for AngabeSetzen {
     const NAME: &'static str = "input.set";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case.";
     const IDEMPOTENT: bool = true;
     type Payload = AngabePayload;
@@ -752,6 +761,7 @@ pub struct AngabeEntfernen;
 
 impl Command for AngabeEntfernen {
     const NAME: &'static str = "input.remove";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Removes an Angabe; the Command-Log keeps its old value.";
     type Payload = IdPayload;
     type Output = IdOut;
@@ -821,6 +831,7 @@ pub struct HinweisErfassen;
 
 impl Command for HinweisErfassen {
     const NAME: &'static str = "notice.record";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Records a Hinweis of the user's own agent with a proposed Angabe; its effect in euro is computed by the engine (result with the proposal minus without).";
     type Payload = HinweisPayload;
     type Output = HinweisOut;
@@ -884,6 +895,7 @@ pub struct HinweisAusBeleg;
 
 impl Command for HinweisAusBeleg {
     const NAME: &'static str = "notice.create_from_beleg";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Has the installation's Hinweis provider (port HinweisQuelle) read one Beleg of the household and records the Hinweise it proposes, each with its effect in euro computed by the engine. Without a provider it is refused; rule-computed Hinweise need none.";
     type Payload = AusBelegPayload;
     type Output = AusBelegOut;
@@ -961,6 +973,7 @@ pub struct HinweisUebernehmen;
 
 impl Command for HinweisUebernehmen {
     const NAME: &'static str = "notice.adopt";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Takes over a Hinweis: writes its proposed Angabe with the origin hinweis.";
     type Payload = IdPayload;
     type Output = Uebernommen;
@@ -1023,6 +1036,7 @@ pub struct HinweisBeiseite;
 
 impl Command for HinweisBeiseite {
     const NAME: &'static str = "notice.dismiss";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Sets a Hinweis aside (\"Nicht relevant\"), or takes that back.";
     type Payload = BeiseitePayload;
     type Output = Zustand;

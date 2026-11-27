@@ -37,11 +37,12 @@ macro_rules! sample {
 sample!(Buchen, "beispiel.buchen", Freigabeklasse::LedgerWrite, false);
 sample!(Freigeben, "beispiel.freigeben", Freigabeklasse::Filing, true);
 
-/// Administration: a Command without a Freigabeklasse (like master_data.set, bank_account.create).
+/// Administration (like master_data.set, bank_account.create; ADR 0052).
 struct Verwalten;
 impl Command for Verwalten {
     const NAME: &'static str = "beispiel.verwalten";
     const DESCRIPTION: &'static str = "Sample.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = Leer;
     type Output = Value;
     async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
@@ -868,8 +869,8 @@ impl I {
 }
 
 /// Audit finding: an app connected "Nur lesen" ran every Command without a Freigabeklasse
-/// (Stammdaten, Bankkonten, Arbeitnehmer, ...). Read only runs no Command; with a Freigabeklasse
-/// administration stays open as for any API-Schlüssel.
+/// (Stammdaten, Bankkonten, Arbeitnehmer, ...). Read only runs no Command; administration needs its
+/// own class (ADR 0052), ledger_write alone does not run it.
 #[tokio::test]
 async fn audit_read_only_app_runs_no_command() {
     let i = start(Mcp::Oauth).await;
@@ -896,7 +897,16 @@ async fn audit_read_only_app_runs_no_command() {
     );
     let buchen = i.verbinden(&client, &sa, &ma, json!(["ledger_write"])).await;
     let r = i
-        .tool(buchen["access_token"].as_str().unwrap(), "beispiel_verwalten", args)
+        .tool(
+            buchen["access_token"].as_str().unwrap(),
+            "beispiel_verwalten",
+            args.clone(),
+        )
+        .await;
+    assert_eq!(r["isError"], true, "{r}");
+    let verwalten = i.verbinden(&client, &sa, &ma, json!(["administration"])).await;
+    let r = i
+        .tool(verwalten["access_token"].as_str().unwrap(), "beispiel_verwalten", args)
         .await;
     assert_eq!(r["isError"], false, "{r}");
     i.db.drop().await.unwrap();

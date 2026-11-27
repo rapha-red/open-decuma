@@ -273,6 +273,8 @@ pub struct BankkontoAnlegen;
 
 impl Command for BankkontoAnlegen {
     const NAME: &'static str = "bank_account.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Add a Bankkonto of a Betrieb: name, IBAN, the Konto it posts to (default the bank Konto of the Kontenplan), the statement balance at the start of eroeffnet_am (the first day whose Bankumsätze Decuma holds; not the day the bank opened it). The opening balance is not booked: a warning names the difference to the Konto, and another one a Konto shared with another Bankkonto.";
     type Payload = BankkontoNeu;
     type Output = Bankkonto;
@@ -446,6 +448,8 @@ pub struct BankkontoAendern;
 
 impl Command for BankkontoAendern {
     const NAME: &'static str = "bank_account.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.";
     type Payload = BankkontoAenderung;
     type Output = Bankkonto;
@@ -512,6 +516,8 @@ pub struct BankkontoSchliessen;
 
 impl Command for BankkontoSchliessen {
     const NAME: &'static str = "bank_account.close";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Close a Bankkonto from a day on: lines booked after it are refused from then on.";
     type Payload = Schliessung;
@@ -677,6 +683,8 @@ pub struct BankprofilAnlegen;
 
 impl Command for BankprofilAnlegen {
     const NAME: &'static str = "bank_profile.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.";
     type Payload = ProfilNeu;
     type Output = Bankprofil;
@@ -712,6 +720,8 @@ pub struct BankprofilAendern;
 
 impl Command for BankprofilAendern {
     const NAME: &'static str = "bank_profile.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Change a mapping profile of the Mandant; the example profile is copied, never changed.";
     type Payload = ProfilAenderung;
