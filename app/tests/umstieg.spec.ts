@@ -40,9 +40,14 @@ test('Umstieg im laufenden Jahr: hochladen, Rückfragen, Salden mit Grund, früh
   await sheet.getByLabel('Belege wählen').setInputFiles({ name: 'AR2026-001.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% Muster\n%%EOF\n') })
   await expect(sheet.getByText('1 zu ihren Buchungen, 0 in den Eingang mit Rückfrage')).toBeVisible()
   // A DATEV Debitoren/Kreditoren file (#216): the Kreditor becomes a Lieferant.
-  const stamm = ['"EXTF";700;16;"Debitoren/Kreditoren";5;20260405100000000;;"";"";"";1001;1;20260101;4;;;"";"";;;;"";;"";;;"";;;"";""', Array.from({ length: 254 }, (_, i) => `Feld ${i + 1}`).join(';'), ['70000', '"Muster OHG"', ...Array(252).fill('')].join(';')].join('\r\n') + '\r\n'
+  const stamm = ['"EXTF";700;16;"Debitoren/Kreditoren";5;20260405100000000;;"";"";"";1001;1;20260101;4;;;"";"";;;;"";;"";;;"";;;"";""', Array.from({ length: 254 }, (_, i) => `Feld ${i + 1}`).join(';'), Array.from({ length: 254 }, (_, i) => ({ 1: '70000', 2: '"Muster OHG"', 112: '10', 113: '3,00', 116: '30' })[i + 1] ?? '').join(';')].join('\r\n') + '\r\n'
   await sheet.getByLabel('Debitoren/Kreditoren (DATEV)').setInputFiles({ name: 'EXTF_Stamm.csv', mimeType: 'text/csv', buffer: Buffer.from(stamm) })
   await expect(sheet.getByText('2 neu, 0 schon vorhanden')).toBeVisible()
+  // Several payment terms of the Kreditor: a question of the contacts, the partner comes without it.
+  await expect(sheet.getByTestId('kontakt-fragen')).toContainText('Zahlungsziel')
+  // The same Beleg under another name is kept once, and the screen says so.
+  await sheet.getByLabel('Belege wählen').setInputFiles({ name: 'kopie.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% Muster\n%%EOF\n') })
+  await expect(page.getByText(/denselben Inhalt wie AR2026-001.pdf/)).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Weiter' })).toBeDisabled()
   await a11y(page)
   await bild('3-hochladen')

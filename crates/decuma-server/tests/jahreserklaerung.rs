@@ -932,6 +932,8 @@ async fn home_office_car_and_gifts_in_the_euer() {
     let e = euer().await;
     assert!(fragen(&e).contains(&"home_office.center".to_string()), "{e}");
     setzen("home_office.center", json!("no")).await;
+    // The days of the Tagespauschale are asked, never taken as none (D-262).
+    assert_eq!(fragen(&euer().await), ["home_office.days"]);
     setzen("home_office.days", json!(230)).await;
     let e = euer().await;
     assert_eq!(zeile(&e, "zeile_67").as_deref(), Some("1260.00"), "{e}");

@@ -309,6 +309,23 @@ pub async fn rechnen(
                     }
                 }
                 let ganzjaehrig = room == ba::Room::Arbeitszimmer && center == ba::Center::Yes;
+                // Working at home without the Mittelpunkt the whole year: the Tagespauschale needs the
+                // days; never assumed as none (D-262).
+                if a("home_office.days").is_none()
+                    && !ganzjaehrig
+                    && room != ba::Room::Betriebsraum
+                    && !(room == ba::Room::Arbeitszimmer && center == ba::Center::Unknown)
+                {
+                    out.fragen.push(Frage {
+                        schluessel: schl("home_office.days"),
+                        frage: tx(
+                            sp,
+                            "On how many days did you work at home for this business (Tagespauschale)?",
+                            "An wie vielen Tagen hast du für diesen Betrieb zu Hause gearbeitet (Tagespauschale)?",
+                        ),
+                        norm: "§ 4 Abs. 5 Satz 1 Nr. 6c EStG".into(),
+                    });
+                }
                 let h = ba::HomeOffice {
                     year: jahr,
                     room,

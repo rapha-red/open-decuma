@@ -483,7 +483,7 @@
       <h2 class="titel" id="vw-kalender">{t('vw.kal', { jahr })}</h2>
       {#if kalender.first_fiscal_year_start_question || kalender.first_fiscal_year_start}
         <form class="inline-form" data-testid="erstes-gj" onsubmit={beginnSetzen}>
-          {#if kalender.first_fiscal_year_start_question}<p class="note">{kalender.first_fiscal_year_start_question} {t('vw.kal.beginn.warum')}</p>{/if}
+          {#if kalender.first_fiscal_year_start_question}<p class="note">{kalender.first_fiscal_year_start_question}{#if !kalender.first_fiscal_year_start}{' '}{t('vw.kal.beginn.warum')}{/if}</p>{/if}
           <label class="field"><span>{t('vw.kal.beginn')}</span><input type="date" bind:value={beginn} required /></label>
           <button class="btn" disabled={busy}>{t('aktion.speichern')}</button>
         </form>

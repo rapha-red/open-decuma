@@ -392,7 +392,12 @@ fn naechster(e: &Error, sp: Sprache) -> String {
 
 fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
     let zustand = s.zustand();
-    let naechster_schritt = match (zustand, &s.b.wartet, s.b.rueckfragen.first()) {
+    // A case outside the core path keeps the Freigabe like a wait: its next step, not "release".
+    let naechster_schritt = match (
+        zustand,
+        &s.b.wartet.as_ref().or(s.b.nicht_unterstuetzt.as_ref()),
+        s.b.rueckfragen.first(),
+    ) {
         ("uebermittelt", _, _) => tx(
             sp,
             "Nothing to do; the return is transmitted.",

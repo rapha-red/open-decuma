@@ -1838,8 +1838,10 @@ pub fn belegpaket(datei: &str, bytes: &[u8]) -> Result<Vec<Paketdokument>, Error
     let xml = lies("document.xml")?;
     let mut r = quick_xml::Reader::from_reader(xml.as_slice());
     // The path of open elements (local names) and the GUID of the open content/document.
-    let (mut buf, mut out, mut pfad, mut aktuell): (Vec<u8>, Vec<(String, String)>, Vec<Vec<u8>>, Option<String>) =
-        (vec![], vec![], vec![], None);
+    let mut buf: Vec<u8> = vec![];
+    let mut out: Vec<(String, String)> = vec![];
+    let mut pfad: Vec<Vec<u8>> = vec![];
+    let mut aktuell: Option<String> = None;
     loop {
         let ev = r.read_event_into(&mut buf).map_err(|_| kein_paket(datei))?;
         let (e, leer) = match &ev {

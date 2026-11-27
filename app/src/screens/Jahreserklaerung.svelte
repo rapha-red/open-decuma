@@ -38,8 +38,8 @@
 
   const titel = $derived(j ? t(`je.titel.${j.art}` as Key, { jahr: j.jahr }) : id)
   const wartet = $derived(m?.zustand === 'wartet_auf_jahresabschluss')
-  const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
-  const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length ? 'freigeben' : undefined))
+  const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
+  const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
   const zahl = (z: { schluessel: string; nr: number | null; wert: string | null }) => (z.wert === null ? t('je.ohne_wert') : prozent(z) ? t('je.prozent', { wert: z.wert.replace('.', ',') }) : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
   const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
