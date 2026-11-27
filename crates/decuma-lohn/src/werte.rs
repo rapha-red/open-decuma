@@ -73,8 +73,8 @@ impl OpenPart {
     }
     /// The refusal of a run that cannot leave the part open (posting, a Meldung).
     pub fn error(&self) -> Error {
-        let mut e = Error::new(Code::Conflict, self.message.clone());
-        e.message_de = self.message_de.clone();
+        let mut e = Error::new(Code::Conflict, self.message.clone())
+            .de(self.message_de.clone().unwrap_or_else(|| self.message.clone()));
         e.next_step = self.next_step.clone();
         e.next_step_de = self.next_step_de.clone();
         e
@@ -129,16 +129,40 @@ fn satz(schluessel: &str) -> (&'static str, &'static str) {
 /// A value by name for a person, where one value decides a part of a run.
 fn name(schluessel: &str) -> Option<(&'static str, &'static str)> {
     Some(match schluessel {
-        "sv.bbg_kv_pv_jahr" => ("the Beitragsbemessungsgrenze of the Krankenversicherung", "Die Beitragsbemessungsgrenze der Krankenversicherung"),
-        "sv.bbg_pv_jahr" => ("the Beitragsbemessungsgrenze of the Pflegeversicherung", "Die Beitragsbemessungsgrenze der Pflegeversicherung"),
-        "sv.bbg_rv_alv_jahr" => ("the Beitragsbemessungsgrenze of the Renten- und Arbeitslosenversicherung", "Die Beitragsbemessungsgrenze der Renten- und Arbeitslosenversicherung"),
+        "sv.bbg_kv_pv_jahr" => (
+            "the Beitragsbemessungsgrenze of the Krankenversicherung",
+            "Die Beitragsbemessungsgrenze der Krankenversicherung",
+        ),
+        "sv.bbg_pv_jahr" => (
+            "the Beitragsbemessungsgrenze of the Pflegeversicherung",
+            "Die Beitragsbemessungsgrenze der Pflegeversicherung",
+        ),
+        "sv.bbg_rv_alv_jahr" => (
+            "the Beitragsbemessungsgrenze of the Renten- und Arbeitslosenversicherung",
+            "Die Beitragsbemessungsgrenze der Renten- und Arbeitslosenversicherung",
+        ),
         "sv.versicherungspflichtgrenze_jahr" => ("the Versicherungspflichtgrenze", "Die Versicherungspflichtgrenze"),
-        "sv.pv_zuschlag" => ("the Beitragszuschlag für Kinderlose", "Der Beitragszuschlag für Kinderlose"),
-        "midijob.faktor_f" => ("the Faktor F of the Übergangsbereich", "Der Faktor F des Übergangsbereichs"),
+        "sv.pv_zuschlag" => (
+            "the Beitragszuschlag für Kinderlose",
+            "Der Beitragszuschlag für Kinderlose",
+        ),
+        "midijob.faktor_f" => (
+            "the Faktor F of the Übergangsbereich",
+            "Der Faktor F des Übergangsbereichs",
+        ),
         "minijob.pauschsteuer" => ("the einheitliche Pauschsteuer", "Die einheitliche Pauschsteuer"),
-        "minijob.u1" | "minijob.u2" => ("the Umlagesätze of the Minijob-Zentrale", "Die Umlagesätze der Minijob-Zentrale"),
-        "minijob.rv_arbeitgeber" | "minijob.rv_mindestbemessung" => ("the Rentenversicherung of a Minijob", "Die Rentenversicherung im Minijob"),
-        k if k.starts_with("pap.") || k.starts_with("lohnsteuer.") => ("the Programmablaufplan of the Lohnsteuer", "Der Programmablaufplan für die Lohnsteuer"),
+        "minijob.u1" | "minijob.u2" => (
+            "the Umlagesätze of the Minijob-Zentrale",
+            "Die Umlagesätze der Minijob-Zentrale",
+        ),
+        "minijob.rv_arbeitgeber" | "minijob.rv_mindestbemessung" => (
+            "the Rentenversicherung of a Minijob",
+            "Die Rentenversicherung im Minijob",
+        ),
+        k if k == "pap" || k.starts_with("pap.") || k.starts_with("lohnsteuer.") => (
+            "the Programmablaufplan of the Lohnsteuer",
+            "Der Programmablaufplan für die Lohnsteuer",
+        ),
         _ => return None,
     })
 }

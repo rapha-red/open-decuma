@@ -149,8 +149,16 @@ fn kein_jahr_ohne_regeldaten() {
     )
     .unwrap();
     assert_eq!(b.offen.len(), 1, "{:?}", b.offen);
-    assert!(b.offen[0].message.contains("2027") && b.offen[0].message.contains("Kinderlose"), "{}", b.offen[0].message);
-    assert!(b.zeilen.iter().any(|z| z.zweig == decuma_lohn::sv::Zweig::Rentenversicherung));
+    assert!(
+        b.offen[0].message.contains("2027") && b.offen[0].message.contains("Kinderlose"),
+        "{}",
+        b.offen[0].message
+    );
+    assert!(
+        b.zeilen
+            .iter()
+            .any(|z| z.zweig == decuma_lohn::sv::Zweig::Rentenversicherung)
+    );
 }
 
 /// No code, rule data or asset of the product calls the BMF programming interface (kb case

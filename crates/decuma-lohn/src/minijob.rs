@@ -92,7 +92,11 @@ pub fn minijob(w: &Werte, m: &Minijob) -> Result<MinijobErgebnis, Error> {
     .unwrap_or_default();
     let personengruppe = teil("Personengruppe", w.s("minijob.personengruppe"), &mut offen)?.unwrap_or_default();
     // A total over a part left open would be wrong: none is stated.
-    let summe_ag = if offen.is_empty() { kv + rv_ag + u1 + u2 + ins + st } else { Decimal::ZERO };
+    let summe_ag = if offen.is_empty() {
+        kv + rv_ag + u1 + u2 + ins + st
+    } else {
+        Decimal::ZERO
+    };
     let ganz = |x: Decimal| if offen.is_empty() { x } else { Decimal::ZERO };
     Ok(MinijobErgebnis {
         krankenversicherung_pauschal: kv,

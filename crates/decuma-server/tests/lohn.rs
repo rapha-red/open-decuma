@@ -379,10 +379,31 @@ async fn muster_januar_end_to_end() {
     let (_, b) = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3730" })).await;
     assert_eq!(b["rows"].as_array().unwrap().len(), 3, "original, Storno, new run: {b}");
 
-    // 2027: the draft values are refused, naming one.
+    // 2027: a value not final yet refuses only the part it changes, naming the value; the month is
+    // not posted while one is open.
     let (s, r) = i.q(&t, &m, "payroll_run.preview", json!({ "month": "2027-01" })).await;
-    assert_eq!(s, 409, "{r}");
-    assert_eq!(r["next_step"], "Regelwerk aktualisieren");
+    assert_eq!(s, 200, "{r}");
+    let offen = r["result"]["open_parts"].as_array().unwrap();
+    assert!(
+        offen
+            .iter()
+            .any(|o| o["part"] == "Lohnsteuer" && o["message_de"].as_str().unwrap().contains("Programmablaufplan")),
+        "{r}"
+    );
+    assert!(r["result"]["buchungen"].as_array().unwrap().is_empty(), "{r}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "payroll_run.finalize",
+            json!({ "month": "2027-01", "lohnzahlung": "2027-01-29" }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Regelwerk aktualisieren")),
+        "{r}"
+    );
 
     // The query for an agent: the same Lohnsteuer as the run.
     let (s, r) = i

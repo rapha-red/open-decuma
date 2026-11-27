@@ -263,7 +263,10 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             if !m.offen.is_empty() {
                 beitraege_offen.push(p.nr);
             }
-            offen.extend(m.offen.iter().cloned().map(|o| OpenPart { person: Some(p.nr), ..o }));
+            offen.extend(m.offen.iter().cloned().map(|o| OpenPart {
+                person: Some(p.nr),
+                ..o
+            }));
             minijob_zeilen.extend(minijob_buchungen(&m, p.arbeitslohn));
             abrechnungen.push(Abrechnung {
                 nr: p.nr,
@@ -351,33 +354,33 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             .next_de("Diese Person vorerst außerhalb des Produkts abrechnen"));
         }
         let steuer = (|| {
-        let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
-        let jahr = w.jahr;
-        let alter = lohnsteuer::altersentlastung(w, p.geburtsdatum, jahr)?;
-        let e = lohnsteuer::eingabe_monat(&p.lohnsteuer, &v, p.arbeitslohn, alter);
-        let a = lohnsteuer::pap(w, &e)?;
-        let lst = lohnsteuer::euro(a.LSTLZZ);
-        let solz = lohnsteuer::euro(a.SOLZLZZ);
-        let bk = lohnsteuer::euro(a.BK);
-        let kist = match p.lohnsteuer.konfession {
-            Some(_) => {
-                let satz = lohnsteuer::kirchensteuersatz(w, land)?;
-                if let Some(wl) = &p.wohnsitz_land
-                    && lohnsteuer::kirchensteuersatz(w, wl)? != satz
-                {
-                    return Err(Error::new(
+            let v = lohnsteuer::vorsorge(w, &p.sv, p.arbeitslohn)?;
+            let jahr = w.jahr;
+            let alter = lohnsteuer::altersentlastung(w, p.geburtsdatum, jahr)?;
+            let e = lohnsteuer::eingabe_monat(&p.lohnsteuer, &v, p.arbeitslohn, alter);
+            let a = lohnsteuer::pap(w, &e)?;
+            let lst = lohnsteuer::euro(a.LSTLZZ);
+            let solz = lohnsteuer::euro(a.SOLZLZZ);
+            let bk = lohnsteuer::euro(a.BK);
+            let kist = match p.lohnsteuer.konfession {
+                Some(_) => {
+                    let satz = lohnsteuer::kirchensteuersatz(w, land)?;
+                    if let Some(wl) = &p.wohnsitz_land
+                        && lohnsteuer::kirchensteuersatz(w, wl)? != satz
+                    {
+                        return Err(Error::new(
                         Code::Validation,
                         format!("Person {}: the Kirchensteuer rate of the Land of residence differs from the Betriebsstätte's; which one applies depends on your case.", p.nr),
                     )
                     .de(format!("Person {}: Der Kirchensteuersatz des Wohnsitzlandes weicht von dem der Betriebsstätte ab; welcher gilt, hängt von deinem Fall ab.", p.nr))
                     .next("Ask the Finanzamt of the Betriebsstätte which rate to withhold, then settle the month.")
                     .next_de("beim Betriebsstättenfinanzamt nachfragen, welcher Satz einzubehalten ist; dann den Monat abrechnen"));
+                    }
+                    lohnsteuer::kirchensteuer(w, bk, satz)?
                 }
-                lohnsteuer::kirchensteuer(w, bk, satz)?
-            }
-            None => Decimal::ZERO,
-        };
-        Ok((a, lst, solz, bk, kist))
+                None => Decimal::ZERO,
+            };
+            Ok((a, lst, solz, bk, kist))
         })();
         let steuer = teil("Lohnsteuer", steuer, &mut offen)?;
         let mut sv_m = p.sv.clone();

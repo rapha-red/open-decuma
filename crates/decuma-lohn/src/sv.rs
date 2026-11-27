@@ -346,43 +346,52 @@ pub fn auf_basis(
     match m.krankenversicherung {
         Krankenversicherung::Pflicht => {
             if let Some((kv_basis, kv_gekappt)) = teil(Zweig::Krankenversicherung.name(), kv, &mut offen)? {
-            let kv = halbe(kv_basis, kv_satz);
-            zeilen.push(zeile(Zweig::Krankenversicherung, kv_satz, kv_basis, kv_gekappt, kv, kv));
-            // The Zusatzbeitrag is computed and rounded on its own (§ 2 Abs. 1 BVV; GKV-Spitzenverband,
-            // RS 2014/254; kb sozialversicherung-beitraege.md, "Rechnen und runden").
-            let zb = halbe(kv_basis, m.zusatzbeitragssatz);
-            zeilen.push(zeile(
-                Zweig::Zusatzbeitrag,
-                m.zusatzbeitragssatz,
-                kv_basis,
-                kv_gekappt,
-                zb,
-                zb,
-            ));
+                let kv = halbe(kv_basis, kv_satz);
+                zeilen.push(zeile(Zweig::Krankenversicherung, kv_satz, kv_basis, kv_gekappt, kv, kv));
+                // The Zusatzbeitrag is computed and rounded on its own (§ 2 Abs. 1 BVV; GKV-Spitzenverband,
+                // RS 2014/254; kb sozialversicherung-beitraege.md, "Rechnen und runden").
+                let zb = halbe(kv_basis, m.zusatzbeitragssatz);
+                zeilen.push(zeile(
+                    Zweig::Zusatzbeitrag,
+                    m.zusatzbeitragssatz,
+                    kv_basis,
+                    kv_gekappt,
+                    zb,
+                    zb,
+                ));
             }
             // The Zuschlag is read only for a person who owes it (a value not final yet changes
             // nothing for the others).
             let pv_teil = pv.and_then(|(b, g)| {
-                Ok((b, g, if m.kinderlos_ueber_23 { zuschlag()? } else { Decimal::ZERO }))
+                Ok((
+                    b,
+                    g,
+                    if m.kinderlos_ueber_23 {
+                        zuschlag()?
+                    } else {
+                        Decimal::ZERO
+                    },
+                ))
             });
-            if let Some((pv_basis, pv_gekappt, zuschlag)) = teil(Zweig::Pflegeversicherung.name(), pv_teil, &mut offen)? {
-            let pv_satz = w.d("sv.pv_satz")?;
-            zeilen.push(zeile(
-                Zweig::Pflegeversicherung,
-                pv_satz,
-                pv_basis,
-                pv_gekappt,
-                runden(pv_basis * pz(pv_an)),
-                runden(pv_basis * pz(pv_ag)),
-            ));
-            zeilen.push(zeile(
-                Zweig::ZuschlagKinderlose,
-                zuschlag,
-                pv_basis,
-                pv_gekappt,
-                runden(pv_basis * pz(zuschlag)),
-                Decimal::ZERO,
-            ));
+            if let Some((pv_basis, pv_gekappt, zuschlag)) = teil(Zweig::Pflegeversicherung.name(), pv_teil, &mut offen)?
+            {
+                let pv_satz = w.d("sv.pv_satz")?;
+                zeilen.push(zeile(
+                    Zweig::Pflegeversicherung,
+                    pv_satz,
+                    pv_basis,
+                    pv_gekappt,
+                    runden(pv_basis * pz(pv_an)),
+                    runden(pv_basis * pz(pv_ag)),
+                ));
+                zeilen.push(zeile(
+                    Zweig::ZuschlagKinderlose,
+                    zuschlag,
+                    pv_basis,
+                    pv_gekappt,
+                    runden(pv_basis * pz(zuschlag)),
+                    Decimal::ZERO,
+                ));
             }
         }
         Krankenversicherung::FreiwilligFirmenzahler | Krankenversicherung::FreiwilligSelbstzahler => {
@@ -395,7 +404,12 @@ pub fn auf_basis(
             let k = halbe(kv_basis, kv_satz);
             let zb = halbe(kv_basis, m.zusatzbeitragssatz);
             let pv = runden(pv_basis * pz(pv_ag));
-            let pv_mitglied_satz = w.d("sv.pv_satz")? + if m.kinderlos_ueber_23 { zuschlag()? } else { Decimal::ZERO }
+            let pv_mitglied_satz = w.d("sv.pv_satz")?
+                + if m.kinderlos_ueber_23 {
+                    zuschlag()?
+                } else {
+                    Decimal::ZERO
+                }
                 - Decimal::from(m.pv_abschlaege()) * w.d("sv.pv_abschlag")?;
             let mk = runden(kv_basis * pz(kv_satz));
             let mzb = runden(kv_basis * pz(m.zusatzbeitragssatz));

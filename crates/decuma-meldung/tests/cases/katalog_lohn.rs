@@ -181,11 +181,18 @@ fn jahr_2027_fall(id: &str, g: &Value, f: &Value) -> Result<(), String> {
     let a = g.get("abrechnung").ok_or("abrechnung")?;
     let ae = dz(a, "arbeitsentgelt").ok_or("arbeitsentgelt")?;
     // The open part and the word its refusal names the value by.
-    let offen = |teile: &[decuma_lohn::werte::OpenPart], teil: &str, wert: &str| match teile.iter().find(|o| o.part == teil) {
-        Some(o) if o.message_de.as_deref().is_some_and(|m| m.contains(wert)) => Ok(()),
-        Some(o) => Err(format!("{teil} open, but the refusal does not name {wert}: {:?}", o.message_de)),
-        None => Err(format!("{teil} computed, expected it refused ({:?})", teile.iter().map(|o| &o.part).collect::<Vec<_>>())),
-    };
+    let offen =
+        |teile: &[decuma_lohn::werte::OpenPart], teil: &str, wert: &str| match teile.iter().find(|o| o.part == teil) {
+            Some(o) if o.message_de.as_deref().is_some_and(|m| m.contains(wert)) => Ok(()),
+            Some(o) => Err(format!(
+                "{teil} open, but the refusal does not name {wert}: {:?}",
+                o.message_de
+            )),
+            None => Err(format!(
+                "{teil} computed, expected it refused ({:?})",
+                teile.iter().map(|o| &o.part).collect::<Vec<_>>()
+            )),
+        };
     match id {
         "lohn-2027-003" => sv_fall(&w, id, g, f),
         "lohn-2027-004" => {
@@ -215,7 +222,8 @@ fn jahr_2027_fall(id: &str, g: &Value, f: &Value) -> Result<(), String> {
                 return Err("a Lohnsteuer was computed".into());
             }
             // The contributions are computed, the month is neither posted nor announced.
-            if m.offen.len() != 1 || x.beitraege.zeilen.is_empty() || !m.beitragsnachweise.contains_key("Muster-Kasse") {
+            if m.offen.len() != 1 || x.beitraege.zeilen.is_empty() || !m.beitragsnachweise.contains_key("Muster-Kasse")
+            {
                 return Err(format!("contributions not computed: {:?}", m.offen));
             }
             if !m.buchungen.is_empty() || !m.lohnsteuer_anmeldung.is_empty() {
