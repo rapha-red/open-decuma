@@ -1062,6 +1062,18 @@ pub struct PartnerImport {
     pub ergebnis: String,
 }
 
+/// The records of a contacts CSV (Windows-1252 or UTF-8, `;` or `,`), the header first.
+pub fn csv_lesen(bytes: &[u8]) -> Vec<Vec<String>> {
+    let text = crate::bankformat::latin1_oder_utf8(crate::bankformat::ohne_bom(bytes));
+    let kopf = text.lines().next().unwrap_or_default();
+    let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() {
+        ';'
+    } else {
+        ','
+    };
+    crate::bankformat::datensaetze(&text, trenn)
+}
+
 pub struct Importieren;
 
 impl Command for Importieren {
@@ -1077,14 +1089,7 @@ impl Command for Importieren {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(p.inhalt.as_bytes())
             .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
-        let text = crate::bankformat::latin1_oder_utf8(crate::bankformat::ohne_bom(&bytes));
-        let kopf = text.lines().next().unwrap_or_default();
-        let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() {
-            ';'
-        } else {
-            ','
-        };
-        let saetze = crate::bankformat::datensaetze(&text, trenn);
+        let saetze = csv_lesen(&bytes);
         let Some((namen, daten)) = saetze.split_first() else {
             return Err(validation("the file is empty", "Die Datei ist leer."));
         };

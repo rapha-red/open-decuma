@@ -385,6 +385,72 @@ async fn umstieg_im_laufenden_jahr() {
     .await;
     i.ok(&t, &m, "migration.answer_filing", json!({ "umstieg_id": id, "meldung": "ustva-2026-03", "answer": "extern_abgegeben",
         "transmitted_on": "2026-04-09", "transferticket": "Muster-Ticket-3", "werte": { "66": "90.00", "83": "-90.00" } })).await;
+    // Contacts and Belege come along (#204). The contacts file of the old program: Muster AG
+    // exists already and twice in the file, so it exists once afterwards; the numbers match the
+    // Personenkonten 10000 and 70000, which take the partner's name.
+    i.ok(
+        &t,
+        &m,
+        "business_partner.create",
+        json!({ "roles": ["kunde"], "name": "Muster AG", "kundenart": "unternehmer" }),
+    )
+    .await;
+    let kunden = "Name;Kundennummer;Kundenart\nMuster AG;10000;unternehmer\nMuster AG;10000;unternehmer\nBeispiel KG;10001;unternehmer\n";
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "migration.add_contacts",
+            json!({ "umstieg_id": id, "name": "kunden.csv", "role": "kunde", "content": b64(kunden.as_bytes()) }),
+        )
+        .await;
+    assert_eq!((k["new"].as_u64(), k["existing"].as_u64()), (Some(1), Some(2)), "{k}");
+    let lieferanten = "Name;Lieferantennummer\nMuster OHG;70000\n";
+    i.ok(&t, &m, "migration.add_contacts", json!({ "umstieg_id": id, "name": "lieferanten.csv", "role": "lieferant", "content": b64(lieferanten.as_bytes()) }))
+        .await;
+    // A Belegpaket is refused with a next step; its index format is not read.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "belege.zip", "content": b64(b"PK\x03\x04 Muster") }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    assert!(r["next_step"].as_str().is_some(), "{r}");
+    // Each file is matched by its Belegfeld 1 (the file name or given); ER2026-999 names no
+    // Buchung of the file: it goes to the Eingang with a Rückfrage, never to another Buchung.
+    let pdf = |n: &str| format!("%PDF-1.4\n% Muster {n}\n%%EOF\n").into_bytes();
+    for (name, feld) in [
+        ("AR2026-001.pdf", None),
+        ("scan-17.pdf", Some("ER2026-001")),
+        ("ER2026-999.pdf", None),
+    ] {
+        let mut p = json!({ "umstieg_id": id, "name": name, "content": b64(&pdf(name)) });
+        if let Some(f) = feld {
+            p["belegfeld1"] = json!(f);
+        }
+        i.ok(&t, &m, "migration.add_beleg", p).await;
+    }
+    let a = i.analyse(&t, &m, &id).await;
+    assert_eq!(
+        (
+            a["belege_linked"].as_u64(),
+            a["belege_to_inbox"].as_u64(),
+            a["contacts_new"].as_u64()
+        ),
+        (Some(2), Some(1), Some(2)),
+        "{a}"
+    );
+    assert!(
+        !a["checklist"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["punkt"] == "kontakte_belege"),
+        "{a}"
+    );
     let a = i.analyse(&t, &m, &id).await;
     assert_eq!(a["ready"], true, "{a}");
     let hash = a["analyse_hash"].clone();
@@ -485,6 +551,56 @@ async fn umstieg_im_laufenden_jahr() {
         )
         .await;
     assert_eq!(r["buchungen"], 8, "{r}");
+    assert_eq!(
+        (
+            r["belege_linked"].as_u64(),
+            r["belege_to_inbox"].as_u64(),
+            r["contacts_created"].as_u64()
+        ),
+        (Some(2), Some(1), Some(2)),
+        "{r}"
+    );
+    {
+        let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+        // Every Beleg hangs at the Buchungen of its Belegfeld 1 (invoice and payment), and only there.
+        let felder: Vec<String> = sqlx::query_scalar(
+            "select b.erfassung->'umstieg'->>'belegfeld1' from buchung_beleg bb join buchung b on b.id = bb.buchung_id
+             join beleg g on g.id = bb.beleg_id join datei d on d.hash = g.seiten[1]
+             where d.medientyp = 'application/pdf' order by 1",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(felder, ["AR2026-001", "AR2026-001", "ER2026-001", "ER2026-001"]);
+        let kunden: Vec<(String, i64)> = sqlx::query_as(
+            "select name, count(*) from geschaeftspartner where archiviert_am is null group by name order by name",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(
+            kunden,
+            [
+                ("Beispiel KG".into(), 1),
+                ("Muster AG".into(), 1),
+                ("Muster OHG".into(), 1)
+            ]
+        );
+        let namen: Vec<String> = sqlx::query_scalar(
+            "select bezeichnung from konto_eigen where nummer in ('10000', '70000') order by nummer",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(namen, ["Muster AG", "Muster OHG"]);
+        let frage: Vec<String> = sqlx::query_scalar(
+            "select r.art from rueckfrage r join beleg g on g.vorgang_id = r.vorgang_id where r.zustand = 'offen'",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(frage, ["migration_beleg_without_buchung"]);
+    }
     assert_eq!(
         codes(&r).iter().filter(|c| *c == "external_differs").count(),
         1,
@@ -688,6 +804,33 @@ async fn umstieg_im_laufenden_jahr() {
     // Take back: every balance zero, the Stornos exist; a new import applies again.
     let z = i.ok(&t, &m, "migration.roll_back", json!({ "umstieg_id": id })).await;
     assert_eq!(z["stornos"], 8);
+    // Nothing of the import stays live: its partners are gone, its Rückfrage is withdrawn; the
+    // files stay stored as evidence (GoBD), linked only to reversed Buchungen.
+    {
+        let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+        let p: Vec<String> =
+            sqlx::query_scalar("select name from geschaeftspartner where archiviert_am is null order by name")
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(p, ["Muster AG"]);
+        let offen: i64 = sqlx::query_scalar(
+            "select count(*) from rueckfrage where art = 'migration_beleg_without_buchung' and zustand = 'offen'",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(offen, 0);
+        let lebend: i64 = sqlx::query_scalar(
+            "select count(*) from buchung_beleg bb join buchung b on b.id = bb.buchung_id join beleg g on g.id = bb.beleg_id
+             join datei d on d.hash = g.seiten[1] where d.medientyp = 'application/pdf' and b.storno_von is null
+               and not exists (select 1 from buchung s where s.storno_von = b.id)",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(lebend, 0);
+    }
     assert_eq!(i.saldo(&t, &m).await, BTreeMap::new());
     let id3 = i.umstieg(&t, &m, &datei).await;
     i.ok(

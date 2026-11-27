@@ -661,6 +661,10 @@ Commands:
           The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
   migration.accept_difference
           Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
+  migration.add_beleg
+          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg.
+  migration.add_contacts
+          Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import.
   migration.add_file
           Add a DATEV-Format Buchungsstapel to an Umstieg.
   migration.analysis

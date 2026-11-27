@@ -529,7 +529,7 @@ pub(crate) async fn inhaltsdublette(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> R
 
 /// Opens a Rückfrage of Books 2 on a Vorgang; `bezug` carries its question (`frage_de`,
 /// `frage_en`), the line for the Eingang (`zeile`, `betrag`) and what it is about.
-pub(crate) async fn rueckfrage_anlegen(
+pub async fn rueckfrage_anlegen(
     ctx: &mut Ctx,
     vorgang: Uuid,
     art: &str,
@@ -1009,7 +1009,7 @@ impl Command for BelegReadAgain {
     }
 }
 
-pub(crate) async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid, Error> {
+pub async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
     sqlx::query(
         "insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
@@ -2232,7 +2232,7 @@ pub struct VorgangZustand {
     pub zustand: String,
 }
 
-pub(crate) async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<&str>) -> Result<(), Error> {
+pub async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<&str>) -> Result<(), Error> {
     let zustand: Option<String> = sqlx::query_scalar("select zustand from vorgang where id = $1")
         .bind(vorgang)
         .fetch_optional(ctx.db())
