@@ -35,6 +35,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<anteile::Erfassen>(),
         entry::<anteile::StandLesen>(),
         entry::<anteile::VertragErfassen>(),
+        entry::<anteile::ListeEingereicht>(),
         entry::<antrag::Vorbereiten>(),
         entry::<antrag::Katalog>(),
         entry::<einreichung::Vorbereiten>(),

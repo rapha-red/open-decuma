@@ -1138,6 +1138,14 @@ fn offenlegung_datei(f: &Value) -> Result<(), String> {
     .iter()
     .map(|(n, a, v)| (n.to_string(), a.parse().unwrap(), Some(v.parse().unwrap())))
     .collect();
+    let anhang: Vec<(String, String)> = [
+        ("Allgemeine Angaben", "Der Jahresabschluss ist nach den Vorschriften des HGB für kleine Kapitalgesellschaften aufgestellt."),
+        ("Bilanzierungs- und Bewertungsmethoden", "Die flüssigen Mittel sind zum Nennwert angesetzt.\n\nRückstellungen bestehen nicht."),
+        ("Sonstige Angaben", "Im Geschäftsjahr waren durchschnittlich 0 Arbeitnehmer beschäftigt."),
+    ]
+    .iter()
+    .map(|(k, t)| (k.to_string(), t.to_string()))
+    .collect();
     for kleinst in [false, true] {
         let tag = |x: &str| x.parse::<chrono::NaiveDate>().unwrap();
         let xml = od::instanz(&od::Datei {
@@ -1151,11 +1159,28 @@ fn offenlegung_datei(f: &Value) -> Result<(), String> {
             ende: tag("2026-12-31"),
             feststellung_am: tag("2027-06-14"),
             bilanz: &bilanz,
+            anhang: &anhang,
+            unter_der_bilanz: Some(od::UnterDerBilanz {
+                haftungsverhaeltnisse: (Betrag::ZERO, Some(Betrag::ZERO)),
+                organkredite: Some("Es bestehen keine Vorschüsse und Kredite an Mitglieder der Geschäftsführung."),
+                weitere: None,
+            }),
         });
         for nie in ["is.", "appropriationProfits", "incomeUse"] {
             if xml.contains(&format!("de-gaap-ci:{nie}")) {
                 diff.push(format!("{nie} in the file"));
             }
+        }
+        // Klein: the Anhang as footnotes, no Angaben unter der Bilanz; Kleinst the other way round
+        // (§ 326 Abs. 1, § 264 Abs. 1 Satz 5 HGB).
+        let hat = |x: &str| xml.contains(x);
+        if hat("<link:footnote ") == kleinst
+            || hat("Bilanzierungs- und Bewertungsmethoden") == kleinst
+            || hat("de-gaap-ci:bs.contingLiab") != kleinst
+            || hat("de-gaap-ci:nt.relationships.creditsToMembers") != kleinst
+            || hat("reportElements.H") != kleinst
+        {
+            diff.push(format!("kleinst {kleinst}: Anhang or Angaben unter der Bilanz"));
         }
         let name = format!("offenlegung-{}-2026.xml", if kleinst { "kleinst" } else { "klein" });
         crate::golden(&name, &xml)?;

@@ -125,6 +125,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Gesellschaftsvertrag recorded",
         "Gesellschaftsvertrag erfasst",
     ),
+    (
+        "gesellschafterliste.record_filed",
+        "Filing of the Gesellschafterliste recorded",
+        "Einreichung der Gesellschafterliste erfasst",
+    ),
     ("bank_file.import", "Bank statement imported", "Kontoauszug importiert"),
     (
         "bank_import.set_start_date",

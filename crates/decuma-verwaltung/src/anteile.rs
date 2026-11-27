@@ -104,9 +104,12 @@ pub struct Transparenz {
     /// The proposal is the Geschäftsführer (§ 3 Abs. 2 Satz 5 GwG): nobody holds more than the share
     /// and no company is involved.
     pub fictitious: bool,
-    /// Set after a change of the Gesellschafter without a notary: the Geschäftsführer file the new
-    /// Gesellschafterliste (§ 40 Abs. 1 GmbHG).
+    /// Set after a change of the Gesellschafter without a notary until the day the new
+    /// Gesellschafterliste was filed is recorded (gesellschafterliste.record_filed): the
+    /// Geschäftsführer file it (§ 40 Abs. 1 GmbHG).
     pub gesellschafterliste: Option<String>,
+    /// The day the Geschäftsführer last filed the Gesellschafterliste, as recorded.
+    pub gesellschafterliste_filed_on: Option<NaiveDate>,
     /// The day of the last notification filed (an Einreichung of kind registermitteilung).
     pub letzte_mitteilung: Option<NaiveDate>,
     /// Set while a change of the Gesellschafter is newer than the last notification.
@@ -386,8 +389,14 @@ pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
             )
             .to_string()
         });
-    // ponytail: the reminder stays while the newest change is unnotified; no own "filed" step for the list.
-    let gesellschafterliste = erinnerung.as_ref().filter(|_| letzte.is_some_and(|a| !a.notary_involved)).map(|_| {
+    let liste_am: Option<NaiveDate> = sqlx::query_scalar(
+        "select (wert->>'filed_on')::date from pflicht_angabe where schluessel = 'gesellschafterliste' order by nr desc limit 1",
+    )
+    .fetch_optional(ctx.db())
+    .await?
+    .flatten();
+    let liste_offen = letzte.is_some_and(|a| !a.notary_involved && liste_am.is_none_or(|l| l < a.gueltig_ab));
+    let gesellschafterliste = liste_offen.then(|| {
         sp.pick(
             "Without a notary the Geschäftsführer file the new Gesellschafterliste with the Handelsregister without delay (§ 40 Abs. 1 GmbHG).",
             "Ohne Notar reichen die Geschäftsführer die neue Gesellschafterliste unverzüglich beim Handelsregister ein (§ 40 Abs. 1 GmbHG).",
@@ -435,6 +444,7 @@ pub async fn stand(ctx: &mut Ctx, am: NaiveDate) -> Result<Stand, Error> {
             mittelbar: ber.mittelbar,
             fictitious: ber.fiktiv,
             gesellschafterliste,
+            gesellschafterliste_filed_on: liste_am,
             letzte_mitteilung,
             erinnerung,
         },
@@ -567,5 +577,36 @@ impl Command for VertragErfassen {
         .execute(ctx.db())
         .await?;
         stand(ctx, v.gueltig_ab.max(ctx.heute())).await
+    }
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "GesellschafterlisteFiled")]
+#[serde(deny_unknown_fields)]
+pub struct ListePayload {
+    /// The day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister.
+    pub filed_on: NaiveDate,
+}
+
+pub struct ListeEingereicht;
+
+impl Command for ListeEingereicht {
+    const NAME: &'static str = "gesellschafterliste.record_filed";
+    const DESCRIPTION: &'static str = "Records the day the Geschäftsführer filed the new Gesellschafterliste with the Handelsregister (§ 40 Abs. 1 GmbHG); the reminder after a change of the Gesellschafter without a notary ends once the day is on or after the change. Not a day in the future. Returns the Stand of today.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ListePayload;
+    type Output = Stand;
+    async fn handle(p: ListePayload, ctx: &mut Ctx) -> Result<Stand, Error> {
+        kapitalgesellschaft(ctx).await?;
+        if p.filed_on > ctx.heute() {
+            return Err(validation(
+                "the day of filing is not in the future",
+                "Der Tag der Einreichung liegt nicht in der Zukunft.",
+            ));
+        }
+        let wert = serde_json::to_value(&p).map_err(internal)?;
+        crate::kalender::angabe_schreiben(ctx, "gesellschafterliste", Some(wert)).await?;
+        let heute = ctx.heute();
+        stand(ctx, heute).await
     }
 }

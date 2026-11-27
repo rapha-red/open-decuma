@@ -29,6 +29,10 @@ pub struct Kirchensteuermerkmal {
     /// The year it holds for.
     #[serde(rename = "year")]
     pub jahr: i32,
+    /// The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
+    /// Steuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religionsgemeinschaft: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
@@ -657,6 +661,8 @@ pub struct BescheinigungPayload {
 pub struct Bescheinigung {
     pub gesellschafter: String,
     pub daten: a::Bescheinigungsdaten,
+    /// From the Kirchensteuermerkmal of the resolution, where recorded.
+    pub religionsgemeinschaft: Option<String>,
 }
 
 pub struct Bescheinigungsdaten;
@@ -701,6 +707,7 @@ impl Command for Bescheinigungsdaten {
                 Ok(Bescheinigung {
                     gesellschafter: g.name.clone(),
                     daten: a::bescheinigungsdaten(beschluss, zufluss, jahr, abzug, abgefuehrt)?,
+                    religionsgemeinschaft: g.kirchensteuermerkmal.as_ref().and_then(|m| m.religionsgemeinschaft.clone()),
                 })
             })
             .collect()

@@ -251,7 +251,8 @@ pub struct AusstellenPayload {
     pub gesellschafter: String,
     /// The Gesellschafter's address for the address field.
     pub anschrift: String,
-    /// Needed when Kirchensteuer was withheld.
+    /// Needed when Kirchensteuer was withheld; default the one stored with the Kirchensteuermerkmal
+    /// of the Gesellschafter.
     #[serde(default)]
     pub religionsgemeinschaft: Option<String>,
 }
@@ -311,10 +312,16 @@ async fn aus_buchung(ctx: &mut Ctx, p: &AusstellenPayload) -> Result<Daten, Erro
     let w = crate::kalender::werte(ctx, "steuerbescheinigung", b.daten.zahlungstag.max(ctx.heute())).await?;
     let ab: NaiveDate = w.text("muster_ii_2025_ab").parse().map_err(internal)?;
     muster_pruefen(ab, b.daten.zahlungstag)?;
-    if !b.daten.kirchensteuer.is_zero() && p.religionsgemeinschaft.as_deref().is_none_or(|r| r.trim().is_empty()) {
+    let religion = p
+        .religionsgemeinschaft
+        .clone()
+        .filter(|r| !r.trim().is_empty())
+        .or(b.religionsgemeinschaft.clone())
+        .filter(|_| !b.daten.kirchensteuer.is_zero());
+    if !b.daten.kirchensteuer.is_zero() && religion.as_deref().is_none_or(|r| r.trim().is_empty()) {
         return Err(validation(
-            "Kirchensteuer was withheld: give the Religionsgemeinschaft that levies it",
-            "Es wurde Kirchensteuer einbehalten: gib die kirchensteuererhebende Religionsgemeinschaft an.",
+            "Kirchensteuer was withheld: give the Religionsgemeinschaft that levies it, or record it with the Kirchensteuermerkmal of the Gesellschafter",
+            "Es wurde Kirchensteuer einbehalten: gib die kirchensteuererhebende Religionsgemeinschaft an oder erfasse sie mit dem Kirchensteuermerkmal des Gesellschafters.",
         ));
     }
     if p.anschrift.trim().is_empty() {
@@ -348,10 +355,7 @@ async fn aus_buchung(ctx: &mut Ctx, p: &AusstellenPayload) -> Result<Daten, Erro
             solidaritaetszuschlag: b.daten.solidaritaetszuschlag,
             kirchensteuer: b.daten.kirchensteuer,
         },
-        religionsgemeinschaft: p
-            .religionsgemeinschaft
-            .clone()
-            .filter(|_| !b.daten.kirchensteuer.is_zero()),
+        religionsgemeinschaft: religion,
         leistungen_aus_dem_einlagekonto: b.daten.leistungen_aus_dem_einlagekonto,
     })
 }

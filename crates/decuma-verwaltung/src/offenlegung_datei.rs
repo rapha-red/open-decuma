@@ -94,6 +94,24 @@ pub struct Datei<'a> {
     /// The Bilanz as drawn up: concept of de-gaap-ci, amount on the Stichtag, amount of the
     /// previous year where one was drawn up.
     pub bilanz: &'a [(String, Betrag, Option<Betrag>)],
+    /// Small company: the Anhang without the Angaben on the GuV (§ 326 Abs. 1 Satz 2 HGB) as
+    /// (heading, text) in the order of the Anhang; each part one XBRL footnote on the Bilanzsumme,
+    /// paragraphs split at blank lines. Left out for a Kleinst company.
+    pub anhang: &'a [(String, String)],
+    /// Kleinst company without Anhang: the Angaben unter der Bilanz (§ 264 Abs. 1 Satz 5 HGB).
+    pub unter_der_bilanz: Option<UnterDerBilanz<'a>>,
+}
+
+/// The Angaben unter der Bilanz of a Kleinst company (kb jahresabschluss/anhang-kleine-
+/// kapitalgesellschaft.md, "Kleinstkapitalgesellschaft: Angaben unter der Bilanz statt Anhang").
+pub struct UnterDerBilanz<'a> {
+    /// Haftungsverhältnisse (§ 268 Abs. 7, § 251 HGB) on the Stichtag and the previous one; 0 is
+    /// the Fehlanzeige.
+    pub haftungsverhaeltnisse: (Betrag, Option<Betrag>),
+    /// Vorschüsse und Kredite an Organmitglieder (§ 285 Nr. 9 Buchst. c HGB) as worded.
+    pub organkredite: Option<&'a str>,
+    /// Further Angaben unter der Bilanz (§ 253 Abs. 6 Satz 3, § 264 Abs. 2 Satz 4 HGB).
+    pub weitere: Option<&'a str>,
 }
 
 fn esc(s: &str) -> String {
@@ -104,7 +122,8 @@ fn esc(s: &str) -> String {
 }
 
 /// The XBRL instance (XBRL 2.1, HGB taxonomy 6.9): the one writer of the format, golden file
-/// tests/cases/golden/offenlegung-*.xml. No GuV, no Ergebnisverwendung.
+/// tests/cases/golden/offenlegung-*.xml. No GuV, no Ergebnisverwendung. The footnotes are plain
+/// XHTML paragraphs; the platform's own footnote schema is not checked (kb open point).
 pub fn instanz(d: &Datei) -> String {
     let mut x = String::new();
     let w = &mut x;
@@ -112,7 +131,7 @@ pub fn instanz(d: &Datei) -> String {
     let _ = writeln!(w, r#"<?xml version="1.0" encoding="UTF-8"?>"#);
     let _ = writeln!(
         w,
-        r#"<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:de-gcd="{GCD}" xmlns:de-gaap-ci="{GAAP}">"#
+        r#"<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:de-gcd="{GCD}" xmlns:de-gaap-ci="{GAAP}">"#
     );
     for s in [SCHEMA_GCD, if d.kleinst { SCHEMA_KLEINST } else { SCHEMA_KLEIN }] {
         let _ = writeln!(w, r#"  <link:schemaRef xlink:type="simple" xlink:href="{s}"/>"#);
@@ -158,7 +177,17 @@ pub fn instanz(d: &Datei) -> String {
         "genInfo.report.id.reportStatus.reportStatus.dateofapproval",
         &d.feststellung_am.to_string(),
     );
-    wahl(w, "genInfo.report.id.reportElement", &["reportElements.B"]);
+    let unter = d.unter_der_bilanz.as_ref().filter(|_| d.kleinst);
+    let anhang = if d.kleinst { &[][..] } else { d.anhang };
+    wahl(
+        w,
+        "genInfo.report.id.reportElement",
+        if unter.is_some() {
+            &["reportElements.B", "reportElements.H"]
+        } else {
+            &["reportElements.B"]
+        },
+    );
     wahl(w, "genInfo.report.id.statementType", &["statementType.E"]);
     wahl(w, "genInfo.report.id.accountingStandard", &["accountingStandard.HGBM"]);
     wert(w, "genInfo.report.period.fiscalYearBegin", &d.beginn.to_string());
@@ -184,16 +213,62 @@ pub fn instanz(d: &Datei) -> String {
     );
     wert(w, "genInfo.company.id.location.city", d.sitz);
     wert(w, "genInfo.company.id.Incorporation.court", d.registergericht);
+    let betrag = |w: &mut String, n: &str, c: &str, x: Betrag, id: &str| {
+        let _ = writeln!(
+            w,
+            r#"  <de-gaap-ci:{n}{id} contextRef="{c}" unitRef="EUR" decimals="2">{:.2}</de-gaap-ci:{n}>"#,
+            x.round_dp(2)
+        );
+    };
     for (n, b, v) in d.bilanz {
-        for (c, betrag) in [("I-AKTJAHR", Some(*b)), ("I-VORJAHR", *v)] {
-            if let Some(x) = betrag {
-                let _ = writeln!(
-                    w,
-                    r#"  <de-gaap-ci:{n} contextRef="{c}" unitRef="EUR" decimals="2">{:.2}</de-gaap-ci:{n}>"#,
-                    x.round_dp(2)
-                );
+        let id = if n == "bs.ass" && !anhang.is_empty() {
+            r#" id="F-BILANZSUMME""#
+        } else {
+            ""
+        };
+        betrag(w, n, "I-AKTJAHR", *b, id);
+        if let Some(v) = v {
+            betrag(w, n, "I-VORJAHR", *v, "");
+        }
+    }
+    if let Some(u) = unter {
+        betrag(w, "bs.contingLiab", "I-AKTJAHR", u.haftungsverhaeltnisse.0, "");
+        if let Some(v) = u.haftungsverhaeltnisse.1.filter(|_| vorjahr) {
+            betrag(w, "bs.contingLiab", "I-VORJAHR", v, "");
+        }
+        for (n, t) in [("nt.relationships.creditsToMembers", u.organkredite), ("ntmi.other", u.weitere)] {
+            if let Some(t) = t.map(str::trim).filter(|t| !t.is_empty()) {
+                let _ = writeln!(w, r#"  <de-gaap-ci:{n} contextRef="D-AKTJAHR">{}</de-gaap-ci:{n}>"#, esc(t));
             }
         }
+    }
+    if !anhang.is_empty() {
+        let _ = writeln!(
+            w,
+            r#"  <link:footnoteLink xlink:type="extended" xlink:role="http://www.xbrl.org/2003/role/link">"#
+        );
+        let _ = writeln!(
+            w,
+            r##"    <link:loc xlink:type="locator" xlink:href="#F-BILANZSUMME" xlink:label="bilanzsumme"/>"##
+        );
+        for (i, (kopf, text)) in anhang.iter().enumerate() {
+            let _ = write!(
+                w,
+                r#"    <link:footnote xlink:type="resource" xlink:label="anhang-{}" xlink:role="http://www.xbrl.org/2003/role/footnote" xml:lang="de"><xhtml:p>{}</xhtml:p>"#,
+                i + 1,
+                esc(kopf.trim())
+            );
+            for absatz in text.split("\n\n").map(str::trim).filter(|a| !a.is_empty()) {
+                let _ = write!(w, "<xhtml:p>{}</xhtml:p>", esc(absatz));
+            }
+            let _ = writeln!(w, "</link:footnote>");
+            let _ = writeln!(
+                w,
+                r#"    <link:footnoteArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/fact-footnote" xlink:from="bilanzsumme" xlink:to="anhang-{0}" order="{0}"/>"#,
+                i + 1
+            );
+        }
+        let _ = writeln!(w, "  </link:footnoteLink>");
     }
     let _ = writeln!(w, "</xbrli:xbrl>");
     x

@@ -42,7 +42,7 @@ async fn angaben(ctx: &mut Ctx) -> Result<std::collections::HashMap<String, Valu
     Ok(rows.into_iter().filter_map(|(k, v)| Some((k, v?))).collect())
 }
 
-async fn angabe_schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Result<(), Error> {
+pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, schluessel: &str, wert: Option<Value>) -> Result<(), Error> {
     let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
     sqlx::query(
         "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, $4, $5, $6)",

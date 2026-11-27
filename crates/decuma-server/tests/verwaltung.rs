@@ -1811,7 +1811,25 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     .await;
     let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     assert!(st["transparenzregister"]["erinnerung"].is_null(), "{st}");
-    // half of the share goes to a company from 10.06.2027: flagged, the reminder is back
+    // the Gesellschafterliste without a notary is reminded of until its day of filing is recorded
+    // (§ 40 Abs. 1 GmbHG); a day in the future is refused
+    assert!(st["transparenzregister"]["gesellschafterliste"].is_string(), "{st}");
+    let (s, _) = i
+        .cmd(&t, &m, "gesellschafterliste.record_filed", json!({ "filed_on": "2027-06-15" }))
+        .await;
+    assert_eq!(s, 422);
+    let st = i
+        .ok(&t, &m, "gesellschafterliste.record_filed", json!({ "filed_on": "2027-06-02" }))
+        .await;
+    assert_eq!(
+        (
+            st["transparenzregister"]["gesellschafterliste"].is_null(),
+            st["transparenzregister"]["gesellschafterliste_filed_on"].as_str()
+        ),
+        (true, Some("2027-06-02")),
+        "{st}"
+    );
+    // half of the share goes to a company from 10.06.2027: flagged, the reminders are back
     let mut halb = martin("12500.00", Some(&id));
     halb["valid_from"] = json!("2027-06-10");
     i.ok(&t, &m, "gesellschafter.record", halb).await;
@@ -1821,8 +1839,12 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
     let st = i.q(&t, &m, "gesellschafter.status", json!({})).await;
     let tr = &st["transparenzregister"];
     assert_eq!(
-        (tr["mittelbar"].as_bool(), tr["erinnerung"].is_string()),
-        (Some(true), true),
+        (
+            tr["mittelbar"].as_bool(),
+            tr["erinnerung"].is_string(),
+            tr["gesellschafterliste"].is_string()
+        ),
+        (Some(true), true, true),
         "{tr}"
     );
     assert_eq!(
@@ -2774,14 +2796,23 @@ async fn ausschuettung_buchen_und_anmelden() {
         .unwrap();
     let beleg = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     buecher(&i, &t, &m, "10000.00", "100000.00").await;
+    // The payees from the master data: the Kirchensteuermerkmal with its Religionsgemeinschaft
+    // (A) or without (B).
+    for (n, merkmal) in [
+        ("A", json!({ "satz": "9", "year": 2027, "religionsgemeinschaft": "römisch-katholisch" })),
+        ("B", json!({ "satz": "8", "year": 2027 })),
+    ] {
+        i.ok(&t, &m, "gesellschafter.record",
+            json!({ "valid_from": "2026-01-01", "name": n, "kind": "natuerliche_person", "geschaeftsanteil": "12500",
+                    "kirchensteuermerkmal": merkmal, "kirchensteuermerkmal_am": "2026-10-15" }))
+            .await;
+    }
     let b = i
         .ok(
             &t,
             &m,
             "distribution.resolve",
-            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "amount": "80000.00", "gesellschafter": [
-                        { "name": "A", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "9", "year": 2027 } },
-                        { "name": "B", "anteil_prozent": "50", "kirchensteuermerkmal": { "satz": "8", "year": 2027 } } ] }),
+            json!({ "geschaeftsjahr": 2026, "beschluss_am": "2027-06-14", "auszahlungstag": "2027-06-30", "amount": "80000.00" }),
         )
         .await;
     i.ok(
@@ -2834,16 +2865,23 @@ async fn ausschuettung_buchen_und_anmelden() {
     let blatt = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3760" })).await;
     assert_eq!(blatt["endsaldo"], "-0.87", "{blatt}");
     // The Steuerbescheinigung of A as PDF (vw-aus-016): Kirchensteuer withheld needs the
-    // Religionsgemeinschaft; issued once, then locked (the same one again).
-    let mut aus =
-        json!({ "beschluss_id": b["id"], "gesellschafter": "A", "anschrift": "Beispielweg 2, 12345 Musterstadt" });
-    let (s, e) = i.cmd(&t, &m, "distribution.issue_certificate", aus.clone()).await;
+    // Religionsgemeinschaft, given or stored with the Kirchensteuermerkmal (B has none stored);
+    // issued once, then locked (the same one again).
+    let (s, e) = i
+        .cmd(&t, &m, "distribution.issue_certificate",
+            json!({ "beschluss_id": b["id"], "gesellschafter": "B", "anschrift": "Beispielweg 3, 12345 Musterstadt" }))
+        .await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
-    aus["religionsgemeinschaft"] = json!("römisch-katholisch");
+    let aus =
+        json!({ "beschluss_id": b["id"], "gesellschafter": "A", "anschrift": "Beispielweg 2, 12345 Musterstadt" });
     let c1 = i.ok(&t, &m, "distribution.issue_certificate", aus.clone()).await;
     assert_eq!(
-        (c1["media_type"].as_str(), c1["daten"]["ergaenzend"].as_bool()),
-        (Some("application/pdf"), Some(false))
+        (
+            c1["media_type"].as_str(),
+            c1["daten"]["ergaenzend"].as_bool(),
+            c1["daten"]["religionsgemeinschaft"].as_str()
+        ),
+        (Some("application/pdf"), Some(false), Some("römisch-katholisch"))
     );
     assert_eq!(
         c1["daten"]["betraege"]["kapitalertragsteuer"],
