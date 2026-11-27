@@ -3333,16 +3333,43 @@ async fn gruendung_fragebogen_datensatz() {
     let i = start("2027-01-05T09:00:00Z").await;
     let (t, m) = i.gmbh("fse@example.com", "monat").await;
     let stnr = format!("{}0{}", 5133, "12345678");
-    i.ok(&t, &m, "master_data.set", json!({ "steuernummer": stnr, "street": "Musterweg 1", "postal_code": "12345", "city": "Musterstadt" }))
-        .await;
-    i.ok(&t, &m, "formation.start", json!({ "beurkundung": "2027-01-04", "start": "2027-02-01", "start_kind": "new" }))
-        .await;
-    i.ok(&t, &m, "gesellschaftsvertrag.record", json!({ "valid_from": "2027-01-04", "stammkapital": "25000", "geschaeftsfuehrer": ["Anna Muster"] }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": stnr, "street": "Musterweg 1", "postal_code": "12345", "city": "Musterstadt" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "formation.start",
+        json!({ "beurkundung": "2027-01-04", "start": "2027-02-01", "start_kind": "new" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "gesellschaftsvertrag.record",
+        json!({ "valid_from": "2027-01-04", "stammkapital": "25000", "geschaeftsfuehrer": ["Anna Muster"] }),
+    )
+    .await;
     i.ok(&t, &m, "gesellschafter.record", json!({ "valid_from": "2027-01-04", "name": "Anna Muster", "kind": "natuerliche_person", "geschaeftsanteil": "25000.00", "date_of_birth": "1980-05-01" }))
         .await;
-    let f = i.q(&t, &m, "formation.fragebogen_file", json!({ "umsatz_gruendungsjahr": "60000.00" })).await;
-    let felder: Vec<&str> = f["questions"].as_array().unwrap().iter().map(|q| q["field"].as_str().unwrap()).collect();
+    let f = i
+        .q(
+            &t,
+            &m,
+            "formation.fragebogen_file",
+            json!({ "umsatz_gruendungsjahr": "60000.00" }),
+        )
+        .await;
+    let felder: Vec<&str> = f["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["field"].as_str().unwrap())
+        .collect();
     assert!(f["content"].is_null(), "{f}");
     for k in ["persons[Anna Muster]", "finanzamt", "einlage", "treuhand", "zahllast"] {
         assert!(felder.contains(&k), "{k}: {felder:?}");
@@ -3357,8 +3384,16 @@ async fn gruendung_fragebogen_datensatz() {
         .await;
     assert_eq!(f["questions"], json!([]), "{f}");
     let x = f["content"].as_str().unwrap();
-    assert!(x.contains("<OrdNrArt>S</OrdNrArt>") && x.contains("<HerstellerID>12345</HerstellerID>"), "{x}");
-    assert!(x.contains("<Vertreter>") && x.contains("<Name>Muster</Name>") && x.contains("<KleinUnternUStVerzicht>true</KleinUnternUStVerzicht>"), "{x}");
+    assert!(
+        x.contains("<OrdNrArt>S</OrdNrArt>") && x.contains("<HerstellerID>12345</HerstellerID>"),
+        "{x}"
+    );
+    assert!(
+        x.contains("<Vertreter>")
+            && x.contains("<Name>Muster</Name>")
+            && x.contains("<KleinUnternUStVerzicht>true</KleinUnternUStVerzicht>"),
+        "{x}"
+    );
     assert!(!x.contains("Steuerberater") && !x.contains("Empfangsbev"), "{x}");
     assert_eq!(f["file_name"], "fragebogen-kapg.xml");
 }

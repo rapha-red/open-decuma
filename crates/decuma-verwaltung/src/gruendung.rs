@@ -825,19 +825,23 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
     let mut extra: Vec<Question> = vec![];
     let sp = ctx.sprache;
     let person = |name: &str, extra: &mut Vec<Question>| -> fse::Person {
-        p.persons.iter().find(|x| name_gleich(name, x)).cloned().unwrap_or_else(|| {
-            extra.push(Question {
-                field: format!("persons[{name}]"),
-                question: format!(
-                    "{}: {name}",
-                    sp.pick(
-                        "Give first name, last name, date of birth and address of",
-                        "Gib Vorname, Nachname, Geburtsdatum und Anschrift an von"
-                    )
-                ),
-            });
-            fse::Person::default()
-        })
+        p.persons
+            .iter()
+            .find(|x| name_gleich(name, x))
+            .cloned()
+            .unwrap_or_else(|| {
+                extra.push(Question {
+                    field: format!("persons[{name}]"),
+                    question: format!(
+                        "{}: {name}",
+                        sp.pick(
+                            "Give first name, last name, date of birth and address of",
+                            "Gib Vorname, Nachname, Geburtsdatum und Anschrift an von"
+                        )
+                    ),
+                });
+                fse::Person::default()
+            })
     };
     let (shareholders, stammkapital, geschaeftsfuehrer) = if datenart == Datenart::KapG {
         let st = crate::anteile::stand(ctx, tag).await?;
@@ -874,7 +878,11 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
                     .into(),
             });
         }
-        let gf = gf.iter().map(|n| person(n, &mut extra)).filter(|x| !x.last_name.is_empty()).collect();
+        let gf = gf
+            .iter()
+            .map(|n| person(n, &mut extra))
+            .filter(|x| !x.last_name.is_empty())
+            .collect();
         let kapital = (!st.stammkapital.is_zero()).then_some(st.stammkapital);
         (sh, kapital, gf)
     } else {
@@ -898,11 +906,31 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         }
         Datenart::KapG => None,
     };
-    // The 13-digit form as it is; any other form is asked for (questions: steuernummer).
-    let steuernummer = stnr.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(|s| {
-        let z: String = s.chars().filter(char::is_ascii_digit).collect();
-        if z.len() == 13 { z } else { s }
-    });
+    // The 13-digit ELSTER form from the Bescheid's way and the Land of the Finanzamt (as the E-Bilanz
+    // reads it); a number that cannot be read stays as it is and is asked for (questions: steuernummer).
+    let land: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+    )
+    .bind(tag)
+    .fetch_optional(ctx.db())
+    .await?;
+    let steuernummer = match stnr.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(s) => {
+            let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", tag).await?;
+            let fa = decuma_mandant::steuernummer::finanzaemter(ctx).await?;
+            Some(
+                decuma_mandant::steuernummer::elster(
+                    &s,
+                    land.as_ref().and_then(Value::as_str),
+                    bufa.as_ref().and_then(Value::as_str),
+                    &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
+                    &fa,
+                )
+                .unwrap_or(s),
+            )
+        }
+    };
     let d = fse::Data {
         datenart,
         finanzamt: p
@@ -911,7 +939,11 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
             .or_else(|| bufa.as_ref().and_then(Value::as_str).map(String::from)),
         no_steuernummer_confirmed: steuernummer.is_none() && p.no_steuernummer_confirmed,
         steuernummer,
-        name: if datenart == Datenart::KapG { firma } else { String::new() },
+        name: if datenart == Datenart::KapG {
+            firma
+        } else {
+            String::new()
+        },
         address: owner
             .as_ref()
             .and_then(|o| o.address.clone())
@@ -936,7 +968,11 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         turnover_start_year: p.umsatz_gruendungsjahr,
         turnover_next_year: p.umsatz_folgejahr,
         kleinunternehmer: p.kleinunternehmer.or(stamm.kleinunternehmer.map(|k| {
-            if k { fse::Kleinunternehmer::Applies } else { fse::Kleinunternehmer::Waived }
+            if k {
+                fse::Kleinunternehmer::Applies
+            } else {
+                fse::Kleinunternehmer::Waived
+            }
         })),
         besteuerung: p.besteuerung.or(match stamm.besteuerungsart {
             Some(Besteuerungsart::Soll) => Some(fse::Besteuerung::Soll),
@@ -964,8 +1000,20 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         gesamtumsatz: g("gesamtumsatz"),
         gewinn: g("gewinn"),
     };
-    let mut questions = extra;
-    questions.extend(fse::questions(&d, limits, sp));
+    // One question per person; while a person is asked for, the person-shaped questions of the
+    // writer (shareholders[i], geschaeftsfuehrer) say the same.
+    let mut questions: Vec<Question> = vec![];
+    for q in extra {
+        if !questions.iter().any(|x| x.field == q.field) {
+            questions.push(q);
+        }
+    }
+    let personen_offen = questions.iter().any(|q| q.field.starts_with("persons"));
+    questions.extend(
+        fse::questions(&d, limits, sp)
+            .into_iter()
+            .filter(|q| !(personen_offen && (q.field.starts_with("shareholders[") || q.field == "geschaeftsfuehrer"))),
+    );
     let mut out = FragebogenFile {
         datenart,
         version,
@@ -981,7 +1029,9 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
     }
     // The installation's Hersteller-ID (ERiC Entwicklerhandbuch 6.5.3: one's own, also for tests)
     // and, for a test case, the Testmerker.
-    let hersteller = std::env::var("DECUMA_ELSTER_HERSTELLER_ID").ok().filter(|h| h.len() == 5 && h.bytes().all(|b| b.is_ascii_digit()));
+    let hersteller = std::env::var("DECUMA_ELSTER_HERSTELLER_ID")
+        .ok()
+        .filter(|h| h.len() == 5 && h.bytes().all(|b| b.is_ascii_digit()));
     let Some(hersteller) = hersteller else {
         return Err(conflict(
             "this installation has no ELSTER Hersteller-ID: the data set needs one",
@@ -999,7 +1049,10 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         },
     );
     out.sha256 = Some(hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes())));
-    out.file_name = Some(format!("fragebogen-{}.xml", if datenart == Datenart::KapG { "kapg" } else { "eun" }));
+    out.file_name = Some(format!(
+        "fragebogen-{}.xml",
+        if datenart == Datenart::KapG { "kapg" } else { "eun" }
+    ));
     out.content = Some(xml);
     Ok(out)
 }

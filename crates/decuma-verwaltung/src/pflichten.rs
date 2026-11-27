@@ -479,7 +479,9 @@ pub fn checkliste(w: &Werte, g: &Gruendung, verschieben: impl Fn(NaiveDate) -> N
     // An Einzelunternehmen has no Transparenzregister entry here; a freier Beruf makes no
     // Gewerbeanzeige, the Fragebogen is its notification (§ 138 Abs. 1 Satz 3 AO).
     if let Some(a) = g.einzelunternehmen {
-        v.retain(|x| x.id != "transparenzregister" && (a == crate::elsterfse::Activity::Gewerbe || x.id != "gewerbeanzeige"));
+        v.retain(|x| {
+            x.id != "transparenzregister" && (a == crate::elsterfse::Activity::Gewerbe || x.id != "gewerbeanzeige")
+        });
     }
     // § 192 Abs. 1 Satz 2 SGB VII: a Gewerbeanzeige within the week fulfils the notification.
     let woche = g

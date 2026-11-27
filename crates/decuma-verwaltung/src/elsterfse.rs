@@ -201,7 +201,11 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
         })
     };
     let kapg = d.datenart == Datenart::KapG;
-    if !d.finanzamt.as_deref().is_some_and(|f| f.len() == 4 && f.bytes().all(|b| b.is_ascii_digit())) {
+    if !d
+        .finanzamt
+        .as_deref()
+        .is_some_and(|f| f.len() == 4 && f.bytes().all(|b| b.is_ascii_digit()))
+    {
         ask(
             "finanzamt",
             "Which Finanzamt is responsible (the four-digit number of the Finanzamt at the place of the management)?",
@@ -211,8 +215,8 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
     match &d.steuernummer {
         Some(s) if !(s.len() == 13 && s.bytes().all(|b| b.is_ascii_digit())) => ask(
             "steuernummer",
-            "Give the Steuernummer in its 13-digit ELSTER form.",
-            "Gib die Steuernummer in der 13-stelligen ELSTER-Form an.",
+            "Give the Steuernummer in its 13-digit ELSTER form, or the Land of the Finanzamt, in the master data.",
+            "Gib in den Stammdaten die Steuernummer in der 13-stelligen ELSTER-Form an oder das Bundesland des Finanzamts.",
         ),
         None if !d.no_steuernummer_confirmed => ask(
             "no_steuernummer_confirmed",
@@ -222,37 +226,75 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
         _ => {}
     }
     if d.taetigkeit.trim().is_empty() {
-        ask("taetigkeit", "What is the activity, in a few words?", "Was ist die Tätigkeit, in wenigen Worten?");
+        ask(
+            "taetigkeit",
+            "What is the activity, in a few words?",
+            "Was ist die Tätigkeit, in wenigen Worten?",
+        );
     }
     if d.start.is_none() {
-        ask("start", "When did the activity begin, preparations included?", "Wann hat die Tätigkeit begonnen, Vorbereitungen eingeschlossen?");
+        ask(
+            "start",
+            "When did the activity begin, preparations included?",
+            "Wann hat die Tätigkeit begonnen, Vorbereitungen eingeschlossen?",
+        );
     }
     if !d.address.as_ref().is_some_and(adresse_vollstaendig) {
         ask(
             "address",
-            if kapg { "What is the address of the company?" } else { "What is your home address?" },
-            if kapg { "Wie lautet die Anschrift der Gesellschaft?" } else { "Wie lautet deine Wohnanschrift?" },
+            if kapg {
+                "What is the address of the company (master data)?"
+            } else {
+                "What is your home address?"
+            },
+            if kapg {
+                "Wie lautet die Anschrift der Gesellschaft (Stammdaten)?"
+            } else {
+                "Wie lautet deine Wohnanschrift?"
+            },
         );
     }
     if kapg {
         if d.name.trim().is_empty() {
-            ask("name", "What is the Firma of the company?", "Wie lautet die Firma der Gesellschaft?");
+            ask(
+                "name",
+                "What is the Firma of the company?",
+                "Wie lautet die Firma der Gesellschaft?",
+            );
         }
         if d.rechtsform.is_none() {
-            ask("rechtsform", "GmbH or UG (haftungsbeschränkt)?", "GmbH oder UG (haftungsbeschränkt)?");
+            ask(
+                "rechtsform",
+                "GmbH or UG (haftungsbeschränkt)?",
+                "GmbH oder UG (haftungsbeschränkt)?",
+            );
         }
         if d.gesellschaftsvertrag.is_none() {
-            ask("gesellschaftsvertrag", "On which day was the Gesellschaftsvertrag concluded?", "An welchem Tag wurde der Gesellschaftsvertrag geschlossen?");
+            ask(
+                "gesellschaftsvertrag",
+                "On which day was the Gesellschaftsvertrag concluded?",
+                "An welchem Tag wurde der Gesellschaftsvertrag geschlossen?",
+            );
         }
         if d.stammkapital.is_none() {
-            ask("stammkapital", "What is the Stammkapital?", "Wie hoch ist das Stammkapital?");
+            ask(
+                "stammkapital",
+                "What is the Stammkapital?",
+                "Wie hoch ist das Stammkapital?",
+            );
         }
         if d.shareholders.is_empty() {
-            ask("shareholders", "Who are the Gesellschafter and their Nennbeträge?", "Wer sind die Gesellschafter mit ihren Nennbeträgen?");
+            ask(
+                "shareholders",
+                "Record the Gesellschafter with their Nennbeträge.",
+                "Erfasse die Gesellschafter mit ihren Nennbeträgen.",
+            );
         }
         for (i, s) in d.shareholders.iter().enumerate() {
             let ok = match (&s.person, &s.company) {
-                (Some(p), None) => !p.last_name.trim().is_empty() && !p.first_name.trim().is_empty() && p.date_of_birth.is_some(),
+                (Some(p), None) => {
+                    !p.last_name.trim().is_empty() && !p.first_name.trim().is_empty() && p.date_of_birth.is_some()
+                }
                 (None, Some(c)) => !c.trim().is_empty() && s.company_address.as_ref().is_some_and(adresse_vollstaendig),
                 _ => false,
             };
@@ -265,10 +307,18 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
             }
         }
         if d.treuhand.is_none() {
-            ask("treuhand", "Does a Gesellschafter hold the share in trust for someone else (Treuhand)?", "Hält ein Gesellschafter seinen Anteil treuhänderisch für jemand anderen?");
+            ask(
+                "treuhand",
+                "Does a Gesellschafter hold the share in trust for someone else (Treuhand)?",
+                "Hält ein Gesellschafter seinen Anteil treuhänderisch für jemand anderen?",
+            );
         }
         match d.einlage {
-            None => ask("einlage", "Bargründung or Sachgründung?", "Bargründung oder Sachgründung?"),
+            None => ask(
+                "einlage",
+                "Bargründung or Sachgründung?",
+                "Bargründung oder Sachgründung?",
+            ),
             Some(Einlage::Sach) if d.rechtsform == Some(Rechtsform::Ug) => ask(
                 "einlage",
                 "A UG cannot be founded with Sacheinlagen (§ 5a Abs. 2 Satz 2 GmbHG): check the kind of contribution; a Sachgründung is possible only for a GmbH with the minimum Stammkapital.",
@@ -289,11 +339,24 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
             );
         }
         if d.profit_start_year.is_none() {
-            ask("profit_start_year", "What profit do you expect in the year of the start (an estimate)?", "Welchen Gewinn erwartest du im Gründungsjahr (eine Schätzung)?");
+            ask(
+                "profit_start_year",
+                "What profit do you expect in the year of the start (an estimate)?",
+                "Welchen Gewinn erwartest du im Gründungsjahr (eine Schätzung)?",
+            );
         }
     } else {
-        if !d.owner.as_ref().is_some_and(|p| person_vollstaendig(&Person { address: d.address.clone(), ..p.clone() })) {
-            ask("owner", "Give your last name, first name and date of birth.", "Gib deinen Nachnamen, Vornamen und dein Geburtsdatum an.");
+        if !d.owner.as_ref().is_some_and(|p| {
+            person_vollstaendig(&Person {
+                address: d.address.clone(),
+                ..p.clone()
+            })
+        }) {
+            ask(
+                "owner",
+                "Give your last name, first name and date of birth.",
+                "Gib deinen Nachnamen, Vornamen und dein Geburtsdatum an.",
+            );
         }
         if d.religion.as_deref().is_none_or(str::is_empty) {
             ask(
@@ -303,27 +366,51 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
             );
         }
         if d.activity.is_none() {
-            ask("activity", "Is the activity a Gewerbe or a freier Beruf? You decide; the product does not classify it.", "Ist die Tätigkeit ein Gewerbe oder ein freier Beruf? Das entscheidest du.");
+            ask(
+                "activity",
+                "Is the activity a Gewerbe or a freier Beruf? You decide; the product does not classify it.",
+                "Ist die Tätigkeit ein Gewerbe oder ein freier Beruf? Das entscheidest du.",
+            );
         }
         if d.gewinnermittlung.is_none() {
             let euer = d.turnover_start_year.is_none_or(|u| u < limits.gesamtumsatz)
                 && d.profit_start_year.is_none_or(|g| g < limits.gewinn);
-            let vorschlag = if euer { "Einnahmenüberschussrechnung" } else { "Betriebsvermögensvergleich" };
+            let vorschlag = if euer {
+                "Einnahmenüberschussrechnung"
+            } else {
+                "Betriebsvermögensvergleich"
+            };
             let (u, g) = (Sprache::De.eur(limits.gesamtumsatz), Sprache::De.eur(limits.gewinn));
             ask(
                 "gewinnermittlung",
-                &format!("Gewinnermittlungsart: Einnahmenüberschussrechnung or Betriebsvermögensvergleich; by the planning figures the proposal is {vorschlag} (limits {u} Umsatz and {g} Gewinn); you confirm."),
-                &format!("Gewinnermittlungsart: Einnahmenüberschussrechnung oder Betriebsvermögensvergleich; Vorschlag nach den Planzahlen {vorschlag} (Grenzen {u} Umsatz und {g} Gewinn), Bestätigung durch dich."),
+                &format!(
+                    "Gewinnermittlungsart: Einnahmenüberschussrechnung or Betriebsvermögensvergleich; by the planning figures the proposal is {vorschlag} (limits {u} Umsatz and {g} Gewinn); you confirm."
+                ),
+                &format!(
+                    "Gewinnermittlungsart: Einnahmenüberschussrechnung oder Betriebsvermögensvergleich; Vorschlag nach den Planzahlen {vorschlag} (Grenzen {u} Umsatz und {g} Gewinn), Bestätigung durch dich."
+                ),
             );
         }
         if d.profit_start_year.is_none() || d.profit_next_year.is_none() {
-            ask("profit_start_year", "What income from the activity do you expect in the year of the start and the year after (estimates)?", "Welche Einkünfte aus der Tätigkeit erwartest du im Gründungsjahr und im Folgejahr (Schätzungen)?");
+            ask(
+                "profit_start_year",
+                "What income from the activity do you expect in the year of the start and the year after (estimates)?",
+                "Welche Einkünfte aus der Tätigkeit erwartest du im Gründungsjahr und im Folgejahr (Schätzungen)?",
+            );
         }
         if d.turnover_start_year.is_none() || d.turnover_next_year.is_none() {
-            ask("turnover_start_year", "What Gesamtumsatz do you expect in the year of the start and the year after?", "Welchen Gesamtumsatz erwartest du im Gründungsjahr und im Folgejahr?");
+            ask(
+                "turnover_start_year",
+                "What Gesamtumsatz do you expect in the year of the start and the year after?",
+                "Welchen Gesamtumsatz erwartest du im Gründungsjahr und im Folgejahr?",
+            );
         }
         if d.besteuerung == Some(Besteuerung::IstFreierBeruf) && d.activity != Some(Activity::FreierBeruf) {
-            ask("besteuerung", "Istversteuerung for a freier Beruf needs the activity freier Beruf.", "Istversteuerung als freier Beruf setzt die Tätigkeit freier Beruf voraus.");
+            ask(
+                "besteuerung",
+                "Istversteuerung for a freier Beruf needs the activity freier Beruf.",
+                "Istversteuerung als freier Beruf setzt die Tätigkeit freier Beruf voraus.",
+            );
         }
     }
     // KapG: both years are mandatory (Regeln 180000213, 180000214); EUn asks them above.
@@ -343,16 +430,30 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
     }
     // Regeln 180000522 and 180000523 of the Jahresdokumentation (their own limit of 25,000 Euro in the
     // year of the start): with Verzicht or above it, Soll or Ist and the Zahllast go together.
-    if d.kleinunternehmer == Some(Kleinunternehmer::Waived) || d.turnover_start_year.is_some_and(|u| u > Betrag::from(25000)) && d.kleinunternehmer.is_some() {
+    if d.kleinunternehmer == Some(Kleinunternehmer::Waived)
+        || d.turnover_start_year.is_some_and(|u| u > Betrag::from(25000)) && d.kleinunternehmer.is_some()
+    {
         if d.besteuerung.is_none() {
-            ask("besteuerung", "Soll- or Istversteuerung (Ist with its reason)?", "Soll- oder Istversteuerung (Ist mit Grund)?");
+            ask(
+                "besteuerung",
+                "Soll- or Istversteuerung (Ist with its reason)?",
+                "Soll- oder Istversteuerung (Ist mit Grund)?",
+            );
         }
         if d.zahllast.is_none() {
-            ask("zahllast", "What Zahllast (or Überschuss) of Umsatzsteuer do you expect in the year of the start?", "Welche Zahllast (oder welchen Überschuss) an Umsatzsteuer erwartest du im Gründungsjahr?");
+            ask(
+                "zahllast",
+                "What Zahllast (or Überschuss) of Umsatzsteuer do you expect in the year of the start?",
+                "Welche Zahllast (oder welchen Überschuss) an Umsatzsteuer erwartest du im Gründungsjahr?",
+            );
         }
     }
     if d.employees.is_some_and(|n| n > 0) && (d.payroll_start.is_none() || d.lohnsteuer.is_none()) {
-        ask("payroll_start", "Employees: from which day is wage paid, and what Lohnsteuer do you expect in the year?", "Arbeitnehmer: ab welchem Tag wird Lohn gezahlt, und welche Lohnsteuer erwartest du im Jahr?");
+        ask(
+            "payroll_start",
+            "Employees: from which day is wage paid, and what Lohnsteuer do you expect in the year?",
+            "Arbeitnehmer: ab welchem Tag wird Lohn gezahlt, und welche Lohnsteuer erwartest du im Jahr?",
+        );
     }
     q
 }
@@ -395,7 +496,9 @@ fn datum(d: NaiveDate) -> String {
 // ponytail: whole Euro rounded half away from zero; the Planzahlen are estimates, the difference is
 // below one Euro.
 fn euro(b: Betrag) -> String {
-    b.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero).normalize().to_string()
+    b.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .normalize()
+        .to_string()
 }
 
 fn dezimal(b: Betrag) -> String {
@@ -455,7 +558,11 @@ fn adrkette(w: &mut W, a: &Address) {
 
 fn umsatzsteuer(w: &mut W, d: &Data) {
     let kapg = d.datenart == Datenart::KapG;
-    if d.turnover_start_year.is_none() && d.kleinunternehmer.is_none() && d.besteuerung.is_none() && d.ust_idnr_request != Some(true) {
+    if d.turnover_start_year.is_none()
+        && d.kleinunternehmer.is_none()
+        && d.besteuerung.is_none()
+        && d.ust_idnr_request != Some(true)
+    {
         return;
     }
     w.open("Umsatzsteuer");
@@ -676,7 +783,11 @@ fn eun(w: &mut W, d: &Data) {
     }
     w.close("Betrieb");
     if d.profit_start_year.is_some() || d.profit_next_year.is_some() {
-        let art = if d.activity == Some(Activity::FreierBeruf) { "EinkSelbst" } else { "EinkGewBetr" };
+        let art = if d.activity == Some(Activity::FreierBeruf) {
+            "EinkSelbst"
+        } else {
+            "EinkGewBetr"
+        };
         w.open("FestsetzungsAngaben");
         w.open("VoraussichtlicheEinkuenfte");
         w.open(art);
@@ -688,7 +799,14 @@ fn eun(w: &mut W, d: &Data) {
     }
     if let Some(g) = d.gewinnermittlung {
         w.open("GewinnErmittlgsAngaben");
-        w.leaf("GewinnErmittlung", if g == Gewinnermittlung::Einnahmenueberschussrechnung { "01" } else { "02" });
+        w.leaf(
+            "GewinnErmittlung",
+            if g == Gewinnermittlung::Einnahmenueberschussrechnung {
+                "01"
+            } else {
+                "02"
+            },
+        );
         w.close("GewinnErmittlgsAngaben");
     }
     lohn(w, d, "AngabenLohnsteuer");
@@ -803,7 +921,14 @@ mod tests {
             payroll_start: None,
             lohnsteuer: None,
         };
-        let limits = Limits { gesamtumsatz: Betrag::from(800000), gewinn: Betrag::from(80000) };
-        assert!(questions(&d, limits, Sprache::De).iter().any(|q| q.field == "sacheinlage"));
+        let limits = Limits {
+            gesamtumsatz: Betrag::from(800000),
+            gewinn: Betrag::from(80000),
+        };
+        assert!(
+            questions(&d, limits, Sprache::De)
+                .iter()
+                .any(|q| q.field == "sacheinlage")
+        );
     }
 }

@@ -2745,7 +2745,10 @@ fn fse_steuernummer() -> String {
 }
 
 /// The Data of a case: `g` is the case's `gegeben` (or one of its items).
-fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Result<decuma_verwaltung::elsterfse::Data, String> {
+fn fse_daten(
+    g: &Value,
+    datenart: decuma_verwaltung::elsterfse::Datenart,
+) -> Result<decuma_verwaltung::elsterfse::Data, String> {
     use decuma_verwaltung::elsterfse::*;
     let betrag = |v: Option<&str>| -> Result<Option<Betrag>, String> {
         v.map(|x| x.parse().map_err(|_| format!("no amount: {x}"))).transpose()
@@ -2776,13 +2779,23 @@ fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Res
     let geschaeftsfuehrer = match g.get("geschaeftsfuehrung").and_then(Value::as_array) {
         Some(v) => v
             .iter()
-            .map(|x| fse_person(s(x, &["name"]).unwrap_or_default(), s(x, &["vorname"]).unwrap_or_default(), None))
+            .map(|x| {
+                fse_person(
+                    s(x, &["name"]).unwrap_or_default(),
+                    s(x, &["vorname"]).unwrap_or_default(),
+                    None,
+                )
+            })
             .collect(),
         None if kapg => vec![fse_person("Muster", "Anna", None)],
         None => vec![],
     };
     let jahr = |k: &str, j: &str| s(g, &[k, j]).or_else(|| s(g, &[&format!("{k}_{j}")]));
-    let profit = ["voraussichtlicher_gewinn", "voraussichtliche_einkuenfte_gewerbebetrieb", "voraussichtliche_einkuenfte_selbstaendige_arbeit"];
+    let profit = [
+        "voraussichtlicher_gewinn",
+        "voraussichtliche_einkuenfte_gewerbebetrieb",
+        "voraussichtliche_einkuenfte_selbstaendige_arbeit",
+    ];
     let pj = |j: &str| profit.iter().find_map(|k| jahr(k, j));
     let ku = s(a, &["kleinunternehmerregelung"]).or(s(g, &["kleinunternehmerregelung"]));
     let activity = match s(g, &["art_der_taetigkeit"]) {
@@ -2790,11 +2803,12 @@ fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Res
         Some(x) if x.starts_with("Gewerbe") => Some(Activity::Gewerbe),
         _ => None,
     };
-    let gewinnermittlung = match s(g, &["gewinnermittlung_gewaehlt_von_der_person"]).or(s(g, &["gewinnermittlung_gewaehlt"])) {
-        Some("Einnahmenüberschussrechnung") => Some(Gewinnermittlung::Einnahmenueberschussrechnung),
-        Some("Betriebsvermögensvergleich") => Some(Gewinnermittlung::Betriebsvermoegensvergleich),
-        _ => None,
-    };
+    let gewinnermittlung =
+        match s(g, &["gewinnermittlung_gewaehlt_von_der_person"]).or(s(g, &["gewinnermittlung_gewaehlt"])) {
+            Some("Einnahmenüberschussrechnung") => Some(Gewinnermittlung::Einnahmenueberschussrechnung),
+            Some("Betriebsvermögensvergleich") => Some(Gewinnermittlung::Betriebsvermoegensvergleich),
+            _ => None,
+        };
     let steuernummer = match s(g, &["steuernummer"]).or(s(g, &["einkommensteuernummer"])) {
         Some("vorhanden") => Some(fse_steuernummer()),
         _ => None,
@@ -2804,16 +2818,26 @@ fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Res
         finanzamt: Some(s(g, &["finanzamt_gewaehlt_von_der_person"]).unwrap_or("9198").into()),
         no_steuernummer_confirmed: steuernummer.is_none(),
         steuernummer,
-        name: s(g, &["firma"]).unwrap_or(if kapg { "Neu Muster GmbH" } else { "" }).into(),
+        name: s(g, &["firma"])
+            .unwrap_or(if kapg { "Neu Muster GmbH" } else { "" })
+            .into(),
         address: Some(fse_adresse()),
         taetigkeit: s(g, &["taetigkeit"]).unwrap_or("Beratung").into(),
         start: d(g, "beginn_der_taetigkeit").or(chrono::NaiveDate::from_ymd_opt(2027, 2, 1)),
         rechtsform,
-        gesellschaftsvertrag: if kapg { d(g, "gesellschaftsvertrag").or(chrono::NaiveDate::from_ymd_opt(2027, 1, 4)) } else { None },
+        gesellschaftsvertrag: if kapg {
+            d(g, "gesellschaftsvertrag").or(chrono::NaiveDate::from_ymd_opt(2027, 1, 4))
+        } else {
+            None
+        },
         stammkapital: stamm.or(kapg.then(|| Betrag::from(25000))),
         eingezahlt: betrag(s(g, &["eingezahlt"]))?,
         shareholders: if kapg && shareholders.is_empty() {
-            vec![Shareholder { person: Some(fse_person("Muster", "Anna", None)), nominal: stamm.unwrap_or(Betrag::from(25000)), ..Default::default() }]
+            vec![Shareholder {
+                person: Some(fse_person("Muster", "Anna", None)),
+                nominal: stamm.unwrap_or(Betrag::from(25000)),
+                ..Default::default()
+            }]
         } else {
             shareholders
         },
@@ -2854,7 +2878,8 @@ fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Res
 /// (path with indices, value) of every leaf below the Datenart element of a data set written by
 /// the writer (one element per line).
 fn fse_blaetter(xml: &str) -> Vec<(String, String)> {
-    let mut stapel: Vec<(String, std::collections::BTreeMap<String, usize>)> = vec![(String::new(), Default::default())];
+    let mut stapel: Vec<(String, std::collections::BTreeMap<String, usize>)> =
+        vec![(String::new(), Default::default())];
     let mut aus = vec![];
     for l in xml.lines().map(str::trim) {
         let Some(rest) = l.strip_prefix('<') else { continue };
@@ -2862,12 +2887,26 @@ fn fse_blaetter(xml: &str) -> Vec<(String, String)> {
             continue;
         }
         if let Some(t) = rest.strip_prefix('/') {
-            if t.trim_end_matches('>') == stapel.last().unwrap().0.rsplit('/').next().unwrap().split('[').next().unwrap() {
+            if t.trim_end_matches('>')
+                == stapel
+                    .last()
+                    .unwrap()
+                    .0
+                    .rsplit('/')
+                    .next()
+                    .unwrap()
+                    .split('[')
+                    .next()
+                    .unwrap()
+            {
                 stapel.pop();
             }
             continue;
         }
-        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
         let (eltern, zaehler) = stapel.last_mut().unwrap();
         let n = zaehler.entry(name.clone()).or_default();
         *n += 1;
@@ -2879,7 +2918,11 @@ fn fse_blaetter(xml: &str) -> Vec<(String, String)> {
     }
     let wurzel = aus
         .iter()
-        .find_map(|(p, _)| p.find("/KapG[1]/").or(p.find("/EUn[1]/")).map(|i| p[..i + 1].to_string()))
+        .find_map(|(p, _)| {
+            p.find("/KapG[1]/")
+                .or(p.find("/EUn[1]/"))
+                .map(|i| p[..i + 1].to_string())
+        })
         .unwrap_or_default();
     aus.into_iter()
         .filter_map(|(p, w)| Some((p.strip_prefix(&wurzel)?.split_once('/')?.1.to_string(), w)))
@@ -2899,21 +2942,40 @@ fn fse_wert(blaetter: &[(String, String)], pfad: &str) -> String {
         .iter()
         .find(|(p, _)| *p == voll)
         .map(|(_, w)| w.clone())
-        .unwrap_or_else(|| if unter { "geschrieben".into() } else { "nicht geschrieben".into() })
+        .unwrap_or_else(|| {
+            if unter {
+                "geschrieben".into()
+            } else {
+                "nicht geschrieben".into()
+            }
+        })
 }
 
 /// Writes the data set of `daten` (no question open), compares it with its golden file, checks the
 /// rule over all cases that the product never stands as Vertreter, Steuerberater or
 /// Empfangsbevollmächtigter, and returns its leaves; the oracle verdict is read by [`fse_urteil`].
-fn fse_schreiben(name: &str, daten: &decuma_verwaltung::elsterfse::Data, diff: &mut Vec<String>) -> Vec<(String, String)> {
+fn fse_schreiben(
+    name: &str,
+    daten: &decuma_verwaltung::elsterfse::Data,
+    diff: &mut Vec<String>,
+) -> Vec<(String, String)> {
     use decuma_verwaltung::elsterfse;
-    let xml = elsterfse::xml(daten, &elsterfse::Envelope { hersteller_id: "00000", testmerker: Some("700000004") });
+    let xml = elsterfse::xml(
+        daten,
+        &elsterfse::Envelope {
+            hersteller_id: "00000",
+            testmerker: Some("700000004"),
+        },
+    );
     // A data set with a Steuernummer is kept as its hash (the 13 digits would read as a real number
     // to leakguard); the file the oracle reads is written to target/orakel.
     let golden = if xml.contains(&fse_steuernummer()) {
         crate::golden(
             &format!("elsterfse-{name}.xml.sha256"),
-            &format!("{}  # sha256 of the data set (leakguard: allow)\n", hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes()))),
+            &format!(
+                "{}  # sha256 of the data set (leakguard: allow)\n",
+                hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes()))
+            ),
         )
     } else {
         crate::golden(&format!("elsterfse-{name}.xml"), &xml)
@@ -2925,10 +2987,16 @@ fn fse_schreiben(name: &str, daten: &decuma_verwaltung::elsterfse::Data, diff: &
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join(format!("elsterfse-{name}.xml")), &xml);
     let blaetter = fse_blaetter(&xml);
-    if blaetter.iter().any(|(p, _)| p.contains("/Steuerberater[") || p.contains("/Empfangsbev[")) {
+    if blaetter
+        .iter()
+        .any(|(p, _)| p.contains("/Steuerberater[") || p.contains("/Empfangsbev["))
+    {
         diff.push(format!("{name}: Steuerberater or Empfangsbev written"));
     }
-    if blaetter.iter().any(|(p, w)| p.contains("/Vertreter[") && w.to_lowercase().contains("decuma")) {
+    if blaetter
+        .iter()
+        .any(|(p, w)| p.contains("/Vertreter[") && w.to_lowercase().contains("decuma"))
+    {
         diff.push(format!("{name}: the product written as Vertreter"));
     }
     blaetter
@@ -2941,7 +3009,10 @@ fn fse_urteil(namen: &[String]) -> Result<(), String> {
     if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
         return Err(OHNE_ORAKEL.into());
     }
-    let dateien: Vec<String> = namen.iter().map(|n| format!("target/orakel/elsterfse-{n}.xml")).collect();
+    let dateien: Vec<String> = namen
+        .iter()
+        .map(|n| format!("target/orakel/elsterfse-{n}.xml"))
+        .collect();
     let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/elsterfse-pruefen.sh"))
         .current_dir(crate::wurzel())
         // The day the data sets are handed in: within the month after the starts of the cases
@@ -2957,13 +3028,25 @@ fn fse_urteil(namen: &[String]) -> Result<(), String> {
     let falsch: Vec<String> = dateien
         .iter()
         .filter(|d| !text.lines().any(|l| l.strip_prefix("OK ") == Some(d.as_str())))
-        .map(|d| text.lines().find(|l| l.contains(d.as_str())).unwrap_or(&format!("{d}: no verdict")).to_string())
+        .map(|d| {
+            text.lines()
+                .find(|l| l.contains(d.as_str()))
+                .unwrap_or(&format!("{d}: no verdict"))
+                .to_string()
+        })
         .collect();
-    if falsch.is_empty() { Ok(()) } else { Err(falsch.join("; ")) }
+    if falsch.is_empty() {
+        Ok(())
+    } else {
+        Err(falsch.join("; "))
+    }
 }
 
 fn fse_felder(blaetter: &[(String, String)], felder: &[Value], nr: Option<i64>, diff: &mut Vec<String>) {
-    for x in felder.iter().filter(|x| nr.is_none() || x.get("nr").and_then(Value::as_integer) == nr) {
+    for x in felder
+        .iter()
+        .filter(|x| nr.is_none() || x.get("nr").and_then(Value::as_integer) == nr)
+    {
         let (pfad, soll) = (s(x, &["pfad"]).unwrap_or_default(), s(x, &["wert"]).unwrap_or_default());
         let ist = fse_wert(blaetter, pfad);
         if ist != soll {
@@ -3003,14 +3086,19 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
             if Some(summe.to_string().as_str()) != s(e, &["summe_prozentanteile"]) {
                 diff.push(format!("sum of ProzentAnteil {summe}"));
             }
-            if fse_wert(&bl, "AllgAngaben/Vertreter/Name") != "Muster" || fse_wert(&bl, "AllgAngaben/Vertreter/Vorname") != "Anna" {
+            if fse_wert(&bl, "AllgAngaben/Vertreter/Name") != "Muster"
+                || fse_wert(&bl, "AllgAngaben/Vertreter/Vorname") != "Anna"
+            {
                 diff.push("Vertreter is not the Geschäftsführerin".into());
             }
         }
         "vw-gruend-007" => {
             for x in g["gesellschaften"].as_array().ok_or("gesellschaften")? {
                 let nr = x["nr"].as_integer().ok_or("nr")?;
-                let soll = e["ergebnis"].as_array().and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr))).ok_or("ergebnis")?;
+                let soll = e["ergebnis"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr)))
+                    .ok_or("ergebnis")?;
                 let dt = fse_daten(x, Datenart::KapG)?;
                 let q = offen(&dt);
                 if soll["datensatz_erzeugt"].as_bool() == Some(true) {
@@ -3031,7 +3119,9 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
             for p in g["personen"].as_array().ok_or("personen")? {
                 let nr = p["nr"].as_integer().ok_or("nr")?;
                 let mut x = g.clone();
-                x.as_table_mut().unwrap().insert("einkommensteuernummer".into(), p["einkommensteuernummer"].clone());
+                x.as_table_mut()
+                    .unwrap()
+                    .insert("einkommensteuernummer".into(), p["einkommensteuernummer"].clone());
                 let dt = fse_daten(&x, Datenart::EUn)?;
                 if !offen(&dt).is_empty() {
                     return Err(format!("nr {nr}: questions {:?}", offen(&dt)));
@@ -3040,12 +3130,19 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
                 let bl = fse_schreiben(&name, &dt, &mut diff);
                 geschrieben.push(name);
                 fse_felder(&bl, e["felder"].as_array().ok_or("felder")?, None, &mut diff);
-                let soll = e["ordnungskriterium"].as_array().and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr))).ok_or("ordnungskriterium")?;
+                let soll = e["ordnungskriterium"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr)))
+                    .ok_or("ordnungskriterium")?;
                 if fse_wert(&bl, "Ordnungskriterium/OrdNrArt") != s(soll, &["OrdNrArt"]).unwrap_or_default() {
                     diff.push(format!("nr {nr}: OrdNrArt"));
                 }
                 let stnr = fse_wert(&bl, "AllgAngaben/Inhaber/NatPers/StNr");
-                let ok = if s(soll, &["StNr"]) == Some("nicht geschrieben") { stnr == "nicht geschrieben" } else { stnr == fse_steuernummer() };
+                let ok = if s(soll, &["StNr"]) == Some("nicht geschrieben") {
+                    stnr == "nicht geschrieben"
+                } else {
+                    stnr == fse_steuernummer()
+                };
                 if !ok || fse_wert(&bl, "Ordnungskriterium/StNr") != "nicht geschrieben" {
                     diff.push(format!("nr {nr}: StNr {stnr}"));
                 }
@@ -3073,11 +3170,18 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
         "vw-gruend-010" => {
             for x in g["faelle"].as_array().ok_or("faelle")? {
                 let nr = x["nr"].as_integer().ok_or("nr")?;
-                let art = if s(x, &["datenart"]) == Some("KapG") { Datenart::KapG } else { Datenart::EUn };
+                let art = if s(x, &["datenart"]) == Some("KapG") {
+                    Datenart::KapG
+                } else {
+                    Datenart::EUn
+                };
                 let mut y = toml::Table::new();
                 // The rest of a complete Fragebogen (synthetic, checked by no item of the case).
                 y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
-                y.insert("gesamtumsatz".into(), toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into());
+                y.insert(
+                    "gesamtumsatz".into(),
+                    toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into(),
+                );
                 let mut dt = fse_daten(&Value::Table(y), art)?;
                 dt.ust_idnr_request = Some(s(x, &["antwort_ust_idnr"]) == Some("beantragen"));
                 if art == Datenart::EUn {
@@ -3098,7 +3202,17 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
             // vorbelegung_durch_das_produkt = false: without an answer nothing is written.
             let mut dt = fse_daten(&Value::Table(toml::Table::new()), Datenart::KapG)?;
             dt.ust_idnr_request = None;
-            if fse_wert(&fse_blaetter(&elsterfse::xml(&dt, &elsterfse::Envelope { hersteller_id: "00000", testmerker: None })), "Umsatzsteuer/UStIdNr") != "nicht geschrieben" {
+            if fse_wert(
+                &fse_blaetter(&elsterfse::xml(
+                    &dt,
+                    &elsterfse::Envelope {
+                        hersteller_id: "00000",
+                        testmerker: None,
+                    },
+                )),
+                "Umsatzsteuer/UStIdNr",
+            ) != "nicht geschrieben"
+            {
                 diff.push("UStIdNr written without an answer".into());
             }
         }
@@ -3112,23 +3226,38 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
         "vw-gruend-013" => {
             for p in g["personen"].as_array().ok_or("personen")? {
                 let nr = p["nr"].as_integer().ok_or("nr")?;
-                let soll = e["ergebnis"].as_array().and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr))).ok_or("ergebnis")?;
+                let soll = e["ergebnis"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr)))
+                    .ok_or("ergebnis")?;
                 let mut x = p.clone();
                 let t = x.as_table_mut().unwrap();
                 if let Some(u) = p.get("planumsatz_erstes_jahr") {
-                    t.insert("gesamtumsatz".into(), toml::toml! { gruendungsjahr = (u.as_str().unwrap()) folgejahr = (u.as_str().unwrap()) }.into());
+                    t.insert(
+                        "gesamtumsatz".into(),
+                        toml::toml! { gruendungsjahr = (u.as_str().unwrap()) folgejahr = (u.as_str().unwrap()) }.into(),
+                    );
                 }
                 let gewinn = s(p, &["plangewinn_erstes_jahr"]).unwrap_or("10000.00");
-                t.insert("voraussichtlicher_gewinn".into(), toml::toml! { gruendungsjahr = gewinn folgejahr = gewinn }.into());
+                t.insert(
+                    "voraussichtlicher_gewinn".into(),
+                    toml::toml! { gruendungsjahr = gewinn folgejahr = gewinn }.into(),
+                );
                 t.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
                 if !t.contains_key("gesamtumsatz") {
-                    t.insert("gesamtumsatz".into(), toml::toml! { gruendungsjahr = "40000.00" folgejahr = "40000.00" }.into());
+                    t.insert(
+                        "gesamtumsatz".into(),
+                        toml::toml! { gruendungsjahr = "40000.00" folgejahr = "40000.00" }.into(),
+                    );
                 }
                 let dt = fse_daten(&x, Datenart::EUn)?;
                 let q = offen(&dt);
                 if let Some(frage) = s(soll, &["rueckfrage"]) {
                     let got = q.iter().find(|q| q.field == "gewinnermittlung");
-                    if !got.is_some_and(|q| q.question.contains("Vorschlag nach den Planzahlen Einnahmenüberschussrechnung")) {
+                    if !got.is_some_and(|q| {
+                        q.question
+                            .contains("Vorschlag nach den Planzahlen Einnahmenüberschussrechnung")
+                    }) {
                         diff.push(format!("nr {nr}: expected \"{frage}\", got {got:?}"));
                     }
                     continue;
@@ -3140,7 +3269,9 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
                 let name = format!("{id}-{nr}");
                 let bl = fse_schreiben(&name, &dt, &mut diff);
                 geschrieben.push(name);
-                if fse_wert(&bl, "GewinnErmittlgsAngaben/GewinnErmittlung") != s(soll, &["GewinnErmittlung"]).unwrap_or_default() {
+                if fse_wert(&bl, "GewinnErmittlgsAngaben/GewinnErmittlung")
+                    != s(soll, &["GewinnErmittlung"]).unwrap_or_default()
+                {
                     diff.push(format!("nr {nr}: GewinnErmittlung"));
                 }
                 if soll["eroeffnungsbilanz"].as_bool() != Some(elsterfse::eroeffnungsbilanz(&dt)) {
@@ -3176,7 +3307,12 @@ fn fse_eun_schritte(r: &Regeln, g: &Value, e: &Value, diff: &mut Vec<String>) ->
         einzelunternehmen: Some(activity),
     };
     let w = werte(r, "pflichten");
-    let k = p::checkliste(&w, &gr, |x| decuma_mandant::fristen::verschieben(x, Some((&r.kalender, decuma_mandant::fristen::Land::Nw))).0, Sprache::De);
+    let k = p::checkliste(
+        &w,
+        &gr,
+        |x| decuma_mandant::fristen::verschieben(x, Some((&r.kalender, decuma_mandant::fristen::Land::Nw))).0,
+        Sprache::De,
+    );
     let anzeige = k.iter().find(|x| x.id == "anzeige").and_then(|x| x.spaetestens);
     if anzeige != d(e, "fragebogen_spaetestens") {
         diff.push(format!("fragebogen_spaetestens {anzeige:?}"));

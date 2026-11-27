@@ -733,7 +733,7 @@
         <p class="quiet">{t('vw.fse.lead')}</p>
         <div class="inline-form" data-testid="fse">
           <label class="field"><span>{t('vw.fse.finanzamt')}</span><input inputmode="numeric" maxlength="4" bind:value={fse.finanzamt} /></label>
-          <label class="field check"><input type="checkbox" bind:checked={fseKeineStnr} /><span>{t('vw.fse.keine_stnr')}</span></label>
+          <label class="check"><input type="checkbox" bind:checked={fseKeineStnr} /><span>{t('vw.fse.keine_stnr')}</span></label>
           <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.fse.gewinn1', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) })}</span><input inputmode="decimal" bind:value={fse.profit1} /></label>
           <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.fse.gewinn2', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) + 1 })}</span><input inputmode="decimal" bind:value={fse.profit2} /></label>
           <label class="field"><span>{t('vw.fse.ku')}</span><select bind:value={fse.kleinunternehmer}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['applies', 'waived'] as k (k)}<option value={k}>{t(`vw.fse.ku.${k}` as Key)}</option>{/each}</select></label>
@@ -764,7 +764,7 @@
         {#if fseErgebnis}
           {#if fseErgebnis.questions.length}
             <p class="note">{t('vw.fse.fragen')}</p>
-            <ul class="rows" data-testid="fse-fragen">{#each fseErgebnis.questions as q (q.field)}<li><span>{q.question}</span></li>{/each}</ul>
+            <ul class="rows" data-testid="fse-fragen">{#each fseErgebnis.questions as q, i (i)}<li><span>{q.question}</span></li>{/each}</ul>
           {:else if fseErgebnis.file_name}
             <p class="quiet" data-testid="fse-fertig">{t('vw.fse.fertig', { name: fseErgebnis.file_name, sha: (fseErgebnis.sha256 ?? '').slice(0, 12) })}</p>
           {/if}
