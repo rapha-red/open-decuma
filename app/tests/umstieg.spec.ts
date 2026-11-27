@@ -39,6 +39,10 @@ test('Umstieg im laufenden Jahr: hochladen, Rückfragen, Salden mit Grund, früh
   await expect(sheet.getByText('1 neu, 0 schon vorhanden')).toBeVisible()
   await sheet.getByLabel('Belege wählen').setInputFiles({ name: 'AR2026-001.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% Muster\n%%EOF\n') })
   await expect(sheet.getByText('1 zu ihren Buchungen, 0 in den Eingang mit Rückfrage')).toBeVisible()
+  // A DATEV Debitoren/Kreditoren file (#216): the Kreditor becomes a Lieferant.
+  const stamm = ['"EXTF";700;16;"Debitoren/Kreditoren";5;20260405100000000;;"";"";"";1001;1;20260101;4;;;"";"";;;;"";;"";;;"";;;"";""', Array.from({ length: 254 }, (_, i) => `Feld ${i + 1}`).join(';'), ['70000', '"Muster OHG"', ...Array(252).fill('')].join(';')].join('\r\n') + '\r\n'
+  await sheet.getByLabel('Debitoren/Kreditoren (DATEV)').setInputFiles({ name: 'EXTF_Stamm.csv', mimeType: 'text/csv', buffer: Buffer.from(stamm) })
+  await expect(sheet.getByText('2 neu, 0 schon vorhanden')).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Weiter' })).toBeDisabled()
   await a11y(page)
   await bild('3-hochladen')
