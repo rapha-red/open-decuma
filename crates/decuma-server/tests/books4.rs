@@ -755,6 +755,31 @@ async fn uneinbringlichkeit_verwalter_und_schuldner() {
     i.ende().await;
 }
 
+/// The Kategorie version follows the Leistungsdatum, the Belegdatum only without one: a restaurant
+/// meal of 30.12.2025 on a Bon of 02.01.2026 with 7 percent is asked about like any 2025 meal (rule
+/// data kategorie ausgaben 2025, `rueckfrage_je_satz`; catalog ustva-2025-003), not booked at 7.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_kategorie_version_follows_the_leistungsdatum() {
+    let i = start("2026-01-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("kategorie-tag@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "BW-2025").await;
+    let (s, r) = i
+        .cmd(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "bank",
+            "bewirtung": { "occasion": "Jahresabschlussessen", "participants": ["Erika Muster", "Max Beispiel"] },
+            "belegdaten": { "belegart": "kleinbetragsrechnung", "issuer": "Muster Gasthaus", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
+            "leistung": "Speisen laut Bon", "belegdatum": "2026-01-02", "leistungsdatum": "2025-12-30", "rechnung_erhalten_am": "2026-01-02",
+            "rows": [{ "category": "bewirtung", "netto": "80.00", "steuersatz": "7" }] } }))
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(
+        r["detail"].as_str().is_some_and(|d| d.contains("vor dem 01.01.2026")),
+        "{r}"
+    );
+    i.ende().await;
+}
+
 /// Bewirtung (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, § 4 Abs. 5 Satz 1 Nr. 2
 /// EStG, § 15 Abs. 1a Satz 2 UStG): without occasion and participants nothing is booked; with
 /// them each net amount splits 70 / 30 onto 6640 and 6644 and the Vorsteuer stays in full (food at
@@ -2161,6 +2186,46 @@ async fn nacherfassen_tag_des_rechnungsbesitzes() {
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]), b("190.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "66").await["exakt"]), b("190.00"));
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-06", "66").await);
+    i.ende().await;
+}
+
+/// buchung.post on a Beleg whose day of receipt was confirmed (invoice_receipt.confirm, kb
+/// belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen"): the Vorsteuer
+/// takes the confirmed day like buchung.record does, without the day given again.
+#[tokio::test(flavor = "multi_thread")]
+async fn buchung_post_takes_the_confirmed_day_of_receipt() {
+    let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("post-erhalten@example.org", "juristische_person", "soll", false)
+        .await;
+    let bel = i.beleg(&t, &m, "NE-3").await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": bel["beleg_id"], "belegdaten": {
+            "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": "2026-06-28", "leistungsdatum": "2026-06-28",
+            "rechnungsnummer": "NE-3", "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_receipt.confirm",
+        json!({ "belege": [{ "beleg_id": bel["beleg_id"], "rechnung_erhalten_am": "2026-07-02" }] }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.post",
+        json!({ "date": "2026-06-28", "text": "Beratung", "belege": [bel["beleg_id"]], "rows": [
+            { "konto": "6815", "side": "debit", "amount": "1000.00", "steuerschluessel": "VST_19" },
+            { "konto": "3300", "side": "credit", "amount": "1190.00" }] }),
+    )
+    .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "66").await["exakt"]), b("190.00"));
     assert!(kz_leer(&i, &t, &m, "ustva-2026-06", "66").await);
     i.ende().await;

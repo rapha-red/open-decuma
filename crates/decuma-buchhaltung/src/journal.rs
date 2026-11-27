@@ -1431,7 +1431,10 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
             .await?
             .ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
     Ok(Tage {
-        leistung: tag("leistungsdatum"),
+        leistung: match tag("leistungsdatum") {
+            Some(l) => Some(l),
+            None => crate::rechnungsbesitz::supply_confirmed(ctx, beleg).await?,
+        },
         rechnung: if eigen { None } else { tag("belegdatum") },
         erhalten: crate::rechnungsbesitz::bestaetigt(ctx, beleg).await?,
         eingang: Some(ctx.zeitzone().tag(eingang)),
@@ -1458,7 +1461,8 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         tage = belegtage(ctx, *b).await?;
     }
     tage.leistung = p.leistungsdatum.or(tage.leistung);
-    tage.erhalten = p.rechnung_erhalten_am;
+    // The day given here, else the one confirmed for the Beleg (invoice_receipt.confirm).
+    tage.erhalten = p.rechnung_erhalten_am.or(tage.erhalten);
     if p.eigenbeleg.is_some() {
         tage.rechnung = None;
     }

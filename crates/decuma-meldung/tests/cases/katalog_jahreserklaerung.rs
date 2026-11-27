@@ -3812,3 +3812,43 @@ pub fn ebilanz_bereich(f: &crate::Fall) -> Result<crate::Gedeckt, String> {
         Err(diff.join("; "))
     }
 }
+
+/// Gate rule D-262 (an invariant of tests/cases/main.rs): the carry-back of a loss (§ 10d Abs. 1
+/// EStG) is capped by the Gesamtbetrag der Einkünfte of the previous years; an unknown one is asked,
+/// never read as zero (ja-steuer-027, -054).
+pub(crate) fn missing_gesamtbetrag_is_asked() -> Result<(), String> {
+    let r = regeln(2027).ok_or("rules 2027")?;
+    let gefragt = |x: &Eingaben| {
+        let erg = est::koerperschaftsteuer(x, &r);
+        erg.rueckfragen.iter().map(|q| q.schluessel).collect::<Vec<_>>()
+    };
+    let x = Eingaben {
+        jahresueberschuss: Betrag::from(-300000),
+        verlustvortrag: Some(Betrag::ZERO),
+        ..Default::default()
+    };
+    let q = gefragt(&x);
+    if !q.contains(&"gesamtbetrag_vorjahr") {
+        return Err(format!("no previous year: {q:?}"));
+    }
+    // The first previous year takes only part of the loss: the second is asked for the rest.
+    let x = Eingaben {
+        gesamtbetrag_vorjahr: Some(Betrag::from(200000)),
+        ..x
+    };
+    let q = gefragt(&x);
+    if !q.contains(&"gesamtbetrag_second_prior_year") || q.contains(&"gesamtbetrag_vorjahr") {
+        return Err(format!("first year given: {q:?}"));
+    }
+    // Waived carry-back: nothing to ask.
+    let x = Eingaben {
+        gesamtbetrag_vorjahr: None,
+        verzicht_ruecktrag: true,
+        ..x
+    };
+    let q = gefragt(&x);
+    if q.iter().any(|k| k.starts_with("gesamtbetrag")) {
+        return Err(format!("waived: {q:?}"));
+    }
+    Ok(())
+}

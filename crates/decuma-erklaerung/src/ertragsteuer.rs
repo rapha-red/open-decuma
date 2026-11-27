@@ -415,8 +415,24 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
             // Carry-back without an application, only waived in full (§ 10d Abs. 1 EStG).
             let verlust = -gesamt;
             let positiv = |x: Option<Betrag>| x.unwrap_or_default().max(Betrag::ZERO);
-            if !e.verzicht_ruecktrag {
+            // An unknown Gesamtbetrag of a previous year caps the carry-back: asked, never zero
+            // (gate D-262).
+            let mut frag = |schluessel| {
+                rueckfragen.push(Rueckfrage {
+                    schluessel,
+                    norm: "§ 10d Abs. 1 EStG",
+                    index: None,
+                });
+            };
+            if !e.verzicht_ruecktrag && e.gesamtbetrag_vorjahr.is_none() {
+                frag("gesamtbetrag_vorjahr");
+                blockiert = true;
+            } else if !e.verzicht_ruecktrag {
                 ruecktrag = verlust.min(r.ruecktrag).min(positiv(e.gesamtbetrag_vorjahr));
+                if e.gesamtbetrag_vorvorjahr.is_none() && verlust > ruecktrag {
+                    frag("gesamtbetrag_second_prior_year");
+                    blockiert = true;
+                }
                 // The rest goes into the second previous year (Satz 2). Whether the Höchstbetrag
                 // holds for both years together or again for the second is open (kb
                 // koerperschaftsteuer-erklaerung.md, Offene Punkte; gate D-262): equal results

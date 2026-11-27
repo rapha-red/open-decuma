@@ -674,6 +674,14 @@ fn wartet(jahr: i32) -> Error {
 /// The question behind a Rückfrage of the schemes.
 fn frage(k: &str, sp: decuma_commands::Sprache) -> String {
     let (en, de) = match k {
+        "gesamtbetrag_vorjahr" => (
+            "What was the Gesamtbetrag der Einkünfte of the previous year? It caps the carry-back of the loss.",
+            "Wie hoch war der Gesamtbetrag der Einkünfte des Vorjahres? Er begrenzt den Rücktrag des Verlusts.",
+        ),
+        "gesamtbetrag_second_prior_year" => (
+            "What was the Gesamtbetrag der Einkünfte of the second previous year? It takes the rest of the carry-back.",
+            "Wie hoch war der Gesamtbetrag der Einkünfte des vorletzten Jahres? Er nimmt den Rest des Rücktrags auf.",
+        ),
         "verlustvortrag" => (
             "What is the remaining loss carried forward in the last notice?",
             "Wie hoch ist der verbleibende Verlustvortrag laut letztem Bescheid?",

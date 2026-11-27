@@ -438,7 +438,7 @@ fn verhaeltnis_im_band(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
 type Invariante = fn(&Regeln, &mut Zufall) -> Result<(), String>;
 
 pub fn alle(r: &Regeln) -> (usize, Vec<String>) {
-    let liste: [(&str, Invariante); 7] = [
+    let liste: [(&str, Invariante); 8] = [
         ("verhaeltnis_im_band", verhaeltnis_im_band),
         ("journal_ausgeglichen", journal_ausgeglichen),
         ("storno_netto_null", storno_netto_null),
@@ -446,6 +446,9 @@ pub fn alle(r: &Regeln) -> (usize, Vec<String>) {
         ("soll_gleich_ist_im_jahr", soll_gleich_ist_im_jahr),
         ("gemeldet_ist_gerundet", gemeldet_ist_gerundet),
         ("feiertag_weg_nie_spaeter", feiertag_weg_nie_spaeter),
+        ("ruecktrag_ohne_gesamtbetrag_gefragt", |_, _| {
+            crate::katalog_jahreserklaerung::missing_gesamtbetrag_is_asked()
+        }),
     ];
     let seed: u64 = std::env::var("DECUMA_SEED")
         .ok()

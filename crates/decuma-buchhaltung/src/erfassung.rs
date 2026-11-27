@@ -530,7 +530,8 @@ pub(crate) async fn erfassen(
             "Eine Erfassung hat eine Zeile je Steuersatz.",
         ));
     }
-    let (_, kategorien) = regeln::kategorien(ctx, belegdatum).await?;
+    // The Kategorie version of the day of the supply (its rate), the Belegdatum without one.
+    let (_, kategorien) = regeln::kategorien(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
     let plan = journal::plan(ctx, betrieb, belegdatum, true).await?;
     let eingang = match e.beleg_id {
         Some(b) => journal::belegtage(ctx, b).await?.eingang,
