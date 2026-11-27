@@ -65,12 +65,12 @@
     "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
+      "side": "debit",
       "amount": "25000.00"
      },
      {
       "konto": "2900",
-      "seite": "haben",
+      "side": "credit",
       "amount": "25000.00"
      }
     ],
@@ -91,12 +91,12 @@
     "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
+      "side": "debit",
       "amount": "20000.00"
      },
      {
       "konto": "3640",
-      "seite": "haben",
+      "side": "credit",
       "amount": "20000.00"
      }
     ],
@@ -131,12 +131,12 @@
     "rows": [
      {
       "konto": "0690",
-      "seite": "soll",
+      "side": "debit",
       "amount": "2400.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "2400.00"
      }
     ],
@@ -174,12 +174,12 @@
     "rows": [
      {
       "konto": "0670",
-      "seite": "soll",
+      "side": "debit",
       "amount": "600.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "600.00"
      }
     ],
@@ -215,12 +215,12 @@
     "rows": [
      {
       "konto": "0690",
-      "seite": "soll",
+      "side": "debit",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "3000.00"
      }
     ],
@@ -241,12 +241,12 @@
     "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
+      "side": "debit",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
+      "side": "credit",
       "amount": "30000.00"
      }
     ],
@@ -267,12 +267,12 @@
     "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
+      "side": "debit",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
+      "side": "credit",
       "amount": "30000.00"
      }
     ],
@@ -293,12 +293,12 @@
     "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
+      "side": "debit",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
+      "side": "credit",
       "amount": "30000.00"
      }
     ],
@@ -319,12 +319,12 @@
     "rows": [
      {
       "konto": "1800",
-      "seite": "soll",
+      "side": "debit",
       "amount": "30000.00"
      },
      {
       "konto": "4400",
-      "seite": "haben",
+      "side": "credit",
       "amount": "30000.00"
      }
     ],
@@ -345,12 +345,12 @@
     "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
+      "side": "debit",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "3000.00"
      }
     ],
@@ -371,12 +371,12 @@
     "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
+      "side": "debit",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "3000.00"
      }
     ],
@@ -397,12 +397,12 @@
     "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
+      "side": "debit",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "3000.00"
      }
     ],
@@ -423,12 +423,12 @@
     "rows": [
      {
       "konto": "6310",
-      "seite": "soll",
+      "side": "debit",
       "amount": "3000.00"
      },
      {
       "konto": "1800",
-      "seite": "haben",
+      "side": "credit",
       "amount": "3000.00"
      }
     ],

@@ -9,7 +9,7 @@
     "meldedatum": "2026-03-10",
     "pos": 1,
     "role": "basis",
-    "seite": "soll",
+    "side": "debit",
     "steuerschluessel": "VST_19",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -23,7 +23,7 @@
     "meldedatum": "2026-03-10",
     "pos": 2,
     "role": "vorsteuer",
-    "seite": "soll",
+    "side": "debit",
     "steuerschluessel": "VST_19",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -37,7 +37,7 @@
     "meldedatum": "2026-03-10",
     "pos": 3,
     "role": "basis",
-    "seite": "soll",
+    "side": "debit",
     "steuerschluessel": "VST_7",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -51,7 +51,7 @@
     "meldedatum": "2026-03-10",
     "pos": 4,
     "role": "vorsteuer",
-    "seite": "soll",
+    "side": "debit",
     "steuerschluessel": "VST_7",
     "steuerschluessel_version": "2026-01-01"
   },
@@ -65,7 +65,7 @@
     "meldedatum": null,
     "pos": 5,
     "role": null,
-    "seite": "haben",
+    "side": "credit",
     "steuerschluessel": null,
     "steuerschluessel_version": null
   }

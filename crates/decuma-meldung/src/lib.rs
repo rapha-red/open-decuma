@@ -1010,7 +1010,9 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
 /// resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerBankumsatz {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
+    #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: NaiveDate,
     #[serde(rename = "amount")]
     pub betrag: Betrag,

@@ -103,6 +103,7 @@ pub struct KalenderEintrag {
 pub struct Kalender {
     #[serde(rename = "year")]
     pub jahr: i32,
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: Vec<KalenderEintrag>,
     /// The answers the calendar reads, the amounts those of `jahr`.
     pub angaben: AngabenPayload,

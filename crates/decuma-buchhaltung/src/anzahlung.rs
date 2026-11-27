@@ -597,7 +597,7 @@ pub(crate) async fn geleistete(
         "select b.id, b.erfassung->'belegdaten'->>'rechnungsnummer', b.datum from buchung b
          where jsonb_typeof(b.erfassung->'prepayment_for') = 'string'
            and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
-           and ((lower(trim(b.erfassung->'belegdaten'->>'aussteller')) = lower(trim($1)) and trim($1) <> '')
+           and ((lower(trim(coalesce(b.erfassung->'belegdaten'->>'issuer', b.erfassung->'belegdaten'->>'aussteller'))) = lower(trim($1)) and trim($1) <> '')
                 or b.erfassung->>'geschaeftspartner_id' = $2::text)
            and ($3::uuid is null or b.id <> $3)
            and not exists (select 1 from buchung x where x.erfassung->'prepayments' ? b.id::text

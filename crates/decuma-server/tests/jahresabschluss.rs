@@ -124,8 +124,8 @@ impl I {
             m,
             "buchung.post",
             json!({ "date": datum, "text": "Muster", "rows": [
-                { "konto": soll, "seite": "soll", "amount": betrag },
-                { "konto": haben, "seite": "haben", "amount": betrag }],
+                { "konto": soll, "side": "debit", "amount": betrag },
+                { "konto": haben, "side": "credit", "amount": betrag }],
                 "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Muster" } }),
         )
         .await
@@ -176,15 +176,15 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
         409,
         "one entry per purchase"
     );
-    let id = a["anlage_id"].clone();
-    let aendern = json!({ "anlage_id": id, "years": 4, "origin": "eigene_schaetzung", "rationale": "länger" });
+    let id = a["asset_id"].clone();
+    let aendern = json!({ "asset_id": id, "years": 4, "origin": "eigene_schaetzung", "rationale": "länger" });
     let r = i.ok(&t, &m, "asset.update_useful_life", aendern.clone()).await;
     assert_eq!(r["plan"][0]["afa"], "375.00", "4 years from July: 750 x 6/12 {r}");
     i.ok(
         &t,
         &m,
         "asset.update_useful_life",
-        json!({ "anlage_id": id, "years": 3, "origin": "eigene_schaetzung", "rationale": "zurück" }),
+        json!({ "asset_id": id, "years": 3, "origin": "eigene_schaetzung", "rationale": "zurück" }),
     )
     .await;
     // The register's totals of the year: cost, AfA 1000 x 6/12, book value at its end.
@@ -347,7 +347,7 @@ async fn year_end_from_the_asset_to_the_berichtigung() {
     assert_eq!(
         (
             v["format"].as_str(),
-            v["vorschlag"].as_str(),
+            v["proposal"].as_str(),
             v["feststellung_am"].as_str()
         ),
         (Some("pdf"), Some("veroeffentlichung"), Some("2027-02-15")),
@@ -631,10 +631,10 @@ async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
             &m,
             "buchung.post",
             json!({ "date": "2026-01-01", "text": "Eröffnungswerte aus der Schlussbilanz 2025", "rows": [
-                { "konto": "1800", "seite": "soll", "amount": "25000.00" },
-                { "konto": "9000", "seite": "haben", "amount": "25000.00" },
-                { "konto": "9000", "seite": "soll", "amount": "25000.00" },
-                { "konto": "2900", "seite": "haben", "amount": "25000.00" }],
+                { "konto": "1800", "side": "debit", "amount": "25000.00" },
+                { "konto": "9000", "side": "credit", "amount": "25000.00" },
+                { "konto": "9000", "side": "debit", "amount": "25000.00" },
+                { "konto": "2900", "side": "credit", "amount": "25000.00" }],
                 "eigenbeleg": { "rationale": "Schlussbilanz 2025", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
         )
         .await;
@@ -672,10 +672,10 @@ async fn no_buchung_before_the_opening_values() {
             &m,
             "buchung.post",
             json!({ "date": "2026-07-01", "text": "Eröffnungswerte zum Umstieg", "rows": [
-                { "konto": "1800", "seite": "soll", "amount": "25000.00" },
-                { "konto": "9000", "seite": "haben", "amount": "25000.00" },
-                { "konto": "9000", "seite": "soll", "amount": "25000.00" },
-                { "konto": "2900", "seite": "haben", "amount": "25000.00" }],
+                { "konto": "1800", "side": "debit", "amount": "25000.00" },
+                { "konto": "9000", "side": "credit", "amount": "25000.00" },
+                { "konto": "9000", "side": "debit", "amount": "25000.00" },
+                { "konto": "2900", "side": "credit", "amount": "25000.00" }],
                 "eigenbeleg": { "rationale": "Saldenliste", "empfaenger": "Muster GmbH", "zweck": "Eröffnungswerte" } }),
         )
         .await;
@@ -828,7 +828,7 @@ async fn wechsel_berichte_ohne_doppelzaehlung() {
     )
     .await;
     assert_eq!(
-        (b["anfangssaldo"].as_str(), b["endsaldo"].as_str()),
+        (b["opening_balance"].as_str(), b["closing_balance"].as_str()),
         (Some("0"), Some("118000.00")),
         "{b}"
     );
@@ -839,12 +839,12 @@ async fn wechsel_berichte_ohne_doppelzaehlung() {
     )
     .await;
     assert_eq!(
-        (b["anfangssaldo"].as_str(), b["endsaldo"].as_str()),
+        (b["opening_balance"].as_str(), b["closing_balance"].as_str()),
         (Some("120000.00"), Some("118000.00")),
         "{b}"
     );
     let b = q("konto.ledger_sheet", json!({ "konto": "1800", "bis": "2026-12-31" })).await;
-    assert_eq!(b["endsaldo"], "110000.00", "the closed year as before: {b}");
+    assert_eq!(b["closing_balance"], "110000.00", "the closed year as before: {b}");
     // Kontenplan: the balance of the Konto up to a day.
     let k = q("chart_of_accounts.get", json!({ "bis": "2027-02-28" })).await;
     let saldo = |k: &Value, nr: &str| {
@@ -908,7 +908,7 @@ async fn wechsel_verwaltung() {
             &t,
             &m,
             "bank_account.create",
-            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
         )
         .await;
     let r = i
@@ -950,12 +950,12 @@ async fn wechsel_verwaltung() {
         )
     };
     assert_eq!(
-        blatt("3040").await["endsaldo"],
+        blatt("3040").await["closing_balance"],
         "0.00",
         "the Rückstellung is used up once"
     );
     assert_eq!(
-        blatt("7603").await["endsaldo"],
+        blatt("7603").await["closing_balance"],
         "100.00",
         "the excess on the tax for previous years"
     );
@@ -988,7 +988,7 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
             &t,
             &m,
             "business_partner.create",
-            json!({ "name": "Kunde FR", "street": "Rue 1", "postal_code": "75000", "city": "Paris", "land": "FR", "sitz": "eu", "ust_idnr": format!("FR{}", "0".repeat(11)), "roles": ["kunde"], "kundenart": "unternehmer" }),
+            json!({ "name": "Kunde FR", "street": "Rue 1", "postal_code": "75000", "city": "Paris", "land": "FR", "sitz": "eu", "ust_idnr": format!("FR{}", "0".repeat(11)), "roles": ["kunde"], "customer_kind": "unternehmer" }),
         )
         .await;
     let r = i
@@ -997,7 +997,7 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
             &m,
             "invoice.create_draft",
             json!({ "customer_id": k["business_partner_id"], "leistungsdatum": "2026-11-10",
-                "positionen": [{ "name": "Beratung", "menge": "1", "einheit": "Stunde", "preis_netto": "1000.00", "category": "erloes_eu_unternehmer" }] }),
+                "line_items": [{ "name": "Beratung", "quantity": "1", "unit": "Stunde", "net_price": "1000.00", "category": "erloes_eu_unternehmer" }] }),
         )
         .await;
     i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": r["invoice_id"] }))
@@ -1026,7 +1026,7 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
             &m,
             "buchung.record",
             json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": { "belegart": "rechnung",
-                "aussteller": format!("Lieferant {nr}"), "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
+                "issuer": format!("Lieferant {nr}"), "belegdatum": "2026-11-12", "leistungsdatum": "2026-11-12",
                 "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-11-12", "rows": [zeile] } }),
         )
         .await;
@@ -1168,7 +1168,7 @@ async fn a_buchung_citing_a_beleg_books_its_vorgang() {
         &t,
         &m,
         "beleg_data.correct",
-        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "aussteller": "Lieferant", "belegdatum": "2026-03-06",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "issuer": "Lieferant", "belegdatum": "2026-03-06",
             "leistungsdatum": "2026-03-06", "rechnungsnummer": "MT-1", "rechnung_erhalten_am": "2026-03-06", "rows": [] } }),
     )
     .await;
@@ -1178,8 +1178,8 @@ async fn a_buchung_citing_a_beleg_books_its_vorgang() {
             &m,
             "buchung.post",
             json!({ "date": "2026-03-06", "text": "Messgerät", "belege": [b["beleg_id"]], "rows": [
-                { "konto": "0690", "seite": "soll", "amount": "1000.00", "steuerschluessel": "VST_19" },
-                { "konto": "1800", "seite": "haben", "amount": "1190.00" }] }),
+                { "konto": "0690", "side": "debit", "amount": "1000.00", "steuerschluessel": "VST_19" },
+                { "konto": "1800", "side": "credit", "amount": "1190.00" }] }),
         )
         .await;
     let zustand = || i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] }));

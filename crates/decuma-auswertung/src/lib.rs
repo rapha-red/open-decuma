@@ -2030,6 +2030,7 @@ pub struct Zahlungsposten {
     #[serde(rename = "amount")]
     pub betrag: Betrag,
     pub text: String,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     pub meldung: Option<String>,
 }

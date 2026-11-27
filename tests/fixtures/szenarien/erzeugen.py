@@ -48,7 +48,7 @@ class Seed:
 
     def eingang(self, datum, aussteller, nr, zeilen, bezahlt="bank", merke=None, hinweis=None, **beleg):
         b = self.beleg(f"{aussteller} {nr}", zeit=datum)
-        bd = {"belegart": "rechnung", "aussteller": aussteller, "belegdatum": datum, "leistungsdatum": datum,
+        bd = {"belegart": "rechnung", "issuer": aussteller, "belegdatum": datum, "leistungsdatum": datum,
               "rechnungsnummer": nr, "rechnung_erhalten_am": datum, "rows": zeilen}
         bd.update(beleg)
         return self.s("buchung.record", {"beleg_id": b, "belegdaten": bd, "paid": bezahlt}, merke=merke,
@@ -57,7 +57,7 @@ class Seed:
     def belegdaten(self, b, datum, aussteller, nr):
         """Belegdaten of a Beleg booked by hand (they date its Vorsteuer)."""
         self.s("beleg_data.correct", {"beleg_id": b, "belegdaten": {
-            "belegart": "rechnung", "aussteller": aussteller, "belegdatum": datum, "leistungsdatum": datum,
+            "belegart": "rechnung", "issuer": aussteller, "belegdatum": datum, "leistungsdatum": datum,
             "rechnungsnummer": nr, "rechnung_erhalten_am": datum, "rows": []}})
 
     def zahlen(self, schluessel, datum, jahr=None, bank="$bank"):
@@ -90,7 +90,7 @@ def eigen(zweck):
 
 
 def zeilen(*z):
-    return [{"konto": k, "seite": "soll" if s == "s" else "haben", "amount": b} for k, s, b in z]
+    return [{"konto": k, "side": "debit" if s == "s" else "haben", "amount": b} for k, s, b in z]
 
 
 # ---------------------------------------------------------------- (a) GmbH 2026 -> 2027
@@ -128,22 +128,22 @@ def gmbh():
                                           ("9000", "s", "25000.00"), ("2900", "h", "25000.00"),
                                           ("9000", "s", "55000.00"), ("2970", "h", "55000.00")),
                          "eigenbeleg": eigen("Eröffnungswerte 2026")})
-    s("bank_account.create", {"name": "Geschäftskonto", "iban": "DE00000000000000000011", "anfangssaldo": "80000.00",  # invented; leakguard: allow
-                            "eroeffnet_am": "2026-01-01"}, merke={"bank": "bankkonto_id"},
+    s("bank_account.create", {"name": "Geschäftskonto", "iban": "DE00000000000000000011", "opening_balance": "80000.00",  # invented; leakguard: allow
+                            "opened_on": "2026-01-01"}, merke={"bank": "bankkonto_id"},
       hinweis="erfundene IBAN; leakguard: allow")
     # Customers, suppliers, product.
     s("business_partner.create", {"roles": ["kunde"], "name": "Beispiel Bühnen AG", "number": "K-1",
                                     "street": "Bühnenweg 2", "postal_code": "54321", "city": "Beispielstadt",
-                                    "kundenart": "unternehmer"}, merke={"k_in": "geschaeftspartner_id"})
+                                    "customer_kind": "unternehmer"}, merke={"k_in": "geschaeftspartner_id"})
     s("business_partner.create", {"roles": ["kunde"], "name": "Exemple Scène SARL", "number": "K-2",
                                     "street": "Rue Exemple 3", "postal_code": "75000", "city": "Exempleville", "land": "FR",
-                                    "kundenart": "unternehmer", "sitz": "eu", "ust_idnr": "FR00000000000"},  # invented; leakguard: allow
+                                    "customer_kind": "unternehmer", "sitz": "eu", "ust_idnr": "FR00000000000"},  # invented; leakguard: allow
       merke={"k_eu": "geschaeftspartner_id"}, hinweis="erfundene USt-IdNr.; leakguard: allow")
     s("business_partner.create", {"roles": ["lieferant"], "name": "Beispiel Immobilien KG", "number": "L-1"},
       merke={"l_miete": "geschaeftspartner_id"})
-    s("product.create", {"name": "Lichtplanung", "einheit": "Stunde", "preis_netto": "100.00",
+    s("product.create", {"name": "Lichtplanung", "unit": "Stunde", "net_price": "100.00",
                           "category": "erloes_inland_19", "steuersatz": "19"}, merke={"p_in": "produkt_id"})
-    s("product.create", {"name": "Lichtplanung EU", "einheit": "Stunde", "preis_netto": "100.00",
+    s("product.create", {"name": "Lichtplanung EU", "unit": "Stunde", "net_price": "100.00",
                           "category": "erloes_eu_unternehmer"}, merke={"p_eu": "produkt_id"})
     # Payroll: the second employee is the kb's worked example (lohn/beispiel-muster-gmbh-lohn-2026.md).
     s("krankenkasse.create", {"valid_from": "2026-01-01", "name": "Beispiel-Krankenkasse", "betriebsnummer": "00000002",
@@ -161,10 +161,10 @@ def gmbh():
             "krankenkasse_id": "$kk"}})
     s("recurring_expense.create", {"supplier_id": "$l_miete", "category": "miete_mit_ust", "brutto": "2380.00",
                             "netto": "2000.00", "steuer": "380.00", "steuersatz": "19",
-                            "angaben": {"aussteller_anschrift": "Mietweg 1, 12345 Beispielstadt",
-                                        "aussteller_steuernummer": "Beispiel-Steuernummer-M",
+                            "angaben": {"issuer_postal_address": "Mietweg 1, 12345 Beispielstadt",
+                                        "issuer_steuernummer": "Beispiel-Steuernummer-M",
                                         "empfaenger": "Beispiel Lichttechnik GmbH",
-                                        "empfaenger_anschrift": "Beispielweg 1, 12345 Beispielstadt",
+                                        "recipient_postal_address": "Beispielweg 1, 12345 Beispielstadt",
                                         "rechnungsnummer": "MV-2026", "leistung": "Miete Büro und Lager"},
                             "zeitraum_je_rate": False, "intervall": "monat", "erster_termin": "2026-01-01",
                             "vertrag_beleg_id": g.beleg("Mietvertrag Büro und Lager", zeit="2026-01-02"),
@@ -190,23 +190,23 @@ def gmbh():
                     "eigenbeleg": eigen(f"Erstattung der Voranmeldung 2026-{m - 2:02d}")}, zeit=tag(20)), 12)
         def rechnung(m=m):
             s("invoice.create_draft", {"customer_id": "$k_in", "leistungsdatum": tag(15),
-                                           "positionen": [{"produkt_id": "$p_in", "menge": str(netto_in[m - 1] // 100)}]},
+                                           "line_items": [{"product_id": "$p_in", "quantity": str(netto_in[m - 1] // 100)}]},
               zeit=tag(15), merke={f"r{m}": "rechnung_id"})
             s("invoice.issue", {"invoice_id": f"$r{m}"}, merke={f"r{m}_p": "posten_id"})
         e(15, rechnung)
         if m in eu:
             def eurechnung(m=m):
                 s("invoice.create_draft", {"customer_id": "$k_eu", "leistungsdatum": tag(20),
-                                               "positionen": [{"produkt_id": "$p_eu", "menge": str(eu[m] // 100)}]},
+                                               "line_items": [{"product_id": "$p_eu", "quantity": str(eu[m] // 100)}]},
                   zeit=tag(20), merke={f"e{m}": "rechnung_id"})
                 s("invoice.issue", {"invoice_id": f"$e{m}"}, merke={f"e{m}_p": "posten_id"})
             e(20, eurechnung)
         if m - 1 in eu:
-            e(18, lambda m=m: s("payment.record", {"posten": [{"posten_id": f"$e{m - 1}_p"}], "date": tag(18), "weg": "bank",
+            e(18, lambda m=m: s("payment.record", {"posten": [{"open_item_id": f"$e{m - 1}_p"}], "date": tag(18), "weg": "bank",
                                                  "bank_account_id": "$bank"}, zeit=tag(18)))
         # Payment of the previous month's invoice (May's customer becomes insolvent, see August).
         if m > 1 and m != 6:
-            e(10, lambda m=m: s("payment.record", {"posten": [{"posten_id": f"$r{m - 1}_p"}], "date": tag(10), "weg": "bank",
+            e(10, lambda m=m: s("payment.record", {"posten": [{"open_item_id": f"$r{m - 1}_p"}], "date": tag(10), "weg": "bank",
                                                  "bank_account_id": "$bank"}, zeit=tag(10)))
         e(28, lambda m=m: s("payroll_run.finalize", {"month": f"2026-{mm}", "lohnzahlung": tag(28)}, zeit=tag(28),
           **({"erwartet": {"ergebnis/abrechnungen[nr=2]/lohnsteuer": "782.41", "ergebnis/abrechnungen[nr=2]/gesamtkosten": "6190.00"}}
@@ -237,8 +237,8 @@ def gmbh():
                 b = g.beleg("Lichtmessgerät", zeit=tag(6))
                 g.belegdaten(b, tag(6), "Beispiel Messtechnik GmbH", "MT-311")
                 s("buchung.post", {"date": tag(6), "text": "Lichtmessgerät", "belege": [b], "case_id": b.replace("$b", "$v"), "leistungsdatum": tag(6),
-                                     "rows": [{"konto": "0690", "seite": "soll", "amount": "12000.00", "steuerschluessel": "VST_19"},
-                                                {"konto": "1800", "seite": "haben", "amount": "14280.00"}]},
+                                     "rows": [{"konto": "0690", "side": "debit", "amount": "12000.00", "steuerschluessel": "VST_19"},
+                                                {"konto": "1800", "side": "credit", "amount": "14280.00"}]},
                   merke={"maschine": "buchung_id"})
                 # Linear over 5 years from March: 12,000 / 5 x 10/12 = 2,000 in 2026 (§ 7 Abs. 1 Satz 1 and 4 EStG).
                 s("asset.create", {"buchung_id": "$maschine", "name": "Lichtmessgerät", "lieferung": tag(6),
@@ -249,8 +249,8 @@ def gmbh():
                 b = g.beleg("Arbeitstisch", zeit=tag(8))
                 g.belegdaten(b, tag(8), "Beispiel Möbel KG", "MB-48")
                 s("buchung.post", {"date": tag(8), "text": "Arbeitstisch (GWG)", "belege": [b], "case_id": b.replace("$b", "$v"), "leistungsdatum": tag(8),
-                                     "rows": [{"konto": "0670", "seite": "soll", "amount": "650.00", "steuerschluessel": "VST_19"},
-                                                {"konto": "1800", "seite": "haben", "amount": "773.50"}]},
+                                     "rows": [{"konto": "0670", "side": "debit", "amount": "650.00", "steuerschluessel": "VST_19"},
+                                                {"konto": "1800", "side": "credit", "amount": "773.50"}]},
                   merke={"gwg": "buchung_id"})
                 s("asset.create", {"buchung_id": "$gwg", "name": "Arbeitstisch", "lieferung": tag(8), "selbstaendig_nutzbar": True,
                                      "wahl_des_jahres": "sofortabzug"})
@@ -264,18 +264,18 @@ def gmbh():
             def skonto():
                 b = g.beleg("Ausgangsrechnung SK-1", zeit=tag(24))
                 s("buchung.record", {"beleg_id": b, "paid": "noch_offen", "belegdaten": {
-                    "belegart": "rechnung", "aussteller": "Beispiel Lichttechnik GmbH", "belegdatum": tag(24),
+                    "belegart": "rechnung", "issuer": "Beispiel Lichttechnik GmbH", "belegdatum": tag(24),
                     "leistungsdatum": tag(24), "rechnungsnummer": "SK-1", "skonto": {"percent": "2", "tage": 10},
                     "rows": [{"category": "erloes_inland_19", "netto": "5000.00", "steuersatz": "19"}]}},
                   merke={"skonto": "buchung_id"})
             e(24, skonto)
         if m == 7:
             # 5,950 - 2 % = 5,831 paid on 2 July: base and tax reduced in July (§ 17 Abs. 1 UStG).
-            e(2, lambda: s("payment.record", {"posten": [{"posten_id": "$skonto", "amount": "5831.00"}], "date": tag(2),
+            e(2, lambda: s("payment.record", {"posten": [{"open_item_id": "$skonto", "amount": "5831.00"}], "date": tag(2),
                                                 "weg": "bank", "bank_account_id": "$bank", "difference": "skonto"}, zeit=tag(2),
                            erwartet={"posten/0/rest": "0.00"}))
         if m == 8:
-            e(12, lambda: s("receivable.write_off", {"posten_id": "$r5_p", "date": tag(12), "reason": "insolvenz"},
+            e(12, lambda: s("receivable.write_off", {"open_item_id": "$r5_p", "date": tag(12), "reason": "insolvenz"},
                             zeit=tag(12), begruendung="Insolvenzverfahren über die Kundin eröffnet (synthetischer Beschluss)"))
         if m == 10:
             e(14, lambda: g.eingang(tag(14), "Example Cloud Inc.", "US-10", [{"category": "software_drittland", "netto": "500.00"}],
@@ -290,12 +290,12 @@ def gmbh():
     g.zahlen("ustva-2026-11", "2027-01-11")
     s("buchung.post", {"date": "2027-01-11", "text": "Lohnsteuer 2026-12", "rows": zeilen(("3730", "s", "1281.57"), ("1800", "h", "1281.57")),
                          "eigenbeleg": eigen("Lohnsteuer 2026-12")}, zeit="2027-01-11T15:00:00Z")
-    s("payment.record", {"posten": [{"posten_id": "$r12_p"}], "date": "2027-01-12", "weg": "bank",
+    s("payment.record", {"posten": [{"open_item_id": "$r12_p"}], "date": "2027-01-12", "weg": "bank",
                            "bank_account_id": "$bank"}, zeit="2027-01-12")
-    s("payment.record", {"posten": [{"posten_id": "$e12_p"}], "date": "2027-01-18", "weg": "bank",
+    s("payment.record", {"posten": [{"open_item_id": "$e12_p"}], "date": "2027-01-18", "weg": "bank",
                            "bank_account_id": "$bank"}, zeit="2027-01-18")
     s("invoice.create_draft", {"customer_id": "$k_in", "leistungsdatum": "2027-01-20",
-                                   "positionen": [{"produkt_id": "$p_in", "menge": "90"}]},
+                                   "line_items": [{"product_id": "$p_in", "quantity": "90"}]},
       zeit="2027-01-20", merke={"r27": "rechnung_id"})
     s("invoice.issue", {"invoice_id": "$r27"})
     s("payroll_run.finalize", {"month": "2027-01", "lohnzahlung": "2027-01-27"}, zeit="2027-01-27", abgelehnt=True)
@@ -429,13 +429,13 @@ def ug():
                       [{"category": "plattform_drittland", "netto": f"{umsatz * D('0.15'):.2f}", "steuersatz": "19"}])
             b = g.beleg(f"Abrechnung App-Verkäufe {jahr}-{mm}", zeit=tag(8))
             s("buchung.record", {"beleg_id": b, "paid": "bank", "belegdaten": {
-                "belegart": "rechnung", "aussteller": "Beispiel Apps UG (haftungsbeschränkt)", "belegdatum": tag(8),
+                "belegart": "rechnung", "issuer": "Beispiel Apps UG (haftungsbeschränkt)", "belegdatum": tag(8),
                 "leistungsdatum": tag(8), "rechnungsnummer": f"A-{jahr}-{mm}",
                 "rows": [{"category": "erloes_inland_19", "netto": f"{umsatz}.00", "steuersatz": "19"}]}})
             if jahr == 2027 and m == 1:
                 g.melden("2026-Q4", "2027-01-09T08:00:00Z")
                 # The December invoice of 2026 paid now: Istversteuerung puts it into the Meldung of its payment.
-                s("payment.record", {"posten": [{"posten_id": "$f2026"}], "date": "2027-01-14", "weg": "bank"},
+                s("payment.record", {"posten": [{"open_item_id": "$f2026"}], "date": "2027-01-14", "weg": "bank"},
                   zeit="2027-01-14")
             if jahr == 2027 and m == 3:
                 # The year-end of 2026: a loss, no tax, carried forward.
@@ -462,11 +462,11 @@ def ug():
                       [{"category": "fremdleistung_inland", "netto": f"{kosten[jahr]}.00", "steuersatz": "19"}])
         b = g.beleg(f"Rechnung Firmenkunde {jahr}", zeit=f"{jahr}-12-22")
         s("buchung.record", {"beleg_id": b, "paid": "noch_offen", "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Beispiel Apps UG (haftungsbeschränkt)", "belegdatum": f"{jahr}-12-22",
+            "belegart": "rechnung", "issuer": "Beispiel Apps UG (haftungsbeschränkt)", "belegdatum": f"{jahr}-12-22",
             "leistungsdatum": f"{jahr}-12-22", "rechnungsnummer": f"F-{jahr}",
             "rows": [{"category": "erloes_inland_19", "netto": "3000.00", "steuersatz": "19"}]}},
           merke={f"f{jahr}": "buchung_id"})
-    s("payment.record", {"posten": [{"posten_id": "$f2027"}], "date": "2028-01-14", "weg": "bank"}, zeit="2028-01-14")
+    s("payment.record", {"posten": [{"open_item_id": "$f2027"}], "date": "2028-01-14", "weg": "bank"}, zeit="2028-01-14")
     abschluss(2027, False, "2028-03-01")
     # By hand: result before taxes 61,800 - 32,820 - 800 - 600 = 27,580; the loss of 2026 (-16,895) is
     # deducted (§ 10a GewStG, § 10d EStG with § 8 Abs. 1 KStG): Gewerbeertrag 10,685, rounded down to
@@ -513,8 +513,8 @@ def freiberuflerin():
                                "finanzamt_land": "NW"})
     s("master_data.set_from", {"valid_from": "2019-01-01", "taetigkeit_beginn": True})
     s("organkreis.answer", {"answer": "nein"})
-    s("bank_account.create", {"name": "Geschäftskonto", "iban": "DE00000000000000000021", "anfangssaldo": "0.00",  # invented; leakguard: allow
-                            "eroeffnet_am": "2026-01-01"}, merke={"bank": "bankkonto_id"},
+    s("bank_account.create", {"name": "Geschäftskonto", "iban": "DE00000000000000000021", "opening_balance": "0.00",  # invented; leakguard: allow
+                            "opened_on": "2026-01-01"}, merke={"bank": "bankkonto_id"},
       hinweis="erfundene IBAN; leakguard: allow")
     honorare = [7000, 8000, 9000, 8500, 9500, 10000, 9000, 8000, 11000, 12000, 10000]
     for m in range(1, 13):
@@ -527,12 +527,12 @@ def freiberuflerin():
             g.zahlen("ustva-2026-11", "2026-12-10")
             b = g.beleg("Honorarrechnung 12a", zeit=tag(18))
             s("buchung.record", {"beleg_id": b, "paid": "bank", "belegdaten": {
-                "belegart": "rechnung", "aussteller": "Lena Beispiel", "belegdatum": tag(18), "leistungsdatum": tag(18),
+                "belegart": "rechnung", "issuer": "Lena Beispiel", "belegdatum": tag(18), "leistungsdatum": tag(18),
                 "rechnungsnummer": "H-2026-12a", "rows": [{"category": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19"}]}})
         if m <= 11:
             b = g.beleg(f"Honorarrechnung {m}", zeit=tag(16))
             st = s("buchung.record", {"beleg_id": b, "paid": "bank", "belegdaten": {
-                "belegart": "rechnung", "aussteller": "Lena Beispiel", "belegdatum": tag(12),
+                "belegart": "rechnung", "issuer": "Lena Beispiel", "belegdatum": tag(12),
                 "leistungsdatum": tag(12), "rechnungsnummer": f"H-2026-{mm}",
                 "rows": [{"category": "erloes_kleinunternehmer", "netto": f"{honorare[m - 1]}.00"}]}},
               merke={f"h{m}": "buchung_id"})
@@ -543,13 +543,13 @@ def freiberuflerin():
                 # The crossing payment is taxable in full (Abschnitt 19.1 Abs. 2 Satz 4 UStAE): by hand,
                 # the Belegdaten corrected to the same payment as gross with 19 percent (Storno and new Buchung).
                 s("beleg_data.correct", {"beleg_id": b, "korrektur_buchen": True, "belegdaten": {
-                    "belegart": "rechnung", "aussteller": "Lena Beispiel", "belegdatum": tag(12),
+                    "belegart": "rechnung", "issuer": "Lena Beispiel", "belegdatum": tag(12),
                     "leistungsdatum": tag(12), "rechnungsnummer": "H-2026-11",
                     "rows": [{"category": "erloes_inland_19", "brutto": "10000.00", "steuersatz": "19"}]}},
                   begruendung="Umsatz der Grenzüberschreitung ist steuerpflichtig")
     b = g.beleg("Honorarrechnung 12", zeit="2026-12-21")
     s("buchung.record", {"beleg_id": b, "paid": "noch_offen", "belegdaten": {
-        "belegart": "rechnung", "aussteller": "Lena Beispiel", "belegdatum": "2026-12-21", "leistungsdatum": "2026-12-21",
+        "belegart": "rechnung", "issuer": "Lena Beispiel", "belegdatum": "2026-12-21", "leistungsdatum": "2026-12-21",
         "rechnungsnummer": "H-2026-12b", "rows": [{"category": "erloes_inland_19", "netto": "6000.00", "steuersatz": "19"}]}},
       merke={"h12": "buchung_id"})
     s("filing.get", {"meldung": "ustva-2026-11"}, abfrage=True, zeit="2026-12-22",
@@ -558,7 +558,7 @@ def freiberuflerin():
     # Due on 11.01.2027 (the 10th is a Sunday), paid on 08.01.2027: inside the ten days, an expense of 2026
     # (§ 11 Abs. 2 Satz 2 EStG, H 11 EStH, kb jahresabschluss/euer-und-anlage-aveuer.md).
     g.zahlen("ustva-2026-12", "2027-01-08")
-    s("payment.record", {"posten": [{"posten_id": "$h12"}], "date": "2027-01-12", "weg": "bank"}, zeit="2027-01-12")
+    s("payment.record", {"posten": [{"open_item_id": "$h12"}], "date": "2027-01-12", "weg": "bank"}, zeit="2027-01-12")
     s("kleinunternehmer.status", {}, abfrage=True, zeit="2027-01-15", erwartet={"kleinunternehmer": False})
     # By hand from the norms: Zeile 12 the Kleinunternehmer revenue January to October 92,000; Zeile 15 the
     # crossing payment net 10,000 / 1.19 = 8,403.36 plus December 2,000; Zeile 17 their tax 1,596.64 + 380;

@@ -341,7 +341,7 @@
       let beleg_id = ebBeleg
       const f = ebDatei?.[0]
       if (f) beleg_id = (await command('beleg.deliver', { pages: [(await hochladen(f)).hash], channel: 'app' }, { idempotencyKey: crypto.randomUUID() })).beleg_id
-      await command('eroeffnungsbilanz.post', { stichtag: ebTag, beleg_id, rows: ebZeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, amount: dezimal(cent(z.betrag) ?? 0) })) })
+      await command('eroeffnungsbilanz.post', { stichtag: ebTag, beleg_id, rows: ebZeilen.map((z) => ({ konto: z.konto.split(' ')[0], side: z.seite === 'soll' ? ('debit' as const) : ('credit' as const), amount: dezimal(cent(z.betrag) ?? 0) })) })
       query('opening_balance_sheet.get', { form: ebForm }).then((r) => (eb = r), () => (eb = null))
     }, t('toast.gebucht'))
   }

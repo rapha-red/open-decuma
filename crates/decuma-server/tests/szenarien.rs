@@ -177,7 +177,7 @@ impl Lauf {
                 .unwrap()
                 .iter()
                 .fold((Betrag::ZERO, Betrag::ZERO), |(s, h), z| {
-                    if z["seite"] == "soll" {
+                    if z["side"] == "debit" {
                         (s + b(&z["amount"]), h)
                     } else {
                         (s, h + b(&z["amount"]))
@@ -287,7 +287,7 @@ impl Lauf {
                     let eb = eb(bu);
                     for zz in bu["rows"].as_array().unwrap().iter().filter(|zz| zz["konto"] == k) {
                         let w = b(&zz["amount"]);
-                        let soll_seite = zz["seite"] == "soll";
+                        let soll_seite = zz["side"] == "debit";
                         if eroeffnung.is_none_or(|e| dat >= e) {
                             alle += if soll_seite { w } else { -w };
                         }
@@ -319,9 +319,9 @@ impl Lauf {
                     .await
                 {
                     // An Erfolgskonto counts from the start of the Wirtschaftsjahr.
-                    let blatt = b(&bl["endsaldo"])
+                    let blatt = b(&bl["closing_balance"])
                         - if erfolg(&art) {
-                            b(&bl["anfangssaldo"])
+                            b(&bl["opening_balance"])
                         } else {
                             Betrag::ZERO
                         };
@@ -446,10 +446,10 @@ impl Lauf {
                 tag(m["period"]["von"].as_str().unwrap()),
                 tag(m["period"]["bis"].as_str().unwrap()),
             );
-            if m["frist"]["abgabe_bis"] != f["abgabe_bis"] {
+            if m["frist"]["due_on"] != f["due_on"] {
                 self.fund(format!(
                     "ustva-{kennung}: Frist of the Meldung {} != Fristen list {}",
-                    m["frist"]["abgabe_bis"], f["abgabe_bis"]
+                    m["frist"]["due_on"], f["due_on"]
                 ));
             }
             for kz in m["kennzahlen"].as_array().cloned().unwrap_or_default() {

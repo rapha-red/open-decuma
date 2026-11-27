@@ -27,15 +27,19 @@ use crate::{actor_json, betrieb, internal, json, not_found, validation};
 #[serde(deny_unknown_fields)]
 pub struct PositionEingabe {
     #[serde(default)]
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Option<Uuid>,
     #[serde(default)]
     #[serde(rename = "name")]
     pub bezeichnung: Option<String>,
     #[serde(default = "eins")]
+    #[serde(rename = "quantity", alias = "menge")]
     pub menge: Betrag,
     #[serde(default)]
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: Option<String>,
     #[serde(default)]
+    #[serde(rename = "net_price", alias = "preis_netto")]
     pub preis_netto: Option<Betrag>,
     #[serde(default)]
     #[serde(rename = "category")]
@@ -65,10 +69,12 @@ pub struct RechnungEingabe {
     pub betrieb_id: Option<Uuid>,
     #[serde(rename = "customer_id")]
     pub kunde_id: Uuid,
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Vec<PositionEingabe>,
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "supply_period", alias = "leistungszeitraum")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
@@ -181,17 +187,22 @@ pub fn anzahlung_hinweis(datum: Option<NaiveDate>, zeitraum: Option<Leistungszei
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct Position {
     pub pos: u32,
+    #[serde(rename = "product_id", alias = "produkt_id")]
     pub produkt_id: Option<Uuid>,
     #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "quantity", alias = "menge")]
     pub menge: Betrag,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
+    #[serde(rename = "net_price", alias = "preis_netto")]
     pub preis_netto: Betrag,
     pub netto: Betrag,
     #[serde(rename = "category")]
     pub kategorie: String,
     pub steuersatz: Betrag,
     pub steuerschluessel: String,
+    #[serde(rename = "treatment", alias = "behandlung")]
     pub behandlung: String,
 }
 
@@ -296,6 +307,7 @@ pub struct RechnungSchritt {
 pub struct RechnungBezug {
     #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: NaiveDate,
 }
 
@@ -312,15 +324,18 @@ pub struct Rechnung {
     pub nummer: Option<String>,
     pub quelle: Option<String>,
     pub eigene_nummer: bool,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: Option<NaiveDate>,
     #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
     pub leistungsdatum: Option<NaiveDate>,
+    #[serde(rename = "supply_period", alias = "leistungszeitraum")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(rename = "customer")]
     pub kunde: Geschaeftspartner,
     #[serde(rename = "sender")]
     pub absender: Absender,
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Vec<Position>,
     #[serde(rename = "totals")]
     pub summen: Summen,
@@ -337,6 +352,7 @@ pub struct Rechnung {
     #[serde(rename = "recurring_invoice_id")]
     pub serie_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     pub offen: Betrag,
     #[serde(rename = "paid")]
@@ -360,6 +376,7 @@ pub struct Rechnung {
     /// Storno, Korrektur, Berichtigung: the reason given (invoice.storno) and its day.
     #[serde(rename = "reason")]
     pub grund: Option<String>,
+    #[serde(rename = "effective_on", alias = "wirksam_am")]
     pub wirksam_am: Option<NaiveDate>,
     /// steuer_zu_hoch: the recipient is an Unternehmer (§ 14c Abs. 1, Abschnitt 14c.1 Abs. 1a UStAE).
     pub empfaenger_unternehmer: Option<bool>,
@@ -394,6 +411,7 @@ pub struct Rechnungszeile {
     pub kunde_id: Uuid,
     #[serde(rename = "customer")]
     pub kunde: String,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: Option<NaiveDate>,
     #[serde(rename = "due_on")]
     pub faellig_am: Option<NaiveDate>,
@@ -728,14 +746,14 @@ pub fn fehlend(
     for p in pos {
         if p.einheit.trim().is_empty() {
             fehlt(
-                format!("positionen.{}.einheit", p.pos),
+                format!("line_items.{}.unit", p.pos),
                 format!("Einheit der Position {}", p.pos),
                 format!("unit of position {}", p.pos),
             );
         }
         if p.menge.is_zero() {
             fehlt(
-                format!("positionen.{}.menge", p.pos),
+                format!("line_items.{}.quantity", p.pos),
                 format!("Menge der Position {}", p.pos),
                 format!("quantity of position {}", p.pos),
             );
@@ -2591,6 +2609,7 @@ pub struct AusstellenPayload {
     #[serde(rename = "invoice_id")]
     pub rechnung_id: Uuid,
     #[serde(default)]
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: Option<NaiveDate>,
     /// The answer to the question of a Rechnung to a Kunde with Anzahlungen received and not
     /// settled: none of them belongs to this supply.
@@ -3731,6 +3750,7 @@ pub struct RechnungEinliefern {
     pub kunde_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: String,
+    #[serde(rename = "invoice_date", alias = "rechnungsdatum")]
     pub rechnungsdatum: NaiveDate,
     #[serde(default)]
     #[serde(rename = "due_on")]
@@ -3738,8 +3758,10 @@ pub struct RechnungEinliefern {
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
     #[serde(default)]
+    #[serde(rename = "supply_period", alias = "leistungszeitraum")]
     pub leistungszeitraum: Option<Leistungszeitraum>,
     #[serde(default)]
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Option<Vec<PositionEingabe>>,
     #[serde(default)]
     pub netto: Option<Betrag>,
@@ -3974,15 +3996,15 @@ impl Command for Lesen {
 
 const RECHNUNGEN: Spalten = Spalten {
     text: &["number", "customer"],
-    datum: Some("rechnungsdatum"),
+    datum: Some("invoice_date"),
     kategorien: &["state", "customer_id", "kind"],
-    sortierbar: &["rechnungsdatum", "number", "brutto", "due_on"],
+    sortierbar: &["invoice_date", "number", "brutto", "due_on"],
     csv: Some(&[
         "number",
         "kind",
         "state",
         "customer",
-        "rechnungsdatum",
+        "invoice_date",
         "due_on",
         "netto",
         "brutto",

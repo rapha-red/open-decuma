@@ -60,6 +60,7 @@ pub struct Bereitschaft {
     /// The filing: umsatzsteuer_voranmeldung (always first) or jahresabschluss.
     pub meldung: String,
     /// Whether the Mandant files it at all.
+    #[serde(rename = "to_file", alias = "abzugeben")]
     pub abzugeben: bool,
     /// Why it is or is not filed, where that is not the plain rule; one sentence.
     #[serde(rename = "reason")]

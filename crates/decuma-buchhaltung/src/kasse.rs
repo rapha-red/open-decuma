@@ -55,6 +55,7 @@ pub struct Kasse {
     pub name: String,
     pub konto: String,
     pub anfangsbestand: Betrag,
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: NaiveDate,
     pub bestand: Betrag,
 }
@@ -273,6 +274,7 @@ pub struct KasseNeu {
     pub konto: Option<String>,
     /// The counted cash at the start of `eroeffnet_am`.
     pub anfangsbestand: Betrag,
+    #[serde(rename = "opened_on", alias = "eroeffnet_am")]
     pub eroeffnet_am: NaiveDate,
 }
 
@@ -851,6 +853,7 @@ pub struct Eintrag {
 pub struct Kassenbuch {
     pub kasse: Kasse,
     pub anfangsbestand: Betrag,
+    #[serde(rename = "entries", alias = "eintraege")]
     pub eintraege: Vec<Eintrag>,
     pub endbestand: Betrag,
 }

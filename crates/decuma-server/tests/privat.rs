@@ -257,7 +257,7 @@ fn pruefe_basis(e: &Value) {
     let z = &e["result"]["zusammen"];
     assert_eq!(n(&z["einkommen"]), "71194", "{z}");
     assert_eq!(n(&z["festzusetzende_einkommensteuer"]), "11596");
-    assert_eq!(n(&z["erstattung"]), "2904");
+    assert_eq!(n(&z["refund"]), "2904");
     assert_eq!(n(&e["result"]["unterschied"]), "249");
     assert_eq!(e["frist"]["kind"], "antrag");
     assert_eq!(e["frist"]["date"], "2029-12-31");
@@ -945,7 +945,7 @@ async fn a_betrieb_with_bookings_takes_no_typed_profit() {
         &m,
         "buchung.record",
         json!({ "beleg_id": beleg, "betrieb_id": b["id"], "belegdaten": {
-            "belegart": "rechnung", "aussteller": "Papier Muster KG", "belegdatum": "2026-03-01", "leistungsdatum": "2026-03-01",
+            "belegart": "rechnung", "issuer": "Papier Muster KG", "belegdatum": "2026-03-01", "leistungsdatum": "2026-03-01",
             "rechnungsnummer": "R-7", "brutto": "119.00",
             "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } }),
     )
@@ -1159,7 +1159,7 @@ async fn the_seeded_households() {
         .await;
     let z = &h["result"]["zusammen"];
     assert_eq!(
-        (n(&z["einkommen"]), n(&z["erstattung"])),
+        (n(&z["einkommen"]), n(&z["refund"])),
         ("78894".into(), "512".into()),
         "{z}"
     );
@@ -1194,7 +1194,7 @@ async fn the_seeded_households() {
     assert_eq!(est.len(), 1, "{fl}");
     assert_eq!(
         (
-            est[0]["abgabe_bis"].as_str(),
+            est[0]["due_on"].as_str(),
             est[0]["lage"].as_str(),
             est[0]["payment_until"].is_null()
         ),
@@ -1235,7 +1235,7 @@ async fn the_seeded_households() {
         .await;
     let r = &e["result"]["einzeln"][0];
     assert_eq!(
-        (n(&r["zu_versteuerndes_einkommen"]), n(&r["erstattung"])),
+        (n(&r["zu_versteuerndes_einkommen"]), n(&r["refund"])),
         ("17473".into(), "-1022".into()),
         "{r}"
     );

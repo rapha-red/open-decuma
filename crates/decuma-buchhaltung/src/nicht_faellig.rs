@@ -18,6 +18,7 @@ use crate::{betrieb, regeln};
 /// The tax of an open Ist Forderung not yet due on a day, per Konto „nicht fällig“.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct OffeneSteuer {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: i64,
@@ -135,6 +136,7 @@ pub struct Umgebucht {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct UmbuchungEintrag {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     pub buchung_id: Uuid,
     #[serde(rename = "number")]

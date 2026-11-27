@@ -65,7 +65,7 @@ impl Entscheider {
         .await?;
         tx.rollback().await?;
         for u in umsaetze {
-            self.fragen(event, "bank_transaction.propose_category", json!({ "umsatz_id": u }))
+            self.fragen(event, "bank_transaction.propose_category", json!({ "bank_transaction_id": u }))
                 .await?;
         }
         Ok(())

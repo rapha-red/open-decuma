@@ -146,7 +146,7 @@
   // ---- Abschlussbuchungen ----
   let auf = $state<Record<string, boolean>>({})
   let eingabe = $state<Record<string, string>>({})
-  const betrag = (x: VS) => x.rows.filter((z) => z.seite === 'soll').reduce((a, z) => a + (c(z.amount) ?? 0), 0)
+  const betrag = (x: VS) => x.rows.filter((z) => z.side === 'debit').reduce((a, z) => a + (c(z.amount) ?? 0), 0)
   const istOffen = (x: VS) => auf[x.schluessel] ?? (x.state === 'frage' || x.state === 'ueberholt' || x.kind === 'markiert')
   const berechnete = $derived(am?.proposals.filter((x) => x.kind === 'berechnet' && x.state === 'vorgeschlagen' && x.rows.length) ?? [])
   /** Answer of an asked entry: the Angabe it names (a percent or an amount; left empty, the proposal from the own books is confirmed), else an amount under its own key. */
@@ -400,7 +400,7 @@
                   <p><button type="button" class="link-btn" use:tip={t('ja.b.verwerfen.tip')} onclick={() => angabe(`verzicht_${x.schluessel}`, { verzicht: true })}>{t('ja.b.verwerfen')}</button></p>
                 {/if}
                 {#if x.rows.length}
-                  <p class="small">{t('ja.b.konten')} {x.rows.map((z) => `${kname(z.konto)} ${t(z.seite === 'soll' ? 'ja.b.soll' : 'ja.b.haben')} ${geld(z.amount)}`).join(' · ')}</p>
+                  <p class="small">{t('ja.b.konten')} {x.rows.map((z) => `${kname(z.konto)} ${t(z.side === 'debit' ? 'ja.b.soll' : 'ja.b.haben')} ${geld(z.amount)}`).join(' · ')}</p>
                 {/if}
                 {#if ['abschreibung', 'gwg', 'sammelposten'].includes(x.schluessel)}<p class="small">{t('ja.b.anlagen')} <a href={`#/auswertungen/anlagen?jahr=${jahr}`}>{t('av.titel')}</a>.</p>{/if}
               </div>

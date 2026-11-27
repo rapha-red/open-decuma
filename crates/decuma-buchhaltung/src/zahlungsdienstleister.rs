@@ -423,12 +423,14 @@ impl Command for List {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MarkPayoutPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub payment_provider_id: Uuid,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PayoutMarked {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub payment_provider_id: Uuid,
     /// The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).

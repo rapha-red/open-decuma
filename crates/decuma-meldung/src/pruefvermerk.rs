@@ -230,6 +230,7 @@ pub struct NaechsteFrist {
     pub meldung: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
+    #[serde(rename = "due_on", alias = "abgabe_bis")]
     pub abgabe_bis: NaiveDate,
 }
 

@@ -44,7 +44,7 @@
   $effect(() => {
     if (sortiert) return
     sortiert = true
-    if (!route.query.sort) untrack(() => setQuery({ sort: '-buchungstag' }))
+    if (!route.query.sort) untrack(() => setQuery({ sort: '-posting_date' }))
   })
   function zaehlePassende() {
     query('bank_transaction.list', { filter: { state: ['offen'] }, per_page: 500 }).then((r) => (passend = (r as unknown as { rows: Umsatzzeile[] }).rows.filter((u) => u.passt).length), () => {})

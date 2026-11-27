@@ -393,6 +393,7 @@ pub struct SerieEingabe {
     #[serde(rename = "customer_id")]
     pub kunde_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Option<Vec<PositionEingabe>>,
     #[serde(default)]
     pub intervall: Option<Intervall>,
@@ -439,6 +440,7 @@ pub struct Serie {
     pub kunde_id: Uuid,
     #[serde(rename = "customer")]
     pub kunde: String,
+    #[serde(rename = "line_items", alias = "positionen")]
     pub positionen: Vec<PositionEingabe>,
     pub intervall: Intervall,
     pub erster_lauf: NaiveDate,

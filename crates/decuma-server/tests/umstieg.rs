@@ -680,7 +680,7 @@ async fn umstieg_im_laufenden_jahr() {
     // A Buchung before the cut lands in a period recorded as filed.
     let eb = json!({ "rationale": "Nachtrag", "empfaenger": "Muster GmbH", "zweck": "Test" });
     let r = i.ok(&t, &m, "buchung.post", json!({ "date": "2026-01-20", "text": "Nachtrag", "eigenbeleg": eb, "leistungsdatum": "2026-01-20",
-        "rows": [{ "konto": "4400", "seite": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1800", "seite": "soll", "amount": "119.00" }] })).await;
+        "rows": [{ "konto": "4400", "side": "credit", "amount": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1800", "side": "debit", "amount": "119.00" }] })).await;
     assert!(codes(&r).contains(&"period_already_filed".to_string()), "{r}");
     i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
         .await;
@@ -1039,7 +1039,7 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     // key of the table ("3"), the imported line with the key it came in with ("101").
     let eb = json!({ "rationale": "Barverkauf", "empfaenger": "Muster Kunde", "zweck": "Test" });
     i.ok(&t, &m, "buchung.post", json!({ "date": "2026-04-15", "text": "Verkauf", "eigenbeleg": eb, "leistungsdatum": "2026-04-15",
-        "rows": [{ "konto": "4200", "seite": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1200", "seite": "soll", "amount": "119.00" }] })).await;
+        "rows": [{ "konto": "4200", "side": "credit", "amount": "100.00", "steuerschluessel": "UST_19" }, { "konto": "1200", "side": "debit", "amount": "119.00" }] })).await;
     i.ok(
         &t,
         &m,

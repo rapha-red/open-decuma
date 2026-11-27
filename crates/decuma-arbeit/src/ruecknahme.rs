@@ -1209,7 +1209,7 @@ impl Command for Zuruecknehmen {
             if let Some(u) = f.umsatz_id {
                 if geloest.insert(u) {
                     let r = ctx
-                        .ausfuehren("bank_transaction.unassign", json!({ "umsatz_id": u }), Some(&origin))
+                        .ausfuehren("bank_transaction.unassign", json!({ "bank_transaction_id": u }), Some(&origin))
                         .await?;
                     for s in r["storno_ids"].as_array().into_iter().flatten() {
                         if let Some(s) = s.as_str().and_then(|s| s.parse().ok()) {
@@ -1416,6 +1416,7 @@ pub struct Rueckgekehrt {
     /// Still unbooked.
     pub offen: bool,
     /// The Regel as it now stands matches it.
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
 }
 

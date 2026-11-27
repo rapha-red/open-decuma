@@ -67,6 +67,7 @@ pub struct Kennzahlwert {
     #[serde(rename = "name")]
     pub bezeichnung: String,
     pub quelle: Fundstelle,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
     pub exakt: Betrag,
     pub gemeldet: Betrag,
@@ -225,9 +226,11 @@ pub struct Meldung {
     pub formular: Formular,
     #[serde(rename = "rules")]
     pub regeln: Vec<RegelVersion>,
+    #[serde(rename = "open_cases", alias = "offene_vorgaenge")]
     pub offene_vorgaenge: Vec<OffenerVorgang>,
     // Internal: #141
     /// Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe.
+    #[serde(rename = "open_bank_transactions", alias = "offene_bankumsaetze")]
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
@@ -236,11 +239,13 @@ pub struct Meldung {
     #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
     pub organkreis: String,
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     pub wege: Vec<Weg>,
     pub frist: Option<Frist>,
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
+    #[serde(rename = "without_buchungen", alias = "ohne_buchungen")]
     pub ohne_buchungen: bool,
     #[serde(rename = "notices")]
     pub hinweise: Vec<Hinweis>,
@@ -1294,6 +1299,7 @@ pub struct FormularKennzahl {
     pub zeile: u32,
     #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "unit", alias = "einheit")]
     pub einheit: String,
     pub label: String,
     #[serde(rename = "name")]
@@ -1543,6 +1549,7 @@ pub struct FreigebenPayload {
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OhneBankumsatz {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     /// Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).
     #[serde(rename = "reason")]

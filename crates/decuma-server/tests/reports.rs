@@ -716,7 +716,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
         .await;
     let p = offen["rows"][0].clone();
     let konto_bank = bk["bank_accounts"][0]["bank_account_id"].clone();
-    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": p["posten_id"] }], "date": "2026-09-25", "weg": "bank", "bank_account_id": konto_bank })).await;
+    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": p["open_item_id"] }], "date": "2026-09-25", "weg": "bank", "bank_account_id": konto_bank })).await;
     let l2 = i.q(&t, &m, "report.liquidity", json!({})).await;
     assert_eq!(
         dec(&l2["bestand"]["amount"]),
@@ -788,7 +788,7 @@ async fn without_a_balance_sheet_bilanz_and_guv_are_refused() {
         &m,
         "buchung.post",
         json!({ "betrieb_id": b1, "date": "2026-06-01", "text": "Rechnung", "rows": [
-            { "konto": "1200", "seite": "soll", "amount": "100.00" }, { "konto": "9000", "seite": "haben", "amount": "100.00" }],
+            { "konto": "1200", "side": "debit", "amount": "100.00" }, { "konto": "9000", "side": "credit", "amount": "100.00" }],
             "eigenbeleg": { "rationale": "Beispiel", "empfaenger": "Muster", "zweck": "Rechnung" } }),
     )
     .await;
@@ -873,8 +873,8 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             &m3,
             "buchung.post",
             json!({ "date": "2026-06-01", "leistungsdatum": "2026-06-01", "text": "Rechnung", "rows": [
-            { "konto": "1400", "seite": "soll", "amount": "119.00" },
-            { "konto": "8400", "seite": "haben", "amount": "100.00", "steuerschluessel": "UST_19" }],
+            { "konto": "1400", "side": "debit", "amount": "119.00" },
+            { "konto": "8400", "side": "credit", "amount": "100.00", "steuerschluessel": "UST_19" }],
             "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Rechnung" } }),
         )
         .await;
@@ -906,7 +906,7 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             &t,
             &m3,
             "cash_box.create",
-            json!({ "name": "Kasse", "anfangsbestand": "0.00", "eroeffnet_am": "2026-01-01" }),
+            json!({ "name": "Kasse", "anfangsbestand": "0.00", "opened_on": "2026-01-01" }),
         )
         .await;
     assert_eq!(kasse["konto"], "1000", "{kasse}");
@@ -915,7 +915,7 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
             &t,
             &m3,
             "payment.record",
-            json!({ "posten": [{ "posten_id": op[0]["posten_id"] }], "date": "2026-06-02", "weg": "bar" }),
+            json!({ "posten": [{ "open_item_id": op[0]["open_item_id"] }], "date": "2026-06-02", "weg": "bar" }),
         )
         .await;
     assert_eq!(s, 200, "the Kasse of SKR03 (1000) takes the cash payment: {r}");
@@ -948,8 +948,8 @@ async fn refusals_of_reports_kontenrahmen_and_kostenstellen() {
     assert_eq!((s, r["next_command"].as_str()), (409, Some("betrieb.create")), "{r}");
     assert!(r["detail"].as_str().unwrap().contains("skr04"), "{r}");
     let mut buchung = json!({ "date": "2026-06-02", "text": "Werbung", "rows": [
-        { "konto": "6600", "seite": "soll", "amount": "50.00", "cost_center_id": ks },
-        { "konto": "1800", "seite": "haben", "amount": "50.00" }],
+        { "konto": "6600", "side": "debit", "amount": "50.00", "cost_center_id": ks },
+        { "konto": "1800", "side": "credit", "amount": "50.00" }],
         "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Werbung" } });
     i.ok(&t, &m, "buchung.post", buchung.clone()).await;
     let (s, r) = i
@@ -1007,7 +1007,7 @@ async fn two_bankkonten_on_one_konto_stand_on_their_own_sides() {
                 &t,
                 &m,
                 "bank_account.create",
-                json!({ "name": format!("Bank {n}"), "iban": iban, "anfangssaldo": "0.00", "eroeffnet_am": "2026-01-01" }),
+                json!({ "name": format!("Bank {n}"), "iban": iban, "opening_balance": "0.00", "opened_on": "2026-01-01" }),
             )
             .await;
         assert_eq!(k["konto"], "1800");
@@ -1031,7 +1031,7 @@ async fn two_bankkonten_on_one_konto_stand_on_their_own_sides() {
     .await;
     let op = i.q(&t, &m, "open_item.list", json!({})).await;
     for (p, b) in op["rows"].as_array().unwrap().iter().zip(&bank) {
-        i.ok(&t, &m, "payment.record", json!({ "posten": [{ "posten_id": p["posten_id"] }], "date": "2026-06-10", "weg": "bank", "bank_account_id": b }))
+        i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": p["open_item_id"] }], "date": "2026-06-10", "weg": "bank", "bank_account_id": b }))
             .await;
     }
     let k = i
@@ -1114,10 +1114,10 @@ async fn verlauf_and_search() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|z| z["aussteller"].is_string() && z["brutto"].is_string() && z["rechnungsnummer"].is_string())
+        .find(|z| z["issuer"].is_string() && z["brutto"].is_string() && z["rechnungsnummer"].is_string())
         .unwrap()
         .clone();
-    let name = mit["aussteller"].as_str().unwrap();
+    let name = mit["issuer"].as_str().unwrap();
     let r = i
         .q(&t, &m, "search", json!({ "text": &name[..name.len().min(8)] }))
         .await;
@@ -1210,7 +1210,7 @@ async fn personenkonten_decide_their_side_each() {
         (422, Some("validation")),
         "a Debitor is aktiv: {r}"
     );
-    let zeilen = |a: &str, b: &str, betrag: &str| json!([{ "konto": a, "seite": "soll", "amount": betrag }, { "konto": b, "seite": "haben", "amount": betrag }]);
+    let zeilen = |a: &str, b: &str, betrag: &str| json!([{ "konto": a, "side": "debit", "amount": betrag }, { "konto": b, "side": "credit", "amount": betrag }]);
     for (a, b, betrag) in [
         ("10001", "4400", "500.00"),
         ("1800", "10002", "300.00"),

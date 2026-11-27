@@ -190,7 +190,7 @@ fn zeilen_von(bu: &Value) -> Vec<BZeile> {
 
 pub(crate) fn anwenden(salden: &mut BTreeMap<String, Betrag>, z: &[BZeile]) {
     for l in z {
-        let v = if l.seite == "soll" { l.betrag } else { -l.betrag };
+        let v = if l.side == "debit" { l.betrag } else { -l.betrag };
         *salden.entry(l.konto.clone()).or_insert(Betrag::ZERO) += v;
     }
 }
@@ -304,7 +304,7 @@ fn muster_basis() -> Basis {
             zeile(
                 st,
                 &l.konto,
-                if l.seite == "soll" { l.betrag } else { -l.betrag },
+                if l.side == "debit" { l.betrag } else { -l.betrag },
                 &mut p,
             );
         }
@@ -1350,8 +1350,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     basis.zeilen.push(Zeile {
                         datum: st,
                         konto: l.konto.clone(),
-                        soll: if l.seite == "soll" { l.betrag } else { Betrag::ZERO },
-                        haben: if l.seite == "haben" { l.betrag } else { Betrag::ZERO },
+                        soll: if l.side == "debit" { l.betrag } else { Betrag::ZERO },
+                        haben: if l.side == "credit" { l.betrag } else { Betrag::ZERO },
                         kostenstelle: None,
                         eb: false,
                         sv: false,

@@ -179,13 +179,16 @@ pub struct FixkostenEingabe {
 #[serde(deny_unknown_fields)]
 pub struct Angaben {
     #[serde(default)]
+    #[serde(rename = "issuer_postal_address", alias = "aussteller_anschrift")]
     pub aussteller_anschrift: Option<String>,
     /// The Lieferant's Steuernummer or USt-IdNr..
     #[serde(default)]
+    #[serde(rename = "issuer_steuernummer", alias = "aussteller_steuernummer")]
     pub aussteller_steuernummer: Option<String>,
     #[serde(default)]
     pub empfaenger: Option<String>,
     #[serde(default)]
+    #[serde(rename = "recipient_postal_address", alias = "empfaenger_anschrift")]
     pub empfaenger_anschrift: Option<String>,
     /// The contract's unique number (contract, object or tenant number).
     #[serde(default)]

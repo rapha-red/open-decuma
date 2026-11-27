@@ -46,7 +46,7 @@
       const r = await command('buchung.post', {
         date: f.datum,
         text: f.text.trim(),
-        rows: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, amount: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, betrag_ist: z.steuerschluessel ? ('brutto' as const) : undefined, cost_center_id: z.kostenstelle || undefined })),
+        rows: zeilen.map((z) => ({ konto: z.konto.split(' ')[0], side: z.seite === 'soll' ? ('debit' as const) : ('credit' as const), amount: dezimal(cent(z.betrag) ?? 0), steuerschluessel: z.steuerschluessel || undefined, amount_is: z.steuerschluessel ? ('brutto' as const) : undefined, cost_center_id: z.kostenstelle || undefined })),
         belege: f.eigen || !f.beleg ? undefined : [f.beleg],
         eigenbeleg: f.eigen ? { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() } : undefined,
       })

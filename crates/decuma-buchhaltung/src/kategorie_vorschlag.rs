@@ -508,6 +508,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid) 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UmsatzPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
 }
 

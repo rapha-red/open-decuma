@@ -233,6 +233,7 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     pub belegart: Option<Belegart>,
     #[serde(default)]
+    #[serde(rename = "issuer", alias = "aussteller")]
     pub aussteller: Option<String>,
     #[serde(default)]
     pub belegdatum: Option<NaiveDate>,
@@ -251,14 +252,17 @@ pub struct BelegdatenEingabe {
     /// ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
     /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
     #[serde(default)]
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     // Internal: Books 4
     /// Invoice datum: full address of the issuer.
     #[serde(default)]
+    #[serde(rename = "issuer_postal_address", alias = "aussteller_anschrift")]
     pub aussteller_anschrift: Option<String>,
     // Internal: Books 4
     /// Invoice datum: the issuer's Steuernummer.
     #[serde(default)]
+    #[serde(rename = "issuer_steuernummer", alias = "aussteller_steuernummer")]
     pub aussteller_steuernummer: Option<String>,
     /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
     /// warning, never a refusal.
@@ -271,6 +275,7 @@ pub struct BelegdatenEingabe {
     // Internal: Books 4
     /// Invoice datum: the recipient's address.
     #[serde(default)]
+    #[serde(rename = "recipient_postal_address", alias = "empfaenger_anschrift")]
     pub empfaenger_anschrift: Option<String>,
     // Internal: Books 4
     /// Invoice datum: quantity and kind of the goods, or extent and kind of the service.
@@ -375,6 +380,7 @@ pub struct Erfassung {
     /// Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
     /// the opposite sign.
     #[serde(default)]
+    #[serde(rename = "refund", alias = "erstattung")]
     pub erstattung: bool,
     /// With `erstattung`: the day the money went back, which decides the period of the change of
     /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
@@ -400,6 +406,7 @@ pub struct Erfassung {
     #[serde(default)]
     pub gesellschafter_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "refunded", alias = "erstattet")]
     pub erstattet: Option<bool>,
     /// Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
     /// payment's or the supply's); asked when absent.
@@ -409,10 +416,12 @@ pub struct Erfassung {
     /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
     /// berichtigte Rechnung" until incoming_invoice.receive_amendment.
     #[serde(default)]
+    #[serde(rename = "wait_for_amendment", alias = "auf_berichtigung_warten")]
     pub auf_berichtigung_warten: bool,
     /// Set by incoming_invoice.receive_amendment when the correction does not work back: the
     /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
     #[serde(default)]
+    #[serde(rename = "amendment_received_on", alias = "berichtigung_zugang")]
     pub berichtigung_zugang: Option<NaiveDate>,
     // Internal: kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1
     /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
@@ -437,7 +446,9 @@ pub struct Erfassung {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Bewirtung {
+    #[serde(rename = "occasion", alias = "anlass")]
     pub anlass: String,
+    #[serde(rename = "participants", alias = "teilnehmer")]
     pub teilnehmer: Vec<String>,
 }
 
@@ -1410,7 +1421,7 @@ pub(crate) async fn erfassen(
             ),
             Some(A::FuerUnsAndererEmpfaenger) => ctx.warn(
                 "empfaenger_weicht_ab",
-                &format!("The invoice is made out to \"{wer}\": booked without Vorsteuer. Request a corrected invoice from the issuer."),
+                &format!("The invoice is made out to \"{wer}\": booked without Vorsteuer. Request a corrected invoice from the issuer; when it arrives, record it (beleg_data.correct)."),
                 &format!("Die Rechnung ist auf „{wer}“ ausgestellt: ohne Vorsteuer gebucht. Fordere beim Aussteller eine berichtigte Rechnung an."),
             ),
             Some(A::NichtFuerUns) => {

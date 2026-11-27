@@ -837,12 +837,14 @@ pub struct Eingangsrechnungszeile {
     pub rechnungsnummer: Option<String>,
     pub belegdatum: Option<chrono::NaiveDate>,
     pub brutto: Option<Betrag>,
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// offen, teilweise, bezahlt (also when booked straight on Bank, Kasse or a Gesellschafter), ohne_posten (not booked, or booked without a Posten and without a payment line).
     #[serde(rename = "payment")]
     pub zahlung: String,
     #[serde(rename = "remainder")]
     pub rest: Option<Betrag>,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     /// ok, fehlgeschlagen, nicht_geprueft.
     #[serde(rename = "check")]
@@ -868,7 +870,7 @@ const SPALTEN: decuma_commands::liste::Spalten = decuma_commands::liste::Spalten
         "supplier",
         "rechnungsnummer",
         "brutto",
-        "waehrung",
+        "currency",
         "payment",
         "remainder",
         "check",

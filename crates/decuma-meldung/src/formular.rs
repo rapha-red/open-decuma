@@ -776,7 +776,7 @@ pub fn auszahlung_offen(sp: Sprache, datum: NaiveDate) -> Pruefung {
                 "Für die Auszahlung vom {d} ist noch nicht festgelegt, welcher Tag als Vereinnahmung gilt. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
             ),
             Sprache::En => format!(
-                "For the payout of {d}, which day counts as the receipt is not chosen yet. Answer the Rückfrage in the Eingang; until then no Freigabe is possible."
+                "For the payout of {d}, which day counts as the receipt is not chosen yet. Answer the question in the inbox (question.answer); until then no Freigabe is possible."
             ),
         },
     }
@@ -800,7 +800,7 @@ pub fn gebuehr_offen(sp: Sprache, datum: NaiveDate, betrag: Betrag) -> Vec<Pruef
                     Sprache::De.eur(betrag)
                 ),
                 Sprache::En => format!(
-                    "Kennzahl {kz}: the payment provider's fee of {d} over {betrag} is not classified yet (tax-free or tax under § 13b UStG). Answer the Rückfrage in the Eingang; until then no Freigabe is possible."
+                    "Kennzahl {kz}: the payment provider's fee of {d} over {betrag} is not classified yet (tax-free or tax under § 13b UStG). Answer the question in the inbox (question.answer); until then no Freigabe is possible."
                 ),
             },
         })

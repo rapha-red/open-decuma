@@ -880,7 +880,7 @@ pub(crate) async fn mit_port_lesen(
             } else {
                 ctx.warn(
                     "not_read",
-                    "The Beleg could not be read automatically; enter its data.",
+                    "The Beleg could not be read automatically; enter its data (beleg_data.correct).",
                     "Der Beleg konnte nicht automatisch gelesen werden; erfasse seine Daten.",
                 );
             }
@@ -1254,6 +1254,7 @@ pub struct Vorgangszeile {
     #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
     /// ISO 4217 code of `betrag` where the Beleg is not in euro (the amount stays in its currency).
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
@@ -1283,7 +1284,7 @@ const EINGANG: Spalten = Spalten {
         "state",
         "zeile",
         "amount",
-        "waehrung",
+        "currency",
         "created_at",
         "question_open",
         "category",
@@ -1667,6 +1668,7 @@ pub struct Rueckfrage {
     pub zeilen: Vec<crate::bank::VorgelegteZeile>,
     /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
     /// exchange_rate.record and this rueckfrage_id.
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     #[serde(rename = "month")]
     pub monat: Option<String>,
@@ -1811,6 +1813,7 @@ pub struct Vorgang {
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Option<Uuid>,
     // Internal: Books 4
     /// The conversion of its current Buchung from a foreign currency, else null.
@@ -2034,6 +2037,7 @@ pub struct Belegzeile {
     pub nummer: i64,
     pub eingang_am: DateTime<Utc>,
     pub belegart: Option<Belegart>,
+    #[serde(rename = "issuer", alias = "aussteller")]
     pub aussteller: Option<String>,
     pub belegdatum: Option<NaiveDate>,
     pub rechnungsnummer: Option<String>,
@@ -2063,7 +2067,7 @@ pub struct Belegzeile {
 }
 
 const BELEGE: Spalten = Spalten {
-    text: &["aussteller", "rechnungsnummer", "number"],
+    text: &["issuer", "rechnungsnummer", "number"],
     datum: Some("eingang_am"),
     kategorien: &["status", "belegart", "payment", "betrieb_id"],
     sortierbar: &["eingang_am", "belegdatum", "brutto", "number"],
@@ -2071,7 +2075,7 @@ const BELEGE: Spalten = Spalten {
         "number",
         "eingang_am",
         "belegart",
-        "aussteller",
+        "issuer",
         "belegdatum",
         "rechnungsnummer",
         "brutto",

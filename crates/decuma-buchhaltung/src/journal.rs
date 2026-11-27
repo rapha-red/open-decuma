@@ -2320,9 +2320,11 @@ pub struct BlattZeile {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Blatt {
     pub konto: Konto,
+    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
     pub anfangssaldo: Betrag,
     #[serde(rename = "rows")]
     pub zeilen: Vec<BlattZeile>,
+    #[serde(rename = "closing_balance", alias = "endsaldo")]
     pub endsaldo: Betrag,
 }
 

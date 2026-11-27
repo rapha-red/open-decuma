@@ -38,8 +38,10 @@ pub struct Kandidat {
     /// posten, zahlung, umbuchung, rueckbuchung, fixkosten.
     #[serde(rename = "kind")]
     pub art: String,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Option<Uuid>,
     pub buchung_id: Option<Uuid>,
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Option<Uuid>,
     /// An expected expense of a recurring expense (art fixkosten).
     pub lauf_id: Option<Uuid>,
@@ -50,6 +52,7 @@ pub struct Kandidat {
     pub betrag: Betrag,
     #[serde(rename = "reasons")]
     pub gruende: Vec<Grund>,
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
 }
 
@@ -154,7 +157,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     #[allow(clippy::type_complexity)]
     let frei_rows: Vec<(Uuid, i64, NaiveDate, String, Betrag, String, bool, Option<String>)> = sqlx::query_as(
         "select b.id, b.nummer, b.datum, l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end), b.text,
-           coalesce(b.erfassung->>'paid' = 'card', false), b.erfassung->'belegdaten'->>'aussteller'
+           coalesce(b.erfassung->>'paid' = 'card', false), coalesce(b.erfassung->'belegdaten'->>'issuer', b.erfassung->'belegdaten'->>'aussteller')
          from buchung b join buchungszeile l on l.buchung_id = b.id
          where l.konto in (select konto from bankkonto) and b.storno_von is null
            and not exists (select 1 from buchung s where s.storno_von = b.id)
@@ -863,6 +866,7 @@ pub struct Umsatzzeile {
     pub zustand: String,
     #[serde(rename = "assigned")]
     pub zugeordnet: Betrag,
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
@@ -872,7 +876,9 @@ pub struct Umsatzzeile {
 pub struct Umsatzliste {
     #[serde(flatten)]
     pub liste: Liste<Umsatzzeile>,
+    #[serde(rename = "total_incoming", alias = "summe_eingang")]
     pub summe_eingang: Betrag,
+    #[serde(rename = "total_outgoing", alias = "summe_ausgang")]
     pub summe_ausgang: Betrag,
     #[serde(rename = "total_open")]
     pub summe_offen: Betrag,
@@ -941,6 +947,7 @@ pub struct Abgleich {
     #[serde(rename = "assigned")]
     pub zugeordnet: Betrag,
     pub offen: Betrag,
+    #[serde(rename = "matches", alias = "passt")]
     pub passt: bool,
     #[serde(rename = "candidates")]
     pub kandidaten: Vec<Kandidat>,
@@ -952,12 +959,14 @@ pub struct Abgleich {
     pub vorgang_id: Option<Uuid>,
     /// The balance of the Bankkonto after this line: the opening balance and every Bankumsatz up
     /// to it in the order of the bank (booking day, file, position in the file).
+    #[serde(rename = "balance_after", alias = "saldo_danach")]
     pub saldo_danach: Betrag,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UmsatzId {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
 }
 
@@ -1045,12 +1054,14 @@ pub enum Differenz {
 #[schemars(rename = "AbgleichZuordnenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ZuordnenPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(default)]
     pub posten: Option<Vec<Uuid>>,
     #[serde(default)]
     pub zahlung_buchung_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "transfer_bank_transaction_id", alias = "umbuchung_umsatz_id")]
     pub umbuchung_umsatz_id: Option<Uuid>,
     #[serde(default)]
     pub erfassung: Option<Erfassung>,
@@ -1065,6 +1076,7 @@ pub struct ZuordnenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichZugeordnet")]
 pub struct Zugeordnet {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
     pub posten: Vec<PostenStand>,
@@ -1744,6 +1756,7 @@ pub struct PassendePayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct UmsatzBuchung {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub buchung_id: Uuid,
 }
@@ -1825,6 +1838,7 @@ impl Command for PassendeZuordnen {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Geloest {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub storno_ids: Vec<Uuid>,
     pub posten: Vec<Uuid>,
@@ -1899,6 +1913,7 @@ pub enum Antwort {
 #[schemars(rename = "AbgleichKlaerenPayload")]
 #[serde(deny_unknown_fields)]
 pub struct KlaerenPayload {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(rename = "answer")]
     pub antwort: Antwort,
@@ -1919,6 +1934,7 @@ pub struct KlaerenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AbgleichGeklaert")]
 pub struct Geklaert {
+    #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(rename = "question_id")]
     pub rueckfrage_id: Uuid,

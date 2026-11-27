@@ -758,6 +758,7 @@ pub struct Anmeldung {
     #[serde(rename = "release")]
     pub freigabe: Option<FreigabeInfo>,
     /// What keeps the Freigabe, or none.
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     /// After an Übermittlung: the Kennzahlen whose computed value differs from the transmitted one.
     #[serde(rename = "deviations")]

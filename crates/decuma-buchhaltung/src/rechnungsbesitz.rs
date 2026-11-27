@@ -88,6 +88,7 @@ pub(crate) async fn zeitraum_und_schritt(ctx: &mut Ctx, tag: NaiveDate) -> Resul
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Offener {
     pub beleg_id: Uuid,
+    #[serde(rename = "issuer", alias = "aussteller")]
     pub aussteller: Option<String>,
     pub rechnungsnummer: Option<String>,
     pub belegdatum: NaiveDate,

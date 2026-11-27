@@ -17,8 +17,8 @@ fn umbuchung(betrag: &str) -> Value {
         "date": "2026-01-20",
         "text": "Wechselgeld in die Kasse",
         "rows": [
-            { "konto": "1600", "seite": "soll", "amount": betrag },
-            { "konto": "1800", "seite": "haben", "amount": betrag },
+            { "konto": "1600", "side": "debit", "amount": betrag },
+            { "konto": "1800", "side": "credit", "amount": betrag },
         ],
         "eigenbeleg": { "rationale": "Umbuchung zwischen eigenen Konten, kein fremder Beleg", "empfaenger": "Kasse", "zweck": "Wechselgeld" },
     })

@@ -2316,7 +2316,7 @@ impl Command for DatevExportieren {
         if offene > 0 {
             ctx.warn(
                 "export_has_open_cases",
-                &format!("{offene} Vorgänge in the Eingang are not booked yet; the export holds only what is booked."),
+                &format!("{offene} Vorgänge in the Eingang are not booked yet (inbox.list); the export holds only what is booked."),
                 &format!("{offene} Vorgänge im Eingang sind noch nicht gebucht; der Export enthält nur Gebuchtes."),
             );
         }

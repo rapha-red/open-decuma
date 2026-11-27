@@ -113,6 +113,7 @@ pub struct Frist {
     pub zeitraum: ZeitraumInfo,
     pub dauerfristverlaengerung: bool,
     /// Last day for filing, after the shift.
+    #[serde(rename = "due_on", alias = "abgabe_bis")]
     pub abgabe_bis: NaiveDate,
     /// Last day for payment, after the shift; none where the payment follows a Bescheid
     /// (Einkommensteuererklärung).
@@ -121,8 +122,10 @@ pub struct Frist {
     // Internal: kb fristen/feiertage-und-fristverschiebung.md, "Folgen für die Software"
     /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
     /// Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
+    #[serde(rename = "schonfrist_until", alias = "schonfrist_bis")]
     pub schonfrist_bis: Option<NaiveDate>,
     /// The days the end of the filing Frist moved past.
+    #[serde(rename = "postponed", alias = "verschoben")]
     pub verschoben: Vec<Verschiebung>,
     pub feiertagspruefung: Feiertagspruefung,
     /// Tooltip of the mark: what was and was not checked, in the caller's language.

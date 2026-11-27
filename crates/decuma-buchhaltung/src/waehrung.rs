@@ -21,6 +21,7 @@ struct KursRegel {
 /// A rate found for a currency and month.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Kurs {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// YYYY-MM.
     #[serde(rename = "month")]
@@ -411,6 +412,7 @@ pub(crate) async fn der_buchung(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<V
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KursEingabe {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     /// YYYY-MM.
     #[serde(rename = "month")]
@@ -429,6 +431,7 @@ pub struct KursEingabe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct KursErfasst {
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: String,
     #[serde(rename = "month")]
     pub monat: String,
@@ -521,6 +524,7 @@ impl Command for KursErfassen {
 #[serde(deny_unknown_fields)]
 pub struct KursListePayload {
     #[serde(default)]
+    #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
 }
 

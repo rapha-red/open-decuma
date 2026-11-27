@@ -146,7 +146,7 @@
           {#if offen(b)}
             <ul class="plain buchungszeilen">
               {#each b.rows as z (z.pos)}
-                <li><span>{app.profi ? `${z.konto} ` : ''}{z.konto_bezeichnung}{app.profi && z.steuerschluessel ? ` · ${z.steuerschluessel}` : ''}</span><span class="betrag">{z.seite === 'soll' ? t('journal.soll') : t('journal.haben')} {geld(z.amount)}</span></li>
+                <li><span>{app.profi ? `${z.konto} ` : ''}{z.konto_bezeichnung}{app.profi && z.steuerschluessel ? ` · ${z.steuerschluessel}` : ''}</span><span class="betrag">{z.side === 'debit' ? t('journal.soll') : t('journal.haben')} {geld(z.amount)}</span></li>
               {/each}
             </ul>
           {/if}

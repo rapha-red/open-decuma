@@ -1,6 +1,6 @@
 {
   "trennzeichen": ";",
-  "kodierung": "utf-8",
+  "encoding": "utf-8",
   "kopfzeilen": 1,
   "ueberschriften": ["Buchungstag", "Valuta", "Name", "IBAN", "Verwendungszweck", "Betrag", "Saldo", "Bankreferenz"],
   "fusszeilen": 0,
@@ -8,14 +8,14 @@
   "dezimaltrenner": ",",
   "tausendertrenner": ".",
   "columns": {
-    "buchungstag": 1,
-    "valuta": 2,
+    "posting_date": 1,
+    "value_date": 2,
     "name": 3,
     "iban": 4,
-    "verwendungszweck": 5,
+    "remittance_info": 5,
     "amount": 6,
     "saldo": 7,
-    "bankreferenz": 8
+    "bank_reference": 8
   },
   "vorzeichen": { "kind": "im_betrag" }
 }

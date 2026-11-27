@@ -155,6 +155,7 @@ pub struct JahrPayload {
 /// An Anlage with its record id and current state.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct AnlageZeile {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     pub buchung_id: Uuid,
     #[serde(flatten)]
@@ -609,8 +610,11 @@ pub struct GebaeudeAngabe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct AnlageAngelegt {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
+    #[serde(rename = "treatment", alias = "behandlung")]
     pub behandlung: String,
+    #[serde(rename = "acquisition_cost", alias = "anschaffungskosten")]
     pub anschaffungskosten: Betrag,
     #[serde(rename = "years")]
     pub jahre: Option<u32>,
@@ -1122,6 +1126,7 @@ async fn eine_anlage(ctx: &mut Ctx, id: Uuid) -> Result<(AnlageZeile, Jahr), Err
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NutzungsdauerAendern {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     #[serde(rename = "years")]
     pub jahre: u32,
@@ -1187,6 +1192,7 @@ impl Command for AnlageNutzungsdauerAendern {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AbgangPayload {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     #[serde(rename = "date")]
     pub datum: NaiveDate,
@@ -1343,6 +1349,7 @@ impl Command for AnlageArten {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FertigstellenPayload {
+    #[serde(rename = "asset_id", alias = "anlage_id")]
     pub anlage_id: Uuid,
     /// The day of completion or delivery (R 7.4 Abs. 1 EStR): the Abschreibung starts with it.
     #[serde(rename = "date")]
@@ -4894,7 +4901,7 @@ async fn sperren(
         .fetch_one(ctx.db())
         .await?;
     if !fest {
-        ctx.warn("feststellung_open", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made.", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
+        ctx.warn("feststellung_open", "The Feststellung by the Gesellschafter is not recorded yet; record it with its date when it is made (jahresabschluss.record_feststellung).", "Die Feststellung durch die Gesellschafter ist noch nicht vermerkt; vermerke sie mit ihrem Datum, wenn sie erfolgt ist.");
     }
     Ok(Gesperrt {
         jahr: j.jahr,

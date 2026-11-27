@@ -245,7 +245,7 @@ async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: By
             && let Some(Value::String(token)) = v.as_object_mut().and_then(|m| m.remove("token"))
         {
             // The browser keeps the token where scripts cannot read it.
-            let bis = v["laeuft_ab_am"]
+            let bis = v["expires_at"]
                 .as_str()
                 .and_then(|t| t.parse::<chrono::DateTime<chrono::Utc>>().ok());
             let max_age = bis.map_or(0, |b| (b - api.exec.clock.now()).num_seconds().max(0));

@@ -58,8 +58,8 @@
             <td><a href={kontoHref(z.konto)}>{#if app.profi}<span class="mono">{z.konto}</span> {/if}{z.konto_bezeichnung}</a></td>
             {#if app.profi}<td class="mono">{z.steuerschluessel ?? ''}</td>{/if}
             <td>{z.meldedatum ? datum(z.meldedatum) : ''}</td>
-            <td class="betrag">{z.seite === 'soll' ? geld(z.amount) : ''}</td>
-            <td class="betrag">{z.seite === 'haben' ? geld(z.amount) : ''}</td>
+            <td class="betrag">{z.side === 'debit' ? geld(z.amount) : ''}</td>
+            <td class="betrag">{z.side === 'credit' ? geld(z.amount) : ''}</td>
           </tr>
         {/each}
       </tbody>

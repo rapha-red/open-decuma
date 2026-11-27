@@ -150,6 +150,7 @@ pub(crate) async fn der_posten(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AusbuchenPayload {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     #[serde(rename = "date")]
     pub datum: NaiveDate,
@@ -165,6 +166,7 @@ pub struct Ausgebucht {
     pub buchung_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: i64,
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
 }
 
@@ -410,6 +412,7 @@ pub(crate) async fn rest_offen_melden(ctx: &mut Ctx, posten: Uuid, datum: NaiveD
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ErlassenPayload {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     /// The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
     #[serde(rename = "date")]
@@ -610,6 +613,7 @@ pub struct VerbindlichkeitAusbuchen;
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VerbindlichkeitPayload {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     /// The day of the decision: the Vorsteuer is corrected in its period.
     #[serde(rename = "date")]

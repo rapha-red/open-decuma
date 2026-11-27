@@ -116,6 +116,7 @@ pub struct Schaetzung {
     pub festzusetzende_einkommensteuer: Decimal,
     pub solidaritaetszuschlag: Decimal,
     pub kirchensteuer: Option<Decimal>,
+    #[serde(rename = "refund", alias = "erstattung")]
     pub erstattung: Decimal,
     #[serde(rename = "notice")]
     pub hinweis: String,
@@ -156,6 +157,7 @@ pub struct EstMeldung {
     /// None while an open point withholds the estimate.
     pub schaetzung: Option<Schaetzung>,
     pub offene_punkte: Vec<crate::befehle::Punkt>,
+    #[serde(rename = "release_missing", alias = "freigabe_fehlt")]
     pub freigabe_fehlt: Option<Schritt>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,

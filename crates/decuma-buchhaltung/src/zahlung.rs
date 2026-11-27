@@ -120,6 +120,7 @@ pub struct Zahlung {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct OffenerPosten {
     /// The buchung_id of the Buchung that created it.
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     #[serde(rename = "kind")]
     pub art: Art,
@@ -1106,6 +1107,7 @@ pub async fn bank_konto(ctx: &mut Ctx, id: Option<Uuid>) -> Result<(String, Opti
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PostenBetrag {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     /// Defaults to the remainder.
     #[serde(default)]
@@ -1136,11 +1138,13 @@ pub struct ZahlungEingabe {
     #[serde(default)]
     pub gesellschafter_id: Option<Uuid>,
     #[serde(default)]
+    #[serde(rename = "refunded", alias = "erstattet")]
     pub erstattet: Option<bool>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PostenStand {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
@@ -1439,6 +1443,7 @@ impl Command for OffenePostenListe {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PostenId {
+    #[serde(rename = "open_item_id", alias = "posten_id")]
     pub posten_id: Uuid,
 }
 

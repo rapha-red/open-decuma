@@ -200,7 +200,7 @@ impl I {
             m,
             "buchung.record",
             json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": {
-                "belegart": "rechnung", "aussteller": text, "belegdatum": datum, "leistungsdatum": datum,
+                "belegart": "rechnung", "issuer": text, "belegdatum": datum, "leistungsdatum": datum,
                 "rechnungsnummer": text, "rechnung_erhalten_am": datum,
                 "rows": [{ "category": kat, "netto": netto, "steuersatz": "19" }] } }),
         )
@@ -294,9 +294,9 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     let feb = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
     // Kennzahl 45 by the Leistungsausführung (ADR 0039): computed, not blocked.
     assert_ne!(
-        feb["freigabe_fehlt"]["code"], "pruefung_fehlgeschlagen",
+        feb["release_missing"]["code"], "pruefung_fehlgeschlagen",
         "{}",
-        feb["freigabe_fehlt"]
+        feb["release_missing"]
     );
     assert_eq!(kz(&feb, "45")["exakt"], "1500.00");
 
@@ -591,7 +591,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         "{r}"
     );
     let l = i.q(&t, &m, "filing.get", mel.clone()).await;
-    assert_eq!(l["offene_vorgaenge"][0]["case_id"], offen["case_id"]);
+    assert_eq!(l["open_cases"][0]["case_id"], offen["case_id"]);
     assert_eq!(
         l["stand"]["hash"], vorher,
         "an open Vorgang must not change the Meldungsstand"
@@ -624,8 +624,8 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     let alt = i.q(&t, &m, "buchung.get", json!({ "buchung_id": erste })).await;
     let neu = json!({ "date": "2026-04-02", "text": "AR-1 mit neuem Text", "leistungsdatum": "2026-03-10", "case_id": alt["case_id"],
         "belege": alt["belege"].as_array().unwrap().iter().map(|b| b["beleg_id"].clone()).collect::<Vec<_>>(),
-        "rows": [ { "konto": "1800", "seite": "soll", "amount": "1190.00" },
-                    { "konto": "4400", "seite": "haben", "amount": "1000.00", "steuerschluessel": "UST_19" } ] });
+        "rows": [ { "konto": "1800", "side": "debit", "amount": "1190.00" },
+                    { "konto": "4400", "side": "credit", "amount": "1000.00", "steuerschluessel": "UST_19" } ] });
     let (st, r) = i
         .cmd(
             &t,
@@ -739,7 +739,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
     );
     let l = i.q(&t2, &m2, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert_eq!(
-        (l["freigabe_fehlt"]["code"].as_str(), l["ohne_buchungen"].as_bool()),
+        (l["release_missing"]["code"].as_str(), l["without_buchungen"].as_bool()),
         (Some("steuernummer_fehlt"), Some(true))
     );
     // The Organkreis is a Stammdatum with dates (#141): from 15 February on, March is filed by the
@@ -778,7 +778,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         "{liste}"
     );
     let feb = i.q(&t3, &m3, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
-    assert_eq!(feb["freigabe_fehlt"]["code"], "organkreis_wechsel", "{feb}");
+    assert_eq!(feb["release_missing"]["code"], "organkreis_wechsel", "{feb}");
     i.ende().await;
 }
 
@@ -1127,7 +1127,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
                 &m,
                 "buchung.record",
                 json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": b, "paid": "bank", "belegdaten": {
-                "belegart": "rechnung", "aussteller": text, "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-10",
+                "belegart": "rechnung", "issuer": text, "belegdatum": "2026-03-10", "leistungsdatum": "2026-03-10",
                 "rechnungsnummer": text, "rechnung_erhalten_am": "2026-03-10",
                 "rows": [{ "category": "erloes_inland_19", "netto": netto, "steuersatz": "19" }] } }),
             )
@@ -1173,7 +1173,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
         .await;
     assert_eq!(codes(&r), ["period_already_filed"], "{r}");
     let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
-    assert_eq!(april["ohne_buchungen"], true, "the Storno counts in March, not April");
+    assert_eq!(april["without_buchungen"], true, "the Storno counts in March, not April");
     let l = i.q(&t, &m, "filing.get", mel.clone()).await;
     assert_eq!(
         (
@@ -1184,7 +1184,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
         (Some("berichtigung_noetig"), Some(2), Some("1000"))
     );
     assert_eq!(l["deviations"][0]["transmitted"], "1500");
-    let offen: Vec<Value> = l["offene_vorgaenge"]
+    let offen: Vec<Value> = l["open_cases"]
         .as_array()
         .unwrap()
         .iter()
@@ -1229,7 +1229,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
         &m,
         "buchung.record",
         json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": betriebe[0], "paid": "bank", "belegdaten": {
-        "belegart": "rechnung", "aussteller": "AR-L2", "belegdatum": "2026-03-20", "leistungsdatum": "2026-03-20",
+        "belegart": "rechnung", "issuer": "AR-L2", "belegdatum": "2026-03-20", "leistungsdatum": "2026-03-20",
         "rechnungsnummer": "AR-L2", "rechnung_erhalten_am": "2026-03-20",
         "rows": [{ "category": "erloes_inland_19", "netto": "2000.00", "steuersatz": "19" }] } }),
     )
@@ -1454,8 +1454,8 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
         json!({ "date": "2026-10-10", "text": "Cloud, nicht abziehbar", "leistungsdatum": "2026-10-10",
             "eigenbeleg": { "rationale": "Rechnung fehlt", "empfaenger": "Cloud Muster SARL", "zweck": "Cloud" },
             "rows": [
-                { "konto": "5923", "seite": "soll", "amount": "333.33", "steuerschluessel": "RC_EU_19", "vorsteuer_abziehbar": false },
-                { "konto": "1800", "seite": "haben", "amount": "333.33" } ] }),
+                { "konto": "5923", "side": "debit", "amount": "333.33", "steuerschluessel": "RC_EU_19", "vorsteuer_abziehbar": false },
+                { "konto": "1800", "side": "credit", "amount": "333.33" } ] }),
     )
     .await;
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-10" })).await;
@@ -1532,7 +1532,7 @@ async fn the_taetigkeit_of_the_betrieb_is_one_field() {
         .find(|x| x["meldungsart"] == "umsatzsteuererklaerung")
         .unwrap();
     assert_eq!(
-        (&ust["abgabe_bis"], &ust["period"]["bis"]),
+        (&ust["due_on"], &ust["period"]["bis"]),
         (&json!("2027-07-30"), &json!("2027-06-30")),
         "{ust}"
     );

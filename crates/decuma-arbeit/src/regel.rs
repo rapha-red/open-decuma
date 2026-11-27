@@ -868,7 +868,8 @@ impl Command for EntwurfAusVorgang {
             .as_str()
             .or(z["brutto"].as_str())
             .and_then(|b| b.parse().ok());
-        let aussteller = d["aussteller"].as_str().unwrap_or_default();
+        // Captures stored before the English names hold `aussteller`.
+        let aussteller = d["issuer"].as_str().or(d["aussteller"].as_str()).unwrap_or_default();
         if aussteller.is_empty() {
             return Err(kein_entwurf(
                 "the capture names no Aussteller",
@@ -897,7 +898,7 @@ impl Command for EntwurfAusVorgang {
             zeile["steuersatz"] = z["steuersatz"].clone();
         }
         let mut belegdaten = json!({
-            "aussteller": "{{aussteller}}",
+            "issuer": "{{aussteller}}",
             "belegdatum": "{{belegdatum}}",
             "rechnungsnummer": "{{rechnungsnummer}}",
             "brutto": "{{brutto}}",
@@ -966,7 +967,7 @@ impl Command for Vorlagen {
             bedingung: None,
             aktion: Aktion {
                 command: "open_item.write_off_remainder".into(),
-                payload: json!({ "posten_id": "{{posten_id}}", "date": "{{datum}}" }),
+                payload: json!({ "open_item_id": "{{posten_id}}", "date": "{{datum}}" }),
             },
         };
         Ok(vec![

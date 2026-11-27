@@ -109,7 +109,7 @@ test('Verwaltung: Ausschüttung prüfen, beschließen, unterschreiben, buchen', 
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', voranmeldungszeitraum: 'monat', besteuerungsart: 'soll', kleinunternehmer: false, finanzamt_land: 'NW' }, h))
   ok(await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: 'DE00' + '43'.padStart(18, '0'), anfangssaldo: '0.00', eroeffnet_am: '2026-01-01' }, h))
   for (const [k, b, text] of [['2900', '25000.00', 'Stammkapital'], ['2970', '10000.00', 'Gewinnvortrag'], ['7100', '42194.01', 'Zinserträge']]) {
-    ok(await api(page.request, 'commands', 'buchung.post', { date: '2026-06-30', text, rows: [{ konto: '1800', seite: 'soll', amount: b }, { konto: k, seite: 'haben', amount: b }], eigenbeleg: { rationale: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
+    ok(await api(page.request, 'commands', 'buchung.post', { date: '2026-06-30', text, rows: [{ konto: '1800', side: 'debit', amount: b }, { konto: k, side: 'credit', amount: b }], eigenbeleg: { rationale: 'synthetisch', empfaenger: 'Muster GmbH', zweck: text } }, h))
   }
   await page.goto('/#/steuern/verwaltung/ausschuettung')
   await expect(page.getByTestId('aus-rahmen')).toContainText('52.194,01')
@@ -216,7 +216,7 @@ test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermitte
   const h = { 'Decuma-Mandant': mandant! }
   expect((await api(page.request, 'commands', 'formation.start', { beurkundung: '2027-01-04' }, h)).status).toBe(200)
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
-  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', seite: 'soll', amount: '25000.00' }, { konto: '2900', seite: 'haben', amount: '25000.00' }] }, h)).status).toBe(200)
+  expect((await api(page.request, 'commands', 'eroeffnungsbilanz.post', { stichtag: '2027-01-04', beleg_id: e.beleg_id, rows: [{ konto: '1800', side: 'debit', amount: '25000.00' }, { konto: '2900', side: 'credit', amount: '25000.00' }] }, h)).status).toBe(200)
   await page.goto('/#/steuern/verwaltung/gruendung')
   await expect(page.getByTestId('fb-weg')).toContainText('übermittelt den Fragebogen für dich')
   await expect(page.getByTestId('eb-weg')).toContainText('übermittelt die E-Bilanz daraus für dich')
