@@ -37,6 +37,7 @@ pub enum Datenart {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FragebogenRechtsform")]
 #[serde(rename_all = "snake_case")]
 pub enum Rechtsform {
     Gmbh,
@@ -59,6 +60,7 @@ pub enum Activity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "FragebogenGewinnermittlung")]
 #[serde(rename_all = "snake_case")]
 pub enum Gewinnermittlung {
     /// § 4 Abs. 3 EStG, code 01.
@@ -323,6 +325,14 @@ pub fn questions(d: &Data, limits: Limits, sp: Sprache) -> Vec<Question> {
         if d.besteuerung == Some(Besteuerung::IstFreierBeruf) && d.activity != Some(Activity::FreierBeruf) {
             ask("besteuerung", "Istversteuerung for a freier Beruf needs the activity freier Beruf.", "Istversteuerung als freier Beruf setzt die Tätigkeit freier Beruf voraus.");
         }
+    }
+    // KapG: both years are mandatory (Regeln 180000213, 180000214); EUn asks them above.
+    if kapg && (d.turnover_start_year.is_none() || d.turnover_next_year.is_none()) {
+        ask(
+            "turnover_start_year",
+            "What Gesamtumsatz do you expect in the year of the start and the year after?",
+            "Welchen Gesamtumsatz erwartest du im Gründungsjahr und im Folgejahr?",
+        );
     }
     if d.turnover_start_year.is_some() && d.kleinunternehmer.is_none() {
         ask(

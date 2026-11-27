@@ -2750,7 +2750,8 @@ fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Res
     let betrag = |v: Option<&str>| -> Result<Option<Betrag>, String> {
         v.map(|x| x.parse().map_err(|_| format!("no amount: {x}"))).transpose()
     };
-    let a = &g["antworten_der_person"];
+    let leer = Value::Table(Default::default());
+    let a = g.get("antworten_der_person").unwrap_or(&leer);
     let kapg = datenart == Datenart::KapG;
     let rechtsform = match s(g, &["rechtsform"]) {
         Some("GmbH") => Some(Rechtsform::Gmbh),
@@ -2831,7 +2832,8 @@ fn fse_daten(g: &Value, datenart: decuma_verwaltung::elsterfse::Datenart) -> Res
         profit_start_year: betrag(pj("gruendungsjahr"))?.or(kapg.then_some(Betrag::ZERO)),
         profit_next_year: betrag(pj("folgejahr"))?,
         turnover_start_year: betrag(jahr("gesamtumsatz", "gruendungsjahr"))?,
-        turnover_next_year: betrag(jahr("gesamtumsatz", "folgejahr"))?,
+        // A case without the year after: the same Umsatz (mandatory field, checked by no case).
+        turnover_next_year: betrag(jahr("gesamtumsatz", "folgejahr").or(jahr("gesamtumsatz", "gruendungsjahr")))?,
         kleinunternehmer: match ku {
             Some("Verzicht") => Some(Kleinunternehmer::Waived),
             Some("in Anspruch genommen") => Some(Kleinunternehmer::Applies),
@@ -2900,54 +2902,28 @@ fn fse_wert(blaetter: &[(String, String)], pfad: &str) -> String {
         .unwrap_or_else(|| if unter { "geschrieben".into() } else { "nicht geschrieben".into() })
 }
 
-/// The verdicts of the oracle on every golden data set, one call (DECUMA_ORAKEL=1).
-fn fse_orakel() -> Option<&'static std::collections::BTreeMap<String, String>> {
-    static U: std::sync::OnceLock<Option<std::collections::BTreeMap<String, String>>> = std::sync::OnceLock::new();
-    U.get_or_init(|| {
-        if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
-            return None;
-        }
-        let mut dateien: Vec<String> = std::fs::read_dir(crate::wurzel().join("tests/cases/golden"))
-            .ok()?
-            .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|n| n.starts_with("elsterfse-") && n.ends_with(".xml"))
-            .map(|n| format!("tests/cases/golden/{n}"))
-            .collect();
-        dateien.sort();
-        let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/elsterfse-pruefen.sh"))
-            .current_dir(crate::wurzel())
-            .env("DECUMA_HEUTE", "2026-11-27")
-            .args(&dateien)
-            .output()
-            .ok()?;
-        if out.status.code() == Some(2) {
-            return None;
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        Some(
-            dateien
-                .into_iter()
-                .filter_map(|d| {
-                    let l = text
-                        .lines()
-                        .find(|l| l.strip_prefix("OK ") == Some(d.as_str()) || l.starts_with(&format!("ABGELEHNT {d}:")))?;
-                    Some((d, l.to_string()))
-                })
-                .collect(),
-        )
-    })
-    .as_ref()
-}
-
 /// Writes the data set of `daten` (no question open), compares it with its golden file, checks the
 /// rule over all cases that the product never stands as Vertreter, Steuerberater or
 /// Empfangsbevollmächtigter, and returns its leaves; the oracle verdict is read by [`fse_urteil`].
 fn fse_schreiben(name: &str, daten: &decuma_verwaltung::elsterfse::Data, diff: &mut Vec<String>) -> Vec<(String, String)> {
     use decuma_verwaltung::elsterfse;
     let xml = elsterfse::xml(daten, &elsterfse::Envelope { hersteller_id: "00000", testmerker: Some("700000004") });
-    if let Err(e) = crate::golden(&format!("elsterfse-{name}.xml"), &xml) {
+    // A data set with a Steuernummer is kept as its hash (the 13 digits would read as a real number
+    // to leakguard); the file the oracle reads is written to target/orakel.
+    let golden = if xml.contains(&fse_steuernummer()) {
+        crate::golden(
+            &format!("elsterfse-{name}.xml.sha256"),
+            &format!("{}  # sha256 of the data set (leakguard: allow)\n", hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes()))),
+        )
+    } else {
+        crate::golden(&format!("elsterfse-{name}.xml"), &xml)
+    };
+    if let Err(e) = golden {
         diff.push(e);
     }
+    let dir = crate::wurzel().join("target/orakel");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join(format!("elsterfse-{name}.xml")), &xml);
     let blaetter = fse_blaetter(&xml);
     if blaetter.iter().any(|(p, _)| p.contains("/Steuerberater[") || p.contains("/Empfangsbev[")) {
         diff.push(format!("{name}: Steuerberater or Empfangsbev written"));
@@ -2958,20 +2934,30 @@ fn fse_schreiben(name: &str, daten: &decuma_verwaltung::elsterfse::Data, diff: &
     blaetter
 }
 
+/// The oracle (schema and rules of the Jahresdokumentation) on the data sets of a case, written to
+/// target/orakel by [`fse_schreiben`]; skipped without DECUMA_ORAKEL=1 or its cache.
 fn fse_urteil(namen: &[String]) -> Result<(), String> {
-    let Some(u) = fse_orakel() else {
-        return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
-    };
-    let falsch: Vec<String> = namen
+    use crate::katalog_rechnungen::OHNE_ORAKEL;
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let dateien: Vec<String> = namen.iter().map(|n| format!("target/orakel/elsterfse-{n}.xml")).collect();
+    let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/elsterfse-pruefen.sh"))
+        .current_dir(crate::wurzel())
+        // The day the data sets are handed in: within the month after the starts of the cases
+        // (2027), after every date they carry (rule 180000552: no date in the future).
+        .env("DECUMA_HEUTE", "2027-04-15")
+        .args(&dateien)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.code() == Some(2) {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let falsch: Vec<String> = dateien
         .iter()
-        .filter_map(|n| {
-            let d = format!("tests/cases/golden/elsterfse-{n}.xml");
-            match u.get(&d) {
-                Some(l) if l.starts_with("OK ") => None,
-                Some(l) => Some(l.clone()),
-                None => Some(format!("{d}: no verdict")),
-            }
-        })
+        .filter(|d| !text.lines().any(|l| l.strip_prefix("OK ") == Some(d.as_str())))
+        .map(|d| text.lines().find(|l| l.contains(d.as_str())).unwrap_or(&format!("{d}: no verdict")).to_string())
         .collect();
     if falsch.is_empty() { Ok(()) } else { Err(falsch.join("; ")) }
 }
@@ -2990,8 +2976,9 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
     use decuma_commands::Sprache;
     use decuma_verwaltung::elsterfse::{self, Datenart, Gewinnermittlung, Kleinunternehmer};
     let id = s(f, &["id"]).unwrap_or_default();
-    let g = &f["gegeben"];
-    let e = &f["erwartet"];
+    let leer = Value::Table(Default::default());
+    let g = f.get("gegeben").unwrap_or(&leer);
+    let e = f.get("erwartet").unwrap_or(&leer);
     let grenzen = fse_grenzen(r);
     let mut diff = vec![];
     let mut geschrieben: Vec<String> = vec![];
@@ -3088,7 +3075,9 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
                 let nr = x["nr"].as_integer().ok_or("nr")?;
                 let art = if s(x, &["datenart"]) == Some("KapG") { Datenart::KapG } else { Datenart::EUn };
                 let mut y = toml::Table::new();
-                y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" }.into());
+                // The rest of a complete Fragebogen (synthetic, checked by no item of the case).
+                y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
+                y.insert("gesamtumsatz".into(), toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into());
                 let mut dt = fse_daten(&Value::Table(y), art)?;
                 dt.ust_idnr_request = Some(s(x, &["antwort_ust_idnr"]) == Some("beantragen"));
                 if art == Datenart::EUn {
