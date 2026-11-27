@@ -385,12 +385,22 @@ Commands:
           Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs.
   ertragsteuer.get
           The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the Rückfragen still open, the comparison with the tax expense of the Jahresabschluss and the forms.
+  est.bescheid_comparison
+          The comparison of an Einkommensteuerbescheid with the transmitted Einkommensteuererklärung, one row per line, a difference marked as own or as following from another line; refused without a released or recorded Erklärung.
+  est.bescheid_lines
+          The lines of an Einkommensteuerbescheid of a year that the comparison knows, in the order of the Bescheid.
+  est.confirm_bescheid
+          Confirms an Einkommensteuerbescheid ("Passt"): closes the check and its Einspruchsfrist in the calendar.
   est.get_filing
           The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
   est.input_sheet
           The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.
   est.mark_as_transmitted
           Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
+  est.prepare_einspruch
+          Prepares an Einspruch against an Einkommensteuerbescheid as an Einreichung with the fields the open layer never fills (Umfang, Begründung, Beweismittel).
+  est.record_bescheid
+          Records an Einkommensteuerbescheid typed or from its document: year, kind, date, way of Bekanntgabe, the lines (keys of est.bescheid_lines).
   est.release
           Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only.
   est.transmit

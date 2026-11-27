@@ -13,12 +13,13 @@
   import Refusal from '../lib/Refusal.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
+  import { JAHR } from '../lib/est.svelte'
 
   type Bescheid = Schemas['Bescheid']
   type Zeile = Schemas['EstBescheidZeile']
   const s = $derived(seg())
   const id = $derived(s[3] ?? '')
-  const jahr = 2025
+  const jahr = JAHR
   let error = $state<unknown>(null)
   let busy = $state(false)
   let neu = $state(0)
