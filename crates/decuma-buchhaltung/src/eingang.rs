@@ -1342,19 +1342,22 @@ fn rang(zustand: &str) -> u8 {
 }
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
+    // The Belege of a Vorgang as case.get reads them: delivered to it, or cited by its Buchung.
     let rows: Vec<VorgangRow> = sqlx::query_as(
-        "select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
-           (select array_agg(b.id order by b.nummer) from beleg b where b.vorgang_id = v.id),
-           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
+        "with vorgang_beleg as (select vorgang_id as vorgang, id from beleg where vorgang_id is not null
+           union select b.vorgang_id, bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id is not null)
+         select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
+           (select array_agg(b.id order by b.nummer) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
+           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)
              order by d.erfasst_am desc, d.id desc limit 1),
-           (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
+           (select min(b.eingang_am) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
            (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
              (select case when e.id is null then 'created' when e.kanal = 'app' then 'upload' when e.kanal = 'email' then 'email'
                 when e.kanal = 'datei_import' then 'bank' else 'api' end
-              from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
+              from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id) order by b.nummer limit 1) end,
            coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'),
            -- The gross amount where the Belegdaten carry none (lines typed net): the lines of the first
            -- standing Buchung without a tax role are the Gegenkonto, the amount owed or paid (also under

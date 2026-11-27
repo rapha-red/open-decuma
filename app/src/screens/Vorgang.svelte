@@ -75,10 +75,8 @@
     // The Kategorie the decision proposed stands preselected where the reading named none.
     zeilen = mitVorschlag(zeilenAus(fd), v?.proposal?.erfassung.belegdaten.rows)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
-    if (v?.state === 'neu' && beleg && !fd && !privat()) {
-      f.belegdatum ||= heute()
-      if (!zeilen.length) zeilen = [leereZeile()]
-    }
+    // The Belegdatum stays empty: today would be a guess that looks like a reading.
+    if (v?.state === 'neu' && beleg && !fd && !privat() && !zeilen.length) zeilen = [leereZeile()]
     kategorien(f.belegdatum || undefined).then((k) => (liste = k), () => {})
   }
 

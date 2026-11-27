@@ -46,6 +46,9 @@ test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Pa
 
   const form = page.getByRole('dialog', { name: 'Beleg erfassen' })
   await form.getByLabel('Aussteller').fill('Bürobedarf Muster')
+  // an unread Beleg leaves the Belegdatum empty (no guess)
+  await expect(form.getByLabel('Belegdatum')).toHaveValue('')
+  await form.getByLabel('Belegdatum').fill(heute())
   await form.getByLabel('Leistungsdatum').fill(heute())
   await form.getByLabel('Kategorie').first().selectOption({ label: a.satz })
   if (Object.keys(a.steuerschluessel).length > 1) await form.getByLabel(/^Steuersatz/).first().selectOption(sa)
@@ -266,6 +269,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   const sheet = page.getByRole('dialog')
   await sheet.getByRole('link', { name: 'Erfassen' }).click()
   const form = page.getByRole('dialog', { name: 'Beleg erfassen' })
+  await form.getByLabel('Belegdatum').fill(heute())
   await form.getByLabel('Leistungsdatum').fill(heute())
   await form.getByLabel('Kategorie').first().selectOption({ label: a.satz })
   await form.getByLabel('Betrag brutto').first().fill('11,90')
