@@ -1317,7 +1317,12 @@ async fn the_export_contains_payments_and_links() {
 /// each month in the other two formats adds nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_seed_reconciles() {
-    let i = seeded("2026-06-15T09:00:00Z", Some("muster-gmbh"), decuma_regelwerk::eingebaut()).await;
+    let i = seeded(
+        "2026-06-15T09:00:00Z",
+        Some("muster-gmbh"),
+        decuma_regelwerk::eingebaut(),
+    )
+    .await;
     let (_, r) = i
         .post(
             "/v1/commands/session.sign_in",

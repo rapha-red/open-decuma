@@ -619,7 +619,11 @@ async fn bescheid_vergleich_und_einspruch() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["reference"].as_str().is_some_and(|r| r.starts_with("einspruchsfrist")))
+        .find(|x| {
+            x["reference"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("einspruchsfrist"))
+        })
         .unwrap_or_else(|| panic!("{a}"));
     let (s, r) = i
         .post(

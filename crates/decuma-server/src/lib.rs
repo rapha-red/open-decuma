@@ -1101,8 +1101,10 @@ impl Abspielen {
     /// template): the variables it kept.
     pub fn mit_variablen(mut self, vars: &std::collections::BTreeMap<String, String>) -> Self {
         self.schritte.clear();
-        self.vars
-            .extend(vars.iter().map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))));
+        self.vars.extend(
+            vars.iter()
+                .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))),
+        );
         self
     }
 
@@ -1396,10 +1398,7 @@ mod seed_tests {
         assert_eq!(dateien, bekannt);
         for s in super::SEEDS {
             super::seed_zugang(s).unwrap();
-            assert!(
-                tests.contains(&format!("Some(\"{s}\")")),
-                "no test loads the seed {s}"
-            );
+            assert!(tests.contains(&format!("Some(\"{s}\")")), "no test loads the seed {s}");
         }
     }
 }

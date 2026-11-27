@@ -143,9 +143,10 @@ async fn start_seed(registrierung: decuma_mandant::Registrierung, gehostet: bool
     server_log();
     let (db, ablage_dir) = match seed {
         Some(name) => {
-            let (db, dir, _) = decuma_server::seeded_database(&admin_url(), name, "2026-01-01T00:00:00Z".parse().unwrap())
-                .await
-                .unwrap();
+            let (db, dir, _) =
+                decuma_server::seeded_database(&admin_url(), name, "2026-01-01T00:00:00Z".parse().unwrap())
+                    .await
+                    .unwrap();
             (db, dir)
         }
         None => (

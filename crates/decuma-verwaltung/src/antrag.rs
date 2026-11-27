@@ -232,7 +232,8 @@ async fn vorbereiten(ctx: &mut Ctx, a: Antrag) -> Result<Vorbereitet, Error> {
             steuer,
             begruendung,
         } => {
-            let w = crate::kalender::werte(ctx, "zahlungen", NaiveDate::from_ymd_opt(*jahr, 1, 1).unwrap_or(heute)).await?;
+            let w =
+                crate::kalender::werte(ctx, "zahlungen", NaiveDate::from_ymd_opt(*jahr, 1, 1).unwrap_or(heute)).await?;
             let jahressteuer = match (steuer, einkommen) {
                 (Some(s), _) => *s,
                 (None, Some(e)) if steuerart == "koerperschaftsteuer" => {

@@ -702,12 +702,23 @@ async fn seed_invarianten(name: &str, text: &str, auf: &str, erstes_jahr: i32) {
     drop(app);
     let _ = std::fs::remove_dir_all(dir);
     db.drop().await.unwrap();
-    assert!(l.funde.is_empty(), "{name}: {} findings:\n{}", l.funde.len(), l.funde.join("\n"));
+    assert!(
+        l.funde.is_empty(),
+        "{name}: {} findings:\n{}",
+        l.funde.len(),
+        l.funde.join("\n")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn invariants_of_the_seed_muster_gmbh() {
-    seed_invarianten("muster-gmbh", include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"), "mandant", 2026).await;
+    seed_invarianten(
+        "muster-gmbh",
+        include_str!("../../../tests/fixtures/seeds/muster-gmbh.json"),
+        "mandant",
+        2026,
+    )
+    .await;
 }
 
 /// Its first year closed: the opening values of 2027 equal the closing balances of 2026.
@@ -735,7 +746,13 @@ async fn invariants_of_the_seed_muster_freiberuflerin() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn invariants_of_the_seed_muster_gmbh_lohn() {
-    seed_invarianten("muster-gmbh-lohn", include_str!("../../../tests/fixtures/seeds/muster-gmbh-lohn.json"), "mandant", 2026).await;
+    seed_invarianten(
+        "muster-gmbh-lohn",
+        include_str!("../../../tests/fixtures/seeds/muster-gmbh-lohn.json"),
+        "mandant",
+        2026,
+    )
+    .await;
 }
 
 #[tokio::test]

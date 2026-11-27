@@ -174,10 +174,14 @@ async fn a_closed_version_is_not_read_and_a_nachtrag_is_applied() {
     laden(&exec.pool, &files, now()).await.unwrap();
     let mut conn = exec.pool.acquire().await.unwrap();
     let tag = |d: &str| d.parse::<chrono::NaiveDate>().unwrap();
-    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2025-12-31")).await.unwrap();
+    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2025-12-31"))
+        .await
+        .unwrap();
     assert_eq!(r.map(|r| r.gueltig_ab), Some(tag("2025-01-01")));
     // Only the 2025 version is loaded and it ends on 2025-12-31: nothing is valid in 2026.
-    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2026-03-01")).await.unwrap();
+    let r = decuma_regelwerk::gueltig(&mut conn, "frist", "beispiel", tag("2026-03-01"))
+        .await
+        .unwrap();
     assert!(r.is_none(), "{:?}", r.map(|r| r.gueltig_ab));
 
     let nachtrag = Datei {

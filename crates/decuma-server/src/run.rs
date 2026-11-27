@@ -295,7 +295,11 @@ pub async fn seeded_database(
     url: &str,
     name: &str,
     at: chrono::DateTime<chrono::Utc>,
-) -> Result<(decuma_store::DevDatabase, std::path::PathBuf, std::collections::BTreeMap<String, String>)> {
+) -> Result<(
+    decuma_store::DevDatabase,
+    std::path::PathBuf,
+    std::collections::BTreeMap<String, String>,
+)> {
     let migrator = crate::Open.migrator();
     let template = seeded_template(&crate::Open, url, &migrator, "", name, at).await?;
     let db = decuma_store::DevDatabase::copy_of(url, &template, &migrator).await?;
