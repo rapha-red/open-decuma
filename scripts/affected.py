@@ -37,6 +37,8 @@ def say(s=""):
 SELFTEST = [
     ("app/tests/zm.spec.ts", dict(specs={"zm"})),
     ("app/src/screens/Lohn.svelte", dict(specs={"bereiche", "lohn"})),
+    ("app/src/screens/PrivatEst.svelte", dict(specs={"privat"})),
+    ("app/src/screens/lohn/Zahlungen.svelte", dict(specs={"bereiche"})),
     ("app/src/lib/Refusal.svelte", dict(specs={"shell", "mandant", "screens"})),
     ("app/src/App.svelte", dict(specs={"shell", "mandant"})),
     ("docs/verification.md", dict(specs=set(), nextest="")),
@@ -201,9 +203,12 @@ def screen_specs(f, primary=False):
     """The specs that visit a screen (`/<name>` in the spec); primary: only the one(s) visiting it most."""
     if not f.startswith("app/src/screens/") or not f.endswith(".svelte"):
         return set()
-    n = re.escape(Path(f).stem)
-    hits = {s: len(re.findall(rf"/{n}\b", t, re.I)) for s, t in spec_text.items()}
-    top = max(hits.values())
+    # A screen in a folder (screens/lohn/Zahlungen) is its route under that folder first (/lohn/zahlungen).
+    for name in dict.fromkeys([Path(f).relative_to("app/src/screens").with_suffix("").as_posix(), Path(f).stem]):
+        hits = {s: len(re.findall(rf"/{re.escape(name)}\b", t, re.I)) for s, t in spec_text.items()}
+        top = max(hits.values())
+        if top:
+            break
     return {s for s, c in hits.items() if c and (c == top or not primary)}
 
 
