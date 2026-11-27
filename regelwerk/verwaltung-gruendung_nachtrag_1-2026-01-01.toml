@@ -1,0 +1,26 @@
+# Nachtrag to verwaltung-gruendung 2026 (regelwerk/README.md, "Nachtrag"): the version of the official
+# data set of the Fragebogen zur steuerlichen Erfassung that decuma-verwaltung::elsterfse writes
+# (kb verwaltung/fragebogen-datensatz-elsterfse.md, "Version": ERiC 44.3.6.0 knows 202401, Testmerker
+# optional, and 202501, Testmerker mandatory, so test cases only; the portal offered 202401 on
+# 27.11.2026). The writer refuses any other version.
+art = "verwaltung"
+kennung = "gruendung_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://download.elster.de/download/eric/eric_44/ERiC-44.3.6.0-Dokumentation.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # read in the ERiC documentation package 44.3.6.0 through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "fragebogen_datensatz"
+wert = "ElsterFSE"
+version = "202401"
+norm = "§ 138 Abs. 1b Satz 2 AO: nach amtlich vorgeschriebenem Datensatz über die amtlich bestimmte Schnittstelle; ERiC-Entwicklerhandbuch 44.3.6.0 Kap. 9.12"
+[eintrag.quelle]
+url = "https://download.elster.de/download/eric/eric_44/ERiC-44.3.6.0-Dokumentation.zip"
+abgerufen_am = 2026-11-27

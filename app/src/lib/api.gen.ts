@@ -6617,6 +6617,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/formation.fragebogen_file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it. */
+        post: operations["formation.fragebogen_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/frist.list": {
         parameters: {
             query?: never;
@@ -9141,6 +9158,11 @@ export interface components {
              */
             rechtstexte_angenommen?: boolean;
         };
+        /**
+         * @description What the person says the activity is; the product does not classify it.
+         * @enum {string}
+         */
+        Activity: "gewerbe" | "freier_beruf";
         ActorInfo: {
             id?: string | null;
             /** @description human, api_schluessel, regel, agent, system, anonymous. */
@@ -11474,6 +11496,8 @@ export interface components {
             name: string;
             saldo: string | number;
         };
+        /** @description Soll- or Istversteuerung; Ist with the reason the person gives. */
+        Besteuerung: "soll" | "ist_umsatz" | "ist_befreiung" | "ist_freier_beruf";
         /**
          * @description Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
          *     (https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).
@@ -11970,6 +11994,7 @@ export interface components {
              */
             language?: components["schemas"]["Sprache"] | null;
         };
+        Datenart: "KapG" | "EUn";
         DatevExport: {
             /** Format: uint */
             buchungen: number;
@@ -12633,6 +12658,8 @@ export interface components {
             /** @description offen, abgelaufen, angenommen or zurueckgezogen. */
             state: string;
         };
+        /** @enum {string} */
+        Einlage: "bar" | "sach";
         EinliefernPayload: {
             /**
              * Format: uuid
@@ -14407,6 +14434,107 @@ export interface components {
             ][];
             title: string;
         };
+        FragebogenAddress: {
+            city: string;
+            postcode: string;
+            /** @description Street and house number, as written ("Musterweg 5a"). */
+            street: string;
+        };
+        FragebogenDatei: {
+            content?: string | null;
+            datenart: components["schemas"]["Datenart"];
+            /** @description An Eröffnungsbilanz is due (KapG, or Betriebsvermögensvergleich). */
+            eroeffnungsbilanz: boolean;
+            /** @description `fragebogen-<datenart>.xml`, for the person to hand in; Decuma does not transmit it. */
+            file_name?: string | null;
+            media_type: string;
+            /** @description What the person still has to answer; while one is open there is no file. */
+            questions: components["schemas"]["FragebogenQuestion"][];
+            /** @description SHA-256 of the content, hex. */
+            sha256?: string | null;
+            version: string;
+        };
+        /**
+         * @description The answers of the person beyond the master data (all optional; what is missing comes back as a
+         *     question). Choices are taken only from here or from the master data, never preset.
+         */
+        FragebogenFilePayload: {
+            /**
+             * @description Einzelunternehmen: default the kind of activity of the Betrieb.
+             * @default null
+             */
+            activity?: components["schemas"]["Activity"] | null;
+            /**
+             * @description Default Soll from the master data; Ist needs its reason here.
+             * @default null
+             */
+            besteuerung?: components["schemas"]["Besteuerung"] | null;
+            /** @default null */
+            eingezahlt?: string | number | null;
+            /** @default null */
+            einlage?: components["schemas"]["Einlage"] | null;
+            /**
+             * Format: uint32
+             * @default null
+             */
+            employee?: number | null;
+            /**
+             * @description The Finanzamt the person chose (four digits); default the Bundesfinanzamtsnummer of the master data.
+             * @default null
+             */
+            finanzamt?: string | null;
+            /** @default null */
+            gewinnermittlung?: components["schemas"]["FragebogenGewinnermittlung"] | null;
+            /**
+             * @description Default the answer in the master data (kleinunternehmer).
+             * @default null
+             */
+            kleinunternehmer?: components["schemas"]["Kleinunternehmer"] | null;
+            /** @default null */
+            lohnsteuer?: string | number | null;
+            /**
+             * @description There is no Steuernummer yet: the Fragebogen asks for a new one (Neuaufnahme).
+             * @default false
+             */
+            no_steuernummer_confirmed?: boolean;
+            /**
+             * @description The natural persons named in the master data (Geschäftsführer, Gesellschafter), each with
+             *     first and last name as recorded together ("Anna Muster"), date of birth and address; an
+             *     Einzelunternehmer gives the own entry here too.
+             * @default []
+             */
+            persons?: components["schemas"]["FragebogenPerson"][];
+            /** @default null */
+            profit_next_year?: string | number | null;
+            /**
+             * @description KapG: expected Gewinn; Einzelunternehmen: expected Einkünfte of the activity.
+             * @default null
+             */
+            profit_start_year?: string | number | null;
+            /**
+             * @description Einzelunternehmen: the Religionsschlüssel of the official list (11: not kirchensteuerpflichtig).
+             * @default null
+             */
+            religion?: string | null;
+            /** @default null */
+            sacheinlage?: string | null;
+            /** @default  */
+            taetigkeit?: string;
+            /** @default null */
+            treuhand?: boolean | null;
+            /** @default null */
+            umsatz_folgejahr?: string | number | null;
+            /** @default null */
+            umsatz_gruendungsjahr?: string | number | null;
+            /** @default null */
+            ust_idnr_beantragen?: boolean | null;
+            /**
+             * @description Expected Zahllast of the year of the start; negative: Überschuss.
+             * @default null
+             */
+            zahllast?: string | number | null;
+        };
+        FragebogenGewinnermittlung: "einnahmenueberschussrechnung" | "betriebsvermoegensvergleich";
         FragebogenPayload: {
             /**
              * Format: uuid
@@ -14442,6 +14570,19 @@ export interface components {
             ust_idnr_beantragen?: boolean | null;
             /** @default null */
             zahllast?: string | number | null;
+        };
+        FragebogenPerson: {
+            /** @default null */
+            address?: components["schemas"]["FragebogenAddress"] | null;
+            /** Format: date */
+            date_of_birth?: string | null;
+            first_name: string;
+            last_name: string;
+        };
+        /** @description An answer the data set still needs, named by the field of [`Data`] (or of the payload). */
+        FragebogenQuestion: {
+            field: string;
+            question: string;
         };
         Freigabe: {
             /** Format: date-time */
@@ -15818,6 +15959,11 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /**
+         * @description The answer on the Kleinunternehmerregelung (§ 19 UStG).
+         * @enum {string}
+         */
+        Kleinunternehmer: "applies" | "waived";
         KleinunternehmerJahrPayload: {
             /**
              * Format: int32
@@ -38711,6 +38857,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gruendungscheckliste"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "formation.fragebogen_file": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["FragebogenFilePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragebogenDatei"];
                 };
             };
             /** @description Problem */

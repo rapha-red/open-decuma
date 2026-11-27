@@ -1740,6 +1740,14 @@
         ],
         "type": "object"
       },
+      "Activity": {
+        "description": "What the person says the activity is; the product does not classify it.",
+        "enum": [
+          "gewerbe",
+          "freier_beruf"
+        ],
+        "type": "string"
+      },
       "ActorInfo": {
         "properties": {
           "id": {
@@ -8476,6 +8484,32 @@
         ],
         "type": "object"
       },
+      "Besteuerung": {
+        "description": "Soll- or Istversteuerung; Ist with the reason the person gives.",
+        "oneOf": [
+          {
+            "enum": [
+              "soll"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "ist_umsatz",
+            "description": "Gesamtumsatz below the limit of § 20 Satz 1 Nr. 1 UStG.",
+            "type": "string"
+          },
+          {
+            "const": "ist_befreiung",
+            "description": "Exemption from bookkeeping (§ 20 Satz 1 Nr. 2 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "ist_freier_beruf",
+            "description": "Freier Beruf (§ 20 Satz 1 Nr. 3 UStG); Einzelunternehmen only.",
+            "type": "string"
+          }
+        ]
+      },
       "Besteuerungsart": {
         "description": "Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG\n(https://www.gesetze-im-internet.de/ustg_1980/__20.html, retrieved 2026-11-23).",
         "enum": [
@@ -10163,6 +10197,20 @@
           }
         },
         "type": "object"
+      },
+      "Datenart": {
+        "oneOf": [
+          {
+            "const": "KapG",
+            "description": "GmbH, UG (haftungsbeschränkt).",
+            "type": "string"
+          },
+          {
+            "const": "EUn",
+            "description": "Einzelunternehmen.",
+            "type": "string"
+          }
+        ]
       },
       "DatevExport": {
         "properties": {
@@ -11961,6 +12009,13 @@
           "expires_at"
         ],
         "type": "object"
+      },
+      "Einlage": {
+        "enum": [
+          "bar",
+          "sach"
+        ],
+        "type": "string"
       },
       "EinliefernPayload": {
         "additionalProperties": false,
@@ -17323,6 +17378,286 @@
         ],
         "type": "object"
       },
+      "FragebogenAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "postcode": {
+            "type": "string"
+          },
+          "street": {
+            "description": "Street and house number, as written (\"Musterweg 5a\").",
+            "type": "string"
+          }
+        },
+        "required": [
+          "street",
+          "postcode",
+          "city"
+        ],
+        "type": "object"
+      },
+      "FragebogenDatei": {
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "datenart": {
+            "$ref": "#/components/schemas/Datenart"
+          },
+          "eroeffnungsbilanz": {
+            "description": "An Eröffnungsbilanz is due (KapG, or Betriebsvermögensvergleich).",
+            "type": "boolean"
+          },
+          "file_name": {
+            "description": "`fragebogen-<datenart>.xml`, for the person to hand in; Decuma does not transmit it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "questions": {
+            "description": "What the person still has to answer; while one is open there is no file.",
+            "items": {
+              "$ref": "#/components/schemas/FragebogenQuestion"
+            },
+            "type": "array"
+          },
+          "sha256": {
+            "description": "SHA-256 of the content, hex.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "datenart",
+          "version",
+          "questions",
+          "media_type",
+          "eroeffnungsbilanz"
+        ],
+        "type": "object"
+      },
+      "FragebogenFilePayload": {
+        "additionalProperties": false,
+        "description": "The answers of the person beyond the master data (all optional; what is missing comes back as a\nquestion). Choices are taken only from here or from the master data, never preset.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Einzelunternehmen: default the kind of activity of the Betrieb."
+          },
+          "besteuerung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Besteuerung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Default Soll from the master data; Ist needs its reason here."
+          },
+          "eingezahlt": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "einlage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Einlage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "employee": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finanzamt": {
+            "default": null,
+            "description": "The Finanzamt the person chose (four digits); default the Bundesfinanzamtsnummer of the master data.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gewinnermittlung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FragebogenGewinnermittlung"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kleinunternehmer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kleinunternehmer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Default the answer in the master data (kleinunternehmer)."
+          },
+          "lohnsteuer": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "no_steuernummer_confirmed": {
+            "default": false,
+            "description": "There is no Steuernummer yet: the Fragebogen asks for a new one (Neuaufnahme).",
+            "type": "boolean"
+          },
+          "persons": {
+            "default": [],
+            "description": "The natural persons named in the master data (Geschäftsführer, Gesellschafter), each with\nfirst and last name as recorded together (\"Anna Muster\"), date of birth and address; an\nEinzelunternehmer gives the own entry here too.",
+            "items": {
+              "$ref": "#/components/schemas/FragebogenPerson"
+            },
+            "type": "array"
+          },
+          "profit_next_year": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "profit_start_year": {
+            "default": null,
+            "description": "KapG: expected Gewinn; Einzelunternehmen: expected Einkünfte of the activity.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "religion": {
+            "default": null,
+            "description": "Einzelunternehmen: the Religionsschlüssel of the official list (11: not kirchensteuerpflichtig).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sacheinlage": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taetigkeit": {
+            "default": "",
+            "type": "string"
+          },
+          "treuhand": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "umsatz_folgejahr": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "umsatz_gruendungsjahr": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "ust_idnr_beantragen": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "zahllast": {
+            "default": null,
+            "description": "Expected Zahllast of the year of the start; negative: Überschuss.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "FragebogenGewinnermittlung": {
+        "oneOf": [
+          {
+            "const": "einnahmenueberschussrechnung",
+            "description": "§ 4 Abs. 3 EStG, code 01.",
+            "type": "string"
+          },
+          {
+            "const": "betriebsvermoegensvergleich",
+            "description": "Bücher und Abschlüsse, code 02: an Eröffnungsbilanz is due.",
+            "type": "string"
+          }
+        ]
+      },
       "FragebogenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -17395,6 +17730,56 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "FragebogenPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FragebogenAddress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "date_of_birth": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "last_name",
+          "first_name"
+        ],
+        "type": "object"
+      },
+      "FragebogenQuestion": {
+        "description": "An answer the data set still needs, named by the field of [`Data`] (or of the payload).",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "question"
+        ],
         "type": "object"
       },
       "Freigabe": {
@@ -21730,6 +22115,14 @@
           "satz"
         ],
         "type": "object"
+      },
+      "Kleinunternehmer": {
+        "description": "The answer on the Kleinunternehmerregelung (§ 19 UStG).",
+        "enum": [
+          "applies",
+          "waived"
+        ],
+        "type": "string"
       },
       "KleinunternehmerJahrPayload": {
         "additionalProperties": false,
@@ -74923,6 +75316,86 @@
           }
         ],
         "summary": "The founding checklist of a Mandant in Gründung: each step with its day or last day from the three days (Beurkundung, Eintragung, Beginn der Tätigkeit), and how the month is counted.",
+        "tags": [
+          "formation"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/formation.fragebogen_file": {
+      "post": {
+        "operationId": "formation.fragebogen_file",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/FragebogenFilePayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FragebogenDatei"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it.",
         "tags": [
           "formation"
         ],

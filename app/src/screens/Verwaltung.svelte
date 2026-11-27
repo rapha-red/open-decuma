@@ -284,6 +284,35 @@
     tun(async () => (fb = await command('formation.prepare_fragebogen', p as never)), t('toast.gespeichert'))
   }
 
+  // ---------- Fragebogen as the ELSTER data set (formation.fragebogen_file): questions or the file ----------
+  type FsePerson = { first_name: string; last_name: string; date_of_birth: string; street: string; postcode: string; city: string }
+  let fse = $state<Record<string, string>>({ finanzamt: '', profit1: '', profit2: '', kleinunternehmer: '', besteuerung: '', einlage: '', sacheinlage: '', eingezahlt: '', treuhand: '', gewinnermittlung: '', religion: '' })
+  let fseKeineStnr = $state(false)
+  let fsePersonen = $state<FsePerson[]>([{ first_name: '', last_name: '', date_of_birth: '', street: '', postcode: '', city: '' }])
+  let fseErgebnis = $state<Schemas['FragebogenDatei'] | null>(null)
+  let fseError = $state<unknown>(null)
+  const betragText = (x: string) => x.replace(/\./g, '').replace(',', '.')
+  const fseDatei = () =>
+    tun(async () => {
+      fseError = null
+      const p: Record<string, unknown> = { taetigkeit: fbf.taetigkeit, no_steuernummer_confirmed: fseKeineStnr }
+      for (const [k, v] of [['umsatz_gruendungsjahr', fbf.umsatz_gruendungsjahr], ['umsatz_folgejahr', fbf.umsatz_folgejahr], ['zahllast', fbf.zahllast], ['lohnsteuer', fbf.lohnsteuer], ['profit_start_year', fse.profit1], ['profit_next_year', fse.profit2], ['eingezahlt', fse.eingezahlt]]) if (v) p[k] = betragText(v)
+      if (fbf.arbeitnehmer) p.employee = Number(fbf.arbeitnehmer)
+      if (fbf.ust_idnr_beantragen) p.ust_idnr_beantragen = fbf.ust_idnr_beantragen === 'ja'
+      for (const k of ['finanzamt', 'kleinunternehmer', 'besteuerung', 'einlage', 'sacheinlage', 'gewinnermittlung', 'religion']) if (fse[k]) p[k] = fse[k]
+      if (fse.treuhand) p.treuhand = fse.treuhand === 'ja'
+      p.persons = fsePersonen
+        .filter((x) => x.last_name || x.first_name)
+        .map((x) => ({ first_name: x.first_name, last_name: x.last_name, date_of_birth: x.date_of_birth || null, ...(x.street || x.postcode || x.city ? { address: { street: x.street, postcode: x.postcode, city: x.city } } : {}) }))
+      try {
+        const r = await query('formation.fragebogen_file', p as never)
+        fseErgebnis = r
+        if (r.content && r.file_name) speichern(new Blob([r.content], { type: r.media_type }), r.file_name)
+      } catch (e) {
+        fseError = e
+      }
+    })
+
   // ---------- Eröffnungsbilanz: the opening Buchung as a statement, as PDF and as E-Bilanz ----------
   let eb = $state<Schemas['OpeningBalanceSheet'] | null>(null)
   // D-300: "übermittelt für dich" only with a transmission way switched on; otherwise prepared and sent by the person.
@@ -699,6 +728,46 @@
           {/each}
           {#each f.notices as h}<p class="quiet">{h}</p>{/each}
           {@render einreichungAnsicht(f.einreichung, f.formularname, false)}
+        {/if}
+        <h3 class="titel">{t('vw.fse')}</h3>
+        <p class="quiet">{t('vw.fse.lead')}</p>
+        <div class="inline-form" data-testid="fse">
+          <label class="field"><span>{t('vw.fse.finanzamt')}</span><input inputmode="numeric" maxlength="4" bind:value={fse.finanzamt} /></label>
+          <label class="check"><input type="checkbox" bind:checked={fseKeineStnr} /><span>{t('vw.fse.keine_stnr')}</span></label>
+          <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.fse.gewinn1', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) })}</span><input inputmode="decimal" bind:value={fse.profit1} /></label>
+          <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.fse.gewinn2', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) + 1 })}</span><input inputmode="decimal" bind:value={fse.profit2} /></label>
+          <label class="field"><span>{t('vw.fse.ku')}</span><select bind:value={fse.kleinunternehmer}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['applies', 'waived'] as k (k)}<option value={k}>{t(`vw.fse.ku.${k}` as Key)}</option>{/each}</select></label>
+          <label class="field"><span>{t('vw.fse.best')}</span><select bind:value={fse.besteuerung}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['soll', 'ist_umsatz', 'ist_befreiung', 'ist_freier_beruf'] as k (k)}<option value={k}>{t(`vw.fse.best.${k}` as Key)}</option>{/each}</select></label>
+          <label class="field"><span>{t('vw.fse.einlage')}</span><select bind:value={fse.einlage}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['bar', 'sach'] as k (k)}<option value={k}>{t(`vw.fse.einlage.${k}` as Key)}</option>{/each}</select></label>
+          {#if fse.einlage === 'sach'}<label class="field"><span>{t('vw.fse.sacheinlage')}</span><input bind:value={fse.sacheinlage} /></label>{/if}
+          <label class="field"><span>{t('vw.fse.eingezahlt')}</span><input inputmode="decimal" bind:value={fse.eingezahlt} /></label>
+          <label class="field"><span>{t('vw.fse.treuhand')}</span><select bind:value={fse.treuhand}><option value="">{t('vw.g2.fb.offen')}</option><option value="ja">{t('vw.g2.fb.ja')}</option><option value="nein">{t('vw.g2.fb.nein')}</option></select></label>
+          <label class="field"><span>{t('vw.fse.gew')}</span><select bind:value={fse.gewinnermittlung}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['einnahmenueberschussrechnung', 'betriebsvermoegensvergleich'] as k (k)}<option value={k}>{t(`vw.fse.gew.${k}` as Key)}</option>{/each}</select></label>
+          <label class="field"><span>{t('vw.fse.religion')}</span><input inputmode="numeric" maxlength="2" bind:value={fse.religion} /></label>
+        </div>
+        <h4 class="titel">{t('vw.fse.personen')}</h4>
+        {#each fsePersonen as pe, i (i)}
+          <div class="inline-form" data-testid="fse-person">
+            <label class="field"><span>{t('vw.fse.vorname')}</span><input bind:value={pe.first_name} /></label>
+            <label class="field"><span>{t('vw.fse.nachname')}</span><input bind:value={pe.last_name} /></label>
+            <label class="field"><span>{t('vw.fse.geb')}</span><input type="date" bind:value={pe.date_of_birth} /></label>
+            <label class="field"><span>{t('vw.fse.strasse')}</span><input bind:value={pe.street} /></label>
+            <label class="field"><span>{t('vw.fse.plz')}</span><input inputmode="numeric" bind:value={pe.postcode} /></label>
+            <label class="field"><span>{t('vw.fse.ort')}</span><input bind:value={pe.city} /></label>
+          </div>
+        {/each}
+        <p class="actions left">
+          <button type="button" class="btn" onclick={() => fsePersonen.push({ first_name: '', last_name: '', date_of_birth: '', street: '', postcode: '', city: '' })}>{t('vw.fse.person_neu')}</button>
+          <button type="button" class="btn primary" data-testid="fse-erstellen" disabled={busy} onclick={fseDatei}>{t('vw.fse.erstellen')}</button>
+        </p>
+        {#if fseError}<Refusal error={fseError} />{/if}
+        {#if fseErgebnis}
+          {#if fseErgebnis.questions.length}
+            <p class="note">{t('vw.fse.fragen')}</p>
+            <ul class="rows" data-testid="fse-fragen">{#each fseErgebnis.questions as q, i (i)}<li><span>{q.question}</span></li>{/each}</ul>
+          {:else if fseErgebnis.file_name}
+            <p class="quiet" data-testid="fse-fertig">{t('vw.fse.fertig', { name: fseErgebnis.file_name, sha: (fseErgebnis.sha256 ?? '').slice(0, 12) })}</p>
+          {/if}
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('formation.complete', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
       {/if}

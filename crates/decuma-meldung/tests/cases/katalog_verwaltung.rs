@@ -1,7 +1,9 @@
 //! Runner of the ported administration catalog (`tests/cases/katalog-verwaltung`): the
 //! Sondervorauszahlung (Kennzahl 38, vw-svz) by `formular::sondervorauszahlung` under every
 //! setting of the parameter `sondervorauszahlung_rundung`, and the Voranmeldungszeitraum of a
-//! founder (vw-gruend-002) by `voranmeldungszeitraum::vorschlag`. Cases the product has no rule or
+//! founder (vw-gruend-002) by `voranmeldungszeitraum::vorschlag`; the check levels of the
+//! Fragebogen data set (vw-gruend-012) by scripts/orakel/elsterfse-pruefen.sh; the Fragebogen data
+//! sets of decuma_verwaltung::elsterfse (vw-gruend-006..011, 013) with golden files and that oracle. Cases the product has no rule or
 //! input for are listed in `abweichungen.toml`.
 
 use chrono::Datelike;
@@ -2167,6 +2169,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 beginn: d(g, "beginn_der_taetigkeit"),
                 personal: g.get("personal").and_then(Value::as_bool).unwrap_or(false),
                 gewerbeanzeige: None,
+                einzelunternehmen: None,
             };
             let k = p::checkliste(
                 &w,
@@ -2602,6 +2605,57 @@ fn gesellschafter(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// Check levels of the Fragebogen data set (vw-gruend-012): each item is a fixture of
+/// tests/fixtures/elsterfse/fixtures.toml (the official sample with the item's change, built from
+/// the oracle's cache), checked by scripts/orakel/elsterfse-pruefen.sh: schema, then the rules of the
+/// Jahresdokumentation. Without DECUMA_ORAKEL=1 or the cache it is skipped, never passed. Every other
+/// fixture of the file must pass too.
+fn fragebogen_pruefstufen(f: &Value) -> Result<(), String> {
+    use crate::katalog_rechnungen::OHNE_ORAKEL;
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/elsterfse-pruefen.sh"))
+        .current_dir(crate::wurzel())
+        .env("DECUMA_HEUTE", "2026-11-27")
+        .args(["--fixtures", "tests/fixtures/elsterfse/fixtures.toml"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.code() == Some(2) {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut diff: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("FAIL "))
+        .map(String::from)
+        .collect();
+    let id = s(f, &["id"]).unwrap_or_default();
+    let ergebnis = f["erwartet"]["ergebnis"].as_array().ok_or("erwartet.ergebnis")?;
+    if f["gegeben"]["aenderungen"].as_array().map(Vec::len) != Some(ergebnis.len()) {
+        diff.push("one expected result per change".into());
+    }
+    for e in ergebnis {
+        let nr = e["nr"].as_integer().ok_or("nr")?;
+        let pruefung = s(e, &["regelpruefung"]).unwrap_or_default();
+        let erwartet = match s(e, &["schema"]).unwrap_or_default() {
+            x if x.starts_with("ungültig") => "schema",
+            "gültig" if pruefung.starts_with("ohne Fehler") => "ok",
+            "gültig" => pruefung
+                .strip_prefix("Fehler ")
+                .ok_or(format!("item {nr}: {pruefung}"))?,
+            x => return Err(format!("item {nr}: schema \"{x}\"")),
+        };
+        if !text
+            .lines()
+            .any(|l| l.starts_with(&format!("PASS {id}/{nr} {erwartet} ")))
+        {
+            diff.push(format!("item {nr}: expected {erwartet}, no passing fixture {id}/{nr}"));
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
     if id.starts_with("vw-ges-") {
@@ -2639,7 +2693,659 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "vw-gruend-002" => gruendung(r, f),
         "vw-gruend-005" => gruendung_art(r, f),
+        "vw-gruend-012" => fragebogen_pruefstufen(f),
+        "vw-gruend-006" | "vw-gruend-007" | "vw-gruend-008" | "vw-gruend-009" | "vw-gruend-010" | "vw-gruend-011"
+        | "vw-gruend-013" => fse(r, f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }
+}
+
+// ---------- Fragebogen data set (vw-gruend-006..011, 013): decuma_verwaltung::elsterfse ----------
+
+/// The limits of § 141 Abs. 1 AO from the rule data `grenze buchfuehrungspflicht`.
+fn fse_grenzen(r: &Regeln) -> decuma_verwaltung::elsterfse::Limits {
+    let v = &r
+        .roh
+        .iter()
+        .find(|(a, k, _)| *a == decuma_regelwerk::Art::Grenze && k == "buchfuehrungspflicht")
+        .expect("rule data grenze buchfuehrungspflicht")
+        .2;
+    let w = decuma_verwaltung::zahlung::Werte::aus(v);
+    let g = |k| w.feld(k, "betrag").and_then(|b| b.parse().ok()).expect("betrag");
+    decuma_verwaltung::elsterfse::Limits {
+        gesamtumsatz: g("gesamtumsatz"),
+        gewinn: g("gewinn"),
+    }
+}
+
+/// The synthetic person and address of every Fragebogen case: the facts a case does not state but
+/// the data set needs (addresses, the owner's name, the Religionsschlüssel "nicht
+/// kirchensteuerpflichtig"). They decide none of the values a case checks.
+fn fse_adresse() -> decuma_verwaltung::elsterfse::Address {
+    decuma_verwaltung::elsterfse::Address {
+        street: "Musterweg 1".into(),
+        postcode: "12345".into(),
+        city: "Musterstadt".into(),
+    }
+}
+
+fn fse_person(name: &str, vorname: &str, geb: Option<chrono::NaiveDate>) -> decuma_verwaltung::elsterfse::Person {
+    decuma_verwaltung::elsterfse::Person {
+        last_name: name.into(),
+        first_name: vorname.into(),
+        date_of_birth: geb.or(chrono::NaiveDate::from_ymd_opt(1980, 1, 1)),
+        address: Some(fse_adresse()),
+    }
+}
+
+/// The 13-digit Steuernummer of a case that has one, built at run time (synthetic, Finanzamt 9198).
+fn fse_steuernummer() -> String {
+    format!("{}0{}", 9198, "12345678")
+}
+
+/// The Data of a case: `g` is the case's `gegeben` (or one of its items).
+fn fse_daten(
+    g: &Value,
+    datenart: decuma_verwaltung::elsterfse::Datenart,
+) -> Result<decuma_verwaltung::elsterfse::Data, String> {
+    use decuma_verwaltung::elsterfse::*;
+    let betrag = |v: Option<&str>| -> Result<Option<Betrag>, String> {
+        v.map(|x| x.parse().map_err(|_| format!("no amount: {x}"))).transpose()
+    };
+    let leer = Value::Table(Default::default());
+    let a = g.get("antworten_der_person").unwrap_or(&leer);
+    let kapg = datenart == Datenart::KapG;
+    let rechtsform = match s(g, &["rechtsform"]) {
+        Some("GmbH") => Some(Rechtsform::Gmbh),
+        Some("UG (haftungsbeschränkt)") => Some(Rechtsform::Ug),
+        None if kapg => Some(Rechtsform::Gmbh),
+        _ => None,
+    };
+    let stamm = betrag(s(g, &["stammkapital"]))?;
+    let mut shareholders = vec![];
+    for x in g.get("gesellschafter").and_then(Value::as_array).into_iter().flatten() {
+        shareholders.push(Shareholder {
+            person: Some(fse_person(
+                s(x, &["name"]).unwrap_or_default(),
+                s(x, &["vorname"]).unwrap_or_default(),
+                d(x, "geburtsdatum"),
+            )),
+            company: None,
+            company_address: None,
+            nominal: b(x, &["nennbetrag"])?,
+        });
+    }
+    let geschaeftsfuehrer = match g.get("geschaeftsfuehrung").and_then(Value::as_array) {
+        Some(v) => v
+            .iter()
+            .map(|x| {
+                fse_person(
+                    s(x, &["name"]).unwrap_or_default(),
+                    s(x, &["vorname"]).unwrap_or_default(),
+                    None,
+                )
+            })
+            .collect(),
+        None if kapg => vec![fse_person("Muster", "Anna", None)],
+        None => vec![],
+    };
+    let jahr = |k: &str, j: &str| s(g, &[k, j]).or_else(|| s(g, &[&format!("{k}_{j}")]));
+    let profit = [
+        "voraussichtlicher_gewinn",
+        "voraussichtliche_einkuenfte_gewerbebetrieb",
+        "voraussichtliche_einkuenfte_selbstaendige_arbeit",
+    ];
+    let pj = |j: &str| profit.iter().find_map(|k| jahr(k, j));
+    let ku = s(a, &["kleinunternehmerregelung"]).or(s(g, &["kleinunternehmerregelung"]));
+    let activity = match s(g, &["art_der_taetigkeit"]) {
+        Some(x) if x.starts_with("freier Beruf") => Some(Activity::FreierBeruf),
+        Some(x) if x.starts_with("Gewerbe") => Some(Activity::Gewerbe),
+        _ => None,
+    };
+    let gewinnermittlung =
+        match s(g, &["gewinnermittlung_gewaehlt_von_der_person"]).or(s(g, &["gewinnermittlung_gewaehlt"])) {
+            Some("Einnahmenüberschussrechnung") => Some(Gewinnermittlung::Einnahmenueberschussrechnung),
+            Some("Betriebsvermögensvergleich") => Some(Gewinnermittlung::Betriebsvermoegensvergleich),
+            _ => None,
+        };
+    let steuernummer = match s(g, &["steuernummer"]).or(s(g, &["einkommensteuernummer"])) {
+        Some("vorhanden") => Some(fse_steuernummer()),
+        _ => None,
+    };
+    Ok(Data {
+        datenart,
+        finanzamt: Some(s(g, &["finanzamt_gewaehlt_von_der_person"]).unwrap_or("9198").into()),
+        no_steuernummer_confirmed: steuernummer.is_none(),
+        steuernummer,
+        name: s(g, &["firma"])
+            .unwrap_or(if kapg { "Neu Muster GmbH" } else { "" })
+            .into(),
+        address: Some(fse_adresse()),
+        taetigkeit: s(g, &["taetigkeit"]).unwrap_or("Beratung").into(),
+        start: d(g, "beginn_der_taetigkeit").or(chrono::NaiveDate::from_ymd_opt(2027, 2, 1)),
+        rechtsform,
+        gesellschaftsvertrag: if kapg {
+            d(g, "gesellschaftsvertrag").or(chrono::NaiveDate::from_ymd_opt(2027, 1, 4))
+        } else {
+            None
+        },
+        stammkapital: stamm.or(kapg.then(|| Betrag::from(25000))),
+        eingezahlt: betrag(s(g, &["eingezahlt"]))?,
+        shareholders: if kapg && shareholders.is_empty() {
+            vec![Shareholder {
+                person: Some(fse_person("Muster", "Anna", None)),
+                nominal: stamm.unwrap_or(Betrag::from(25000)),
+                ..Default::default()
+            }]
+        } else {
+            shareholders
+        },
+        treuhand: g.get("treuhand").and_then(Value::as_bool).or(kapg.then_some(false)),
+        einlage: match s(g, &["einlage"]) {
+            Some("Sach") => Some(Einlage::Sach),
+            Some(_) => Some(Einlage::Bar),
+            None => kapg.then_some(Einlage::Bar),
+        },
+        sacheinlage: s(g, &["eingebracht"]).map(String::from),
+        geschaeftsfuehrer,
+        owner: (!kapg).then(|| fse_person("Muster", "Erika", None)),
+        religion: (!kapg).then(|| "11".into()),
+        activity,
+        gewinnermittlung,
+        profit_start_year: betrag(pj("gruendungsjahr"))?.or(kapg.then_some(Betrag::ZERO)),
+        profit_next_year: betrag(pj("folgejahr"))?,
+        turnover_start_year: betrag(jahr("gesamtumsatz", "gruendungsjahr"))?,
+        // A case without the year after: the same Umsatz (mandatory field, checked by no case).
+        turnover_next_year: betrag(jahr("gesamtumsatz", "folgejahr").or(jahr("gesamtumsatz", "gruendungsjahr")))?,
+        kleinunternehmer: match ku {
+            Some("Verzicht") => Some(Kleinunternehmer::Waived),
+            Some("in Anspruch genommen") => Some(Kleinunternehmer::Applies),
+            _ => None,
+        },
+        besteuerung: match s(a, &["versteuerung"]) {
+            Some("Soll") => Some(Besteuerung::Soll),
+            _ => None,
+        },
+        zahllast: betrag(s(a, &["voraussichtliche_zahllast"]))?,
+        ust_idnr_request: s(a, &["ust_idnr"]).map(|x| x == "beantragen"),
+        employees: None,
+        payroll_start: None,
+        lohnsteuer: None,
+    })
+}
+
+/// (path with indices, value) of every leaf below the Datenart element of a data set written by
+/// the writer (one element per line).
+fn fse_blaetter(xml: &str) -> Vec<(String, String)> {
+    let mut stapel: Vec<(String, std::collections::BTreeMap<String, usize>)> =
+        vec![(String::new(), Default::default())];
+    let mut aus = vec![];
+    for l in xml.lines().map(str::trim) {
+        let Some(rest) = l.strip_prefix('<') else { continue };
+        if rest.starts_with('?') || rest.ends_with("/>") {
+            continue;
+        }
+        if let Some(t) = rest.strip_prefix('/') {
+            if t.trim_end_matches('>')
+                == stapel
+                    .last()
+                    .unwrap()
+                    .0
+                    .rsplit('/')
+                    .next()
+                    .unwrap()
+                    .split('[')
+                    .next()
+                    .unwrap()
+            {
+                stapel.pop();
+            }
+            continue;
+        }
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        let (eltern, zaehler) = stapel.last_mut().unwrap();
+        let n = zaehler.entry(name.clone()).or_default();
+        *n += 1;
+        let pfad = format!("{eltern}/{name}[{n}]");
+        match rest.split_once('>').map(|(_, w)| w) {
+            Some(w) if w.contains("</") => aus.push((pfad, w.split("</").next().unwrap().to_string())),
+            _ => stapel.push((pfad, Default::default())),
+        }
+    }
+    let wurzel = aus
+        .iter()
+        .find_map(|(p, _)| {
+            p.find("/KapG[1]/")
+                .or(p.find("/EUn[1]/"))
+                .map(|i| p[..i + 1].to_string())
+        })
+        .unwrap_or_default();
+    aus.into_iter()
+        .filter_map(|(p, w)| Some((p.strip_prefix(&wurzel)?.split_once('/')?.1.to_string(), w)))
+        .collect()
+}
+
+/// The value at a case path ("Gesellschafter/Anteilseigner[2]/Beteiligung/ProzentAnteil"; a segment
+/// without index is the first), or "nicht geschrieben".
+fn fse_wert(blaetter: &[(String, String)], pfad: &str) -> String {
+    let voll: Vec<String> = pfad
+        .split('/')
+        .map(|x| if x.contains('[') { x.into() } else { format!("{x}[1]") })
+        .collect();
+    let voll = voll.join("/");
+    let unter = blaetter.iter().any(|(p, _)| p.starts_with(&format!("{voll}/")));
+    blaetter
+        .iter()
+        .find(|(p, _)| *p == voll)
+        .map(|(_, w)| w.clone())
+        .unwrap_or_else(|| {
+            if unter {
+                "geschrieben".into()
+            } else {
+                "nicht geschrieben".into()
+            }
+        })
+}
+
+/// Writes the data set of `daten` (no question open), compares it with its golden file, checks the
+/// rule over all cases that the product never stands as Vertreter, Steuerberater or
+/// Empfangsbevollmächtigter, and returns its leaves; the oracle verdict is read by [`fse_urteil`].
+fn fse_schreiben(
+    name: &str,
+    daten: &decuma_verwaltung::elsterfse::Data,
+    diff: &mut Vec<String>,
+) -> Vec<(String, String)> {
+    use decuma_verwaltung::elsterfse;
+    let xml = elsterfse::xml(
+        daten,
+        &elsterfse::Envelope {
+            hersteller_id: "00000",
+            testmerker: Some("700000004"),
+        },
+    );
+    // A data set with a Steuernummer is kept as its hash (the 13 digits would read as a real number
+    // to leakguard); the file the oracle reads is written to target/orakel.
+    let golden = if xml.contains(&fse_steuernummer()) {
+        crate::golden(
+            &format!("elsterfse-{name}.xml.sha256"),
+            &format!(
+                "{}  # sha256 of the data set (leakguard: allow)\n",
+                hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes()))
+            ),
+        )
+    } else {
+        crate::golden(&format!("elsterfse-{name}.xml"), &xml)
+    };
+    if let Err(e) = golden {
+        diff.push(e);
+    }
+    let dir = crate::wurzel().join("target/orakel");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join(format!("elsterfse-{name}.xml")), &xml);
+    let blaetter = fse_blaetter(&xml);
+    if blaetter
+        .iter()
+        .any(|(p, _)| p.contains("/Steuerberater[") || p.contains("/Empfangsbev["))
+    {
+        diff.push(format!("{name}: Steuerberater or Empfangsbev written"));
+    }
+    if blaetter
+        .iter()
+        .any(|(p, w)| p.contains("/Vertreter[") && w.to_lowercase().contains("decuma"))
+    {
+        diff.push(format!("{name}: the product written as Vertreter"));
+    }
+    blaetter
+}
+
+/// The oracle (schema and rules of the Jahresdokumentation) on the data sets of a case, written to
+/// target/orakel by [`fse_schreiben`]; skipped without DECUMA_ORAKEL=1 or its cache.
+fn fse_urteil(namen: &[String]) -> Result<(), String> {
+    use crate::katalog_rechnungen::OHNE_ORAKEL;
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let dateien: Vec<String> = namen
+        .iter()
+        .map(|n| format!("target/orakel/elsterfse-{n}.xml"))
+        .collect();
+    let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/elsterfse-pruefen.sh"))
+        .current_dir(crate::wurzel())
+        // The day the data sets are handed in: within the month after the starts of the cases
+        // (2027), after every date they carry (rule 180000552: no date in the future).
+        .env("DECUMA_HEUTE", "2027-04-15")
+        .args(&dateien)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.code() == Some(2) {
+        return Err(OHNE_ORAKEL.into());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let falsch: Vec<String> = dateien
+        .iter()
+        .filter(|d| !text.lines().any(|l| l.strip_prefix("OK ") == Some(d.as_str())))
+        .map(|d| {
+            text.lines()
+                .find(|l| l.contains(d.as_str()))
+                .unwrap_or(&format!("{d}: no verdict"))
+                .to_string()
+        })
+        .collect();
+    if falsch.is_empty() {
+        Ok(())
+    } else {
+        Err(falsch.join("; "))
+    }
+}
+
+fn fse_felder(blaetter: &[(String, String)], felder: &[Value], nr: Option<i64>, diff: &mut Vec<String>) {
+    for x in felder
+        .iter()
+        .filter(|x| nr.is_none() || x.get("nr").and_then(Value::as_integer) == nr)
+    {
+        let (pfad, soll) = (s(x, &["pfad"]).unwrap_or_default(), s(x, &["wert"]).unwrap_or_default());
+        let ist = fse_wert(blaetter, pfad);
+        if ist != soll {
+            diff.push(format!("{pfad}: {ist}, expected {soll}"));
+        }
+    }
+}
+
+fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_commands::Sprache;
+    use decuma_verwaltung::elsterfse::{self, Datenart, Gewinnermittlung, Kleinunternehmer};
+    let id = s(f, &["id"]).unwrap_or_default();
+    let leer = Value::Table(Default::default());
+    let g = f.get("gegeben").unwrap_or(&leer);
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let grenzen = fse_grenzen(r);
+    let mut diff = vec![];
+    let mut geschrieben: Vec<String> = vec![];
+    let offen = |dt: &elsterfse::Data| elsterfse::questions(dt, grenzen, Sprache::De);
+    match id {
+        "vw-gruend-006" => {
+            let dt = fse_daten(g, Datenart::KapG)?;
+            if !offen(&dt).is_empty() {
+                return Err(format!("questions: {:?}", offen(&dt)));
+            }
+            let bl = fse_schreiben(id, &dt, &mut diff);
+            geschrieben.push(id.into());
+            fse_felder(&bl, e["felder"].as_array().ok_or("felder")?, None, &mut diff);
+            if dt.finanzamt.as_deref() != s(e, &["empfaenger_finanzamt"]) {
+                diff.push("Empfaenger".into());
+            }
+            let summe: Betrag = bl
+                .iter()
+                .filter(|(p, _)| p.ends_with("/ProzentAnteil[1]"))
+                .map(|(_, w)| w.parse::<Betrag>().unwrap_or_default())
+                .sum();
+            if Some(summe.to_string().as_str()) != s(e, &["summe_prozentanteile"]) {
+                diff.push(format!("sum of ProzentAnteil {summe}"));
+            }
+            if fse_wert(&bl, "AllgAngaben/Vertreter/Name") != "Muster"
+                || fse_wert(&bl, "AllgAngaben/Vertreter/Vorname") != "Anna"
+            {
+                diff.push("Vertreter is not the Geschäftsführerin".into());
+            }
+        }
+        "vw-gruend-007" => {
+            for x in g["gesellschaften"].as_array().ok_or("gesellschaften")? {
+                let nr = x["nr"].as_integer().ok_or("nr")?;
+                let soll = e["ergebnis"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr)))
+                    .ok_or("ergebnis")?;
+                let dt = fse_daten(x, Datenart::KapG)?;
+                let q = offen(&dt);
+                if soll["datensatz_erzeugt"].as_bool() == Some(true) {
+                    if !q.is_empty() {
+                        diff.push(format!("nr {nr}: questions {q:?}"));
+                        continue;
+                    }
+                    let name = format!("{id}-{nr}");
+                    let bl = fse_schreiben(&name, &dt, &mut diff);
+                    geschrieben.push(name);
+                    fse_felder(&bl, soll["felder"].as_array().ok_or("felder")?, None, &mut diff);
+                } else if !q.iter().any(|q| Some(q.question.as_str()) == s(soll, &["rueckfrage"])) {
+                    diff.push(format!("nr {nr}: expected the question, got {q:?}"));
+                }
+            }
+        }
+        "vw-gruend-008" => {
+            for p in g["personen"].as_array().ok_or("personen")? {
+                let nr = p["nr"].as_integer().ok_or("nr")?;
+                let mut x = g.clone();
+                x.as_table_mut()
+                    .unwrap()
+                    .insert("einkommensteuernummer".into(), p["einkommensteuernummer"].clone());
+                let dt = fse_daten(&x, Datenart::EUn)?;
+                if !offen(&dt).is_empty() {
+                    return Err(format!("nr {nr}: questions {:?}", offen(&dt)));
+                }
+                let name = format!("{id}-{nr}");
+                let bl = fse_schreiben(&name, &dt, &mut diff);
+                geschrieben.push(name);
+                fse_felder(&bl, e["felder"].as_array().ok_or("felder")?, None, &mut diff);
+                let soll = e["ordnungskriterium"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr)))
+                    .ok_or("ordnungskriterium")?;
+                if fse_wert(&bl, "Ordnungskriterium/OrdNrArt") != s(soll, &["OrdNrArt"]).unwrap_or_default() {
+                    diff.push(format!("nr {nr}: OrdNrArt"));
+                }
+                let stnr = fse_wert(&bl, "AllgAngaben/Inhaber/NatPers/StNr");
+                let ok = if s(soll, &["StNr"]) == Some("nicht geschrieben") {
+                    stnr == "nicht geschrieben"
+                } else {
+                    stnr == fse_steuernummer()
+                };
+                if !ok || fse_wert(&bl, "Ordnungskriterium/StNr") != "nicht geschrieben" {
+                    diff.push(format!("nr {nr}: StNr {stnr}"));
+                }
+                if soll.get("neuaufnahme_bestaetigung_durch_die_person").is_some() && !dt.no_steuernummer_confirmed {
+                    diff.push(format!("nr {nr}: Neuaufnahme without confirmation"));
+                }
+            }
+            fse_eun_schritte(r, g, e, &mut diff)?;
+        }
+        "vw-gruend-009" => {
+            let dt = fse_daten(g, Datenart::EUn)?;
+            if !offen(&dt).is_empty() {
+                return Err(format!("questions {:?}", offen(&dt)));
+            }
+            let bl = fse_schreiben(id, &dt, &mut diff);
+            geschrieben.push(id.into());
+            fse_felder(&bl, e["felder"].as_array().ok_or("felder")?, None, &mut diff);
+            fse_eun_schritte(r, g, e, &mut diff)?;
+            // Kleinunternehmer: no Voranmeldungen in 2027 (§ 19 Abs. 1 Satz 2 UStG) follows from the
+            // answer the data set carries.
+            if e["voranmeldungen_2027"].as_bool() != Some(dt.kleinunternehmer != Some(Kleinunternehmer::Applies)) {
+                diff.push("voranmeldungen_2027".into());
+            }
+        }
+        "vw-gruend-010" => {
+            for x in g["faelle"].as_array().ok_or("faelle")? {
+                let nr = x["nr"].as_integer().ok_or("nr")?;
+                let art = if s(x, &["datenart"]) == Some("KapG") {
+                    Datenart::KapG
+                } else {
+                    Datenart::EUn
+                };
+                let mut y = toml::Table::new();
+                // The rest of a complete Fragebogen (synthetic, checked by no item of the case).
+                y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
+                y.insert(
+                    "gesamtumsatz".into(),
+                    toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into(),
+                );
+                let mut dt = fse_daten(&Value::Table(y), art)?;
+                dt.ust_idnr_request = Some(s(x, &["antwort_ust_idnr"]) == Some("beantragen"));
+                if art == Datenart::EUn {
+                    dt.activity = Some(elsterfse::Activity::Gewerbe);
+                    dt.gewinnermittlung = Some(Gewinnermittlung::Einnahmenueberschussrechnung);
+                    dt.profit_start_year = Some(Betrag::from(10000));
+                    dt.profit_next_year = Some(Betrag::from(10000));
+                }
+                if !offen(&dt).is_empty() {
+                    return Err(format!("nr {nr}: questions {:?}", offen(&dt)));
+                }
+                let name = format!("{id}-{nr}");
+                let bl = fse_schreiben(&name, &dt, &mut diff);
+                geschrieben.push(name);
+                let soll = e["felder"].as_array().ok_or("felder")?;
+                fse_felder(&bl, soll, Some(nr), &mut diff);
+            }
+            // vorbelegung_durch_das_produkt = false: without an answer nothing is written.
+            let mut dt = fse_daten(&Value::Table(toml::Table::new()), Datenart::KapG)?;
+            dt.ust_idnr_request = None;
+            if fse_wert(
+                &fse_blaetter(&elsterfse::xml(
+                    &dt,
+                    &elsterfse::Envelope {
+                        hersteller_id: "00000",
+                        testmerker: None,
+                    },
+                )),
+                "Umsatzsteuer/UStIdNr",
+            ) != "nicht geschrieben"
+            {
+                diff.push("UStIdNr written without an answer".into());
+            }
+        }
+        "vw-gruend-011" => {
+            let dt = fse_daten(g, Datenart::KapG)?;
+            if !offen(&dt).iter().any(|q| q.field == "kleinunternehmer") {
+                diff.push("no question on the Kleinunternehmerregelung".into());
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        "vw-gruend-013" => {
+            for p in g["personen"].as_array().ok_or("personen")? {
+                let nr = p["nr"].as_integer().ok_or("nr")?;
+                let soll = e["ergebnis"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|y| y["nr"].as_integer() == Some(nr)))
+                    .ok_or("ergebnis")?;
+                let mut x = p.clone();
+                let t = x.as_table_mut().unwrap();
+                if let Some(u) = p.get("planumsatz_erstes_jahr") {
+                    t.insert(
+                        "gesamtumsatz".into(),
+                        toml::toml! { gruendungsjahr = (u.as_str().unwrap()) folgejahr = (u.as_str().unwrap()) }.into(),
+                    );
+                }
+                let gewinn = s(p, &["plangewinn_erstes_jahr"]).unwrap_or("10000.00");
+                t.insert(
+                    "voraussichtlicher_gewinn".into(),
+                    toml::toml! { gruendungsjahr = gewinn folgejahr = gewinn }.into(),
+                );
+                t.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
+                if !t.contains_key("gesamtumsatz") {
+                    t.insert(
+                        "gesamtumsatz".into(),
+                        toml::toml! { gruendungsjahr = "40000.00" folgejahr = "40000.00" }.into(),
+                    );
+                }
+                let dt = fse_daten(&x, Datenart::EUn)?;
+                let q = offen(&dt);
+                if let Some(frage) = s(soll, &["rueckfrage"]) {
+                    let got = q.iter().find(|q| q.field == "gewinnermittlung");
+                    if !got.is_some_and(|q| {
+                        q.question
+                            .contains("Vorschlag nach den Planzahlen Einnahmenüberschussrechnung")
+                    }) {
+                        diff.push(format!("nr {nr}: expected \"{frage}\", got {got:?}"));
+                    }
+                    continue;
+                }
+                if !q.is_empty() {
+                    diff.push(format!("nr {nr}: questions {q:?}"));
+                    continue;
+                }
+                let name = format!("{id}-{nr}");
+                let bl = fse_schreiben(&name, &dt, &mut diff);
+                geschrieben.push(name);
+                if fse_wert(&bl, "GewinnErmittlgsAngaben/GewinnErmittlung")
+                    != s(soll, &["GewinnErmittlung"]).unwrap_or_default()
+                {
+                    diff.push(format!("nr {nr}: GewinnErmittlung"));
+                }
+                if soll["eroeffnungsbilanz"].as_bool() != Some(elsterfse::eroeffnungsbilanz(&dt)) {
+                    diff.push(format!("nr {nr}: eroeffnungsbilanz"));
+                }
+            }
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if !diff.is_empty() {
+        return Err(diff.join("; "));
+    }
+    fse_urteil(&geschrieben)
+}
+
+/// The founding steps of an Einzelunternehmen (vw-gruend-008, 009): the latest day of the
+/// Fragebogen, the Gewerbeanzeige only for a Gewerbe, the proposal of the Voranmeldungszeitraum.
+fn fse_eun_schritte(r: &Regeln, g: &Value, e: &Value, diff: &mut Vec<String>) -> Result<(), String> {
+    use decuma_commands::Sprache;
+    use decuma_verwaltung::pflichten as p;
+    let beginn = d(g, "beginn_der_taetigkeit");
+    let activity = if s(g, &["art_der_taetigkeit"]).is_some_and(|x| x.starts_with("freier Beruf")) {
+        decuma_verwaltung::elsterfse::Activity::FreierBeruf
+    } else {
+        decuma_verwaltung::elsterfse::Activity::Gewerbe
+    };
+    let gr = p::Gruendung {
+        beurkundung: None,
+        eintragung: None,
+        beginn,
+        personal: false,
+        gewerbeanzeige: None,
+        einzelunternehmen: Some(activity),
+    };
+    let w = werte(r, "pflichten");
+    let k = p::checkliste(
+        &w,
+        &gr,
+        |x| decuma_mandant::fristen::verschieben(x, Some((&r.kalender, decuma_mandant::fristen::Land::Nw))).0,
+        Sprache::De,
+    );
+    let anzeige = k.iter().find(|x| x.id == "anzeige").and_then(|x| x.spaetestens);
+    if anzeige != d(e, "fragebogen_spaetestens") {
+        diff.push(format!("fragebogen_spaetestens {anzeige:?}"));
+    }
+    let gew = k.iter().find(|x| x.id == "gewerbeanzeige");
+    if gew.is_some() != (e["gewerbeanzeige"]["eintrag"].as_bool() == Some(true)) {
+        diff.push("gewerbeanzeige".into());
+    }
+    if let (Some(gw), Some(tag)) = (gew, d(&e["gewerbeanzeige"], "datum"))
+        && gw.datum != Some(tag)
+    {
+        diff.push("gewerbeanzeige datum".into());
+    }
+    if k.iter().any(|x| x.id == "transparenzregister") {
+        diff.push("transparenzregister for an Einzelunternehmen".into());
+    }
+    if e["eroeffnungsbilanz"].as_bool() != Some(false) {
+        diff.push("eroeffnungsbilanz".into());
+    }
+    if let Some(v) = e.get("voranmeldungszeitraum_vorschlag").and_then(Value::as_table) {
+        use decuma_mandant::voranmeldungszeitraum::{StartKind, gruendung_vorschlag};
+        let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
+        let b = beginn.ok_or("beginn")?;
+        for (jahr, soll) in v.iter().filter(|(k, _)| k.parse::<i32>().is_ok()) {
+            let j: i32 = jahr.parse().unwrap();
+            let ist = gruendung_vorschlag(Some(StartKind::New), b, j, None, bis, None)
+                .ok()
+                .flatten()
+                .map(|x| x.0);
+            if ist != Some(Voranmeldungszeitraum::Monat) || soll.as_str() != Some("Kalendermonat") {
+                diff.push(format!("voranmeldungszeitraum {jahr}: {ist:?}"));
+            }
+        }
+    }
+    Ok(())
 }
