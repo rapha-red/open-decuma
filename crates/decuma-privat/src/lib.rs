@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod befehle;
+pub mod bescheid;
 pub mod meldung;
 
 pub fn commands() -> Vec<Entry> {
@@ -38,6 +39,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<meldung::Freigeben>(),
         entry::<meldung::Uebermitteln>(),
         entry::<meldung::Vermerken>(),
+        entry::<bescheid::Erfassen>(),
+        entry::<bescheid::Vergleich>(),
+        entry::<bescheid::Bestaetigen>(),
+        entry::<bescheid::Einspruch>(),
+        entry::<bescheid::Zeilen>(),
     ]
 }
 

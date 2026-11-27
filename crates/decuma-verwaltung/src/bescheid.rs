@@ -6,6 +6,8 @@ use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
 use decuma_commands::{Code, Error};
 use decuma_core::Betrag;
 use decuma_mandant::fristen::{self, Kalender, Land};
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 /// How the Bescheid was made known (§§ 122, 122a AO).
@@ -146,6 +148,18 @@ pub enum Faktor {
     Prozent(Betrag),
     /// The percent stated on another line (the Hebesatz).
     ProzentAus(String),
+    /// A function of the sum (the Tarif of the Einkommensteuer, the Solidaritätszuschlag with its
+    /// Freigrenze); None where it cannot be computed.
+    Funktion(Funktion),
+}
+
+#[derive(Clone)]
+pub struct Funktion(pub std::sync::Arc<dyn Fn(Betrag) -> Option<Betrag> + Send + Sync>);
+
+impl std::fmt::Debug for Funktion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Funktion")
+    }
 }
 
 /// A formula of a comparison line: the sum of `plus` less the sum of `minus`, times the factor,
@@ -187,6 +201,7 @@ impl Formel {
             Faktor::Eins => basis,
             Faktor::Prozent(p) => basis * p / Betrag::ONE_HUNDRED,
             Faktor::ProzentAus(k) => basis * w(k)? / Betrag::ONE_HUNDRED,
+            Faktor::Funktion(f) => (f.0)(basis)?,
         };
         Some(match self.rundung {
             Rundung::Keine => x,
@@ -417,6 +432,268 @@ pub fn vergleich(erklaert: &dyn Fn(&str) -> Option<Betrag>, bescheid: &dyn Fn(&s
     let mut z = vergleich_alle(erklaert, bescheid);
     z.retain(|z| !z.abweichung.is_zero());
     z
+}
+
+/// One comparison line of the Einkommensteuerbescheid (rule data `einkommensteuer
+/// bescheidvergleich`, schema at the top of its file).
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct EstZeile {
+    pub schluessel: String,
+    pub bezeichnung: String,
+    #[serde(default)]
+    pub je_person: bool,
+    #[serde(default)]
+    pub formel: Option<EstFormel>,
+    #[serde(default)]
+    pub nur_ohne: Vec<String>,
+    #[serde(default)]
+    pub erklaert_aus_formel: bool,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct EstFormel {
+    #[serde(default)]
+    pub plus: Vec<String>,
+    #[serde(default)]
+    pub minus: Vec<String>,
+    #[serde(default)]
+    pub funktion: Option<String>,
+}
+
+/// The rule data of the comparison of the Einkommensteuerbescheid.
+#[derive(Clone, Debug)]
+pub struct Est {
+    pub zeilen: Vec<EstZeile>,
+    /// The credited Solidaritätszuschlag and Kirchensteuer rounded up to full euro (configured rule).
+    pub zuschlaege_aufrunden: bool,
+}
+
+impl Est {
+    /// From the `inhalt` of the rule data version (the array of its entries).
+    pub fn aus(inhalt: &serde_json::Value) -> Option<Self> {
+        let eintraege = inhalt.as_array()?;
+        let zeilen = eintraege
+            .iter()
+            .filter(|e| e.get("bezeichnung").is_some())
+            .map(|e| serde_json::from_value(e.clone()).ok())
+            .collect::<Option<Vec<EstZeile>>>()?;
+        let rundung = eintraege
+            .iter()
+            .find(|e| e["schluessel"] == "rundung_anrechnung_zuschlaege")?;
+        Some(Self {
+            zeilen,
+            zuschlaege_aufrunden: rundung["wert"] == "aufgerundet",
+        })
+    }
+    /// Every line with its keys: a line per Person three times (one Person, Person A, Person B).
+    fn erweitert(&self) -> Vec<(String, String, &EstZeile)> {
+        self.zeilen
+            .iter()
+            .flat_map(|z| {
+                let mut v = vec![(z.bezeichnung.clone(), z.schluessel.clone(), z)];
+                if z.je_person {
+                    for (k, l) in [("a", "A"), ("b", "B")] {
+                        v.push((
+                            format!("{} Person {l}", z.bezeichnung),
+                            format!("{}_person_{k}", z.schluessel),
+                            z,
+                        ));
+                    }
+                }
+                v
+            })
+            .collect()
+    }
+    /// The keys an input stands for (all lines of a line per Person).
+    fn eingabe(&self, k: &str) -> Vec<String> {
+        match self.zeilen.iter().find(|z| z.schluessel == k && z.je_person) {
+            Some(_) => vec![k.into(), format!("{k}_person_a"), format!("{k}_person_b")],
+            None => vec![k.into()],
+        }
+    }
+}
+
+/// What the formulas of the Einkommensteuer need beyond the lines: the rule data of the year, the
+/// Splitting-Verfahren, the Land of the Kirchensteuer.
+pub struct EstKontext<'a> {
+    pub parameter: &'a decuma_einkommensteuer::Parameter,
+    pub splitting: bool,
+    pub land: Option<String>,
+}
+
+/// The comparison of an Einkommensteuerbescheid.
+#[derive(Clone, Debug)]
+pub struct EstVergleich {
+    pub zeilen: Vec<Zeile>,
+    /// Lines the Bescheid states without a declared value (Kirchensteuer per Person, Zinsen, a line
+    /// the Erklärung does not hold): shown, not recomputed (label, amount).
+    pub nur_im_bescheid: Vec<(String, Betrag)>,
+}
+
+/// The comparison of an Einkommensteuerbescheid with the declared values by the lines of the rule
+/// data, marked by the rule "folgt aus Zeile" (kb einkommensteuer/einkommensteuerbescheid-vergleich.md).
+/// A formula whose condition (`nur_ohne`) fails is dropped: the line is then an own comparison line
+/// and a difference is never explained by another line. A declared Abrechnung missing from the
+/// Erklärung is computed by its formula over the declared values, unless the Bescheid states an
+/// input the declared side lacks (then it stays uncompared).
+pub fn est_vergleich(
+    est: &Est,
+    k: &EstKontext,
+    erklaert: &BTreeMap<String, Betrag>,
+    bescheid: &BTreeMap<String, Betrag>,
+) -> EstVergleich {
+    let formeln = est_formeln(est, k, erklaert, bescheid);
+    let erkl = est_erklaert(est, &formeln, erklaert, bescheid);
+    let zeilen: Vec<(String, String, String)> =
+        est.erweitert().into_iter().map(|(l, s, _)| (l, s.clone(), s)).collect();
+    let b = |x: &str| bescheid.get(x).copied();
+    let e = |x: &str| erkl.get(x).copied();
+    let mut v = vergleich_zeilen(&zeilen, &e, &b);
+    markieren(&mut v, &formeln, &b, &|x| Some(e(x).unwrap_or_default()));
+    let nur_im_bescheid = zeilen
+        .iter()
+        .filter(|(_, s, _)| !erkl.contains_key(s))
+        .filter_map(|(l, s, _)| Some((l.clone(), b(s)?)))
+        .collect();
+    EstVergleich {
+        zeilen: v,
+        nur_im_bescheid,
+    }
+}
+
+/// The formulas of the lines that hold for this Bescheid.
+pub fn est_formeln(
+    est: &Est,
+    k: &EstKontext,
+    erklaert: &BTreeMap<String, Betrag>,
+    bescheid: &BTreeMap<String, Betrag>,
+) -> Vec<Formel> {
+    let gesetzt = |x: &str| {
+        [erklaert, bescheid]
+            .iter()
+            .any(|m| m.get(x).is_some_and(|b| !b.is_zero()))
+    };
+    est.zeilen
+        .iter()
+        .filter(|z| !z.nur_ohne.iter().any(|x| gesetzt(x)))
+        .filter_map(|z| {
+            let f = z.formel.as_ref()?;
+            let ein = |v: &[String]| v.iter().flat_map(|x| est.eingabe(x)).collect::<Vec<_>>();
+            // An input stated on neither side counts 0, but only beside one the Bescheid states or
+            // computes: a formula over nothing explains nothing.
+            let traegt = |x: &String| {
+                bescheid.contains_key(x) || est.zeilen.iter().any(|y| &y.schluessel == x && y.formel.is_some())
+            };
+            if !ein(&f.plus).iter().chain(&ein(&f.minus)).any(traegt) {
+                return None;
+            }
+            let p = k.parameter.clone();
+            let (splitting, land) = (k.splitting, k.land.clone());
+            let faktor = match f.funktion.as_deref() {
+                None => Faktor::Eins,
+                Some("tarif") => Faktor::Funktion(Funktion(std::sync::Arc::new(move |x| {
+                    decuma_einkommensteuer::tarif::tarif(&p, x, splitting).ok()
+                }))),
+                Some("solidaritaetszuschlag") => Faktor::Funktion(Funktion(std::sync::Arc::new(move |x| {
+                    decuma_einkommensteuer::tarif::solz(&p, x, splitting).ok()
+                }))),
+                Some("kirchensteuer") => Faktor::Funktion(Funktion(std::sync::Arc::new(move |x| {
+                    decuma_einkommensteuer::veranlagung::kirchensteuer(&p, x, land.as_deref()).ok()
+                }))),
+                Some(_) => return None,
+            };
+            Some(Formel {
+                schluessel: z.schluessel.clone(),
+                plus: ein(&f.plus),
+                minus: ein(&f.minus),
+                faktor,
+                rundung: Rundung::Keine,
+            })
+        })
+        .collect()
+}
+
+/// The declared values completed by the lines computed from them (`erklaert_aus_formel`).
+pub fn est_erklaert(
+    est: &Est,
+    formeln: &[Formel],
+    erklaert: &BTreeMap<String, Betrag>,
+    bescheid: &BTreeMap<String, Betrag>,
+) -> BTreeMap<String, Betrag> {
+    let mut erkl = erklaert.clone();
+    for z in est.zeilen.iter().filter(|z| z.erklaert_aus_formel) {
+        let Some(f) = formeln.iter().find(|f| f.schluessel == z.schluessel) else {
+            continue;
+        };
+        let fehlt = f
+            .plus
+            .iter()
+            .chain(&f.minus)
+            .any(|x| bescheid.contains_key(x) && !erklaert.contains_key(x));
+        if erkl.contains_key(&z.schluessel) || fehlt {
+            continue;
+        }
+        if let Some(b) = f.wert(&|x| Some(erklaert.get(x).copied().unwrap_or_default())) {
+            erkl.insert(z.schluessel.clone(), b);
+        }
+    }
+    erkl
+}
+
+/// The payments of an Abrechnung line (`abrechnung_<steuer>` of the Einkommensteuer, positive an
+/// Abschlusszahlung, negative an Erstattung; `abschlusszahlung_<steuer>` of the other taxes):
+/// (Steuerart, label, amount as a positive number).
+pub fn abrechnungen(zeilen: &BTreeMap<String, Betrag>) -> Vec<(String, String, Betrag)> {
+    zeilen
+        .iter()
+        .filter_map(|(k, b)| {
+            let (s, erstattung) = match (k.strip_prefix("abrechnung_"), k.strip_prefix("abschlusszahlung_")) {
+                (Some(s), _) => (s, b.is_sign_negative()),
+                (_, Some(s)) => (s, false),
+                _ => return None,
+            };
+            if b.is_zero() {
+                return None;
+            }
+            let art = if erstattung { "Erstattung" } else { "Abschlusszahlung" };
+            Some((s.to_string(), format!("{art} {}", steuer_name(s)), b.abs()))
+        })
+        .collect()
+}
+
+/// The German name of a Steuerart key.
+pub fn steuer_name(s: &str) -> String {
+    match s {
+        "koerperschaftsteuer" => "Körperschaftsteuer".into(),
+        "gewerbesteuer" => "Gewerbesteuer".into(),
+        "umsatzsteuer" => "Umsatzsteuer".into(),
+        "solidaritaetszuschlag" => "Solidaritätszuschlag".into(),
+        "einkommensteuer" => "Einkommensteuer".into(),
+        "kirchensteuer" => "Kirchensteuer".into(),
+        x => x.into(),
+    }
+}
+
+/// Recording an Einkommensteuerbescheid for a year without a released or recorded Erklärung (an
+/// estimate, § 162 AO): it stays recorded with its Einspruchsfrist, the comparison is refused.
+pub fn ohne_erklaerung(jahr: i32, fristende: Option<NaiveDate>) -> Error {
+    let tag = fristende.map(|d| decuma_commands::Sprache::De.tag(d));
+    let (frist_en, frist_de) = match (&tag, fristende) {
+        (Some(t), Some(d)) => (
+            format!(" The Bescheid stays recorded and the end of the Einspruchsfrist ({d}) is in the calendar."),
+            format!(" Der Bescheid bleibt erfasst, und das Ende der Einspruchsfrist ({t}) steht im Kalender."),
+        ),
+        _ => (String::new(), String::new()),
+    };
+    Error::new(
+        Code::Conflict,
+        format!("no comparison: no Einkommensteuererklärung for {jahr} is released or recorded.{frist_en}"),
+    )
+    .de(format!(
+        "Ein Vergleich ist nicht möglich, weil für {jahr} keine Einkommensteuererklärung freigegeben oder erfasst ist.{frist_de}"
+    ))
+    .next("Release and file the Erklärung, or record the values of the Erklärung filed elsewhere with the Bescheid (angaben.erklaert).")
+    .next_de("Erklärung freigeben und abgeben oder die Werte der anderswo abgegebenen Erklärung beim Bescheid eintragen")
 }
 
 /// The ways against a Bescheid with their consequences; the product names them and chooses none.

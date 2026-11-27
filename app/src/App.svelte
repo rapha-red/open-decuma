@@ -33,6 +33,7 @@
   import Benachrichtigungen from './screens/Benachrichtigungen.svelte'
   import PrivatEst from './screens/PrivatEst.svelte'
   import PrivatErgebnis from './screens/PrivatErgebnis.svelte'
+  import PrivatBescheid from './screens/PrivatBescheid.svelte'
   import PrivatAnlagen from './screens/PrivatAnlagen.svelte'
   import PrivatBelege from './screens/PrivatBelege.svelte'
   import EstFreigabe from './screens/EstFreigabe.svelte'
@@ -245,6 +246,7 @@
         {:else if s[0] === 'belege' && privat() && !['alle', 'ohne-buchung'].includes(s[1])}<PrivatBelege />
         {:else if s[0] === 'belege'}<Belege />
         {:else if s[0] === 'privat' && s[2] === 'anlagen'}<PrivatAnlagen />
+        {:else if s[0] === 'privat' && s[2] === 'bescheid'}<PrivatBescheid />
         {:else if s[0] === 'privat'}<PrivatErgebnis />
         {:else if s[0] === 'auswertungen'}<Auswertungen />
         {:else if s[0] === 'steuern'}<Steuern />

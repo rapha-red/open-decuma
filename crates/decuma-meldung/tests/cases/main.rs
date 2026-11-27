@@ -448,6 +448,7 @@ fn main() {
         "katalog-rechnungen",
         "katalog-jahresabschluss",
         "katalog-verwaltung",
+        "katalog-einkommensteuer-bescheid",
         "katalog-bankformate",
         "katalog-datev-format",
     ]

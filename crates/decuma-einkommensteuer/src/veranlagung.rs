@@ -1954,3 +1954,73 @@ pub fn ausgang(e: &Ergebnis) -> Decimal {
         None => e.einzeln.iter().map(|r| r.erstattung).sum(),
     }
 }
+
+/// The declared side of the comparison with the Einkommensteuerbescheid (kb
+/// einkommensteuer/einkommensteuerbescheid-vergleich.md, "Vergleichszeilen des
+/// Einkommensteuerbescheids"): the values of one computation by the keys of the rule data
+/// `einkommensteuer bescheidvergleich`. A line per Person carries `_person_a` or `_person_b` when the
+/// computation holds two Personen. The credited Lohnsteuer is the sum of its certificates per Person
+/// rounded up to full euro (§ 36 Abs. 3 EStG); the credited Zuschläge are rounded up too when
+/// `zuschlaege_aufrunden` (the configured rule). The Abrechnung is computed by the comparison.
+pub fn bescheidvergleich(h: &Haushalt, r: &Rechnung, zuschlaege_aufrunden: bool) -> BTreeMap<String, Decimal> {
+    let auf = |x: Decimal| x.round_dp_with_strategy(0, rust_decimal::RoundingStrategy::ToPositiveInfinity);
+    let zuschlag = |x: Decimal| if zuschlaege_aufrunden { auf(x) } else { x };
+    let mut w = BTreeMap::new();
+    let zwei = r.personen.len() == 2;
+    for (j, i) in r.personen.iter().enumerate() {
+        let s = match (zwei, i) {
+            (false, _) => "",
+            (true, 0) => "_person_a",
+            (true, _) => "_person_b",
+        };
+        let e = r.einkuenfte.get(j).cloned().unwrap_or_default();
+        let lohn = |f: fn(&Lohnsteuerbescheinigung) -> Decimal| -> Decimal {
+            h.personen.get(*i).into_iter().flat_map(|p| &p.lohn).map(f).sum()
+        };
+        for (k, v) in [
+            ("einkuenfte_nichtselbstaendige_arbeit", e.nichtselbstaendig),
+            ("einkuenfte_selbstaendige_arbeit", e.selbstaendig),
+            ("einkuenfte_gewerbebetrieb", e.gewerbe),
+            ("einkuenfte_vermietung_verpachtung", e.vermietung),
+            ("sonstige_einkuenfte", e.sonstige),
+            ("anzurechnende_lohnsteuer", auf(lohn(|l| l.lohnsteuer))),
+            (
+                "anzurechnender_solidaritaetszuschlag",
+                zuschlag(lohn(|l| l.solidaritaetszuschlag)),
+            ),
+            (
+                "anzurechnende_kirchensteuer_zur_lohnsteuer",
+                zuschlag(lohn(|l| l.kirchensteuer)),
+            ),
+        ] {
+            w.insert(format!("{k}{s}"), v);
+        }
+    }
+    let freibetraege = r
+        .guenstigerpruefung
+        .as_ref()
+        .filter(|g| g.freibetraege_abgezogen)
+        .map_or(Z, |g| g.freibetraege);
+    for (k, v) in [
+        ("entlastungsbetrag_alleinerziehende", r.entlastungsbetrag),
+        ("sonderausgaben", r.sonderausgaben.summe),
+        ("aussergewoehnliche_belastungen", r.aussergewoehnliche_belastungen),
+        ("freibetraege_kinder", freibetraege),
+        ("zu_versteuerndes_einkommen", r.zu_versteuerndes_einkommen),
+        ("tarifliche_einkommensteuer", r.tarifliche_einkommensteuer),
+        (
+            "steuerermaessigung_35",
+            r.ermaessigung_35.as_ref().map_or(Z, |e| e.ermaessigung),
+        ),
+        ("weitere_steuerermaessigungen", r.ermaessigung_35a),
+        ("hinzurechnung_kindergeld", r.hinzurechnung_kindergeld),
+        ("festzusetzende_einkommensteuer", r.festzusetzende_einkommensteuer),
+        ("solidaritaetszuschlag", r.solidaritaetszuschlag),
+    ] {
+        w.insert(k.into(), v);
+    }
+    if let Some(k) = r.kirchensteuer {
+        w.insert("kirchensteuer".into(), k);
+    }
+    w
+}

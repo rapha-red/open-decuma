@@ -1011,6 +1011,7 @@ pub fn alle(r: &Regeln, verzeichnis: &str) -> Ergebnis {
         "katalog-rechnungen" => crate::katalog_rechnungen::fall,
         "katalog-jahresabschluss" => crate::katalog_jahresabschluss::fall,
         "katalog-verwaltung" => crate::katalog_verwaltung::fall,
+        "katalog-einkommensteuer-bescheid" => crate::katalog_verwaltung::est_bescheid,
         "katalog-bankformate" => crate::katalog_bankformate::fall,
         "katalog-datev-format" => crate::katalog_datev::fall,
         _ => op_fall,

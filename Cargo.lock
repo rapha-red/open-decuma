@@ -931,6 +931,7 @@ dependencies = [
  "decuma-meldung",
  "decuma-ports",
  "decuma-regelwerk",
+ "decuma-verwaltung",
  "hex",
  "rust_decimal",
  "schemars",

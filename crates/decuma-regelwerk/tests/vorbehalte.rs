@@ -69,6 +69,10 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "gated: only the plain rate; different membership of spouses is an open point of the estimate, not a form value",
     ),
     (
+        "einkommensteuer-bescheidvergleich-2025-01-01/rundung_anrechnung_zuschlaege",
+        "rounding: the credited Solidaritätszuschlag and Kirchensteuer rounded up to full euro (aufgerundet, default) or to the cent; below one euro per amount; both variants run against est-bescheid-010",
+    ),
+    (
         "einkommensteuer-veranlagung-2025-01-01/rundung",
         "rounding: configured variants of the case catalog (centgenau), at most one euro per amount",
     ),

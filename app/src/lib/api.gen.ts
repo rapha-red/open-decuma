@@ -2027,6 +2027,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/est.confirm_bescheid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirms an Einkommensteuerbescheid ("Passt"): closes the check and its Einspruchsfrist in the calendar. Allowed with open deviations, which the warning names. */
+        post: operations["est.confirm_bescheid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/est.mark_as_transmitted": {
         parameters: {
             query?: never;
@@ -2038,6 +2055,40 @@ export interface paths {
         put?: never;
         /** Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe. */
         post: operations["est.mark_as_transmitted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/est.prepare_einspruch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepares an Einspruch against an Einkommensteuerbescheid as an Einreichung with the fields the open layer never fills (Umfang, Begründung, Beweismittel). Whether to object depends on the case; the product decides nothing. */
+        post: operations["est.prepare_einspruch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/est.record_bescheid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records an Einkommensteuerbescheid typed or from its document: year, kind, date, way of Bekanntgabe, the lines (keys of est.bescheid_lines). Returns the Einspruchsfrist step by step and the comparison with the transmitted Einkommensteuererklärung; without a released or recorded Erklärung it is recorded with its Einspruchsfrist and the comparison is refused with the next step. */
+        post: operations["est.record_bescheid"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6373,6 +6424,40 @@ export interface paths {
         put?: never;
         /** The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss. */
         post: operations["ertragsteuer.get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/est.bescheid_comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The comparison of an Einkommensteuerbescheid with the transmitted Einkommensteuererklärung, one row per line, a difference marked as own or as following from another line; refused without a released or recorded Erklärung. */
+        post: operations["est.bescheid_comparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/est.bescheid_lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The lines of an Einkommensteuerbescheid of a year that the comparison knows, in the order of the Bescheid. */
+        post: operations["est.bescheid_lines"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11287,6 +11372,8 @@ export interface components {
             next_step: string;
             /** @description The payments it asks for, into the payment plan once confirmed. */
             payments: components["schemas"]["BescheideZahlung"][];
+            /** @description Lines the Bescheid states without a declared value: shown as stated, not recomputed. */
+            shown_only: components["schemas"]["NurImBescheid"][];
             steuerart: string;
             /** @description Every line compared, also where it agrees: the figures behind "no difference". */
             verglichen: components["schemas"]["BescheidZeile"][];
@@ -11334,6 +11421,12 @@ export interface components {
             erlaeuterungen?: string | null;
             /** @default [] */
             neue_vorauszahlungen?: components["schemas"]["Vorauszahlung"][];
+            /**
+             * @description An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose
+             *     Erklärung it is compared with.
+             * @default null
+             */
+            person?: string | null;
             /**
              * @description A Bescheid of a Gemeinde: the remedy and its last day from the Rechtsbehelfsbelehrung.
              * @default null
@@ -13134,6 +13227,7 @@ export interface components {
              *       "erklaert": {},
              *       "erlaeuterungen": null,
              *       "neue_vorauszahlungen": [],
+             *       "person": null,
              *       "rechtsbehelf": null,
              *       "rechtsbehelf_bis": null,
              *       "rows": {},
@@ -13639,6 +13733,47 @@ export interface components {
             berechnet?: string | null;
             schluessel: string;
             transmitted?: string | null;
+        };
+        EstBescheidErfassen: {
+            /**
+             * @description rows by the keys of `est.bescheid_lines`; erklaert for an Erklärung filed elsewhere; person
+             *     (a or b) for the Bescheid of one spouse under Einzelveranlagung.
+             * @default {
+             *       "aufgabe_am": null,
+             *       "erklaert": {},
+             *       "erlaeuterungen": null,
+             *       "neue_vorauszahlungen": [],
+             *       "person": null,
+             *       "rechtsbehelf": null,
+             *       "rechtsbehelf_bis": null,
+             *       "rows": {},
+             *       "verbunden": [],
+             *       "vorbehalt_der_nachpruefung": false,
+             *       "vorlaeufig": null,
+             *       "zugang_am": null
+             *     }
+             */
+            angaben?: components["schemas"]["BescheideAngaben"];
+            bekanntgabeweg: components["schemas"]["Bekanntgabeweg"];
+            /**
+             * Format: uuid
+             * @description The document in the Belegablage.
+             * @default null
+             */
+            beleg_id?: string | null;
+            /** Format: date */
+            date: string;
+            /** @description jahresbescheid, geaendert, vorauszahlungsbescheid or zinsbescheid. */
+            kind: string;
+            /** Format: int32 */
+            year: number;
+        };
+        EstBescheidZeile: {
+            /** @description The key in angaben.rows. */
+            key: string;
+            name: string;
+            /** @description One line per Person under Zusammenveranlagung: key_person_a, key_person_b. */
+            per_person: boolean;
         };
         EstBlattzeile: {
             anlage: string;
@@ -18342,6 +18477,10 @@ export interface components {
             kennzahl: string;
             reason?: string | null;
             rows: string;
+        };
+        NurImBescheid: {
+            bescheid: string | number;
+            name: string;
         };
         NurJahr: {
             /** Format: int32 */
@@ -28244,6 +28383,46 @@ export interface operations {
             };
         };
     };
+    "est.confirm_bescheid": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["BescheideIdPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bescheid"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "est.mark_as_transmitted": {
         parameters: {
             query?: never;
@@ -28271,6 +28450,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EstVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.prepare_einspruch": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["EinspruchPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Einspruch"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.record_bescheid": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["EstBescheidErfassen"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bescheid"];
                 };
             };
             /** @description Problem */
@@ -38445,6 +38704,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ertragsteuern"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.bescheid_comparison": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["BescheideIdPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vergleich"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.bescheid_lines": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["EstJahr"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstBescheidZeile"][];
                 };
             };
             /** @description Problem */

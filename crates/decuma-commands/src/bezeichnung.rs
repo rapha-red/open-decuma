@@ -222,6 +222,21 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bescheid.confirm", "Bescheid confirmed", "Bescheid bestätigt"),
     ("bescheid.record", "Bescheid recorded", "Bescheid erfasst"),
+    (
+        "est.record_bescheid",
+        "Einkommensteuerbescheid recorded",
+        "Einkommensteuerbescheid erfasst",
+    ),
+    (
+        "est.confirm_bescheid",
+        "Einkommensteuerbescheid confirmed",
+        "Einkommensteuerbescheid bestätigt",
+    ),
+    (
+        "est.prepare_einspruch",
+        "Einspruch against the Einkommensteuerbescheid prepared",
+        "Einspruch gegen den Einkommensteuerbescheid vorbereitet",
+    ),
     ("confirmation.reject", "Confirmation declined", "Bestätigung abgelehnt"),
     ("confirmation.accept", "Confirmation given", "Bestätigt"),
     (
