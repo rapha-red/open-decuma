@@ -1509,6 +1509,74 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The same events in the lines of each year's rule data (kb, "Anlage EÜR und Anlage AVEÜR
+        // 2025"): every line comes from `abschluss euer` of the year, none from this runner. The gift
+        // (nr 7) is checked once the year's rule data has the gifts Konto (Nachtrag of #213).
+        "ja-euer-021" => {
+            for (jahr, k) in [(2025, "jahr_2025"), (2026, "jahr_2026")] {
+                let r = abschluss("euer", jahr).ok_or(format!("abschluss euer {jahr}"))?;
+                let f = eu::Formular::aus(&r).ok_or("formular")?;
+                let wert = |typ: &str, konto: &str, feld: &str| {
+                    r.iter()
+                        .find(|x| x["typ"] == typ && (konto.is_empty() || x["konto"] == konto))
+                        .and_then(|x| x[feld].as_u64())
+                        .map(|v| v as u32)
+                };
+                let t = NaiveDate::from_ymd_opt(jahr, 5, 5).unwrap();
+                let (st, vst) = (f.umsatzsteuer[0], f.umsatzsteuer[2]);
+                let mut p = vec![];
+                let mut weitere = vec![];
+                let mut geschenk = None;
+                for v in arr(g, "vorgaenge") {
+                    let nr = v["nr"].as_integer().unwrap();
+                    let betrag = b(v, "netto").or(b(v, "betrag")).unwrap();
+                    let zeile = match nr {
+                        1 => wert("konto", "4400", "zeile"),
+                        2 => wert("konto", "5200", "zeile"),
+                        3 => wert("konto", "6310", "zeile"),
+                        4 => wert("konto", "6805", "zeile"),
+                        5 => wert("finanzamt", "3820", "abfluss"),
+                        6 => {
+                            weitere.push((wert("anlage", "", "linear").ok_or("anlage")?, betrag));
+                            continue;
+                        }
+                        _ => {
+                            geschenk = wert("konto", "6610", "zeile");
+                            match geschenk {
+                                Some(z) => Some(z),
+                                None => continue,
+                            }
+                        }
+                    }
+                    .ok_or(format!("{jahr}: no line for Vorgang {nr}"))?;
+                    let (steuer, steuerzeile) = match (b(v, "umsatzsteuer"), b(v, "vorsteuer")) {
+                        (Some(x), _) => (x, Some(st)),
+                        (_, Some(x)) => (x, Some(vst)),
+                        _ => (Betrag::ZERO, None),
+                    };
+                    p.push(einzel(zeile, betrag, steuer, steuerzeile, t));
+                }
+                let ea = wert("einkunftsart", "", "zeile").ok_or("einkunftsart")?;
+                weitere.push((ea, Betrag::from(wert("einkunftsart", "", "freiberuflich").ok_or("freiberuflich")?)));
+                let erg = eu::berechnen(jahr, &f, &p, &weitere);
+                for (key, soll) in e[k].as_table().ok_or(k)? {
+                    let n: u32 = key
+                        .strip_prefix("zeile_")
+                        .and_then(|x| x.split('_').next()?.parse().ok())
+                        .ok_or(key.clone())?;
+                    if key.ends_with("_abziehbar") && geschenk.is_none() {
+                        continue;
+                    }
+                    if zeile(&erg, n) != soll.as_str().and_then(|x| x.parse().ok()) {
+                        diff.push(format!("{jahr} {key}: engine {:?}, expected {soll}", zeile(&erg, n)));
+                    }
+                }
+                let ausgaben: Betrag = (f.ausgaben.0..=f.ausgaben.1).filter_map(|z| zeile(&erg, z)).sum();
+                if zeile(&erg, f.summe_ausgaben) != Some(ausgaben) || zeile(&erg, f.gewinn).is_none() {
+                    diff.push(format!("{jahr}: sums not in lines {} and {}", f.summe_ausgaben, f.gewinn));
+                }
+            }
+        }
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {
