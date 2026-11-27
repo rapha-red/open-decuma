@@ -23,6 +23,10 @@ pub struct AbPayload {
     /// Dauerfristverlängerung (§ 46 UStDV): a period uses the value valid on its first day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dauerfristverlaengerung: Option<bool>,
+    /// A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
+    /// valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fehlbetrag_festgestellt: Option<bool>,
     /// The Land of the Finanzamt; its public holidays move a Frist (§ 108 Abs. 3 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt_land: Option<Land>,
@@ -31,6 +35,10 @@ pub struct AbPayload {
     /// and the Kleinunternehmer limit of the previous year (instead of the sum of the books).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesamtumsatz_vorjahr: Option<rust_decimal::Decimal>,
+    /// The Gewerbeertrag of the year in Euro (§ 7 GewStG), valid from 1 January of that year: decides
+    /// the Gewerbesteuererklärung of a natürliche Person, a Personengesellschaft or a Verein.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gewerbeertrag: Option<rust_decimal::Decimal>,
     /// How the profit is determined: by a balance sheet or by an Einnahmenüberschussrechnung. A
     /// juristische Person always keeps books.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,13 +60,23 @@ pub struct AbPayload {
     /// (§ 18 Abs. 2 UStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer_vorjahr: Option<rust_decimal::Decimal>,
+    /// A Verein: it pursues steuerbegünstigte Zwecke (§ 5 Abs. 1 Nr. 9 KStG, § 3 Nr. 6 GewStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuerbeguenstigt: Option<bool>,
     /// The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1
     /// Abs. 3 UStAE).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taetigkeit_beginn: Option<bool>,
+    /// A Verein: it is Unternehmer (§ 2 UStG) and files the Umsatzsteuererklärung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unternehmer: Option<bool>,
     pub valid_from: chrono::NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voranmeldungszeitraum: Option<Voranmeldungszeitraum>,
+    /// A Verein: the receipts including Umsatzsteuer of its wirtschaftliche Geschäftsbetriebe in the
+    /// year (§ 64 Abs. 3 AO), in Euro, valid from 1 January of that year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wirtschaftlicher_geschaeftsbetrieb_receipts: Option<rust_decimal::Decimal>,
     /// First month of the Wirtschaftsjahr, 1 to 12.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wirtschaftsjahr_beginn_monat: Option<u8>,
@@ -5870,12 +5888,17 @@ pub struct Fremd {
 pub struct Frist {
     /// Last day for filing, after the shift.
     pub abgabe_bis: chrono::NaiveDate,
+    /// The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.
+    pub anlagen: Vec<String>,
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub antrag_id: Option<uuid::Uuid>,
     /// The Bescheid an Einspruchsfrist belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bescheid_id: Option<uuid::Uuid>,
+    /// Whether the duty to file depends on a fact not recorded yet (the Gewerbeertrag of the year,
+    /// § 25 Abs. 1 GewStDV): listed until it is known.
+    pub conditional: bool,
     pub dauerfristverlaengerung: bool,
     pub feiertagspruefung: Feiertagspruefung,
     /// The consequence when the Frist is today or passed, in the caller's language.
@@ -16238,7 +16261,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Id>, crate::Error> {
         self.command("betrieb.create", payload, opts).await
     }
-    /// Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.
+    /// Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende shortens the Besteuerungszeitraum of the Umsatzsteuererklärung of its year (§ 16 Abs. 3 UStG) and moves its Frist (frist.list). taetigkeitsart: Gewerbebetrieb or freiberuflich, for a natürliche Person or a Personengesellschaft.
     pub async fn betrieb_set_activity(
         &self,
         payload: &TaetigkeitPayload,
@@ -18572,7 +18595,7 @@ impl crate::Client {
     pub async fn formation_checklist(&self, payload: &Leer) -> Result<Gruendungscheckliste, crate::Error> {
         self.query("formation.checklist", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today.
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question), computed from rule data, master data and today.
     pub async fn frist_list(&self, payload: &FristenListePayload) -> Result<FristenListe, crate::Error> {
         self.query("frist.list", payload).await
     }

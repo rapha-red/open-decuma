@@ -40,6 +40,14 @@
               "null"
             ]
           },
+          "fehlbetrag_festgestellt": {
+            "default": null,
+            "description": "A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,\nvalid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "finanzamt_land": {
             "anyOf": [
               {
@@ -55,6 +63,16 @@
           "gesamtumsatz_vorjahr": {
             "default": null,
             "description": "The Gesamtumsatz (§ 19 Abs. 2 UStG) of the previous calendar year in Euro, with `gueltig_ab`\n1 January of the year it decides: the transition of § 27 Abs. 38 Nr. 2 UStG for e-invoices\nand the Kleinunternehmer limit of the previous year (instead of the sum of the books).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "gewerbeertrag": {
+            "default": null,
+            "description": "The Gewerbeertrag of the year in Euro (§ 7 GewStG), valid from 1 January of that year: decides\nthe Gewerbesteuererklärung of a natürliche Person, a Personengesellschaft or a Verein.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -107,9 +125,25 @@
               "null"
             ]
           },
+          "steuerbeguenstigt": {
+            "default": null,
+            "description": "A Verein: it pursues steuerbegünstigte Zwecke (§ 5 Abs. 1 Nr. 9 KStG, § 3 Nr. 6 GewStG).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "taetigkeit_beginn": {
             "default": null,
             "description": "The business began on `gueltig_ab`: its year is the year of foundation (Abschnitt 19.1\nAbs. 3 UStAE).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "unternehmer": {
+            "default": null,
+            "description": "A Verein: it is Unternehmer (§ 2 UStG) and files the Umsatzsteuererklärung.",
             "type": [
               "boolean",
               "null"
@@ -129,6 +163,16 @@
               }
             ],
             "default": null
+          },
+          "wirtschaftlicher_geschaeftsbetrieb_receipts": {
+            "default": null,
+            "description": "A Verein: the receipts including Umsatzsteuer of its wirtschaftliche Geschäftsbetriebe in the\nyear (§ 64 Abs. 3 AO), in Euro, valid from 1 January of that year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           },
           "wirtschaftsjahr_beginn_monat": {
             "default": null,
@@ -17383,6 +17427,13 @@
             "format": "date",
             "type": "string"
           },
+          "anlagen": {
+            "description": "The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "antrag_id": {
             "default": null,
             "description": "The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).",
@@ -17400,6 +17451,10 @@
               "string",
               "null"
             ]
+          },
+          "conditional": {
+            "description": "Whether the duty to file depends on a fact not recorded yet (the Gewerbeertrag of the year,\n§ 25 Abs. 1 GewStDV): listed until it is known.",
+            "type": "boolean"
           },
           "dauerfristverlaengerung": {
             "type": "boolean"
@@ -17480,7 +17535,9 @@
           "lage",
           "tage",
           "norm",
-          "quelle_url"
+          "quelle_url",
+          "anlagen",
+          "conditional"
         ],
         "type": "object"
       },
@@ -48580,7 +48637,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing.",
+        "summary": "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende shortens the Besteuerungszeitraum of the Umsatzsteuererklärung of its year (§ 16 Abs. 3 UStG) and moves its Frist (frist.list). taetigkeitsart: Gewerbebetrieb or freiberuflich, for a natürliche Person or a Personengesellschaft.",
         "tags": [
           "betrieb"
         ],
@@ -74680,7 +74737,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and of a GmbH or UG the Umsatzsteuer-, Körperschaftsteuer- and Gewerbesteuererklärung of that year, computed from rule data, master data and today.",
+        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question), computed from rule data, master data and today.",
         "tags": [
           "frist"
         ],
