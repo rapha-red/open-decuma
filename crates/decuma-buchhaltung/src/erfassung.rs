@@ -24,7 +24,9 @@ pub struct ZeileErfassung {
     /// Percent; required where the Kategorie has a key per rate.
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
-    /// As the invoice states it; computed per line to the cent when absent.
+    /// The tax amount as the invoice shows it. Above the small-amount limit the check of the
+    /// invoice reads it as "the invoice shows the tax amount": give it when the invoice does. When
+    /// absent it is computed per line to the cent, and that check warns.
     #[serde(default)]
     pub steuer: Option<Betrag>,
     #[serde(default)]

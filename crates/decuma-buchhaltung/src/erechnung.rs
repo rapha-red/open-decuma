@@ -199,11 +199,20 @@ fn leer(s: &Option<String>) -> bool {
 
 fn fehlt(was: &[&str]) -> Error {
     let l = was.join("; ");
+    // The Command that takes the first missing field (next_command): the sender's with
+    // invoice_details.set, the customer's with business_partner.update.
+    let wo = if l.contains("sender.") {
+        " (invoice_details.set)"
+    } else if l.contains("des Kunden") {
+        " (business_partner.update)"
+    } else {
+        ""
+    };
     validation(
         format!("the e-invoice cannot be written without: {l}"),
         format!("Für die E-Rechnung fehlt: {l}"),
     )
-    .next(format!("Enter: {l}; or issue this Rechnung as PDF."))
+    .next(format!("Enter: {l}{wo}; or issue this Rechnung as PDF."))
     .next_de(format!("Eintragen: {l}; oder diese Rechnung als PDF ausstellen"))
 }
 
@@ -301,14 +310,17 @@ fn gruppen(b: &Beleg, x: bool) -> Result<Vec<Gruppe>, Error> {
         if leer(&k.referenz) {
             f.push("Leitweg-ID oder Kundennummer des Kunden");
         }
-        if leer(&a.telefon) || leer(&a.email) {
-            f.push("Telefon und E-Mail des Unternehmens (Rechnungsangaben)");
+        if leer(&a.telefon) {
+            f.push("Telefon des Unternehmens (Rechnungsangaben, sender.phone)");
+        }
+        if leer(&a.email) {
+            f.push("E-Mail des Unternehmens (Rechnungsangaben, sender.email)");
         }
         if leer(&k.email) {
             f.push("E-Mail-Adresse für Rechnungen des Kunden");
         }
         if leer(&a.iban) {
-            f.push("IBAN des Unternehmens (Rechnungsangaben)");
+            f.push("IBAN des Unternehmens (Rechnungsangaben, sender.iban)");
         }
     }
     if !f.is_empty() {

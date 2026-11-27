@@ -285,7 +285,7 @@ async fn the_base_household_through_rest_cli_and_mcp() {
                 &t,
                 &m,
                 "api_key.create",
-                json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+                json!({ "name": "Agent", "approval_classes": ["ledger_write", "administration"] }),
             )
             .await;
         let key = k["token"].as_str().unwrap().to_string();

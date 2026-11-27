@@ -693,6 +693,7 @@ impl Command for EroeffnungsbilanzBuchen {
             .iter()
             .map(|z| crate::ausschuettungen::zeile(&z.konto, z.seite, z.betrag))
             .collect();
+        let vorgang = journal::offener_vorgang(ctx, &[p.beleg_id]).await?;
         let (buchung_id, nummer) = journal::buchen(
             ctx,
             &plan,
@@ -702,13 +703,16 @@ impl Command for EroeffnungsbilanzBuchen {
                 text: "Eröffnungsbilanz".into(),
                 zeilen,
                 belege: vec![p.beleg_id],
-                vorgang: None,
+                vorgang,
                 storno_von: None,
                 korrektur_von: None,
                 erfassung: Some(json!({ "eroeffnungsbilanz": true })),
             },
         )
         .await?;
+        if let Some(v) = vorgang {
+            decuma_buchhaltung::eingang::als_gebucht(ctx, v).await?;
+        }
         Ok(EroeffnungGebucht { buchung_id, nummer })
     }
 }

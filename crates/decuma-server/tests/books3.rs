@@ -1140,12 +1140,28 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
             .any(|f| f["feld"] == "e_rechnung"),
         "{e}"
     );
+    // api-run H4: the sender is merged field by field; a second partial call keeps the e-mail.
     i.ok(
         &t,
         &m,
         "invoice_details.set",
-        json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com",
-            "phone": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
+        json!({ "sender": { "street": "Musterstraße 1", "postal_code": "12345", "city": "Musterstadt", "email": "rechnung@example.com" } }),
+    )
+    .await;
+    let (s, f) = i
+        .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
+        .await;
+    let text = f["detail"].as_str().unwrap_or_default();
+    assert!(
+        s == 422 && text.contains("sender.phone") && !text.contains("sender.email"),
+        "{f}"
+    );
+    assert_eq!(f["next_command"], "invoice_details.set", "{f}");
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set",
+        json!({ "sender": { "phone": "+49 30 0000000", "iban": "DE00000000000000000000" } }), // leakguard: allow
     )
     .await;
     let x = i

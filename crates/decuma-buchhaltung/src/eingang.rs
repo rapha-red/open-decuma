@@ -590,7 +590,7 @@ pub(crate) async fn zustand_setzen(ctx: &mut Ctx, vorgang: Uuid, zustand: &str) 
 }
 
 /// Marks a Vorgang gebucht and remembers its state before, for "Rückgängig".
-pub(crate) async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     let actor = actor_json(ctx)?;
     let n = sqlx::query(
         "update vorgang set vorher = zustand, zustand = 'gebucht', gebucht_von = $2, gebucht_am = $3, geaendert_am = $3
@@ -2298,17 +2298,33 @@ impl Command for Zuordnen {
             return Err(Error::new(Code::Conflict, "a Storno takes no further Beleg")
                 .de("Ein Storno bekommt keinen weiteren Beleg."));
         }
-        sqlx::query(
-            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+        // Already evidence of this Buchung (api-run H3): idempotent, and its open Vorgang is booked.
+        let neu = sqlx::query(
+            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)
+             on conflict do nothing",
         )
         .bind(ctx.target.id())
         .bind(p.buchung_id)
         .bind(p.beleg_id)
         .bind(ctx.now)
         .execute(ctx.db())
-        .await?;
-        if let Some(v) = vorgang {
-            erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?;
+        .await?
+        .rows_affected()
+            == 1;
+        match vorgang {
+            Some(v) if neu => erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?,
+            Some(v) => {
+                let offen: bool = sqlx::query_scalar(
+                    "select zustand not in ('gebucht', 'erledigt_ohne_buchung') from vorgang where id = $1",
+                )
+                .bind(v)
+                .fetch_one(ctx.db())
+                .await?;
+                if offen {
+                    als_gebucht(ctx, v).await?;
+                }
+            }
+            None => {}
         }
         Ok(Zugeordnet {
             beleg_id: p.beleg_id,

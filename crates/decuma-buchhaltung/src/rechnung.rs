@@ -4283,6 +4283,7 @@ fn doppelt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Strin
 pub struct AngabenSetzen {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    /// Merged field by field: fields left out stay.
     #[serde(default)]
     #[serde(rename = "sender")]
     pub absender: Option<Absender>,
@@ -4375,7 +4376,7 @@ impl Command for AngabenSetzenCmd {
             None => None,
         };
         sqlx::query(
-            "update rechnungsangaben set absender = coalesce($2, absender), muster = coalesce($3, muster),
+            "update rechnungsangaben set absender = coalesce(coalesce(absender, '{}'::jsonb) || jsonb_strip_nulls($2), absender), muster = coalesce($3, muster),
                naechste = coalesce($4, naechste), zahlungsziel_tage = coalesce($5, zahlungsziel_tage),
                logo = case when $6 then $7 else logo end where betrieb_id = $1",
         )

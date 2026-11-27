@@ -1,6 +1,6 @@
 # ADR 0047: An API-Schlüssel without Freigabeklassen only reads
 
-Status: accepted (2026-11-26). Amends ADR 0020 (policy: administration Commands for an API-Schlüssel) and ADR 0046 (read-only apps).
+Status: accepted (2026-11-26); amended by ADR 0052 (administration is a class). Amends ADR 0020 (policy: administration Commands for an API-Schlüssel) and ADR 0046 (read-only apps).
 
 ## Context
 
