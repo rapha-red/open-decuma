@@ -9853,6 +9853,9 @@ pub struct PayoutMarked {
 pub struct PayrollDocument {
     pub employee_id: uuid::Uuid,
     pub file: PayrollDocumentFile,
+    /// An Entgeltbescheinigung lacking an item of § 1 EBV: kept as stored, not to be handed out
+    /// (entgeltbescheinigung.get refuses it with the next step).
+    pub incomplete: bool,
     /// entgeltbescheinigung or lohnkonto.
     pub kind: String,
     pub name: String,
@@ -13260,7 +13263,8 @@ pub struct Vorgangszeile {
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub created_by: serde_json::Value,
     pub next_step: EingangSchritt,
-    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
+    /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quelle: Option<String>,
     pub question_open: bool,

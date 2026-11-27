@@ -1263,7 +1263,8 @@ pub struct Vorgangszeile {
     /// names it).
     #[serde(rename = "category")]
     pub kategorie: Option<String>,
-    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or webhook).
+    /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
+    /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     pub quelle: Option<String>,
 }
 
@@ -1298,6 +1299,7 @@ type VorgangRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<Betrag>,
 );
 
 impl Felder {
@@ -1342,19 +1344,30 @@ fn rang(zustand: &str) -> u8 {
 }
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
+    // The Belege of a Vorgang as case.get reads them: delivered to it, or cited by its Buchung.
     let rows: Vec<VorgangRow> = sqlx::query_as(
-        "select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
-           (select array_agg(b.id order by b.nummer) from beleg b where b.vorgang_id = v.id),
-           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.vorgang_id = v.id
+        "with vorgang_beleg as (select vorgang_id as vorgang, id from beleg where vorgang_id is not null
+           union select b.vorgang_id, bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id is not null)
+         select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
+           (select array_agg(b.id order by b.nummer) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
+           (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)
              order by d.erfasst_am desc, d.id desc limit 1),
-           (select min(b.eingang_am) from beleg b where b.vorgang_id = v.id),
+           (select min(b.eingang_am) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
            (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
-             (select case e.kanal when 'app' then 'upload' when 'email' then 'email' when 'datei_import' then 'bank' else 'api' end
-              from beleg b join einlieferung e on e.id = b.einlieferung_id where b.vorgang_id = v.id order by b.nummer limit 1) end,
-           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie')
+             (select case when e.id is null then 'created' when e.kanal = 'app' then 'upload' when e.kanal = 'email' then 'email'
+                when e.kanal = 'datei_import' then 'bank' else 'api' end
+              from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id) order by b.nummer limit 1) end,
+           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'),
+           -- The gross amount where the Belegdaten carry none (lines typed net): the lines of the first
+           -- standing Buchung without a tax role are the Gegenkonto, the amount owed or paid (also under
+           -- reverse charge); a Buchung without roles counts its Soll side.
+           (select case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
+      else sum(z.betrag) filter (where z.seite = 'soll') end
+    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
+      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1))
          from vorgang v order by v.erstellt_am desc, v.id",
     )
     .fetch_all(ctx.db())
@@ -1377,6 +1390,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 buchungstext,
                 quelle,
                 vorgeschlagen,
+                gebucht_brutto,
             )| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
@@ -1405,7 +1419,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     zeile,
                     betrag: f
                         .brutto_gesamt()
-                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok())),
+                        .or_else(|| bz["betrag"].as_str().and_then(|b| b.parse().ok()))
+                        .or(gebucht_brutto),
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,

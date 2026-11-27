@@ -9,7 +9,7 @@ export const JA = {
   'av.titel': { de: 'Anlagenverzeichnis', en: 'Anlagenverzeichnis' },
   'av.titel.tip': { de: 'Alle Anlagen mit Anschaffung, Nutzungsdauer, Abschreibung des Jahres und Buchwert. Ein Eintrag entsteht aus der Buchung des Kaufs.', en: 'Every asset with its purchase, useful life, the year’s Abschreibung and book value. An entry comes from the Buchung of the purchase.' },
   'av.jahr': { de: 'Wirtschaftsjahr', en: 'Wirtschaftsjahr' },
-  'av.ns.offen': { de: '{n} Kauf auf einem Konto des Anlagevermögens hat noch keinen Eintrag: {was}, {betrag}.', en: '{n} purchase on a Konto of the Anlagevermögen has no entry yet: {was}, {betrag}.' },
+  'av.ns.offen': { de: '{n} {n?Kauf|Käufe} auf einem Konto des Anlagevermögens {n?hat|haben} noch keinen Eintrag{n?|, zuerst}: {was}, {betrag}.', en: '{n} {n?purchase|purchases} on a Konto of the Anlagevermögen {n?has|have} no entry yet{n?|, first}: {was}, {betrag}.' },
   'av.ns.offen.do': { de: 'Eintrag anlegen', en: 'Create entry' },
   'av.ns.afa': { de: 'Die Abschreibung {jahr} von {betrag} ist vorgeschlagen und wird mit den Abschlussbuchungen gebucht.', en: 'The Abschreibung {jahr} of {betrag} is proposed and is posted with the Abschlussbuchungen.' },
   'av.ns.afa.do': { de: 'Zu den Abschlussbuchungen', en: 'To the Abschlussbuchungen' },

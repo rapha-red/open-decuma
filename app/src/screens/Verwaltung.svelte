@@ -11,14 +11,14 @@
   import { seg, route, setQuery, href } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld, typedNumber } from '../lib/buch'
+  import { cent, dezimal, geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import { flag } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Baum, { type Knoten } from '../lib/Baum.svelte'
-  import { speichern } from '../lib/liste'
+  import { liste, speichern } from '../lib/liste'
 
   type Bescheid = Schemas['Bescheid']
   type Plan = Schemas['Plan']
@@ -315,6 +315,33 @@
       speichern(new Blob([d.content], { type: d.media_type }), d.file_name)
     })
 
+  // The form of the opening Buchung (eroeffnungsbilanz.post): the lines the person confirms, the
+  // founding document as Beleg (picked or uploaded here), Soll equal to Haben before it is sent.
+  type EbZ = { konto: string; seite: 'soll' | 'haben'; betrag: string }
+  let ebZeilen = $state<EbZ[]>([{ konto: '', seite: 'soll', betrag: '' }, { konto: '', seite: 'haben', betrag: '' }])
+  let ebTag = $state('')
+  let ebBeleg = $state('')
+  let ebDatei = $state<FileList | null>(null)
+  let ebKonten = $state<Schemas['Konto'][]>([])
+  let ebBelege = $state<Schemas['Belegzeile'][]>([])
+  $effect(() => {
+    if (teil !== 'gruendung' || eb) return
+    query('chart_of_accounts.get', {}).then((p) => (ebKonten = p.klassen.flatMap((k) => k.konten)), () => {})
+    liste<Schemas['Belegzeile']>('beleg.list', { sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (ebBelege = p.rows), () => {})
+  })
+  const ebSumme = (s_: 'soll' | 'haben') => ebZeilen.filter((z) => z.seite === s_).reduce((a, z) => a + (cent(z.betrag) ?? 0), 0)
+  const ebDifferenz = $derived(ebSumme('soll') - ebSumme('haben'))
+  const ebBuchen = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    tun(async () => {
+      let beleg_id = ebBeleg
+      const f = ebDatei?.[0]
+      if (f) beleg_id = (await command('beleg.deliver', { pages: [(await hochladen(f)).hash], channel: 'app' }, { idempotencyKey: crypto.randomUUID() })).beleg_id
+      await command('eroeffnungsbilanz.post', { stichtag: ebTag, beleg_id, rows: ebZeilen.map((z) => ({ konto: z.konto.split(' ')[0], seite: z.seite, amount: dezimal(cent(z.betrag) ?? 0) })) })
+      query('opening_balance_sheet.get', { form: ebForm }).then((r) => (eb = r), () => (eb = null))
+    }, t('toast.gebucht'))
+  }
+
   // ---------- Dauerfristverlängerung ----------
   let dfv = $state<Dfv | null>(null)
   let dfvJahr = $state(jahr)
@@ -452,7 +479,7 @@
             <div class="tun">
               {#if e.verweis}<a class="btn" href={e.verweis}>{t('vw.kal.oeffnen')}</a>
               {:else if e.zurueckgelegt && e.trifft_zu}<button type="button" class="btn" disabled={busy} onclick={() => aufnehmen(e.id)}>{t('vw.kal.wieder')}</button>
-              {:else if !e.zurueckgelegt && grundFuer !== e.id}<button type="button" class="link quiet" onclick={() => ((grundFuer = e.id), (grund = ''))}>{t('vw.kal.nicht')}</button>{/if}
+              {:else if !e.zurueckgelegt && grundFuer !== e.id}<button type="button" class="link-btn quiet" onclick={() => ((grundFuer = e.id), (grund = ''))}>{t('vw.kal.nicht')}</button>{/if}
             </div>
           </li>
         {:else}
@@ -485,7 +512,7 @@
           <label class="field"><span>{t('vw.aus.ges')} {ges.length > 1 ? n + 1 : ''}</span><input bind:value={g.name} required /></label>
           <label class="field"><span>{t('vw.aus.anteil')}</span><input inputmode="decimal" bind:value={g.anteil_prozent} required /></label>
         {/each}
-        <button type="button" class="link quiet" onclick={() => ges.push({ name: '', anteil_prozent: '' })}>+ {t('vw.aus.ges')}</button>
+        <button type="button" class="link-btn quiet" onclick={() => ges.push({ name: '', anteil_prozent: '' })}>+ {t('vw.aus.ges')}</button>
         <button class="btn primary" disabled={busy}>{t('vw.aus.vorbereiten')}</button>
       </form>
     {/if}
@@ -621,7 +648,7 @@
                 <span class:strong={!x.erledigt_am}>{x.aufgabe}</span>
                 {#if x.notice}<p class="quiet">{x.notice}</p>{/if}
               </div>
-              <span>{#if x.erledigt_am}{t('vw.g2.erledigt', { tag: datum(x.erledigt_am) })}{:else if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.date}{datum(x.date)}{/if}{#if x.kind && !x.erledigt_am}{' · '}{x.kind}{/if}</span>
+              <span>{#if x.erledigt_am}{t('vw.g2.erledigt', { tag: datum(x.erledigt_am) })}{:else if x.spaetestens}{t('vw.ab.bis')} {datum(x.spaetestens)}{:else if x.date}{datum(x.date)}{/if}{#if x.kind && !x.erledigt_am}{x.spaetestens || x.date ? ' · ' : ''}{x.kind}{/if}</span>
             </li>
           {/each}
         </ul>
@@ -688,7 +715,33 @@
         </p>
         <Refusal error={ebError} id="eb-fehler" />
       {:else}
-        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}</p>
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')} {t('vw.eb.neu.lead')}</p>
+        <form onsubmit={ebBuchen} data-testid="eb-form">
+          <div class="inline-form">
+            <label class="field"><span use:tip={t('vw.eb.neu.tag.tip')}>{t('vw.eb.neu.tag')}</span><input type="date" bind:value={ebTag} required /></label>
+            <label class="field"><span>{t('vw.eb.neu.beleg')}</span>
+              <select bind:value={ebBeleg} disabled={!!ebDatei?.length} required={!ebDatei?.length}>
+                <option value="">{t('manuell.beleg.waehlen')}</option>
+                {#each ebBelege as b (b.beleg_id)}<option value={b.beleg_id}>{t('beleg.nummer', { n: b.number })}{b.aussteller ? ` · ${b.aussteller}` : ''}</option>{/each}
+              </select>
+            </label>
+            <label class="field"><span>{t('vw.eb.neu.datei')}</span><input type="file" accept="application/pdf,image/*" bind:files={ebDatei} /></label>
+          </div>
+          <datalist id="eb-konten">{#each ebKonten as k (k.number)}<option value={`${k.number} ${k.name}`}></option>{/each}</datalist>
+          {#each ebZeilen as z, i (i)}
+            <p class="quiet small eb-zeile">{t('vw.eb.neu.zeile', { n: i + 1 })}</p>
+            <div class="inline-form">
+              <label class="field"><span>{t('journal.konto')}</span><input list="eb-konten" bind:value={z.konto} required /></label>
+              <label class="field"><span>{t('manuell.seite')}</span><select bind:value={z.seite}><option value="soll">{t('journal.soll')}</option><option value="haben">{t('journal.haben')}</option></select></label>
+              <label class="field"><span>{t('manuell.betrag')}</span><input inputmode="decimal" bind:value={z.betrag} required /></label>
+              {#if ebZeilen.length > 2}<button type="button" class="link-btn quiet" onclick={() => ebZeilen.splice(i, 1)}>{t('erfassen.zeile.entfernen', { n: i + 1 })}</button>{/if}
+            </div>
+          {/each}
+          <p><button type="button" class="link-btn" onclick={() => ebZeilen.push({ konto: '', seite: ebDifferenz > 0 ? 'haben' : 'soll', betrag: '' })}>{t('manuell.zeile_hinzu')}</button></p>
+          <p class="quiet">{t('journal.soll')} {geld(ebSumme('soll'))} · {t('journal.haben')} {geld(ebSumme('haben'))}</p>
+          {#if ebDifferenz !== 0}<p class="note" role="status">{t('manuell.differenz', { betrag: geld(Math.abs(ebDifferenz)), seite: ebDifferenz > 0 ? t('journal.haben') : t('journal.soll') })}</p>{/if}
+          <p class="actions left"><button class="btn primary" disabled={busy || ebDifferenz !== 0 || ebSumme('soll') === 0}>{t('vw.eb.neu.buchen')}</button></p>
+        </form>
       {/if}
     {/if}
   {:else if teil === 'post' && !id}
@@ -1012,6 +1065,9 @@
   }
   .kal .aus .strong {
     color: var(--ink-2);
+  }
+  .eb-zeile {
+    margin: var(--s4) 0 0;
   }
   .eb-seiten {
     display: grid;

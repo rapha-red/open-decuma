@@ -735,6 +735,61 @@ async fn dokumente_und_schluessel() {
         )
         .await;
     assert_eq!(eb["file"]["hash"], hashes[0]);
+
+    // Without an item of § 1 EBV (the Steuer-ID) the Entgeltbescheinigung is not handed out: refused
+    // with the next step, and marked in the list.
+    i.ok(&t, &m, "payroll_run.correct", json!({ "month": "2026-01" })).await;
+    let (_, l) = i.q(&t, &m, "employee.list", json!({})).await;
+    let mut st = l["employee"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["employee_id"] == gf)
+        .unwrap()["staende"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()["stand"]
+        .clone();
+    st["identifikationsnummer"] = Value::Null;
+    i.ok(
+        &t,
+        &m,
+        "employee.update",
+        json!({ "employee_id": gf, "valid_from": "2026-01-03", "stand": st }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "payroll_run.finalize",
+            json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
+        )
+        .await;
+    assert!(codes(&r).contains(&"entgeltbescheinigung_incomplete".into()), "{r}");
+    let (s, e) = i
+        .q(
+            &t,
+            &m,
+            "entgeltbescheinigung.get",
+            json!({ "employee_id": gf, "month": "2026-01" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{e}");
+    assert!(
+        e["detail"].as_str().unwrap().contains("Steuer-Identifikationsnummer"),
+        "{e}"
+    );
+    let (_, d) = i.q(&t, &m, "payroll_document.list", json!({ "year": 2026 })).await;
+    assert!(
+        d["documents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["employee_id"] == gf && x["incomplete"] == true && x["replaced"] == false),
+        "{d}"
+    );
     i.ende().await;
 }
 
