@@ -3410,3 +3410,27 @@ async fn card_payment_and_its_bank_movement() {
     assert_eq!(kz66().await, b("76.00"));
     i.ende().await;
 }
+
+/// A fee of a payment provider under § 13b at 7 percent is refused with the next step (catalog
+/// ustva-rc-satz-002; kb accounting/umsatzsteuer-faelle.md, Steuersatz der Gebühr).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_provider_fee_at_7_percent_under_13b_is_refused() {
+    let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("gebuehr7@example.org", "juristische_person", "soll", false)
+        .await;
+    let b = i.beleg(&t, &m, "PSP-1").await;
+    let (s, f) = i
+        .cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "aussteller": "Muster Payments Ltd.", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31",
+            "rows": [{ "category": "plattform_eu", "netto": "100.00", "steuersatz": "7" }] } }))
+        .await;
+    assert_eq!(s, 422, "{f}");
+    assert!(
+        f["detail"]
+            .as_str()
+            .is_some_and(|d| d.starts_with("Zeile 1: Eine Gebühr eines Zahlungsdienstleisters")),
+        "{f}"
+    );
+    assert!(f["next_step"].as_str().is_some_and(|n| n.contains("19 Prozent")), "{f}");
+}
