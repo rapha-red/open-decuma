@@ -7,11 +7,12 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld, typedNumber } from '../lib/buch'
+  import { cent, eingabe, geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import { lesen, ausfuehren, type Einstellungen } from '../lib/steuern'
   import Refusal from '../lib/Refusal.svelte'
+  import { app, infoLaden } from '../lib/app.svelte'
 
   type Land = NonNullable<Schemas['StammdatenAmTag']['finanzamt_land']>
   const LAENDER: Land[] = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH']
@@ -41,6 +42,7 @@
       ;[e, stand] = [x, st]
       // the year the valid Dauerfristverlängerung started, from the history of the master data
       const alle = (verlauf ?? []) as { feld: string; wert: unknown; valid_from: string; recorded_at: string }[]
+      felder = alle
       erstesVaz = alle.filter((v) => v.feld === 'voranmeldungszeitraum').map((v) => v.valid_from).sort()[0] ?? null
       const b = alle.filter((v) => v.feld === 'berater_fuer_erklaerungen' && v.valid_from <= heute()).sort((a, b) => a.valid_from.localeCompare(b.valid_from)).at(-1)
       beraterSeit = b && b.wert === true ? b.valid_from.slice(0, 4) : null
@@ -105,6 +107,48 @@
   type Gewinn = NonNullable<Einstellungen['gewinnermittlung']>
   const gewinn = (v: Gewinn) => setzen({ valid_from: heute(), gewinnermittlung: v })
   const berater = (an: boolean) => setzen({ valid_from: `${an ? beraterAb : heute().slice(0, 4)}-01-01`, berater_fuer_erklaerungen: an })
+  // The facts the yearly returns of a year depend on (frist.list asks for the missing ones): the kind
+  // of activity per Betrieb (natürliche Person, Personengesellschaft), the Gewerbeertrag and a
+  // Fehlbetrag festgestellt when there is a Gewerbebetrieb, and for a Verein whether it is
+  // steuerbegünstigt and Unternehmer and the receipts of its wirtschaftliche Geschäftsbetriebe.
+  // Each applies from 1 January of the year chosen.
+  let felder = $state<{ feld: string; wert: unknown; valid_from: string; recorded_at: string }[]>([])
+  let jj = $state(String(Number(heute().slice(0, 4)) - 1))
+  const verein = $derived(app.info?.rechtsform === 'ev')
+  const mitBetrieb = $derived(['natuerliche_person', 'personengesellschaft'].includes(app.info?.mandantenart ?? '') && !!app.info?.betriebe.length)
+  const gewerblich = $derived(mitBetrieb && !!app.info?.betriebe.some((b) => b.taetigkeitsart === 'gewerbebetrieb'))
+  const neueste = (feld: string, passt: (ab: string) => boolean) =>
+    felder.filter((v) => v.feld === feld && passt(v.valid_from)).sort((a, b) => a.valid_from.localeCompare(b.valid_from) || a.recorded_at.localeCompare(b.recorded_at)).at(-1)?.wert
+  /** The value recorded for the year itself (the Gewerbeertrag of an earlier year does not count). */
+  const imJahr = (feld: string) => neueste(feld, (ab) => ab === `${jj}-01-01`) as string | number | undefined
+  const amTag = (feld: string, tag: string) => neueste(feld, (ab) => ab <= tag) as boolean | undefined
+  const jaNein = (v: boolean | undefined) => (v === undefined ? '' : v ? 'ja' : 'nein')
+  const betrag = $state({ gewerbeertrag: '', wgb: '' })
+  $effect(() => {
+    void felder
+    const g = imJahr('gewerbeertrag')
+    const w = imJahr('wirtschaftlicher_geschaeftsbetrieb_receipts')
+    betrag.gewerbeertrag = g === undefined ? '' : eingabe(typeof g === 'number' ? Math.round(g * 100) : cent(g))
+    betrag.wgb = w === undefined ? '' : eingabe(typeof w === 'number' ? Math.round(w * 100) : cent(w))
+  })
+  const imJahrSetzen = (feld: string, wert: unknown) => setzen({ valid_from: `${jj}-01-01`, [feld]: wert })
+  function betragSpeichern(ev: SubmitEvent, feld: string, wert: string) {
+    ev.preventDefault()
+    imJahrSetzen(feld, typedNumber(wert))
+  }
+  async function taetigkeit(b: NonNullable<typeof app.info>['betriebe'][number], art: string) {
+    busy = true
+    error = null
+    try {
+      await command('betrieb.set_activity', { betrieb_id: b.id, start: b.taetigkeit_beginn ?? null, end: b.taetigkeit_ende ?? null, taetigkeitsart: art as 'gewerbebetrieb' | 'freiberuflich' })
+      await infoLaden()
+      toast(t('toast.gespeichert'))
+    } catch (x) {
+      error = x
+    } finally {
+      busy = false
+    }
+  }
   const monatlichMitDfv = $derived(e?.voranmeldungszeitraum === 'monat' && stand?.dauerfristverlaengerung === true)
 </script>
 
@@ -124,7 +168,7 @@
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.gewinn.tip')}>{t('einst.gewinn')}</span></span>
       {#if e.gewinnermittlung_vorschlag === 'bilanz'}
-        <span class="row-value">{t('einst.gewinn.fest')}</span>
+        <span class="row-value">{t('einst.gewinn.fest', { rechtsform: app.info?.rechtsform ? t(`rf.${app.info.rechtsform}`) : '' })}</span>
         <span></span>
       {:else}
         <label class="row-value">
@@ -226,6 +270,79 @@
       <a class="link-btn" href="#/steuern/verwaltung/zahlungen">{t('einst.zahlung.zu')}</a>
     </li>
   </ul>
+  {#if mitBetrieb || verein}
+    <h2 class="list-head" id="jahreserklaerungen">{t('einst.je')}</h2>
+    <ul class="rows saetze" data-testid="einst-je">
+      <li class="row">
+        <span class="row-label">{t('einst.je.jahr')}</span>
+        <label class="row-value"><span class="sr">{t('einst.je.jahr')}</span>
+          <select bind:value={jj}>{#each [Number(heute().slice(0, 4)) - 1, Number(heute().slice(0, 4))] as j (j)}<option value={String(j)}>{j}</option>{/each}</select>
+        </label>
+        <span></span>
+      </li>
+      {#if mitBetrieb}
+        {#each app.info?.betriebe ?? [] as b (b.id)}
+          <li class="row">
+            <span class="row-label"><span class="term" use:tip={t('einst.je.taetigkeit.tip')}>{t('einst.je.taetigkeit', { betrieb: b.name })}</span></span>
+            <label class="row-value" class:missing={!b.taetigkeitsart}><span class="sr">{t('einst.je.taetigkeit', { betrieb: b.name })}</span>
+              <select value={b.taetigkeitsart ?? ''} disabled={busy} onchange={(x) => taetigkeit(b, x.currentTarget.value)}>
+                {#if !b.taetigkeitsart}<option value="" disabled>{t('ta.fehlt')}</option>{/if}
+                <option value="gewerbebetrieb">{t('ta.gewerbebetrieb')}</option>
+                <option value="freiberuflich">{t('ta.freiberuflich')}</option>
+              </select>
+            </label>
+            <span></span>
+          </li>
+        {/each}
+      {/if}
+      {#if verein}
+        {#each [['steuerbeguenstigt', `${jj}-12-31`], ['unternehmer', `${jj}-12-31`]] as [feld, tag] (feld)}
+          <li class="row">
+            <span class="row-label"><span class="term" use:tip={t(`einst.je.${feld}.tip` as Key)}>{t(`einst.je.${feld}` as Key)}</span></span>
+            <label class="row-value"><span class="sr">{t(`einst.je.${feld}` as Key)}</span>
+              <select value={jaNein(amTag(feld, tag))} disabled={busy} onchange={(x) => imJahrSetzen(feld, x.currentTarget.value === 'ja')}>
+                {#if amTag(feld, tag) === undefined}<option value="" disabled>{t('einst.offen')}</option>{/if}
+                <option value="ja">{t('einst.je.ja')}</option>
+                <option value="nein">{t('einst.je.nein')}</option>
+              </select>
+            </label>
+            <span></span>
+          </li>
+        {/each}
+        {#if amTag('steuerbeguenstigt', `${jj}-12-31`) !== false}
+          <li class="row">
+            <span class="row-label"><span class="term" use:tip={t('einst.je.wgb.tip')}>{t('einst.je.wgb', { jahr: jj })}</span></span>
+            <form id="wgb-form" class="row-value" onsubmit={(x) => betragSpeichern(x, 'wirtschaftlicher_geschaeftsbetrieb_receipts', betrag.wgb)}>
+              <label><span class="sr">{t('einst.je.wgb', { jahr: jj })}</span><input class="betrag" inputmode="decimal" bind:value={betrag.wgb} placeholder={t('einst.offen')} required /></label>
+            </form>
+            <button form="wgb-form" class="link-btn" disabled={busy}>{t('aktion.speichern')}</button>
+          </li>
+        {/if}
+      {/if}
+      {#if verein || gewerblich}
+        <li class="row">
+          <span class="row-label"><span class="term" use:tip={t('einst.je.gewerbeertrag.tip')}>{t('einst.je.gewerbeertrag', { jahr: jj })}</span></span>
+          <form id="gewerbeertrag-form" class="row-value" onsubmit={(x) => betragSpeichern(x, 'gewerbeertrag', betrag.gewerbeertrag)}>
+            <label><span class="sr">{t('einst.je.gewerbeertrag', { jahr: jj })}</span><input class="betrag" inputmode="decimal" bind:value={betrag.gewerbeertrag} placeholder={t('einst.offen')} required /></label>
+          </form>
+          <button form="gewerbeertrag-form" class="link-btn" disabled={busy}>{t('aktion.speichern')}</button>
+        </li>
+      {/if}
+      {#if gewerblich}
+        <li class="row">
+          <span class="row-label"><span class="term" use:tip={t('einst.je.fehlbetrag.tip')}>{t('einst.je.fehlbetrag', { jahr: Number(jj) - 1 })}</span></span>
+          <label class="row-value"><span class="sr">{t('einst.je.fehlbetrag', { jahr: Number(jj) - 1 })}</span>
+            <select value={jaNein(amTag('fehlbetrag_festgestellt', `${jj}-01-01`))} disabled={busy} onchange={(x) => imJahrSetzen('fehlbetrag_festgestellt', x.currentTarget.value === 'ja')}>
+              {#if amTag('fehlbetrag_festgestellt', `${jj}-01-01`) === undefined}<option value="" disabled>{t('einst.offen')}</option>{/if}
+              <option value="ja">{t('einst.je.ja')}</option>
+              <option value="nein">{t('einst.je.nein')}</option>
+            </select>
+          </label>
+          <span></span>
+        </li>
+      {/if}
+    </ul>
+  {/if}
   {#if e.unter_altem_wert.length}
     <section class="note attn alt">
       <p><strong><span class="term" use:tip={t('einst.alt.tip')}>{t('einst.alt')}</span></strong></p>
@@ -250,6 +367,9 @@
   }
   .bufa {
     width: 12ch;
+  }
+  .betrag {
+    width: 16ch;
   }
   .inline-form {
     display: flex;

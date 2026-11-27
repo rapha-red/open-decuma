@@ -346,6 +346,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
                 schluessel: format!("zeile_{z}"),
                 nr: Some(*z),
                 formularzeile: None,
+                formular: vec![],
                 bezeichnung: zeilenname(*z).into(),
                 herkunft: if [23, 76, 98].contains(z) {
                     "rechenschritt"

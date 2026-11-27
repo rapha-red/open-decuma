@@ -423,7 +423,7 @@ pub(crate) async fn lohnkonto(ctx: &mut Ctx, arbeitnehmer_id: Uuid, jahr: i32) -
     .fetch_all(ctx.db())
     .await?;
     let stand: Option<Value> = sqlx::query_scalar(
-        "select daten from arbeitnehmer_stand where arbeitnehmer_id = $1 order by gueltig_ab desc, angelegt_am desc limit 1",
+        "select daten from arbeitnehmer_stand where arbeitnehmer_id = $1 order by gueltig_ab desc, nr desc limit 1",
     )
     .bind(arbeitnehmer_id)
     .fetch_optional(ctx.db())

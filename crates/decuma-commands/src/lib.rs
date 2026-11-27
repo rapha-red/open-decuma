@@ -484,12 +484,15 @@ impl Error {
     /// The Command the English next step names, for an agent whatever the language of the text
     /// (`next_command` of a problem): the first word of it that is the name of a registered Command.
     pub fn next_command(&self) -> Option<&'static str> {
-        let namen = BEFEHLE.get()?;
-        self.next_step
-            .as_deref()?
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
-            .find_map(|w| namen.get(w.trim_matches('.')).copied())
+        befehl_in(self.next_step.as_deref()?)
     }
+}
+
+/// The first word of a text that is the name of a registered Command or query.
+fn befehl_in(text: &str) -> Option<&'static str> {
+    let namen = BEFEHLE.get()?;
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+        .find_map(|w| namen.get(w.trim_matches('.')).copied())
 }
 
 /// The refusals the domain crates share: an internal error (its text stays technical), a
@@ -941,12 +944,15 @@ pub struct Ctx {
     begruendung: Option<String>,
 }
 
-/// A warning in the result of a successful Command: it never blocks (a refusal does).
+/// A warning in the result of a successful Command or query: it never blocks (a refusal does).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Warnung {
     /// Stable code, named in the ticket that introduces the warning.
     pub code: String,
     pub text: String,
+    /// The Command or query the text names, whatever its language; absent when it names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_command: Option<String>,
 }
 
 impl Ctx {
@@ -968,17 +974,14 @@ impl Ctx {
     pub fn heute(&self) -> chrono::NaiveDate {
         self.zeitzone().tag(self.now)
     }
-    /// Adds a warning to the result (`warnungen` on REST, CLI and MCP), in the caller's language.
+    /// Adds a warning to the result (`warnings` on REST, CLI and MCP), in the caller's language.
     pub fn warn(&mut self, code: &str, en: &str, de: &str) {
         self.warnungen.push(Warnung {
             code: code.into(),
             text: self.sprache.pick(en, de).into(),
+            // From the English text: the German one names no Command (it is read by people).
+            next_command: befehl_in(en).map(Into::into),
         });
-    }
-    /// The warnings so far, taken out: a query carries none, so one that collects them from the
-    /// parts it calls returns them in its own result (`frist.list` questions).
-    pub fn take_warnings(&mut self) -> Vec<Warnung> {
-        std::mem::take(&mut self.warnungen)
     }
     /// Emits an Event, written to the outbox with the log entry.
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
@@ -1517,7 +1520,7 @@ impl Executor {
             (o, _) => o,
         };
         ctx.tx.rollback().await?;
-        out
+        out.map(|v| with_warnings(v, ctx.warnungen))
     }
 }
 
@@ -1792,20 +1795,43 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
     e
 }
 
-/// Puts the warnings into the result: as the field `warnungen` of an object result, or around any
-/// other result as `{"result": ..., "warnings": [...]}`. Without warnings the result is unchanged.
+/// Puts the warnings of a Command or query into the result (the one place for every surface: REST,
+/// MCP, CLI): after the field `warnings` an object result has already, or around any other result
+/// as `{"result": ..., "warnings": [...]}`. Each gets `next_command` when its text names a Command
+/// or query. Without warnings the result is unchanged.
 fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
-    if warnungen.is_empty() {
-        return out;
+    let mut out = match out {
+        Value::Object(map) => Value::Object(map),
+        other if warnungen.is_empty() => return other,
+        other => serde_json::json!({ "result": other }),
+    };
+    let neu = serde_json::to_value(warnungen).expect("warnings serialise");
+    let Value::Array(neu) = neu else { unreachable!() };
+    if !neu.is_empty() && !out["warnings"].is_array() {
+        out["warnings"] = Value::Array(Vec::new());
     }
-    let w = serde_json::to_value(warnungen).expect("warnings serialise");
-    match out {
-        Value::Object(mut map) => {
-            map.insert("warnings".into(), w);
-            Value::Object(map)
+    if let Some(alle) = out.get_mut("warnings").and_then(Value::as_array_mut) {
+        // A warning the result carries already (a query that returns its warnings as a field) is
+        // not repeated.
+        for w in neu {
+            match alle
+                .iter_mut()
+                .find(|e| e["code"] == w["code"] && e["text"] == w["text"])
+            {
+                Some(e) if e.get("next_command").is_none() && w.get("next_command").is_some() => {
+                    e["next_command"] = w["next_command"].clone()
+                }
+                Some(_) => {}
+                None => alle.push(w),
+            }
         }
-        other => serde_json::json!({ "result": other, "warnings": w }),
+        for w in alle.iter_mut().filter(|w| w.get("next_command").is_none()) {
+            if let Some(n) = w["text"].as_str().and_then(befehl_in) {
+                w["next_command"] = n.into();
+            }
+        }
     }
+    out
 }
 
 /// The first result of a repeated idempotency key, with the warning `dublette` that this request
@@ -1827,6 +1853,7 @@ fn wiederholt(result: Value, sprache: Sprache) -> Value {
                 "Diese Anfrage kam unter demselben Idempotency-Key schon einmal: das ist das Ergebnis der ersten, nichts wurde erneut ausgeführt.",
             )
             .into(),
+        next_command: None,
     });
     let mut out = result;
     if let Value::Object(map) = &mut out {

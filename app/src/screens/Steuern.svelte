@@ -5,7 +5,8 @@
   // step above) and Einstellungen (sentences). Any other segment is one Meldung.
   import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
-  import { query } from '../lib/api'
+  import { query, type Warnung } from '../lib/api'
+  import Warnungen from '../lib/Warnungen.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { route, seg, setQuery } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -36,6 +37,9 @@
   let zeilen = $state<Meldungszeile[]>([])
   let zuerst = $state<Schritt | null>(null)
   let fristen = $state<Frist[]>([])
+  /** The years whose yearly returns wait on a fact (frist.list warning `annual_return_question`): answered in Steuern > Einstellungen. */
+  let fragen = $state<number[]>([])
+  let fristWarnungen = $state<Warnung[]>([])
   let error = $state<unknown>(null)
   let zeilenGeladen = $state(false)
   let fristenGeladen = $state(false)
@@ -92,7 +96,14 @@
   $effect(() => {
     if (tab !== 'fristen') return
     // the coming Fristen: last year's periods whose Frist runs into this year, and this year's
-    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { year: j }).then((r) => r.fristen, () => [] as Frist[]))).then((fs) => ((fristen = fs.flat()), (fristenGeladen = true)))
+    const frage = (w: Warnung) => w.code === 'annual_return_question'
+    Promise.all([jahr - 1, jahr].map((j) => query('frist.list', { year: j }).catch(() => ({ year: j, fristen: [] as Frist[], warnings: [] as Warnung[] })))).then((rs) => {
+      fristen = rs.flatMap((r) => r.fristen)
+      fragen = rs.filter((r) => (r.warnings ?? []).some(frage)).map((r) => r.year)
+      // Any other warning of both years is shown once.
+      fristWarnungen = [...new Map(rs.flatMap((r) => (r.warnings ?? []).filter((w) => !frage(w))).map((w) => [w.text, w])).values()]
+      fristenGeladen = true
+    })
   })
   // Back from the sheet "extern abgegeben": the list shows the new state.
   $effect(() => {
@@ -177,6 +188,10 @@
       {#if !(fristenGeladen && zeilenGeladen)}
         <p class="quiet" aria-live="polite" data-testid="fristen-laedt">{t('steuern.laedt')}</p>
       {:else}
+      {#if fragen.length}
+        <p class="note attn" data-testid="frist-fragen"><strong>{t('frist.fragen', { jahr: fragen.join(t('frist.fragen.und')) })}</strong> {t(app.info?.rechtsform === 'ev' ? 'frist.fragen.verein' : 'frist.fragen.taetigkeit')} <a href="#/steuern/einstellungen">{t('frist.fragen.zu')}</a></p>
+      {/if}
+      <Warnungen warnungen={fristWarnungen} />
       {#if verspaetet.length}<p class="note attn" data-testid="verspaetet">{t('frist.ueberfaellig', { n: verspaetet.length })} {verspaetet[0].folge}</p>{/if}
       <ol class="achse" aria-label={t('steuern.fristen')}>
         {#each gezeigt as f, i (fristKey(f))}
@@ -191,6 +206,7 @@
                   {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}
                 </p>
+                {#if f.anlagen.length || f.conditional}<p class="quiet klein" data-testid="frist-zusatz">{[f.anlagen.length ? t('frist.anlagen', { anlagen: f.anlagen.join(', ') }) : '', f.conditional ? t('frist.bedingt') : ''].filter(Boolean).join(' · ')}</p>{/if}
                 {#if f.dauerfristverlaengerung}<p class="quiet klein"><Glosse text={t('frist.dfv')} /></p>{/if}
               </div>
               {#if z && aktion(z.action) && z.action.code !== 'keiner'}

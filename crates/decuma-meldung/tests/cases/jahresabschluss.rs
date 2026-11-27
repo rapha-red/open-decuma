@@ -16,7 +16,8 @@ fn wert(g: &Value, k: &str) -> Result<Option<Betrag>, String> {
     }
 }
 
-/// The line of the official form beside a line of a scheme (rule data abschluss formularzeilen).
+/// The lines of the official forms beside a row of a Meldung (rule data abschluss formularzeilen
+/// with its Nachträge), with the Angaben that choose a line (`angaben`) and the questions left open.
 fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> {
     let g = &f.gegeben;
     let s = |k: &str| g.get(k).and_then(Value::as_str).ok_or(k.to_string());
@@ -25,23 +26,52 @@ fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> 
         .iter()
         .find(|(a, k, _)| *a == decuma_regelwerk::Art::Abschluss && k == "formularzeilen")
         .ok_or("abschluss formularzeilen")?;
-    let ist = decuma_erklaerung::ertrag_befehle::formularzeile(
-        v.as_array().ok_or("eintraege")?,
-        s("art")?,
-        s("zeile")?,
-        false,
-    )
-    .unwrap_or_default();
-    let soll = f
-        .erwartet
-        .as_ref()
+    let leer = Value::Table(Default::default());
+    let a = g.get("angaben").unwrap_or(&leer);
+    let angaben = decuma_erklaerung::ertrag_befehle::Blattangaben {
+        kapitalertragsteuer_angerechnet: false,
+        nebenleistungen: a
+            .get("nebenleistungen")
+            .and_then(Value::as_str)
+            .and_then(|x| x.parse().ok()),
+        investitionsabzug_jahr: a.get("investitionsabzug_jahr").and_then(Value::as_integer),
+        einlagen_geleistet: a.get("einlagen_geleistet").and_then(Value::as_bool),
+        steuerbilanz_abweichend: a.get("steuerbilanz_abweichend").and_then(Value::as_bool) == Some(true),
+    };
+    let wert: Betrag = g
+        .get("wert")
+        .and_then(Value::as_str)
+        .unwrap_or("1.00")
+        .parse()
+        .map_err(|_| "wert")?;
+    let mut z = vec![decuma_erklaerung::jahr_meldung::Zeile {
+        schluessel: s("zeile")?.into(),
+        nr: None,
+        bezeichnung: String::new(),
+        formularzeile: None,
+        formular: vec![],
+        herkunft: "berechnet".into(),
+        wert: Some(wert),
+    }];
+    let fragen =
+        decuma_erklaerung::ertrag_befehle::formular(v.as_array().ok_or("eintraege")?, s("art")?, &mut z, &angaben);
+    let ist = z[0].formularzeile.clone().unwrap_or_default();
+    let e = f.erwartet.as_ref();
+    let soll = e
         .and_then(|e| e.get("formularzeile"))
         .and_then(Value::as_str)
         .unwrap_or_default();
-    if ist == soll {
+    let soll_fragen: Vec<&str> = e
+        .and_then(|e| e.get("fragen"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if ist == soll && fragen == soll_fragen {
         Ok(crate::Gedeckt::new())
     } else {
-        Err(format!("{ist:?}, expected {soll:?}"))
+        Err(format!("{ist:?} {fragen:?}, expected {soll:?} {soll_fragen:?}"))
     }
 }
 

@@ -2269,8 +2269,41 @@ async fn elstam_and_payroll_fristen() {
         )
         .await;
     assert_eq!(r["changed"], true, "{r}");
+    // ui27: a change from the day the person was created (a state on that day exists) replaces
+    // that day's state instead of failing on the key.
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "elstam.record",
+            json!({ "employee_id": anna, "retrieved_on": "2026-03-12",
+             "source": "Mein ELSTER", "valid_from": "2026-01-01",
+             "lohnsteuer": { "steuerklasse": 4, "kinderfreibetraege": "0", "konfession": "ev" } }),
+        )
+        .await;
+    assert_eq!(r["changed"], true, "{r}");
+    let (_, l) = i.q(&t, &m, "employee.list", json!({})).await;
+    let st = l["employee"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["employee_id"] == anna.as_str())
+        .unwrap()["staende"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let tage: Vec<(&str, &Value)> = st
+        .iter()
+        .map(|s| {
+            (
+                s["valid_from"].as_str().unwrap(),
+                &s["stand"]["lohnsteuer"]["steuerklasse"],
+            )
+        })
+        .collect();
+    assert_eq!(tage, [("2026-01-01", &json!(4)), ("2026-03-01", &json!(1))], "{l}");
     let (_, h) = i.q(&t, &m, "elstam.list", json!({ "employee_id": anna })).await;
-    assert_eq!(h["retrievals"].as_array().unwrap().len(), 2, "{h}");
+    assert_eq!(h["retrievals"].as_array().unwrap().len(), 3, "{h}");
     // Warnings of a query are not returned: the run shows it.
     let v = i
         .ok(

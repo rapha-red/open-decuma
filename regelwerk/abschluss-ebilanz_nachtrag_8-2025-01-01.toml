@@ -1,0 +1,78 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 8 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; year-end5): the SKR04 Konten of the
+# Kapitalrücklage 2925 to 2929 (kontenrahmen skr04_nachtrag_4) on the position of 2920,
+# bs.eqLiab.equity.capRes, as their SKR03 counterparts 0841 to 0845 in Nachtrag 7 (kb jahresabschluss/
+# e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, table "Zuordnung der Konten der Regeldaten", row 2920,
+# and "Regeln der Zuordnung", rule 7: the same function has the same position).
+art = "abschluss"
+kennung = "ebilanz_nachtrag_8"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.2925"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2925"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.2926"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2926"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.2927"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2927"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.2928"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2928"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.2929"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2929"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }

@@ -30,7 +30,11 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
                 "aufsichtsrat",
                 "zuwendungen",
                 "einlagen",
-                "investitionsabzug",
+                "einlagen_paid_by_year_end",
+                "investitionsabzug_deducted",
+                "investitionsabzug_added_back",
+                "investitionsabzug_added_back_year",
+                "nebenleistungen",
                 "steuerfrei",
                 "gesamtbetrag_vorjahr",
                 "verzicht_ruecktrag",
@@ -39,6 +43,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
                 "vorauszahlungen_kst",
                 "vorauszahlungen_soli",
                 "einlagekonto",
+                "nachschuss",
                 "verdeckte_gewinnausschuettung",
             ],
             &["verdeckte_gewinnausschuettung"],
@@ -51,6 +56,7 @@ fn angaben_der_art(art: &str) -> Option<(&'static [&'static str], &'static [&'st
                 "grundsteuer",
                 "vorauszahlungen",
                 "mehrere_gemeinden",
+                "zuwendungsvortrag",
             ],
             &[],
         )),
@@ -134,8 +140,16 @@ impl Command for AngabeSetzen {
             return Err(Error::new(Code::Validation, "give a reason").de("Gib einen Grund an."));
         }
         let betrag = |w: &Value| w.as_str().is_some_and(|x| x.parse::<Betrag>().is_ok());
-        if matches!(p.zeile.as_str(), "kapitalanpassung" | "betriebsvermoegen_vorjahr") && !betrag(&p.wert) {
+        if matches!(
+            p.zeile.as_str(),
+            "kapitalanpassung" | "betriebsvermoegen_vorjahr" | "nebenleistungen" | "nachschuss"
+        ) && !betrag(&p.wert)
+        {
             return Err(Error::new(Code::Validation, "state an amount").de("Gib einen Betrag an."));
+        }
+        if p.zeile == "investitionsabzug_added_back_year" && jahr_von(&p.wert).is_none_or(|j| j >= i64::from(p.jahr)) {
+            return Err(Error::new(Code::Validation, "state the earlier year of the deduction")
+                .de("Gib das frühere Jahr an, in dem der Betrag abgezogen wurde."));
         }
         if p.zeile == "hebesatz" {
             let h: Betrag = p.wert.as_str().and_then(|x| x.parse().ok()).ok_or_else(|| {
@@ -196,6 +210,11 @@ async fn angaben(ctx: &mut Ctx, art: &str, jahr: i32) -> Result<BTreeMap<String,
 
 fn betrag(a: &BTreeMap<String, Value>, k: &str) -> Option<Betrag> {
     a.get(k)?.as_str()?.parse().ok()
+}
+
+/// A year stated as a number or as text.
+fn jahr_von(w: &Value) -> Option<i64> {
+    w.as_i64().or_else(|| w.as_str()?.trim().parse().ok())
 }
 
 fn ja(a: &BTreeMap<String, Value>, k: &str) -> bool {
@@ -319,6 +338,14 @@ fn mehrere_gemeinden() -> Error {
 /// Both schemes of a year, and whether the Mandant stated Betriebsstätten in more than one
 /// Gemeinde (no apportionment is computed).
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), Error> {
+    rechnen_mit(ctx, jahr).await.map(|(e, m, _)| (e, m))
+}
+
+/// [`rechnen`] with what the schemes read (none before the Aufstellung).
+async fn rechnen_mit(
+    ctx: &mut Ctx,
+    jahr: i32,
+) -> Result<(Ertragsteuern, bool, Option<(Eingaben, GewEingaben)>), Error> {
     let p = JahrPayload { jahr };
     {
         let sp = ctx.sprache;
@@ -378,6 +405,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
                     ),
                 },
                 false,
+                None,
             ));
         };
         let spaeter: bool = sqlx::query_scalar(
@@ -500,7 +528,8 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
             umsaetze: -summe_position("guv.1"),
             loehne: summe_position("guv.6.a"),
             beteiligungen: beteiligungen(&kst_a),
-            investitionsabzug: betrag(&kst_a, "investitionsabzug").unwrap_or_default(),
+            investitionsabzug_deducted: betrag(&kst_a, "investitionsabzug_deducted").unwrap_or_default(),
+            investitionsabzug_added_back: betrag(&kst_a, "investitionsabzug_added_back").unwrap_or_default(),
             einlagen: betrag(&kst_a, "einlagen").unwrap_or_default(),
             steuerfrei: betrag(&kst_a, "steuerfrei").unwrap_or_default(),
             vga: betrag(&kst_a, "verdeckte_gewinnausschuettung").unwrap_or_default(),
@@ -516,28 +545,25 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
                 .unwrap_or(vz(soli_b, &kn.solidaritaetszuschlag_rueckstellung)),
         };
         let kst = est::koerperschaftsteuer(&x, &r);
-        let gew = est::gewerbesteuer(
-            &GewEingaben {
-                gewinn: kst.summe_der_einkuenfte,
-                finanzierungsentgelte: Finanzierungsentgelte {
-                    zinsen: summe_position("guv.13"),
-                    miete_unbeweglich: k("6310"),
-                    ..Default::default()
-                },
-                rechte_fraglich: k("6837"),
-                rechte_einordnung: gew_a.get("rechte_einordnung").and_then(Value::as_bool),
-                beteiligungen: x.beteiligungen.clone(),
-                grundsteuer: betrag(&gew_a, "grundsteuer").unwrap_or_default(),
-                zuwendungen: x.zuwendungen,
-                umsaetze: x.umsaetze,
-                loehne: x.loehne,
-                fehlbetrag: betrag(&gew_a, "fehlbetrag").or(vortrag[1]),
-                hebesatz,
-                vorauszahlungen: betrag(&gew_a, "vorauszahlungen")
-                    .unwrap_or(vz(gew_b, &kn.gewerbesteuer_rueckstellung)),
+        let gx = GewEingaben {
+            gewinn: kst.summe_der_einkuenfte,
+            finanzierungsentgelte: Finanzierungsentgelte {
+                zinsen: summe_position("guv.13"),
+                miete_unbeweglich: k("6310"),
+                ..Default::default()
             },
-            &r,
-        );
+            rechte_fraglich: k("6837"),
+            rechte_einordnung: gew_a.get("rechte_einordnung").and_then(Value::as_bool),
+            beteiligungen: x.beteiligungen.clone(),
+            grundsteuer: betrag(&gew_a, "grundsteuer").unwrap_or_default(),
+            zuwendungen: x.zuwendungen,
+            umsaetze: x.umsaetze,
+            loehne: x.loehne,
+            fehlbetrag: betrag(&gew_a, "fehlbetrag").or(vortrag[1]),
+            hebesatz,
+            vorauszahlungen: betrag(&gew_a, "vorauszahlungen").unwrap_or(vz(gew_b, &kn.gewerbesteuer_rueckstellung)),
+        };
+        let gew = est::gewerbesteuer(&gx, &r);
         let vergleich = kst.steuer.as_ref().zip(gew.steuer).map(|(st, g)| {
             (
                 crate::jahr_meldung::zwei(st.koerperschaftsteuer + st.solidaritaetszuschlag + g),
@@ -609,6 +635,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32) -> Result<(Ertragsteuern, bool), 
                 naechster_schritt,
             },
             ja(&gew_a, "mehrere_gemeinden"),
+            Some((x, gx)),
         ))
     }
 }
@@ -657,8 +684,8 @@ fn frage(k: &str, sp: decuma_commands::Sprache) -> String {
             "Wie hoch ist der Hebesatz der Gemeinde für das Jahr?",
         ),
         "nachschuss" => (
-            "A Nachschuss was credited to the Nachschusskapital: was it paid in the financial year?",
-            "Auf das Nachschusskapital wurde ein Nachschuss gebucht: Ist er im Wirtschaftsjahr gezahlt worden?",
+            "A Nachschuss was credited to the Nachschusskapital: how much of it was paid in the financial year?",
+            "Auf das Nachschusskapital wurde ein Nachschuss gebucht: Wie viel davon ist im Wirtschaftsjahr gezahlt worden?",
         ),
         _ => (k, k),
     };
@@ -675,12 +702,14 @@ fn markierung_titel(k: &str) -> &'static str {
     }
 }
 
-fn zeilen(z: &[est::Zeile], sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
+/// The rows of a scheme as rows of the Meldung.
+pub fn zeilen(z: &[est::Zeile], sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
     z.iter()
         .map(|z| crate::jahr_meldung::Zeile {
             schluessel: z.schluessel.into(),
             nr: z.nr.map(u32::from),
             formularzeile: None,
+            formular: vec![],
             bezeichnung: crate::jahr_meldung::bezeichnung(z.schluessel, sp),
             herkunft: serde_json::to_value(z.herkunft)
                 .ok()
@@ -696,6 +725,7 @@ fn rechenzeile(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_
         schluessel: k.into(),
         nr: None,
         formularzeile: None,
+        formular: vec![],
         bezeichnung: crate::jahr_meldung::bezeichnung(k, sp),
         herkunft: "rechenschritt".into(),
         wert: Some(crate::jahr_meldung::zwei(b)),
@@ -710,8 +740,8 @@ pub async fn als_meldung(
 ) -> Result<crate::jahr_meldung::Berechnung, Error> {
     use crate::jahr_meldung::{Art, Berechnung, Frage, Markierung};
     let sp = ctx.sprache;
-    let (e, mehrere) = rechnen(ctx, jahr).await?;
-    let (Some(kst), Some(gew)) = (&e.koerperschaftsteuer, &e.gewerbesteuer) else {
+    let (e, mehrere, eingaben) = rechnen_mit(ctx, jahr).await?;
+    let (Some(kst), Some(gew), Some((x, gx))) = (&e.koerperschaftsteuer, &e.gewerbesteuer, eingaben) else {
         return Ok(Berechnung::leer(wartet(jahr)));
     };
     let fragen = |r: &[est::Rueckfrage]| -> Vec<Frage> {
@@ -733,6 +763,16 @@ pub async fn als_meldung(
             })
             .collect()
     };
+    // The lines of the official forms of the year, where the rule data name them (none for a year
+    // without a version); the values the forms ask beyond the scheme only then.
+    let linien = match NaiveDate::from_ymd_opt(jahr, 12, 31) {
+        Some(tag) => decuma_buchhaltung::regeln::version(ctx, "abschluss", "formularzeilen", tag)
+            .await
+            .ok()
+            .map(|v| v.inhalt),
+        None => None,
+    };
+    let kst_a = angaben(ctx, KST, jahr).await?;
     let mut b = Berechnung::leer(wartet(jahr));
     b.wartet = None;
     match art {
@@ -753,17 +793,28 @@ pub async fn als_meldung(
             }
             // Einlagen in the Kapitalrücklage of the year, recorded outside the result (Anlage KSt 1 F;
             // kb koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung").
-            // A credit on the Nachschusskapital: whether it was paid in the year is a Rückfrage, and
-            // Zeile 95 shows nothing until then (ja-steuer-042).
+            // A credit on the Nachschusskapital: how much of it was paid in the year is a Rückfrage
+            // (Angabe `nachschuss`), and Zeile 95 shows nothing until then (ja-steuer-042); the
+            // paid part is an Einlage of the year (§ 27 Abs. 1 Satz 1 KStG).
             let (einlagen, nachschuss) = einlagen_kapitalruecklage(ctx, jahr).await?;
-            if nachschuss.is_zero() && !einlagen.is_zero() {
+            let angabe = angaben(ctx, KST, jahr).await?.remove("nachschuss");
+            let gezahlt = nachschuss_gezahlt(nachschuss, angabe.as_ref());
+            if let Some(g) = gezahlt
+                && !(einlagen + g).is_zero()
+            {
                 b.zeilen.push(crate::jahr_meldung::Zeile {
                     herkunft: "berechnet".into(),
-                    ..rechenzeile("einlagen_kapitalruecklage", einlagen, sp)
+                    ..rechenzeile("einlagen_kapitalruecklage", einlagen + g, sp)
                 });
             }
+            if linien.is_some() {
+                // The answered part of a Nachschuss counts in Zeile 95, so in Zeile 152 too.
+                let mut z = kst_zusatz(ctx, jahr, &kst_a, einlagen + gezahlt.unwrap_or_default()).await?;
+                z.einlagekonto_offen |= gezahlt.is_none();
+                b.zeilen.extend(kst_zusatzzeilen(&x, &z, sp));
+            }
             b.rueckfragen = fragen(&kst.rueckfragen);
-            if !nachschuss.is_zero() {
+            if gezahlt.is_none() {
                 b.rueckfragen.push(Frage {
                     schluessel: "nachschuss".into(),
                     frage: frage("nachschuss", sp),
@@ -778,6 +829,14 @@ pub async fn als_meldung(
             if let Some(a) = gew.abschluss {
                 b.zeilen.push(rechenzeile("abschluss_gewerbesteuer", a, sp));
             }
+            if linien.is_some() {
+                let gew_a = angaben(ctx, GEWST, jahr).await?;
+                b.zeilen.extend(gew_zusatzzeilen(
+                    &gx,
+                    betrag(&gew_a, "zuwendungsvortrag").unwrap_or_default(),
+                    sp,
+                ));
+            }
             b.abschluss = gew.abschluss.map(crate::jahr_meldung::zwei);
             b.rueckfragen = fragen(&gew.rueckfragen);
             b.markierungen = marken(&gew.markierungen);
@@ -787,21 +846,216 @@ pub async fn als_meldung(
             }
         }
     }
-    // The lines of the official form of the year, where the rule data name them (none for a year
-    // without a version).
-    if let Some(tag) = NaiveDate::from_ymd_opt(jahr, 12, 31)
-        && let Ok(v) = decuma_buchhaltung::regeln::version(ctx, "abschluss", "formularzeilen", tag).await
-    {
-        let kest = b
-            .zeilen
-            .iter()
-            .any(|z| z.schluessel == "anrechnung_kapitalertragsteuer" && z.wert.is_some_and(|w| !w.is_zero()));
-        for z in &mut b.zeilen {
-            z.formularzeile = formularzeile(&v.inhalt, art.kurz(), &z.schluessel, kest);
+    if let Some(v) = &linien {
+        let a = Blattangaben {
+            kapitalertragsteuer_angerechnet: kst
+                .steuer
+                .as_ref()
+                .is_some_and(|s| !s.anrechnung_kapitalertragsteuer.is_zero()),
+            nebenleistungen: betrag(&kst_a, "nebenleistungen"),
+            investitionsabzug_jahr: kst_a.get("investitionsabzug_added_back_year").and_then(jahr_von),
+            einlagen_geleistet: kst_a.get("einlagen_paid_by_year_end").and_then(Value::as_bool),
+            steuerbilanz_abweichend: ja(
+                &angaben(ctx, crate::jahr_meldung::EBILANZ, jahr).await?,
+                "steuerbilanz_abweichend",
+            ),
+        };
+        for k in formular(v, art.kurz(), &mut b.zeilen, &a) {
+            let (betrag, norm) = match k {
+                "investitionsabzug_added_back_year" => (x.investitionsabzug_added_back, "§ 7g Abs. 2 Satz 1 EStG"),
+                "einlagen_paid_by_year_end" => (x.einlagen, "§ 8 Abs. 3 Satz 3 KStG"),
+                _ => (Betrag::ZERO, "§ 10 Nr. 2 KStG; § 4 Abs. 5b EStG"),
+            };
+            b.rueckfragen.push(Frage {
+                schluessel: k.into(),
+                frage: blattfrage(k, betrag, sp),
+                norm: norm.into(),
+            });
         }
     }
     b.zusatz = json!({ "vordrucke": e.vordrucke });
     Ok(b)
+}
+
+/// The question behind an Angabe that decides the line of a form (D-262: where an amount is declared).
+fn blattfrage(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> String {
+    let (de, en) = (decuma_commands::Sprache::De.eur(b), decuma_commands::Sprache::En.eur(b));
+    match k {
+        "investitionsabzug_added_back_year" => tx(
+            sp,
+            format!("In which year was the Investitionsabzugsbetrag of {en} deducted?"),
+            format!("In welchem Jahr wurde der Investitionsabzugsbetrag von {de} abgezogen?"),
+        ),
+        "einlagen_paid_by_year_end" => tx(
+            sp,
+            format!("Was the Einlage of {en} paid by the end of the business year?"),
+            format!("Wurde die Einlage von {de} bis zum Ende des Wirtschaftsjahrs geleistet?"),
+        ),
+        _ => tx(
+            sp,
+            "How much of the booked Körperschaftsteuer, Solidaritätszuschlag and Gewerbesteuer are Nebenleistungen (Säumniszuschläge, Verspätungszuschläge, interest)? 0 when none.",
+            "Wie viel der gebuchten Körperschaftsteuer, des Solidaritätszuschlags und der Gewerbesteuer sind Nebenleistungen (Säumnis- und Verspätungszuschläge, Zinsen)? 0, wenn keine.",
+        ),
+    }
+}
+
+/// What the Körperschaftsteuer forms ask beyond the scheme and the books give or the person stated.
+#[derive(Clone, Debug, Default)]
+pub struct KstZusatz {
+    pub einlagen_kapitalruecklage: Betrag,
+    /// The Nebenleistungen in the booked taxes, as stated.
+    pub nebenleistungen: Option<Betrag>,
+    /// Passiva A and A.I of the stored Jahresabschluss.
+    pub eigenkapital: Option<Betrag>,
+    pub nennkapital: Option<Betrag>,
+    /// The steuerliches Einlagekonto at the end of the previous year, as stated.
+    pub einlagekonto: Option<Betrag>,
+    pub einlagen_geleistet: Option<bool>,
+    /// A distribution flowed out in the year (a Leistung, § 27 Abs. 1 Satz 3 KStG), or a Nachschuss
+    /// of Zeile 95 is asked: the end of the Einlagekonto is not computed.
+    pub einlagekonto_offen: bool,
+}
+
+async fn kst_zusatz(
+    ctx: &mut Ctx,
+    jahr: i32,
+    a: &BTreeMap<String, Value>,
+    einlagen_kapitalruecklage: Betrag,
+) -> Result<KstZusatz, Error> {
+    let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
+    let werte: Option<Value> = sqlx::query_scalar(
+        "select werte from jahresabschluss where betrieb_id = $1 and jahr = $2 order by version desc limit 1",
+    )
+    .bind(betrieb)
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
+    fn knoten(baum: &Value, position: &str) -> Option<Betrag> {
+        baum.as_array()?.iter().find_map(|n| {
+            if n["position"] == position {
+                n["wert"].as_str()?.parse().ok()
+            } else {
+                knoten(&n["kinder"], position)
+            }
+        })
+    }
+    let passiva = werte.map(|w| w["passiva"].clone()).unwrap_or_default();
+    // A Leistung of the year: a distribution recorded or resolved that flowed out in it (the payout
+    // day, else the day after the resolution; decuma-verwaltung ausschuettung::zufluss).
+    let leistungen: bool = sqlx::query_scalar(
+        "select exists(select 1 from ausschuettung where zufluss between make_date($1, 1, 1) and make_date($1, 12, 31))
+             or exists(select 1 from ausschuettung_beschluss
+          where coalesce((angaben->>'auszahlungstag')::date, beschluss_am + 1) between make_date($1, 1, 1) and make_date($1, 12, 31))",
+    )
+    .bind(jahr)
+    .fetch_one(ctx.db())
+    .await?;
+    Ok(KstZusatz {
+        einlagen_kapitalruecklage,
+        nebenleistungen: betrag(a, "nebenleistungen"),
+        eigenkapital: knoten(&passiva, "passiva.A"),
+        nennkapital: knoten(&passiva, "passiva.A.I"),
+        einlagekonto: betrag(a, "einlagekonto"),
+        einlagen_geleistet: a.get("einlagen_paid_by_year_end").and_then(Value::as_bool),
+        einlagekonto_offen: leistungen,
+    })
+}
+
+fn zusatzzeile(k: &str, herkunft: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_meldung::Zeile {
+    crate::jahr_meldung::Zeile {
+        herkunft: herkunft.into(),
+        ..rechenzeile(k, b, sp)
+    }
+}
+
+/// The values the Körperschaftsteuer forms ask that are no step of the scheme (kb
+/// koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung", table "Eingangsgrößen und
+/// Angaben"): Nebenleistungen (Anlage GK 88), the loss carried forward and the waived carry-back
+/// (Anlage Verluste 11, 20), turnover and wages (Anlage Z 10), Eigenkapital, Nennkapital and the
+/// Einlagekonto (Anlage KSt 1 F 17, 18, 42, 152). The end of the Einlagekonto only without a
+/// Leistung or verdeckte Gewinnausschüttung in the year (a Leistung reduces it only above the
+/// ausschüttbarer Gewinn, § 27 Abs. 1 Satz 3 KStG, not computed here): the start plus the Einlagen of
+/// the year (Zeilen 91 and 95).
+pub fn kst_zusatzzeilen(x: &Eingaben, z: &KstZusatz, sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
+    let mut v = vec![];
+    if let Some(n) = z.nebenleistungen.filter(|n| !n.is_zero()) {
+        v.push(zusatzzeile("nebenleistungen", "angabe", n, sp));
+    }
+    if let Some(n) = x.verlustvortrag.filter(|n| !n.is_zero()) {
+        v.push(zusatzzeile("verlustvortrag", "angabe", n, sp));
+    }
+    if x.verzicht_ruecktrag {
+        v.push(zusatzzeile("verzicht_ruecktrag", "angabe", Betrag::ZERO, sp));
+    }
+    if !x.zuwendungen.is_zero() {
+        v.push(zusatzzeile(
+            "umsaetze_und_loehne",
+            "berechnet",
+            x.umsaetze + x.loehne,
+            sp,
+        ));
+    }
+    for (k, w) in [("eigenkapital", z.eigenkapital), ("nennkapital", z.nennkapital)] {
+        if let Some(w) = w {
+            v.push(zusatzzeile(k, "berechnet", w, sp));
+        }
+    }
+    if let Some(start) = z.einlagekonto {
+        v.push(zusatzzeile("einlagekonto", "angabe", start, sp));
+        let einlagen = match (x.einlagen.is_zero(), z.einlagen_geleistet) {
+            (true, _) | (false, Some(false)) => Some(Betrag::ZERO),
+            (false, Some(true)) => Some(x.einlagen),
+            (false, None) => None,
+        };
+        if let Some(e) = einlagen.filter(|_| !z.einlagekonto_offen && x.vga.is_zero()) {
+            v.push(zusatzzeile(
+                "einlagekonto_endbestand",
+                "rechenschritt",
+                start + e + z.einlagen_kapitalruecklage,
+                sp,
+            ));
+        }
+    }
+    v
+}
+
+/// The values GewSt 1 A asks that are no step of the scheme (kb gewerbesteuer-erklaerung.md,
+/// "Vordrucke 2025"): the Entgelte für Schulden in full (Zeile 50), the rents of § 8 Nr. 1 Buchst. d
+/// and e (shown without a line: Zeilen 53 and 55 are open), the donations and turnover and wages
+/// (Zeilen 92d, 94), the trade loss and the donations carried forward from the last notice (Zeilen 148,
+/// 150).
+pub fn gew_zusatzzeilen(
+    x: &GewEingaben,
+    zuwendungsvortrag: Betrag,
+    sp: decuma_commands::Sprache,
+) -> Vec<crate::jahr_meldung::Zeile> {
+    let f = &x.finanzierungsentgelte;
+    let mut v = vec![];
+    for (k, w) in [
+        ("entgelte_fuer_schulden", f.zinsen),
+        ("miete_bewegliche_wirtschaftsgueter", f.miete_beweglich),
+        ("miete_unbewegliche_wirtschaftsgueter", f.miete_unbeweglich),
+    ] {
+        if !w.is_zero() {
+            v.push(zusatzzeile(k, "berechnet", w, sp));
+        }
+    }
+    if !x.zuwendungen.is_zero() {
+        v.push(zusatzzeile("zuwendungen", "berechnet", x.zuwendungen, sp));
+        v.push(zusatzzeile(
+            "umsaetze_und_loehne",
+            "berechnet",
+            x.umsaetze + x.loehne,
+            sp,
+        ));
+    }
+    if let Some(n) = x.fehlbetrag.filter(|n| !n.is_zero()) {
+        v.push(zusatzzeile("fehlbetrag_vorjahr", "angabe", n, sp));
+    }
+    if !zuwendungsvortrag.is_zero() {
+        v.push(zusatzzeile("zuwendungsvortrag", "angabe", zuwendungsvortrag, sp));
+    }
+    v
 }
 
 /// The Konten of Anlage KSt 1 F Zeile 95 in a Kontenrahmen: the Kapitalrücklage whose credits
@@ -821,6 +1075,17 @@ pub fn zeile_95(kontenrahmen: &str, gutschriften: &[(String, Betrag)]) -> (Betra
     let (zaehlt, nachschuss) = zeile_95_konten(kontenrahmen);
     let summe = |f: &dyn Fn(&str) -> bool| gutschriften.iter().filter(|(k, _)| f(k)).map(|(_, b)| *b).sum();
     (summe(&|k| zaehlt.contains(&k)), summe(&|k| k == nachschuss))
+}
+
+/// The part of the Nachschuss credited in the year that counts in Zeile 95: none credited, nothing;
+/// else the amount the Angabe `nachschuss` states as paid in the year, between zero and the credit.
+/// Without it, or with an amount outside that range, `None`: the Rückfrage stays.
+pub fn nachschuss_gezahlt(gutgeschrieben: Betrag, angabe: Option<&Value>) -> Option<Betrag> {
+    if gutgeschrieben.is_zero() {
+        return Some(Betrag::ZERO);
+    }
+    let g: Betrag = angabe?.as_str()?.parse().ok()?;
+    (g >= Betrag::ZERO && g <= gutgeschrieben).then_some(g)
 }
 
 /// The credits of the year on the Konten of Zeile 95, without the Saldenvortrag (`zeile_95`).
@@ -852,23 +1117,182 @@ async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<(Betrag, 
     Ok(zeile_95(&kr, &gutschriften))
 }
 
-/// The line of the official form of scheme line `schluessel` of the return `art` (kst, gewst) in
-/// the entries of the rule data `abschluss` `formularzeilen`, as "<Vordruck>, Zeile <n>". In a year
-/// with credited Kapitalertragsteuer (`kapitalertragsteuer_angerechnet`) Anlage GK Zeile 82 also asks
-/// for the credited Solidaritätszuschlag on it, so the booked one is not its value and the
-/// Solidaritätszuschlag shows no line (kb koerperschaftsteuer-erklaerung.md, "Zeilen für die
-/// Übertragung", Zeile 82 und Kapitalertragsteuer; case ja-steuer-040).
-pub fn formularzeile(
+/// What the lines of the official forms depend on besides the values of the scheme (kb
+/// koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung (Eingabeblatt)").
+#[derive(Clone, Debug, Default)]
+pub struct Blattangaben {
+    /// Credited Kapitalertragsteuer: Anlage GK Zeile 82 also asks the credited Solidaritätszuschlag on
+    /// it, so the booked one is not its value and has no line (case ja-steuer-040).
+    pub kapitalertragsteuer_angerechnet: bool,
+    /// The Nebenleistungen in the booked taxes; None: not stated. They belong in Anlage GK 88; the
+    /// scheme holds them in the lines of the taxes, so Zeilen 81 and 84 are shown only for a year
+    /// stated without any.
+    pub nebenleistungen: Option<Betrag>,
+    /// The year an Investitionsabzugsbetrag added back was deducted (Anlage GK 70 to 72).
+    pub investitionsabzug_jahr: Option<i64>,
+    /// Whether the Einlagen were paid by the end of the year (Anlage GK 93 or 94).
+    pub einlagen_geleistet: Option<bool>,
+    /// The Steuerbilanz differs: the Eigenkapital of the books is not the one of KSt 1 F Zeile 17.
+    pub steuerbilanz_abweichend: bool,
+}
+
+/// Sets on every row the lines of the official forms it fills, from the entries of the rule data
+/// `abschluss` `formularzeilen` (with its Nachträge) of the return `art` (kst, gewst): an entry
+/// `<art>.<row>` and every `<art>.<row>/<further>`; a row whose line an Angabe chooses takes the
+/// variant `<row>/<variant>`. A "Davon ab" line (`davon_ab`) takes the amount without the minus sign
+/// of the scheme. A zero amount fills no line (the waived carry-back is the entry 0). Returns the
+/// Angaben whose answer is missing for a line (each a Rückfrage; D-262).
+pub fn formular(
     eintraege: &[Value],
     art: &str,
-    schluessel: &str,
-    kapitalertragsteuer_angerechnet: bool,
-) -> Option<String> {
-    if kapitalertragsteuer_angerechnet && art == "kst" && schluessel == "solidaritaetszuschlag" {
-        return None;
+    zeilen: &mut [crate::jahr_meldung::Zeile],
+    a: &Blattangaben,
+) -> Vec<&'static str> {
+    let mut offen: Vec<&'static str> = vec![];
+    let mut fragen = |k: &'static str| {
+        if !offen.contains(&k) {
+            offen.push(k);
+        }
+    };
+    for z in zeilen.iter_mut() {
+        z.formular = vec![];
+        z.formularzeile = None;
+        let Some(wert) = z.wert.filter(|w| !w.is_zero() || z.schluessel == "verzicht_ruecktrag") else {
+            continue;
+        };
+        let k = z.schluessel.as_str();
+        let schluessel = match (art, k) {
+            ("kst", "solidaritaetszuschlag") if a.kapitalertragsteuer_angerechnet => None,
+            ("kst", "koerperschaftsteuer" | "gewerbesteuer") => match a.nebenleistungen {
+                Some(n) if n.is_zero() => Some(k.to_string()),
+                Some(_) => None,
+                None => {
+                    fragen("nebenleistungen");
+                    None
+                }
+            },
+            ("kst", "investitionsabzug_added_back") => match a.investitionsabzug_jahr {
+                Some(j) => Some(format!("{k}/{j}")),
+                None => {
+                    fragen("investitionsabzug_added_back_year");
+                    None
+                }
+            },
+            ("kst", "einlagen") => match a.einlagen_geleistet {
+                Some(true) => Some("einlagen/paid".into()),
+                Some(false) => Some("einlagen/not_paid".into()),
+                None => {
+                    fragen("einlagen_paid_by_year_end");
+                    None
+                }
+            },
+            ("kst", "eigenkapital") if a.steuerbilanz_abweichend => None,
+            _ => Some(k.to_string()),
+        };
+        let Some(s) = schluessel.map(|s| format!("{art}.{s}")) else {
+            continue;
+        };
+        z.formular = eintraege
+            .iter()
+            .filter_map(|e| {
+                let n = e["schluessel"].as_str()?;
+                if n != s && !n.strip_prefix(s.as_str()).is_some_and(|r| r.starts_with('/')) {
+                    return None;
+                }
+                let zeile = e["zeile"]
+                    .as_i64()
+                    .map(|n| n.to_string())
+                    .or(e["zeile"].as_str().map(str::to_owned))?;
+                let w = if e["davon_ab"].as_bool() == Some(true) {
+                    -wert
+                } else {
+                    wert
+                };
+                Some((format!("{}, Zeile {zeile}", e["vordruck"].as_str()?), w))
+            })
+            .collect();
+        if !z.formular.is_empty() {
+            z.formularzeile = Some(z.formular.iter().map(|f| f.0.as_str()).collect::<Vec<_>>().join("; "));
+        }
     }
-    let e = eintraege
-        .iter()
-        .find(|e| e["schluessel"] == format!("{art}.{schluessel}"))?;
-    Some(format!("{}, Zeile {}", e["vordruck"].as_str()?, e["zeile"].as_i64()?))
+    offen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// KSt 1 F Zeile 152: the start plus the Einlagen of the year (Zeilen 91 and 95) without a
+    /// Leistung; none while a Leistung or the payment of an Einlage is open (§ 27 Abs. 1 KStG).
+    #[test]
+    fn einlagekonto_endbestand_only_without_a_leistung() {
+        let d = |s: &str| s.parse::<Betrag>().unwrap();
+        let ende = |x: &Eingaben, z: &KstZusatz| {
+            kst_zusatzzeilen(x, z, decuma_commands::Sprache::De)
+                .into_iter()
+                .find(|r| r.schluessel == "einlagekonto_endbestand")
+                .and_then(|r| r.wert)
+        };
+        let x = Eingaben {
+            einlagen: d("5000.00"),
+            ..Default::default()
+        };
+        let z = KstZusatz {
+            einlagen_kapitalruecklage: d("10000.00"),
+            einlagekonto: Some(d("20000.00")),
+            einlagen_geleistet: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(ende(&x, &z), Some(d("35000.00")));
+        assert_eq!(
+            ende(
+                &x,
+                &KstZusatz {
+                    einlagen_geleistet: Some(false),
+                    ..z.clone()
+                }
+            ),
+            Some(d("30000.00"))
+        );
+        assert_eq!(
+            ende(
+                &x,
+                &KstZusatz {
+                    einlagen_geleistet: None,
+                    ..z.clone()
+                }
+            ),
+            None
+        );
+        assert_eq!(
+            ende(
+                &x,
+                &KstZusatz {
+                    einlagekonto_offen: true,
+                    ..z
+                }
+            ),
+            None
+        );
+    }
+
+    /// The answer path of the Rückfrage `nachschuss` (ja-steuer-042): the paid part counts in
+    /// Zeile 95; no answer, or one outside zero to the credit, keeps the Rückfrage.
+    #[test]
+    fn the_paid_part_of_a_nachschuss_counts_once_answered() {
+        let b = |x: &str| x.parse::<Betrag>().unwrap();
+        assert_eq!(nachschuss_gezahlt(Betrag::ZERO, None), Some(Betrag::ZERO));
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), None), None);
+        assert_eq!(
+            nachschuss_gezahlt(b("3000.00"), Some(&json!("1000.00"))),
+            Some(b("1000.00"))
+        );
+        assert_eq!(
+            nachschuss_gezahlt(b("3000.00"), Some(&json!("0.00"))),
+            Some(Betrag::ZERO)
+        );
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), Some(&json!("3000.01"))), None);
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), Some(&json!("-1.00"))), None);
+        assert_eq!(nachschuss_gezahlt(b("3000.00"), Some(&json!(true))), None);
+    }
 }

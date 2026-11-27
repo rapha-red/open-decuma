@@ -2853,10 +2853,10 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
             // A Schlussrechnung's Verrechnung of the Anzahlungen goes with it.
             if o.art == "schluss" {
                 for v in crate::anzahlung::verrechnungen(ctx, o.buchung_id.unwrap_or_default()).await? {
-                    crate::journal::stornieren_am(ctx, v, am).await?;
+                    original_stornieren(ctx, v, am).await?;
                 }
             }
-            let s = crate::journal::stornieren_am(
+            let s = original_stornieren(
                 ctx,
                 o.buchung_id.ok_or_else(|| internal("original without Buchung"))?,
                 am,
@@ -2884,7 +2884,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
         }
         ("korrektur", Some(o)) => {
             let alt = o.buchung_id.ok_or_else(|| internal("original without Buchung"))?;
-            crate::journal::stornieren_am(ctx, alt, am).await?;
+            original_stornieren(ctx, alt, am).await?;
             let neu = buchen(ctx, &zum_buchen, &kunde, &nummer, datum, &seiten, Some(alt), am).await?;
             if r.grund.as_deref() == Some("steuer_zu_hoch") {
                 steuer_zu_hoch_buchen(ctx, o, &r, alt, neu, datum, &nummer).await?;
@@ -3667,6 +3667,21 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
         .execute(ctx.db())
         .await?;
     lesen(ctx, neu).await
+}
+
+/// The Buchung of the Rechnung a Storno- or Korrekturrechnung replaces, reversed. Unlike a Storno
+/// of a Buchung alone, the document's Vorgang does not go back to the Eingang: the Rechnung and the
+/// document replacing it are both booked, so it stays gebucht.
+async fn original_stornieren(
+    ctx: &mut Ctx,
+    buchung: Uuid,
+    am: Option<NaiveDate>,
+) -> Result<crate::journal::Storniert, Error> {
+    let s = crate::journal::stornieren_am(ctx, buchung, am).await?;
+    if let Some(v) = s.vorgang_id {
+        crate::eingang::als_gebucht(ctx, v).await?;
+    }
+    Ok(s)
 }
 
 pub struct Stornieren;

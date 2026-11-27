@@ -477,6 +477,7 @@ fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
                     &format!("{von} steht nicht in der Liste der erlaubten Absender."),
                 )
                 .into(),
+            next_command: None,
         }]
     } else {
         vec![]
