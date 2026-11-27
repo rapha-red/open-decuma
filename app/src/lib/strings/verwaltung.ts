@@ -97,7 +97,7 @@ export const VERWALTUNG = {
   'vw.kal.zurueck': { de: 'Betrifft dich nicht: {grund}', en: 'Does not concern you: {grund}' },
   'vw.kal.oeffnen': { de: 'Öffnen', en: 'Open' },
   'vw.kal.beginn': { de: 'Beginn des ersten Geschäftsjahrs', en: 'Start of the first Geschäftsjahr' },
-  'vw.kal.beginn.warum': { de: 'Bis dahin stehen die Pflichten jedes Jahres im Kalender.', en: 'Until then every year’s duties are listed.' },
+  'vw.kal.beginn.warum': { de: 'Bis du den Tag angibst, stehen die Pflichten jedes Jahres im Kalender.', en: 'Until you state the day, every year’s duties are listed.' },
   'vw.kal.leer': { de: 'Keine weitere Pflicht in diesem Jahr.', en: 'No further duty this year.' },
   'vw.gr.aus': { de: 'Gewinnausschüttung', en: 'Profit distribution' },
   'vw.aus.lead': { de: 'Erst prüfen, was ausgeschüttet werden darf; dann beschließen, unterschreiben, buchen.', en: 'First check what may be distributed; then resolve, sign, book.' },
