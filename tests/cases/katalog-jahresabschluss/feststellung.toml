@@ -1,0 +1,101 @@
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/feststellung.toml` of the knowledge base at commit
+# ece64fa (leakguard: allow), this file only; the other files of the folder stay at QUELLE. Ids, given facts and expected
+# values unchanged; the prose is not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ja-fest-001"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 1, 2, 3, 6)"
+norm = "§ 18 Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 2 EStG; § 709 Abs. 3 BGB; § 4 Abs. 3 EStG"
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "selbständige Arbeit", gewinnermittlung = "EÜR" }, schluessel = { A = "60", B = "40", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "100000.00" }
+erwartet = { anlage = "FE-S", beteiligte = [{ nr = 1, zeile_73_laufende_einkuenfte = "60000.00", zeile_76_sonderbereich = "0.00", einkuenfte = "60000.00" }, { nr = 2, zeile_73_laufende_einkuenfte = "40000.00", zeile_76_sonderbereich = "0.00", einkuenfte = "40000.00" }], summe_gleich_gesellschaft = "100000.00", gewerbesteuer_messbetrag_anteil = "entfällt (keine gewerblichen Einkünfte)" }
+
+[[fall]]
+id = "ja-fest-002"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regeln 4, 6, 8) und „Anwendung“"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 2, § 35 Abs. 2 Satz 2 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeilen 7, 27, 106, 124"
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, gewinn_gesamthand_vor_verguetung = "100000.00", zahlungen_an_gesellschafter = [{ an = "A", betrag = "24000.00", gebucht_als = "Aufwand der Gesamthand", eingeordnet_durch_person = "Tätigkeitsvergütung ohne gesellschaftsrechtliche Grundlage (Sondervergütung)" }], gewerbesteuer_messbetrag_laut_messbescheid = "1890.00" }
+erwartet = { anlage = "FE-G", laufende_einkuenfte_gesamthand = "76000.00", beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "38000.00", zeile_106_sonderbereich = "24000.00", einkuenfte = "62000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }, { nr = 2, zeile_103_laufende_einkuenfte = "38000.00", zeile_106_sonderbereich = "0.00", einkuenfte = "38000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }], summe_gleich_gesellschaft = "100000.00" }
+
+[[fall]]
+id = "ja-fest-003"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 6, 8); kb/jahresabschluss/feststellungserklaerung-personengesellschaft.md, Abschnitt „Anwendung“"
+norm = "§ 35 Abs. 2 Satz 2 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeilen 106, 124"
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, schluessel = { A = "60", B = "40", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "100000.00", sonderbetriebsausgaben = [{ gesellschafter = "B", betrag = "1000.00" }], gewerbesteuer_messbetrag_laut_messbescheid = "2000.00" }
+erwartet = { beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "60000.00", zeile_106_sonderbereich = "0.00", einkuenfte = "60000.00", zeile_124_anteil_messbetrag_prozent = "60.00" }, { nr = 2, zeile_103_laufende_einkuenfte = "40000.00", zeile_106_sonderbereich = "-1000.00", einkuenfte = "39000.00", zeile_124_anteil_messbetrag_prozent = "40.00" }], summe_gleich_gesellschaft = "99000.00" }
+
+[[fall]]
+id = "ja-fest-004"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 5, 8)"
+norm = "§ 35 Abs. 2 Satz 2 Halbsatz 2 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeile 6 und 105"
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, gewinn_gesamthand = "100000.00", vorabverguetung = [{ an = "A", betrag = "10000.00", grundlage = "Gesellschaftsvertrag (Vorabgewinn)" }] }
+erwartet = { beteiligte = [{ nr = 1, zeile_105_vorab = "10000.00", einkuenfte = "55000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }, { nr = 2, zeile_105_vorab = "0.00", einkuenfte = "45000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }], summe_gleich_gesellschaft = "100000.00" }
+
+[[fall]]
+id = "ja-fest-005"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regel 8) und „Anwendung“ (letzter Satz)"
+norm = "§ 35 Abs. 2 Satz 4 EStG"
+gegeben = { gesellschaft = { rechtsform = "KG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz", kommanditist = "keiner der beiden mit Verlustanteil" }, schluessel = { A = "2", B = "1", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "90000.00" }
+erwartet = { beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "60000.00", einkuenfte = "60000.00", zeile_124_anteil_messbetrag_prozent = "66.67" }, { nr = 2, zeile_103_laufende_einkuenfte = "30000.00", einkuenfte = "30000.00", zeile_124_anteil_messbetrag_prozent = "33.33" }] }
+
+[[fall]]
+id = "ja-fest-006"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regel 1) und „Was das Produkt nicht rechnet“"
+norm = "§ 6 Abs. 1, § 238 Abs. 1, § 241a HGB; § 140 AO"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" } }
+
+[[fall]]
+id = "ja-fest-007"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 3)"
+norm = "§ 709 Abs. 3 BGB; § 120 Abs. 1 Satz 2 HGB"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, schluessel = "nicht eingegeben", laufende_einkuenfte_gesamthand = "100000.00" }
+
+[[fall]]
+id = "ja-fest-008"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regel 4) und „Was das Produkt nicht rechnet“"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 2 EStG"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, zahlungen_an_gesellschafter = [{ an = "B", betrag = "12000.00", gebucht_als = "Aufwand der Gesamthand", eingeordnet_durch_person = "nein" }] }
+
+[[fall]]
+id = "ja-fest-009"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Was das Produkt nicht rechnet“"
+norm = "ELSTER-Anleitung 2025 Anlage FE-G Zeile 5 und 104"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "KG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, ergaenzungsbilanz = { gesellschafter = "A", ergebnis = "nicht eingegeben" } }
+
+[[fall]]
+id = "ja-fest-010"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 7)"
+norm = "§ 4 Abs. 4a Satz 4 und 5 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeilen 75 bis 88"
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schuldzinsen = { gesamt = "4800.00", fuer_darlehen_anlagevermoegen = "3000.00" }, entnahmen_uebersteigen_gewinn_und_einlagen = true }
+erwartet = { massgebliche_schuldzinsen = "1800.00", hinzurechnung_4_abs_4a = "0.00", angaben_zeilen_75_bis_88 = false }
+
+[[fall]]
+id = "ja-fest-011"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regel 7) und „Offene Punkte“"
+norm = "§ 4 Abs. 4a EStG; BMF vom 02.11.2018 und 18.01.2021 (nicht abgerufen)"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, schuldzinsen = { gesamt = "5000.00", fuer_darlehen_anlagevermoegen = "0.00" } }
+
+[[fall]]
+id = "ja-fest-012"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regel 9) und „Was das Produkt nicht rechnet“"
+norm = "§ 15a EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeilen 95, 96, 205"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "KG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, gesellschafter = [{ name = "A", art = "Komplementär" }, { name = "B", art = "Kommanditist" }], schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "-20000.00" }
+
+[[fall]]
+id = "ja-fest-013"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Was das Produkt nicht rechnet“"
+norm = "ELSTER-Anleitung 2025 Hauptvordruck ESt 1 B Zeilen 39, 40; Anlage FB Zeile 37"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "selbständige Arbeit", gewinnermittlung = "EÜR" }, gesellschafter = [{ name = "A", eintritt = "2020-01-01" }, { name = "B", austritt = "2025-06-30" }, { name = "C", eintritt = "2025-07-01" }] }
+
+[[fall]]
+id = "ja-fest-014"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 8)"
+norm = "§ 35 Abs. 2 Satz 1, Abs. 3 Satz 2, Abs. 4 EStG"
+erwartet_ablehnung = true
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "60", B = "40", herkunft = "Gesellschaftsvertrag" }, gewerbesteuer_messbescheid = "nicht erfasst" }

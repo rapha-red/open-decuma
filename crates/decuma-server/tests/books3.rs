@@ -2578,7 +2578,7 @@ async fn steuermerkmale_und_rechnung() {
     let k = i.kunde(&t, &m, json!({})).await;
     let e = i
         .ok(&t, &m, "invoice.create_draft", json!({ "customer_id": k, "leistungsdatum": "2026-03-02",
-            "positionen": [{ "name": "Übersetzung", "menge": "1", "einheit": "Seite", "preis_netto": "100.00", "steuersatz": "19" }] }))
+            "line_items": [{ "name": "Übersetzung", "quantity": "1", "unit": "Seite", "net_price": "100.00", "steuersatz": "19" }] }))
         .await;
     let (s, r) = i
         .cmd(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))

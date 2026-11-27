@@ -44,6 +44,15 @@
     },
     {
       "als": "account",
+      "command": "master_data.set_from",
+      "payload": {
+        "valid_from": "2025-01-01",
+        "finanzamt_land": "NW"
+      },
+      "auf": "haushalt"
+    },
+    {
+      "als": "account",
       "command": "master_data.set",
       "payload": {
         "steuernummer": "Muster-Steuernummer",
@@ -386,6 +395,15 @@
         "rentnerin": "mandant_id",
         "erna": "persons.0"
       }
+    },
+    {
+      "als": "account",
+      "command": "master_data.set_from",
+      "payload": {
+        "valid_from": "2025-01-01",
+        "finanzamt_land": "NW"
+      },
+      "auf": "rentnerin"
     },
     {
       "als": "account",

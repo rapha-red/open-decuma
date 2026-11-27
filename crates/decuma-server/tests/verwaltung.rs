@@ -1359,6 +1359,7 @@ async fn offenlegung_und_kalender() {
 
     // A session ends within the year; an API-Schlüssel reads on.
     let k = i.schluessel(&t, &m, json!([])).await;
+    let kw = i.schluessel(&t, &m, json!(["ledger_write"])).await;
     i.clock.set("2028-01-05T09:00:00Z".parse().unwrap());
     let f = i.q(&k, &m, "frist.list", json!({ "year": 2027 })).await;
     let o = f["fristen"]
@@ -1373,6 +1374,83 @@ async fn offenlegung_und_kalender() {
         o["folge"].as_str().unwrap().contains("2.500,00 € bis 25.000,00 €"),
         "{o}"
     );
+
+    // From which year the yearly duties apply (#217; vw-kal-009 to -011). Not known: asked once,
+    // nothing hidden.
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    let w: Vec<&Value> = k["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "first_fiscal_year_start_question")
+        .collect();
+    assert_eq!(w.len(), 1, "{k}");
+    assert_eq!(w[0]["next_command"], "obligation.set_inputs");
+    assert!(k["first_fiscal_year_start_question"].is_string() && e(&k, "feststellung")["trifft_zu"] == true);
+    // Books in Decuma from 2027 (a company taken over): Feststellung 2026 stays with its Frist, to be
+    // met outside Decuma, and is asked about; set aside for 2026 only.
+    i.ok(&kw, &m, "buchung.post", json!({ "date": "2027-03-31", "text": "Zinserträge", "rows": [
+        { "konto": "1800", "side": "debit", "amount": "100.00" }, { "konto": "7100", "side": "credit", "amount": "100.00" } ],
+        "eigenbeleg": { "rationale": "synthetisch", "empfaenger": "Muster GmbH", "zweck": "Zinsen" } }))
+        .await;
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    let f = e(&k, "feststellung");
+    assert!(
+        f["verweis"].is_null() && f["question"].is_string() && f["notice"] == "außerhalb von Decuma zu erfüllen",
+        "{f}"
+    );
+    let k = i
+        .ok(
+            &kw,
+            &m,
+            "obligation.set_aside",
+            json!({ "pflicht": "feststellung", "year": 2027, "reason": "festgestellt am 2027-06-01" }),
+        )
+        .await;
+    assert!(e(&k, "feststellung")["question"].is_null());
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2028 })).await;
+    assert!(e(&k, "feststellung")["zurueckgelegt"].is_null(), "{k}");
+    // First Geschäftsjahr from 2027-03-01: nothing of 2026, the yearly check of the
+    // Transparenzregister not yet; the returns of 2027 stay.
+    let art = |f: &Value| {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["meldungsart"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await)
+            .iter()
+            .any(|a| a == "koerperschaftsteuererklaerung")
+    );
+    let k = i
+        .ok(
+            &kw,
+            &m,
+            "obligation.set_inputs",
+            json!({ "first_fiscal_year_start": "2027-03-01" }),
+        )
+        .await;
+    assert_eq!(k["first_fiscal_year_start"], "2027-03-01");
+    let k = i.q(&kw, &m, "obligation.calendar", json!({ "year": 2027 })).await;
+    assert!(
+        k["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"] != "feststellung" && e["id"] != "offenlegung"),
+        "{k}"
+    );
+    assert_eq!(e(&k, "transparenzregister")["trifft_zu"], false);
+    assert!(
+        !art(&i.q(&kw, &m, "frist.list", json!({ "year": 2026 })).await)
+            .iter()
+            .any(|a| a.ends_with("erklaerung"))
+    );
+    let f27 = art(&i.q(&kw, &m, "frist.list", json!({ "year": 2027 })).await);
+    assert!(f27.iter().any(|a| a == "koerperschaftsteuererklaerung"), "{f27:?}");
     i.ende().await;
 }
 
@@ -1819,9 +1897,11 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .find(|x| x[0] == l)
             .map(|x| x[1].as_str().unwrap().to_string())
     };
+    // A Steuernummer that is no number the Finanzamt issued ("Muster-Steuernummer") is not shown
+    // as one; the person enters it in the portal (train28 UI check, finding 3).
     assert_eq!(
         wert("Steuernummer, zuständiges Finanzamt: Steuernummer").as_deref(),
-        Some("Muster-Steuernummer")
+        Some("")
     );
     assert_eq!(
         wert("Umsatzsteuer: Voranmeldungszeitraum").as_deref(),

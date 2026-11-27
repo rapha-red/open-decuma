@@ -861,6 +861,168 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
 }
 
+/// Home office, car and gifts of the Einnahmenüberschussrechnung (#211, #212, #213; catalog
+/// est-az-006, est-kfz-001, est-ba-001): a room of her own is asked for the Mittelpunkt first; not the
+/// Mittelpunkt, 230 days give 1.380 Euro of which 1.260 Euro stand in Zeile 67 and the rest is shown
+/// as not deductible. A car at 70 percent business use is asked for its method; the 1 percent rule
+/// gives 400 Euro per month in Zeile 20, 0,03 percent in Zeile 73 (deducted) and the
+/// Entfernungspauschale in Zeile 74. A gift needs its recipient; two gifts to one recipient above the
+/// Freigrenze stand in Zeile 63 "nicht abziehbar", one below it "abziehbar".
+#[tokio::test]
+async fn home_office_car_and_gifts_in_the_euer() {
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
+    let m = vars["freib"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "mia.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let setzen = |k: &'static str, w: Value| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            i.ok(
+                &t,
+                &m,
+                "filing.set_input",
+                json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": k, "wert": w, "reason": "Angabe der Inhaberin" }),
+            )
+            .await
+        }
+    };
+    let euer = || async {
+        let (s, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+        assert_eq!(s, 200, "{e}");
+        e
+    };
+    let zeile = |e: &Value, k: &str| -> Option<String> {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .map(|z| z["wert"].as_str().unwrap().to_string())
+    };
+    let fragen = |e: &Value| -> Vec<String> {
+        e["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["schluessel"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // A value that does not fit its key is refused.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "filing.set_input",
+            json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": "home_office.room", "wert": "keller", "reason": "x" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+
+    setzen("home_office.room", json!("arbeitszimmer")).await;
+    let e = euer().await;
+    assert!(fragen(&e).contains(&"home_office.center".to_string()), "{e}");
+    setzen("home_office.center", json!("no")).await;
+    // The days of the Tagespauschale are asked, never taken as none (D-262).
+    assert_eq!(fragen(&euer().await), ["home_office.days"]);
+    setzen("home_office.days", json!(230)).await;
+    let e = euer().await;
+    assert_eq!(zeile(&e, "zeile_67").as_deref(), Some("1260.00"), "{e}");
+    assert!(fragen(&e).is_empty(), "{e}");
+    let w = e["warnings"].as_array().unwrap();
+    assert!(
+        w.iter()
+            .any(|x| x["code"] == "tagespauschale_cap" && x["text"].as_str().unwrap().contains("120,00")),
+        "{e}"
+    );
+
+    setzen("car.business_use_percent", json!("70")).await;
+    let e = euer().await;
+    assert!(fragen(&e).contains(&"car.method".to_string()), "{e}");
+    for (k, w) in [
+        ("car.method", json!("one_percent")),
+        ("car.list_price", json!("40000.00")),
+        ("car.distance_km", json!(10)),
+        ("car.commute_days", json!(200)),
+    ] {
+        setzen(k, w).await;
+    }
+    // Drive, months and total costs decide the amount: asked, never assumed (D-262).
+    let e = euer().await;
+    assert_eq!(fragen(&e), ["car.acquired", "car.drive", "car.total_costs"], "{e}");
+    assert!(zeile(&e, "zeile_20").is_none(), "{e}");
+    for (k, w) in [
+        ("car.drive", json!("combustion")),
+        ("car.acquired", json!("2024-03-15")),
+        ("car.total_costs", json!("8000.00")),
+    ] {
+        setzen(k, w).await;
+    }
+    let e = euer().await;
+    assert_eq!(
+        ["zeile_20", "zeile_73", "zeile_74"].map(|k| zeile(&e, k)),
+        [Some("4800.00".into()), Some("1440.00".into()), Some("760.00".into())],
+        "{e}"
+    );
+    assert_eq!(
+        e["bericht"]["limited_expenses"]["car"]["private_use_month"], "400.00",
+        "{e}"
+    );
+
+    // Gifts: the recipient is required; Kunde B gets 60 Euro in the year, Kunde A 40 Euro.
+    let geschenk = |nr: &'static str, betrag: &'static str, an: Option<&'static str>| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/files", i.url))
+                .bearer_auth(&t)
+                .header("decuma-mandant", &m)
+                .header("content-type", "application/pdf")
+                .body(format!("%PDF-1.4\n% {nr}\n%%EOF\n").into_bytes())
+                .send()
+                .await
+                .unwrap();
+            let d: Value = r.json().await.unwrap();
+            let bel = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+            let mut e = json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "belegdaten": {
+                "belegart": "kleinbetragsrechnung", "issuer": "Muster Laden", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
+                "leistung": "Präsentkorb", "belegdatum": "2026-12-01", "leistungsdatum": "2026-12-01", "rechnung_erhalten_am": "2026-12-01",
+                "rows": [{ "category": "geschenk", "netto": betrag, "steuersatz": "0" }] } });
+            if let Some(a) = an {
+                e["gift"] = json!({ "recipient": a });
+            }
+            i.cmd(&t, &m, "buchung.record", e).await
+        }
+    };
+    let (s, r) = geschenk("G-0", "30.00", None).await;
+    assert_eq!(s, 422, "{r}");
+    for (nr, b, a) in [
+        ("G-1", "30.00", "Kunde B"),
+        ("G-2", "30.00", "Kunde B"),
+        ("G-3", "40.00", "Kunde A"),
+    ] {
+        let (s, r) = geschenk(nr, b, Some(a)).await;
+        assert_eq!(s, 200, "{r}");
+    }
+    let e = euer().await;
+    assert_eq!(
+        (zeile(&e, "zeile_63"), zeile(&e, "zeile_63_nicht_abziehbar")),
+        (Some("40.00".into()), Some("60.00".into())),
+        "{e}"
+    );
+}
+
 /// An unset Gewinnermittlung is asked with the proposal, never read as a balance sheet (kb
 /// jahresabschluss/euer-und-anlage-aveuer.md, "Wer die Einnahmenüberschussrechnung nutzen darf"):
 /// a Freiberufler gets the Rückfrage with the Einnahmenüberschussrechnung as proposal. The first
@@ -1542,4 +1704,180 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
         .await;
     assert_ne!(s, 200, "{f}");
     assert!(f.to_string().contains("Mein ELSTER"), "{f}");
+}
+
+/// The Feststellungserklärung of a GbR (#182; kb jahresabschluss/feststellung-gewinnverteilung-
+/// personengesellschaft.md, catalog ja-fest-002 and -003 through the Commands): the questions of
+/// the year, a Tätigkeitsvergütung booked as expense and classified as Sondervergütung comes back
+/// with A, a Sonderbetriebsausgabe of B lowers only B; the sum equals the company; the share of
+/// the Messbetrag in percent and the Messbetrag from the recorded Bescheid; a change of
+/// Gesellschafter is a neutral refusal; Freigabe, input sheet and Transferticket. Year 2026: the EÜR rules start
+/// with 2026, so the lines of the Anlage FE-G (2025 only) are checked by the case runner.
+#[tokio::test]
+async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
+    let i = start("2027-03-02T09:00:00Z").await;
+    let t = i.konto("gbr@example.org").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Muster GbR", "mandantenart": "personengesellschaft", "rechtsform": "gbr" }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_activity",
+        json!({ "betrieb_id": r["betrieb_id"], "taetigkeitsart": "gewerbebetrieb" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    let mut ids = vec![];
+    for n in ["Gesellschafterin A", "Gesellschafterin B"] {
+        ids.push(
+            i.ok(
+                &t,
+                &m,
+                "gesellschafter.create",
+                json!({ "name": n, "haftung": "vollhafter" }),
+            )
+            .await["gesellschafter_id"]
+                .clone(),
+        );
+    }
+    let jahr = json!({ "year": 2026 });
+    let fragen = |e: &Value| -> Vec<String> {
+        e["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["schluessel"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let (s, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert_eq!(s, 200, "{e}");
+    assert_eq!(
+        fragen(&e),
+        [
+            "ergaenzungsbilanz",
+            "gesellschafterwechsel",
+            "schuldzinsen",
+            "gewinnverteilung"
+        ],
+        "{e}"
+    );
+
+    // Revenue, and a Tätigkeitsvergütung to A booked as expense of the company.
+    let (ir, tr, mr) = (&i, t.as_str(), m.as_str());
+    let buchen = |p: Value| async move { ir.ok(tr, mr, "buchung.record", p).await };
+    buchen(json!({ "paid": "bank", "text": "Leistung", "eigenbeleg": { "rationale": "Beleg fehlt", "empfaenger": "Kunde", "zweck": "Leistung" },
+        "belegdaten": { "belegdatum": "2026-06-02", "leistungsdatum": "2026-06-02", "rows": [{ "category": "erloes_inland_19", "netto": "100000.00", "steuersatz": "19" }] } }))
+    .await;
+    let a = i
+        .ok(&t, &m, "business_partner.create", json!({ "roles": ["lieferant"], "name": "Gesellschafterin A", "street": "Weg 1", "postal_code": "12345", "city": "Musterstadt", "beziehung": "gesellschafter" }))
+        .await["business_partner_id"]
+        .clone();
+    let v = buchen(json!({ "business_partner_id": a, "paid": "bank", "text": "Tätigkeitsvergütung", "eigenbeleg": { "rationale": "Vertrag", "empfaenger": "Gesellschafterin A", "zweck": "Tätigkeit" },
+        "belegdaten": { "belegdatum": "2026-12-01", "rows": [{ "category": "telefon_internet", "brutto": "24000.00", "steuersatz": "19", "steuerschluessel": "VST_KEINE" }] } }))
+    .await;
+    let angabe = |zeile: String, wert: Value| async move {
+        ir.ok(tr, mr, "filing.set_input", json!({ "meldungsart": "feststellungserklaerung", "year": 2026, "zeile": zeile, "wert": wert, "reason": "Gesellschaftsvertrag" })).await;
+    };
+    angabe("gewinnverteilung".into(), json!({ "origin": "gesellschaftsvertrag", "shares": { ids[0].as_str().unwrap(): "50", ids[1].as_str().unwrap(): "50" } })).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    let zahlung = format!("zahlung.{}", v["buchung_id"].as_str().unwrap());
+    assert!(fragen(&e).contains(&zahlung), "{e}");
+    angabe(
+        zahlung,
+        json!({ "gesellschafter_id": ids[0], "classification": "sonderverguetung" }),
+    )
+    .await;
+    angabe("schuldzinsen".into(), json!("0")).await;
+    angabe("ergaenzungsbilanz".into(), json!(false)).await;
+    angabe("gesellschafterwechsel".into(), json!(true)).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert!(
+        e["nicht_unterstuetzt"]
+            .as_str()
+            .unwrap()
+            .contains("ein- oder ausgetreten"),
+        "{e}"
+    );
+    // The answer is changed: the newer one counts (the frozen clock moves on a second).
+    i._clock.set("2027-03-02T09:00:01Z".parse().unwrap());
+    angabe("gesellschafterwechsel".into(), json!(false)).await;
+    i.ok(&t, &m, "sonderbereich.record", json!({ "gesellschafter_id": ids[1], "date": "2026-09-01", "kind": "sonderbetriebsausgabe", "amount": "1000.00", "text": "Fahrtkosten" })).await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert_eq!(fragen(&e), ["messbescheid", "gewerbesteuerbescheid"], "{e}");
+    for (kind, rows) in [
+        ("jahresbescheid", json!({ "steuermessbetrag": "1890.00" })),
+        ("gemeinde", json!({ "gewerbesteuer": "7560.00" })),
+    ] {
+        i.ok(&t, &m, "bescheid.record", json!({ "steuerart": "gewerbesteuer", "year": 2026, "kind": kind, "date": "2027-02-02", "bekanntgabeweg": "post",
+            "angaben": { "rows": rows, "rechtsbehelf": "Widerspruch", "rechtsbehelf_bis": "2027-03-04" } }))
+        .await;
+    }
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
+    assert!(fragen(&e).is_empty() && e["nicht_unterstuetzt"].is_null(), "{e}");
+    let w = |k: &str| {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == k)
+            .unwrap_or_else(|| panic!("{k} {e}"))["wert"]
+            .as_str()
+            .unwrap()
+            .parse::<decuma_core::Betrag>()
+            .unwrap()
+    };
+    // Laufende Einkünfte after the expense, by the key; the Sondervergütung back with A.
+    let laufend = w("gesellschaft.zeile_3");
+    assert_eq!(w("beteiligter_1.laufend") + w("beteiligter_2.laufend"), laufend);
+    assert_eq!(
+        (
+            w("beteiligter_1.sonder").to_string(),
+            w("beteiligter_2.sonder").to_string()
+        ),
+        ("24000.00".into(), "-1000.00".into())
+    );
+    assert_eq!(
+        w("beteiligter_1.einkuenfte") + w("beteiligter_2.einkuenfte"),
+        w("gesellschaft.einkuenfte")
+    );
+    assert_eq!(w("gesellschaft.einkuenfte"), laufend + w("gesellschaft.zeile_7"));
+    assert_eq!(
+        (
+            w("beteiligter_1.prozent").to_string(),
+            w("gesellschaft.messbetrag").to_string()
+        ),
+        ("50.00".into(), "1890.00".into())
+    );
+
+    i.ok(
+        &t,
+        &m,
+        "feststellungserklaerung.release",
+        json!({ "year": 2026, "hash": e["stand_hash"], "checked": true }),
+    )
+    .await;
+    let b = i.ok(&t, &m, "feststellungserklaerung.transmit", jahr.clone()).await;
+    assert!(b["eingabeblatt"].to_string().contains("-1000.00"), "{b}");
+    i.ok(
+        &t,
+        &m,
+        "feststellungserklaerung.mark_as_transmitted",
+        json!({ "year": 2026, "transferticket": "et-fe" }),
+    )
+    .await;
+    let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr).await;
+    assert_eq!(e["state"], "uebermittelt", "{e}");
 }

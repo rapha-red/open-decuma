@@ -519,6 +519,8 @@ impl Command for Eintragen {
                     text: Some(format!("Tagesabschluss {}", t.nummer)),
                     geschaeftspartner_id: None,
                     bewirtung: None,
+                    gift: None,
+                    typical_work_clothing: None,
                     gesellschafter_id: None,
                     erstattet: None,
                     prepaid_period: None,

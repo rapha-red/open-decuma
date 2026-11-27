@@ -995,6 +995,11 @@ impl Ctx {
     }
     /// Adds a warning to the result (`warnings` on REST, CLI and MCP), in the caller's language.
     pub fn warn(&mut self, code: &str, en: &str, de: &str) {
+        // Asked once per result, however often the code path runs (frist.list reads several years).
+        let text = self.sprache.pick(en, de);
+        if self.warnungen.iter().any(|w| w.code == code && w.text == text) {
+            return;
+        }
         self.warnungen.push(Warnung {
             code: code.into(),
             text: self.sprache.pick(en, de).into(),

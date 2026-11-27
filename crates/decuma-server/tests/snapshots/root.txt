@@ -389,12 +389,22 @@ Commands:
           Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs.
   ertragsteuer.get
           The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms.
+  est.bescheid_comparison
+          The comparison of an Einkommensteuerbescheid with the transmitted Einkommensteuererklärung, one row per line, a difference marked as own or as following from another line; refused without a released or recorded Erklärung.
+  est.bescheid_lines
+          The lines of an Einkommensteuerbescheid of a year that the comparison knows, in the order of the Bescheid.
+  est.confirm_bescheid
+          Confirms an Einkommensteuerbescheid ("Passt"): closes the check and its Einspruchsfrist in the calendar.
   est.get_filing
           The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values.
   est.input_sheet
           The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER.
   est.mark_as_transmitted
           Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe.
+  est.prepare_einspruch
+          Prepares an Einspruch against an Einkommensteuerbescheid as an Einreichung with the fields the open layer never fills (Umfang, Begründung, Beweismittel).
+  est.record_bescheid
+          Records an Einkommensteuerbescheid typed or from its document: year, kind, date, way of Bekanntgabe, the lines (keys of est.bescheid_lines).
   est.release
           Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only.
   est.transmit
@@ -421,6 +431,16 @@ Commands:
           The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person.
   exchange_rate.record
           Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it.
+  feststellungserklaerung.get
+          The Feststellungserklärung of a Personengesellschaft (GbR, OHG, KG) of a year as a Meldung: the laufende Einkünfte of the company (Einnahmenüberschussrechnung or stored Jahresabschluss), Vorab first and the rest by the key, the Sonderbereich per Gesellschafter (Sondervergütungen booked as expense come back as Sonderbetriebseinnahme), Zeilen 103 to 106 of the Anlage FE-G or 73 to 76 of the Anlage FE-S per Beteiligter, the sum equal to the company, the share of the Gewerbesteuer-Messbetrag in percent and the Messbetrag and Gewerbesteuer from the recorded Bescheide; the open questions (filing.set_input: gewinnverteilung, zahlung.<buchung_id>, schuldzinsen, ergaenzungsbilanz, gesellschafterwechsel) and every case outside the core path as nicht_unterstuetzt with its next step.
+  feststellungserklaerung.mark_as_transmitted
+          Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
+  feststellungserklaerung.record_external
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
+  feststellungserklaerung.release
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
+  feststellungserklaerung.transmit
+          Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   file.get
           Read a stored file of this Mandant by its SHA-256, with its content (base64).
   file.store
@@ -440,7 +460,7 @@ Commands:
   filing.release
           Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung.
   filing.set_input
-          Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from.
+          Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from.
   filing.transmit
           Starts the Übermittlung of the released Meldungsstand on the chosen way.
   form_definition.est
@@ -452,7 +472,7 @@ Commands:
   formation.complete
           Ends the Gründung of the Mandant: the checklist is done.
   formation.fragebogen_file
-          The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in.
+          The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file, for a transmission through the ELSTER interface with the installation's own Hersteller-ID and as a record to check; Mein ELSTER takes no such file, the person types the values of formation.prepare_fragebogen into the form there.
   formation.prepare_fragebogen
           Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal.
   formation.start
@@ -666,9 +686,9 @@ Commands:
   migration.accept_difference
           Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
   migration.add_beleg
-          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg.
+          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV).
   migration.add_contacts
-          Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import.
+          Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it).
   migration.add_file
           Add a DATEV-Format Buchungsstapel to an Umstieg.
   migration.analysis
@@ -676,7 +696,7 @@ Commands:
   migration.answer_filing
           Say for a Voranmeldungszeitraum before the cut whether its Voranmeldung was filed with the old program (extern_abgegeben, with date, Transferticket and values; recorded and festgeschrieben when the Umstieg is applied) or not (nicht_abgegeben).
   migration.answer_row
-          Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly.
+          Answer the question of one line of an Umstieg: which account bears the net amount, the tax of a gross amount that does not divide evenly, or the due date of an invoice.
   migration.apply
           Apply an Umstieg in one step, bound to the hash of its analysis: own Konten, every Buchung (with the imported file as its Beleg) and the Meldungen filed before.
   migration.assign
@@ -925,6 +945,12 @@ Commands:
           Sign in with e-mail, password and, if on, the second factor; returns a session token.
   session.sign_out
           Sign out: end the session this call comes with.
+  sonderbereich.cancel
+          Cancels an entry of the Sonderbereich (the entry stays in the history, marked as cancelled); record the corrected entry anew.
+  sonderbereich.list
+          The entries of the Sonderbereich of every Gesellschafter in a year (cancelled ones marked) and the saldo per Gesellschafter that enters the Feststellungserklärung.
+  sonderbereich.record
+          Records a Sonderbetriebseinnahme or Sonderbetriebsausgabe of one Gesellschafter of a Personengesellschaft (his Sonderbereich, kept apart from the Journal of the company): day, kind, positive amount, text and optionally the Beleg.
   sondervorauszahlung.record
           Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year.
   steuerschluessel.valid

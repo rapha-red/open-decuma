@@ -1876,6 +1876,139 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // From which year the yearly duties apply: the duties of a Geschäftsjahr fall into the
+        // calendar of the year after; the returns follow `jahrespflichten`; the notice to the
+        // Transparenzregister after the founding is a step of the founding checklist.
+        "vw-kal-009" | "vw-kal-010" => {
+            let m = &g["mandant"];
+            let beginn = d(m, "beginn_erstes_geschaeftsjahr");
+            let fakten = p::Fakten {
+                kapitalgesellschaft: true,
+                klein: s(m, &["groesse"]) == Some("klein"),
+                beginn_erstes_geschaeftsjahr: beginn,
+                ..Default::default()
+            };
+            for soll_ in e["eintraege"].as_array().ok_or("eintraege")? {
+                let name = s(soll_, &["pflicht"]).unwrap_or_default();
+                let jahr: i32 = name
+                    .split(|c: char| !c.is_ascii_digit())
+                    .find(|x| x.len() == 4)
+                    .and_then(|x| x.parse().ok())
+                    .unwrap_or_default();
+                let id = [
+                    ("Feststellung", "feststellung"),
+                    ("Offenlegung", "offenlegung"),
+                    ("Transparenzregister, jährliche", "transparenzregister"),
+                ]
+                .iter()
+                .find(|(n, _)| name.starts_with(n))
+                .map(|x| x.1);
+                let (ist, datum) = match id {
+                    Some(id) => {
+                        let k = p::kalender(&w, jahr + 1, &fakten, decuma_commands::Sprache::De);
+                        let x = k.iter().find(|x| x.id == id).ok_or(format!("no entry {id}"))?;
+                        (x.eintrag, x.datum)
+                    }
+                    None if name.starts_with("Mitteilung an das Transparenzregister") => {
+                        let g = p::Gruendung {
+                            beurkundung: None,
+                            eintragung: None,
+                            beginn,
+                            personal: false,
+                            gewerbeanzeige: None,
+                            einzelunternehmen: None,
+                        };
+                        let c = p::checkliste(&w, &g, |x| x, decuma_commands::Sprache::De);
+                        (c.iter().any(|x| x.id == "transparenzregister"), None)
+                    }
+                    None => (
+                        p::jahrespflichten(beginn, chrono::NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or("year")?),
+                        None,
+                    ),
+                };
+                if soll_["eintrag"].as_bool() != Some(ist) || d(soll_, "datum").is_some_and(|t| Some(t) != datum) {
+                    diff.push(format!("{name}: {ist} {datum:?}"));
+                }
+            }
+        }
+        // A company taken over: the books begin in Decuma on 2026-01-01; Feststellung and
+        // Offenlegung 2025 stay in the calendar 2026 with their Frist, marked as met outside Decuma.
+        // The start not recorded (vw-kal-012): prefilled from the earliest known day of the
+        // Gründung and asked; without one asked, and the duties of the year before and this year listed.
+        "vw-kal-012" => {
+            let heute = d(g, "heute").ok_or("heute")?;
+            for (x, soll_) in g["faelle"]
+                .as_array()
+                .ok_or("faelle")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let m = &x["mandant"];
+                let (beginn, gefragt) = p::beginn_erstes_geschaeftsjahr(
+                    d(m, "beginn_erstes_geschaeftsjahr"),
+                    &[d(m, "beurkundung"), d(m, "eintragung"), d(m, "aufnahme_der_taetigkeit")],
+                );
+                if beginn != d(soll_, "beginn_vorbelegt") || !gefragt || soll_.get("rueckfrage").is_none() {
+                    diff.push(format!("nr {:?}: start {beginn:?}, asked {gefragt}", x.get("nr")));
+                }
+                let fakten = p::Fakten {
+                    kapitalgesellschaft: true,
+                    klein: s(m, &["groesse"]) == Some("klein"),
+                    beginn_erstes_geschaeftsjahr: beginn,
+                    ..Default::default()
+                };
+                for soll_e in soll_["eintraege"].as_array().ok_or("eintraege")? {
+                    let name = s(soll_e, &["pflicht"]).unwrap_or_default();
+                    let jahr: i32 = name
+                        .split(|c: char| !c.is_ascii_digit())
+                        .find(|x| x.len() == 4)
+                        .and_then(|x| x.parse().ok())
+                        .unwrap_or_default();
+                    // The year before and this year: the calendars of this year and the next.
+                    if jahr < heute.year() - 1 || jahr > heute.year() {
+                        diff.push(format!("{name}: outside the year before and this year"));
+                    }
+                    let (ist, datum) = match [("Feststellung", "feststellung"), ("Offenlegung", "offenlegung")]
+                        .iter()
+                        .find(|(n, _)| name.starts_with(n))
+                    {
+                        Some((_, id)) => {
+                            let k = p::kalender(&w, jahr + 1, &fakten, decuma_commands::Sprache::De);
+                            let x = k.iter().find(|x| x.id == *id).ok_or(format!("no entry {id}"))?;
+                            (x.eintrag, x.datum)
+                        }
+                        None => (
+                            p::jahrespflichten(beginn, chrono::NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or("year")?),
+                            None,
+                        ),
+                    };
+                    if soll_e["eintrag"].as_bool() != Some(ist) || d(soll_e, "datum").is_some_and(|t| Some(t) != datum)
+                    {
+                        diff.push(format!("nr {:?} {name}: {ist} {datum:?}", x.get("nr")));
+                    }
+                }
+            }
+        }
+        "vw-kal-011" => {
+            let m = &g["mandant"];
+            let stichtag = chrono::NaiveDate::from_ymd_opt(2025, 12, 31).ok_or("year")?;
+            let fakten = p::Fakten {
+                kapitalgesellschaft: true,
+                klein: true,
+                beginn_erstes_geschaeftsjahr: d(m, "beginn_erstes_geschaeftsjahr"),
+                ..Default::default()
+            };
+            if !p::ausserhalb(d(m, "buecher_im_programm_ab"), stichtag) {
+                diff.push("not marked as outside Decuma".into());
+            }
+            let k = p::kalender(&w, 2026, &fakten, decuma_commands::Sprache::De);
+            for (id, bis) in [("feststellung", "2026-11-30"), ("offenlegung", "2026-12-31")] {
+                let x = k.iter().find(|x| x.id == id);
+                if x.map(|x| (x.eintrag, x.datum)) != Some((true, bis.parse().ok())) {
+                    diff.push(format!("{id}: {x:?}"));
+                }
+            }
+        }
         "vw-kal-002" => {
             for (x, soll_) in g["werte"]
                 .as_array()
@@ -3120,7 +3253,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "vw-gruend-005" => gruendung_art(r, f),
         "vw-gruend-012" => fragebogen_pruefstufen(f),
         "vw-gruend-006" | "vw-gruend-007" | "vw-gruend-008" | "vw-gruend-009" | "vw-gruend-010" | "vw-gruend-011"
-        | "vw-gruend-013" => fse(r, f),
+        | "vw-gruend-013" | "vw-gruend-015" | "vw-gruend-016" | "vw-gruend-017" | "vw-gruend-018" => fse(r, f),
         "vw-stnr-001" | "vw-stnr-002" | "vw-stnr-003" | "vw-stnr-004" => steuernummer(r, f),
         _ => Err("no runner for this case".into()),
     }
@@ -3298,6 +3431,23 @@ fn fse_daten(
         payroll_start: None,
         lohnsteuer: None,
     })
+}
+
+/// A complete Fragebogen of an Einzelunternehmen (synthetic; a case sets what it checks).
+fn fse_eun_vollstaendig() -> Result<decuma_verwaltung::elsterfse::Data, String> {
+    use decuma_verwaltung::elsterfse::*;
+    let mut y = toml::Table::new();
+    y.insert("antworten_der_person".into(), toml::toml! { kleinunternehmerregelung = "Verzicht" versteuerung = "Soll" voraussichtliche_zahllast = "1000.00" }.into());
+    y.insert(
+        "gesamtumsatz".into(),
+        toml::toml! { gruendungsjahr = "60000.00" folgejahr = "60000.00" }.into(),
+    );
+    let mut dt = fse_daten(&Value::Table(y), Datenart::EUn)?;
+    dt.activity = Some(Activity::Gewerbe);
+    dt.gewinnermittlung = Some(Gewinnermittlung::Einnahmenueberschussrechnung);
+    dt.profit_start_year = Some(Betrag::from(10000));
+    dt.profit_next_year = Some(Betrag::from(10000));
+    Ok(dt)
 }
 
 /// (path with indices, value) of every leaf below the Datenart element of a data set written by
@@ -3641,6 +3791,96 @@ fn fse(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push("UStIdNr written without an answer".into());
             }
         }
+        // Planzahlen in full Euro: the product's rule is kaufmännisch (half away from zero), never
+        // a minus before zero.
+        "vw-gruend-015" => {
+            let mut dt = fse_eun_vollstaendig()?;
+            let ein = g["eingaben"].as_array().ok_or("eingaben")?;
+            let betrag = |i: usize| b(&ein[i], &["betrag"]);
+            (dt.turnover_start_year, dt.turnover_next_year) = (Some(betrag(0)?), Some(betrag(1)?));
+            (dt.profit_start_year, dt.profit_next_year) = (Some(betrag(2)?), Some(betrag(3)?));
+            if !offen(&dt).is_empty() {
+                return Err(format!("questions {:?}", offen(&dt)));
+            }
+            let bl = fse_blaetter(&elsterfse::xml(
+                &dt,
+                &elsterfse::Envelope {
+                    hersteller_id: "00000",
+                    testmerker: None,
+                },
+            ));
+            let ist: Vec<String> = ein
+                .iter()
+                .map(|x| fse_wert(&bl, s(x, &["pfad"]).unwrap_or_default()))
+                .collect();
+            let soll: Vec<String> = e["variante_kaufmaennisch"]["werte"]
+                .as_array()
+                .ok_or("werte")?
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+            if ist != soll {
+                diff.push(format!("{ist:?}"));
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        // Above 25,000 Euro but 25,000 in full Euro: asked, never rounded into the data set.
+        "vw-gruend-016" => {
+            let mut dt = fse_eun_vollstaendig()?;
+            dt.turnover_start_year = Some(b(g, &["gesamtumsatz", "gruendungsjahr"])?);
+            dt.turnover_next_year = Some(b(g, &["gesamtumsatz", "folgejahr"])?);
+            if !offen(&dt).iter().any(|q| q.field == "turnover_start_year") {
+                diff.push(format!("no question on the turnover: {:?}", offen(&dt)));
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        // Religion only from the person's answer (the data set has no other source of it).
+        "vw-gruend-017" => {
+            for (x, soll) in g["faelle"]
+                .as_array()
+                .ok_or("faelle")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let mut dt = fse_eun_vollstaendig()?;
+                dt.religion = match s(x, &["antwort_religion"]) {
+                    Some("nicht kirchensteuerpflichtig") => Some("11".into()),
+                    Some("Römisch-katholisch") => Some("03".into()),
+                    _ => None,
+                };
+                let q = offen(&dt);
+                match s(soll, &["wert"]) {
+                    None if q.iter().any(|q| q.field == "religion") => {}
+                    Some(w) if q.is_empty() => {
+                        let bl = fse_blaetter(&elsterfse::xml(
+                            &dt,
+                            &elsterfse::Envelope {
+                                hersteller_id: "00000",
+                                testmerker: None,
+                            },
+                        ));
+                        if fse_wert(&bl, s(soll, &["pfad"]).unwrap_or_default()) != w {
+                            diff.push(format!("nr {:?}: religion", x.get("nr")));
+                        }
+                    }
+                    _ => diff.push(format!("nr {:?}: {q:?}", x.get("nr"))),
+                }
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
+        // Without its own transmission the product says to type the values into Mein ELSTER and
+        // never that Mein ELSTER takes the file.
+        "vw-gruend-018" => {
+            let t = elsterfse::abgabe(Sprache::De);
+            if !t.contains("in Mein ELSTER ein")
+                || !t.contains("übermittelt den Fragebogen nicht")
+                || t.contains("XML")
+                || t.contains("hochlad")
+            {
+                diff.push(t.to_string());
+            }
+            return if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) };
+        }
         "vw-gruend-011" => {
             let dt = fse_daten(g, Datenart::KapG)?;
             if !offen(&dt).iter().any(|q| q.field == "kleinunternehmer") {
@@ -3773,4 +4013,239 @@ fn fse_eun_schritte(r: &Regeln, g: &Value, e: &Value, diff: &mut Vec<String>) ->
         }
     }
     Ok(())
+}
+
+/// The Einkommensteuerbescheid against the declaration (`tests/cases/katalog-einkommensteuer-bescheid`,
+/// est-bescheid-*): decuma_verwaltung::bescheid::est_vergleich over the rule data `einkommensteuer
+/// bescheidvergleich`, the declared side of decuma_einkommensteuer::veranlagung::bescheidvergleich.
+pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_einkommensteuer::veranlagung::{self as v, Haushalt, Lohnsteuerbescheinigung, Person, Rechnung};
+    use decuma_verwaltung::bescheid as bs;
+    use std::collections::BTreeMap;
+    let roh = |kennung: &str| {
+        decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+            .into_iter()
+            .find(|x| {
+                x.0 == decuma_regelwerk::Art::Einkommensteuer && x.1 == kennung && x.2.to_string() == "2025-01-01"
+            })
+            .map(|x| x.3)
+            .ok_or(format!("rule data einkommensteuer {kennung} 2025"))
+    };
+    let est = bs::Est::aus(&roh("bescheidvergleich")?).ok_or("Est")?;
+    let p = decuma_einkommensteuer::Parameter::aus_inhalt(2025, &roh("veranlagung")?);
+    let leer = Value::Table(Default::default());
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let wert = |v: &Value, k: &str| s(v, &[k]).and_then(|x| x.parse::<Betrag>().ok());
+    let karte = |v: &Value| -> BTreeMap<String, Betrag> {
+        v.as_table()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, x)| Some((k.clone(), x.as_str()?.parse().ok()?)))
+            .collect()
+    };
+    let k = bs::EstKontext {
+        parameter: &p,
+        splitting: s(g, &["veranlagung"]) == Some("Zusammenveranlagung"),
+        land: None,
+    };
+    let orte = bs::Orte {
+        kalender: &r.kalender,
+        finanzamt: crate::katalog_fristen::land("BE")?,
+        empfaenger: crate::katalog_fristen::land("BE")?,
+    };
+    let frist = |b: &Value| -> Result<bs::Einspruchsfrist, String> {
+        let d: chrono::NaiveDate = s(b, &["bescheiddatum"])
+            .ok_or("bescheiddatum")?
+            .parse()
+            .map_err(|_| "date")?;
+        bs::einspruchsfrist(d, true, None, &orte).map_err(|e| e.message)
+    };
+    let at = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Table(Default::default()));
+    let mut diff = vec![];
+    let id = s(f, &["id"]).unwrap_or_default();
+    match id {
+        "est-bescheid-004" => {
+            let lohn: Vec<Lohnsteuerbescheinigung> = at(g, "lohnsteuerbescheinigungen")
+                .as_array()
+                .ok_or("lohnsteuerbescheinigungen")?
+                .iter()
+                .map(|x| Lohnsteuerbescheinigung {
+                    lohnsteuer: wert(x, "lohnsteuer").unwrap_or_default(),
+                    ..Default::default()
+                })
+                .collect();
+            let summe: Betrag = lohn.iter().map(|l| l.lohnsteuer).sum();
+            let h = Haushalt {
+                personen: vec![Person {
+                    lohn,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let rech = Rechnung {
+                personen: vec![0],
+                ..Default::default()
+            };
+            let erkl = v::bescheidvergleich(&h, &rech, est.zuschlaege_aufrunden);
+            if erkl.get("anzurechnende_lohnsteuer") != wert(e, "erklaerte_anzurechnende_lohnsteuer").as_ref()
+                || Some(summe) != wert(e, "summe_der_bescheinigungen")
+            {
+                diff.push(format!(
+                    "declared {:?}, sum {summe}",
+                    erkl.get("anzurechnende_lohnsteuer")
+                ));
+            }
+            let x = bs::est_vergleich(&est, &k, &erkl, &karte(&at(g, "bescheid")));
+            if x.zeilen.iter().any(|z| !z.abweichung.is_zero()) {
+                diff.push(format!("{:?}", x.zeilen));
+            }
+        }
+        "est-bescheid-007" | "est-bescheid-011" => {
+            let fr = frist(&at(g, "bescheid"))?;
+            let soll = match id {
+                "est-bescheid-007" => {
+                    let t = s(f, &["erwartet_ablehnung"]).ok_or("erwartet_ablehnung")?;
+                    let i = t.find("(20").ok_or("date in the refusal")?;
+                    let err = bs::ohne_erklaerung(2025, Some(fr.fristende));
+                    if err.code != decuma_commands::Code::Conflict || err.next_step.is_none() {
+                        diff.push("no refusal with a next step".into());
+                    }
+                    t[i + 1..i + 11].to_string()
+                }
+                _ => {
+                    let bek = &at(e, "bekanntgabe");
+                    if [s(bek, &["person_a"]), s(bek, &["person_b"])] != [Some(&*fr.bekanntgabe.to_string()); 2] {
+                        diff.push(format!("Bekanntgabe {}", fr.bekanntgabe));
+                    }
+                    s(e, &["ende_der_einspruchsfrist"]).unwrap_or_default().to_string()
+                }
+            };
+            if fr.fristende.to_string() != soll {
+                diff.push(format!("Fristende {}, expected {soll}", fr.fristende));
+            }
+        }
+        "est-bescheid-009" => {
+            let x = bs::est_vergleich(&est, &k, &karte(&at(g, "erklaert")), &karte(&at(g, "bescheid")));
+            let soll = &at(e, "kirchensteuer_person_a");
+            if !x
+                .nur_im_bescheid
+                .iter()
+                .any(|(l, b)| l == "Kirchensteuer Person A" && Some(*b) == wert(soll, "bescheid"))
+                || x.zeilen.iter().any(|z| z.schluessel == "kirchensteuer_person_a")
+            {
+                diff.push(format!("{:?}", x.nur_im_bescheid));
+            }
+        }
+        "est-bescheid-010" => {
+            let l = &at(g, "lohnsteuerbescheinigung");
+            let h = Haushalt {
+                personen: vec![Person {
+                    lohn: vec![Lohnsteuerbescheinigung {
+                        lohnsteuer: wert(l, "lohnsteuer").ok_or("lohnsteuer")?,
+                        solidaritaetszuschlag: wert(l, "solidaritaetszuschlag").ok_or("solz")?,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let zve = wert(g, "zu_versteuerndes_einkommen").ok_or("zve")?;
+            let fest = decuma_einkommensteuer::tarif::grundtarif(&p, zve).map_err(|x| x.to_string())?;
+            let rech = Rechnung {
+                personen: vec![0],
+                festzusetzende_einkommensteuer: fest,
+                solidaritaetszuschlag: decuma_einkommensteuer::tarif::solz(&p, fest, false)
+                    .map_err(|x| x.to_string())?,
+                ..Default::default()
+            };
+            // Both variants under their setting; the configured one is what the product ships.
+            for aufrunden in [true, false] {
+                let erkl = v::bescheidvergleich(&h, &rech, aufrunden);
+                let fs = bs::est_formeln(&est, &k, &erkl, &erkl);
+                let erkl = bs::est_erklaert(&est, &fs, &erkl, &erkl);
+                let variante = if aufrunden {
+                    "variante_aufgerundet"
+                } else {
+                    "variante_centgenau"
+                };
+                for (soll, ist) in [
+                    ("festzusetzende_einkommensteuer", "festzusetzende_einkommensteuer"),
+                    ("solidaritaetszuschlag", "solidaritaetszuschlag"),
+                    ("anzurechnende_lohnsteuer", "anzurechnende_lohnsteuer"),
+                    (
+                        "anzurechnender_solidaritaetszuschlag",
+                        "anzurechnender_solidaritaetszuschlag",
+                    ),
+                    ("abrechnung_einkommensteuer", "abrechnung_einkommensteuer"),
+                    ("abrechnung_solidaritaetszuschlag", "abrechnung_solidaritaetszuschlag"),
+                ] {
+                    if wert(&at(e, variante), soll) != erkl.get(ist).copied() {
+                        diff.push(format!("{variante} {soll}: {:?}", erkl.get(ist)));
+                    }
+                }
+            }
+        }
+        _ => {
+            let mut erkl = karte(&at(g, "erklaert"));
+            // The own value of the credited Vorauszahlungen: the payments of the year by the bank.
+            for (steuer, zahlungen) in at(g, "gezahlte_vorauszahlungen_laut_bank")
+                .as_table()
+                .into_iter()
+                .flatten()
+            {
+                let summe: Betrag = zahlungen
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str()?.split(' ').nth(1)?.parse::<Betrag>().ok())
+                    .sum();
+                erkl.insert(format!("angerechnete_vorauszahlungen_{steuer}"), summe);
+            }
+            let bes = karte(&at(g, "bescheid"));
+            let x = bs::est_vergleich(&est, &k, &erkl, &bes);
+            let abw: Vec<&bs::Zeile> = x.zeilen.iter().filter(|z| !z.abweichung.is_zero()).collect();
+            let soll_v = at(e, "abweichungen").as_array().cloned().unwrap_or_default();
+            if abw.len() != soll_v.len() {
+                diff.push(format!("{} deviations, expected {}", abw.len(), soll_v.len()));
+            }
+            for (z, y) in abw.iter().zip(&soll_v) {
+                let marke = if z.folgt_aus.is_empty() {
+                    "eigene Abweichung"
+                } else {
+                    "folgt aus Zeile"
+                };
+                if s(y, &["betrag"]) != Some(z.bezeichnung.as_str())
+                    || wert(y, "differenz") != Some(z.abweichung)
+                    || s(y, &["marke"]) != Some(marke)
+                    || s(y, &["folgt_aus"]).map(|v| vec![v.to_string()]).unwrap_or_default() != z.folgt_aus
+                    || wert(y, "formel_ergibt") != z.formula_result
+                {
+                    diff.push(format!("{z:?}"));
+                }
+            }
+            if let Some(n) = e.get("eigene_abweichungen").and_then(Value::as_integer)
+                && abw.iter().filter(|z| z.folgt_aus.is_empty()).count() as i64 != n
+            {
+                diff.push("own deviations".into());
+            }
+            let plan: Vec<String> = bs::abrechnungen(&bes)
+                .into_iter()
+                .map(|(_, l, b)| format!("{l} {b}"))
+                .collect();
+            if let Some(soll) = e.get("in_den_zahlungsplan").and_then(Value::as_array) {
+                let soll: Vec<&str> = soll.iter().filter_map(Value::as_str).collect();
+                if plan != soll {
+                    diff.push(format!("plan {plan:?}"));
+                }
+            }
+            // A Zusammenveranlagung: one refund, not split between the Personen.
+            if e.get("erstattung_aufgeteilt").and_then(Value::as_bool) == Some(false)
+                && plan.iter().filter(|x| x.contains("Einkommensteuer")).count() != 1
+            {
+                diff.push(format!("refund split {plan:?}"));
+            }
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }

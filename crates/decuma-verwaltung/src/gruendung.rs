@@ -262,6 +262,10 @@ impl Command for Abschliessen {
     type Payload = Leer;
     type Output = Checkliste;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Checkliste, Error> {
+        // The start of the first Geschäftsjahr outlives the Gründung it was read from.
+        if let Some(b) = crate::kalender::beginn_erstes_geschaeftsjahr(ctx).await? {
+            schreiben(ctx, crate::kalender::BEGINN, Some(json!(b))).await?;
+        }
         schreiben(ctx, "gruendung", None).await?;
         checkliste(ctx).await
     }
@@ -458,6 +462,10 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
         ctx,
     )
     .await?;
+    let stnr_lesbar = match stnr.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => elster_steuernummer(ctx, s, tag).await?.is_some(),
+        None => true,
+    };
     let ja = |b: bool| if b { "ja" } else { "nein" }.to_string();
     let vaz_text = |v: Voranmeldungszeitraum| match v {
         Voranmeldungszeitraum::Monat => "Kalendermonat",
@@ -485,7 +493,13 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
             "Steuernummer, zuständiges Finanzamt" => vec![
                 f(
                     "Steuernummer",
-                    stnr.clone().unwrap_or_else(|| "Neue Steuernummer beantragen".into()),
+                    match &stnr {
+                        None => "Neue Steuernummer beantragen".into(),
+                        // A number that is no Steuernummer the Finanzamt issued is not shown as one;
+                        // the person enters it in the portal.
+                        Some(_) if !stnr_lesbar => String::new(),
+                        Some(s) => s.clone(),
+                    },
                 ),
                 f("Finanzamt", finanzamt.clone().unwrap_or_default()),
             ],
@@ -636,6 +650,7 @@ pub async fn fragebogen(ctx: &mut Ctx, p: FragebogenPayload) -> Result<Frageboge
         nicht_enthalten: katalog.liste(FRAGEBOGEN, "nicht_enthalten"),
         wahlen,
         hinweise: vec![
+            crate::elsterfse::abgabe(sp).into(),
             sp.pick(
                 "The planning figures are your estimates; they decide the Voranmeldungszeitraum and the Vorauszahlungen. That depends on your case.",
                 "Die Planzahlen sind deine Schätzungen; nach ihnen richten sich Voranmeldungszeitraum und Vorauszahlungen. Das hängt von deinem Fall ab.",
@@ -734,7 +749,9 @@ pub struct FragebogenFile {
     pub version: String,
     /// What the person still has to answer; while one is open there is no file.
     pub questions: Vec<crate::elsterfse::Question>,
-    /// `fragebogen-<datenart>.xml`, for the person to hand in; Decuma does not transmit it.
+    /// `fragebogen-<datenart>.xml`: the data set for a transmission through the ELSTER interface
+    /// with the installation's own Hersteller-ID, and a record to check; Mein ELSTER takes no such
+    /// file. Decuma does not transmit it.
     pub file_name: Option<String>,
     pub media_type: String,
     pub content: Option<String>,
@@ -742,6 +759,8 @@ pub struct FragebogenFile {
     pub sha256: Option<String>,
     /// An Eröffnungsbilanz is due (KapG, or Betriebsvermögensvergleich).
     pub eroeffnungsbilanz: bool,
+    /// How the person hands the Fragebogen in: typed into the form in Mein ELSTER (vw-gruend-018).
+    pub next_step: String,
 }
 
 fn adresse(strasse: Option<String>, plz: Option<String>, ort: Option<String>) -> Option<crate::elsterfse::Address> {
@@ -906,30 +925,11 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         }
         Datenart::KapG => None,
     };
-    // The 13-digit ELSTER form from the Bescheid's way and the Land of the Finanzamt (as the E-Bilanz
-    // reads it); a number that cannot be read stays as it is and is asked for (questions: steuernummer).
-    let land: Option<Value> = sqlx::query_scalar(
-        "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
+    // The 13-digit ELSTER form; a number that cannot be read stays as it is and is asked for
+    // (questions: steuernummer).
     let steuernummer = match stnr.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         None => None,
-        Some(s) => {
-            let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", tag).await?;
-            let fa = decuma_mandant::steuernummer::finanzaemter(ctx).await?;
-            Some(
-                decuma_mandant::steuernummer::elster(
-                    &s,
-                    land.as_ref().and_then(Value::as_str),
-                    bufa.as_ref().and_then(Value::as_str),
-                    &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
-                    &fa,
-                )
-                .unwrap_or(s),
-            )
-        }
+        Some(s) => Some(elster_steuernummer(ctx, &s, tag).await?.unwrap_or(s)),
     };
     let d = fse::Data {
         datenart,
@@ -1009,11 +1009,12 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         }
     }
     let personen_offen = questions.iter().any(|q| q.field.starts_with("persons"));
-    questions.extend(
-        fse::questions(&d, limits, sp)
-            .into_iter()
-            .filter(|q| !(personen_offen && (q.field.starts_with("shareholders[") || q.field == "geschaeftsfuehrer"))),
-    );
+    // A field asked above is not asked a second time by the writer (Geschäftsführung).
+    let gefragt: Vec<String> = questions.iter().map(|q| q.field.clone()).collect();
+    questions.extend(fse::questions(&d, limits, sp).into_iter().filter(|q| {
+        !gefragt.contains(&q.field)
+            && !(personen_offen && (q.field.starts_with("shareholders[") || q.field == "geschaeftsfuehrer"))
+    }));
     let mut out = FragebogenFile {
         datenart,
         version,
@@ -1023,6 +1024,7 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
         content: None,
         sha256: None,
         eroeffnungsbilanz: fse::eroeffnungsbilanz(&d),
+        next_step: fse::abgabe(sp).into(),
     };
     if !out.questions.is_empty() {
         return Ok(out);
@@ -1057,12 +1059,37 @@ pub async fn fragebogen_datei(ctx: &mut Ctx, p: FilePayload) -> Result<Frageboge
     Ok(out)
 }
 
+/// The Steuernummer in the 13-digit ELSTER form from the Bescheid's way and the Land of the
+/// Finanzamt (as the E-Bilanz reads it), or with the Bundesfinanzamtsnummer; none when it cannot be
+/// read.
+async fn elster_steuernummer(ctx: &mut Ctx, s: &str, tag: NaiveDate) -> Result<Option<String>, Error> {
+    let feld = |f: &'static str| {
+        sqlx::query_scalar::<_, Value>(
+            "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
+        )
+        .bind(f)
+        .bind(tag)
+    };
+    let land: Option<Value> = feld("finanzamt_land").fetch_optional(ctx.db()).await?;
+    let bufa: Option<Value> = feld("bundesfinanzamtsnummer").fetch_optional(ctx.db()).await?;
+    let regeln = decuma_buchhaltung::regeln::version(ctx, "verwaltung", "steuernummer", tag).await?;
+    let fa = decuma_mandant::steuernummer::finanzaemter(ctx).await?;
+    Ok(decuma_mandant::steuernummer::elster(
+        s,
+        land.as_ref().and_then(Value::as_str),
+        bufa.as_ref().and_then(Value::as_str),
+        &decuma_mandant::steuernummer::regeln(&regeln.inhalt),
+        &fa,
+    )
+    .ok())
+}
+
 pub struct FragebogenDatei;
 
 impl Command for FragebogenDatei {
     const NAME: &'static str = "formation.fragebogen_file";
     const KIND: Kind = Kind::Query;
-    const DESCRIPTION: &'static str = "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it.";
+    const DESCRIPTION: &'static str = "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file, for a transmission through the ELSTER interface with the installation's own Hersteller-ID and as a record to check; Mein ELSTER takes no such file, the person types the values of formation.prepare_fragebogen into the form there. Decuma does not transmit it.";
     type Payload = FilePayload;
     type Output = FragebogenFile;
     async fn handle(p: FilePayload, ctx: &mut Ctx) -> Result<FragebogenFile, Error> {

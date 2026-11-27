@@ -335,6 +335,44 @@ class AccountRegistrierenPayload(TypedDict):
     rechtstexte_angenommen: NotRequired[bool]
 
 
+class ActivityAnswer(TypedDict):
+    "One possible answer, never preselected."
+    activity_kind: str
+    consequences: list[ActivityConsequence]
+    tax_office_proposal: NotRequired[TaxOfficeProposal | None]
+
+
+class ActivityConsequence(TypedDict):
+    "One consequence of an answer."
+    key: str
+    norm: str
+    text: str
+
+
+class ActivityGuide(TypedDict):
+    activity: str
+    answers: list[ActivityAnswer]
+    classified: bool
+    hints: list[ActivityHint]
+    notice: NotRequired[str | None]
+
+
+class ActivityGuidePayload(TypedDict):
+    activity: str
+    home_tax_office: NotRequired[str | None]
+    management_tax_office: NotRequired[str | None]
+
+
+class ActivityHint(TypedDict):
+    "What one source says about an activity, with where it says it."
+    classified: bool
+    reference: str
+    retrieved_on: str
+    second_activity: bool
+    statement: str
+    url: str
+
+
 class ActorInfo(TypedDict):
     id: NotRequired[str | None]
     kind: str
@@ -400,6 +438,7 @@ class Analyse(TypedDict):
     meldungen: list[MeldungZeile]
     neue_konten: list[str]
     offene_differenzen: int
+    open_items: int
     problems: list[UmstiegProblem]
     questions: list[UmstiegRueckfrage]
     ready: bool
@@ -510,6 +549,7 @@ class AngabenPayload(TypedDict):
     betriebsstaette: NotRequired[bool | None]
     eingaenge_eu: NotRequired[Decimal | str | None]
     erloese_nichtunternehmer_eu: NotRequired[Decimal | str | None]
+    first_fiscal_year_start: NotRequired[str | None]
     kuenstler_entgelte_vorjahr: NotRequired[Decimal | str | None]
     kuenstlersozialabgabe_grundlage: NotRequired[KsaGrundlage | None]
     versendungen_eu: NotRequired[Decimal | str | None]
@@ -913,6 +953,7 @@ class Aufbewahrung(TypedDict):
 
 class AufnehmenPayload(TypedDict):
     pflicht: str
+    year: NotRequired[int | None]
 
 
 class AusBelegOut(TypedDict):
@@ -1533,6 +1574,7 @@ class Bescheid(TypedDict):
     kind: str
     next_step: str
     payments: list[BescheideZahlung]
+    shown_only: list[NurImBescheid]
     steuerart: str
     verglichen: list[BescheidZeile]
     wege: list[str]
@@ -1556,6 +1598,7 @@ class BescheideAngaben(TypedDict):
     erklaert: NotRequired[dict[str, Decimal | str]]
     erlaeuterungen: NotRequired[str | None]
     neue_vorauszahlungen: NotRequired[list[Vorauszahlung]]
+    person: NotRequired[str | None]
     rechtsbehelf: NotRequired[str | None]
     rechtsbehelf_bis: NotRequired[str | None]
     rows: NotRequired[dict[str, Decimal | str]]
@@ -1708,6 +1751,8 @@ class BetriebInfo(TypedDict):
     taetigkeit_beginn: NotRequired[str | None]
     taetigkeit_ende: NotRequired[str | None]
     taetigkeitsart: NotRequired[Taetigkeitsart | None]
+    tax_number: NotRequired[str | None]
+    wirtschafts_idnr: NotRequired[str | None]
 
 
 class BetriebNeu(TypedDict):
@@ -1719,6 +1764,21 @@ class BetriebNeu(TypedDict):
 
 class BetriebPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
+
+
+class BetriebSetTaxIdsPayload(TypedDict):
+    "Where an identifier came from and the day it holds from: every identifier with its day and source."
+    betrieb_id: str
+    source: NotRequired[str | None]
+    tax_number: NotRequired[str | None]
+    valid_from: str
+    wirtschafts_idnr: NotRequired[str | None]
+
+
+class BetriebTaxIds(TypedDict):
+    betrieb_id: str
+    tax_number: NotRequired[str | None]
+    wirtschafts_idnr: NotRequired[str | None]
 
 
 class Bewirtung(TypedDict):
@@ -2654,6 +2714,7 @@ class Erfassung(TypedDict):
     e_rechnung_weg: NotRequired[FormWeg | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     gesellschafter_id: NotRequired[str | None]
+    gift: NotRequired[GiftCapture | None]
     paid: NotRequired[Bezahlt | None]
     prepaid_period: NotRequired[PrepaidPeriod | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
@@ -2662,6 +2723,7 @@ class Erfassung(TypedDict):
     refunded: NotRequired[bool | None]
     refunded_on: NotRequired[str | None]
     text: NotRequired[str | None]
+    typical_work_clothing: NotRequired[bool | None]
     wait_for_amendment: NotRequired[bool]
 
 
@@ -2904,6 +2966,21 @@ class EstAbweichung(TypedDict):
     berechnet: NotRequired[str | None]
     schluessel: str
     transmitted: NotRequired[str | None]
+
+
+class EstBescheidErfassen(TypedDict):
+    angaben: NotRequired[BescheideAngaben]
+    bekanntgabeweg: Bekanntgabeweg
+    beleg_id: NotRequired[str | None]
+    date: str
+    kind: str
+    year: int
+
+
+class EstBescheidZeile(TypedDict):
+    key: str
+    name: str
+    per_person: bool
 
 
 class EstBlattzeile(TypedDict):
@@ -3486,6 +3563,7 @@ class FragebogenDatei(TypedDict):
     eroeffnungsbilanz: bool
     file_name: NotRequired[str | None]
     media_type: str
+    next_step: str
     questions: list[FragebogenQuestion]
     sha256: NotRequired[str | None]
     version: str
@@ -3786,6 +3864,11 @@ class Gewerbesteuer(TypedDict):
     gewerbesteuer: Decimal | str
     hebesatz: Decimal | str
     messbetrag: Decimal | str
+
+
+class GiftCapture(TypedDict):
+    recipient: NotRequired[str]
+    scatter_items: NotRequired[bool]
 
 
 class GrenzenQuelle(TypedDict):
@@ -4240,6 +4323,8 @@ class Kalender(TypedDict):
     angaben: AngabenPayload
     angaben_vorjahr: AngabenPayload
     entries: list[KalenderEintrag]
+    first_fiscal_year_start: NotRequired[str | None]
+    first_fiscal_year_start_question: NotRequired[str | None]
     year: int
 
 
@@ -4435,6 +4520,14 @@ class Knoten(TypedDict):
     total: bool
     vergleich: Decimal | str
     wert: Decimal | str
+
+
+class KontaktFrage(TypedDict):
+    "A question of the contacts import: `rolle` or `zahlungsziel` of one Konto."
+    de: str
+    en: str
+    konto: str
+    question: str
 
 
 class Kontenplan(TypedDict):
@@ -5791,6 +5884,11 @@ class NichtUnterstuetzt(TypedDict):
     rows: str
 
 
+class NurImBescheid(TypedDict):
+    bescheid: Decimal | str
+    name: str
+
+
 class NurJahr(TypedDict):
     year: int
 
@@ -5883,6 +5981,7 @@ class OffenerPosten(TypedDict):
     buchung: NotRequired[Buchung | None]
     buchung_id: str
     date: str
+    due_date: NotRequired[str | None]
     kind: ZahlungArt
     leistungsdatum: NotRequired[str | None]
     number: int
@@ -6119,15 +6218,30 @@ class PayrollTotals(TypedDict):
     total_costs: Decimal | str
 
 
+class PersonIdnr(TypedDict):
+    idnr: str
+    person_id: str
+    previous: NotRequired[str | None]
+
+
 class PersonInfo(TypedDict):
     first_name: str
     id: str
+    idnr: NotRequired[str | None]
     last_name: str
 
 
 class PersonNeu(TypedDict):
     first_name: str
     last_name: str
+
+
+class PersonSetIdnrPayload(TypedDict):
+    "Where an identifier came from and the day it holds from: every identifier with its day and source."
+    idnr: str
+    person_id: str
+    source: NotRequired[str | None]
+    valid_from: str
 
 
 class PersonStamm(TypedDict):
@@ -7062,6 +7176,44 @@ class Sonderausgaben(TypedDict):
     vorsorge: Decimal | str
 
 
+class SonderbereichCancelPayload(TypedDict):
+    id: str
+
+
+class SonderbereichListPayload(TypedDict):
+    year: int
+
+
+class SonderbereichListe(TypedDict):
+    entries: list[SonderbereichZeile]
+    saldo: dict[str, Decimal | str]
+
+
+class SonderbereichRecordPayload(TypedDict):
+    amount: Decimal | str
+    beleg_id: NotRequired[str | None]
+    date: str
+    gesellschafter_id: str
+    kind: SonderbereichArt
+    text: str
+
+
+class SonderbereichRecorded(TypedDict):
+    id: str
+
+
+class SonderbereichZeile(TypedDict):
+    "One entry of the Sonderbereich of a Gesellschafter."
+    amount: Decimal | str
+    beleg_id: NotRequired[str | None]
+    cancelled: NotRequired[bool]
+    date: str
+    gesellschafter_id: str
+    id: str
+    kind: SonderbereichArt
+    text: str
+
+
 class Spalten(TypedDict):
     amount: int
     bank_reference: NotRequired[int | None]
@@ -7130,6 +7282,7 @@ class StammdatenGesetzt(TypedDict):
     ust_idnr: NotRequired[str | None]
     vorher: Identitaet
     wirtschafts_idnr: NotRequired[str | None]
+    wirtschafts_idnr_proposal: NotRequired[str | None]
     zugegangen_am: NotRequired[str | None]
 
 
@@ -7555,6 +7708,11 @@ class TaxOfficeList(TypedDict):
     tax_offices: list[TaxOffice]
 
 
+class TaxOfficeProposal(TypedDict):
+    reason: str
+    tax_office: str
+
+
 class TeamAngenommen(TypedDict):
     access_id: str
     mandant_id: str
@@ -7806,6 +7964,7 @@ class UmstiegBelegFile(TypedDict):
     belegfeld1: str
     buchungen: NotRequired[int]
     delivery_id: str
+    guid: NotRequired[str | None]
     hash: str
     media_type: str
     name: str
@@ -7818,6 +7977,10 @@ class UmstiegBelegPayload(TypedDict):
     umstieg_id: str
 
 
+class UmstiegBelegeAdded(TypedDict):
+    belege: list[UmstiegBelegFile]
+
+
 class UmstiegBestaetigung(TypedDict):
     gemerkt: str
     schluessel: str
@@ -7828,6 +7991,7 @@ class UmstiegContactsAdded(TypedDict):
     existing: int
     hash: str
     new: int
+    questions: list[str]
     umstieg_id: str
 
 
@@ -7840,6 +8004,7 @@ class UmstiegContactsFile(TypedDict):
     name: str
     new: int
     numbers: NotRequired[dict[str, str]]
+    questions: NotRequired[list[KontaktFrage]]
     role: str
 
 
@@ -7848,7 +8013,7 @@ class UmstiegContactsPayload(TypedDict):
     content: str
     customer_kind: NotRequired[str | None]
     name: str
-    role: str
+    role: NotRequired[str | None]
     umstieg_id: str
 
 
@@ -8133,6 +8298,7 @@ class VoranmeldungszeitraumVorschlagPayload(TypedDict):
 
 class Vorauszahlung(TypedDict):
     amount: Decimal | str
+    kirchensteuer: NotRequired[Decimal | str | None]
     solidaritaetszuschlag: NotRequired[Decimal | str | None]
     termin: str
 
@@ -8551,6 +8717,7 @@ class ZahlungsplanZeile(TypedDict):
     empfaenger: str
     gesetzlicher_tag: NotRequired[str | None]
     kind: str
+    kirchensteuer: NotRequired[Decimal | str | None]
     lastschrift: bool
     name: str
     next_step: NotRequired[str | None]
@@ -8614,6 +8781,7 @@ class ZeileFelder(TypedDict):
 
 
 class ZeilePayload(TypedDict):
+    due_date: NotRequired[str | None]
     file: str
     nettokonto: NotRequired[str | None]
     steuer: NotRequired[Decimal | str | None]
@@ -8868,6 +9036,7 @@ class Zurueckgenommen(TypedDict):
 class ZuruecklegenPayload(TypedDict):
     pflicht: str
     reason: str
+    year: NotRequired[int | None]
 
 
 class ZuruecknehmenPayload(TypedDict):
@@ -9039,6 +9208,7 @@ Seat = Literal["inland", "drittland", "eu"]
 Seite = Literal["debit", "credit"]
 Side = Literal["debit", "credit"]
 Sitz = Literal["inland", "eu", "drittland"]
+SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
 StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel"]
@@ -9190,6 +9360,7 @@ BetriebSetBuchfuehrungspflichtNoticePayload = MitteilungPayload
 BetriebSetBuchfuehrungspflichtNoticeOutput = Mitteilung
 BetriebSetDatevPayload = DatevNummernPayload
 BetriebSetDatevOutput = DatevNummern
+BetriebSetTaxIdsOutput = BetriebTaxIds
 BuchungCorrectPayload = KorrigierenPayload
 BuchungCorrectOutput = JournalKorrigiert
 BuchungPostPayload = ManuelleBuchung
@@ -9295,8 +9466,14 @@ EmployeeUpdatePayload = ArbeitnehmerAenderung
 EmployeeUpdateOutput = ArbeitnehmerId
 EroeffnungsbilanzPostPayload = EroeffnungPayload
 EroeffnungsbilanzPostOutput = EroeffnungGebucht
+EstConfirmBescheidPayload = BescheideIdPayload
+EstConfirmBescheidOutput = Bescheid
 EstMarkAsTransmittedPayload = EstVermerkenPayload
 EstMarkAsTransmittedOutput = EstVermerkt
+EstPrepareEinspruchPayload = EinspruchPayload
+EstPrepareEinspruchOutput = Einspruch
+EstRecordBescheidPayload = EstBescheidErfassen
+EstRecordBescheidOutput = Bescheid
 EstReleasePayload = EstFreigebenPayload
 EstReleaseOutput = EstFreigegeben
 EstTransmitPayload = EstMeldungPayload
@@ -9311,6 +9488,14 @@ EuerTransmitPayload = JahrMeldungJahrPayload
 EuerTransmitOutput = JahrMeldungBegonnen
 ExchangeRateRecordPayload = KursEingabe
 ExchangeRateRecordOutput = KursErfasst
+FeststellungserklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
+FeststellungserklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt
+FeststellungserklaerungRecordExternalPayload = JahrMeldungExternPayload
+FeststellungserklaerungRecordExternalOutput = JahrMeldungExternErfasst
+FeststellungserklaerungReleasePayload = JahrMeldungFreigebenPayload
+FeststellungserklaerungReleaseOutput = JahrMeldungFreigegeben
+FeststellungserklaerungTransmitPayload = JahrMeldungJahrPayload
+FeststellungserklaerungTransmitOutput = JahrMeldungBegonnen
 FileStorePayload = EingangDateiPayload
 FileStoreOutput = Abgelegt
 FilingMarkAsTransmittedPayload = MeldungVermerkenPayload
@@ -9452,7 +9637,7 @@ MasterDataSetFromOutput = AbPayload
 MigrationAcceptDifferencePayload = DifferenzPayload
 MigrationAcceptDifferenceOutput = UmstiegZugeordnet
 MigrationAddBelegPayload = UmstiegBelegPayload
-MigrationAddBelegOutput = UmstiegBelegFile
+MigrationAddBelegOutput = UmstiegBelegeAdded
 MigrationAddContactsPayload = UmstiegContactsPayload
 MigrationAddContactsOutput = UmstiegContactsAdded
 MigrationAddFilePayload = UmstiegDateiPayload
@@ -9529,6 +9714,7 @@ PayrollRunFinalizePayload = AbrechnenPayload
 PayrollRunFinalizeOutput = Abgerechnet
 PersonCreatePayload = PersonNeu
 PersonCreateOutput = Id
+PersonSetIdnrOutput = PersonIdnr
 PrivateRemoveMasterRecordPayload = EstIdPayload
 PrivateRemoveMasterRecordOutput = EstIdOut
 PrivateSetMasterRecordPayload = StammPayload
@@ -9611,6 +9797,8 @@ SessionSignInPayload = AnmeldenPayload
 SessionSignInOutput = SitzungNeu
 SessionSignOutPayload = Leer
 SessionSignOutOutput = AccountBeendet
+SonderbereichCancelOutput = SonderbereichRecorded
+SonderbereichRecordOutput = SonderbereichRecorded
 SondervorauszahlungRecordPayload = SvzPayload
 SondervorauszahlungRecordOutput = SvzErfasst
 SubmissionMarkAsSubmittedPayload = EingereichtPayload
@@ -9738,6 +9926,8 @@ BescheidGetPayload = BescheideIdPayload
 BescheidGetOutput = Bescheid
 BescheidListPayload = Leer
 BescheidListOutput = list[Bescheid]
+BetriebActivityGuidePayload = ActivityGuidePayload
+BetriebActivityGuideOutput = ActivityGuide
 BuchungGetPayload = BuchungId
 BuchungGetOutput = Buchung
 BusinessPartnerGetPayload = PartnerId
@@ -9802,6 +9992,10 @@ EntgeltbescheinigungGetPayload = EntgeltbescheinigungPayload
 EntgeltbescheinigungGetOutput = Entgeltbescheinigung
 ErtragsteuerGetPayload = ErtragJahrPayload
 ErtragsteuerGetOutput = Ertragsteuern
+EstBescheidComparisonPayload = BescheideIdPayload
+EstBescheidComparisonOutput = Vergleich
+EstBescheidLinesPayload = EstJahr
+EstBescheidLinesOutput = list[EstBescheidZeile]
 EstGetFilingPayload = EstMeldungPayload
 EstGetFilingOutput = EstMeldung
 EstInputSheetPayload = EstMeldungPayload
@@ -9818,6 +10012,8 @@ EventTypesPayload = Leer
 EventTypesOutput = list[TypInfo]
 ExchangeRateListPayload = KursListePayload
 ExchangeRateListOutput = list[Kurs]
+FeststellungserklaerungGetPayload = JahrMeldungJahrPayload
+FeststellungserklaerungGetOutput = Jahresmeldung
 FileGetPayload = HashPayload
 FileGetOutput = BelegMitInhalt
 FilingFilePayload = MeldungPayload
@@ -10024,6 +10220,7 @@ SearchPayload = SuchePayload
 SearchOutput = SucheAusgabe
 SessionListPayload = Listenabfrage
 SessionListOutput = ListeSitzungInfo
+SonderbereichListOutput = SonderbereichListe
 SteuerschluesselValidPayload = DatumPayload
 SteuerschluesselValidOutput = GueltigSteuerschluessel
 SubmissionGetPayload = EinreichungIdPayload
@@ -10336,6 +10533,10 @@ class Methods:
         "Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export."
         return self.command("betrieb.set_datev", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def betrieb_set_tax_ids(self, payload: BetriebSetTaxIdsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> BetriebTaxIds:
+        "Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay. The USt-IdNr. belongs to the Unternehmer (master_data.set), the Identifikationsnummer to the Person (person.set_idnr). A Wirtschafts-Identifikationsnummer is refused as Steuernummer."
+        return self.command("betrieb.set_tax_ids", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def buchung_correct(self, payload: KorrigierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JournalKorrigiert:
         "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written."
         return self.command("buchung.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10548,9 +10749,21 @@ class Methods:
         "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb."
         return self.command("eroeffnungsbilanz.post", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def est_confirm_bescheid(self, payload: BescheideIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
+        "Confirms an Einkommensteuerbescheid (\"Passt\"): closes the check and its Einspruchsfrist in the calendar. Allowed with open deviations, which the warning names."
+        return self.command("est.confirm_bescheid", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def est_mark_as_transmitted(self, payload: EstVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstVermerkt:
         "Records the Transferticket of the Erklärung filed by hand in Mein ELSTER; uses up the Freigabe."
         return self.command("est.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def est_prepare_einspruch(self, payload: EinspruchPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Einspruch:
+        "Prepares an Einspruch against an Einkommensteuerbescheid as an Einreichung with the fields the open layer never fills (Umfang, Begründung, Beweismittel). Whether to object depends on the case; the product decides nothing."
+        return self.command("est.prepare_einspruch", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def est_record_bescheid(self, payload: EstBescheidErfassen, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
+        "Records an Einkommensteuerbescheid typed or from its document: year, kind, date, way of Bekanntgabe, the lines (keys of est.bescheid_lines). Returns the Einspruchsfrist step by step and the comparison with the transmitted Einkommensteuererklärung; without a released or recorded Erklärung it is recorded with its Einspruchsfrist and the comparison is refused with the next step."
+        return self.command("est.record_bescheid", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def est_release(self, payload: EstFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstFreigegeben:
         "Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen."
@@ -10580,6 +10793,22 @@ class Methods:
         "Enter the BMF monthly exchange rate of a currency and month as the official publication states it (stored as entered by a person); with rueckfrage_id the waiting proposal is booked with it."
         return self.command("exchange_rate.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def feststellungserklaerung_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
+        "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
+        return self.command("feststellungserklaerung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def feststellungserklaerung_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("feststellungserklaerung.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def feststellungserklaerung_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("feststellungserklaerung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def feststellungserklaerung_transmit(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungBegonnen:
+        "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
+        return self.command("feststellungserklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def file_store(self, payload: EingangDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Abgelegt:
         "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64."
         return self.command("file.store", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10597,7 +10826,7 @@ class Methods:
         return self.command("filing.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_set_input(self, payload: ErtragAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AngabeGesetzt:
-        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
+        "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
         return self.command("filing.set_input", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_transmit(self, payload: UebermittelnPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebermittelt:
@@ -10860,12 +11089,12 @@ class Methods:
         "Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log)."
         return self.command("migration.accept_difference", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def migration_add_beleg(self, payload: UmstiegBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegBelegFile:
-        "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg. It is stored unchanged with its hash and, when applying, becomes a Beleg of every imported Buchung with its Belegfeld 1 (given, or the file name without extension). A file whose Belegfeld 1 no imported Buchung carries goes to the Eingang with a Rückfrage; it is never linked to another Buchung. A package (ZIP) is refused: add its files one by one."
+    def migration_add_beleg(self, payload: UmstiegBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegBelegeAdded:
+        "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one."
         return self.command("migration.add_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_add_contacts(self, payload: UmstiegContactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegContactsAdded:
-        "Add the contacts (Kunden or Lieferanten) of the previous program to an Umstieg as a CSV file, read like business_partner.import. The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name."
+        "Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it). The file is stored unchanged with its hash; a row with an error refuses the file. Applying creates the new partners; a row matching a partner already there leaves it unchanged. A partner number equal to an imported Personenkonto gives that Konto its name."
         return self.command("migration.add_contacts", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_add_file(self, payload: UmstiegDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DateiAufgenommen:
@@ -10877,7 +11106,7 @@ class Methods:
         return self.command("migration.answer_filing", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_answer_row(self, payload: ZeilePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
-        "Answer the question of one line of an Umstieg: which account bears the net amount, or the tax of a gross amount that does not divide evenly."
+        "Answer the question of one line of an Umstieg: which account bears the net amount, the tax of a gross amount that does not divide evenly, or the due date of an invoice."
         return self.command("migration.answer_row", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_apply(self, payload: AnwendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Angewendet:
@@ -11015,6 +11244,10 @@ class Methods:
     def person_create(self, payload: PersonNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Id:
         "Add the second Person to a natürliche Person (Zusammenveranlagung)."
         return self.command("person.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def person_set_idnr(self, payload: PersonSetIdnrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PersonIdnr:
+        "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung."
+        return self.command("person.set_idnr", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def private_remove_master_record(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
         "Removes a master record (for example a Kind) and the Angaben of every year that belong to it."
@@ -11179,6 +11412,14 @@ class Methods:
     def session_sign_out(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountBeendet:
         "Sign out: end the session this call comes with."
         return self.command("session.sign_out", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def sonderbereich_cancel(self, payload: SonderbereichCancelPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SonderbereichRecorded:
+        "Cancels an entry of the Sonderbereich (the entry stays in the history, marked as cancelled); record the corrected entry anew."
+        return self.command("sonderbereich.cancel", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def sonderbereich_record(self, payload: SonderbereichRecordPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SonderbereichRecorded:
+        "Records a Sonderbetriebseinnahme or Sonderbetriebsausgabe of one Gesellschafter of a Personengesellschaft (his Sonderbereich, kept apart from the Journal of the company): day, kind, positive amount, text and optionally the Beleg. It enters the Feststellungserklärung of its year (Anlage FE-G Zeile 106, FE-S Zeile 76). A Sondervergütung booked as expense of the company is not entered here: classify that payment in the Feststellungserklärung instead."
+        return self.command("sonderbereich.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def sondervorauszahlung_record(self, payload: SvzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SvzErfasst:
         "Records the Sondervorauszahlung of a year (Kennzahl 38, full euros): the amount given, or without one, one eleventh of Kennzahl 83 plus Kennzahl 39 of the recorded Voranmeldungen of the previous year. The recorded amount is stored and deducted once, in Kennzahl 39 of December or of the last period with Dauerfristverlängerung. Refused for a quarterly filer."
@@ -11436,6 +11677,10 @@ class Methods:
         "Every recorded Bescheid, newest first."
         return self.query("bescheid.list", payload)
 
+    def betrieb_activity_guide(self, payload: ActivityGuidePayload) -> ActivityGuide:
+        "Before choosing Gewerbebetrieb or freiberuflich (taetigkeitsart of betrieb.create): what H 15.6 EStH and the BMF letter on Heilberufe say about the activity named, with the source, and what each answer entails (Gewerbeanzeige, Gewerbesteuer, IHK, § 141 AO, Istversteuerung, Anlage S or G, § 35 EStG) with the Finanzamt it points to. Never classifies the activity and never preselects an answer."
+        return self.query("betrieb.activity_guide", payload)
+
     def buchung_get(self, payload: BuchungId) -> Buchung:
         "Read a Buchung: its lines, who booked it and why, its Storno and Korrektur, its Belege."
         return self.query("buchung.get", payload)
@@ -11564,6 +11809,14 @@ class Methods:
         "The Körperschaftsteuer- and Gewerbesteuererklärung of a year as calculation schemes from the stored Jahresabschluss to the tax: every line with its norm and origin (computed from the books, Angabe, flag), the flags with their triggers, the questions still open, the comparison with the tax expense of the Jahresabschluss and the forms. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss."
         return self.query("ertragsteuer.get", payload)
 
+    def est_bescheid_comparison(self, payload: BescheideIdPayload) -> Vergleich:
+        "The comparison of an Einkommensteuerbescheid with the transmitted Einkommensteuererklärung, one row per line, a difference marked as own or as following from another line; refused without a released or recorded Erklärung."
+        return self.query("est.bescheid_comparison", payload)
+
+    def est_bescheid_lines(self, payload: EstJahr) -> list[EstBescheidZeile]:
+        "The lines of an Einkommensteuerbescheid of a year that the comparison knows, in the order of the Bescheid."
+        return self.query("est.bescheid_lines", payload)
+
     def est_get_filing(self, payload: EstMeldungPayload) -> EstMeldung:
         "The Einkommensteuererklärung as a Meldung: the values of the forms with line and source, the Meldungsstand with its hash, the estimate beside it, the open points, what keeps the Freigabe, and after filing the difference to the filed values."
         return self.query("est.get_filing", payload)
@@ -11595,6 +11848,10 @@ class Methods:
     def exchange_rate_list(self, payload: KursListePayload | None = None) -> list[Kurs]:
         "The monthly exchange rates available for the conversion: from the rule data (BMF) and entered by a person."
         return self.query("exchange_rate.list", payload)
+
+    def feststellungserklaerung_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+        "The Feststellungserklärung of a Personengesellschaft (GbR, OHG, KG) of a year as a Meldung: the laufende Einkünfte of the company (Einnahmenüberschussrechnung or stored Jahresabschluss), Vorab first and the rest by the key, the Sonderbereich per Gesellschafter (Sondervergütungen booked as expense come back as Sonderbetriebseinnahme), Zeilen 103 to 106 of the Anlage FE-G or 73 to 76 of the Anlage FE-S per Beteiligter, the sum equal to the company, the share of the Gewerbesteuer-Messbetrag in percent and the Messbetrag and Gewerbesteuer from the recorded Bescheide; the open questions (filing.set_input: gewinnverteilung, zahlung.<buchung_id>, schuldzinsen, ergaenzungsbilanz, gesellschafterwechsel) and every case outside the core path as nicht_unterstuetzt with its next step."
+        return self.query("feststellungserklaerung.get", payload)
 
     def file_get(self, payload: HashPayload) -> BelegMitInhalt:
         "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
@@ -11629,7 +11886,7 @@ class Methods:
         return self.query("formation.checklist", payload)
 
     def formation_fragebogen_file(self, payload: FragebogenFilePayload | None = None) -> FragebogenDatei:
-        "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file for the person to hand in. Decuma does not transmit it."
+        "The Fragebogen zur steuerlichen Erfassung of a GmbH, UG or Einzelunternehmen in Gründung as the official ELSTER data set (ElsterFSE, version 202401) from the master data and the person's answers: either the questions still open (choices are never preset) or the XML file, for a transmission through the ELSTER interface with the installation's own Hersteller-ID and as a record to check; Mein ELSTER takes no such file, the person types the values of formation.prepare_fragebogen into the form there. Decuma does not transmit it."
         return self.query("formation.fragebogen_file", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
@@ -12011,6 +12268,10 @@ class Methods:
     def session_list(self, payload: Listenabfrage | None = None) -> ListeSitzungInfo:
         "List the open sessions of your Account: filter, sort, page; no CSV export."
         return self.query("session.list", payload)
+
+    def sonderbereich_list(self, payload: SonderbereichListPayload) -> SonderbereichListe:
+        "The entries of the Sonderbereich of every Gesellschafter in a year (cancelled ones marked) and the saldo per Gesellschafter that enters the Feststellungserklärung."
+        return self.query("sonderbereich.list", payload)
 
     def steuerschluessel_valid(self, payload: DatumPayload) -> GueltigSteuerschluessel:
         "The Steuerschlüssel valid on a day: treatment, rate, Meldezeitraum rule, tax Konten and source."

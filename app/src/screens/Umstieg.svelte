@@ -4,7 +4,7 @@
   // its one action. Every step is a Command (umstieg.*); the analysis is the query migration.analysis,
   // and applying needs a person (migration.apply, needs_human for programs).
   import { command, query, type QueryResult, type Schemas, type Warnung } from '../lib/api'
-  import { t, datum, monat } from '../lib/i18n.svelte'
+  import { t, datum, monat, lang } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
   import { canonicalNumber } from '../lib/number'
   import { go } from '../lib/router.svelte'
@@ -31,7 +31,7 @@
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
-  const antwort = $state<Record<string, { k: string; art: string; bez: string; netto: string; steuer: string }>>({})
+  const antwort = $state<Record<string, { k: string; art: string; bez: string; netto: string; steuer: string; faellig: string }>>({})
   let schluessel = $state<{ schluessel: string; bezeichnung: string }[]>([])
   const jahr = Number(heute().slice(0, 4))
   const w = $state({ quelle: 'datev' as (typeof QUELLEN)[number], art: 'laufendes_jahr' as 'jahresbeginn' | 'laufendes_jahr', monat: Math.max(1, Number(heute().slice(5, 7)) - 1) })
@@ -41,7 +41,7 @@
     id = l.find((u) => u.state !== 'zurueckgenommen')?.umstieg_id ?? null
     a = id ? await query('migration.analysis', { umstieg_id: id }) : null
     // One answer form per Rückfrage, prepared here: the template only reads it.
-    for (const q of a?.questions ?? []) antwort[q.kind + q.schluessel] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '' }
+    for (const q of a?.questions ?? []) antwort[q.kind + q.schluessel] ??= { k: '', art: 'aufwand', bez: '', netto: '', steuer: '', faellig: '' }
   }
   $effect(() => {
     laden().catch((e) => (error = e))
@@ -98,12 +98,14 @@
       return last
     })
   }
+  let kundenart = $state('')
   const zusatz = (name: 'migration.add_contacts' | 'migration.add_beleg', extra: Record<string, string> = {}) => async (e: Event) => {
     const files = [...((e.currentTarget as HTMLInputElement).files ?? [])]
     await tun(async () => {
-      let last: unknown = {}
-      for (const f of files) last = await command(name, { umstieg_id: id!, name: f.name, content: await b64(f), ...extra } as never)
-      return last
+      // the warnings of every file (a Beleg already added under another name says so), not only the last
+      const warnings: Warnung[] = []
+      for (const f of files) warnings.push(...(((await command(name, { umstieg_id: id!, name: f.name, content: await b64(f), ...extra } as never)) as { warnings?: Warnung[] }).warnings ?? []))
+      return { warnings }
     })
   }
   async function beantworten(q: Analyse['questions'][number]) {
@@ -111,8 +113,11 @@
     if (q.kind === 'bu') await tun(() => command('migration.assign', { umstieg_id: id!, bu: q.schluessel, steuerschluessel: x.k || null }))
     else if (q.kind === 'konto_steuer') await tun(() => command('migration.assign', { umstieg_id: id!, konto: q.schluessel, steuerschluessel: x.k || null }))
     else if (q.kind === 'konto') await tun(() => command('migration.set_konto', { umstieg_id: id!, konto: q.schluessel, kind: x.art, name: x.bez }))
+    else if (q.kind === 'due_date') await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, due_date: x.faellig || null }))
     else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? typedNumber(x.steuer) : null }))
   }
+  /** What a contacts file does not settle (a payment term): the partner is created without it. */
+  const kontaktFragen = $derived((a?.contacts ?? []).flatMap((k) => k.questions ?? []).filter((q) => q.question !== 'rolle'))
   const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
 
   // ---- 4: balances ----
@@ -216,9 +221,11 @@
         <label class="btn primary">{t('um.c.waehlen')}<input class="sr" type="file" multiple accept=".csv,.txt" onchange={dateien} disabled={busy || angewendet} /></label>
         <p class="quiet">{t('um.c.d.extra')}</p>
         <div class="zusatz">
-          <label class="btn">{t('um.c.kunden')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'kunde' })} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.kunden')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'kunde', ...(kundenart ? { kundenart } : {}) })} disabled={busy || angewendet} /></label>
           <label class="btn">{t('um.c.lieferanten')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', { role: 'lieferant' })} disabled={busy || angewendet} /></label>
-          <label class="btn">{t('um.c.belege.waehlen')}<input class="sr" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xml" onchange={zusatz('migration.add_beleg')} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.datev')}<input class="sr" type="file" accept=".csv,.txt" onchange={zusatz('migration.add_contacts', kundenart ? { kundenart } : {})} disabled={busy || angewendet} /></label>
+          <label class="btn">{t('um.c.belege.waehlen')}<input class="sr" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xml,.zip" onchange={zusatz('migration.add_beleg')} disabled={busy || angewendet} /></label>
+          <label>{t('um.c.kundenart')} <select bind:value={kundenart} disabled={busy || angewendet}><option value="">–</option><option value="unternehmer">{t('um.c.ka.unternehmer')}</option><option value="verbraucher">{t('um.c.ka.verbraucher')}</option></select></label>
         </div>
       </div>
       {#if a.files.length}
@@ -231,7 +238,9 @@
           {#if a.neue_konten.length}<div><dt>{t('um.c.neue')}</dt><dd>{a.neue_konten.join(', ')}</dd></div>{/if}
           <div><dt>{t('um.c.susa')}</dt><dd>{a.salden.length ? t('um.c.susa.ok', { n: a.salden.filter((z) => z.alt !== null).length }) : t('um.c.susa.fehlt')}</dd></div>
           {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+          {#if kontaktFragen.length}<div data-testid="kontakt-fragen"><dt>{t('um.c.kontakte.fragen')}</dt><dd><ul>{#each kontaktFragen as q (q.konto + q.question)}<li>{lang() === 'de' ? q.de : q.en}</li>{/each}</ul><p class="small quiet">{t('um.c.kontakte.fragen.wo')}</p></dd></div>{/if}
           {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
+          {#if a.open_items}<div><dt>{t('um.c.op')}</dt><dd>{t('um.c.op.v', { n: a.open_items })}</dd></div>{/if}
         </dl>
       {/if}
       {#if a.questions.length}
@@ -248,6 +257,8 @@
                 {:else if q.kind === 'konto'}
                   <select aria-label={t('um.c.art')} bind:value={x.art}>{#each ARTEN as k (k)}<option value={k}>{t(`um.ka.${k}` as Key)}</option>{/each}</select>
                   <input class="input" aria-label={t('um.c.bezeichnung')} placeholder={t('um.c.bezeichnung')} bind:value={x.bez} />
+                {:else if q.kind === 'due_date'}
+                  <input class="input" type="date" aria-label={t('um.c.faellig')} bind:value={x.faellig} />
                 {:else}
                   <input class="input" aria-label={t('um.c.nettokonto')} placeholder={t('um.c.nettokonto')} bind:value={x.netto} />
                   <input class="input" inputmode="decimal" aria-label={t('um.c.steuer')} placeholder={t('um.c.steuer')} bind:value={x.steuer} />
@@ -336,6 +347,7 @@
         <div><dt>{t('um.f.abw')}</dt><dd>{abw.length ? t('um.f.abw.v', { n: abw.length, m: abw.length - offen }) : t('um.d.gleich')}</dd></div>
         {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
         {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
+          {#if a.open_items}<div><dt>{t('um.c.op')}</dt><dd>{t('um.c.op.v', { n: a.open_items })}</dd></div>{/if}
         <div><dt>{t('um.f.meldungen')}</dt><dd>{a.meldungen.map((m) => `${zeitraum(m.meldung)}: ${m.answer ? t(m.answer === 'nicht_abgegeben' ? 'um.e.nicht' : m.answer === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern') : '–'}`).join(' · ') || '–'}</dd></div>
       </dl>
       {#if angewendet}

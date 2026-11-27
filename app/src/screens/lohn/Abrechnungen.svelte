@@ -48,6 +48,12 @@
   const ergebnis = $derived(lauf ? (lauf.result as Schemas['Monat']) : (vorschau?.result ?? null))
   /** The month's sums, computed by the instance. */
   const summen = $derived(lauf?.totals ?? vorschau?.totals)
+  /** Parts not computed yet (open_parts, a value not final): their cells say so, never 0,00 €; the
+   * month is not settled while one is open (the instance refuses it too). */
+  const offen = $derived(ergebnis?.open_parts ?? [])
+  const steuerOffen = (nr?: number) => offen.some((o) => (nr === undefined || o.person === nr) && /steuer/i.test(o.part))
+  const svOffen = (nr?: number) => offen.some((o) => (nr === undefined || o.person === nr) && /versicherung|umlage/i.test(o.part))
+  const zelle = (wert: Parameters<typeof geld>[0], nicht: boolean) => (nicht ? t('lohn.nicht_berechnet') : geld(wert))
   const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
   const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.employee_id
 
@@ -158,12 +164,12 @@
             <tr>
               <td class="first">{#if idVon(a.nr)}<a href={href(`/lohn/abrechnungen/konto-${idVon(a.nr)}`, { monat: route.query.monat })}>{name(a.nr)}</a>{#if lauf}<br /><a class="small" href={href(`/lohn/abrechnungen/schein-${idVon(a.nr)}`, { monat: route.query.monat })} data-testid="schein-link">{t('lohn.eb')}</a>{/if}{:else}{name(a.nr)}{/if}</td>
               <td class="num" data-label={t('lohn.c.brutto')}>{geld(a.brutto)}</td>
-              <td class="num" data-label={t('lohn.c.lst')}>{geld(a.lohnsteuer)}</td>
-              <td class="num" data-label={t('lohn.c.soli')}>{geld(a.solidaritaetszuschlag)}</td>
-              <td class="num" data-label={t('lohn.c.kist')}>{geld(a.kirchensteuer)}</td>
-              <td class="num" data-label={t('lohn.c.sv')}>{geld(a.arbeitnehmeranteil)}</td>
-              <td class="num amount" data-label={t('lohn.c.netto')}>{geld(a.nettolohn)}</td>
-              <td class="num" data-label={t('lohn.c.kosten')}>{geld(a.gesamtkosten)}</td>
+              <td class="num" data-label={t('lohn.c.lst')}>{zelle(a.lohnsteuer, steuerOffen(a.nr))}</td>
+              <td class="num" data-label={t('lohn.c.soli')}>{zelle(a.solidaritaetszuschlag, steuerOffen(a.nr))}</td>
+              <td class="num" data-label={t('lohn.c.kist')}>{zelle(a.kirchensteuer, steuerOffen(a.nr))}</td>
+              <td class="num" data-label={t('lohn.c.sv')}>{zelle(a.arbeitnehmeranteil, svOffen(a.nr))}</td>
+              <td class="num amount" data-label={t('lohn.c.netto')}>{zelle(a.nettolohn, steuerOffen(a.nr) || svOffen(a.nr))}</td>
+              <td class="num" data-label={t('lohn.c.kosten')}>{zelle(a.gesamtkosten, steuerOffen(a.nr) || svOffen(a.nr))}</td>
             </tr>
           {/each}
         </tbody>
@@ -171,12 +177,12 @@
           <tr class="sum">
             <td class="first">{t('lohn.c.summe')}</td>
             <td class="num" data-label={t('lohn.c.brutto')}>{geld(summen?.gross)}</td>
-            <td class="num" data-label={t('lohn.c.lst')}>{geld(summen?.lohnsteuer)}</td>
-            <td class="num" data-label={t('lohn.c.soli')}>{geld(summen?.solidaritaetszuschlag)}</td>
-            <td class="num" data-label={t('lohn.c.kist')}>{geld(summen?.kirchensteuer)}</td>
-            <td class="num" data-label={t('lohn.c.sv')}>{geld(summen?.employee_share)}</td>
-            <td class="num amount" data-testid="summe-netto">{geld(summen?.net_pay)}</td>
-            <td class="num" data-label={t('lohn.c.kosten')}>{geld(summen?.total_costs)}</td>
+            <td class="num" data-label={t('lohn.c.lst')}>{zelle(summen?.lohnsteuer, steuerOffen())}</td>
+            <td class="num" data-label={t('lohn.c.soli')}>{zelle(summen?.solidaritaetszuschlag, steuerOffen())}</td>
+            <td class="num" data-label={t('lohn.c.kist')}>{zelle(summen?.kirchensteuer, steuerOffen())}</td>
+            <td class="num" data-label={t('lohn.c.sv')}>{zelle(summen?.employee_share, svOffen())}</td>
+            <td class="num amount" data-testid="summe-netto">{zelle(summen?.net_pay, offen.length > 0)}</td>
+            <td class="num" data-label={t('lohn.c.kosten')}>{zelle(summen?.total_costs, offen.length > 0)}</td>
           </tr>
         </tfoot>
       </table>
@@ -197,7 +203,8 @@
   {:else if ergebnis.abrechnungen.length}
     <form class="abrechnen" onsubmit={abrechnen}>
       <label class="field"><span>{t('lohn.lauf.lohnzahlung')}</span><input type="date" bind:value={lohnzahlung} min={monat + '-01'} max={monatsende(monat)} required /></label>
-      <button class="btn primary" disabled={busy}>{t('lohn.lauf.abrechnen')}</button>
+      <button class="btn primary" disabled={busy || offen.length > 0}>{t('lohn.lauf.abrechnen')}</button>
+      {#if offen.length}<p class="small quiet" data-testid="lauf-offen">{t('lohn.lauf.offen')}</p>{/if}
     </form>
     <p class="small quiet">{t('lohn.lauf.zeile')}</p>
   {/if}

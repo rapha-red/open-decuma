@@ -175,3 +175,112 @@ jahr = 2025
 kapitalertraege = "5000.00"
 einbehaltene_kapitalertragsteuer = "1000.00"
 antrag_guenstigerpruefung = true
+
+# est-offen-018 to est-offen-025 ported unchanged at decuma-plugin 553cfc2 (home office, car, Betriebsausgaben).
+[[fall]]
+id = "est-offen-018"
+klasse = "Betriebsraum (Lager) in der Mietwohnung: keine Abzugsbeschränkung nach Nr. 6b, aber in welche Zeile der Anlage EÜR die anteilige Miete gehört, sagt die Anleitung nicht."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitte „Ergebnis“ (Betriebsraum) und „Offene Punkte“ (Zeile der anteiligen Wohnungsmiete)"
+norm = "§ 4 Abs. 4 EStG; BMF vom 15.08.2023 Rn. 6; Anleitung zur Anlage EÜR 2026 zu den Zeilen 40 bis 43"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt die Zeilen 40 bis 43 nur als naheliegenden Ort; die Anleitung nennt den Fall nicht. Ob der Raum Betriebsraum ist, ist zudem eine Angabe der Person (StB-Frage)."
+bestimmt = "Anteilige Kosten 10 % von 13.200,00 = 1.320,00, ohne Kürzung abziehbar; keine Eintragung in Zeile 66 oder 67."
+kandidaten = ["Zeile 40 (Miete für Geschäftsräume)", "Zeilen 41 bis 43 (sonstige Grundstücksaufwendungen)"]
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "Lagerraum in der Mietwohnung, nach Ausstattung und Funktion kein Büro" }
+flaeche_raum_qm = "10"
+wohnflaeche_einschliesslich_raum_qm = "100"
+wohnungskosten_jahr = "13200.00"
+
+[[fall]]
+id = "est-offen-019"
+klasse = "Kein Mittelpunkt, Wohnungskosten nur privat gezahlt und nie als Betriebsausgabe gebucht: ob sie in Zeile 66 „nicht abziehbar“ stehen."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Offene Punkte“ (privat gezahlte Wohnungskosten)"
+norm = "Anleitung zur Anlage EÜR 2026 zu den Zeilen 63 bis 68 und 66"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Anleitung spricht nur von „Aufwendungen“; die kb lässt offen, ob nie gebuchte, privat gezahlte Kosten einzutragen sind. Der Gewinn ändert sich nicht, die Erklärung schon."
+bestimmt = "Zeile 66 „abziehbar“: 0,00; Zeile 67: 600,00."
+kandidaten = ["Zeile 66 „nicht abziehbar“: 1.320,00", "Zeile 66 leer"]
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "häusliches Arbeitszimmer", mittelpunkt = "nein" }
+anteilige_wohnungskosten_privat_gezahlt = "1320.00"
+aufgezeichnete_tage_ueberwiegend_zu_hause = 100
+
+[[fall]]
+id = "est-offen-020"
+klasse = "Selbständige mit auswärtiger Betriebsstätte: zählt ein Tag, an dem sie überwiegend zu Hause arbeitet, aber kurz die eigene Betriebsstätte aufsucht, für die Tagespauschale."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Offene Punkte“ (erste Tätigkeitsstätte eines Selbständigen)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG; BMF vom 15.08.2023 Rn. 35"
+erwartet_status = "nicht_berechenbar"
+grund = "Das Gesetz nennt nur die „erste Tätigkeitsstätte“, das BMF „(erste) Betriebsstätte oder erste Tätigkeitsstätte“; die kb führt das als StB-Frage."
+bestimmt = "80 Tage ohne Besuch der Betriebsstätte: 480,00."
+kandidaten = ["20 Tage mit kurzem Besuch zählen nicht: Zeile 67 480,00", "sie zählen: Zeile 67 600,00"]
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { raum = "kein Arbeitszimmer", eigene_betriebsstaette_ausserhalb = "Ladenlokal" }
+tage_ueberwiegend_zu_hause_ohne_besuch_der_betriebsstaette = 80
+tage_ueberwiegend_zu_hause_mit_kurzem_besuch_der_betriebsstaette = 20
+
+[[fall]]
+id = "est-offen-021"
+klasse = "Elektronischer Datensatz der Anlage EÜR 2026: Kennzahlen der Spalten „abziehbar“ und „nicht abziehbar“ der Zeilen 63 bis 68."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Offene Punkte“ (Spalten-Kennzahlen); kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Offene Punkte“ (Spalten-Kennzahlen)"
+norm = "Vordruck Anlage EÜR 2026, Zeilen 63 bis 68"
+erwartet_status = "nicht_berechenbar"
+grund = "Der Vordruck zeigt Kennzahlen (unter anderem 162, 172, 163 bei den Zeilen 66 und 67), ihre Zuordnung zu den Spalten wurde aus dem PDF nicht eindeutig gelesen. Beträge und Zeilen sind entschieden (est-az-, est-ba-Fälle); welche Kennzahl sie im Datensatz tragen, nicht."
+bestimmt = "Zeile 66 „abziehbar“ 1.260,00 und „nicht abziehbar“ 1.320,00 (est-az-002)."
+[fall.gegeben]
+jahr = 2026
+basis = "Eingaben wie est-az-002"
+
+[[fall]]
+id = "est-offen-022"
+klasse = "Reines Elektrofahrzeug, angeschafft vom 01.01.2024 bis 30.06.2025, Listenpreis über 60.000 Euro: welche Preisgrenze der Fassung vom 27.03.2024 für das Viertel gilt."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Bruchteil des Listenpreises für Elektro- und extern aufladbare Hybridfahrzeuge“ und „Offene Punkte“ (Preisgrenze 2024 bis Juni 2025)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 3, § 52 Abs. 12 Satz 5 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Der Text der Fassung vom 27.03.2024 wurde nicht gelesen; die BMF-Übersicht nennt 60.000 Euro, die Fußnote 100.000 Euro erst für Anschaffungen nach dem 30.06.2025."
+kandidaten = ["ein Viertel: Listenpreis angesetzt 20.000,00, Zeile 20 2.400,00", "die Hälfte (Nr. 5 nicht anwendbar vor 2025, Nr. 4 bei CO2 höchstens 50 g): Listenpreis angesetzt 40.000,00, Zeile 20 4.800,00"]
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Elektro, keine CO2-Emission", anschaffung = "2024-05-02", bruttolistenpreis = "80000.00", monate_im_betriebsvermoegen = 12 }
+
+[[fall]]
+id = "est-offen-023"
+klasse = "Fahrzeug kommt am 15. eines Monats ins Betriebsvermögen: ob der angebrochene Monat für die 1-Prozent-Regel voll zählt."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Offene Punkte“ (angebrochener Monat)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 EStG („für jeden Kalendermonat“)"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb rechnet nur mit vollen Monaten und lässt den angebrochenen Monat offen."
+kandidaten = ["März zählt: 10 Monate, Zeile 20 4.000,00", "März zählt nicht: 9 Monate, Zeile 20 3.600,00"]
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "Verbrennungsmotor", bruttolistenpreis = "40000.00", zugang = "2026-03-15" }
+
+[[fall]]
+id = "est-offen-024"
+klasse = "Aufwand, der die Lebensführung berührt (Repräsentation): ob und soweit er unangemessen ist (§ 4 Abs. 5 Satz 1 Nr. 7 EStG)."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Abzugsbeschränkungen und Zeilen der Anlage EÜR 2026“ (unangemessener Aufwand) und „Offene Punkte“ (StB-Frage)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 7 EStG; H 4.10 (12) EStH"
+erwartet_status = "nicht_berechenbar"
+grund = "Unangemessenheit ist eine Einzelfallwertung (Maßstab des ordentlichen und gewissenhaften Unternehmers); die kb führt sie als StB-Frage. Das Produkt schlägt keinen Kürzungsbetrag vor."
+bestimmt = "Gesonderte Aufzeichnung nötig (§ 4 Abs. 7 EStG); ein von der Person genannter unangemessener Teil steht in Zeile 68, bei Erfassung in den Zeilen 29 bis 74 als Kürzung in Zeile 75."
+[fall.gegeben]
+jahr = 2026
+belege = [{ nr = 1, art = "Kunstwerk für das Büro", betrag = "12000.00", gesondert_gebucht = true }]
+
+[[fall]]
+id = "est-offen-025"
+klasse = "Verpflegungspauschale für eine Auslandsreise des Unternehmers."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Offene Punkte“ (Auslandsreisen)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 5, § 9 Abs. 4a Satz 5 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Auslandspauschalen (BMF-Schreiben zu Reisekosten 2026) hat die kb nicht gelesen; das Produkt setzt nicht die Inlandsbeträge an."
+bestimmt = "Restaurantbelege der eigenen Verpflegung sind keine Betriebsausgabe; die Übernachtung gehört in Zeile 45."
+[fall.gegeben]
+jahr = 2026
+reise = { ziel = "Paris", abreise = "2026-06-08T07:00", rueckkehr = "2026-06-09T20:00", uebernachtungen = 1 }

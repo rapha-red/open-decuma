@@ -433,6 +433,16 @@ async fn umstieg_im_laufenden_jahr() {
         }
         i.ok(&t, &m, "migration.add_beleg", p).await;
     }
+    // The same content under another name is kept once, and the answer says so.
+    let d = i
+        .ok(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "kopie.pdf", "content": b64(&pdf("AR2026-001.pdf")) }),
+        )
+        .await;
+    assert!(d["warnings"].to_string().contains("migration_beleg_duplicate"), "{d}");
     let a = i.analyse(&t, &m, &id).await;
     assert_eq!(
         (
@@ -1214,5 +1224,293 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
     };
     assert_eq!(bu_am("1504"), ["\"3\""], "{csv}");
     assert_eq!(bu_am("2303"), ["\"101\""], "{csv}");
+    i.ende().await;
+}
+
+/// A DATEV-Format file: the header line of the kind and its lines with the fields named (the
+/// rest empty), Windows-1252 is not needed for these ASCII samples.
+fn extf(kopf: &str, n: usize, zeilen: &[&[(usize, &str)]]) -> Vec<u8> {
+    let mut t = vec![
+        kopf.to_string(),
+        (1..=n).map(|i| format!("Feld {i}")).collect::<Vec<_>>().join(";"),
+    ];
+    for z in zeilen {
+        let mut f = vec![String::new(); n];
+        for (i, v) in *z {
+            f[i - 1] = v.to_string();
+        }
+        t.push(f.join(";"));
+    }
+    (t.join("\r\n") + "\r\n").into_bytes()
+}
+
+/// #216: Offene Posten from imported invoices, the contacts of a DATEV Debitoren/Kreditoren file and
+/// the documents of a Belegpaket. A paid imported invoice is not open; an unpaid one is, with the
+/// due date of field 117; a partial payment of the same Belegfeld 1 leaves the rest; a key in
+/// Belegfeld 2 asks for the due date. The package's document is linked by the GUID of the
+/// Beleglink, one without a Buchung goes to the Eingang; another ZIP file is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn umstieg_offene_posten_kontakte_belegpaket() {
+    let i = start("2026-04-10T09:00:00Z").await;
+    let (t, m) = i.gmbh("op@example.com").await;
+    let guid = "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9";
+    let link = format!("\"BEDI \"\"{guid}\"\"\"");
+    let stapel = extf(
+        "\"EXTF\";700;21;\"Buchungsstapel\";13;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;20260101;20260331;\"\";\"\";1;0;0;\"EUR\";;\"\";;;\"\";;;\"\";\"\"",
+        125,
+        &[
+            &[
+                (1, "1000,00"),
+                (2, "\"S\""),
+                (7, "1800"),
+                (8, "9000"),
+                (10, "0101"),
+                (11, "\"EB-1\""),
+            ],
+            &[
+                (1, "1000,00"),
+                (2, "\"H\""),
+                (7, "2900"),
+                (8, "9000"),
+                (10, "0101"),
+                (11, "\"EB-2\""),
+            ],
+            &[
+                (1, "1190,00"),
+                (2, "\"S\""),
+                (7, "10001"),
+                (8, "4400"),
+                (10, "0203"),
+                (11, "\"AR-1\""),
+            ],
+            &[
+                (1, "1190,00"),
+                (2, "\"S\""),
+                (7, "1800"),
+                (8, "10001"),
+                (10, "0903"),
+                (11, "\"AR-1\""),
+            ],
+            &[
+                (1, "595,00"),
+                (2, "\"S\""),
+                (7, "10002"),
+                (8, "4400"),
+                (10, "0403"),
+                (11, "\"AR-2\""),
+                (20, &link),
+                (117, "15042026"),
+            ],
+            &[
+                (1, "238,00"),
+                (2, "\"S\""),
+                (7, "10002"),
+                (8, "4400"),
+                (10, "0503"),
+                (11, "\"AR-3\""),
+                (12, "\"4415\""),
+            ],
+            &[
+                (1, "100,00"),
+                (2, "\"S\""),
+                (7, "1800"),
+                (8, "10002"),
+                (10, "1603"),
+                (11, "\"AR-2\""),
+                (12, "\"160326\""),
+            ],
+        ],
+    );
+    let u = i
+        .ok(
+            &t,
+            &m,
+            "migration.create",
+            json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }),
+        )
+        .await;
+    let id = u["umstieg_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "migration.add_file",
+        json!({ "umstieg_id": id, "name": "EXTF_op.csv", "content": b64(&stapel) }),
+    )
+    .await;
+    let salden = [
+        ("1800", "2290.00"),
+        ("2900", "-1000.00"),
+        ("10002", "733.00"),
+        ("3806", "-323.00"),
+        ("4400", "-1700.00"),
+    ]
+    .map(|(k, s)| json!({ "konto": k, "saldo": s }));
+    i.ok(
+        &t,
+        &m,
+        "migration.set_balances",
+        json!({ "umstieg_id": id, "kind": "stichtag", "salden": salden }),
+    )
+    .await;
+    for monat in ["01", "02", "03"] {
+        i.ok(
+            &t,
+            &m,
+            "migration.answer_filing",
+            json!({ "umstieg_id": id, "meldung": format!("ustva-2026-{monat}"), "answer": "nicht_abgegeben" }),
+        )
+        .await;
+    }
+
+    // Contacts from DATEV: Debitoren become Kunden, the Kreditor a Lieferant; its several payment
+    // targets are a question, the partner is created without one.
+    let stamm = extf(
+        "\"EXTF\";700;16;\"Debitoren/Kreditoren\";5;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;;;\"\";\"\";;;;\"\";;\"\";;;\"\";;;\"\";\"\"",
+        254,
+        &[
+            &[(1, "10001"), (2, "\"Muster Handel GmbH\""), (110, "14")],
+            &[(1, "10002"), (2, "\"Beispiel Werkstatt KG\"")],
+            &[
+                (1, "70001"),
+                (2, "\"Muster Papier GmbH\""),
+                (112, "10"),
+                (113, "3,00"),
+                (116, "30"),
+            ],
+        ],
+    );
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "migration.add_contacts",
+            json!({ "umstieg_id": id, "name": "EXTF_Stamm.csv", "content": b64(&stamm), "customer_kind": "unternehmer" }),
+        )
+        .await;
+    assert_eq!(
+        (k["new"].as_u64(), k["questions"].as_array().map(Vec::len)),
+        (Some(3), Some(1)),
+        "{k}"
+    );
+
+    // Documents: a Belegpaket (one document.xml at the top), and a ZIP file without one.
+    let zip = |index: bool| {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        let o = zip::write::SimpleFileOptions::default();
+        let mut xml = String::from(
+            "<?xml version=\"1.0\"?><archive xmlns=\"http://xml.datev.de/bedi/tps/document/v06.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"6.0\"><content>",
+        );
+        for (g, n) in [
+            (guid.to_lowercase(), "beleg-a.pdf"),
+            ("11111111-2222-4333-8444-555555555555".into(), "beleg-b.pdf"),
+        ] {
+            z.start_file(n, o).unwrap();
+            z.write_all(format!("%PDF-1.4\n% Muster {n}\n%%EOF\n").as_bytes())
+                .unwrap();
+            xml += &format!("<document guid=\"{g}\"><extension xsi:type=\"File\" name=\"{n}\"/></document>");
+        }
+        if index {
+            z.start_file("document.xml", o).unwrap();
+            z.write_all((xml + "</content></archive>").as_bytes()).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    };
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "download.zip", "content": b64(&zip(false)) }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "migration.add_beleg",
+            json!({ "umstieg_id": id, "name": "belege.zip", "content": b64(&zip(true)) }),
+        )
+        .await;
+    assert_eq!(p["belege"].as_array().map(Vec::len), Some(2), "{p}");
+
+    let a = i.analyse(&t, &m, &id).await;
+    let q: Vec<(&str, &str)> = a["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| (q["kind"].as_str().unwrap(), q["schluessel"].as_str().unwrap()))
+        .collect();
+    assert_eq!(q, [("due_date", "AR-3")], "{a}");
+    assert_eq!(
+        (
+            a["open_items"].as_u64(),
+            a["belege_linked"].as_u64(),
+            a["belege_to_inbox"].as_u64()
+        ),
+        (Some(2), Some(1), Some(1)),
+        "{a}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "migration.answer_row",
+        json!({ "umstieg_id": id, "file": "EXTF_op.csv", "zeile": 8, "due_date": "2026-04-30" }),
+    )
+    .await;
+    let a = i.analyse(&t, &m, &id).await;
+    assert_eq!(a["ready"], true, "{a}");
+    i.ok(
+        &t,
+        &m,
+        "migration.apply",
+        json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
+    )
+    .await;
+
+    let op = i.q(&t, &m, "open_item.list", json!({})).await;
+    let offen: Vec<(&str, &str, &str, &str)> = op["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["rechnungsnummer"].as_str().unwrap_or_default(),
+                p["state"].as_str().unwrap(),
+                p["remainder"].as_str().unwrap(),
+                p["due_date"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        offen,
+        [
+            ("AR-1", "ausgeglichen", "0.00", ""),
+            ("AR-2", "offen", "495.00", "2026-04-15"),
+            ("AR-3", "offen", "238.00", "2026-04-30")
+        ],
+        "{op}"
+    );
+    {
+        let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+        // The package's document hangs at AR-2 (its GUID), the other one is in the Eingang.
+        let felder: Vec<String> = sqlx::query_scalar(
+            "select b.erfassung->'umstieg'->>'belegfeld1' from buchung_beleg bb join buchung b on b.id = bb.buchung_id
+             join beleg g on g.id = bb.beleg_id join datei d on d.hash = g.seiten[1]
+             where d.medientyp = 'application/pdf' order by 1",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(felder, ["AR-2"]);
+        let namen: Vec<String> = sqlx::query_scalar(
+            "select bezeichnung from konto_eigen where nummer in ('10001', '10002') order by nummer",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(namen, ["Muster Handel GmbH", "Beispiel Werkstatt KG"]);
+    }
     i.ende().await;
 }

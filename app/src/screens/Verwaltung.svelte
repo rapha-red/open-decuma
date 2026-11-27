@@ -55,6 +55,7 @@
     if (teil === '')
       query('obligation.calendar', { year: jahr }).then((r) => {
         kalender = r
+        beginn = r.first_fiscal_year_start ?? ''
         const a = r.angaben
         const de = (x?: string | number | null) => (x != null ? String(x).replace('.', ',') : '')
         ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '' }
@@ -125,6 +126,9 @@
   // The answers to the questions of the triggers from the books (amounts typed in German notation,
   // One-Stop-Shop and Intrastat per year as `key:year`).
   let ant = $state<Record<string, string>>({})
+  // The start of the first Geschäftsjahr: duties of earlier years are not listed.
+  let beginn = $state('')
+  const beginnSetzen = (ev: SubmitEvent) => (ev.preventDefault(), tun(() => command('obligation.set_inputs', { first_fiscal_year_start: beginn }), t('toast.gespeichert')))
   const zahl = (x: string) => x.replace(/\./g, '').replace(',', '.')
   const antworten = (id: string) =>
     tun(async () => {
@@ -481,6 +485,13 @@
     </ul>
     {#if kalender}
       <h2 class="titel" id="vw-kalender">{t('vw.kal', { jahr })}</h2>
+      {#if kalender.first_fiscal_year_start_question || kalender.first_fiscal_year_start}
+        <form class="inline-form" data-testid="erstes-gj" onsubmit={beginnSetzen}>
+          {#if kalender.first_fiscal_year_start_question}<p class="note">{kalender.first_fiscal_year_start_question}{#if !kalender.first_fiscal_year_start}{' '}{t('vw.kal.beginn.warum')}{/if}</p>{/if}
+          <label class="field"><span>{t('vw.kal.beginn')}</span><input type="date" bind:value={beginn} required /></label>
+          <button class="btn" disabled={busy}>{t('aktion.speichern')}</button>
+        </form>
+      {/if}
       <ul class="rows kal">
         {#each kalender.entries as e (e.id)}
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
@@ -489,6 +500,7 @@
               <p class="quiet">{[e.date ? datum(e.date) : '', e.notice, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.question}
                 <p class="note" data-testid="frage-{e.id}">{e.question}</p>
+                {#if ['kuenstlersozialabgabe', 'oss', 'intrastat'].includes(e.id)}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), antworten(e.id))}>
                   {#if e.id === 'kuenstlersozialabgabe'}
                     <label class="field"><span>{t('vw.v3.ksa')}</span><select bind:value={ant.kuenstlersozialabgabe_grundlage}><option value=""></option><option value="abs2">{t('vw.v3.ksa.abs2')}</option><option value="abs1">{t('vw.v3.ksa.abs1')}</option></select></label>
@@ -504,6 +516,7 @@
                   {/if}
                   <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
                 </form>
+                {/if}
               {/if}
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
@@ -671,6 +684,7 @@
         <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each ['new', 'vorratsgesellschaft', 'firmenmantel'] as const as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
+          <label class="field"><span>{t('vw.g2.einstellung')}</span><input type="date" data-testid="gruendung-einstellung" value={g.tage.erste_einstellung ?? ''} oninput={(e) => (gt.erste_einstellung = e.currentTarget.value)} /></label>
           {#if g.voranmeldungszeitraum && !g.voranmeldungszeitraum.proposal && !g.voranmeldungszeitraum.question}
             <label class="field"><span use:tip={t('vw.g2.steuer.tip')}>{t('vw.g2.steuer')}</span><input inputmode="decimal" value={g.tage.voraussichtliche_steuer ?? ''} oninput={(e) => (gt.voraussichtliche_steuer = e.currentTarget.value.replace(/\./g, '').replace(',', '.'))} /></label>
           {/if}

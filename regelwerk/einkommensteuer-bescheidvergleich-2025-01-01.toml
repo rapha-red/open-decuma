@@ -1,0 +1,356 @@
+# Comparison lines of the Einkommensteuerbescheid (issue #203), read by decuma-verwaltung
+# (bescheid::Est, bescheid.comparison) and decuma-privat (est.release keeps the declared values).
+# kb einkommensteuer/einkommensteuerbescheid-vergleich.md, sections "Vergleichszeilen des
+# Einkommensteuerbescheids" and "Festsetzung, Zuschlagsteuern und Anrechnung"; the rule "folgt aus
+# Zeile" of kb verwaltung/steuerbescheid-pruefen-und-einspruch.md. Case catalog:
+# tests/cases/katalog-einkommensteuer-bescheid (est-bescheid-001 to -011).
+#
+# Per line entry, in the order of the Bescheid:
+#   schluessel   key of the line in the Bescheid (angaben.rows) and on the declared side
+#   bezeichnung  label
+#   je_person    one line per Person under Zusammenveranlagung: key suffix _person_a / _person_b,
+#                label suffix " Person A" / " Person B"; the plain key for one Person
+#   formel       { plus, minus, funktion }: the sum of plus less the sum of minus, then the function
+#                (tarif: § 32a Abs. 1, 5 EStG; solidaritaetszuschlag: §§ 3, 4 SolzG; kirchensteuer:
+#                rate of the Land, rule data einkommensteuer veranlagung). An input that is a je_person
+#                line stands for all of its lines; an input stated on neither side counts 0.
+#   nur_ohne     the formula holds only while none of these lines is stated with an amount other than 0;
+#                otherwise the line is an own comparison line (kb: "sonst eigene Vergleichszeile")
+#   erklaert_aus_formel  the declared value is computed by the formula over the declared values when
+#                the declared side does not state it (the Abrechnung of a transmitted Erklärung)
+#   norm
+art = "einkommensteuer"
+kennung = "bescheidvergleich"
+gueltig_ab = 2025-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__36.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # every line from the table of the kb document named above and the norms it cites
+zweite_ableitung = true # the case catalog testfaelle/einkommensteuer/bescheid.toml
+golden_tests = false
+
+[[eintrag]]
+schluessel = "einkuenfte_nichtselbstaendige_arbeit"
+bezeichnung = "Einkünfte aus nichtselbständiger Arbeit"
+je_person = true
+norm = "§ 2 Abs. 1 Satz 1 Nr. 4, Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "einkuenfte_selbstaendige_arbeit"
+bezeichnung = "Einkünfte aus selbständiger Arbeit"
+je_person = true
+norm = "§ 2 Abs. 1 Satz 1 Nr. 3, Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "einkuenfte_gewerbebetrieb"
+bezeichnung = "Einkünfte aus Gewerbebetrieb"
+je_person = true
+norm = "§ 2 Abs. 1 Satz 1 Nr. 2, Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+# Not in the formula of the zu versteuerndes Einkommen: taxed apart under § 32d EStG unless the
+# Günstigerprüfung of § 32d Abs. 6 EStG applies, which the Bescheid alone does not show.
+[[eintrag]]
+schluessel = "einkuenfte_kapitalvermoegen"
+bezeichnung = "Einkünfte aus Kapitalvermögen"
+je_person = true
+norm = "§ 2 Abs. 1 Satz 1 Nr. 5, Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "einkuenfte_vermietung_verpachtung"
+bezeichnung = "Einkünfte aus Vermietung und Verpachtung"
+je_person = true
+norm = "§ 2 Abs. 1 Satz 1 Nr. 6, Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "sonstige_einkuenfte"
+bezeichnung = "sonstige Einkünfte"
+je_person = true
+norm = "§ 2 Abs. 1 Satz 1 Nr. 7, Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "altersentlastungsbetrag"
+bezeichnung = "Altersentlastungsbetrag"
+je_person = true
+norm = "§ 24a EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__24a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "entlastungsbetrag_alleinerziehende"
+bezeichnung = "Entlastungsbetrag für Alleinerziehende"
+norm = "§ 24b EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__24b.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "sonderausgaben"
+bezeichnung = "Sonderausgaben"
+norm = "§§ 10 bis 10c EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "aussergewoehnliche_belastungen"
+bezeichnung = "außergewöhnliche Belastungen"
+norm = "§§ 33 bis 33b EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__33.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "verlustabzug"
+bezeichnung = "Verlustabzug"
+norm = "§ 10d EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "freibetraege_kinder"
+bezeichnung = "Freibeträge für Kinder"
+norm = "§ 31, § 32 Abs. 6 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__31.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "steuerfreie_teile_3_nr_40"
+bezeichnung = "nach § 3 Nr. 40 EStG steuerfreie Teile"
+norm = "§ 3 Nr. 40 EStG; § 3 Abs. 2 SolzG; § 51a Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "zu_versteuerndes_einkommen"
+bezeichnung = "zu versteuerndes Einkommen"
+formel = { plus = ["einkuenfte_nichtselbstaendige_arbeit", "einkuenfte_selbstaendige_arbeit", "einkuenfte_gewerbebetrieb", "einkuenfte_vermietung_verpachtung", "sonstige_einkuenfte"], minus = ["altersentlastungsbetrag", "entlastungsbetrag_alleinerziehende", "sonderausgaben", "aussergewoehnliche_belastungen", "verlustabzug", "freibetraege_kinder"] }
+norm = "§ 2 Abs. 5 EStG; R 2 Abs. 1 EStR"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/1-Sachliche-Voraussetzungen-fuer-die-Best.-2-2a/Paragraf-2/inhalt.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "tarifliche_einkommensteuer"
+bezeichnung = "tarifliche Einkommensteuer"
+formel = { plus = ["zu_versteuerndes_einkommen"], funktion = "tarif" }
+norm = "§ 32a Abs. 1, 5 EStG"
+[eintrag.quelle]
+url = "https://www.recht.bund.de/bgbl/1/2024/449/VO.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "steuerermaessigung_35"
+bezeichnung = "Steuerermäßigung bei Einkünften aus Gewerbebetrieb"
+norm = "§ 35 EStG; R 2 Abs. 2 EStR"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__35.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "weitere_steuerermaessigungen"
+bezeichnung = "weitere Steuerermäßigungen"
+norm = "§§ 34c, 34g, 35a, 35c EStG; R 2 Abs. 2 EStR"
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/1-Sachliche-Voraussetzungen-fuer-die-Best.-2-2a/Paragraf-2/inhalt.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "steuer_32d"
+bezeichnung = "Steuer nach § 32d Abs. 3 und 4 EStG"
+norm = "§ 32d Abs. 3, 4 EStG; R 2 Abs. 2 EStR"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32d.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "hinzurechnung_kindergeld"
+bezeichnung = "Hinzurechnung Kindergeld"
+norm = "§ 31 Satz 4 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__31.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "festzusetzende_einkommensteuer"
+bezeichnung = "festzusetzende Einkommensteuer"
+formel = { plus = ["tarifliche_einkommensteuer", "steuer_32d", "hinzurechnung_kindergeld"], minus = ["steuerermaessigung_35", "weitere_steuerermaessigungen"] }
+norm = "§ 2 Abs. 6 EStG; R 2 Abs. 2 EStR"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__2.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "bemessungsgrundlage_solidaritaetszuschlag"
+bezeichnung = "Bemessungsgrundlage Solidaritätszuschlag"
+formel = { plus = ["festzusetzende_einkommensteuer"], minus = ["hinzurechnung_kindergeld"] }
+nur_ohne = ["freibetraege_kinder", "steuerfreie_teile_3_nr_40"]
+norm = "§ 3 Abs. 2 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__3.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "solidaritaetszuschlag"
+bezeichnung = "Solidaritätszuschlag"
+formel = { plus = ["bemessungsgrundlage_solidaritaetszuschlag"], funktion = "solidaritaetszuschlag" }
+norm = "§ 3 Abs. 3, § 4 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__4.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "bemessungsgrundlage_kirchensteuer"
+bezeichnung = "Bemessungsgrundlage Kirchensteuer"
+formel = { plus = ["festzusetzende_einkommensteuer", "steuerermaessigung_35"], minus = ["hinzurechnung_kindergeld"] }
+nur_ohne = ["freibetraege_kinder", "steuerfreie_teile_3_nr_40"]
+norm = "§ 51a Abs. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-27
+
+# The formula holds for the joint line only: a Kirchensteuer per Person (different membership,
+# Kappung, Kirchgeld) follows Landesrecht and is compared without formula.
+[[eintrag]]
+schluessel = "kirchensteuer"
+bezeichnung = "Kirchensteuer"
+je_person = true
+formel = { plus = ["bemessungsgrundlage_kirchensteuer"], funktion = "kirchensteuer" }
+nur_ohne = ["kirchensteuer_person_a", "kirchensteuer_person_b"]
+norm = "§ 51a Abs. 6 EStG, Landesrecht"
+[eintrag.quelle]
+url = "https://verwaltung.bund.de/leistungsverzeichnis/de/rechte-und-pflichten/102835434"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "anzurechnende_lohnsteuer"
+bezeichnung = "anzurechnende Lohnsteuer"
+je_person = true
+norm = "§ 36 Abs. 2 Nr. 2, Abs. 3 EStG"
+
+[[eintrag]]
+schluessel = "anzurechnender_solidaritaetszuschlag"
+bezeichnung = "anzurechnender Solidaritätszuschlag zur Lohnsteuer"
+je_person = true
+norm = "§ 1 Abs. 2 SolzG; § 36 Abs. 2 Nr. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__1.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "anzurechnende_kirchensteuer_zur_lohnsteuer"
+bezeichnung = "anzurechnende Kirchensteuer zur Lohnsteuer"
+je_person = true
+norm = "§ 51a Abs. 1 EStG; § 36 Abs. 2 Nr. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "anzurechnende_kapitalertragsteuer"
+bezeichnung = "anzurechnende Kapitalertragsteuer"
+norm = "§ 36 Abs. 2 Nr. 2, Abs. 3 EStG"
+
+[[eintrag]]
+schluessel = "anzurechnender_solidaritaetszuschlag_kapitalertragsteuer"
+bezeichnung = "anzurechnender Solidaritätszuschlag zur Kapitalertragsteuer"
+norm = "§ 1 Abs. 2 SolzG; § 36 Abs. 2 Nr. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__1.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "anzurechnende_kirchensteuer_kapitalertragsteuer"
+bezeichnung = "anzurechnende Kirchensteuer zur Kapitalertragsteuer"
+norm = "§ 51a Abs. 1 EStG; § 36 Abs. 2 Nr. 2 EStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__51a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "angerechnete_vorauszahlungen_einkommensteuer"
+bezeichnung = "angerechnete Vorauszahlungen Einkommensteuer"
+norm = "§ 36 Abs. 2 Nr. 1 EStG"
+
+[[eintrag]]
+schluessel = "angerechnete_vorauszahlungen_solidaritaetszuschlag"
+bezeichnung = "angerechnete Vorauszahlungen Solidaritätszuschlag"
+norm = "§ 36 Abs. 2 Nr. 1 EStG; § 1 Abs. 2 SolzG"
+
+[[eintrag]]
+schluessel = "angerechnete_vorauszahlungen_kirchensteuer"
+bezeichnung = "angerechnete Vorauszahlungen Kirchensteuer"
+norm = "§ 36 Abs. 2 Nr. 1, § 51a Abs. 1 EStG"
+
+[[eintrag]]
+schluessel = "abrechnung_einkommensteuer"
+bezeichnung = "Abschlusszahlung oder Erstattung Einkommensteuer"
+formel = { plus = ["festzusetzende_einkommensteuer"], minus = ["anzurechnende_lohnsteuer", "anzurechnende_kapitalertragsteuer", "angerechnete_vorauszahlungen_einkommensteuer"] }
+erklaert_aus_formel = true
+norm = "§ 36 Abs. 4 EStG"
+
+[[eintrag]]
+schluessel = "abrechnung_solidaritaetszuschlag"
+bezeichnung = "Abschlusszahlung oder Erstattung Solidaritätszuschlag"
+formel = { plus = ["solidaritaetszuschlag"], minus = ["anzurechnender_solidaritaetszuschlag", "anzurechnender_solidaritaetszuschlag_kapitalertragsteuer", "angerechnete_vorauszahlungen_solidaritaetszuschlag"] }
+erklaert_aus_formel = true
+norm = "§ 36 Abs. 4 EStG; § 1 Abs. 2 SolzG"
+
+[[eintrag]]
+schluessel = "abrechnung_kirchensteuer"
+bezeichnung = "Abschlusszahlung oder Erstattung Kirchensteuer"
+formel = { plus = ["kirchensteuer"], minus = ["anzurechnende_kirchensteuer_zur_lohnsteuer", "anzurechnende_kirchensteuer_kapitalertragsteuer", "angerechnete_vorauszahlungen_kirchensteuer"] }
+erklaert_aus_formel = true
+norm = "§ 36 Abs. 4, § 51a Abs. 1 EStG"
+
+# No declared value: shown as the Bescheid states them.
+[[eintrag]]
+schluessel = "zinsen_233a"
+bezeichnung = "Zinsen nach § 233a AO"
+norm = "§ 233a AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__233a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "verspaetungszuschlag"
+bezeichnung = "Verspätungszuschlag"
+norm = "§ 152 AO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ao_1977/__152.html"
+abgerufen_am = 2026-11-27
+
+# internal (ADR 0039, not shown): whether § 36 Abs. 3 EStG (round up to full euro) also holds for the
+# credited Solidaritätszuschlag and Kirchensteuer through § 1 Abs. 2 SolzG and § 51a Abs. 1 EStG is
+# open in the kb (first open point); worst case below one euro per amount. "aufgerundet" follows
+# the wording "entsprechend anzuwenden"; "centgenau" is the other variant of est-bescheid-010. The
+# credited Lohnsteuer and Kapitalertragsteuer are always rounded up (§ 36 Abs. 3 EStG).
+[[eintrag]]
+schluessel = "rundung_anrechnung_zuschlaege"
+norm = "§ 36 Abs. 3 EStG; § 1 Abs. 2 SolzG; § 51a Abs. 1 EStG"
+verifiziert = false
+wert = "aufgerundet"
