@@ -7,7 +7,7 @@ use base64::Engine;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_belege::Ablage;
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
+use decuma_commands::{BoxFuture, Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::{Lesung, ReadError, Seite};
 use serde::{Deserialize, Serialize};
@@ -750,7 +750,7 @@ impl Command for Einliefern {
                         .bind(id)
                         .fetch_one(ctx.db())
                         .await?;
-                if unread && ctx.services.get::<Lesung>().is_ok() {
+                if unread && reading_offered(ctx).await? {
                     ctx.warn(
                         "read_again",
                         &format!("Beleg {nummer} is still unread; read it again with beleg.read_again."),
@@ -1520,6 +1520,25 @@ type BelegRow = (
     Option<Uuid>,
 );
 
+/// Extension point: whether `beleg.read_again` would read for this caller now. A build that
+/// installs its reading port per Command (behind a feature flag, a balance or a limit) answers it;
+/// without one, the installation reads when it has a reading port.
+pub trait ReadingCheck: Send + Sync {
+    fn offered<'a>(&'a self, ctx: &'a mut Ctx) -> BoxFuture<'a, Result<bool, Error>>;
+}
+
+/// The service that carries a build's `ReadingCheck`.
+#[derive(Clone)]
+pub struct ReadingOffered(pub std::sync::Arc<dyn ReadingCheck>);
+
+/// Whether reading a Beleg again is offered: `can_read_again` and the hint on a duplicate.
+async fn reading_offered(ctx: &mut Ctx) -> Result<bool, Error> {
+    match ctx.services.get::<ReadingOffered>() {
+        Ok(c) => c.0.offered(ctx).await,
+        Err(_) => Ok(ctx.services.get::<Lesung>().is_ok()),
+    }
+}
+
 pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error> {
     let row: Option<BelegRow> = sqlx::query_as(
         "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id from beleg where id = $1",
@@ -1566,7 +1585,7 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         None
     };
     Ok(Beleg {
-        can_read_again: unread && ctx.services.get::<Lesung>().is_ok(),
+        can_read_again: unread && reading_offered(ctx).await?,
         reading_failure: reading_failure.map(|r| if r { "retryable" } else { "final" }.into()),
         wartet_auf_berichtigung,
         beleg_id,
