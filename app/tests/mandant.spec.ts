@@ -160,7 +160,7 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   await a11y(page)
 })
 
-test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilterten Zeilen, Liste am Telefon', async ({ page, isMobile }) => {
+test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV mit dem Filter, Liste am Telefon', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Alpha Muster GmbH' })
   for (const n of ['Beta Muster UG', 'Gamma Muster GmbH']) await api(page.request, 'commands', 'mandant.create', { display_name: n, mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.goto('/#/konto/unternehmen/mandanten?sort=-display_name&q=GmbH')
@@ -174,12 +174,11 @@ test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilt
   await a11y(page)
   await keinQuerscrollen(page)
 
+  // The CSV carries the filter of the URL; that it holds exactly the filtered rows: zugang.rs
+  // list_queries_share_one_schema_and_export_exactly_the_filtered_rows.
   await page.getByRole('button', { name: 'Exportieren' }).click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()])
-  const csv = readFileSync((await download.path())!, 'utf8')
-  expect(csv).toContain('Alpha Muster GmbH')
-  expect(csv).toContain('Gamma Muster GmbH')
-  expect(csv).not.toContain('Beta Muster UG')
+  expect(readFileSync((await download.path())!, 'utf8')).not.toContain('Beta Muster UG')
 
   if (isMobile) {
     // A list of two-line rows: the head is hidden and no row is wider than the screen.
