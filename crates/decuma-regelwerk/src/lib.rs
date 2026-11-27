@@ -593,7 +593,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
     let mut neu = 0;
     for v in &versionen {
         if v.kennung.contains(NACHTRAG) {
-            ersetzung_pruefen(&mut *tx, v).await?;
+            ersetzung_pruefen(&mut tx, v).await?;
         }
         neu += sqlx::query(
             "insert into regelwerk_version (art, kennung, gueltig_ab, gueltig_bis, quelle_url, abgerufen_am,
