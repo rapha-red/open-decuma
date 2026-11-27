@@ -13,3 +13,13 @@ publish = false
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+# Every server test process and `decuma dev` parse the built-in rule data (about 2 MB of TOML):
+# 0.82 s unoptimized, 0.35 s with these.
+[profile.dev.package.toml]
+opt-level = 3
+[profile.dev.package.toml_parser]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
