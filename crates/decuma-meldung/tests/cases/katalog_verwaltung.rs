@@ -1916,6 +1916,7 @@ fn pflichten(r: &Regeln, f: &Value) -> Result<(), String> {
                             beginn,
                             personal: false,
                             gewerbeanzeige: None,
+                            einzelunternehmen: None,
                         };
                         let c = p::checkliste(&w, &g, |x| x, decuma_commands::Sprache::De);
                         (c.iter().any(|x| x.id == "transparenzregister"), None)
