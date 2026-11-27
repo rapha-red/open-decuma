@@ -396,7 +396,7 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                     .iter()
                     .any(|q| q.schluessel == "verlustruecktrag_hoechstbetrag");
                 let varianten = erg.markierungen.iter().find_map(|m| {
-                    Some(m.varianten.clone()).filter(|_| m.schluessel == "verlustruecktrag_hoechstbetrag")
+                    (m.schluessel == "verlustruecktrag_hoechstbetrag").then(|| m.varianten.clone())
                 });
                 if erg.steuer.is_some()
                     || !gefragt

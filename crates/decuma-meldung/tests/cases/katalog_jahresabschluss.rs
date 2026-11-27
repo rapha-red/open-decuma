@@ -2523,7 +2523,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let t = decuma_auswertung::bilanz(&basis, Form::Gross);
                 let alle: Vec<&Knoten> = t.aktiva.iter().chain(&t.passiva).flat_map(alle_knoten).collect();
                 let knoten = |k: &str| alle.iter().find(|n| n.position == k).copied();
-                let [kr_, ns] = &arr(e, "ausweis_beide_kontenrahmen")[..] else {
+                let [kr_, ns] = arr(e, "ausweis_beide_kontenrahmen") else {
                     return Err("ausweis".into());
                 };
                 let a2 = knoten("passiva.A.II");
