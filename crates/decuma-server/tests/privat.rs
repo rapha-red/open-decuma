@@ -11,7 +11,7 @@ use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-mod common;
+use crate::common;
 use common::PASSWORT;
 
 struct I {
