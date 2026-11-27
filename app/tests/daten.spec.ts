@@ -1,13 +1,13 @@
 // API-Schlüssel through the CLI, export of the seeded Muster GmbH verified from the ZIP alone.
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
 import { test, expect, a11y, api, konto, anmelden, faktorAn, PASSWORT } from './hilfe'
 import { BIN } from './instanz'
 
 const cli = (key: string, ...args: string[]) =>
   spawnSync(BIN, args, { env: { ...process.env, DECUMA_API_KEY: key, DECUMA_URL: process.env.DECUMA_TEST_URL }, encoding: 'utf8' })
 
-test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, einmal gezeigt, widerrufen abgelehnt', async ({ page }) => {
+// A revoked key refused: zugang.rs api_schluessel_stays_inside_its_classes_and_dies_with_expiry_or_revocation.
+test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, einmal gezeigt, widerrufen', async ({ page }) => {
   await konto(page, { mandant: 'Muster GmbH' })
   await faktorAn(page.request)
   await page.goto('/#/konto/automatisierung/schnittstellen/schluessel')
@@ -39,20 +39,17 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
   await a11y(page)
   await dialog.getByRole('button', { name: 'Widerrufen' }).click()
   await expect(page.getByRole('table', { name: 'API-Schlüssel' })).toContainText('widerrufen')
-  const nein = cli(geheimnis, 'mandant.get')
-  expect(nein.status).toBe(4)
 })
 
-test('Export der Muster GmbH: der ZIP wird aus sich selbst geprüft', async ({ page }) => {
+// The ZIP verified from its files alone: zugang.rs export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_files_alone.
+test('Export der Muster GmbH: erstellen, herunterladen, der Löschdialog nennt ihn', async ({ page }) => {
   await anmelden(page, 'erika.muster@example.com', 'muster-passwort-2026')
   await expect(page).toHaveURL(/#\/startseite/)
   await page.goto('/#/konto/unternehmen/daten')
   await page.getByRole('button', { name: 'Export erstellen' }).click()
   await a11y(page)
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Herunterladen' }).click()])
-  const zip = (await download.path())!
-  const r = spawnSync('python3', [resolve(import.meta.dirname, '../../scripts/verify_export.py'), zip], { encoding: 'utf8' })
-  expect(r.status, r.stdout + r.stderr).toBe(0)
+  expect(download.suggestedFilename()).toMatch(/\.zip$/)
   // With an export of today the deletion dialog says so.
   await page.getByRole('button', { name: 'Unternehmen löschen' }).click()
   await expect(page.getByRole('dialog', { name: /löschen\?$/ })).toContainText('Dein Export liegt bereit.')

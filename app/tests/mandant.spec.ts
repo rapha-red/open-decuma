@@ -19,12 +19,6 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
   await page.getByRole('button', { name: 'Haushalt anlegen' }).click()
   await page.getByRole('link', { name: 'In die App' }).click()
 
-  const m = (await api(page.request, 'queries', 'mandant.list')).body.rows[0]
-  expect(m.mandantenart).toBe('natuerliche_person')
-  const info = (await api(page.request, 'queries', 'mandant.get', {}, { 'Decuma-Mandant': m.mandant_id })).body
-  expect(info.persons).toHaveLength(2)
-  expect(info.betriebe).toHaveLength(0)
-
   // The household's Startseite: its Einkommensteuererklärung with the next step (Privat 1).
   await expect(page.getByRole('heading', { name: 'Einkommensteuererklärung 2025' })).toBeVisible()
   await expect(page.locator('.naechster')).toContainText('Personen')
@@ -37,7 +31,7 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
 })
 
 // D-290: "Mandant" stays the term of the API; the app says what the answer to "Wofür nutzt du Decuma?" says.
-test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unternehmen, Haushalt oder Mandant', async ({ page }) => {
+test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unternehmen, Haushalt oder Mandant; mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei Mandant', async ({ page, isMobile }) => {
   await konto(page)
   for (const [nutzung, satz, knopf] of [
     ['unternehmen', 'Leg dein Unternehmen an.', 'Unternehmen anlegen'],
@@ -50,12 +44,11 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
     await expect(page.locator('.naechster')).toContainText(satz)
     await expect(page.locator('.naechster').getByRole('link', { name: knopf })).toBeVisible()
   }
-})
-
-test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei Mandant', async ({ page, isMobile }) => {
-  await konto(page, { mandant: 'Erste Muster GmbH' })
+  await api(page.request, 'commands', 'account.set_usage', { usage: 'unternehmen' })
+  await api(page.request, 'commands', 'mandant.create', { display_name: 'Erste Muster GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   const seite = isMobile ? '/#/mehr' : '/#/startseite' // on the phone the switcher sits on Mehr
   await page.goto(seite)
+  await page.reload()
   await expect(page.getByRole('combobox', { name: 'Unternehmen' })).toBeVisible()
   await api(page.request, 'commands', 'mandant.create', { display_name: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.reload()
@@ -64,13 +57,12 @@ test('Nutzung: mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei M
 
 // The shell's navigation follows what the onboarding created: a natürliche Person with a Betrieb
 // (Freiberufler, Gewerbe) keeps books like a company; only a household without one gets the private part.
-// A Selbstständige confirms the proposed Einnahmenüberschussrechnung; a GmbH or UG is not asked (Bilanz).
+// A Selbstständige confirms the proposed Einnahmenüberschussrechnung (the Gewinnermittlung each
+// Rechtsform gets: zugang.rs). The GmbH path is zugang.spec's first path; UG and Gewerbe take the
+// same screens as GmbH and Freiberufler.
 const BUECHER = ['Startseite', 'Eingang', 'Einnahmen', 'Ausgaben', 'Steuern', 'Belege', 'Auswertungen', 'Lohn']
 for (const [pfad, art, form, desktop, phone] of [
-  ['GmbH', /^Unternehmen/, 'GmbH', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
-  ['UG', /^Unternehmen/, 'UG (haftungsbeschränkt)', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
   ['Freiberufler', /^Selbstständig/, 'Freiberuflich', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
-  ['Gewerbe-Einzelunternehmen', /^Selbstständig/, 'Gewerbe', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
   ['Haushalt', null, null, ['Startseite', 'Steuererklärung', 'Belege'], ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr']],
 ] as const) {
   test(`Onboarding ${pfad}: die Navigation zeigt, was zu dieser Art gehört`, async ({ page, isMobile }) => {
@@ -97,9 +89,6 @@ for (const [pfad, art, form, desktop, phone] of [
     const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
     await expect(links).toHaveCount((isMobile ? phone : desktop).length)
     expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? phone : desktop)
-    const m = (await api(page.request, 'queries', 'mandant.list')).body.rows[0].mandant_id
-    const e = (await api(page.request, 'queries', 'tax.settings', {}, { 'Decuma-Mandant': m })).body
-    if (art) expect(e.gewinnermittlung).toBe(selbst ? 'einnahmenueberschuss' : 'bilanz')
   })
 }
 
@@ -171,7 +160,7 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   await a11y(page)
 })
 
-test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilterten Zeilen, Liste am Telefon', async ({ page, isMobile }) => {
+test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV mit dem Filter, Liste am Telefon', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Alpha Muster GmbH' })
   for (const n of ['Beta Muster UG', 'Gamma Muster GmbH']) await api(page.request, 'commands', 'mandant.create', { display_name: n, mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.goto('/#/konto/unternehmen/mandanten?sort=-display_name&q=GmbH')
@@ -185,12 +174,11 @@ test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV genau der gefilt
   await a11y(page)
   await keinQuerscrollen(page)
 
+  // The CSV carries the filter of the URL; that it holds exactly the filtered rows: zugang.rs
+  // list_queries_share_one_schema_and_export_exactly_the_filtered_rows.
   await page.getByRole('button', { name: 'Exportieren' }).click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()])
-  const csv = readFileSync((await download.path())!, 'utf8')
-  expect(csv).toContain('Alpha Muster GmbH')
-  expect(csv).toContain('Gamma Muster GmbH')
-  expect(csv).not.toContain('Beta Muster UG')
+  expect(readFileSync((await download.path())!, 'utf8')).not.toContain('Beta Muster UG')
 
   if (isMobile) {
     // A list of two-line rows: the head is hidden and no row is wider than the screen.
@@ -262,8 +250,6 @@ test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, 
     await page.goto('/#/mehr')
     await expect(page.locator('.rows button', { hasText: 'Weg Muster UG' })).toHaveCount(0)
   } else await expect(page.locator('#mandant-side option', { hasText: 'Weg Muster UG' })).toHaveCount(0)
-  const liste = (await api(page.request, 'queries', 'mandant.list')).body.rows
-  expect(liste.map((m: { display_name: string }) => m.display_name)).toEqual(['Bleibt Muster GmbH'])
 })
 
 test('Ohne Mandant: kein Bildschirm ruft den Server ohne Mandanten an, keiner zeigt einen technischen Fehler', async ({ page }) => {

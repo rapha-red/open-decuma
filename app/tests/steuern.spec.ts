@@ -187,13 +187,11 @@ test('Startseite: Überfälliges zuerst (mehrere als eine Zeile, nie "in Arbeit"
   await expect(zeilen.nth(1).getByTestId('start-frist-stand')).not.toHaveText('überfällig')
 })
 
-test('Berichtigung: Buchung im übermittelten Zeitraum warnt, Meldung zeigt beide Werte, das Eingabeblatt der Berichtigung trägt "Berichtigte Anmeldung"', async ({ page }) => {
+test('Berichtigung: nach einer Buchung im übermittelten Zeitraum zeigt die Meldung beide Werte, das Eingabeblatt der Berichtigung trägt "Berichtigte Anmeldung"', async ({ page }) => {
   const { mandant, h } = await steuerMandant(page, 'nein')
   await uebermitteln(page, h, 'et-muster-0002')
-  const spaet = await buchen(page, mandant, 'einnahme', '500.00', '2026-12-20')
-  const w = (spaet.warnings ?? []).find((x: { code: string }) => x.code === 'period_already_filed')
-  expect(w, JSON.stringify(spaet.warnings)).toBeTruthy()
-  expect(w.text).toContain('et-muster-0002')
+  // The warning of the Buchung itself (period_already_filed): filing.rs.
+  await buchen(page, mandant, 'einnahme', '500.00', '2026-12-20')
 
   await page.goto(`/#/steuern/${M}`)
   await expect(page.getByTestId('zustand')).toHaveText('Berichtigung nötig')
@@ -215,8 +213,9 @@ test('Berichtigung: Buchung im übermittelten Zeitraum warnt, Meldung zeigt beid
   await expect(page.getByText(/Version 1, von Hand in Mein ELSTER, .*Transferticket et-muster-0002/)).toBeVisible()
 })
 
-test('Extern abgegeben: andere Werte, der Zeitraum ist festgeschrieben, die Abweichung steht je Kennzahl, eine zweite Übermittlung wird abgelehnt', async ({ page, isMobile }) => {
-  const { h } = await steuerMandant(page, 'nein')
+// The period locked and a second transmission refused: filing.rs.
+test('Extern abgegeben: andere Werte, die Abweichung steht je Kennzahl', async ({ page, isMobile }) => {
+  await steuerMandant(page, 'nein')
   await page.goto(`/#/steuern/${M}`)
   await page.getByRole('link', { name: 'Schon woanders abgegeben?' }).click()
   const sheet = page.getByRole('dialog', { name: 'Extern abgegebene Meldung erfassen' })
@@ -236,10 +235,6 @@ test('Extern abgegeben: andere Werte, der Zeitraum ist festgeschrieben, die Abwe
   await expect(vergleich.getByRole('row').filter({ hasText: 'Kz 81' })).toContainText('1.000')
   await a11y(page)
   await keinZertifikat(page)
-
-  const zweite = await api(page.request, 'commands', 'filing.record_external', { meldung: M, transmitted_on: '2027-01-04', transferticket: 'et-extern-0004', werte: { '83': '152.00' } }, h)
-  expect(zweite.status).toBe(409)
-  expect(zweite.body.code).toBe('conflict')
 })
 
 test('Organkreis: Ja lässt die Meldung ohne Freigabe und "entfällt" in Liste und Fristen; Nein wird nur einmal gefragt', async ({ page }) => {
@@ -302,4 +297,14 @@ test('Einstellungen als Sätze: Land des Finanzamts und Dauerfristverlängerung 
   await page.goto('/#/steuern/fristen')
   await expect(frist).not.toContainText('Feiertagsprüfung')
   await expect(frist).toContainText('mit Dauerfristverlängerung')
+})
+
+// The app's today is the instance's (ctx.today), never the browser's: with the browser in another
+// year the year-end opens at the year before the instance's day (UI check train 12).
+test('Heute kommt von der Instanz, nicht vom Browser @desktop', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2025-06-01T10:00:00Z'))
+  ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
+  await page.goto('/#/steuern/jahresabschluss')
+  await expect(page).toHaveURL(/#\/steuern\/jahresabschluss\/2026$/)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('2026')
 })
