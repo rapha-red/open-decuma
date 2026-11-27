@@ -778,8 +778,12 @@ pub async fn als_meldung(
     if let Some(tag) = NaiveDate::from_ymd_opt(jahr, 12, 31)
         && let Ok(v) = decuma_buchhaltung::regeln::version(ctx, "abschluss", "formularzeilen", tag).await
     {
+        let kest = b
+            .zeilen
+            .iter()
+            .any(|z| z.schluessel == "anrechnung_kapitalertragsteuer" && z.wert.is_some_and(|w| !w.is_zero()));
         for z in &mut b.zeilen {
-            z.formularzeile = formularzeile(&v.inhalt, art.kurz(), &z.schluessel);
+            z.formularzeile = formularzeile(&v.inhalt, art.kurz(), &z.schluessel, kest);
         }
     }
     b.zusatz = json!({ "vordrucke": e.vordrucke });
@@ -818,8 +822,20 @@ async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, E
 }
 
 /// The line of the official form of scheme line `schluessel` of the return `art` (kst, gewst) in
-/// the entries of the rule data `abschluss` `formularzeilen`, as "<Vordruck>, Zeile <n>".
-pub fn formularzeile(eintraege: &[Value], art: &str, schluessel: &str) -> Option<String> {
+/// the entries of the rule data `abschluss` `formularzeilen`, as "<Vordruck>, Zeile <n>". In a year
+/// with credited Kapitalertragsteuer (`kapitalertragsteuer_angerechnet`) Anlage GK Zeile 82 also asks
+/// for the credited Solidaritätszuschlag on it, so the booked one is not its value and the
+/// Solidaritätszuschlag shows no line (kb koerperschaftsteuer-erklaerung.md, "Zeilen für die
+/// Übertragung", Zeile 82 und Kapitalertragsteuer; case ja-steuer-040).
+pub fn formularzeile(
+    eintraege: &[Value],
+    art: &str,
+    schluessel: &str,
+    kapitalertragsteuer_angerechnet: bool,
+) -> Option<String> {
+    if kapitalertragsteuer_angerechnet && art == "kst" && schluessel == "solidaritaetszuschlag" {
+        return None;
+    }
     let e = eintraege
         .iter()
         .find(|e| e["schluessel"] == format!("{art}.{schluessel}"))?;

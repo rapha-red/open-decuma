@@ -249,7 +249,7 @@ fn codes(r: &Value) -> Vec<String> {
 
 /// The seeded Muster GmbH end to end: January recorded as filed elsewhere, April and May
 /// transmitted by hand, a later invoice of April (Berichtigung nötig with both values), June
-/// open, February and March blocked by the keys whose period no source settles. The values of
+/// open, February and March (with the keys whose period no source settles) transmitted later. The values of
 /// April and June are worked out by hand from the seed's Belege (19 percent of round amounts).
 /// Then the Berichtigung of April: its input sheet says "berichtigte Anmeldung" and the first
 /// version stays readable with its Transferticket; a Buchung into May warns with period and
@@ -281,13 +281,21 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     assert_eq!(
         zustaende,
         [
+            // July to November transmitted (Year-end 3); a Meldung with a Übermittlung is listed
+            // even after the day of the clock.
+            s("ustva-2026-11", "uebermittelt"),
+            s("ustva-2026-10", "uebermittelt"),
+            s("ustva-2026-09", "uebermittelt"),
+            s("ustva-2026-08", "uebermittelt"),
+            s("ustva-2026-07", "uebermittelt"),
             s("ustva-2026-06", "entwurf"),
             s("ustva-2026-05", "uebermittelt"),
             s("ustva-2026-04", "berichtigung_noetig"),
-            s("ustva-2026-03", "entwurf"),
+            // February and March transmitted later (Year-end 3).
+            s("ustva-2026-03", "uebermittelt"),
             // The seed's service to a business in another member state (Filing 2).
             s("zm-2026-Q1", "entwurf"),
-            s("ustva-2026-02", "entwurf"),
+            s("ustva-2026-02", "uebermittelt"),
             s("ustva-2026-01", "uebermittelt"),
         ]
     );

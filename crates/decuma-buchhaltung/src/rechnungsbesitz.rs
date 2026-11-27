@@ -110,6 +110,21 @@ pub struct Offener {
     /// A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the
     /// proposal for that day, valid only once confirmed (`supply_date`).
     pub supply_date_proposal: Option<NaiveDate>,
+    /// Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as the
+    /// day of payment, confirmed with this list; a payment before the supply moves the Vorsteuer to
+    /// it (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7). Nothing else is asked.
+    pub card_payment_day: Option<NaiveDate>,
+}
+
+/// Whether the Vorschlag of the Beleg's Vorgang says it was paid with the card to the Bankkonto.
+async fn mit_karte(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select coalesce(v.vorschlag->'erfassung'->>'paid' = 'card', false) from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?
+    .unwrap_or(false))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -173,7 +188,11 @@ impl Command for Offen {
             if !receipt_asked && supply.is_none() {
                 continue;
             }
-            let tag = leistung.map_or(belegdatum, |l| l.max(belegdatum));
+            let karte = mit_karte(ctx, beleg_id).await?.then_some(belegdatum);
+            // Paid by card on the Belegdatum: the Vorsteuer once invoice and payment are given.
+            let tag = leistung
+                .map_or(belegdatum, |l| l.max(belegdatum))
+                .min(karte.unwrap_or(NaiveDate::MAX));
             let (zeitraum, naechster_schritt) = zeitraum_und_schritt(ctx, tag).await?;
             belege.push(Offener {
                 beleg_id,
@@ -188,6 +207,7 @@ impl Command for Offen {
                 naechster_schritt,
                 receipt_asked,
                 supply_date_proposal: supply,
+                card_payment_day: karte,
             });
         }
         Ok(OffeneListe { belege })
@@ -317,7 +337,10 @@ impl Command for Bestaetigen {
                 Some(d) => d,
                 None => bestaetigt(ctx, b.beleg_id).await?.unwrap_or(belegdatum),
             };
-            let tag = tage.leistung.map_or(d, |l| l.max(d));
+            let mut tag = tage.leistung.map_or(d, |l| l.max(d));
+            if mit_karte(ctx, b.beleg_id).await? {
+                tag = tag.min(d.max(belegdatum));
+            }
             let (zeitraum, naechster_schritt) = zeitraum_und_schritt(ctx, tag).await?;
             belege.push(Bestaetigter {
                 beleg_id: b.beleg_id,

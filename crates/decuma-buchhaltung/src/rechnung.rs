@@ -1054,6 +1054,12 @@ impl Lage {
             "storniert"
         } else if settled_by.is_some() {
             "settled"
+        } else if r.art != "storno"
+            && posten.is_some_and(|p| p.ausfall.is_some() && p.gezahlt < p.betrag)
+            && offen <= Betrag::ZERO
+        {
+            // Closed by receivable.write_off, not by a payment.
+            "written_off"
         } else if r.art != "storno" && posten.is_some() && offen <= Betrag::ZERO {
             "bezahlt"
         } else if zustellungen.last().is_some_and(|z| z.zustand == "zurueckgewiesen") {
@@ -2253,6 +2259,7 @@ async fn buchen_mit_beleg(
             ..Default::default()
         },
         erstattung: false,
+        refunded_on: None,
         bezahlt: Some(Bezahlt::NochOffen),
         text: Some(format!("Rechnung {nummer} an {}", kunde.name)),
         geschaeftspartner_id: Some(kunde.geschaeftspartner_id),
@@ -3958,7 +3965,7 @@ pub struct ListeAbfrage;
 
 impl Command for ListeAbfrage {
     const NAME: &'static str = "invoice.list";
-    const DESCRIPTION: &'static str = "Rechnungen with state, Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.";
+    const DESCRIPTION: &'static str = "Rechnungen with state (entwurf, ausgestellt, gesendet, nicht_zugestellt, ueberfaellig, teilweise_bezahlt, bezahlt, written_off, settled, storniert), Kunde, dates, amounts and the open remainder, Entwürfe first and then the newest, unless sorted; sums of open and overdue over the filtered rows.";
     const KIND: Kind = Kind::Query;
     type Payload = Listenabfrage;
     type Output = RechnungListe;

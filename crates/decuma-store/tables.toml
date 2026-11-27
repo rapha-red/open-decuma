@@ -54,6 +54,7 @@ zahlung = "a part of a payment Buchung; it ends with the Storno of its Buchung"
 zuordnung = "a link between a Bankumsatz and a Buchung; it ends by a row of zuordnung_loesung"
 zuordnung_loesung = "Zuordnung lösen is a fact with its Storno"
 bankumsatz_vorgang = "the Vorgang of a Bankumsatz is a fact"
+auszahlung = "the marker of a bank credit as a payment provider's payout is a fact, once per line"
 umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsatz is a fact"
 # Lohn 1 (ADR 0040)
 krankenkasse = "a Krankenkasse changes by a new state with its valid-from date"
@@ -183,6 +184,8 @@ pruefvermerk = "the reference seed has no Berater"
 rechnungsbesitz = "the reference seed catches up no Beleg of a past month"
 berichtigung_erwartet = "the reference seed waits for no corrected invoice"
 oauth_token = "only an app a person connected over OAuth writes it"
+zahlungsdienstleister = "the reference seed takes no payment through a payment provider"
+auszahlung = "the reference seed takes no payment through a payment provider"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]

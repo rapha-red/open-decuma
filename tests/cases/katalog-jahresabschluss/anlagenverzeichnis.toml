@@ -1,5 +1,5 @@
-# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/anlagenverzeichnis.toml` of the knowledge base at commit 9ad3684 (single file; the
-# other files of this folder at QUELLE): ids, given facts and expected values unchanged; the prose is
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/anlagenverzeichnis.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
 # not ported, read it in the catalog by id.
 
 [[fall]]
@@ -348,9 +348,9 @@ erwartet = { skr04 = { bestandskonto = "0440", abschreibungskonto = "6220" }, sk
 [[fall]]
 id = "ja-anlage-050"
 quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts“ (Software bis 800 Euro)"
-norm = "R 5.5 Abs. 1 Satz 2 und 3 EStR; § 6 Abs. 2a Satz 1 EStG; BMF vom 22.02.2022, Rz. 1"
+norm = "R 5.5 Abs. 1 Satz 2 und 3 EStR; § 6 Abs. 2a Satz 1 EStG; BMF vom 22.02.2022, Rz. 1; § 266 Abs. 2 A.I.2 HGB (entgeltlich erworben)"
 gegeben = { wirtschaftsgut = { art = "gekaufte Software", anschaffungskosten = "900.00", lieferung = "2026-06-15" }, wahl_des_jahres = "Sammelposten" }
-erwartet = { sammelposten = false, skr04 = { bestandskonto = "0135", abschreibungskonto = "6200" }, skr03 = { bestandskonto = "0027", abschreibungskonto = "4822" }, bilanzposten = "A.I.1", zeile_e_bilanz = "bs.ass.fixAss.intan.concessionBrands.software", vorschlag_nutzungsdauer = { quelle = "BMF vom 22.02.2022", jahre = 1 } }
+erwartet = { sammelposten = false, skr04 = { bestandskonto = "0135", abschreibungskonto = "6200" }, skr03 = { bestandskonto = "0027", abschreibungskonto = "4822" }, bilanzposten = "A.I.2", zeile_e_bilanz = "bs.ass.fixAss.intan.concessionBrands.software", vorschlag_nutzungsdauer = { quelle = "BMF vom 22.02.2022", jahre = 1 } }
 
 [[fall]]
 id = "ja-anlage-051"

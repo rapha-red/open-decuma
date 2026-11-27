@@ -54,11 +54,11 @@ test('Zu erledigen: die Zahl am Tab ist die Zahl der Zeilen; gleiche Regel-Frage
   await expect(zeilen.first()).toBeVisible()
   const tab = page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: /^Zu erledigen/ })
   await expect(tab.locator('.count')).toHaveText(String(await zeilen.count()))
-  // the seed holds sixteen identical asks of one Regel (one per Buchung): one row, with its count
+  // the seed holds 25 identical asks of one Regel (one per Buchung): one row, with its count
   const regel = page.getByTestId('bestaetigung')
   await expect(regel).toHaveCount(1)
-  await expect(regel).toContainText('16 Mal')
-  await expect(regel.getByRole('button', { name: 'Alle 16 ablehnen' })).toBeVisible()
+  await expect(regel).toContainText('25 Mal')
+  await expect(regel.getByRole('button', { name: 'Alle 25 ablehnen' })).toBeVisible()
   // Rückfragen first
   await expect(zeilen.first().locator('.status')).toContainText('Rückfrage')
   await a11y(page)
@@ -90,7 +90,8 @@ test('Benachrichtigungen: jede Zeile hat „Öffnen“, das zum Ziel führt; die
     expect(w).toBeGreaterThanOrEqual(18)
   }
   await zeile.getByRole('button', { name: /Öffnen/ }).click()
-  await expect(page).toHaveURL(/#\/eingang\//)
+  // The newest notification of the seed: a Beleg or, since the seed transmits the year, a Meldung.
+  await expect(page).toHaveURL(/#\/(eingang|steuern)\//)
 })
 
 test('Mehr (Telefon): Mandant-Auswahl, Bücher, Auf einen Blick, Konto; Eingang steht nur in der Leiste unten', async ({ page, isMobile }) => {

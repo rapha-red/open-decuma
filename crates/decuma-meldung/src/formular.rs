@@ -162,6 +162,21 @@ pub struct Definition {
 }
 
 impl Definition {
+    /// The rounding parameters of the yearly form are those of the Voranmeldung, one named
+    /// setting, none of its own (kb jahresabschluss/umsatzsteuererklaerung-jahr.md, "Vordruck USt 2 A
+    /// 2026", product decision of 2026-11-26): the yearly values are formed from the cent-exact
+    /// yearly sum with the setting of the Voranmeldung. The yearly form's own entries of a loaded
+    /// version stay as they are (ADR 0016) and are superseded here.
+    pub fn rundung_von(&mut self, voranmeldung: &Definition) {
+        for p in &mut self.parameter {
+            if let Some(v) = voranmeldung.parameter.iter().find(|v| {
+                v.schluessel == p.schluessel && matches!(p.schluessel.as_str(), "bemessungsgrundlage" | "steuer_basis")
+            }) {
+                *p = v.clone();
+            }
+        }
+    }
+
     /// From the entries of a loaded version; checks the references between fields.
     pub fn aus_eintraegen(kennung: &str, gueltig_ab: NaiveDate, inhalt: &[Value]) -> Result<Self, String> {
         let (mut parameter, mut felder, mut pruefungen, mut vordruck, mut datei) = (vec![], vec![], vec![], None, None);
@@ -381,6 +396,28 @@ pub fn kz61_ohne_erwerb(e: &Ergebnis) -> bool {
 /// Software"). The amount is stored when recorded; Kennzahl 39 deducts the stored amount.
 pub fn sondervorauszahlung(d: &Definition, bemessungsgrundlage: Betrag) -> Betrag {
     volle_euro(d, bemessungsgrundlage / Betrag::from(11))
+}
+
+/// The warning of a Sondervorauszahlung deducted in Kennzahl 39 of `zeitraum` (its first day) that
+/// is declared but not paid: Kennzahl 39 takes the festgesetzte amount all the same (§ 48 Abs. 4
+/// Satz 1 UStDV, Abschnitt 18.4 Abs. 5 Satz 1 UStAE; kb umsatzsteuer/dauerfristverlaengerung.md,
+/// "Folgen für die Software"), and the unpaid amount stays due beside the Vorauszahlung of that
+/// period. None when it is paid. (en, de)
+pub fn sondervorauszahlung_unbezahlt(betrag: Betrag, gezahlt: bool, zeitraum: NaiveDate) -> Option<(String, String)> {
+    (!gezahlt && !betrag.is_zero()).then(|| {
+        (
+            format!(
+                "The Sondervorauszahlung of {} is declared but not paid; it stays due beside the Vorauszahlung for {}.",
+                Sprache::En.eur(betrag),
+                Sprache::En.monat(zeitraum)
+            ),
+            format!(
+                "Die Sondervorauszahlung von {} ist angemeldet, aber nicht gezahlt; sie bleibt neben der Vorauszahlung für {} fällig.",
+                Sprache::De.eur(betrag),
+                Sprache::De.monat(zeitraum).split(' ').next().unwrap_or_default()
+            ),
+        )
+    })
 }
 
 /// Full euros by `sondervorauszahlung_rundung`, 0 for a surplus.
@@ -721,6 +758,52 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
             ),
         },
     }
+}
+
+/// A payout of a payment provider without a receipt method under Istversteuerung, credited in the
+/// period: which day is the receipt the sources leave open (kb umsatzsteuer/soll-und-istversteuerung.md,
+/// "Vereinnahmung über Zahlungsdienstleister und Marktplätze"); the period waits for the person's
+/// choice (ADR 0039, catalog ustva-ist-011).
+pub fn auszahlung_offen(sp: Sprache, datum: NaiveDate) -> Pruefung {
+    let d = datum.format("%d.%m.%Y");
+    Pruefung {
+        code: "payout_receipt_method".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Für die Auszahlung vom {d} ist noch nicht festgelegt, welcher Tag als Vereinnahmung gilt. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "For the payout of {d}, which day counts as the receipt is not chosen yet. Answer the Rückfrage in the Eingang; until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
+/// The fee of a payment provider in another EU member state without a tax treatment, booked in the
+/// period: tax-free (no entry) or § 13b UStG (Kennzahl 46, 47 and 67) is open until the person
+/// classifies it (kb umsatzsteuer/saas-erloese-und-stripe.md, "Anwendung"; catalog
+/// ustva-rc-zahlungsgebuehr-001). One check per Kennzahl it blocks; the others are computed.
+pub fn gebuehr_offen(sp: Sprache, datum: NaiveDate, betrag: Betrag) -> Vec<Pruefung> {
+    let d = datum.format("%d.%m.%Y");
+    ["46", "47", "67"]
+        .into_iter()
+        .map(|kz| Pruefung {
+            code: "provider_fee".into(),
+            kennzahl: Some(kz.into()),
+            ok: false,
+            text: match sp {
+                Sprache::De => format!(
+                    "Kennzahl {kz}: Das Entgelt des Zahlungsdienstleisters vom {d} über {} ist noch nicht eingeordnet (steuerfrei oder Steuer nach § 13b UStG). Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich.",
+                    Sprache::De.eur(betrag)
+                ),
+                Sprache::En => format!(
+                    "Kennzahl {kz}: the payment provider's fee of {d} over {betrag} is not classified yet (tax-free or tax under § 13b UStG). Answer the Rückfrage in the Eingang; until then no Freigabe is possible."
+                ),
+            },
+        })
+        .collect()
 }
 
 /// A reported value as a string of the Meldungsstand: full euros without decimals, cents with two.

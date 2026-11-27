@@ -67,6 +67,9 @@ pub struct Zeile {
 #[schemars(rename = "AnzahlungAbzug")]
 pub struct Abzug {
     pub number: String,
+    /// The date of the Anzahlungsrechnung: in CII only the first one fits BG-3, so BT-22 names
+    /// each with number and date (kb e-rechnung-erzeugen-xrechnung-und-zugferd.md 4.5, Regel 2).
+    pub issued_on: NaiveDate,
     pub received_until: NaiveDate,
     pub net: Betrag,
     pub tax: Betrag,
@@ -81,15 +84,17 @@ impl Abzug {
         // there is no tax to deduct (Abschnitt 14.8 Abs. 7 Satz 1 UStAE).
         if self.tax.is_zero() {
             return format!(
-                "Abzüglich Anzahlung gemäß Anzahlungsrechnung {}, vereinnahmt bis {}: {} EUR.",
+                "Abzüglich Anzahlung gemäß Anzahlungsrechnung {} vom {}, vereinnahmt bis {}: {} EUR.",
                 self.number,
+                self.issued_on.format("%d.%m.%Y"),
                 self.received_until.format("%d.%m.%Y"),
                 d(self.net)
             );
         }
         format!(
-            "Abzüglich Anzahlung gemäß Anzahlungsrechnung {}, vereinnahmt bis {}: {} EUR, darin Entgelt {} EUR und Umsatzsteuer {} EUR.",
+            "Abzüglich Anzahlung gemäß Anzahlungsrechnung {} vom {}, vereinnahmt bis {}: {} EUR, darin Entgelt {} EUR und Umsatzsteuer {} EUR.",
             self.number,
+            self.issued_on.format("%d.%m.%Y"),
             self.received_until.format("%d.%m.%Y"),
             d(self.net + self.tax),
             d(self.net),

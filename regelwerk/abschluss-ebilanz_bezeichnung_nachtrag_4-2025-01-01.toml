@@ -1,0 +1,216 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 4 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"): the German labels of the
+# positions abschluss-ebilanz_nachtrag_5 adds (taxonomy 6.9, label linkbase de-gaap-ci-2025-04-01-label-de.xml,
+# role label), written by scripts/ebilanz-taxonomie.py bezeichnungen.
+art = "abschluss"
+kennung = "ebilanz_bezeichnung_nachtrag_4"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.cashEquiv.misc"
+typ = "bezeichnung"
+bezeichnung = "Kassenbestand, Bundesbankguthaben, Guthaben bei Kreditinstituten und Schecks, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip"
+typ = "bezeichnung"
+bezeichnung = "Ausleihungen an Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.corporations"
+typ = "bezeichnung"
+bezeichnung = "Ausleihungen an Unternehmen, mit denen ein Beteiligungsverhältnis besteht, Ausleihungen an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.other"
+typ = "bezeichnung"
+bezeichnung = "Ausleihungen an Unternehmen, mit denen ein Beteiligungsverhältnis besteht, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnNonOwnedLand"
+typ = "bezeichnung"
+bezeichnung = "Grundstücke, grundstücksgleiche Rechte und Bauten einschließlich der Bauten auf fremden Grundstücken, Bauten auf fremden Grundstücken"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.costAllocItem"
+typ = "bezeichnung"
+bezeichnung = "Grundstücke, grundstücksgleiche Rechte und Bauten einschließlich der Bauten auf fremden Grundstücken, Aufwandsverteilungsposten"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.misc"
+typ = "bezeichnung"
+bezeichnung = "Grundstücke, grundstücksgleiche Rechte und Bauten einschließlich der Bauten auf fremden Grundstücken, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.rightEquivalentToLandWithoutBuildings"
+typ = "bezeichnung"
+bezeichnung = "Grundstücke, grundstücksgleiche Rechte und Bauten einschließlich der Bauten auf fremden Grundstücken, grundstücksgleiche Rechte ohne Bauten"
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.otherEquipm.misc"
+typ = "bezeichnung"
+bezeichnung = "andere Anlagen, Betriebs- und Geschäftsausstattung, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.other.misc"
+typ = "bezeichnung"
+bezeichnung = "sonstige Rückstellungen, nicht zuordenbare sonstige Rückstellungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions"
+typ = "bezeichnung"
+bezeichnung = "Rückstellungen für Pensionen und ähnliche Verpflichtungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.direct"
+typ = "bezeichnung"
+bezeichnung = "Rückstellungen für Pensionen und ähnliche Verpflichtungen, Rückstellung für Direktzusagen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.externalFunds"
+typ = "bezeichnung"
+bezeichnung = "Rückstellungen für Pensionen und ähnliche Verpflichtungen, Rückstellungen für Zuschussverpflichtungen für Pensionskassen und Lebensversicherungen (bei Unterdeckung oder Aufstockung)"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.other"
+typ = "bezeichnung"
+bezeichnung = "Rückstellungen für Pensionen und ähnliche Verpflichtungen, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.accruals.pensions.shareholder"
+typ = "bezeichnung"
+bezeichnung = "Rückstellungen für Pensionen und ähnliche Verpflichtungen, gegenüber Gesellschaftern oder nahestehenden Personen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.assocComp.misc"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber verbundenen Unternehmen, davon nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.bank.misc"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Kreditinstituten, davon nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.particip"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Unternehmen, mit denen ein Beteiligungsverhältnis besteht"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.particip.misc"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Unternehmen, mit denen ein Beteiligungsverhältnis besteht, davon nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.particip.silentPartner"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten gegenüber Unternehmen, mit denen ein Beteiligungsverhältnis besteht, davon gegenüber stillen Gesellschaftern"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.trade.misc"
+typ = "bezeichnung"
+bezeichnung = "Verbindlichkeiten aus Lieferungen und Leistungen, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.misc"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.misc"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen auf Finanzanlagen und auf Wertpapiere des Umlaufvermögens"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecAllowance"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen auf Finanzanlagen und auf Wertpapiere des Umlaufvermögens, Einzelwertberichtigungen auf langfristige Ausleihungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecLumSumAllow"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen auf Finanzanlagen und auf Wertpapiere des Umlaufvermögens, Pauschalwertberichtigungen auf langfristige Ausleihungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.other"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen auf Finanzanlagen und auf Wertpapiere des Umlaufvermögens, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.secCurrAss"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen auf Finanzanlagen und auf Wertpapiere des Umlaufvermögens, übliche und unübliche Abschreibungen auf Wertpapiere des Umlaufvermögens"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus anderen Wertpapieren und Ausleihungen des Finanzanlagevermögens"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.corporations"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus anderen Wertpapieren und Ausleihungen des Finanzanlagevermögens, Erträge aus Beteiligungen an Kapitalgesellschaften"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.misc"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus anderen Wertpapieren und Ausleihungen des Finanzanlagevermögens, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.partnerships"
+typ = "bezeichnung"
+bezeichnung = "Erträge aus anderen Wertpapieren und Ausleihungen des Finanzanlagevermögens, Erträge aus Beteiligungen an Personengesellschaften"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV), auf Vermögensgegenstände des Umlaufvermögens, soweit diese die in der Kapitalgesellschaft üblichen Abschreibungen überschreiten"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.inventory"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV), auf Vermögensgegenstände des Umlaufvermögens, soweit diese die in der Kapitalgesellschaft üblichen Abschreibungen überschreiten, Abschreibungen auf Vorräte"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.misc"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV), auf Vermögensgegenstände des Umlaufvermögens, soweit diese die in der Kapitalgesellschaft üblichen Abschreibungen überschreiten, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
+typ = "bezeichnung"
+bezeichnung = "Abschreibungen (GKV) auf immaterielle Vermögensgegenstände des Anlagevermögens und Sachanlagen, nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.misc"
+typ = "bezeichnung"
+bezeichnung = "Aufwendungen für Roh-, Hilfs- und Betriebsstoffe und für bezogene Waren (GKV), nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.nonAllocable"
+typ = "bezeichnung"
+bezeichnung = "Löhne und Gehälter (GKV), nicht zuordenbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.other"
+typ = "bezeichnung"
+bezeichnung = "soziale Abgaben und Aufwendungen für Altersversorgung und für Unterstützung (GKV), nicht zuordenbar"
+

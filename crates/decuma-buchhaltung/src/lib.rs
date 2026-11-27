@@ -42,6 +42,7 @@ pub mod supply_date;
 pub mod waehrung;
 pub mod wertabgabe;
 pub mod zahlung;
+pub mod zahlungsdienstleister;
 
 pub use eingang::Grenzen;
 
@@ -119,6 +120,10 @@ pub fn commands() -> Vec<Entry> {
         entry::<abgleich::PassendeZuordnen>(),
         entry::<abgleich::Loesen>(),
         entry::<abgleich::Klaeren>(),
+        entry::<zahlungsdienstleister::Create>(),
+        entry::<zahlungsdienstleister::SetReceiptMethod>(),
+        entry::<zahlungsdienstleister::List>(),
+        entry::<zahlungsdienstleister::MarkPayout>(),
         entry::<zahlung::ZahlungErfassen>(),
         entry::<zahlung::OffenePostenListe>(),
         entry::<zahlung::OffenerPostenLesen>(),

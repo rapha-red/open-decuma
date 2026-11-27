@@ -49,6 +49,125 @@ pub struct ZeileErfassung {
     /// for the Anlagenverzeichnis (kb buchfuehrung/hardware-gwg-nutzungsdauer.md).
     #[serde(default)]
     pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
+    /// The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
+    /// deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+    #[serde(default)]
+    pub partly_deductible: bool,
+    /// A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):
+    /// never Vorsteuer; the base of the line is asked.
+    #[serde(default)]
+    pub foreign_vat: Option<Betrag>,
+    /// Fuel or another running cost of a vehicle: whose vehicle it is (kb
+    /// umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen").
+    #[serde(default)]
+    pub vehicle: Option<Vehicle>,
+    /// With `vehicle`: the business trip is documented (date, destination, occasion, km).
+    #[serde(default)]
+    pub trip_documented: bool,
+}
+
+/// Whose vehicle a fuel or vehicle cost is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Vehicle {
+    /// A vehicle of the business.
+    Company,
+    /// The private vehicle of the Unternehmer (a natural person).
+    Owner,
+    /// Someone else's vehicle (a managing director's or an employee's own car).
+    Other,
+}
+
+/// The deciding day of a refund line (`erstattung`): the change of the base counts in the period in
+/// which the money goes back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE; a
+/// turnover of Kennzahl 21 sinngemäß, Abschnitt 17.1 Abs. 1 UStAE). None: a key without a period.
+/// Refused: without that day; for a tax-free or non-taxable turnover (Kennzahl 43, 45, 48, 60),
+/// whose period of a change the sources leave open (kb storno-und-14c.md, ustva-kor-rueckzahlung-frei-001).
+pub fn erstattung_tag(
+    n: usize,
+    regel: &regeln::SchluesselRegel,
+    refunded_on: Option<NaiveDate>,
+) -> Result<Option<NaiveDate>, Error> {
+    if regel.meldezeitraum == "keine" {
+        return Ok(None);
+    }
+    // The keys of Kennzahl 43, 45, 48 and 60 carry the marker (steuerschluessel standard_nachtrag_2).
+    if regel.merkmal("erstattung_zeitraum_offen") {
+        return Err(validation(
+            format!("line {n}: in which period a refund on a tax-free or non-taxable turnover ({}) is declared is not decided by Decuma", regel.schluessel),
+            format!("Zeile {n}: In welchem Zeitraum eine Rückzahlung zu einem steuerfreien oder nicht steuerbaren Umsatz („{}“) angemeldet wird, entscheidet Decuma nicht.", regel.bezeichnung),
+        )
+        .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.post) in the period you decided.")
+        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche sie von Hand im Zeitraum, den du festgelegt hast."));
+    }
+    match refunded_on {
+        Some(d) => Ok(Some(d)),
+        None => Err(validation(
+            format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); give that day"),
+            format!("Zeile {n}: Eine Erstattung ändert die Bemessungsgrundlage im Zeitraum der Rückzahlung (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); gib diesen Tag an."),
+        )
+        .next("Give refunded_on, the day the money went back.")
+        .next_de("Gib den Tag an, an dem das Geld zurückgezahlt wurde.")),
+    }
+}
+
+/// The facts of a Vorsteuer line the capture does not decide on its own (D-262: whether and how
+/// much Vorsteuer is declared): a partly deductible Vorsteuer, a foreign VAT on a § 13b invoice,
+/// fuel for a vehicle that is not the business's. Each is a neutral refusal with the next step;
+/// nothing is booked until the person decides. `natuerliche_person`: the Mandant is one.
+pub fn zeile_pruefen(
+    n: usize,
+    z: &ZeileErfassung,
+    regel: &regeln::SchluesselRegel,
+    natuerliche_person: bool,
+) -> Result<(), Error> {
+    let vorsteuer = regel.richtung == "eingang"
+        && (regel.vorsteuer_aus_rechnung() || regel.steuer_schuldet.as_deref() == Some("empfaenger"));
+    if z.partly_deductible && vorsteuer {
+        return Err(validation(
+            format!("line {n}: a partly deductible Vorsteuer needs the deductible amount or a share you set with its documented measure (§ 15 Abs. 4 UStG); Decuma does not derive it"),
+            format!("Zeile {n}: Ist die Vorsteuer nur teilweise abziehbar, braucht es den abziehbaren Betrag oder einen von dir festgelegten Anteil mit seinem Maßstab (§ 15 Abs. 4 UStG); Decuma leitet ihn nicht selbst ab."),
+        )
+        .next("That depends on your case. Decuma does not decide it. Book the deductible part by hand (buchung.post) once it is decided.")
+        .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche den abziehbaren Teil von Hand, sobald er feststeht."));
+    }
+    if z.foreign_vat.is_some_and(|x| !x.is_zero()) {
+        if regel.steuer_schuldet.as_deref() != Some("empfaenger") {
+            return Err(validation(
+                format!("line {n}: foreign_vat is for an invoice whose tax you owe as the recipient (§ 13b UStG)"),
+                format!(
+                    "Zeile {n}: Eine ausländische Umsatzsteuer gibt es hier nur bei einer Rechnung, deren Steuer du als Empfänger schuldest (§ 13b UStG)."
+                ),
+            ));
+        }
+        return Err(validation(
+            format!("line {n}: the foreign VAT on the invoice is never Vorsteuer here; whether the base of the tax you owe is the net amount or the amount paid is yours to state"),
+            format!("Zeile {n}: Die ausländische Umsatzsteuer auf der Rechnung ist hier nie Vorsteuer; ob die Bemessungsgrundlage deiner Steuer der Nettobetrag oder der gezahlte Betrag ist, gibst du an."),
+        )
+        .next("Ask the issuer for a corrected invoice without the foreign VAT, or book the base you decided by hand (buchung.post). That depends on your case. Decuma does not decide it.")
+        .next_de("Bitte den Aussteller um eine berichtigte Rechnung ohne die ausländische Steuer, oder buche die Bemessungsgrundlage, die du festgelegt hast, von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
+    }
+    match z.vehicle {
+        Some(Vehicle::Other) | Some(Vehicle::Owner) if !natuerliche_person && vorsteuer => Err(validation(
+            format!("line {n}: fuel for a vehicle that is not the company's: whether the company may deduct the Vorsteuer is not decided by Decuma"),
+            format!("Zeile {n}: Kraftstoff für ein Fahrzeug, das nicht der Gesellschaft gehört: ob die Gesellschaft die Vorsteuer abziehen darf, entscheidet Decuma nicht."),
+        )
+        .next("Book it without Vorsteuer (Kategorie without tax) or by hand once it is decided. That depends on your case. Decuma does not decide it.")
+        .next_de("Buche den Beleg ohne Vorsteuer oder von Hand, sobald es entschieden ist. Das hängt von deinem Fall ab. Decuma entscheidet das nicht.")),
+        Some(Vehicle::Other) if vorsteuer => Err(validation(
+            format!("line {n}: fuel for someone else's vehicle: whether you may deduct the Vorsteuer is not decided by Decuma"),
+            format!("Zeile {n}: Kraftstoff für ein fremdes Fahrzeug: ob du die Vorsteuer abziehen darfst, entscheidet Decuma nicht."),
+        )
+        .next("Book it without Vorsteuer or by hand once it is decided. That depends on your case. Decuma does not decide it.")
+        .next_de("Buche den Beleg ohne Vorsteuer oder von Hand, sobald es entschieden ist. Das hängt von deinem Fall ab. Decuma entscheidet das nicht.")),
+        Some(Vehicle::Owner) if vorsteuer && !z.trip_documented => Err(validation(
+            format!("line {n}: fuel for your private vehicle counts only for a documented business trip (date, destination, occasion, km; Abschnitt 15.2c Abs. 3 Satz 3 UStAE)"),
+            format!("Zeile {n}: Kraftstoff für dein privates Fahrzeug zählt nur für eine nachgewiesene betriebliche Fahrt (Datum, Ziel, Anlass, Kilometer; Abschnitt 15.2c Abs. 3 Satz 3 UStAE)."),
+        )
+        .next("Document the trip and give trip_documented, or book it as private.")
+        .next_de("Halte die Fahrt fest und gib an, dass sie nachgewiesen ist, oder buche den Beleg als privat.")),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -218,6 +337,13 @@ pub enum Bezahlt {
     /// Against Verbindlichkeiten (an expense) or Forderungen (revenue); settled by Books 2.
     NochOffen,
     Bank,
+    /// With a card to the Bankkonto of the business (debit card, girocard): paid on the day of the
+    /// card payment, the Belegdatum, not on the booking day of the later bank movement (kb
+    /// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag der Leistung, wenn der Beleg keinen
+    /// nennt", rule 7). Booked like `bank`; the later bank movement confirms it and moves nothing.
+    Card,
+    /// With a credit card settled by a monthly statement: the day of payment is asked.
+    CreditCard,
     Bar,
     /// Paid by the owner or a Gesellschafter from private money.
     PrivatAusgelegt,
@@ -237,9 +363,14 @@ pub struct Erfassung {
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
     pub belegdaten: BelegdatenEingabe,
-    /// Money back from the issuer: the Buchung has the opposite sign.
+    /// Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
+    /// the opposite sign.
     #[serde(default)]
     pub erstattung: bool,
+    /// With `erstattung`: the day the money went back, which decides the period of the change of
+    /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+    #[serde(default)]
+    pub refunded_on: Option<NaiveDate>,
     /// Without it the Buchung is booked as noch offen, with a warning.
     #[serde(default)]
     #[serde(rename = "paid")]
@@ -425,7 +556,11 @@ pub(crate) async fn erfassen(
         ctx,
         status,
         d.leistungsdatum.unwrap_or(belegdatum),
-        matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)).then_some(belegdatum),
+        matches!(
+            e.bezahlt,
+            Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
+        )
+        .then_some(belegdatum),
         korrektur_von,
     )
     .await?;
@@ -447,9 +582,19 @@ pub(crate) async fn erfassen(
         None
     };
     let heute = ctx.heute();
+    // A credit card with a monthly statement: which day counts as paid is not settled, so the day
+    // is asked without a proposal (kb belegfunktion-und-aufbewahrung.md, rule 7).
+    if e.bezahlt == Some(Bezahlt::CreditCard) {
+        return Err(validation(
+            "paid by credit card with a monthly statement: give the day of payment yourself",
+            "Mit Kreditkarte und monatlicher Abrechnung bezahlt: den Tag der Zahlung gibst du selbst an.",
+        )
+        .next("Capture it as noch_offen and record the payment with its day (payment.record).")
+        .next_de("Erfasse den Beleg als noch offen und trage die Zahlung mit ihrem Tag ein."));
+    }
     // Mixed use: an Einzelunternehmer, or a Gesellschafter of a Personengesellschaft (verdict 5c,
     // kb "Personengesellschaft"); a Kapitalgesellschaft is refused.
-    let rechtsform = if d.zeilen.iter().any(|z| z.mitbenutzung.is_some()) {
+    let rechtsform = if d.zeilen.iter().any(|z| z.mitbenutzung.is_some() || z.vehicle.is_some()) {
         Some(decuma_mandant::mandant::rechtsform(ctx).await?)
     } else {
         None
@@ -496,7 +641,10 @@ pub(crate) async fn erfassen(
         None => vec![],
     };
     let mut nachtraege: Vec<(Uuid, Betrag, u32)> = vec![];
-    let bezahlt_sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+    let bezahlt_sofort = matches!(
+        e.bezahlt,
+        Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
+    );
     let mut richtung: Option<String> = None;
     let mut zeilen: Vec<Zeile> = vec![];
     let mut brutto_summe = Betrag::ZERO;
@@ -551,6 +699,12 @@ pub(crate) async fn erfassen(
                 saetze.join(", ")
             )));
         }
+        crate::zahlungsdienstleister::gebuehr_satz_pruefen(
+            n,
+            &k.schluessel,
+            z.steuersatz,
+            z.steuerschluessel.as_deref(),
+        )?;
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
             (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
@@ -619,6 +773,7 @@ pub(crate) async fn erfassen(
                 ),
             ));
         }
+        zeile_pruefen(n, z, &regel, rechtsform == Some(None))?;
         let mb = z
             .mitbenutzung
             .as_ref()
@@ -632,22 +787,23 @@ pub(crate) async fn erfassen(
             )
             && !e.auf_berichtigung_warten
             && empfaenger_antwort != Some(crate::rechnungspruefung::EmpfaengerAntwort::FuerUnsAndererEmpfaenger);
-        if e.erstattung && regel.meldezeitraum != "keine" {
-            return Err(validation(
-                format!("line {n}: a refund changes the tax base in the period in which the money is paid back (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); the capture does not record that day, so {key} is not booked as erstattung"),
-                format!("Zeile {n}: Eine Erstattung ändert die Bemessungsgrundlage im Zeitraum der Rückzahlung (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); diesen Tag erfasst die Erfassung nicht, deshalb wird {key} nicht als Erstattung gebucht."),
-            )
-            .next("Refunds with tax come with the matching of payments; until then book it by hand (buchung.post). That depends on your case. Decuma does not decide it.")
-            .next_de("Erstattungen mit Steuer kommen mit dem Zahlungsabgleich; buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
-        }
-        let bezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+        // A refund or credit note: the minus line of the key on the day the money went back.
+        let erstattet = if e.erstattung {
+            erstattung_tag(n, &regel, e.refunded_on)?
+        } else {
+            None
+        };
+        let bezahlt = matches!(
+            e.bezahlt,
+            Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
+        );
         // Paid on the Beleg (cash or privately, a ticket or receipt bought in advance): the Vorsteuer
         // belongs to the period in which Beleg and payment are first both given, not to the later
         // performance (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; kb buchfuehrung/belegfunktion-und-
         // aufbewahrung.md, Regel Nummer 6); the Leistungsdatum is still asked. By bank the day of the
         // payment is not captured: as before.
-        let vorab =
-            regel.vorsteuer_aus_rechnung() && matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+        let vorab = regel.vorsteuer_aus_rechnung()
+            && matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt | Bezahlt::Card));
         if regel.anzahlung_bei_zahlung && bezahlt && !vorab && d.leistungsdatum.is_some_and(|l| l > heute) {
             return Err(validation(
                 format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
@@ -679,7 +835,7 @@ pub(crate) async fn erfassen(
             .filter(|_| k.richtung != "ausgabe")
             .or(z.leistungsdatum)
             .or(tage.leistung);
-        if regel.meldezeitraum == "leistung_und_rechnung" {
+        if regel.meldezeitraum == "leistung_und_rechnung" && erstattet.is_none() {
             match (leistung, tage.rechnung) {
                 (None, Some(r)) => {
                     let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
@@ -723,13 +879,22 @@ pub(crate) async fn erfassen(
                 vorsteuer_abziehbar: abziehbar,
                 kostenstelle_id: z.kostenstelle_id,
             },
-            &Tage {
-                // Paid in advance: no later than the day Beleg and payment are both given.
-                leistung: leistung.map(|l| match (vorab, tage.erhalten.or(tage.rechnung)) {
-                    (true, Some(b)) => l.min(b),
-                    _ => l,
-                }),
-                ..tage
+            &match erstattet {
+                // A refund: every deciding day is the day the money went back.
+                Some(d) => Tage {
+                    leistung: Some(d),
+                    rechnung: Some(d),
+                    erhalten: Some(d),
+                    eingang: Some(d),
+                },
+                None => Tage {
+                    // Paid in advance: no later than the day Beleg and payment are both given.
+                    leistung: leistung.map(|l| match (vorab, tage.erhalten.or(tage.rechnung)) {
+                        (true, Some(b)) => l.min(b),
+                        _ => l,
+                    }),
+                    ..tage
+                },
             },
         )?;
         // The cost of an asset: net, plus the Vorsteuer that is not deductible (§ 9b Abs. 1 EStG).
@@ -955,10 +1120,10 @@ pub(crate) async fn erfassen(
     };
     let ausgabe = richtung.as_deref() == Some("ausgabe");
     let gegenkonto = match e.bezahlt {
-        None | Some(Bezahlt::NochOffen) => {
+        None | Some(Bezahlt::NochOffen | Bezahlt::CreditCard) => {
             plan.konto_der_rolle(if ausgabe { "verbindlichkeiten" } else { "forderungen" })?
         }
-        Some(Bezahlt::Bank) => match &bank {
+        Some(Bezahlt::Bank | Bezahlt::Card) => match &bank {
             Some((k, _)) => k.clone(),
             None => plan.konto_der_rolle("bank")?,
         },
@@ -994,7 +1159,7 @@ pub(crate) async fn erfassen(
     }
     // Istversteuerung: revenue paid at once is due with its date (Abschnitt 13.6 Abs. 1 UStAE: the
     // receipt decides); the lines whose tax the Unternehmer owes are posted as paid (ADR 0028).
-    let sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar));
+    let sofort = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar));
     if sofort && !ausgabe && !e.erstattung && d.leistungsdatum.is_some_and(|l| l > belegdatum) {
         ctx.warn(
             "payment_before_supply",
@@ -1081,7 +1246,7 @@ pub(crate) async fn erfassen(
             .next("Book it without Vorsteuer (VST_KEINE), or ask the supplier for the invoice.")
             .next_de("Buche ohne Vorsteuer (VST_KEINE) oder fordere die Rechnung beim Lieferanten an."));
         }
-        let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, belegdatum).await?;
+        let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
         if let Some((en, de)) =
             crate::rechnungspruefung::warnung(&crate::rechnungspruefung::pruefen(&felder, brutto_summe, grenze))
         {
@@ -1399,7 +1564,7 @@ pub(crate) async fn erfassen(
     }
     // A capture paid at once is its own payment: for the Abgleich and the Gesamtumsatz.
     let weg = match e.bezahlt {
-        Some(Bezahlt::Bank) => Some(Weg::Bank),
+        Some(Bezahlt::Bank | Bezahlt::Card) => Some(Weg::Bank),
         Some(Bezahlt::Bar) => Some(Weg::Bar),
         Some(Bezahlt::PrivatAusgelegt) => Some(Weg::PrivatAusgelegt),
         _ => None,
@@ -1951,7 +2116,10 @@ async fn umrechnen(
         plan.regel(key)
             .is_ok_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger") && r.richtung == "eingang")
     });
-    let gezahlt = matches!(e.bezahlt, Some(Bezahlt::Bank | Bezahlt::Bar | Bezahlt::PrivatAusgelegt));
+    let gezahlt = matches!(
+        e.bezahlt,
+        Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
+    );
     let belegdatum = d.belegdatum.unwrap_or(leistung);
     let monat = crate::ausgaben::kursmonat(einnahme, ist, empfaenger, leistung, gezahlt.then_some(belegdatum))
         .map_err(|x| match x {

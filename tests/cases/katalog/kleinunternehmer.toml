@@ -118,7 +118,7 @@ erwartet = { ergebnisse = [{ nr = 1, grenze_vorjahr_ueberschritten = false, stat
 id = "ustva-ku-017"
 quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Ergebnis“ (Voraussetzungen) und „Befreiung und Grenzen, § 19 Abs. 1 und 2 UStG“"
 norm = "§ 19 Abs. 1 Satz 1 UStG („100 000 Euro nicht überschreitet“); Abschnitt 19.1 Abs. 2 Satz 3 und 4 UStAE"
-gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", gesamtumsatz_vorjahr = "20000.00", gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "99000.00 (vereinnahmt)" }, eingaben = [{ nr = 1, entgelt = "1000.00" }, { nr = 2, entgelt = "1000.01", steuer = "190.00" }] }
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", gesamtumsatz_vorjahr = "20000.00", gesamtumsatz_laufendes_jahr_vor_dem_vorgang = "99000.00 (vereinnahmt)" }, eingaben = [{ nr = 1, entgelt = "1000.00", leistungsdatum = "2026-09-14", zahlungsdatum = "2026-09-14" }, { nr = 2, entgelt = "1000.01", steuer = "190.00", leistungsdatum = "2026-09-14", zahlungsdatum = "2026-09-14" }] }
 erwartet = { ergebnisse = [{ nr = 1, gesamtumsatz = "100000.00", grenze_laufendes_jahr_ueberschritten = false, umsatz_steuerpflichtig = false, voranmeldung = false }, { nr = 2, gesamtumsatz = "100000.01", grenze_laufendes_jahr_ueberschritten = true, umsatz_steuerpflichtig = true, voranmeldung = true, wechsel_am = "2026-09-14", steuer = "190.00" }] }
 
 [[fall]]

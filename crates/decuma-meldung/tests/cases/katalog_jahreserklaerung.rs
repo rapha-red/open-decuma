@@ -487,10 +487,18 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
 fn ust2a() -> Definition {
     let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
     let (_, k, ab, inhalt) = alle
+        .clone()
         .into_iter()
         .find(|v| v.0 == Art::Formulardefinition && v.1 == "ust2a")
         .expect("ust2a");
-    Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap()
+    let mut d = Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap();
+    // As the Command reads it: the rounding of the Voranmeldung (Definition::rundung_von).
+    let (_, k, ab, inhalt) = alle
+        .into_iter()
+        .find(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
+        .expect("ustva");
+    d.rundung_von(&Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap());
+    d
 }
 
 fn jahr26() -> Zeitraum {
@@ -806,6 +814,7 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     zeitraum: s(&m, "monat").unwrap().into(),
                     buecher: werte.clone(),
                     gemeldet: Some(werte),
+                    exakt: ust::exakt(&erg),
                 });
                 alle.extend(bu);
             }
@@ -949,6 +958,17 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 gleich(&mut diff, &e[v], "kz177_bemessungsgrundlage", wert(&j, "177"));
                 gleich(&mut diff, &e[v], "steuer", wert(&j, "z24.steuer"));
             }
+            // The shipped setting is the product default of the catalog (that of the Voranmeldung).
+            let j = jahr_rechnen(
+                r,
+                &d,
+                &gegeben(&[("UST_19", n, None, "2026-05-05".into())], false, None),
+                Betrag::ZERO,
+                false,
+            );
+            let v = "variante_summe_centgenau_abgeschnitten";
+            gleich(&mut diff, &e[v], "kz177_bemessungsgrundlage", wert(&j, "177"));
+            gleich(&mut diff, &e[v], "steuer", wert(&j, "z24.steuer"));
         }
         // A doubtful receivable written down without a key changes no line of the form.
         "ja-ust-013" => {
@@ -964,6 +984,45 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
             let nicht: Vec<&str> = d.nicht_unterstuetzt().iter().map(|k| k.kennzahl.as_str()).collect();
             if !(nicht.contains(&"357") && nicht.contains(&"359")) {
                 diff.push(format!("not named: {nicht:?}"));
+            }
+        }
+        // The return 2025 filed elsewhere: Abschnitt K by the lines of the form 2025 (the kb's
+        // Rechenweg), stored by Kennzahl. The form 2026 carries the same Kennzahlen on other lines,
+        // so values keyed by line are refused (befehle::extern_werte_pruefen).
+        "ja-ust-015" => {
+            let z111 = b(g, "zwischensumme_steuer_zeile_108").unwrap() - b(g, "vorsteuer_zeile_109").unwrap();
+            let z118 = z111;
+            let z120 = z118 - b(g, "vorauszahlungssoll_zeile_119").unwrap();
+            let mut werte = std::collections::BTreeMap::new();
+            for z in arr(e, "zeilen") {
+                let (zeile, soll) = (z["zeile"].as_integer().unwrap(), b(z, "wert").unwrap());
+                let ist = match zeile {
+                    111 => z111,
+                    118 => z118,
+                    120 => z120,
+                    n => return Err(format!("line {n}")),
+                };
+                if ist != soll {
+                    diff.push(format!("line {zeile}: {ist}"));
+                }
+                if let Some(kz) = s(z, "kennzahl") {
+                    if d.felder
+                        .iter()
+                        .any(|f| f.kennzahl.as_deref() == Some(kz) && f.zeile as i64 == zeile)
+                    {
+                        diff.push(format!(
+                            "Kz {kz} on line {zeile} in 2026 too: the case does not tell the forms apart"
+                        ));
+                    }
+                    werte.insert(kz.to_string(), ist.to_string());
+                }
+            }
+            if decuma_erklaerung::befehle::extern_werte_pruefen(&werte).is_err() {
+                diff.push(format!("by Kennzahl refused: {werte:?}"));
+            }
+            let zeilen = std::collections::BTreeMap::from([("z118".to_string(), z118.to_string())]);
+            if decuma_erklaerung::befehle::extern_werte_pruefen(&zeilen).is_ok() {
+                diff.push("by line accepted".into());
             }
         }
         _ => return Err("no runner".into()),
@@ -2764,11 +2823,13 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 // The kb names the two equity positions; their children are the development of
                 // the equity (previous year, movements), not parts of the value.
                 let kb = ["bs.eqLiab.equity.subscribed.corp", "bs.eqLiab.equity.retainedEarnings"];
-                if zuordnung
+                let auf_summe: Vec<&str> = zuordnung
                     .iter()
-                    .any(|z| summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
-                {
-                    diff.push("a row targets a sum".into());
+                    .filter(|z| !z.unzulaessig && summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
+                    .map(|z| z.konto.as_str())
+                    .collect();
+                if !auf_summe.is_empty() {
+                    diff.push(format!("a row targets a sum: {auf_summe:?}"));
                 }
             } else {
                 let red = "is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.reducedRateVAT";
@@ -2830,7 +2891,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             let mut sa = muster_nach_abschluss();
             sa.push(saldo(s(k, "nummer").unwrap(), b(k, "saldo").unwrap(), None));
             return match eb::lauf(&sa, &zuordnung, &flach(&zuordnung, &auffang), eb::Vorzeichen::Position) {
-                Err(Fehler::OhneZuordnung(k)) if k == ["7395"] => Ok(()),
+                Err(Fehler::OhneZuordnung(x)) if x == [s(k, "nummer").unwrap()] => Ok(()),
                 x => Err(format!("engine {:?}", x.err())),
             };
         }
@@ -2887,6 +2948,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 soll: "bs.ass.currAss.cashEquiv.bank".into(),
                 haben: "bs.ass.currAss.cashEquiv.bank".into(),
                 auffang: false,
+                unzulaessig: false,
             }];
             let l = eb::lauf(&sa, &z, &flach(&z, &[false]), eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
@@ -3055,7 +3117,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         }
         // One Konto per rule of the mapping, in both Kontenrahmen; and every Konto of the rule data
         // but the Vortragskonten has a row (kb, Folgen für die Software).
-        "ja-ebilanz-032" | "ja-ebilanz-042" => {
+        "ja-ebilanz-032" | "ja-ebilanz-037" | "ja-ebilanz-042" => {
             let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
             let flat: Vec<eb::Position> = taxonomie()
                 .ok_or("positions")?
@@ -3129,6 +3191,40 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     (Ok(l), Some(p))
                         if l.kontennachweis.first().map(|n| n.position.as_str()) == Some(p)
                             && l.auffang_konten == [nr] => {}
+                    (x, _) => diff.push(format!("{nr}: engine {:?}", x.map(|l| l.kontennachweis))),
+                }
+            }
+        }
+        // Rückstellungen, Verbindlichkeiten, Rechnungsabgrenzung and Finanzergebnis by Regel 6 with the
+        // positions of the rule data: catch-all, exact (one position), "Konto zuordnen", and refused
+        // where the Posten is not permitted for tax (Regel 3).
+        "ja-ebilanz-043" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+            let rd = eb::regeldaten(&alle, "skr04").ok_or("rule data")?;
+            let flat: Vec<eb::Position> = rd
+                .positionen
+                .into_iter()
+                .map(|p| eb::Position { eltern: None, ..p })
+                .collect();
+            for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                let nr = s(k, "skr04").unwrap();
+                let betrag = if s(k, "saldo") == Some("Soll") {
+                    Betrag::ONE_HUNDRED
+                } else {
+                    -Betrag::ONE_HUNDRED
+                };
+                let x = saldo(nr, betrag, None);
+                match (
+                    eb::lauf(&[x], &rd.zuordnung, &flat, eb::Vorzeichen::Position),
+                    s(soll, "position"),
+                ) {
+                    (Err(Fehler::OhneZuordnung(o)), Some("keine"))
+                        if o == [nr] && s(soll, "naechster_schritt") == Some("Konto zuordnen") => {}
+                    (Err(Fehler::SteuerlichUnzulaessig(o)), Some("keine"))
+                        if o == [nr] && s(soll, "naechster_schritt").is_none() => {}
+                    (Ok(l), Some(p))
+                        if l.kontennachweis.first().map(|n| n.position.as_str()) == Some(p)
+                            && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}
                     (x, _) => diff.push(format!("{nr}: engine {:?}", x.map(|l| l.kontennachweis))),
                 }
             }
@@ -3306,5 +3402,50 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         "ja-steuer-014" | "ja-steuer-021" => &["abschluss.erklaerung.beteiligung"],
         "ja-steuer-031" => &["abschluss.erklaerung.zuwendungen"],
         _ => &[],
+    }
+}
+
+/// An own case of the E-Bilanz ranges (tests/cases/jahresabschluss/ebilanz-bereiche.toml): each Konto
+/// alone through the run with the mapping of its Kontenrahmen; its position and the catch-all mark.
+pub fn ebilanz_bereich(f: &crate::Fall) -> Result<crate::Gedeckt, String> {
+    use decuma_erklaerung::ebilanz as eb;
+    let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+    let e = f.erwartet.as_ref().ok_or("erwartet")?;
+    let mut diff = vec![];
+    for (k, soll) in arr(&f.gegeben, "konten").iter().zip(arr(e, "ergebnis")) {
+        let (kr, nr) = (
+            s(k, "kontenrahmen").ok_or("kontenrahmen")?,
+            s(k, "konto").ok_or("konto")?,
+        );
+        let rd = eb::regeldaten(&alle, kr).ok_or("rule data")?;
+        let x = eb::Saldo {
+            konto: nr.into(),
+            bezeichnung: nr.into(),
+            saldo: b(k, "saldo").ok_or("saldo")?,
+            steuerschluessel: None,
+            aktiv: None,
+        };
+        // Flat positions: one Konto alone does not balance (as ja-ebilanz-033).
+        let flat: Vec<eb::Position> = rd
+            .positionen
+            .into_iter()
+            .map(|p| eb::Position { eltern: None, ..p })
+            .collect();
+        match eb::lauf(&[x], &rd.zuordnung, &flat, eb::Vorzeichen::Position) {
+            Ok(l) => {
+                let ist = l.kontennachweis.first().map_or("keine", |n| n.position.as_str());
+                let auffang = !l.auffang_konten.is_empty();
+                if Some(ist) != s(soll, "position") || soll.get("auffang").and_then(Value::as_bool) != Some(auffang) {
+                    diff.push(format!("{kr} {nr}: engine {ist} (auffang {auffang})"));
+                }
+            }
+            Err(eb::Fehler::SteuerlichUnzulaessig(o)) if o == [nr] && s(soll, "erzeugung") == Some("abgelehnt") => {}
+            Err(x) => diff.push(format!("{kr} {nr}: {x:?}")),
+        }
+    }
+    if diff.is_empty() {
+        Ok(crate::Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
     }
 }

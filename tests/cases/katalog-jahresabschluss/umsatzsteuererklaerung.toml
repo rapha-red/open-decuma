@@ -99,3 +99,10 @@ quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Fol
 norm = "§ 15a UStG; Vordruck USt 2 A 2026, Zeilen 95 bis 108"
 erwartet_ablehnung = true
 gegeben = { sachverhalt = "Nutzungsänderung eines Anlageguts mit Vorsteuerabzug im dritten Jahr" }
+
+[[fall]]
+id = "ja-ust-015"
+quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Vordruck USt 2 A 2025 (Vorjahr)“"
+norm = "§ 18 Abs. 3 und 4 UStG; Vordruck USt 2 A 2025 (BMF vom 09.12.2024), Zeilen 108 bis 120"
+gegeben = { jahr = 2025, zwischensumme_steuer_zeile_108 = "20000.00", vorsteuer_zeile_109 = "1836.00", vorauszahlungssoll_zeile_119 = "18164.00" }
+erwartet = { zeilen = [{ zeile = 111, wert = "18164.00" }, { zeile = 118, kennzahl = "816", wert = "18164.00" }, { zeile = 120, kennzahl = "820", wert = "0.00" }] }
