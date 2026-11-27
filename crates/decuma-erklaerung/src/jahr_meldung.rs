@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use decuma_buchhaltung::regeln;
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_meldung::angaben::{self, Fakten};
 use decuma_meldung::{Verlauf, tx};

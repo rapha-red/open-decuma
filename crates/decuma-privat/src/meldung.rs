@@ -4,7 +4,7 @@
 //! `uebermittlung_ergebnis`, `uebermittelt`) with `meldungsart = 'einkommensteuer'`.
 
 use chrono::NaiveDate;
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Sprache};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Sprache};
 use decuma_core::Uuid;
 use decuma_einkommensteuer::formular::{self, Formularwert};
 use decuma_einkommensteuer::veranlagung::{Ergebnis, Veranlagungsart};

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};

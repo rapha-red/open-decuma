@@ -16,7 +16,6 @@ use serde_json::Value;
 
 use crate::ausschuettung::{self as a, Grundlagen};
 use crate::ausschuettungen::Gesellschafter;
-use crate::zahlung::Werte;
 use crate::{conflict, internal, validation};
 
 /// The value of a position in a tree of the Jahresabschluss.

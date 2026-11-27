@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 
 use crate::einreichung::{self, Inhalt};
 use crate::pflichten::{self as p, Schritt};
-use crate::zahlung::Werte;
 use crate::{conflict, internal, validation};
 
 #[derive(Clone, Default, Deserialize, Serialize, schemars::JsonSchema)]

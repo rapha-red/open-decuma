@@ -693,7 +693,7 @@ pub async fn gueltig(
 ) -> Result<Option<Gelesen>, sqlx::Error> {
     let row: Option<(NaiveDate, String, NaiveDate, Value, Value)> = sqlx::query_as(
         "select gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt from regelwerk_version
-         where art = $1 and kennung = $2 and gueltig_ab <= $3
+         where art = $1 and kennung = $2 and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)
          order by gueltig_ab desc limit 1",
     )
     .bind(art)

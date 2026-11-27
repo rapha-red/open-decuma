@@ -2,7 +2,7 @@
 //! the Freigaberichtlinie, and the authentication of REST calls.
 
 use chrono::{DateTime, Utc};
-use decuma_commands::{Code, Entry, Error, entry};
+use decuma_commands::{Entry, Error, entry};
 use decuma_core::Uuid;
 use sha2::{Digest, Sha256};
 

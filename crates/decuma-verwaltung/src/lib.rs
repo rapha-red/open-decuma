@@ -3,7 +3,7 @@
 //! disclosure, calendar, founding) read by the case catalog `tests/cases/katalog-verwaltung`.
 //! The Antrag auf Dauerfristverlängerung is a Meldung and lives in `decuma_meldung::dauerfrist`.
 
-use decuma_commands::{Code, Entry, Error, entry};
+use decuma_commands::{Entry, entry};
 
 pub mod androhung;
 pub mod anteile;
