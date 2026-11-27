@@ -380,7 +380,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "vw-zahl-002" => {
             // The prepayment rows of the plan (the Meldungen' rows come from Filing and Lohn).
-            let termine = z::termine(&w, 2027);
+            let termine = z::termine(&w, 2027, &["gewerbesteuer", "koerperschaftsteuer"]);
             let zeilen: Vec<&Value> = e["plan"]
                 .as_array()
                 .ok_or("plan")?
@@ -2656,8 +2656,433 @@ fn fragebogen_pruefstufen(f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The yearly returns of an Einzelunternehmen: whether the Gewerbesteuererklärung is due
+/// (decuma_erklaerung::fristen::erklaerungen, § 25 Abs. 1 GewStDV).
+fn gewst_erklaerung(
+    r: &Regeln,
+    gewerblich: bool,
+    ertrag: Option<Betrag>,
+    fehlbetrag: Option<bool>,
+) -> Result<bool, String> {
+    use decuma_erklaerung::fristen as fr;
+    let e = r
+        .roh
+        .iter()
+        .find(|x| x.0 == decuma_regelwerk::Art::Frist && x.1 == "jahreserklaerung")
+        .and_then(|x| x.2.as_array())
+        .ok_or("rule data frist jahreserklaerung")?;
+    let f = fr::Fakten {
+        form: fr::Form::Einzelunternehmen,
+        gewerblich: Some(gewerblich),
+        freiberuflich: !gewerblich,
+        euer: true,
+        kleinunternehmer: false,
+        steuerbeguenstigt: None,
+        wgb_einnahmen: None,
+        gewerbeertrag: ertrag,
+        unternehmer: Some(true),
+        fehlbetrag,
+        taetigkeit_ende: None,
+    };
+    let (liste, _) = fr::erklaerungen(&f, e).ok_or("no limits in the rule data")?;
+    Ok(liste
+        .iter()
+        .any(|x| x.meldungsart == decuma_erklaerung::ertrag_befehle::GEWST && !x.conditional))
+}
+
+/// Vorauszahlungen of a natürliche Person (vw-vzp-*): decuma_verwaltung::zahlung and the rows of
+/// tax_payment.plan (decuma_verwaltung::zahlungsplan).
+fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::{zahlung as z, zahlungsplan as zp};
+    let w = werte(r, "zahlungen");
+    let id = s(f, &["id"]).unwrap_or_default();
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").cloned().unwrap_or(Value::Table(Default::default()));
+    let mut diff = vec![];
+    let bt = |v: &Value, k: &str| s(v, &[k]).and_then(|x| x.parse::<Betrag>().ok());
+    let keine = |b: Betrag| {
+        if b.is_zero() {
+            "keine".to_string()
+        } else {
+            b.to_string()
+        }
+    };
+    let gleich_text = |diff: &mut Vec<String>, k: &str, ist: String, e: &Value| {
+        if let Some(x) = s(e, &[k])
+            && x.parse::<Betrag>()
+                .ok()
+                .map_or(x != ist, |x| Some(x) != ist.parse().ok())
+        {
+            diff.push(format!("{k}: {ist}, expected {x}"));
+        }
+    };
+    let eingaben = |v: &Value, k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    let nr = |v: &Value| v.get("nr").and_then(Value::as_integer);
+    let ergebnis = |n: Option<i64>| -> Value {
+        eingaben(&e, "ergebnisse")
+            .into_iter()
+            .find(|x| nr(x) == n)
+            .unwrap_or(Value::Table(Default::default()))
+    };
+    let gewerblich = s(g, &["taetigkeit"]).is_some_and(|t| t.starts_with("Gewerbe"));
+    match id {
+        "vw-vzp-001" | "vw-vzp-002" | "vw-vzp-003" | "vw-vzp-004" => {
+            let ertrag = bt(g, "voraussichtlicher_gewerbeertrag")
+                .or(bt(g, "gewerbeertrag"))
+                .ok_or("gewerbeertrag")?;
+            let x = z::gewerbesteuer_person(&w, ertrag, bt(g, "hebesatz_prozent").unwrap_or_default());
+            soll(&e, "gewerbeertrag_abgerundet", x.gewerbeertrag_abgerundet, &mut diff);
+            soll(&e, "messbetrag", x.messbetrag, &mut diff);
+            soll(&e, "gewerbesteuer_jahr", x.gewerbesteuer, &mut diff);
+            gleich_text(&mut diff, "vorauszahlung_je_termin", keine(x.je_termin), &e);
+            if e.get("termin").and_then(Value::as_bool) == Some(false) && !x.je_termin.is_zero() {
+                diff.push("a Termin is set".into());
+            }
+            if let Some(soll_e) = e.get("gewerbesteuererklaerung").and_then(Value::as_bool) {
+                let fehlbetrag = g.get("festgestellter_fehlbetrag_vorjahr").and_then(Value::as_bool);
+                if gewst_erklaerung(r, true, Some(ertrag), fehlbetrag)? != soll_e {
+                    diff.push(format!("gewerbesteuererklaerung expected {soll_e}"));
+                }
+            }
+        }
+        // A request of the Finanzamt (§ 25 Abs. 1 Nr. 7 GewStDV) is not recorded: abweichungen.toml.
+        "vw-vzp-005" => {
+            for x in eingaben(g, "eingaben") {
+                let ertrag = bt(&x, "gewerbeertrag").ok_or("gewerbeertrag")?;
+                let soll_x = ergebnis(nr(&x));
+                let p = z::gewerbesteuer_person(&w, ertrag, Betrag::ZERO);
+                soll(
+                    &soll_x,
+                    "gewerbeertrag_abgerundet",
+                    p.gewerbeertrag_abgerundet,
+                    &mut diff,
+                );
+                soll(&soll_x, "messbetrag", p.messbetrag, &mut diff);
+                let fehlbetrag = x.get("festgestellter_fehlbetrag_vorjahr").and_then(Value::as_bool);
+                let ist = gewst_erklaerung(r, true, Some(ertrag), fehlbetrag)?;
+                if soll_x.get("gewerbesteuererklaerung").and_then(Value::as_bool) != Some(ist) {
+                    diff.push(format!("nr {:?}: gewerbesteuererklaerung {ist}", nr(&x)));
+                }
+            }
+        }
+        "vw-vzp-006" => {
+            let steuern = zp::steuern(true, gewerblich);
+            if e.get("gewerbesteuer_vorauszahlung").and_then(Value::as_bool) != Some(steuern.contains(&"gewerbesteuer"))
+            {
+                diff.push(format!("taxes with Vorauszahlungen {steuern:?}"));
+            }
+            if e.get("gewerbesteuererklaerung").and_then(Value::as_bool)
+                != Some(gewst_erklaerung(r, gewerblich, None, None)?)
+            {
+                diff.push("gewerbesteuererklaerung".into());
+            }
+        }
+        "vw-vzp-007" => {
+            for x in eingaben(g, "eingaben") {
+                let jahr = bt(&x, "voraussichtliche_einkommensteuer_nach_abzugsbetraegen").ok_or("steuer")?;
+                let soll_x = ergebnis(nr(&x));
+                let t = z::vorauszahlung_est(&w, jahr);
+                if soll_x.get("festsetzung").and_then(Value::as_bool) != Some(!t.is_zero()) {
+                    diff.push(format!("nr {:?}: {t}", nr(&x)));
+                }
+                soll(&soll_x, "je_termin", t, &mut diff);
+            }
+        }
+        "vw-vzp-008" => {
+            let bekannt = d(g, "bekanntgabe").ok_or("bekanntgabe")?;
+            let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
+            for x in eingaben(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let ok = z::erhoehung_zulaessig(&w, true, bt(&x, "erhoehung_gesamt").ok_or("erhoehung")?);
+                if soll_x.get("zulaessig").and_then(Value::as_bool) != Some(ok) {
+                    diff.push(format!("nr {:?}: zulaessig {ok}", nr(&x)));
+                }
+                if ok {
+                    let (t, faellig) = z::erhoehung_nach_ablauf(&w, jahr, bekannt, |x| {
+                        decuma_mandant::fristen::verschieben(x, None).0
+                    })
+                    .ok_or("no Termin")?;
+                    if (d(&soll_x, "angepasster_termin"), d(&soll_x, "faellig")) != (Some(t), Some(faellig)) {
+                        diff.push(format!("nr {:?}: {t} {faellig}", nr(&x)));
+                    }
+                }
+            }
+        }
+        "vw-vzp-009" => {
+            let naechster = d(g, "naechster_termin").ok_or("naechster_termin")?;
+            let jahr = g.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
+            for x in eingaben(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let ok = z::erhoehung_zulaessig(&w, false, bt(&x, "erhoehung_je_termin").ok_or("erhoehung")?);
+                if soll_x.get("zulaessig").and_then(Value::as_bool) != Some(ok) {
+                    diff.push(format!("nr {:?}: zulaessig {ok}", nr(&x)));
+                }
+                // Due with the Termin itself, not a month after the Bekanntgabe.
+                let termin = z::termine(&w, jahr, &["einkommensteuer"])
+                    .into_iter()
+                    .any(|t| t.2 == naechster);
+                if ok && (d(&soll_x, "faellig") != Some(naechster) || !termin) {
+                    diff.push(format!("nr {:?}: due", nr(&x)));
+                }
+            }
+        }
+        "vw-vzp-010" | "vw-vzp-011" => {
+            let t = bt(g, "einkommensteuer_vorauszahlung_je_termin").ok_or("je_termin")?;
+            match (
+                z::solidaritaetszuschlag_vorauszahlung(&w, t),
+                s(f, &["erwartet_status"]),
+            ) {
+                (None, Some("nicht_berechenbar")) => {}
+                (Some(x), None) => soll(&e, "solidaritaetszuschlag_je_termin", x, &mut diff),
+                (x, _) => diff.push(format!("{x:?}")),
+            }
+        }
+        "vw-vzp-012" | "vw-vzp-015" => {
+            let b = &g["bescheid"];
+            let mut v = serde_json::json!({ "amount": s(b, &["einkommensteuer_je_termin"]) });
+            if let Some(k) = s(b, &["kirchensteuer_je_termin"]) {
+                v["kirchensteuer"] = k.into();
+            }
+            let t = zp::aus_bescheid(Some(&v)).ok_or("no Termin")?;
+            if let Some(k) = t.kirchensteuer {
+                soll(&e, "kirchensteuer_je_termin", k, &mut diff);
+            }
+            if e.get("mindestbetrag_angewandt").and_then(Value::as_bool) == Some(false)
+                && (z::est_unter_mindestbetrag(&w, &[t.steuer])
+                    || t.kirchensteuer.is_some_and(|k| k != b_(b, "kirchensteuer_je_termin")))
+            {
+                diff.push("a minimum applied".into());
+            }
+            // A pending Antrag changes nothing until the new Bescheid (vw-vzp-015).
+            soll(&e, "faellig_am_naechsten_termin", t.summe(), &mut diff);
+        }
+        "vw-vzp-013" => {
+            let r4 = z::raten(bt(g, "voraussichtliche_einkommensteuer_nach_abzugsbetraegen").ok_or("steuer")?);
+            let soll_r: Vec<Option<Betrag>> = eingaben(&e, "raten")
+                .iter()
+                .map(|x| x.as_str().and_then(|x| x.parse().ok()))
+                .collect();
+            if soll_r != r4.iter().map(|x| Some(*x)).collect::<Vec<_>>() {
+                diff.push(format!("raten {r4:?}"));
+            }
+            // The forecast is the person's: the product prepares, she confirms.
+            if z::anpassung_vorschlagen().code != decuma_commands::Code::Conflict {
+                diff.push("an adjustment is proposed".into());
+            }
+        }
+        "vw-vzp-014" => {
+            for x in eingaben(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let summe: Betrag = [
+                    "spenden",
+                    "kirchensteuer_als_sonderausgabe",
+                    "spenden_person_a",
+                    "spenden_person_b",
+                ]
+                .iter()
+                .filter_map(|k| bt(&x, k))
+                .sum();
+                let a = z::ansatz_satz_4(&w, summe);
+                match soll_x.get("angesetzt_nach_satz_4") {
+                    Some(Value::Boolean(b)) if *b != !a.is_zero() => diff.push(format!("nr {:?}: {a}", nr(&x))),
+                    Some(Value::String(_)) => soll(&soll_x, "angesetzt_nach_satz_4", a, &mut diff),
+                    _ => {}
+                }
+                soll(&soll_x, "summe_fuer_die_grenze", summe, &mut diff);
+                if let Some(v) = bt(&x, "vorsorgeaufwendungen") {
+                    soll(&soll_x, "vorsorgeaufwendungen_angesetzt", v, &mut diff);
+                }
+            }
+        }
+        // Open in the kb: the product takes the amounts of the Bescheid and has none without it.
+        "vw-vzp-016" | "vw-vzp-017" | "vw-vzp-018" => {
+            if zp::aus_bescheid(None).is_some() {
+                diff.push("an amount without a Bescheid".into());
+            }
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+fn b_(v: &Value, k: &str) -> Betrag {
+    s(v, &[k]).and_then(|x| x.parse().ok()).unwrap_or_default()
+}
+
+/// Tax identifiers (vw-idm-*): decuma_mandant::merkmale, the payloads of the master data Commands
+/// and the content check of a Rechnung.
+fn merkmale(f: &Value) -> Result<(), String> {
+    use crate::katalog_rechnungen::{absender, fehlt, kunde};
+    use decuma_mandant::merkmale as m;
+    let id = s(f, &["id"]).unwrap_or_default();
+    let g = &f["gegeben"];
+    let e = f.get("erwartet").cloned().unwrap_or(Value::Table(Default::default()));
+    let mut diff = vec![];
+    let eingaben = g.get("eingaben").and_then(Value::as_array).cloned().unwrap_or_default();
+    let inland = kunde("inland", "unternehmer", None);
+    let stnr_fehlt = |a: &decuma_buchhaltung::rechnung::Absender| {
+        fehlt(a, &inland, "erloes_inland_19", true, false).contains(&"absender.steuernummer".to_string())
+    };
+    match id {
+        // Each identifier at its holder, each with its day and source (the payload schemas).
+        "vw-idm-001" => {
+            let felder = |schema: schemars::Schema| -> Vec<String> {
+                schema
+                    .get("properties")
+                    .and_then(|p| p.as_object())
+                    .map(|p| p.keys().cloned().collect())
+                    .unwrap_or_default()
+            };
+            let person = felder(schemars::schema_for!(decuma_mandant::mandant::IdnrPayload));
+            let betrieb = felder(schemars::schema_for!(decuma_mandant::mandant::BetriebMerkmalePayload));
+            let mandant = felder(schemars::schema_for!(decuma_mandant::mandant::StammdatenPayload));
+            for (liste, soll_felder) in [
+                (&person, &["person_id", "idnr", "valid_from", "source"][..]),
+                (
+                    &betrieb,
+                    &["betrieb_id", "tax_number", "wirtschafts_idnr", "valid_from", "source"][..],
+                ),
+                (&mandant, &["ust_idnr", "zugegangen_am"][..]),
+            ] {
+                if let Some(x) = soll_felder.iter().find(|x| !liste.contains(&x.to_string())) {
+                    diff.push(format!("no field {x}"));
+                }
+            }
+            if betrieb.contains(&"ust_idnr".to_string()) || person.iter().any(|x| x != "idnr" && x.contains("idnr")) {
+                diff.push("an identifier at the wrong holder".into());
+            }
+        }
+        "vw-idm-002" => {
+            let ist: Vec<bool> = eingaben
+                .iter()
+                .map(|x| {
+                    let w = s(x, &["wert"]).unwrap_or_default();
+                    match s(x, &["merkmal"]).unwrap_or_default() {
+                        "Identifikationsnummer" => m::idnr_ok(w),
+                        "USt-IdNr." => m::ust_idnr_ok(w),
+                        _ => m::w_idnr_ok(w),
+                    }
+                })
+                .collect();
+            let soll_: Vec<bool> = e
+                .get("format_in_ordnung")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_bool).collect())
+                .unwrap_or_default();
+            if ist != soll_ {
+                diff.push(format!("{ist:?}"));
+            }
+        }
+        // Refused: neither number, and a Wirtschafts-Identifikationsnummer in either field fills none.
+        "vw-idm-003" => {
+            let w = s(g, &["betrieb", "w_idnr"]).unwrap_or_default();
+            let mut a = absender(false, false);
+            if !stnr_fehlt(&a) {
+                diff.push("issued without Steuernummer or USt-IdNr.".into());
+            }
+            a.ust_idnr = Some(w.into());
+            if !stnr_fehlt(&a) {
+                diff.push("the W-IdNr. taken as USt-IdNr.".into());
+            }
+            a.ust_idnr = None;
+            a.steuernummer = Some(w.into());
+            if !stnr_fehlt(&a) {
+                diff.push("the W-IdNr. taken as Steuernummer".into());
+            }
+        }
+        "vw-idm-004" => {
+            for x in &eingaben {
+                let a = absender(
+                    s(x, &["ust_idnr"]).is_some_and(|u| !u.is_empty()),
+                    s(x, &["steuernummer"]).is_some_and(|u| !u.is_empty()),
+                );
+                if stnr_fehlt(&a) {
+                    diff.push(format!("nr {:?}: refused", x.get("nr")));
+                }
+            }
+            // The sender has no field for a Wirtschafts-Identifikationsnummer: never on the Rechnung.
+            let felder = serde_json::to_value(absender(true, true)).map_err(|e| e.to_string())?;
+            if felder.as_object().is_some_and(|o| {
+                o.keys()
+                    .any(|k| k.contains("wirtschaft") || k.contains("idnr") && k != "ust_idnr")
+            }) {
+                diff.push("an identifier besides Steuernummer and USt-IdNr. on the Rechnung".into());
+            }
+        }
+        "vw-idm-006" => {
+            for x in &eingaben {
+                let v = m::w_idnr_vorschlag(
+                    s(x, &["ust_idnr"]).unwrap_or_default(),
+                    d(x, "erteilt").ok_or("erteilt")?,
+                );
+                let soll_x = e
+                    .get("ergebnisse")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.iter().find(|y| y.get("nr") == x.get("nr")))
+                    .ok_or("ergebnis")?;
+                let soll_v = s(soll_x, &["vorschlag_w_idnr"]).filter(|v| *v != "keiner");
+                if v.as_deref() != soll_v {
+                    diff.push(format!("nr {:?}: {v:?}", x.get("nr")));
+                }
+            }
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// The Finanzamt proposed by the answer Gewerbe or freier Beruf and the notice that goes with it
+/// (vw-gruend-014): decuma_verwaltung::taetigkeit and the rule data `einkommensteuer taetigkeit`.
+fn finanzamt(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::taetigkeit as t;
+    let g = &f["gegeben"];
+    let wohnsitz = s(g, &["wohnsitz", "finanzamt"]);
+    let leitung = s(g, &["ort_der_taetigkeit", "finanzamt"]);
+    let daten = r
+        .roh
+        .iter()
+        .find(|x| x.0 == decuma_regelwerk::Art::Einkommensteuer && x.1 == "taetigkeit")
+        .and_then(|x| x.2.as_array())
+        .ok_or("rule data einkommensteuer taetigkeit")?;
+    let mut diff = vec![];
+    for x in g.get("eingaben").and_then(Value::as_array).ok_or("eingaben")? {
+        let soll_x = f["erwartet"]["ergebnisse"]
+            .as_array()
+            .and_then(|a| a.iter().find(|y| y.get("nr") == x.get("nr")))
+            .ok_or("ergebnis")?;
+        let art = s(x, &["art_der_taetigkeit"]).unwrap_or_default();
+        let art = decuma_einkommensteuer::taetigkeit::antwort(art.split(" (").next().unwrap_or_default()).ok();
+        let v = t::finanzamt_vorschlag(art, wohnsitz, leitung);
+        let soll_v = s(soll_x, &["vorschlag"]).unwrap_or_default();
+        match v {
+            None if soll_v == "keiner" => {}
+            Some((fa, grund))
+                if soll_v.starts_with(fa) && soll_v.contains(grund.split(" (").next().unwrap_or(grund)) =>
+            {
+                let folgen = decuma_einkommensteuer::taetigkeit::folgen(daten, art.unwrap_or_default());
+                let mitteilung = s(soll_x, &["mitteilung"]).unwrap_or_default();
+                let gewerbeanzeige = folgen.iter().any(|x| x.key == "gewerbeanzeige");
+                if mitteilung.starts_with("Gewerbeanzeige") != gewerbeanzeige {
+                    diff.push(format!("nr {:?}: Gewerbeanzeige {gewerbeanzeige}", x.get("nr")));
+                }
+            }
+            v => diff.push(format!("nr {:?}: {v:?}", x.get("nr"))),
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, &["id"]).unwrap_or_default();
+    if id.starts_with("vw-vzp-") {
+        return vorauszahlung_person(r, f);
+    }
+    if id.starts_with("vw-idm-") {
+        return merkmale(f);
+    }
+    if id == "vw-gruend-014" {
+        return finanzamt(r, f);
+    }
     if id.starts_with("vw-ges-") {
         return gesellschafter(r, f);
     }

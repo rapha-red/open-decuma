@@ -207,6 +207,8 @@ Commands:
           Every recorded Bescheid, newest first.
   bescheid.record
           Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen.
+  betrieb.activity_guide
+          Before choosing Gewerbebetrieb or freiberuflich (taetigkeitsart of betrieb.create): what H 15.6 EStH and the BMF letter on Heilberufe say about the activity named, with the source, and what each answer entails (Gewerbeanzeige, Gewerbesteuer, IHK, § 141 AO, Istversteuerung, Anlage S or G, § 35 EStG) with the Finanzamt it points to.
   betrieb.create
           Add a Betrieb of one Person to a natürliche Person.
   betrieb.set_activity
@@ -215,6 +217,8 @@ Commands:
           Record the day the Finanzamt announced its notice that a Betrieb has to keep books (§ 141 Abs.
   betrieb.set_datev
           Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.
+  betrieb.set_tax_ids
+          Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay.
   buchung.correct
           Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.
   buchung.get
@@ -783,6 +787,8 @@ Commands:
           The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way.
   person.create
           Add the second Person to a natürliche Person (Zusammenveranlagung).
+  person.set_idnr
+          Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source.
   private.remove_master_record
           Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
   private.set_master_record
