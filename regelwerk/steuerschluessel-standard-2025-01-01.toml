@@ -1,0 +1,469 @@
+# 2025 version (issue #193; kb umsatzsteuer/ustva-2025-vordruck.md, "Was eine Version 2025 enthalten muss"): the
+# content of steuerschluessel-standard-2026-01-01.toml, valid for 2025 only: the same keys, rates, Steuerschuldner, Konten, periods and
+# payment rules (Vordruck USt 1 A 2025, BMF vom 09.12.2024 Abs. 1 and 5); the Anleitung cited is that of 2025.
+#
+# Steuerschlüssel: the Umsatzsteuer treatment a Buchungszeile states, with own, neutral
+# identifiers. A key states the treatment only (direction, rate, who owes the tax, taxable or not),
+# the rule that decides the Meldezeitraum, whether a Zusammenfassende Meldung follows and the tax
+# Konten it posts to. Which Kennzahl a treatment feeds is defined by the Formulardefinition of each
+# year (Filing 1), not here.
+#
+# Per entry: bezeichnung, richtung (ausgang, eingang), satz (percent as text; absent: no tax),
+# behandlung, steuer_schuldet (leistender, empfaenger; absent: no tax), konto_steuer (the tax owed),
+# konto_vorsteuer (the Vorsteuer), meldezeitraum (leistung: day of the performance;
+# leistung_und_rechnung: the later of performance and possession of the invoice, Abschnitt 15.2
+# Abs. 2 Satz 6 UStAE; rechnung: the day the invoice is issued, § 13 Abs. 1 Nr. 3 UStG;
+# rechnung_spaetestens_folgemonat: the invoice, at the latest the last day of
+# the month after the performance; keine: no Meldezeitraum; offen: the sources do not settle
+# the period, no deciding day is stored and the Buchung warns), anzahlung_bei_zahlung (a payment
+# before the performance decides the period: § 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4
+# Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; the capture refuses such a payment),
+# anzahlung_offen (whether such a payment decides the period is open: a payment before the
+# performance is refused), zeitraum_auch_bei_ist (the period rule holds under Istversteuerung too; otherwise an own
+# tax-free or non-taxable turnover is refused under Ist), zusammenfassende_meldung, eigenbeleg_zulaessig (allowed on a Beleg without an invoice under
+# §§ 14, 14a UStG), erklaerung_auch_kleinunternehmer (§ 18 Abs. 4a UStG), norm, hinweis.
+#
+# Not in this version: UST_0 (only where needed, § 12 Abs. 3 UStG), UST_ANDERER_SATZ (special case,
+# tax computed by hand), EUST (needs the customs document and an
+# explicit tax amount; the publisher's SKR04 list for 2026 has its Konto, 1433, not in this
+# subset).
+art = "steuerschluessel"
+kennung = "standard"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = false # NSTB_AUSLAND and UST_13B_AUSGANG: period of the Leistungsausführung by the kb's inference (reservation list); IGE: period of the Vorsteuer documented in the kb since 2026-11-24 (Abschnitt 15.10 Abs. 3 UStAE), flag left for the next audit
+zweite_ableitung = false
+golden_tests = false
+
+# ---------- Ausgangsseite ----------
+
+[[eintrag]]
+schluessel = "UST_19"
+bezeichnung = "Steuerpflichtiger Umsatz, 19 Prozent"
+richtung = "ausgang"
+satz = "19"
+behandlung = "steuerpflichtig zum allgemeinen Satz"
+steuer_schuldet = "leistender"
+konto_steuer = "3806"
+meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 1 Abs. 1 Nr. 1, § 12 Abs. 1, § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+
+[[eintrag]]
+schluessel = "UST_7"
+bezeichnung = "Steuerpflichtiger Umsatz, 7 Prozent"
+richtung = "ausgang"
+satz = "7"
+behandlung = "steuerpflichtig zum ermäßigten Satz"
+steuer_schuldet = "leistender"
+konto_steuer = "3801"
+meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 12 Abs. 2, § 13 Abs. 1 Nr. 1 Buchst. a UStG"
+
+# Tax owed only because an invoice shows it (§ 14c UStG): no Bemessungsgrundlage, the line is the
+# tax itself (Kennzahl 69). Konto 3851, the lists' own Konto for Kennzahl 69 (kb
+# accounting/konten-je-funktion-skr03-skr04.md). Its period is the issue of the invoice under Soll
+# and Ist alike (kb umsatzsteuer/storno-und-14c.md, Fall b1 and c, Fall f); a reduction after the
+# correction is a line on the other side in the period it is due, so Kennzahl 69 of that period
+# can be negative (kb "Minderung der Kennzahl 69": inference, reservation list of ADR 0039).
+[[eintrag]]
+schluessel = "UST_14C"
+bezeichnung = "In einer Rechnung unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG)"
+richtung = "ausgang"
+behandlung = "geschuldet nach § 14c UStG: der Mehrbetrag über der geschuldeten Steuer (Abs. 1) oder der ganze ausgewiesene Betrag (Abs. 2); ohne Bemessungsgrundlage"
+steuer_schuldet = "leistender"
+konto_steuer = "3851"
+meldezeitraum = "rechnung"
+zeitraum_auch_bei_ist = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 14c Abs. 1 und 2, § 13 Abs. 1 Nr. 3, § 13a Abs. 1 Nr. 4 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "FREI_IGL"
+bezeichnung = "Steuerfreie innergemeinschaftliche Lieferung"
+richtung = "ausgang"
+behandlung = "steuerfrei, Abnehmer mit USt-IdNr. in einem anderen Mitgliedstaat"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+# § 18b Satz 2 UStG fixes the period for every Unternehmer, Soll or Ist (kb
+# steuerschluessel-und-kennzahlen.md, Meldezeitraum je Kennzahl).
+zeitraum_auch_bei_ist = true
+zusammenfassende_meldung = true
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 4 Nr. 1 Buchst. b, § 6a, § 18b Satz 2 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "FREI_MIT_VST"
+bezeichnung = "Steuerfreier Umsatz mit Vorsteuerabzug (Ausfuhr nach § 4 Nr. 1 Buchst. a UStG, Fälle des § 4 Nr. 2 bis 7 UStG)"
+richtung = "ausgang"
+behandlung = "steuerfrei, Vorsteuerabzug bleibt"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 4 Nr. 1 Buchst. a, Nr. 2 bis 7, § 15 Abs. 3 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "FREI_OHNE_VST"
+bezeichnung = "Steuerfreier Umsatz ohne Vorsteuerabzug"
+richtung = "ausgang"
+behandlung = "steuerfrei nach § 4 Nr. 8 bis 29 UStG, Vorsteuerabzug ausgeschlossen"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 4 Nr. 8 bis 29, § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "KLEINUNTERNEHMER"
+bezeichnung = "Umsatz eines Kleinunternehmers"
+richtung = "ausgang"
+behandlung = "steuerfrei nach § 19 Abs. 1 Satz 1 UStG, Vorsteuerabzug ausgeschlossen; Kennzahl 48 nur, wenn überhaupt eine Voranmeldung abzugeben ist"
+# Meldezeitraum: Anleitung USt 1 E 2025 zu Zeile 23 (which names § 19 Abs. 1 UStG turnover):
+# "Anzahlungen zu steuerfreien Umsätzen tragen Sie bitte nicht ein. Den Gesamtbetrag ... geben Sie
+# bitte im Voranmeldungszeitraum der Leistungsausführung an."
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 19 Abs. 1 UStG; § 15 Abs. 2 Satz 1 Nr. 1 UStG"
+hinweis = "Nur solange der Status Kleinunternehmer gilt. Kennzahl 48 im Zeitraum der Leistungsausführung, Anzahlungen nicht eintragen (Anleitung USt 1 E 2025 zu Zeile 23)."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+abgerufen_am = 2026-11-22
+
+[[eintrag]]
+schluessel = "NSTB_EU_B2B"
+bezeichnung = "Sonstige Leistung an einen Unternehmer in einem anderen EU-Staat"
+richtung = "ausgang"
+behandlung = "im Inland nicht steuerbar, Leistungsort beim Empfänger, der die Steuer dort schuldet"
+meldezeitraum = "leistung"
+# § 18b Satz 3 UStG fixes the period for every Unternehmer, Soll or Ist (kb
+# steuerschluessel-und-kennzahlen.md, Meldezeitraum je Kennzahl).
+zeitraum_auch_bei_ist = true
+zusammenfassende_meldung = true
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 3a Abs. 2, § 18b Satz 1 Nr. 2 und Satz 3 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NSTB_AUSLAND"
+bezeichnung = "Nicht steuerbarer Umsatz mit Leistungsort im Drittland"
+richtung = "ausgang"
+behandlung = "im Inland nicht steuerbar, Leistungsort nicht im Inland"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 3a Abs. 2 UStG"
+# internal (ADR 0039, not shown, reservation list): the period of the Leistungsausführung is the
+# kb's inference from the Anleitung USt 1 E 2025 zu Zeile 36 (steuerschluessel-und-kennzahlen.md,
+# Meldezeitraum je Kennzahl: Folgerung); the Kennzahl carries no tax, so it is computed (owner
+# decision 2026-11-24, ADR 0039 gate criterion).
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "UST_13B_AUSGANG"
+bezeichnung = "Steuerpflichtiger Umsatz, für den der Leistungsempfänger die Steuer schuldet"
+richtung = "ausgang"
+behandlung = "steuerpflichtig im Inland, Steuerschuldner ist der Leistungsempfänger"
+steuer_schuldet = "empfaenger"
+meldezeitraum = "leistung"
+# internal (ADR 0039): whether a payment received before the performance goes into Kz 60 in the
+# period of receipt is open in the kb (Meldezeitraum je Kennzahl): such a payment is refused.
+anzahlung_offen = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 13b Abs. 1, 2 und 5 UStG"
+# internal (ADR 0039, not shown, reservation list): the period of the Leistungsausführung is the
+# kb's inference from the Anleitung USt 1 E 2025 zu Zeile 34 (steuerschluessel-und-kennzahlen.md,
+# Meldezeitraum je Kennzahl: Folgerung); the Kennzahl carries no tax, so it is computed (owner
+# decision 2026-11-24, ADR 0039 gate criterion).
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "NSTB_INLAND"
+bezeichnung = "Im Inland nicht steuerbar (Innenumsatz)"
+richtung = "ausgang"
+behandlung = "nicht steuerbar, keine Angabe in der Voranmeldung"
+meldezeitraum = "keine"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "Anleitung USt 1 E 2025 zu Zeile 36"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2025"
+abgerufen_am = 2026-11-27
+
+# ---------- Eingangsseite ----------
+
+[[eintrag]]
+schluessel = "VST_19"
+bezeichnung = "Vorsteuer aus einer Rechnung, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Vorsteuerabzug aus der Rechnung eines anderen Unternehmers"
+konto_vorsteuer = "1406"
+meldezeitraum = "leistung_und_rechnung"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
+# internal (ADR 0039, not shown): Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben
+hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "VST_7"
+bezeichnung = "Vorsteuer aus einer Rechnung, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "Vorsteuerabzug aus der Rechnung eines anderen Unternehmers"
+konto_vorsteuer = "1401"
+meldezeitraum = "leistung_und_rechnung"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG, §§ 33 bis 35 UStDV"
+# internal (ADR 0039, not shown): Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE, kb umsatzsteuer/soll-und-istversteuerung.md). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben
+hinweis = "Zeitraum, in dem Leistung und Besitz der Rechnung erstmals beide vorliegen (Abschnitt 15.2 Abs. 2 Satz 6 UStAE). Besitz liegt zwischen Rechnungsdatum und Eingang in Decuma; fallen beide in verschiedene Monate, ist der Tag des Rechnungseingangs anzugeben"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "VST_KEINE"
+bezeichnung = "Eingangsleistung ohne Vorsteuerabzug"
+richtung = "eingang"
+behandlung = "kein Vorsteuerabzug; der Bruttobetrag ist Aufwand oder Anschaffungskosten"
+meldezeitraum = "keine"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 15 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "EUST"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer"
+richtung = "eingang"
+behandlung = "Vorsteuer aus der entstandenen Einfuhrumsatzsteuer für Gegenstände, die für das Unternehmen eingeführt wurden; der Betrag steht im zollamtlichen Beleg (die Zeile ist der Betrag der Steuer selbst)"
+meldezeitraum = "leistung"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§ 1 Abs. 1 Nr. 4, § 15 Abs. 1 Satz 1 Nr. 2, § 21 UStG; Abschnitt 15.11 Abs. 1 Satz 2 Nr. 2 UStAE"
+hinweis = "Nachweis durch den zollamtlichen Beleg; als Leistungsdatum gilt der Tag, an dem die Einfuhrumsatzsteuer entstanden ist."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "IGE_19"
+bezeichnung = "Innergemeinschaftlicher Erwerb, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "steuerpflichtiger Erwerb eines Gegenstands aus einem anderen Mitgliedstaat"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3804"
+konto_vorsteuer = "1404"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
+# internal (ADR 0039, not shown): Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]
+hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht und zählt in derselben Voranmeldung (Abschnitt 15.10 Abs. 3 UStAE)."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "IGE_7"
+bezeichnung = "Innergemeinschaftlicher Erwerb, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "steuerpflichtiger Erwerb eines Gegenstands aus einem anderen Mitgliedstaat"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3802"
+konto_vorsteuer = "1402"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 1 Abs. 1 Nr. 5, § 1a, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3, § 18 Abs. 4a UStG"
+# internal (ADR 0039, not shown): Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert]
+hinweis = "Die Vorsteuer wird mit dem Tag der Erwerbsteuer gebucht und zählt in derselben Voranmeldung (Abschnitt 15.10 Abs. 3 UStAE)."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "IGE_FREI"
+bezeichnung = "Steuerfreier innergemeinschaftlicher Erwerb"
+richtung = "eingang"
+behandlung = "steuerfreier Erwerb"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = false
+erklaerung_auch_kleinunternehmer = false
+norm = "§§ 4b, 25c UStG; Anleitung USt 1 E 2025 zu den Zeilen 24 bis 29"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__4b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_EU_19"
+bezeichnung = "Sonstige Leistung eines Unternehmers aus einem anderen EU-Staat, Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_EU_7"
+bezeichnung = "Sonstige Leistung eines Unternehmers aus einem anderen EU-Staat, Steuer schuldest du, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3835"
+konto_vorsteuer = "1408"
+meldezeitraum = "leistung"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_AUSLAND_19"
+bezeichnung = "Leistung eines im Ausland ansässigen Unternehmers, Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_AUSLAND_7"
+bezeichnung = "Leistung eines im Ausland ansässigen Unternehmers, Steuer schuldest du, 7 Prozent"
+richtung = "eingang"
+satz = "7"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3835"
+konto_vorsteuer = "1408"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 1 und Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_INLAND_SONST"
+bezeichnung = "Übrige Fälle des § 13b Abs. 2 UStG (z. B. Bauleistung an Bauleistende), Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 2, 4 bis 12 und Abs. 5, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+hinweis = "nur mit 19 Prozent angelegt"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "RC_GRESTG"
+bezeichnung = "Umsatz, der unter das Grunderwerbsteuergesetz fällt, Steuer schuldest du, 19 Prozent"
+richtung = "eingang"
+satz = "19"
+behandlung = "Leistungsempfänger schuldet die Steuer; Vorsteuer, soweit abziehbar"
+steuer_schuldet = "empfaenger"
+konto_steuer = "3837"
+konto_vorsteuer = "1407"
+meldezeitraum = "rechnung_spaetestens_folgemonat"
+anzahlung_bei_zahlung = true
+zusammenfassende_meldung = false
+eigenbeleg_zulaessig = true
+erklaerung_auch_kleinunternehmer = true
+norm = "§ 13b Abs. 2 Nr. 3 und Abs. 5 Satz 1, § 9 Abs. 3, § 15 Abs. 1 Satz 1 Nr. 4, § 18 Abs. 4a UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-23

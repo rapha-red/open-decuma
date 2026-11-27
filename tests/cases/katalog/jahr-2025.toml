@@ -1,0 +1,38 @@
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/jahr-2025.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ustva-2025-001"
+quelle_kb = "kb/umsatzsteuer/ustva-2025-vordruck.md, Abschnitte „Ergebnis“ und „Anwendung“"
+norm = "§ 12 Abs. 1 und 2, § 13 Abs. 1 Nr. 1 Buchst. a, § 15 Abs. 1 Satz 1 Nr. 1 UStG; BMF vom 09.12.2024 Abs. 1 und 5; Vordruck USt 1 A 2025 Zeilen 13, 14, 37, 38, 50"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2025-03-14", rechnungsdatum = "2025-03-17", gegenpartei = "Unternehmer, Inland" }, { nr = 2, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "7", netto = "500.00", steuer = "35.00", leistungsdatum = "2025-03-20", rechnungsdatum = "2025-03-20", gegenpartei = "Unternehmer, Inland" }, { nr = 3, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2025-03-03", rechnungsdatum = "2025-03-03", rechnung_erhalten = "2025-03-03", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2025-03", vorgaenge = [1, 2, 3], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "86", zeile = 14, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 14", zeile = 14, gemeldet = "35.00" }, { feld = "Zeile 37", zeile = 37, gemeldet = "225.00" }, { kz = "66", zeile = 38, gemeldet = "190.00" }, { feld = "Zeile 45", zeile = 45, gemeldet = "35.00" }, { feld = "Zeile 48", zeile = 48, gemeldet = "35.00" }, { kz = "83", zeile = 50, gemeldet = "35.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-2025-002"
+quelle_kb = "kb/umsatzsteuer/ustva-2025-vordruck.md, Abschnitte „Ergebnis“ (Steuersätze) und „Anwendung“"
+norm = "§ 12 Abs. 1 und Abs. 2 Nr. 15 UStG; BMF vom 22.12.2025, III C 2 - S 7220/00023/014/027, Rn. 2 und 3; § 15 Abs. 1 Satz 1 Nr. 1 und Abs. 1a Satz 2 UStG; Vordruck USt 1 A 2025 Zeile 38"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", kategorie = "Bewirtung von Geschäftspartnern im Restaurant (Anlass und Teilnehmer nötig)", behandlung = "Vorsteuer aus Rechnung", posten = [{ art = "Speisen", steuersatz = "19", netto = "100.00", steuer = "19.00" }, { art = "Getränke", steuersatz = "19", netto = "30.00", steuer = "5.70" }], leistungsdatum = "2025-06-12", rechnungsdatum = "2025-06-12", rechnung_erhalten = "2025-06-12", gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2025-06", vorgaenge = [1], kennzahlen = [{ feld = "Zeile 37", zeile = 37, gemeldet = "0.00" }, { kz = "66", zeile = 38, gemeldet = "24.70" }, { feld = "Zeile 45", zeile = 45, gemeldet = "-24.70" }, { feld = "Zeile 48", zeile = 48, gemeldet = "-24.70" }, { kz = "83", zeile = 50, gemeldet = "-24.70" }], ergebnis = "Überschuss" }] }
+
+[[fall]]
+id = "ustva-2025-003"
+quelle_kb = "kb/umsatzsteuer/ustva-2025-vordruck.md, Abschnitte „Was eine Version 2025 enthalten muss“ (Restaurantbeleg) und „Offene Punkte“"
+norm = "§ 12 Abs. 1 und Abs. 2 Nr. 15 UStG; BMF vom 22.12.2025 Rn. 2 und 3"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", kategorie = "Bewirtung von Geschäftspartnern im Restaurant (Anlass und Teilnehmer nötig)", posten = [{ art = "Speisen", steuersatz = "7", netto = "80.00", steuer = "5.60" }, { art = "Getränke", steuersatz = "19", netto = "20.00", steuer = "3.80" }], leistungsdatum = "2025-10-14", rechnungsdatum = "2025-10-14", rechnung_erhalten = "2025-10-14", gegenpartei = "Unternehmer, Inland" }] }
+
+[[fall]]
+id = "ustva-2025-004"
+quelle_kb = "kb/umsatzsteuer/ustva-2025-vordruck.md, Abschnitte „Ergebnis“ und „Rechtsgrundlagen“"
+norm = "Vordruck USt 1 A 2025 Zeile 55 (Kz 23); Vordruck USt 1 A 2026 Zeile 55 (Kz 500); BMF vom 09.12.2024 Abs. 1; BMF vom 29.12.2025 Rn. 1"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, zeitraeume = ["2025-12", "2026-01"] }
+erwartet = { vordruck_zeile_55 = [{ zeitraum = "2025-12", kz = "23", werte = "1 = Ja" }, { zeitraum = "2026-01", kz = "500", werte = "1 bis 4 (Grund der ergänzenden Angaben)" }] }
+
+[[fall]]
+id = "ustva-2025-005"
+quelle_kb = "kb/umsatzsteuer/ustva-2025-vordruck.md, Abschnitt „Was eine Version 2025 enthalten muss“ (Zeiträume vor 2025)"
+norm = "BMF vom 09.12.2024 Abs. 1 (Muster ab Januar 2025); § 18 Abs. 1 UStG"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2024-12-10", rechnungsdatum = "2024-12-10", gegenpartei = "Unternehmer, Inland" }] }
