@@ -1794,6 +1794,15 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         // with its Nachtrag): a value of the books to its line of the scheme, then to its form line.
         "ja-steuer-038" | "ja-steuer-039" | "ja-steuer-040" => {
             let e = e.ok_or("erwartet")?;
+            // Zeile 95 takes the Kapitalrücklage only, never the gezeichnetes Kapital (§ 27 Abs. 1 Satz 1
+            // KStG; kb-verify-5), in both Kontenrahmen.
+            // Gezeichnetes Kapital: SKR04 2900-2908, SKR03 0800-0809 (kb verwaltung/gesellschafter-stammdaten.md).
+            for (kr, nennkapital) in [("skr04", "2900-2908"), ("skr03", "0800-0809")] {
+                let k = decuma_erklaerung::ertrag_befehle::einlage_konten(&plan(kr));
+                if k.is_empty() || k.iter().any(|n| decuma_regelwerk::im_bereich(nennkapital, n)) {
+                    return Err(format!("{kr}: Zeile 95 Konten {k:?}"));
+                }
+            }
             let jahr: i32 = s(g.get("mandant").ok_or("mandant")?, "wirtschaftsjahr")
                 .and_then(|x| x.parse().ok())
                 .ok_or("wirtschaftsjahr")?;

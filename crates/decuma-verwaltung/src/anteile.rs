@@ -155,6 +155,28 @@ async fn zeilen(ctx: &mut Ctx) -> Result<Vec<(Uuid, Angaben, chrono::DateTime<ch
         .collect())
 }
 
+/// The Kirchensteuermerkmal a computation reads for each Gesellschafter (by name): the one of the
+/// newest record, which holds the latest answer of the Bundeszentralamt (None: a Nullwert or not
+/// kirchensteuerpflichtig). An earlier Merkmal stays in the records as archive for the audit and the
+/// retention export and is read by no computation, not even for a Zufluss of an earlier year (kb
+/// verwaltung/gewinnausschuettung-gmbh.md, "Kirchensteuer"; case vw-aus-018).
+/// Every name a Gesellschafter's records carried maps to it.
+pub fn operative_merkmale(rows: &[(Uuid, Angaben)]) -> BTreeMap<String, Option<Kirchensteuermerkmal>> {
+    let mut neu: BTreeMap<Uuid, &Angaben> = BTreeMap::new();
+    for (id, a) in rows {
+        neu.insert(*id, a);
+    }
+    rows.iter()
+        .map(|(id, a)| (a.name.clone(), neu[id].kirchensteuermerkmal.clone()))
+        .collect()
+}
+
+/// `operative_merkmale` of the stored records.
+pub async fn merkmale(ctx: &mut Ctx) -> Result<BTreeMap<String, Option<Kirchensteuermerkmal>>, Error> {
+    let rows: Vec<(Uuid, Angaben)> = zeilen(ctx).await?.into_iter().map(|(i, a, _)| (i, a)).collect();
+    Ok(operative_merkmale(&rows))
+}
+
 /// The Gesellschafter holding a share on `am`: per id the newest row valid on that day.
 pub fn am_tag(rows: &[(Uuid, Angaben)], am: NaiveDate) -> Vec<(Uuid, Angaben)> {
     let mut je: BTreeMap<Uuid, &Angaben> = BTreeMap::new();

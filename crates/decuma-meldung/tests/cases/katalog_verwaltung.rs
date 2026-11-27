@@ -871,6 +871,68 @@ fn ausschuettung(r: &Regeln, f: &Value) -> Result<(), String> {
             soll(e, "summe_abzug", summe, &mut diff);
         }
         "vw-aus-016" => return steuerbescheinigung(r, &w, f),
+        // The Merkmal after a Nullwert: the answers as records of one Gesellschafter (A), another
+        // Gesellschafter (B) with one answer and an informal notice (no record); the computation reads
+        // the Merkmal of the newest record only, the earlier one stays as archive.
+        "vw-aus-018" => {
+            use decuma_verwaltung::anteile as an;
+            let rec = |id: u128, name: &str, ab: &str, m: Option<(i64, i32)>| -> (decuma_core::Uuid, an::Angaben) {
+                let m = m.map(|(satz, jahr)| serde_json::json!({ "satz": satz.to_string(), "year": jahr }));
+                let a = serde_json::json!({ "valid_from": ab, "name": name, "kind": "natuerliche_person",
+                    "geschaeftsanteil": "12500", "kirchensteuermerkmal": m });
+                (decuma_core::Uuid::from_u128(id), serde_json::from_value(a).unwrap())
+            };
+            let mut antworten = vec![];
+            for x in g["antworten"].as_array().ok_or("antworten")? {
+                let jahr: i32 = s(x, &["gilt_fuer"]).and_then(|j| j.parse().ok()).ok_or("gilt_fuer")?;
+                let m = s(x, &["merkmal"]).ok_or("merkmal")?;
+                let satz = m
+                    .strip_prefix("Kirchensteuersatz ")
+                    .and_then(|r| r.split(',').next()?.parse().ok());
+                antworten.push(rec(1, "A", &format!("{}-01-01", jahr - 1), satz.map(|s| (s, jahr))));
+            }
+            antworten.push(rec(2, "B", "2026-01-01", Some((8, 2027))));
+            let op = an::operative_merkmale(&antworten);
+            let satz = |name: &str, zu: chrono::NaiveDate| {
+                a::kirchensteuer_satz(op[name].as_ref().map(|m| (m.satz, m.jahr)), zu)
+            };
+            let tag = |x: &str| x.parse::<chrono::NaiveDate>().unwrap();
+            for soll_ in e["ergebnis"].as_array().ok_or("ergebnis")? {
+                match soll_["nr"].as_integer() {
+                    Some(2) => {
+                        let ab = a::abzug(
+                            &w,
+                            brutto,
+                            a::Empfaenger::Person {
+                                kirchensteuer_satz: satz("A", tag("2027-06-30")),
+                            },
+                            None,
+                        );
+                        pruefe(&ab, soll_, &mut diff);
+                    }
+                    Some(3) if satz("A", tag("2026-07-15")).is_some() => diff.push("the earlier Merkmal is read".into()),
+                    Some(4) if satz("B", tag("2027-06-30")) != Some(Betrag::from(8)) => {
+                        diff.push("an informal notice changed the Merkmal".into())
+                    }
+                    _ => {}
+                }
+            }
+        }
+        "vw-aus-019" => {
+            for (x, soll_) in g["mandanten"]
+                .as_array()
+                .ok_or("mandanten")?
+                .iter()
+                .zip(e["ergebnis"].as_array().ok_or("ergebnis")?)
+            {
+                let ist = decuma_verwaltung::steuerbescheinigung::schuldner(s(x, &["name"]).unwrap_or_default());
+                match (ist, soll_["ausgestellt"].as_bool()) {
+                    (Ok(n), Some(true)) if Some(n.as_str()) == s(soll_, &["bezeichnung_des_schuldners"]) => {}
+                    (Err(e), Some(false)) if e.next_step_de.as_deref() == s(soll_, &["naechster_schritt"]) => {}
+                    (x, _) => diff.push(format!("nr {}: {:?}", soll_["nr"], x.map_err(|e| e.message))),
+                }
+            }
+        }
         "vw-aus-017" => {
             use decuma_verwaltung::steuerbescheinigung as sb;
             let betr = |v: &Value| -> Result<sb::Betraege, String> {

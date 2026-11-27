@@ -3115,9 +3115,10 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 diff.push(format!("Arelle: {a}"));
             }
         }
-        // One Konto per rule of the mapping, in both Kontenrahmen; and every Konto of the rule data
-        // but the Vortragskonten has a row (kb, Folgen für die Software).
-        "ja-ebilanz-032" | "ja-ebilanz-037" | "ja-ebilanz-042" => {
+        // One Konto per rule of the mapping, in both Kontenrahmen (044: each Konto in one of them, the
+        // catch-alls below the sums of Aktiva A. III. 3. and 6.); and every Konto of the rule data but
+        // the Vortragskonten has a row (kb, Folgen für die Software).
+        "ja-ebilanz-032" | "ja-ebilanz-037" | "ja-ebilanz-042" | "ja-ebilanz-044" => {
             let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
             let flat: Vec<eb::Position> = taxonomie()
                 .ok_or("positions")?
@@ -3127,7 +3128,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             for kr in ["skr04", "skr03"] {
                 let z = eb::regeldaten(&alle, kr).ok_or("rule data")?.zuordnung;
                 for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
-                    let nr = s(k, kr).unwrap();
+                    let Some(nr) = s(k, kr) else { continue };
                     let text = s(k, "saldo").unwrap();
                     let v = if text.starts_with("Haben") {
                         -Betrag::ONE_HUNDRED

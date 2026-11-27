@@ -701,7 +701,7 @@ pub(crate) async fn erfassen(
         }
         crate::zahlungsdienstleister::gebuehr_satz_pruefen(
             n,
-            &k.schluessel,
+            k.payment_or_platform_fee,
             z.steuersatz,
             z.steuerschluessel.as_deref(),
         )?;

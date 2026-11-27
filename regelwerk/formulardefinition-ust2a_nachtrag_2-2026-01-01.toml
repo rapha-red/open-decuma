@@ -1,0 +1,48 @@
+# Nachtrag 2 to formulardefinition ust2a 2026 (regelwerk/README.md, "Nachtrag"; fix26): Kennzahl 196 (sonstige
+# Leistungen nach § 3 Absatz 9a UStG zu 7 Prozent) and its tax stand in Zeile 29 of the Vordruck USt 2 A 2026, not
+# in Zeile 26 (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Laufende Wertabgabe je
+# Voranmeldungszeitraum", Nr. 3: line to Kennzahl by the position in the PDF, 24/177, 25/178, 26/179, 27/275,
+# 28/195, 29/196, 30/157, 31/158, 32/159, 33/155). Superseded (ADR 0019, amendment fix26): the entries 196 and
+# z26.steuer.196 of ust2a_nachtrag_1, line and Fundstelle only; their keys stay so the sum of Zeile 41 still
+# names them. Kennzahlen 195, 158 and 159 have no Steuerschlüssel and stay without a field.
+art = "formulardefinition"
+kennung = "ust2a_nachtrag_2"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf?__blob=publicationFile&v=5"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "196"
+supersedes = true
+typ = "feld"
+kennzahl = "196"
+zeile = 29
+art = "bemessungsgrundlage"
+einheit = "euro"
+vor = "z41"
+label = "ust2a.196"
+bezeichnung = "Sonstige Leistungen nach § 3 Absatz 9a UStG zu 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_7_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Vordruck USt 2 A 2026, Zeile 29"
+
+[[eintrag]]
+schluessel = "z26.steuer.196"
+supersedes = true
+typ = "feld"
+zeile = 29
+art = "steuer"
+einheit = "cent"
+vor = "z41"
+label = "ust2a.z26.steuer.196"
+bezeichnung = "Steuer zu Kennzahl 196"
+auswahl = [{ schluessel = ["UST_7_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+aus = "196"
+fundstelle = "Vordruck USt 2 A 2026, Zeile 29"

@@ -1,0 +1,200 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 6 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; fix26): Aktiva A. III. 3. Beteiligungen and
+# A. III. 6. sonstige Ausleihungen (kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, table
+# "Zuordnung der Konten der Regeldaten", rows 0820 / 0510 and 0940 / 0550, and "Auffangposition je Posten der
+# Gliederung (Regel 6)"; case ja-ebilanz-044). Both positions are sums in the taxonomy 6.9; the Konten of the list
+# carry neither the legal form of the Beteiligung nor the kind of the Ausleihung, so they go to the catch-alls
+# below the sums (particip.other, otherLoans.misc). Superseded (ADR 0019, amendment fix26): the rows skr04.0820,
+# skr03.0510, skr04.0940 and skr03.0550 of ebilanz_nachtrag_1, which put the value on the sum, and the positions
+# bs.ass.fixAss.fin.particip and bs.ass.fixAss.fin.otherLoans of the same Nachtrag, which the taxonomy marks as
+# Mussfeld. New: the catch-alls with the Mussfelder beside them (scripts/ebilanz-taxonomie.py regeldaten,
+# identifiers and structure only) and the range rows of both Posten by the Gliederung of the rule data
+# (regelwerk/gliederung-hgb-2026-01-01.toml). SKR03 0580-0586 (Ausleihungen an Gesellschafter, a "davon" line of
+# the taxonomy, no catch-all) keep "Konto zuordnen".
+art = "abschluss"
+kennung = "ebilanz_nachtrag_6"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-ebilanz-044
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip"
+supersedes = true
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.corporations"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans"
+supersedes = true
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.assetManaging"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.otherLoans"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.misc"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.otherLoans"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+auffang = true
+
+[[eintrag]]
+schluessel = "skr04.0820"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0820"
+soll = "bs.ass.fixAss.fin.particip.other"
+haben = "bs.ass.fixAss.fin.particip.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zeile 0820 der Tabelle „Zuordnung der Konten der Regeldaten“"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0510"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0510"
+soll = "bs.ass.fixAss.fin.particip.other"
+haben = "bs.ass.fixAss.fin.particip.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zeile 0510 der Tabelle „Zuordnung der Konten der Regeldaten“"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0940"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0940"
+soll = "bs.ass.fixAss.fin.otherLoans.misc"
+haben = "bs.ass.fixAss.fin.otherLoans.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zeile 0940 der Tabelle „Zuordnung der Konten der Regeldaten“"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0550"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0550"
+soll = "bs.ass.fixAss.fin.otherLoans.misc"
+haben = "bs.ass.fixAss.fin.otherLoans.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zeile 0550 der Tabelle „Zuordnung der Konten der Regeldaten“"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0820-0879"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0820-0879"
+soll = "bs.ass.fixAss.fin.particip.other"
+haben = "bs.ass.fixAss.fin.particip.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.3; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0510-0519"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0510-0519"
+soll = "bs.ass.fixAss.fin.particip.other"
+haben = "bs.ass.fixAss.fin.particip.other"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.3; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr04.0930-0979"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0930-0979"
+soll = "bs.ass.fixAss.fin.otherLoans.misc"
+haben = "bs.ass.fixAss.fin.otherLoans.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.6; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0540-0550"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0540-0550"
+soll = "bs.ass.fixAss.fin.otherLoans.misc"
+haben = "bs.ass.fixAss.fin.otherLoans.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.6; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }
+
+[[eintrag]]
+schluessel = "skr03.0590"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0590"
+soll = "bs.ass.fixAss.fin.otherLoans.misc"
+haben = "bs.ass.fixAss.fin.otherLoans.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.6; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-27 }

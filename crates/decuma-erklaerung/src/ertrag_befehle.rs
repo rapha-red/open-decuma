@@ -790,8 +790,20 @@ pub async fn als_meldung(
     Ok(b)
 }
 
-/// The Einlagen of the year in the Kapitalrücklage (Konten of the position passiva.A.II): Haben
-/// minus Soll of the year, without the Saldenvortrag.
+/// The Konten whose Einlagen Anlage KSt 1 F Zeile 95 takes: the Kapitalrücklage (position
+/// passiva.A.II) only. Einlagen into the Nennkapital (gezeichnetes Kapital, passiva.A.I) never: the
+/// steuerliches Einlagekonto shows only the Einlagen not made into the Nennkapital (§ 27 Abs. 1 Satz 1
+/// KStG; kb koerperschaftsteuer-erklaerung.md, line table 2025, Zeile 95).
+pub fn einlage_konten(plan: &decuma_buchhaltung::journal::Plan) -> Vec<String> {
+    plan.konten
+        .values()
+        .filter(|k| k.position.as_deref() == Some("passiva.A.II"))
+        .map(|k| k.nummer.clone())
+        .collect()
+}
+
+/// The Einlagen of the year in the Kapitalrücklage (`einlage_konten`): Haben minus Soll of the
+/// year, without the Saldenvortrag.
 async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
     let (von, bis) = (
@@ -801,12 +813,7 @@ async fn einlagen_kapitalruecklage(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, E
     let Ok(plan) = decuma_buchhaltung::journal::plan(ctx, betrieb, bis, false).await else {
         return Ok(Betrag::ZERO);
     };
-    let konten: Vec<String> = plan
-        .konten
-        .values()
-        .filter(|k| k.position.as_deref() == Some("passiva.A.II"))
-        .map(|k| k.nummer.clone())
-        .collect();
+    let konten = einlage_konten(&plan);
     Ok(sqlx::query_scalar(
         "select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end), 0)
            from buchungszeile l join buchung b on b.id = l.buchung_id
