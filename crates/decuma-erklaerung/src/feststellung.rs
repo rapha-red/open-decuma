@@ -163,8 +163,11 @@ fn grenze(k: impl Into<String>) -> Offen {
     }
 }
 
+/// Rounded to cents and always shown with two places (the form's percent field reads "60.00").
 fn cent(b: Betrag) -> Betrag {
-    b.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+    let mut b = b.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    b.rescale(2);
+    b
 }
 
 pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
