@@ -646,6 +646,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
             antrag_id,
             bescheid_id: None,
+            anlagen: vec![],
+            conditional: false,
         });
     }
     Ok(out)
