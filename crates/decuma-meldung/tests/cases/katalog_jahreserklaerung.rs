@@ -64,7 +64,7 @@ pub(crate) fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Valu
 }
 
 /// The rules of the schemes of a year, None when the year has no version.
-fn regeln(jahr: i32) -> Option<Regeln> {
+pub(crate) fn regeln(jahr: i32) -> Option<Regeln> {
     Regeln::aus(
         Saetze::aus(&abschluss("ertragsteuern", jahr)?)?,
         &abschluss("erklaerung", jahr)?,

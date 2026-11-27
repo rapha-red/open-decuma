@@ -94,6 +94,10 @@ pub struct Zeile {
     /// `formularzeilen`), e.g. "Anlage GK, Zeile 11".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formularzeile: Option<String>,
+    /// Each line of the official form the value fills, with the amount it takes there
+    /// (`ertrag_befehle::formular`); the input sheet is built from it.
+    #[serde(skip)]
+    pub formular: Vec<(String, Betrag)>,
     /// berechnet, angabe, markierung or rechenschritt.
     #[serde(rename = "origin")]
     pub herkunft: String,
@@ -642,6 +646,70 @@ pub struct Blattzeile {
     pub wert: String,
 }
 
+/// The input sheet of the rows of a Meldung: one entry per line of an official form, in the order
+/// of the forms and their lines; a line several rows fill takes their sum (Anlage GK 90: Bewirtung
+/// and Geschenke; 201: Zeile 160 minus Zeile 156). The rows without a line follow in the order of
+/// the scheme, with their own value.
+pub fn blatt(zeilen: &[Zeile]) -> Vec<Blattzeile> {
+    const VORDRUCKE: [&str; 7] = [
+        "KSt 1",
+        "Anlage GK",
+        "Anlage ZVE",
+        "Anlage Z",
+        "Anlage Verluste",
+        "Anlage KSt 1 F",
+        "GewSt 1 A",
+    ];
+    let mut mit: Vec<(String, Betrag, Blattzeile)> = vec![];
+    let mut ohne = vec![];
+    for z in zeilen {
+        let Some(w) = z.wert else { continue };
+        if z.formular.is_empty() {
+            ohne.push(Blattzeile {
+                nr: z.nr,
+                formularzeile: None,
+                bezeichnung: z.bezeichnung.clone(),
+                wert: w.to_string(),
+            });
+        }
+        for (linie, v) in &z.formular {
+            match mit.iter_mut().find(|m| m.0 == *linie) {
+                Some(m) => {
+                    m.1 += *v;
+                    m.2.bezeichnung = format!("{} + {}", m.2.bezeichnung, z.bezeichnung);
+                }
+                None => mit.push((
+                    linie.clone(),
+                    *v,
+                    Blattzeile {
+                        nr: z.nr,
+                        formularzeile: Some(linie.clone()),
+                        bezeichnung: z.bezeichnung.clone(),
+                        wert: String::new(),
+                    },
+                )),
+            }
+        }
+    }
+    let ordnung = |linie: &str| {
+        let (vordruck, zeile) = linie.split_once(", Zeile ").unwrap_or((linie, ""));
+        let ziffern: String = zeile.chars().take_while(char::is_ascii_digit).collect();
+        (
+            VORDRUCKE.iter().position(|v| *v == vordruck).unwrap_or(VORDRUCKE.len()),
+            ziffern.parse::<u32>().unwrap_or(u32::MAX),
+            zeile[ziffern.len()..].to_string(),
+        )
+    };
+    mit.sort_by_key(|m| ordnung(&m.0));
+    mit.into_iter()
+        .map(|(_, v, b)| Blattzeile {
+            wert: zwei(v).to_string(),
+            ..b
+        })
+        .chain(ohne)
+        .collect()
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "JahrMeldungBegonnen")]
 pub struct Begonnen {
@@ -670,24 +738,13 @@ impl<const A: usize> Command for Uebermitteln<A> {
             return Err(gesperrt(a));
         }
         let f = s.f.gueltige(&s.hash).ok_or_else(angaben::keine_gueltige)?;
-        let blatt: Vec<Blattzeile> =
-            s.b.zeilen
-                .iter()
-                .filter_map(|z| {
-                    Some(Blattzeile {
-                        nr: z.nr,
-                        formularzeile: z.formularzeile.clone(),
-                        bezeichnung: z.bezeichnung.clone(),
-                        wert: s.werte.get(&z.schluessel)?.clone(),
-                    })
-                })
-                .collect();
+        let blatt = blatt(&s.b.zeilen);
         if a.ohne_formularzeilen() {
             if blatt.iter().any(|z| z.formularzeile.is_some()) {
                 ctx.warn(
                     "without_form_lines",
-                    "The input sheet follows the order of the scheme; the line of the official form stands beside the lines that have one here.",
-                    "Das Eingabeblatt folgt dem Rechenschema; die Zeile des amtlichen Formulars steht bei den Zeilen, die hier eine haben.",
+                    "The input sheet lists the lines of the official forms in their order; the values without a line follow in the order of the scheme.",
+                    "Das Eingabeblatt nennt die Zeilen der amtlichen Vordrucke in ihrer Reihenfolge; die Werte ohne Zeile folgen in der Reihenfolge des Rechenschemas.",
                 );
             } else {
                 ctx.warn(
@@ -963,10 +1020,72 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Contributions to the capital reserve",
     ),
     (
-        "investitionsabzug",
-        "Investitionsabzugsbetrag",
-        "Investitionsabzugsbetrag",
+        "investitionsabzug_deducted",
+        "Investitionsabzugsbeträge des Jahres",
+        "Investitionsabzugsbeträge deducted in the year",
     ),
+    (
+        "investitionsabzug_added_back",
+        "Hinzurechnung von Investitionsabzugsbeträgen",
+        "Investitionsabzugsbeträge added back",
+    ),
+    (
+        "nebenleistungen",
+        "Nebenleistungen zu den Steuern",
+        "Nebenleistungen on the taxes",
+    ),
+    (
+        "verlustvortrag",
+        "Verlustvortrag laut letztem Feststellungsbescheid",
+        "Loss carried forward per the last notice",
+    ),
+    (
+        "verzicht_ruecktrag",
+        "Verzicht auf den Verlustrücktrag",
+        "Loss carry-back waived",
+    ),
+    (
+        "umsaetze_und_loehne",
+        "Summe der Umsätze und der Löhne und Gehälter",
+        "Sum of turnover and wages",
+    ),
+    (
+        "eigenkapital",
+        "Eigenkapital laut Steuerbilanz",
+        "Equity per the tax balance sheet",
+    ),
+    ("nennkapital", "Nennkapital", "Nominal capital"),
+    (
+        "einlagekonto",
+        "Steuerliches Einlagekonto zum Schluss des Vorjahres",
+        "Steuerliches Einlagekonto at the end of the previous year",
+    ),
+    (
+        "einlagekonto_endbestand",
+        "Steuerliches Einlagekonto zum Schluss des Jahres",
+        "Steuerliches Einlagekonto at the end of the year",
+    ),
+    (
+        "entgelte_fuer_schulden",
+        "Entgelte für Schulden in voller Höhe",
+        "Interest on debts in full",
+    ),
+    (
+        "miete_bewegliche_wirtschaftsgueter",
+        "Miet- und Pachtzinsen für bewegliche Wirtschaftsgüter",
+        "Rent and leases of movable assets",
+    ),
+    (
+        "miete_unbewegliche_wirtschaftsgueter",
+        "Miet- und Pachtzinsen für unbewegliche Wirtschaftsgüter",
+        "Rent and leases of immovable assets",
+    ),
+    (
+        "fehlbetrag_vorjahr",
+        "Vortragsfähiger Gewerbeverlust laut letztem Feststellungsbescheid",
+        "Trade loss carried forward per the last notice",
+    ),
+    ("zuwendungsvortrag", "Zuwendungsvortrag", "Donations carried forward"),
     (
         "verdeckte_gewinnausschuettung",
         "Verdeckte Gewinnausschüttung",

@@ -1,5 +1,6 @@
 # Lines of the official forms on the input sheet of the Körperschaftsteuererklärung (rule data
-# abschluss-formularzeilen): only the lines the kb names from the ELSTER instructions of 2025.
+# abschluss-formularzeilen with its Nachträge): the lines the kb reads from the instructions and the
+# blank forms of 2025. `angaben` are the Angaben that choose a line, `fragen` the questions left open.
 
 [[fall]]
 id = "jahresabschluss.formularzeile.jahresueberschuss"
@@ -33,15 +34,15 @@ formularzeile = "Anlage GK, Zeile 82"
 
 [[fall]]
 id = "jahresabschluss.formularzeile.ohne"
-titel = "Körperschaftsteuer 2025: die Zeile Zuwendungen hat keine Zeile des Formulars"
+titel = "Körperschaftsteuer 2025: die Freibeträge werden nicht übertragen"
 klasse = "line of the scheme the kb names no line of the form for: none is shown"
-quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Offene Punkte"
-norm = "§ 9 Abs. 1 Nr. 2 KStG"
-norm_url = "https://www.gesetze-im-internet.de/kstg_1977/__9.html"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§§ 24, 25 KStG; Anlage ZVE 2025, Zeile 69"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
 [fall.gegeben]
 jahr = 2025
 art = "kst"
-zeile = "zuwendungen"
+zeile = "freibetraege"
 [fall.erwartet]
 formularzeile = ""
 
@@ -74,3 +75,325 @@ art = "gewst"
 zeile = "gewinn"
 [fall.erwartet]
 formularzeile = "GewSt 1 A, Zeile 39"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.investitionsabzug_2022"
+titel = "Körperschaftsteuer 2025: Investitionsabzugsbetrag aus 2022, im Jahr der Anschaffung hinzugerechnet: Anlage GK, Zeile 70"
+klasse = "the year of the deduction chooses the line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 7g Abs. 2 Satz 1 EStG; Anlage GK 2025, Zeile 70"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.investitionsabzug_added_back/2022"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "investitionsabzug_added_back"
+angaben = { investitionsabzug_jahr = 2022 }
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 70"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.investitionsabzug_2023"
+titel = "Körperschaftsteuer 2025: Investitionsabzugsbetrag aus 2023, hinzugerechnet: Anlage GK, Zeile 71"
+klasse = "the year of the deduction chooses the line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 7g Abs. 2 Satz 1 EStG; Anlage GK 2025, Zeile 71"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.investitionsabzug_added_back/2023"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "investitionsabzug_added_back"
+angaben = { investitionsabzug_jahr = 2023 }
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 71"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.investitionsabzug_2024"
+titel = "Körperschaftsteuer 2025: Investitionsabzugsbetrag aus 2024, hinzugerechnet: Anlage GK, Zeile 72"
+klasse = "the year of the deduction chooses the line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 7g Abs. 2 Satz 1 EStG; Anlage GK 2025, Zeile 72"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.investitionsabzug_added_back/2024"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "investitionsabzug_added_back"
+angaben = { investitionsabzug_jahr = 2024 }
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 72"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.investitionsabzug_2021"
+titel = "Körperschaftsteuer 2025: Investitionsabzugsbetrag aus einem Jahr ohne Zeile im Vordruck 2025: keine Zeile"
+klasse = "a stated year the form has no line for: none"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 7g Abs. 2 Satz 1 EStG; Anlage GK 2025, Zeilen 70 bis 72"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "investitionsabzug_added_back"
+angaben = { investitionsabzug_jahr = 2021 }
+[fall.erwartet]
+formularzeile = ""
+
+[[fall]]
+id = "jahresabschluss.formularzeile.vga"
+titel = "Körperschaftsteuer 2025: Verdeckte Gewinnausschüttung (Betrag der Person): Anlage GK, Zeile 75"
+klasse = "line of the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 8 Abs. 3 Satz 2 KStG; Anlage GK 2025, Zeile 75"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.verdeckte_gewinnausschuettung"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "verdeckte_gewinnausschuettung"
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 75"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.nebenleistungen"
+titel = "Körperschaftsteuer 2025: Nebenleistungen zu den Steuern: Anlage GK, Zeile 88"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 10 Nr. 2 KStG; Anlage GK 2025, Zeile 88"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.nebenleistungen"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "nebenleistungen"
+angaben = { nebenleistungen = "120.00" }
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 88"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.koerperschaftsteuer_mit_nebenleistungen"
+titel = "Körperschaftsteuer 2025: Gebuchte Körperschaftsteuer mit Nebenleistungen: Zeile 81 wird nicht gezeigt, solange die Trennung fehlt"
+klasse = "Nebenleistungen in the booked tax: no line for the tax"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 10 Nr. 2 KStG; Anlage GK 2025, Zeilen 81 und 88"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "koerperschaftsteuer"
+angaben = { nebenleistungen = "120.00" }
+[fall.erwartet]
+formularzeile = ""
+
+[[fall]]
+id = "jahresabschluss.formularzeile.gewerbesteuer_ohne_angabe"
+titel = "Körperschaftsteuer 2025: Gebuchte Gewerbesteuer, Nebenleistungen nicht angegeben: Rückfrage, keine Zeile 84"
+klasse = "Nebenleistungen not stated: question, no line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 4 Abs. 5b EStG; Anlage GK 2025, Zeilen 84 und 88"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "gewerbesteuer"
+[fall.erwartet]
+formularzeile = ""
+fragen = ["nebenleistungen"]
+
+[[fall]]
+id = "jahresabschluss.formularzeile.aufsichtsrat"
+titel = "Körperschaftsteuer 2025: Hälfte der Aufsichtsratsvergütungen: Anlage GK, Zeile 89"
+klasse = "line of the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 10 Nr. 4 KStG; Anlage GK 2025, Zeile 89"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.aufsichtsrat"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "aufsichtsrat"
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 89"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.einlagen_geleistet"
+titel = "Körperschaftsteuer 2025: Einlage erfolgswirksam gebucht und bis zum Ende des Wirtschaftsjahrs geleistet: Anlage GK 93 und Anlage KSt 1 F 91"
+klasse = "the payment of the Einlage chooses the line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 8 Abs. 3 Satz 3 KStG; § 27 Abs. 1 KStG; Anlage GK 2025, Zeile 93; Anlage KSt 1 F 2025, Zeile 91"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.einlagen/paid", "abschluss.formularzeilen.kst.einlagen/paid/anlage_kst_1_f"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "einlagen"
+angaben = { einlagen_geleistet = true }
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 93; Anlage KSt 1 F, Zeile 91"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.einlagen_nicht_geleistet"
+titel = "Körperschaftsteuer 2025: Einlage erfolgswirksam gebucht, nicht bis zum Ende des Wirtschaftsjahrs geleistet: Anlage GK, Zeile 94"
+klasse = "the payment of the Einlage chooses the line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 8 Abs. 3 Satz 3 KStG; Anlage GK 2025, Zeile 94"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.einlagen/not_paid"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "einlagen"
+angaben = { einlagen_geleistet = false }
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 94"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.steuerfreie_einnahmen"
+titel = "Körperschaftsteuer 2025: Sonstige steuerfreie Einnahmen: Anlage GK, Zeile 102"
+klasse = "line of the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "Anlage GK 2025, Zeile 102"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.steuerfreie_einnahmen"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "steuerfreie_einnahmen"
+[fall.erwartet]
+formularzeile = "Anlage GK, Zeile 102"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.verlustabzug"
+titel = "Körperschaftsteuer 2025: Verlustabzug: Anlage ZVE, Zeile 56"
+klasse = "line of the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 10d EStG; Anlage ZVE 2025, Zeile 56"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.verlustabzug"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "verlustabzug"
+[fall.erwartet]
+formularzeile = "Anlage ZVE, Zeile 56"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.verlustvortrag"
+titel = "Körperschaftsteuer 2025: Verlustvortrag laut letztem Feststellungsbescheid: Anlage Verluste, Zeile 11"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 10d Abs. 4 EStG; Anlage Verluste 2025, Zeile 11"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.verlustvortrag"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "verlustvortrag"
+[fall.erwartet]
+formularzeile = "Anlage Verluste, Zeile 11"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.verzicht_ruecktrag"
+titel = "Körperschaftsteuer 2025: Verzicht auf den Verlustrücktrag: Eintrag 0 in Anlage Verluste, Zeile 20"
+klasse = "the entry 0 fills its line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 10d Abs. 1 Satz 5 EStG; Anlage Verluste 2025, Zeile 20"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.verzicht_ruecktrag"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "verzicht_ruecktrag"
+wert = "0.00"
+[fall.erwartet]
+formularzeile = "Anlage Verluste, Zeile 20"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.eigenkapital"
+titel = "Körperschaftsteuer 2025: Eigenkapital laut Steuerbilanz gleich Handelsbilanz: Anlage KSt 1 F, Zeile 17"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 27 Abs. 1 Satz 5 KStG; Anlage KSt 1 F 2025, Zeile 17"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.eigenkapital"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "eigenkapital"
+[fall.erwartet]
+formularzeile = "Anlage KSt 1 F, Zeile 17"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.eigenkapital_abweichend"
+titel = "Körperschaftsteuer 2025: Steuerbilanz weicht ab: das Eigenkapital der Bücher bekommt keine Zeile 17"
+klasse = "tax balance sheet differs: no line"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 60 Abs. 2 EStDV; Anlage KSt 1 F 2025, Zeile 17"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "eigenkapital"
+angaben = { steuerbilanz_abweichend = true }
+[fall.erwartet]
+formularzeile = ""
+
+[[fall]]
+id = "jahresabschluss.formularzeile.nennkapital"
+titel = "Körperschaftsteuer 2025: Nennkapital: Anlage KSt 1 F, Zeile 18"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 27 Abs. 1 Satz 5 KStG; Anlage KSt 1 F 2025, Zeile 18"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.nennkapital"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "nennkapital"
+[fall.erwartet]
+formularzeile = "Anlage KSt 1 F, Zeile 18"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.einlagekonto"
+titel = "Körperschaftsteuer 2025: Einlagekonto zum Schluss des Vorjahres: Anlage KSt 1 F, Zeile 42"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 27 Abs. 2 Satz 1 KStG; Anlage KSt 1 F 2025, Zeile 42"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.einlagekonto"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "einlagekonto"
+[fall.erwartet]
+formularzeile = "Anlage KSt 1 F, Zeile 42"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.einlagekonto_endbestand"
+titel = "Körperschaftsteuer 2025: Endbestand des Einlagekontos: Anlage KSt 1 F, Zeile 152"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026"
+norm = "§ 27 Abs. 1 und 2 KStG; Anlage KSt 1 F 2025, Zeile 152"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.kst.einlagekonto_endbestand"]
+[fall.gegeben]
+jahr = 2025
+art = "kst"
+zeile = "einlagekonto_endbestand"
+[fall.erwartet]
+formularzeile = "Anlage KSt 1 F, Zeile 152"
+
+[[fall]]
+id = "jahresabschluss.formularzeile.gewst_zuwendungsvortrag"
+titel = "Gewerbesteuer 2025: Zuwendungsvortrag zum Schluss des Vorjahres in GewSt 1 A, Zeile 150"
+klasse = "value outside the scheme with a line of the form"
+quelle_kb = "jahresabschluss/gewerbesteuer-erklaerung.md#Vordrucke 2025"
+norm = "§ 9 Nr. 5 Satz 10 GewStG; GewSt 1 A 2025, Zeile 150"
+norm_url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+deckt = ["abschluss.formularzeilen.gewst.zuwendungsvortrag"]
+[fall.gegeben]
+jahr = 2025
+art = "gewst"
+zeile = "zuwendungsvortrag"
+[fall.erwartet]
+formularzeile = "GewSt 1 A, Zeile 150"

@@ -1,0 +1,294 @@
+# Nachtrag 2 to abschluss-formularzeilen 2025 (regelwerk/README.md, "Nachtrag"): the lines read from the
+# blank forms of 2025 in Mein ELSTER (kb jahresabschluss/vordruck-kst-2025-zeilen.md and
+# vordruck-gewst-1a-2025-zeilen.md; the mapping of the scheme in kb jahresabschluss/koerperschaftsteuer-
+# erklaerung.md, "Zeilen für die Übertragung (Eingabeblatt), Stand 27.11.2026", and
+# gewerbesteuer-erklaerung.md, "Vordrucke 2025"). One line of the scheme can fill more than one line of
+# a form: such an entry is `<art>.<line of the scheme>/<further>`. A variant the person's Angabe chooses
+# is `<line>/<variant>` alone (the year of an Investitionsabzugsbetrag added back, whether an Einlage
+# was paid by the end of the year); without that Angabe the line has none. Lines several entries name
+# take the sum (Anlage GK 90: Bewirtung and Geschenke; 201: Zeile 160 minus Zeile 156). `davon_ab`: a
+# "Davon ab" line, which takes the amount without the minus sign of the scheme. `zeile` is a number or,
+# where the form numbers so, text ("92d"). GewSt 1 A 51 to 56 (§ 8 Nr. 1 Buchst. b to f GewStG) stay
+# unused: whether the full expense or the share goes there is open (kb gewerbesteuer-erklaerung.md,
+# "Offene Punkte"; D-262: the error would be a multiple, not a rounding).
+art = "abschluss"
+kennung = "formularzeilen_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # read in the blank forms of 2025 through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "kst.investitionsabzug_deducted"
+vordruck = "Anlage GK"
+zeile = 67
+norm = "Anlage GK 2025, Zeile 67 (E8002602); § 7g Abs. 1 EStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.investitionsabzug_added_back/2022"
+vordruck = "Anlage GK"
+zeile = 70
+norm = "Anlage GK 2025, Zeile 70 (E8002603); § 7g Abs. 2 Satz 1 EStG"
+
+[[eintrag]]
+schluessel = "kst.investitionsabzug_added_back/2023"
+vordruck = "Anlage GK"
+zeile = 71
+norm = "Anlage GK 2025, Zeile 71 (E8002604); § 7g Abs. 2 Satz 1 EStG"
+
+[[eintrag]]
+schluessel = "kst.investitionsabzug_added_back/2024"
+vordruck = "Anlage GK"
+zeile = 72
+norm = "Anlage GK 2025, Zeile 72 (E8002605); § 7g Abs. 2 Satz 1 EStG"
+
+[[eintrag]]
+schluessel = "kst.verdeckte_gewinnausschuettung"
+vordruck = "Anlage GK"
+zeile = 75
+norm = "Anlage GK 2025, Zeile 75 (E8002701); § 8 Abs. 3 Satz 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.koerperschaftsteuer"
+vordruck = "Anlage GK"
+zeile = 81
+norm = "Anlage GK 2025, Zeile 81 (E8100301); § 10 Nr. 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.gewerbesteuer"
+vordruck = "Anlage GK"
+zeile = 84
+norm = "Anlage GK 2025, Zeile 84 (E8100702); § 4 Abs. 5b EStG"
+
+[[eintrag]]
+schluessel = "kst.nebenleistungen"
+vordruck = "Anlage GK"
+zeile = 88
+norm = "Anlage GK 2025, Zeile 88 (E8101101); § 10 Nr. 2 KStG; § 4 Abs. 5b EStG"
+
+[[eintrag]]
+schluessel = "kst.aufsichtsrat"
+vordruck = "Anlage GK"
+zeile = 89
+norm = "Anlage GK 2025, Zeile 89 (E8101201); § 10 Nr. 4 KStG"
+
+[[eintrag]]
+schluessel = "kst.bewirtung"
+vordruck = "Anlage GK"
+zeile = 90
+norm = "Anlage GK 2025, Zeile 90 (E8101301); § 4 Abs. 5 Satz 1 Nr. 2 EStG"
+
+[[eintrag]]
+schluessel = "kst.geschenke"
+vordruck = "Anlage GK"
+zeile = 90
+norm = "Anlage GK 2025, Zeile 90 (E8101301); § 4 Abs. 5 Satz 1 Nr. 1 EStG"
+
+[[eintrag]]
+schluessel = "kst.zuwendungen"
+vordruck = "Anlage GK"
+zeile = 92
+norm = "Anlage GK 2025, Zeile 92 (E8101401); § 9 Abs. 1 Nr. 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.zuwendungen/anlage_z"
+vordruck = "Anlage Z"
+zeile = 5
+norm = "Anlage Z 2025, Zeile 5 (E8005602); § 9 Abs. 1 Nr. 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.einlagen/paid"
+vordruck = "Anlage GK"
+zeile = 93
+norm = "Anlage GK 2025, Zeile 93 (E8003301); § 8 Abs. 3 Satz 3 KStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.einlagen/paid/anlage_kst_1_f"
+vordruck = "Anlage KSt 1 F"
+zeile = 91
+norm = "Anlage KSt 1 F 2025, Zeile 91 (E8241501, Betrag laut Anlage GK Zeile 93); § 27 Abs. 1 KStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.einlagen/not_paid"
+vordruck = "Anlage GK"
+zeile = 94
+norm = "Anlage GK 2025, Zeile 94 (E8003401); § 8 Abs. 3 Satz 3 KStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.steuerfreie_einnahmen"
+vordruck = "Anlage GK"
+zeile = 102
+norm = "Anlage GK 2025, Zeile 102 (E8003701)"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.dividenden_8b_abs_1"
+vordruck = "Anlage GK"
+zeile = 156
+norm = "Anlage GK 2025, Zeile 156 (E8560401); § 8b Abs. 1 KStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.dividenden_8b_abs_1/saldo"
+vordruck = "Anlage GK"
+zeile = 201
+norm = "Anlage GK 2025, Zeile 201 (E8562101): Zeile 160 minus Zeile 156; § 8b KStG"
+
+[[eintrag]]
+schluessel = "kst.nicht_abziehbar_8b_abs_5"
+vordruck = "Anlage GK"
+zeile = 160
+norm = "Anlage GK 2025, Zeile 160 (E8560801); § 8b Abs. 5 KStG"
+
+[[eintrag]]
+schluessel = "kst.nicht_abziehbar_8b_abs_5/saldo"
+vordruck = "Anlage GK"
+zeile = 201
+norm = "Anlage GK 2025, Zeile 201 (E8562101): Zeile 160 minus Zeile 156; § 8b KStG"
+
+[[eintrag]]
+schluessel = "kst.summe_der_einkuenfte"
+vordruck = "Anlage GK"
+zeile = 300
+norm = "Anlage GK 2025, Zeile 300 (E8109901); R 7.1 Abs. 1 KStR 2022"
+
+[[eintrag]]
+schluessel = "kst.summe_der_einkuenfte/zve_2"
+vordruck = "Anlage ZVE"
+zeile = 2
+norm = "Anlage ZVE 2025, Zeile 2 (E8004904, Übertrag aus Anlage GK Zeile 300); § 8 Abs. 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.summe_der_einkuenfte/zve_32"
+vordruck = "Anlage ZVE"
+zeile = 32
+norm = "Anlage ZVE 2025, Zeile 32 (E8005401, Summe der Einkünfte); § 8 Abs. 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.abziehbare_zuwendungen"
+vordruck = "Anlage Z"
+zeile = 7
+norm = "Anlage Z 2025, Zeile 7 (E8006101); § 9 Abs. 1 Nr. 2 KStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.abziehbare_zuwendungen/zve_34"
+vordruck = "Anlage ZVE"
+zeile = 34
+norm = "Anlage ZVE 2025, Zeile 34 (E8005601); § 9 Abs. 1 Nr. 2 KStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.gesamtbetrag_der_einkuenfte"
+vordruck = "Anlage ZVE"
+zeile = 53
+norm = "Anlage ZVE 2025, Zeile 53 (E8006901); § 10d EStG"
+
+[[eintrag]]
+schluessel = "kst.verlustabzug"
+vordruck = "Anlage ZVE"
+zeile = 56
+norm = "Anlage ZVE 2025, Zeile 56 (E8007001); § 10d EStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "kst.einkommen"
+vordruck = "Anlage ZVE"
+zeile = 68
+norm = "Anlage ZVE 2025, Zeile 68 (E8007301); § 8 Abs. 1 KStG"
+
+[[eintrag]]
+schluessel = "kst.zu_versteuerndes_einkommen"
+vordruck = "Anlage ZVE"
+zeile = 70
+norm = "Anlage ZVE 2025, Zeile 70 (E8007501); § 7 Abs. 2 KStG"
+
+[[eintrag]]
+schluessel = "kst.verlustvortrag"
+vordruck = "Anlage Verluste"
+zeile = 11
+norm = "Anlage Verluste 2025, Zeile 11 (E8007801, laut letztem Feststellungsbescheid); § 10d Abs. 4 EStG"
+
+[[eintrag]]
+schluessel = "kst.verzicht_ruecktrag"
+vordruck = "Anlage Verluste"
+zeile = 20
+norm = "Anlage Verluste 2025, Zeile 20 (E8008102, Eintrag 0 beim Verzicht); § 10d Abs. 1 Satz 5 EStG"
+
+[[eintrag]]
+schluessel = "kst.umsaetze_und_loehne"
+vordruck = "Anlage Z"
+zeile = 10
+norm = "Anlage Z 2025, Zeile 10 (E8006001); § 9 Abs. 1 Nr. 2 Satz 1 Buchst. b KStG"
+
+[[eintrag]]
+schluessel = "kst.eigenkapital"
+vordruck = "Anlage KSt 1 F"
+zeile = 17
+norm = "Anlage KSt 1 F 2025, Zeile 17 (E8201001, Eigenkapital laut Steuerbilanz); § 27 Abs. 1 Satz 5 KStG"
+
+[[eintrag]]
+schluessel = "kst.nennkapital"
+vordruck = "Anlage KSt 1 F"
+zeile = 18
+norm = "Anlage KSt 1 F 2025, Zeile 18 (E8201101); § 27 Abs. 1 Satz 5 KStG"
+
+[[eintrag]]
+schluessel = "kst.einlagekonto"
+vordruck = "Anlage KSt 1 F"
+zeile = 42
+norm = "Anlage KSt 1 F 2025, Zeile 42 (E8240103, Bestand zum Schluss des vorangegangenen Wirtschaftsjahres); § 27 Abs. 2 Satz 1 KStG"
+
+[[eintrag]]
+schluessel = "kst.einlagekonto_endbestand"
+vordruck = "Anlage KSt 1 F"
+zeile = 152
+norm = "Anlage KSt 1 F 2025, Zeile 152 (E8245601); § 27 Abs. 1 und 2 KStG"
+
+[[eintrag]]
+schluessel = "gewst.entgelte_fuer_schulden"
+vordruck = "GewSt 1 A"
+zeile = 50
+norm = "GewSt 1 A 2025, Zeile 50 (E4003202, in voller Höhe laut Anleitung 2025); § 8 Nr. 1 Buchst. a GewStG"
+
+[[eintrag]]
+schluessel = "gewst.kuerzung_grundbesitz"
+vordruck = "GewSt 1 A"
+zeile = 87
+norm = "GewSt 1 A 2025, Zeile 87 (E4008701, als Betriebsausgabe erfasste Grundsteuer); § 9 Nr. 1 Satz 1 GewStG"
+davon_ab = true
+
+[[eintrag]]
+schluessel = "gewst.zuwendungen"
+vordruck = "GewSt 1 A"
+zeile = "92d"
+norm = "GewSt 1 A 2025, Zeile 92d (E4003403); § 9 Nr. 5 Satz 1 GewStG"
+
+[[eintrag]]
+schluessel = "gewst.umsaetze_und_loehne"
+vordruck = "GewSt 1 A"
+zeile = 94
+norm = "GewSt 1 A 2025, Zeile 94 (E4004001); § 9 Nr. 5 Satz 1 GewStG"
+
+[[eintrag]]
+schluessel = "gewst.fehlbetrag_vorjahr"
+vordruck = "GewSt 1 A"
+zeile = 148
+norm = "GewSt 1 A 2025, Zeile 148 (E4014801, laut letztem Feststellungsbescheid); § 10a Satz 6 GewStG"
+
+[[eintrag]]
+schluessel = "gewst.zuwendungsvortrag"
+vordruck = "GewSt 1 A"
+zeile = 150
+norm = "GewSt 1 A 2025, Zeile 150 (E4015001); § 9 Nr. 5 Satz 10 GewStG"
