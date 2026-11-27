@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use decuma_commands::outbox::Consumer;
-use decuma_commands::{Actor, Code, Ctx, Entry, Error, Executor, Freigabeklasse, entry};
+use decuma_commands::{Entry, Executor, entry};
 
 pub mod attention;
 pub mod automatik;
@@ -77,40 +77,7 @@ pub fn commands() -> Vec<Entry> {
     ]
 }
 
-/// An API-Schlüssel sets up automation only within its own Freigabeklassen: a Regel, a webhook
-/// or an inbound channel acts later in another name (Regel, installation), so without this a key
-/// would reach beyond its classes. Persons and other Actors pass (the policy decides for them).
-pub(crate) async fn schluessel_klasse(ctx: &mut Ctx, klasse: Option<Freigabeklasse>) -> Result<(), Error> {
-    let (Actor::ApiSchluessel { id }, Some(k)) = (&ctx.actor, klasse) else {
-        return Ok(());
-    };
-    let id = *id;
-    let klassen: Vec<String> = sqlx::query_scalar("select freigabeklassen from api_schluessel where id = $1")
-        .bind(id)
-        .fetch_optional(ctx.db())
-        .await?
-        .unwrap_or_default();
-    let name = serde_json::to_value(k)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default();
-    if klassen.contains(&name) {
-        return Ok(());
-    }
-    Err(Error::new(
-        Code::NotAllowed,
-        format!(
-            "this sets up work of \"{}\", outside the Freigabeklassen of this API-Schlüssel",
-            k.bezeichnung(decuma_commands::Sprache::En)
-        ),
-    )
-    .de(format!(
-        "Das richtet Arbeit für „{}“ ein, außerhalb der Freigabeklassen dieses API-Schlüssels.",
-        k.bezeichnung(decuma_commands::Sprache::De)
-    ))
-    .next("Use a key with this Freigabeklasse, or set it up as the Inhaber.")
-    .next_de("einen Schlüssel mit dieser Freigabeklasse nehmen oder es als Inhaber einrichten"))
-}
+pub(crate) use decuma_mandant::richtlinie::schluessel_klasse;
 
 /// The outbox consumers of Work 1, in the order they see an Event.
 pub fn consumers(exec: &Executor) -> Vec<Arc<dyn Consumer>> {

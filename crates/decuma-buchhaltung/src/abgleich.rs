@@ -1738,45 +1738,54 @@ impl Command for PassendeZuordnen {
     type Output = Passende;
     async fn handle(p: PassendePayload, ctx: &mut Ctx) -> Result<Passende, Error> {
         betrieb(ctx, None).await?;
-        let l = lage(ctx).await?;
-        let mut auftraege = Vec::new();
-        for u in l
-            .umsaetze
-            .iter()
-            .filter(|u| p.bankkonto_id.is_none_or(|b| b == u.bankkonto_id) && l.offen(u))
-        {
-            let k = l.kandidaten(u);
-            if let [k] = k.as_slice()
-                && k.passt
-            {
-                auftraege.push(ZuordnenPayload {
-                    umsatz_id: u.umsatz_id,
-                    posten: k
-                        .posten_id
-                        .filter(|_| k.art == "posten" || k.art == "rueckbuchung")
-                        .map(|x| vec![x]),
-                    zahlung_buchung_id: k.buchung_id.filter(|_| k.art == "zahlung"),
-                    umbuchung_umsatz_id: k.umsatz_id,
-                    erfassung: None,
-                    fixkosten_lauf_id: k.lauf_id,
-                    differenz: None,
-                });
-            }
-        }
         let mut out = Vec::new();
-        for a in auftraege {
-            // The other side of a transfer was linked by its partner already.
-            if a.umbuchung_umsatz_id.is_some() {
-                let l2 = lage(ctx).await?;
-                if !l2.offen(l2.umsatz(a.umsatz_id)?) {
-                    continue;
+        // Linking one can leave another with exactly one fitting candidate (api-run M6): repeat
+        // until a pass links nothing. Each productive pass closes at least one open Bankumsatz.
+        loop {
+            let l = lage(ctx).await?;
+            let mut auftraege = Vec::new();
+            for u in l
+                .umsaetze
+                .iter()
+                .filter(|u| p.bankkonto_id.is_none_or(|b| b == u.bankkonto_id) && l.offen(u))
+            {
+                let k = l.kandidaten(u);
+                if let [k] = k.as_slice()
+                    && k.passt
+                    && !out.iter().any(|x: &UmsatzBuchung| x.umsatz_id == u.umsatz_id)
+                {
+                    auftraege.push(ZuordnenPayload {
+                        umsatz_id: u.umsatz_id,
+                        posten: k
+                            .posten_id
+                            .filter(|_| k.art == "posten" || k.art == "rueckbuchung")
+                            .map(|x| vec![x]),
+                        zahlung_buchung_id: k.buchung_id.filter(|_| k.art == "zahlung"),
+                        umbuchung_umsatz_id: k.umsatz_id,
+                        erfassung: None,
+                        fixkosten_lauf_id: k.lauf_id,
+                        differenz: None,
+                    });
                 }
             }
-            let z = zuordnen(ctx, a).await?;
-            out.push(UmsatzBuchung {
-                umsatz_id: z.umsatz_id,
-                buchung_id: z.buchung_id,
-            });
+            let vorher = out.len();
+            for a in auftraege {
+                // The other side of a transfer was linked by its partner already.
+                if a.umbuchung_umsatz_id.is_some() {
+                    let l2 = lage(ctx).await?;
+                    if !l2.offen(l2.umsatz(a.umsatz_id)?) {
+                        continue;
+                    }
+                }
+                let z = zuordnen(ctx, a).await?;
+                out.push(UmsatzBuchung {
+                    umsatz_id: z.umsatz_id,
+                    buchung_id: z.buchung_id,
+                });
+            }
+            if out.len() == vorher {
+                break;
+            }
         }
         Ok(Passende {
             anzahl: out.len(),
@@ -1934,8 +1943,8 @@ impl Command for Klaeren {
         let eb = || {
             p.eigenbeleg.clone().ok_or_else(|| {
                 validation(
-                    "an Eigenbeleg needs begruendung, empfaenger and zweck",
-                    "Ein Eigenbeleg braucht begruendung, empfaenger und zweck.",
+                    "an Eigenbeleg needs rationale, empfaenger and zweck",
+                    "Ein Eigenbeleg braucht rationale, empfaenger und zweck.",
                 )
                 .next("Send eigenbeleg with all three fields.")
                 .next_de("Schick eigenbeleg mit allen drei Feldern.")

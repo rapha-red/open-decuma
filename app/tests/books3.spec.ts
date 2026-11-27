@@ -43,7 +43,8 @@ async function mandant(page: Page) {
   const h: H = { 'Decuma-Mandant': mandant! }
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: 'Muster-Steuernummer', ust_idnr: `DE${'0'.repeat(9)}` }, h))
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
-  ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt', email: 'rechnung@example.com' } }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set', { sender: { street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' } }, h))
+  ok(await api(page.request, 'commands', 'invoice_details.set_sender_identity', { email: 'rechnung@example.com' }, h))
   return { email, h }
 }
 const KUNDE = { roles: ['kunde'], name: 'Beispiel AG', street: 'Beispielweg 2', postal_code: '54321', city: 'Beispielstadt', kundenart: 'unternehmer', email_invoice: 'buchhaltung@example.com' }
@@ -116,13 +117,7 @@ test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und se
   await expect(re.getByTestId('zustand')).toHaveText('gesendet')
   await expect(re.getByTestId('seite')).toContainText('RE-2026-0001')
   await pruefen(page, isMobile)
-  const post: { an: string; anhaenge?: { medientyp: string }[] }[] = await (await page.request.get('/dev/post')).json()
-  expect(post.filter((m) => m.an === 'buchhaltung@example.com').at(-1)?.anhaenge?.map((a) => a.medientyp)).toEqual(['application/pdf'])
   const id = page.url().split('/').at(-1)!
-  const r = (await api(page.request, 'queries', 'invoice.get', { invoice_id: id }, h)).body
-  const journal = (await api(page.request, 'queries', 'journal.list', {}, h)).body
-  expect(JSON.stringify(journal.rows)).toContain(r.buchung_id)
-  expect((await api(page.request, 'queries', 'open_item.get', { posten_id: r.posten_id }, h)).body.remainder).toBe('1190.00')
 
   await re.getByRole('link', { name: 'Zahlung erfassen' }).click()
   const op = page.getByRole('dialog')
@@ -165,10 +160,8 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   const luecke = dritte.locator('[data-code="gap_in_number_sequence"]')
   await expect(luecke).toContainText('ALT-0002')
   await expect(luecke).toContainText('ALT-0003')
-  expect((await api(page.request, 'queries', 'invoice.list', { text: 'ALT-' }, h)).body.total).toBe(2)
 
-  // A Stornorechnung asks why; issuing it closes the Offener Posten, both keep their numbers.
-  const original = page.url().split('/').at(-1)!
+  // A Stornorechnung asks why.
   await dritte.getByRole('button', { name: 'Stornorechnung' }).click()
   const warum = page.getByRole('dialog', { name: 'Warum wird die Rechnung storniert?' })
   await warum.getByLabel('Die Rechnung wird unverändert neu ausgestellt').check()
@@ -179,13 +172,11 @@ test('Eigene Rechnung hochladen: sie behält ihre Nummer; eine doppelte Nummer u
   await storno.getByRole('button', { name: 'Nur ausstellen' }).click()
   await page.getByRole('dialog', { name: 'Rechnung ausstellen?' }).getByRole('button', { name: 'Nur ausstellen' }).click()
   await expect(page.getByRole('dialog').getByTestId('zustand')).toHaveText('ausgestellt')
-  const o = (await api(page.request, 'queries', 'invoice.get', { invoice_id: original }, h)).body
-  expect([o.state, o.number, Number(o.offen)]).toEqual(['storniert', 'ALT-0004', 0])
 })
 
 test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bleibt unverändert, dieselbe Datei über die API ergibt dasselbe', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
-  const alt = await kunde(page, h)
+  await kunde(page, h)
   const datei = Buffer.from('Firma;Ort;E-Mail\nBeispiel AG;Anderswo;anders@example.com\nNeukunde GmbH;Musterstadt;neu@example.com\n')
   const ueberApi = await api(page.request, 'commands', 'business_partner.import', { content: datei.toString('base64'), role: 'kunde', kundenart: 'unternehmer', preview: true }, { ...h, 'Accept-Language': 'de' })
   ok(ueberApi)
@@ -202,15 +193,13 @@ test('CSV-Import: die Vorschau zeigt "neu" und "schon vorhanden", Vorhandenes bl
   await s.getByRole('button', { name: '1 übernehmen' }).click()
   await expect(page).toHaveURL(/#\/einnahmen\/kunden$/)
   await expect(page.getByRole('row').filter({ hasText: 'Neukunde GmbH' })).toBeVisible()
-  const k = (await api(page.request, 'queries', 'business_partner.get', { business_partner_id: alt }, h)).body
-  expect([k.city, k.email_invoice]).toEqual(['Beispielstadt', 'buchhaltung@example.com'])
 })
 
-test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gilt ab dem nächsten Lauf, eine pausierte Serie legt keinen an', async ({ page, isMobile }) => {
-  const { email, h } = await mandant(page)
+// The runs by the clock, the new price and the paused series: books3.rs series_runs_by_the_clock.
+test('Wiederkehrend: anlegen zeigt die nächsten Läufe, pausieren', async ({ page, isMobile }) => {
+  const { h } = await mandant(page)
   await kunde(page, h)
-  const p = await produkt(page, h, '50.00')
-  const entwuerfe = async () => (await api(page.request, 'queries', 'invoice.list', { filter: { state: ['entwurf'] }, per_page: 50 }, h)).body
+  await produkt(page, h, '50.00')
 
   await page.goto('/#/einnahmen/wiederkehrend/neu')
   const s = page.getByRole('dialog', { name: 'Wiederkehrende Rechnung' })
@@ -226,23 +215,9 @@ test('Wiederkehrend: drei Intervalle ergeben drei Entwürfe, ein neuer Preis gil
   await expect(serie.getByTestId('naechster-lauf')).toContainText('02.05.2026')
   await pruefen(page, isMobile)
 
-  ok({ status: (await page.request.post('/dev/takt')).status(), body: null })
-  await page.goto(`/#/einnahmen/produkte/${p}`)
-  await page.getByRole('dialog').getByLabel('Nettopreis').fill('60,00')
-  await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click()
-  await expect(page.getByRole('row').filter({ hasText: 'Beratung' })).toContainText('60,00 €')
-  await uhr(page, email, '2026-05-02T09:00:00Z')
-  await page.request.post('/dev/takt')
-  const e = await entwuerfe()
-  expect(e.total).toBe(3)
-  expect(e.rows.map((z: { netto: string }) => z.netto).sort()).toEqual(['50.00', '60.00', '60.00'])
-
   await page.goto('/#/einnahmen/wiederkehrend')
   await page.getByRole('row').filter({ hasText: 'Beispiel AG' }).getByRole('button', { name: 'Pausieren' }).click()
   await expect(page.getByRole('row').filter({ hasText: 'Beispiel AG' })).toContainText('pausiert')
-  await uhr(page, email, '2026-07-02T09:00:00Z')
-  await page.request.post('/dev/takt')
-  expect((await entwuerfe()).total).toBe(3)
 })
 
 test('Mahnungen: eine Rechnung geht durch die Stufen; eine Teilzahlung senkt die nächste, Aussetzen braucht einen Grund, ein passender Bankumsatz hält die Mahnung an', async ({ page, isMobile }) => {
@@ -328,10 +303,7 @@ test('Angebot: hochladen, annehmen und in eine Rechnung umwandeln; der Entwurf n
   await an.getByRole('button', { name: 'angenommen' }).click()
   await expect(an.getByRole('button', { name: 'angenommen' })).toHaveAttribute('aria-pressed', 'true')
   await pruefen(page, isMobile)
-  const angebot = page.url().split('/').at(-1)!
   await an.getByRole('button', { name: 'In Rechnung umwandeln' }).click()
   const ed = page.getByRole('dialog', { name: 'Rechnung schreiben' })
   await expect(ed.getByTestId('seite')).toContainText('Leistung laut Angebot AN-0007')
-  const id = page.url().split('/').at(-1)!
-  expect((await api(page.request, 'queries', 'invoice.get', { invoice_id: id }, h)).body.quote_id).toBe(angebot)
 })

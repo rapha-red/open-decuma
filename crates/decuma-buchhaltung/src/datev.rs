@@ -1029,8 +1029,9 @@ pub fn verkehrszahlen(zeilen: &[Zeile]) -> BTreeMap<String, (Betrag, Betrag)> {
     t
 }
 
+// Internal: kb jahreswechsel: a complete opening sums to zero
 /// The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus
-/// Haben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero).
+/// Haben) and whether they cancel out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Eroeffnung {
     pub buchungen: usize,

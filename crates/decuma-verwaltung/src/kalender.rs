@@ -764,6 +764,8 @@ fn frist(
         quelle_url: norm.1,
         antrag_id: None,
         bescheid_id: None,
+        anlagen: vec![],
+        conditional: false,
     }
 }
 

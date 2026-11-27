@@ -214,7 +214,8 @@ pub enum Belegart {
     Vertrag,
     Sonstiges,
     Eigenbeleg,
-    /// A bank statement file or an API delivery of Bankumsätze (Books 2).
+    // Internal: Books 2
+    /// A bank statement file or an API delivery of Bankumsätze.
     Kontoauszug,
     // The kinds of a household's Belege (Privat 1); `sonstiges` holds the further ones.
     Lohnsteuerbescheinigung,
@@ -298,8 +299,9 @@ pub struct Felder {
     pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
-    /// A Lohnsteuerbescheinigung (Privat 1): the amounts by their number on the printout ("3",
-    /// "4", "22a", ...).
+    // Internal: Privat 1
+    /// A Lohnsteuerbescheinigung: the amounts by their number on the printout ("3", "4", "22a",
+    /// ...).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
 }
@@ -590,7 +592,7 @@ pub(crate) async fn zustand_setzen(ctx: &mut Ctx, vorgang: Uuid, zustand: &str) 
 }
 
 /// Marks a Vorgang gebucht and remembers its state before, for "Rückgängig".
-pub(crate) async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     let actor = actor_json(ctx)?;
     let n = sqlx::query(
         "update vorgang set vorher = zustand, zustand = 'gebucht', gebucht_von = $2, gebucht_am = $3, geaendert_am = $3
@@ -1127,8 +1129,9 @@ pub struct Vorschlag {
     #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub erfassung: Erfassung,
-    /// Where the Kategorie of each line came from (decision port, ADR 0045); `grund` is written
-    /// from it in the reader's language. Empty for a Vorschlag from the reading alone.
+    // Internal: decision port, ADR 0045
+    /// Where the Kategorie of each line came from (decision port); `grund` is written from it in
+    /// the reader's language. Empty for a Vorschlag from the reading alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde(rename = "origin")]
     pub herkunft: Vec<Herkunft>,
@@ -1188,6 +1191,8 @@ pub struct EinstellungenSetzen;
 
 impl Command for EinstellungenSetzen {
     const NAME: &'static str = "inbox.set_settings";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).";
     type Payload = EingangEinstellungen;
     type Output = EingangEinstellungen;
@@ -1665,8 +1670,9 @@ pub struct Rueckfrage {
     pub waehrung: Option<String>,
     #[serde(rename = "month")]
     pub monat: Option<String>,
-    /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes (ADR
-    /// 0045) with its reason in the reader's language; it takes effect only when the person
+    // Internal: the decision port of ADR 0045.
+    /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes
+    /// with its reason in the reader's language; it takes effect only when the person
     /// answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "proposal")]
@@ -1806,7 +1812,8 @@ pub struct Vorgang {
     pub naechster_schritt: Schritt,
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     pub umsatz_id: Option<Uuid>,
-    /// The conversion of its current Buchung from a foreign currency (Books 4), else null.
+    // Internal: Books 4
+    /// The conversion of its current Buchung from a foreign currency, else null.
     pub umrechnung: Option<Value>,
     /// What the Vorgang is about: the Aussteller of its Beleg, or the payer or payee of the
     /// Bankumsatz it asks about; null while nothing is known (an unread Beleg).
@@ -2207,7 +2214,7 @@ pub struct ErledigenPayload {
     #[serde(default)]
     #[serde(rename = "reason")]
     pub grund: Option<Grund>,
-    /// Required with grund sonstiges.
+    /// Required with reason sonstiges.
     #[serde(default)]
     #[serde(rename = "note")]
     pub notiz: Option<String>,
@@ -2273,10 +2280,10 @@ impl Command for OhneBuchungErledigen {
         betrieb(ctx, None).await?;
         let Some(grund) = p.grund else {
             return Err(validation(
-                "say why the Vorgang is closed without a Buchung (grund)",
-                "Sag, warum der Vorgang ohne Buchung erledigt wird (grund).",
+                "say why the Vorgang is closed without a Buchung (reason)",
+                "Sag, warum der Vorgang ohne Buchung erledigt wird (reason).",
             )
-            .next("Give grund: kein_geschaeftsvorfall, privat, doppelt, kein_beleg or sonstiges with a notiz.")
+            .next("Give reason: kein_geschaeftsvorfall, privat, doppelt, kein_beleg or sonstiges with a note.")
             .next_de(
                 "Gib einen Grund an: kein_geschaeftsvorfall, privat, doppelt, kein_beleg oder sonstiges mit Notiz.",
             ));
@@ -2284,7 +2291,7 @@ impl Command for OhneBuchungErledigen {
         let notiz = p.notiz.as_deref().map(str::trim).filter(|n| !n.is_empty());
         if grund == Grund::Sonstiges && notiz.is_none() {
             return Err(validation(
-                "with grund sonstiges, a notiz says why",
+                "with reason sonstiges, a note says why",
                 "Beim Grund sonstiges sagt eine Notiz, warum.",
             ));
         }
@@ -2339,17 +2346,33 @@ impl Command for Zuordnen {
             return Err(Error::new(Code::Conflict, "a Storno takes no further Beleg")
                 .de("Ein Storno bekommt keinen weiteren Beleg."));
         }
-        sqlx::query(
-            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+        // Already evidence of this Buchung (api-run H3): idempotent, and its open Vorgang is booked.
+        let neu = sqlx::query(
+            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)
+             on conflict do nothing",
         )
         .bind(ctx.target.id())
         .bind(p.buchung_id)
         .bind(p.beleg_id)
         .bind(ctx.now)
         .execute(ctx.db())
-        .await?;
-        if let Some(v) = vorgang {
-            erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?;
+        .await?
+        .rows_affected()
+            == 1;
+        match vorgang {
+            Some(v) if neu => erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?,
+            Some(v) => {
+                let offen: bool = sqlx::query_scalar(
+                    "select zustand not in ('gebucht', 'erledigt_ohne_buchung') from vorgang where id = $1",
+                )
+                .bind(v)
+                .fetch_one(ctx.db())
+                .await?;
+                if offen {
+                    als_gebucht(ctx, v).await?;
+                }
+            }
+            None => {}
         }
         Ok(Zugeordnet {
             beleg_id: p.beleg_id,

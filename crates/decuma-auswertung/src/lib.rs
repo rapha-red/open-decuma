@@ -687,9 +687,10 @@ pub struct Knoten {
     pub summe: bool,
     pub kinder: Vec<Knoten>,
     pub konten: Vec<KontoWert>,
+    // Internal: § 268 Abs. 1 Satz 2 HGB; kb abschlussbuchungen.md, section 10
     /// The Gewinn- or Verlustvortrag included in the Bilanzgewinn, stated under it (§ 268 Abs. 1
-    /// Satz 2 HGB; kb abschlussbuchungen.md, section 10): "davon Gewinnvortrag" or "davon
-    /// Verlustvortrag" with the amount; not in the Kleinst form.
+    /// Satz 2 HGB): "davon Gewinnvortrag" or "davon Verlustvortrag" with the amount; not in the
+    /// Kleinst form.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub davon: Option<KontoWert>,
 }

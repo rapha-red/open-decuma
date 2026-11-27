@@ -114,8 +114,8 @@ pub fn vorschlag(
     (vaz, en, de)
 }
 
-/// How the activity of a new company began (kb verwaltung/gruendung-steuerliche-erfassung.md,
-/// "Folgen für die Software": the question the product asks).
+// Internal: kb verwaltung/gruendung-steuerliche-erfassung.md, "Folgen für die Software": the question the product asks
+/// How the activity of a new company began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StartKind {

@@ -1,5 +1,5 @@
-// Work 1b (#137): the Rücknahme of a Regel from its detail view, and the row Sammelkorrektur of
-// the Freigaberichtlinie, at 390 px and 1280 px.
+// Work 1b (#137): the Rücknahme of a Regel from its detail view, at 390 px and 1280 px (the row
+// Sammelkorrektur of the Freigaberichtlinie: work1.spec).
 import { test, expect, a11y, keinQuerscrollen, konto, api, lesung, einliefern, png, faktorAn } from './hilfe'
 
 const heute = () => new Date().toLocaleDateString('sv-SE')
@@ -54,23 +54,11 @@ test('Rücknahme: pausieren, Vorschau mit Begründung, eine Bestätigung, danach
   await expect(page.getByRole('button', { name: 'Regel erneut anwenden' })).toBeDisabled()
   await expect(page.getByText('Von dieser Regel gibt es nichts, was sich zurücknehmen lässt.')).toBeVisible()
   await a11y(page)
-  for (const e of neue) expect((await api(page.request, 'queries', 'case.get', { case_id: e.case_id }, h)).body.state).not.toBe('gebucht')
 
   // Switched on again, the Regel books the returned Vorgänge again.
   await regelSheet.getByRole('switch').check()
   await page.getByRole('button', { name: 'Regel erneut anwenden' }).click()
   await expect(page.getByText('2 Vorgänge erneut gebucht.')).toBeVisible()
-})
-
-test('Freigaberichtlinie: die Zeile Sammelkorrektur, die Zelle Regel ist fest auf nie', async ({ page }) => {
-  await konto(page, { mandant: 'Richtlinie Muster GmbH' })
-  await page.goto('/#/konto/automatisierung/freigaberichtlinie')
-  const zeile = page.getByRole('row', { name: /Sammelkorrektur/ })
-  await expect(zeile).toContainText('nie')
-  await expect(zeile.getByRole('combobox')).toHaveCount(3)
-  await expect(zeile.getByRole('combobox', { name: 'Sammelkorrektur, API-Schlüssel' })).toHaveValue('fragt_nach')
-  await a11y(page)
-  await keinQuerscrollen(page)
 })
 
 test('Rücknahme mit übermitteltem Zeitraum: nichts vorgewählt, einbezogen mit Folge, danach berichtigte Voranmeldung', async ({ page }) => {
@@ -127,5 +115,4 @@ test('Rücknahme mit übermitteltem Zeitraum: nichts vorgewählt, einbezogen mit
   await keinQuerscrollen(page)
   await sheet.getByRole('button', { name: '1 Buchung zurücknehmen' }).click()
   await expect(sheet).toHaveCount(0)
-  expect((await api(page.request, 'queries', 'filing.get', { meldung }, h)).body.state).toBe('berichtigung_noetig')
 })

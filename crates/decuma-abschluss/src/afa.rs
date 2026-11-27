@@ -108,10 +108,10 @@ pub fn plan(a: &Linear, wj_monat: u32, r: Rundung) -> Vec<PlanJahr> {
     out
 }
 
-/// Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, "Nicht selbständig nutzbares
-/// Teil"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3
-/// EStR), the AfA is the book value at the beginning plus the amount over the remaining useful life
-/// the person confirmed (H 7.4).
+// Internal: kb anlagenverzeichnis-und-afa.md, "Nicht selbständig nutzbares Teil"
+/// Nachträgliche Anschaffungskosten: from the Wirtschaftsjahr they arise in, as if spent at its
+/// beginning (R 7.4 Abs. 9 Satz 3 EStR), the AfA is the book value at the beginning plus the amount
+/// over the remaining useful life the person confirmed (H 7.4).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Nachtrag {
     #[serde(rename = "date")]

@@ -125,7 +125,15 @@ impl RegelDaten {
         let c = &self.aktion.command;
         let ok = registry
             .get(c)
-            .is_some_and(|e| e.kind == Kind::Command && e.scope == Scope::Mandant && !e.human_inhaber_only);
+            // Not a person's or the installation's Command, and one of a Freigabeklasse (ADR 0052).
+            .is_some_and(|e| {
+                e.kind == Kind::Command
+                    && e.scope == Scope::Mandant
+                    && !e.human_inhaber_only
+                    && !e.fuer_team
+                    && e.run_by == decuma_commands::RunBy::Anyone
+                    && e.freigabeklasse.is_some()
+            });
         if !ok {
             return Err(ungueltig(
                 format!("unknown Command {c:?}, or one a Regel cannot issue"),
@@ -159,7 +167,7 @@ impl RegelDaten {
     }
 
     /// The Freigabeklasse of the action's Command.
-    fn klasse(&self, registry: &Registry) -> Option<Freigabeklasse> {
+    pub(crate) fn klasse(&self, registry: &Registry) -> Option<Freigabeklasse> {
         registry.get(&self.aktion.command).and_then(|e| e.freigabeklasse)
     }
 
@@ -233,8 +241,9 @@ pub struct Regel {
     /// null, von_hand or schleife.
     #[serde(rename = "paused_reason")]
     pub pausiert_grund: Option<String>,
-    /// Why the Regel is paused by the installation (`downgrade`, D-285), else null. The Regel is
-    /// unchanged and `aktiv` is false; `automation.resume` switches it on again.
+    // Internal: `downgrade`, D-285
+    /// Why the Regel is paused by the installation (`downgrade`), else null. The Regel is unchanged
+    /// and `aktiv` is false; `automation.resume` switches it on again.
     #[serde(rename = "paused_by")]
     pub pausiert_durch: Option<String>,
     pub pruefsumme: String,
@@ -332,6 +341,8 @@ pub struct Anlegen;
 
 impl Command for Anlegen {
     const NAME: &'static str = "rule.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Create a Regel (trigger, condition, action); it is off until rule.activate.";
     type Payload = AnlegenPayload;
     type Output = Regel;
@@ -372,6 +383,8 @@ pub struct Aendern;
 
 impl Command for Aendern {
     const NAME: &'static str = "rule.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Change a Regel; one paused by the loop limit may be switched on again afterwards.";
     type Payload = AendernPayload;
@@ -413,6 +426,8 @@ pub struct Aktivieren;
 
 impl Command for Aktivieren {
     const NAME: &'static str = "rule.activate";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Switch a Regel on; warns regel_ungetestet without a test run of its current definition.";
     type Payload = AktivierenPayload;
@@ -468,6 +483,8 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "rule.pause";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a Regel: it issues nothing until switched on again.";
     type Payload = PausierenPayload;

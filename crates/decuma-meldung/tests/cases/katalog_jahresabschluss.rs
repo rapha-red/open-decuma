@@ -1855,6 +1855,51 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // Zeile 95 from the credits of the year on the Kapitalrücklage, without the Saldenvortrag; the
+        // Nachschusskapital asks (kb koerperschaftsteuer-erklaerung.md, "Konten der Zeile 95").
+        "ja-steuer-041" | "ja-steuer-042" => {
+            let m = g.get("mandant").ok_or("mandant")?;
+            let kr = s(m, "kontenrahmen").ok_or("kontenrahmen")?.to_lowercase();
+            // Every Konto of the rule exists in the Kontenrahmen, on the Kapitalrücklage (Passiva A. II.).
+            let p = plan(&kr);
+            let (zaehlt, nachschuss) = decuma_erklaerung::ertrag_befehle::zeile_95_konten(&kr);
+            for n in zaehlt.iter().chain([&nachschuss]).filter(|_| kr == "skr03") {
+                if p.konten.get(*n).and_then(|k| k.position.as_deref()) != Some("passiva.A.II") {
+                    diff.push(format!("{n} is no Konto of the Kapitalrücklage"));
+                }
+            }
+            let gutschriften: Vec<(String, Betrag)> = arr(g, "buchungen")
+                .iter()
+                .filter(|x| s(x, "text") != Some("Saldenvortrag"))
+                .map(|x| (s(x, "haben").unwrap_or_default().to_string(), b(x, "betrag").unwrap()))
+                .collect();
+            let (wert, nachschuss) = decuma_erklaerung::ertrag_befehle::zeile_95(&kr, &gutschriften);
+            if offen {
+                if nachschuss.is_zero() {
+                    diff.push("no Rückfrage for the Nachschusskapital".into());
+                }
+            } else {
+                let jahr: i32 = s(m, "wirtschaftsjahr")
+                    .and_then(|x| x.parse().ok())
+                    .ok_or("wirtschaftsjahr")?;
+                let zeile = formularzeilen(r, jahr).as_deref().and_then(|z| {
+                    decuma_erklaerung::ertrag_befehle::formularzeile(z, "kst", "einlagen_kapitalruecklage", false)
+                });
+                let soll = arr(e.ok_or("erwartet")?, "zeilen").first().map(|z| {
+                    (
+                        format!(
+                            "{}, Zeile {}",
+                            s(z, "vordruck").unwrap_or_default(),
+                            i(z, "zeile").unwrap_or_default()
+                        ),
+                        b(z, "wert"),
+                    )
+                });
+                if !nachschuss.is_zero() || soll != Some((zeile.unwrap_or_default(), Some(wert))) {
+                    diff.push(format!("engine {wert} (Nachschuss {nachschuss}), expected {soll:?}"));
+                }
+            }
+        }
         id if id.starts_with("ja-steuer-") => {
             return Err("Not built: the schemes of Körperschaftsteuer and Gewerbesteuer with additions, reductions and loss deduction belong to Year-end 2 (#132)".into());
         }

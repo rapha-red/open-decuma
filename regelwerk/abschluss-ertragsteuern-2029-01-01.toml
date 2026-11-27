@@ -1,0 +1,102 @@
+# Rates and rounding of the income taxes the Steuerrückstellungen of the Jahresabschluss are
+# computed with and the Bescheid comparison checks (crate decuma-abschluss, module steuern; crate
+# decuma-verwaltung, bescheid.comparison). kb jahresabschluss/koerperschaftsteuer-erklaerung.md ("Tarif,
+# Zuschlag, Vorauszahlungen, Anrechnung": the rate by Veranlagungszeitraum, § 23 Abs. 1 Nr. 1 bis 6 KStG,
+# 15 percent to 2027, 14, 13, 12, 11, 10 percent from 2032; "Verlustabzug": 60 percent from 2028 by Art. 6
+# of the law of 27.03.2024), verwaltung/steuerbescheid-pruefen-und-einspruch.md ("Vergleichszeilen je
+# Steuerart"), jahresabschluss/gewerbesteuer-erklaerung.md. Valid for the Veranlagungs- and Erhebungszeitraum
+# 2029: Körperschaftsteuer 13 percent (§ 23 Abs. 1 Nr. 3 KStG); Mindestbesteuerung 60 percent; every other value as in 2027. Percentages
+# as decimal strings.
+art = "abschluss"
+kennung = "ertragsteuern"
+gueltig_ab = 2029-01-01
+gueltig_bis = 2029-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/kstg_1977/__23.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # rates read at the statutes through the kb
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "koerperschaftsteuer"
+prozent = "13"
+rundung = "volle_euro_ab"
+norm = "§ 23 Abs. 1 Nr. 3, § 31 Abs. 1 Satz 2 KStG"
+
+[[eintrag]]
+schluessel = "solidaritaetszuschlag"
+prozent = "5.5"
+rundung = "cent_ab"
+norm = "§ 3 Abs. 1 Nr. 1, § 4 Satz 1 und 3 SolzG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/solzg_1995/__4.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "gewerbeertrag_rundung"
+betrag = "100"
+norm = "§ 11 Abs. 1 Satz 3 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "steuermesszahl"
+prozent = "3.5"
+rundung = "volle_euro_ab"
+norm = "§ 11 Abs. 2 GewStG; R 14.1 Satz 3 GewStR 2009"
+[eintrag.quelle]
+url = "https://gewsth.bundesfinanzministerium.de/gewsth/2024/A-Gewerbesteuergesetz/IV-Steuermessbetrag/Paragraf-14/inhalt.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "mindesthebesatz"
+prozent = "280"
+norm = "§ 16 Abs. 4 Satz 2 GewStG, erstmals für den Erhebungszeitraum 2027 (§ 36 Abs. 5b GewStG)"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__16.html"
+abgerufen_am = 2026-11-24
+
+# § 8 Nr. 1 GewStG: the share of each kind of expense in the sum, the allowance and the quarter.
+[[eintrag]]
+schluessel = "hinzurechnung"
+freibetrag = "200000"
+anteil = "0.25"
+zinsen = "1"
+renten = "1"
+stille_gesellschaft = "1"
+miete_beweglich = "0.2"
+miete_unbeweglich = "0.5"
+rechte = "0.25"
+norm = "§ 8 Nr. 1 Buchst. a bis f GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__8.html"
+abgerufen_am = 2026-11-23
+
+# § 10d Abs. 2 Satz 1 EStG with § 8 Abs. 1 KStG: the loss carried forward is deducted up to 1 million
+# euro Gesamtbetrag der Einkünfte in full, above it up to 60 percent (kb jahresabschluss/
+# koerperschaftsteuer-erklaerung.md, "Verlustabzug": 60 percent from the Veranlagungszeitraum 2028, Art. 6 of
+# the law of 27.03.2024, in force 01.01.2028, checked against the statute on 27.11.2026, case ja-steuer-030).
+[[eintrag]]
+schluessel = "mindestbesteuerung"
+sockel = "1000000"
+prozent = "60"
+norm = "§ 10d Abs. 2 Satz 1 EStG in der ab dem Veranlagungszeitraum 2028 geltenden Fassung; § 8 Abs. 1 KStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10d.html"
+abgerufen_am = 2026-11-27
+
+# § 10a Satz 1 und 2 GewStG: up to 1 million euro in full, above it 60 percent; no carry-back
+# (kb jahresabschluss/gewerbesteuer-erklaerung.md, "Gewerbeverlust, § 10a GewStG").
+[[eintrag]]
+schluessel = "gewerbeverlust"
+sockel = "1000000"
+prozent = "60"
+norm = "§ 10a Satz 1, 2 und 6 GewStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__10a.html"
+abgerufen_am = 2026-11-23

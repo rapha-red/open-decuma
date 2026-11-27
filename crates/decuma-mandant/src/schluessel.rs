@@ -17,6 +17,7 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
         Freigabeklasse::ExternalCommunication => "external_communication",
         Freigabeklasse::Sammelkorrektur => "bulk_correction",
         Freigabeklasse::Einreichung => "submission",
+        Freigabeklasse::Administration => "administration",
     }
 }
 
@@ -109,6 +110,7 @@ pub async fn anlegen(p: &AnlegenPayload, app: Option<&str>, ctx: &mut Ctx) -> Re
                 Freigabeklasse::ExternalCommunication | Freigabeklasse::Sammelkorrektur => r.hat("bearbeiten"),
                 Freigabeklasse::Filing => false,
                 Freigabeklasse::Einreichung => r.hat("freigabe"),
+                Freigabeklasse::Administration => true,
             };
             if !ok {
                 return Err(Error::new(

@@ -65,3 +65,8 @@ herleitung = "Not built: the product has no rule \"Sondervorauszahlung\"."
 id = "fristen-ustva-019"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the product has no rule \"Antrag auf Dauerfristverlängerung\"."
+
+[[abweichung]]
+id = "fristen-rform-015"
+urteil = "nicht_gebaut"
+herleitung = "Not built (nicht gebaut: Jahr außerhalb des Umfangs): as fristen-jahr-005, the special dates of Art. 97 § 36 Abs. 3 EGAO (years up to 2024) are not in the rule data; the product keeps the yearly returns from 2025. The list itself (Feststellung, Gewerbesteuer, Umsatzsteuer of a gewerbliche KG) is the one of fristen-rform-007 with a known Gewerbeertrag."

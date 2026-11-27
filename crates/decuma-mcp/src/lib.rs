@@ -245,9 +245,17 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
             "structuredContent": { "result": v },
             "isError": false
         }),
-        Err(p) => tool_error(
-            json!({ "code": p.code, "detail": p.detail, "next_step": p.body["next_step"], "next_command": p.body["next_command"] }),
-        ),
+        Err(p) => {
+            // A payload refusal points REST and CLI callers to --help and OpenAPI; an MCP caller has
+            // the tool's input schema (api-run M11).
+            let mut next = p.body["next_step"].clone();
+            if next.as_str().is_some_and(|n| n.contains("(/v1/openapi.json)")) {
+                next = json!("Correct the field named above, as the tool's inputSchema describes it.");
+            }
+            tool_error(
+                json!({ "code": p.code, "detail": p.detail, "next_step": next, "next_command": p.body["next_command"] }),
+            )
+        }
     }
 }
 

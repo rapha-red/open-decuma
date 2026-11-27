@@ -121,6 +121,21 @@ fn a_nachtrag_only_adds() {
         "[[eintrag]]\nschluessel = \"a.mehr\"\nergaenzt = \"a\"\nwert = 4\n",
     ));
     assert!(f.iter().any(|x| x.contains("changes wert of a")), "{f:?}");
+    // supersedes (amendment fix26): replaces the entry of its schluessel as read, only one that exists.
+    let e = mit("[[eintrag]]\nschluessel = \"a\"\nsupersedes = true\nwert = 5\n");
+    assert!(pruefen(&e).is_empty(), "{:?}", pruefen(&e));
+    assert_eq!(
+        &decuma_regelwerk::inhalte(&e)[0].3,
+        &json!([{ "schluessel": "a", "wert": 5 }])
+    );
+    let f = pruefen(&mit("[[eintrag]]\nschluessel = \"z\"\nsupersedes = true\nwert = 5\n"));
+    assert!(
+        f.iter().any(|x| x.contains("entry z supersedes an entry f has not")),
+        "{f:?}"
+    );
+    let mut base = mit("");
+    base[0].text.push_str("supersedes = true\n");
+    assert!(pruefen(&base).iter().any(|x| x.contains("only a Nachtrag supersedes")));
 }
 
 #[tokio::test]
@@ -269,6 +284,53 @@ async fn changed_file_of_a_loaded_version_stops_the_start() {
             .is_err()
     );
     owner.close().await;
+    admin.close().await;
+    db.drop().await.unwrap();
+}
+
+/// A Nachtrag entry with `supersedes` changes what the reader returns for days a released Meldung
+/// may rest on: loading it is refused once a Freigabe was given since the superseded entry's version
+/// was loaded (the guard of DECUMA_RULE_DATA_REPLACE); before any Freigabe it loads.
+#[tokio::test]
+async fn a_superseding_nachtrag_is_refused_after_a_freigabe() {
+    let (db, exec) = instance().await;
+    laden(&exec.pool, &fixtures("beispiel"), now()).await.unwrap();
+    let files = fixtures("beispiel");
+    let nachtrag = |n: u8| Datei {
+        name: format!("frist-beispiel_nachtrag_{n}-2025-01-01.toml"),
+        text: files[0]
+            .text
+            .replace(
+                "kennung = \"beispiel\"",
+                &format!("kennung = \"beispiel_nachtrag_{n}\""),
+            )
+            .replace(
+                "schluessel = \"abgabe\"\n",
+                "schluessel = \"abgabe\"\nsupersedes = true\n",
+            )
+            .replace("tage_nach_ende = 10", "tage_nach_ende = 11"),
+    };
+    let mut mit = fixtures("beispiel");
+    mit.push(nachtrag(1));
+    assert_eq!(laden(&exec.pool, &mit, now()).await.unwrap(), 1);
+
+    let admin = decuma_store::connect_with(db.admin.clone()).await.unwrap();
+    sqlx::query("insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart) values (gen_random_uuid(), 'Muster GmbH', now(), 'juristische_person')")
+        .execute(&admin).await.unwrap();
+    sqlx::query("insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab, stammdaten, actor, erstellt_am)
+                 select mandant_id, gen_random_uuid(), 'ustva-2025-06', 1, sha256('x'), '{}', '{}', 'beispiel', '2025-01-01', '{}', '{}', '2026-01-11T09:00:00Z' from mandant")
+        .execute(&admin).await.unwrap();
+    mit.push(nachtrag(2));
+    let err = laden(&exec.pool, &mit, now()).await.unwrap_err().to_string();
+    assert!(
+        err.contains("supersedes abgabe") && err.contains("1 Freigabe(n)"),
+        "{err}"
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from regelwerk_version where kennung = 'beispiel_nachtrag_2'")
+        .fetch_one(&exec.pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
     admin.close().await;
     db.drop().await.unwrap();
 }

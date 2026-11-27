@@ -163,8 +163,8 @@ pub fn wertabgabe(
     }
 }
 
-/// What is used partly privately (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md,
-/// "Zwei Arten von Eingangsleistungen").
+// Internal: kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Zwei Arten von Eingangsleistungen"
+/// What is used partly privately.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Nutzungsart {

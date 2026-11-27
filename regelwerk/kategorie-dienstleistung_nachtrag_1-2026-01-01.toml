@@ -1,0 +1,61 @@
+# Nachtrag 1 to kategorie dienstleistung (regelwerk/README.md, "Nachtrag"; fix26): the Kategorien of fees of a
+# payment provider, a platform or intermediary, or a bank carry `payment_or_platform_fee = true`. Such a fee
+# never takes 7 percent, neither as rate nor as a Steuerschlüssel at 7 percent, also not under § 13b Abs. 1 or
+# Abs. 2 Nr. 1 UStG: § 12 Abs. 2 UStG reduces no payment, billing or intermediary service, Nr. 11 only the
+# letting itself (kb accounting/umsatzsteuer-faelle.md, "Zahlungsstrom über einen Zahlungsdienstleister";
+# cases ustva-rc-satz-002, ustva-rc-satz-003; Kategorien kat-aus-004, kat-aus-022, kat-aus-023). The refusal
+# follows the kind of supply the Kategorie stands for, not the provider. Superseded (ADR 0019, amendment
+# fix26): the entries bankgebuehren, plattform_eu and plattform_drittland of the base, unchanged but for the
+# flag.
+art = "kategorie"
+kennung = "dienstleistung_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # § 12 Abs. 2 UStG read through the kb on 27.11.2026
+zweite_ableitung = true # ustva-rc-satz-002, ustva-rc-satz-003
+golden_tests = false
+
+[[eintrag]]
+schluessel = "bankgebuehren"
+supersedes = true
+satz = "Kontoführung und Bankgebühren"
+richtung = "ausgabe"
+konto = "6855"
+steuerschluessel = { "0" = "VST_KEINE" }
+kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+payment_or_platform_fee = true
+
+[[eintrag]]
+schluessel = "plattform_eu"
+supersedes = true
+satz = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5923"
+steuerschluessel = { "19" = "RC_EU_19", "0" = "VST_KEINE" }
+nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich. Ist sie aus einem anderen Grund steuerfrei, passt diese Kategorie nicht; frage beim Anbieter nach dem Grund."
+konto_je_schluessel = { VST_KEINE = "6855" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+payment_or_platform_fee = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "plattform_drittland"
+supersedes = true
+satz = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5925"
+steuerschluessel = { "19" = "RC_AUSLAND_19", "0" = "VST_KEINE" }
+nachfrage = "Was steht auf der Abrechnung der Plattform: eine Gebühr mit dem Hinweis auf die Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) oder eine steuerfreie Zahlungsleistung? Enthält sie beides, erfasse jeden Teil für sich. Ist sie aus einem anderen Grund steuerfrei, passt diese Kategorie nicht; frage beim Anbieter nach dem Grund."
+konto_je_schluessel = { VST_KEINE = "6855" }
+kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+payment_or_platform_fee = true
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-24

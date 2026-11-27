@@ -140,15 +140,18 @@ pub fn anpassung(w: &Werte, jahressteuer: Betrag, gezahlt: Betrag, offen: &[Naiv
 pub(crate) async fn kst_satz(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| validation("no such year", "Dieses Jahr gibt es nicht."))?;
-    let v: Option<Value> = sqlx::query_scalar(
-        "select e from regelwerk_version r, jsonb_array_elements(r.inhalt) e
-          where r.art = 'abschluss' and e->>'schluessel' = 'koerperschaftsteuer' and r.gueltig_ab <= $1
-          order by r.gueltig_ab desc limit 1",
-    )
-    .bind(tag)
-    .fetch_optional(ctx.db())
-    .await?;
-    v.and_then(|e| e["prozent"].as_str()?.parse().ok()).ok_or_else(|| {
+    // The version of the Veranlagungszeitraum (§ 23 Abs. 1 KStG: the rate falls from 2028), never the
+    // newest one before it.
+    let v = decuma_buchhaltung::regeln::version(ctx, "abschluss", "ertragsteuern", tag)
+        .await
+        .ok();
+    v.and_then(|v| {
+        v.inhalt.iter().find(|e| e["schluessel"] == "koerperschaftsteuer")?["prozent"]
+            .as_str()?
+            .parse()
+            .ok()
+    })
+    .ok_or_else(|| {
         validation(
             "no rate of the Körperschaftsteuer is loaded for this year",
             "Für dieses Jahr ist kein Satz der Körperschaftsteuer geladen.",
@@ -434,6 +437,7 @@ pub struct Vorbereiten;
 
 impl Command for Vorbereiten {
     const NAME: &'static str = "antrag.prepare";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Prepares an Antrag of Mein ELSTER as an Einreichung (formular fristverlaengerung, vorauszahlung_anpassen, bankverbindung, adresse or sonstige_nachricht): the data as a list from the master data, the text to copy, the form name of the catalogue with the day it was read, and what to know. Released and filed with the Commands of the Einreichung.";
     type Payload = Antrag;
     type Output = Vorbereitet;
@@ -645,6 +649,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             quelle_url: "https://www.gesetze-im-internet.de/ao_1977/__137.html".into(),
             antrag_id,
             bescheid_id: None,
+            anlagen: vec![],
+            conditional: false,
         });
     }
     Ok(out)

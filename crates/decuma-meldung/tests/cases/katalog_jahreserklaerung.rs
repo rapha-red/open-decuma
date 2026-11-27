@@ -130,7 +130,16 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
     let e = f.get("erwartet").unwrap_or(&leer);
     let jahr = g.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
     let offen = s(f, "erwartet_status") == Some("nicht_berechenbar") || f.get("erwartet_ablehnung").is_some();
-    let Some(r) = regeln(jahr) else {
+    // ja-steuer-030 reads the Mindestbesteuerung and the rates of 2028 (abschluss ertragsteuern 2028); the
+    // entries of abschluss erklaerung (additions, Zuwendungen) take no part with its given facts, and their
+    // version ends in 2026, so the case takes the last one (the product refuses the return of 2028 until a
+    // version of erklaerung covers it).
+    let r = match id {
+        "ja-steuer-030" => Saetze::aus(&abschluss("ertragsteuern", jahr).unwrap_or_default())
+            .and_then(|st| Regeln::aus(st, &abschluss("erklaerung", 2026)?)),
+        _ => regeln(jahr),
+    };
+    let Some(r) = r else {
         // A year without the rule data of its scheme is refused for that Meldungsart.
         return if offen {
             Ok(())
@@ -310,7 +319,7 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {v:?} {}", erg.hinzurechnung_8_nr_1));
             }
         }
-        "ja-steuer-023" | "ja-steuer-024" | "ja-steuer-025" => {
+        "ja-steuer-023" | "ja-steuer-024" | "ja-steuer-025" | "ja-steuer-030" => {
             let x = Eingaben {
                 jahresueberschuss: b(g, "gesamtbetrag_der_einkuenfte").unwrap(),
                 verlustvortrag: b(g, "verlustvortrag_laut_feststellungsbescheid"),
@@ -410,7 +419,6 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
                 diff.push(format!("engine {v:?}"));
             }
         }
-        "ja-steuer-030" => return Err("the year 2028 has rule data".into()),
         "ja-steuer-031" => {
             let zuw = b(g, "zuwendungen_mit_bestaetigung").unwrap();
             let x = Eingaben {
@@ -3115,9 +3123,10 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 diff.push(format!("Arelle: {a}"));
             }
         }
-        // One Konto per rule of the mapping, in both Kontenrahmen; and every Konto of the rule data
-        // but the Vortragskonten has a row (kb, Folgen für die Software).
-        "ja-ebilanz-032" | "ja-ebilanz-037" | "ja-ebilanz-042" => {
+        // One Konto per rule of the mapping, in both Kontenrahmen (044: each Konto in one of them, the
+        // catch-alls below the sums of Aktiva A. III. 3. and 6.); and every Konto of the rule data but
+        // the Vortragskonten has a row (kb, Folgen für die Software).
+        "ja-ebilanz-032" | "ja-ebilanz-037" | "ja-ebilanz-042" | "ja-ebilanz-044" => {
             let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
             let flat: Vec<eb::Position> = taxonomie()
                 .ok_or("positions")?
@@ -3127,7 +3136,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             for kr in ["skr04", "skr03"] {
                 let z = eb::regeldaten(&alle, kr).ok_or("rule data")?.zuordnung;
                 for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
-                    let nr = s(k, kr).unwrap();
+                    let Some(nr) = s(k, kr) else { continue };
                     let text = s(k, "saldo").unwrap();
                     let v = if text.starts_with("Haben") {
                         -Betrag::ONE_HUNDRED
@@ -3170,6 +3179,40 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     if z.iter().any(|r| r.konto == k.nummer) {
                         diff.push(format!("{kr} {}: a Vortragskonto has a row", k.nummer));
                     }
+                }
+            }
+            // The file of the Muster GmbH with 1.000,00 each on 0820 and 0940 out of the bank: the
+            // catch-alls add up to their sums (pre-check and Arelle, calculation linkbase).
+            if id == "ja-ebilanz-044" {
+                let mut sa = muster_nach_abschluss();
+                let bank = sa.iter().position(|x| x.konto == "1800").ok_or("1800")?;
+                sa[bank].saldo -= Betrag::from(2000);
+                sa.push(saldo("0820", Betrag::from(1000), None));
+                sa.push(saldo("0940", Betrag::from(1000), None));
+                let l = eb::lauf(
+                    &sa,
+                    &muster_zuordnung(),
+                    &taxonomie().ok_or("positions")?,
+                    eb::Vorzeichen::Position,
+                )
+                .map_err(|x| format!("run: {x:?}"))?;
+                let mut anlagen = muster_anlagen();
+                anlagen.push(anlage("Beteiligung", "0820", "anlage", 1000, "2026-02-01", None));
+                anlagen.push(anlage("Darlehen", "0940", "anlage", 1000, "2026-02-01", None));
+                let xml = instanz_aus(r, erzeugt(), &l, &anlagen, Sofortart::Regular, false, "GMBH");
+                for p in ["bs.ass.fixAss.fin.particip.other", "bs.ass.fixAss.fin.otherLoans.misc"] {
+                    if l.werte.get(p) != Some(&Betrag::from(1000)) {
+                        diff.push(format!("{p}: {:?}", l.werte.get(p)));
+                    }
+                }
+                let befunde = decuma_erklaerung::ebilanz_xbrl::vorabpruefung(&xml);
+                if !befunde.is_empty() {
+                    diff.push(format!("pre-check {befunde:?}"));
+                }
+                if let Some(a) = arelle("044", &xml)
+                    && !a.starts_with("OK")
+                {
+                    diff.push(format!("Arelle: {a}"));
                 }
             }
         }
@@ -3304,7 +3347,7 @@ pub fn frist_fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
             Err("expected open".into())
         });
     }
-    if regel != "Jahreserklärung" {
+    if regel != "Jahreserklärung" && regel != "Jahreserklärungen des Mandanten" {
         return None;
     }
     let e = f.get("erwartet");
@@ -3321,6 +3364,31 @@ pub fn frist_fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
         return Some(Err(format!("no rule data for {jahr}")));
     };
     let beraten = g.get("beraten").and_then(Value::as_bool) == Some(true);
+    if regel == "Jahreserklärungen des Mandanten" {
+        return Some(rechtsform_fall(r, f, &eintraege, jahr, beraten));
+    }
+    // One day in every Land (fristen-rform-014): with and without an adviser.
+    if let Some(laender) = g.get("laender").and_then(Value::as_array) {
+        let mut diff = vec![];
+        let mut unbekannt = false;
+        for l in laender {
+            let land = match crate::katalog_fristen::land(l.as_str().unwrap_or_default()) {
+                Ok(x) => x,
+                Err(x) => return Some(Err(x)),
+            };
+            for (k, b) in [("ohne_berater", false), ("mit_berater", true)] {
+                let (d, bekannt) = decuma_erklaerung::fristen::abgabe(&eintraege, jahr, b, Some((&r.kalender, land)))?;
+                unbekannt |= !bekannt;
+                if e.and_then(|e| tag(e, k)) != Some(d) {
+                    diff.push(format!("{l} {k}: engine {d}"));
+                }
+            }
+        }
+        if e.and_then(|e| s(e, "kennzeichnung")).is_some() != unbekannt {
+            diff.push(format!("holidays unknown: {unbekannt}"));
+        }
+        return Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) });
+    }
     let (d, feiertage) = decuma_erklaerung::fristen::abgabe(
         &eintraege,
         jahr,
@@ -3335,6 +3403,135 @@ pub fn frist_fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
         diff.push(format!("holidays known: {feiertage}"));
     }
     Some(if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) })
+}
+
+/// The yearly returns of a Mandant by Rechtsform (fristen-rform-*): the complete list with day,
+/// Anlagen and mark, the questions, the shortened period of § 149 Abs. 5 AO.
+fn rechtsform_fall(
+    r: &Alle,
+    f: &Value,
+    eintraege: &[serde_json::Value],
+    jahr: i32,
+    beraten: bool,
+) -> Result<(), String> {
+    use decuma_erklaerung::fristen::{self as fr, Fakten, Form, Frage};
+    let g = f.get("gegeben").ok_or("gegeben")?;
+    let m = g.get("mandant").ok_or("mandant")?;
+    let land = crate::katalog_fristen::land(s(g, "land").ok_or("land")?)?;
+    let b = |k: &str| m.get(k).and_then(Value::as_bool);
+    let n = |k: &str| m.get(k).and_then(Value::as_integer).map(Betrag::from);
+    if b("steuerbefreit") == Some(true) || b("aufforderung") == Some(true) {
+        return Err("not expressible: no Steuerbefreiung and no request of the Finanzamt".into());
+    }
+    let form = match s(m, "rechtsform").ok_or("rechtsform")? {
+        "AG" | "GmbH" | "UG" => Form::Kapitalgesellschaft,
+        "eG" => Form::Genossenschaft,
+        "e.V." => Form::Verein,
+        "KG" | "OHG" | "GbR" | "PartG" => Form::Personengesellschaft,
+        "Einzelunternehmen" => Form::Einzelunternehmen,
+        x => return Err(format!("rechtsform {x}")),
+    };
+    let taetigkeit = s(m, "taetigkeit");
+    let fakten = Fakten {
+        form,
+        gewerblich: taetigkeit.map(|t| t == "gewerblich"),
+        freiberuflich: taetigkeit == Some("freiberuflich"),
+        euer: s(m, "gewinnermittlung") == Some("EÜR"),
+        kleinunternehmer: b("kleinunternehmer") == Some(true),
+        steuerbeguenstigt: b("steuerbeguenstigt"),
+        wgb_einnahmen: n("einnahmen_wgb"),
+        gewerbeertrag: n("gewerbeertrag"),
+        unternehmer: if form == Form::Verein {
+            b("unternehmer")
+        } else {
+            Some(true)
+        },
+        fehlbetrag: b("fehlbetrag_festgestellt"),
+        taetigkeit_ende: tag(m, "taetigkeit_endet"),
+    };
+    let (liste, fragen) = fr::erklaerungen(&fakten, eintraege).ok_or("no limits in the rule data")?;
+    if f.get("erwartet_ablehnung").is_some() {
+        return match (liste.is_empty(), fragen.as_slice()) {
+            (true, [Frage::Verein(_)]) => Ok(()),
+            _ => Err(format!(
+                "expected a question before the list, engine {liste:?} {fragen:?}"
+            )),
+        };
+    }
+    let e = f.get("erwartet").ok_or("erwartet")?;
+    let bekannt = [
+        "erklaerungen",
+        "nicht_in_liste",
+        "kennzeichnung",
+        "termin",
+        "gewerbesteuer",
+        "fragen",
+    ];
+    if let Some(k) = e
+        .as_table()
+        .and_then(|t| t.keys().find(|k| !bekannt.contains(&k.as_str())))
+    {
+        return Err(format!("not expressible: the product gives no \"{k}\""));
+    }
+    let name = |m: &str| match m {
+        decuma_erklaerung::ertrag_befehle::KST => "Körperschaftsteuer",
+        decuma_erklaerung::ertrag_befehle::GEWST => "Gewerbesteuer",
+        decuma_meldung::JAHRESERKLAERUNG => "Umsatzsteuer",
+        fr::FESTSTELLUNG => "Feststellung",
+        fr::EINKOMMENSTEUER => "Einkommensteuer",
+        _ => "?",
+    };
+    let mut unbekannt = false;
+    let mut ist = std::collections::BTreeSet::new();
+    for x in &liste {
+        let (d, bekannt) = fr::termin(
+            eintraege,
+            jahr,
+            beraten,
+            x.meldungsart,
+            fakten.taetigkeit_ende,
+            Some((&r.kalender, land)),
+        )
+        .ok_or("no Frist")?;
+        unbekannt |= !bekannt;
+        ist.insert(format!(
+            "{} {d} {:?}{}",
+            name(x.meldungsart),
+            x.anlagen,
+            if x.conditional { " pflicht_bedingt" } else { "" }
+        ));
+    }
+    let soll: std::collections::BTreeSet<String> = e
+        .get("erklaerungen")
+        .and_then(Value::as_array)
+        .ok_or("erklaerungen")?
+        .iter()
+        .map(|x| {
+            let anlagen: Vec<&str> = x
+                .get("anlagen")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            format!(
+                "{} {} {anlagen:?}{}",
+                s(x, "erklaerung").unwrap_or_default(),
+                s(x, "datum").unwrap_or_default(),
+                s(x, "merkmal").map(|m| format!(" {m}")).unwrap_or_default()
+            )
+        })
+        .collect();
+    let mut diff = vec![];
+    if ist != soll {
+        diff.push(format!("engine {ist:?}, expected {soll:?}"));
+    }
+    if e.get("kennzeichnung").is_some() != unbekannt {
+        diff.push(format!("holidays unknown: {unbekannt}"));
+    }
+    let gefragt = fragen.contains(&Frage::Taetigkeit);
+    if (s(e, "gewerbesteuer") == Some("gefragt")) != gefragt || e.get("fragen").is_some() != !fragen.is_empty() {
+        diff.push(format!("questions: engine {fragen:?}"));
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
 /// The cases of Year-end 2; None for every other id of the catalog.

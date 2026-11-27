@@ -859,11 +859,15 @@ pub async fn takt(app: &App) -> serde_json::Value {
                 continue;
             };
             mahnungen += 1;
-            if f["mahnungen_senden"] == true {
+            // Sent as a Regel, like a recurring invoice: the Freigaberichtlinie decides (shipped:
+            // external_communication asks), never the installation's own right.
+            if f["mahnungen_senden"] == true
+                && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
+            {
                 let _ = app
                     .exec
                     .execute(call(
-                        system("mahnwesen"),
+                        Actor::Regel { id },
                         m,
                         "dunning_notice.send",
                         serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),
@@ -1363,6 +1367,7 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
+        v.extend(decuma_erklaerung::fristen::jahreserklaerungen(ctx, jahr).await?);
         // Payroll is a right of its own (Work 1): a member without it sees no payroll Fristen.
         if decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
             v.extend(decuma_lohn::fristen::fristen(ctx, jahr).await?);

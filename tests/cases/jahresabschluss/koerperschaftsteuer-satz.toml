@@ -1,0 +1,63 @@
+# The rate of the Körperschaftsteuer by Veranlagungszeitraum (§ 23 Abs. 1 Nr. 1 bis 6 KStG): rule data
+# abschluss ertragsteuern, one version per year, read for the year of the provision, the Bescheid
+# comparison (bescheid.comparison) and the adjustment of the Vorauszahlungen. One case per class: up
+# to 2027, the falling years (with the Mindestbesteuerung of 60 percent from 2028), from 2032.
+
+[[fall]]
+id = "jahresabschluss.kst_satz.bis-2027"
+titel = "2027: Körperschaftsteuer 15 Prozent"
+klasse = "Veranlagungszeitraum bis 2027"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Tarif, Zuschlag, Vorauszahlungen, Anrechnung; verwaltung/steuerbescheid-pruefen-und-einspruch.md#Vergleichszeilen je Steuerart"
+norm = "§ 23 Abs. 1 Nr. 1, § 31 Abs. 1 Satz 2 KStG; § 4 SolzG"
+norm_url = "https://www.gesetze-im-internet.de/kstg_1977/__23.html"
+herleitung = "100.000 x 15 % = 15.000; SolZ 5,5 % = 825,00."
+[fall.gegeben]
+jahr = 2027
+ergebnis_vor_ertragsteuern = "100000.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "0.00"
+verlustvortrag_gewerbesteuer = "0.00"
+[fall.erwartet]
+zu_versteuerndes_einkommen = "100000.00"
+rueckstellung_koerperschaftsteuer = "15000"
+rueckstellung_solidaritaetszuschlag = "825.00"
+
+[[fall]]
+id = "jahresabschluss.kst_satz.2028-mit-verlustvortrag"
+titel = "2028: Körperschaftsteuer 14 Prozent, Verlustabzug über der Million 60 Prozent"
+klasse = "Veranlagungszeitraum 2028 bis 2031 (fallender Satz), Mindestbesteuerung ab 2028"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Tarif, Zuschlag, Vorauszahlungen, Anrechnung; jahresabschluss/koerperschaftsteuer-erklaerung.md#Verlustabzug"
+norm = "§ 23 Abs. 1 Nr. 2 KStG; § 10d Abs. 2 Satz 1 EStG mit § 8 Abs. 1 KStG"
+norm_url = "https://www.gesetze-im-internet.de/kstg_1977/__23.html"
+herleitung = "Abzug = min(2.000.000; 1.000.000 + 0,6 x 500.000) = 1.300.000, Einkommen 200.000, KSt 14 % = 28.000, SolZ 1.540,00."
+deckt = ["abschluss.ertragsteuern.koerperschaftsteuer", "abschluss.ertragsteuern.mindestbesteuerung"]
+[fall.gegeben]
+jahr = 2028
+ergebnis_vor_ertragsteuern = "1500000.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "2000000.00"
+verlustvortrag_gewerbesteuer = "0.00"
+[fall.erwartet]
+verlustabzug = "1300000.00"
+zu_versteuerndes_einkommen = "200000.00"
+rueckstellung_koerperschaftsteuer = "28000"
+rueckstellung_solidaritaetszuschlag = "1540.00"
+
+[[fall]]
+id = "jahresabschluss.kst_satz.ab-2032"
+titel = "2032: Körperschaftsteuer 10 Prozent"
+klasse = "Veranlagungszeitraum ab 2032"
+quelle_kb = "jahresabschluss/koerperschaftsteuer-erklaerung.md#Tarif, Zuschlag, Vorauszahlungen, Anrechnung"
+norm = "§ 23 Abs. 1 Nr. 6 KStG"
+norm_url = "https://www.gesetze-im-internet.de/kstg_1977/__23.html"
+herleitung = "100.000 x 10 % = 10.000; SolZ 5,5 % = 550,00."
+[fall.gegeben]
+jahr = 2032
+ergebnis_vor_ertragsteuern = "100000.00"
+hebesatz = "400"
+verlustvortrag_koerperschaftsteuer = "0.00"
+verlustvortrag_gewerbesteuer = "0.00"
+[fall.erwartet]
+zu_versteuerndes_einkommen = "100000.00"
+rueckstellung_koerperschaftsteuer = "10000"
+rueckstellung_solidaritaetszuschlag = "550.00"

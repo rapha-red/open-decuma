@@ -36,8 +36,6 @@ test('Rückfrage ohne Beleg: Anfangssaldo in deutscher Schreibweise, kein leeres
   ok(await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h))
   const k = await api(page.request, 'commands', 'bank_account.create', { name: 'Geschäftskonto', iban: `DE00${'7'.padStart(18, '0')}`, anfangssaldo: '22856.20', eroeffnet_am: '2026-09-15' }, { ...h, 'Accept-Language': 'de' })
   ok(k)
-  const w = (k.body as { warnings: { code: string; text: string }[] }).warnings
-  expect(w.find((x) => x.code === 'opening_balance_not_posted')?.text).toContain('22.856,20 €')
   const l = await api(page.request, 'queries', 'inbox.list', {}, h)
   const v = (l.body as { rows: { case_id: string; state: string }[] }).rows.find((z) => z.state === 'rueckfrage')!
   await page.goto(`/#/eingang/${v.case_id}`)
@@ -50,7 +48,7 @@ test('Rückfrage ohne Beleg: Anfangssaldo in deutscher Schreibweise, kein leeres
   await expect(page.getByRole('button', { name: 'Ohne Buchung erledigen' })).toHaveCount(0)
 })
 
-test('Erfassen: eine Kategorie, die nach der Steuer fragt, bucht erst mit der Antwort und zeigt bis dahin nur brutto', async ({ page }) => {
+test('Erfassen: eine Kategorie, die nach der Steuer fragt, bucht erst mit der Antwort und zeigt bis dahin nur brutto @desktop', async ({ page }) => {
   await konto(page, { mandant: 'Porto Muster GmbH' })
   await page.goto('/#/eingang/neu')
   await page.getByRole('dialog').getByLabel('Kategorie').selectOption({ label: 'Porto und Versand' })

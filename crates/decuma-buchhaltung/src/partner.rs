@@ -41,9 +41,10 @@ pub enum EFormat {
     Pdf,
 }
 
-/// How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung
-/// (§ 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md):
-/// a Buchung with such a partner is a trigger the person looks at, never an amount.
+// Internal: § 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022; kb jahresabschluss/koerperschaftsteuer-erklaerung.md
+/// How a Geschäftspartner stands to the Mandant, for the flag of a verdeckte Gewinnausschüttung (§
+/// 8 Abs. 3 Satz 2 KStG, R 8.5 KStR 2022): a Buchung with such a partner is a trigger the person
+/// looks at, never an amount.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Beziehung {
@@ -158,7 +159,8 @@ pub struct Geschaeftspartner {
     pub zahlungsziel_tage: Option<i32>,
     pub kundenart: Option<Kundenart>,
     pub ustid_pruefung: Option<UstIdErgebnis>,
-    /// BT-10 of an XRechnung for a public buyer (kb e-rechnung-erzeugen, 4.1).
+    // Internal: kb e-rechnung-erzeugen, 4.1
+    /// BT-10 of an XRechnung for a public buyer.
     #[serde(default)]
     pub leitweg_id: Option<String>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).

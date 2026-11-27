@@ -16,16 +16,21 @@ class AbPayload(TypedDict):
     besteuerungsart: NotRequired[Besteuerungsart | None]
     bundesfinanzamtsnummer: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
+    fehlbetrag_festgestellt: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
+    gewerbeertrag: NotRequired[Decimal | str | None]
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
     gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
+    steuerbeguenstigt: NotRequired[bool | None]
     taetigkeit_beginn: NotRequired[bool | None]
+    unternehmer: NotRequired[bool | None]
     valid_from: str
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
+    wirtschaftlicher_geschaeftsbetrieb_receipts: NotRequired[Decimal | str | None]
     wirtschaftsjahr_beginn_monat: NotRequired[int | None]
 
 
@@ -257,6 +262,16 @@ class Absender(TypedDict):
     steuernummer: NotRequired[str | None]
     street: NotRequired[str | None]
     ust_idnr: NotRequired[str | None]
+
+
+class AbsenderEingabe(TypedDict):
+    "The sender of invoice_details.set: the fields of [`Absender`] but the bank details, tax\nnumbers, register entry and e-mail (the Reply-To of a sent Rechnung), which are administration (security review of api-fix: an invoice's IBAN is where the\ncustomer pays). Sent anyway, they are refused with the Command that takes them."
+    city: NotRequired[str | None]
+    land: NotRequired[str | None]
+    name: NotRequired[str | None]
+    phone: NotRequired[str | None]
+    postal_code: NotRequired[str | None]
+    street: NotRequired[str | None]
 
 
 class AbsenderPayload(TypedDict):
@@ -500,7 +515,7 @@ class AngabenSetzen(TypedDict):
     logo: NotRequired[str | None]
     next_number: NotRequired[int | None]
     sample: NotRequired[str | None]
-    sender: NotRequired[Absender | None]
+    sender: NotRequired[AbsenderEingabe | None]
     zahlungsziel_tage: NotRequired[int | None]
 
 
@@ -627,7 +642,7 @@ class AnlageZeile(TypedDict):
 
 
 class Anlageart(TypedDict):
-    "A kind of asset of the rule data `abschluss` `anlagearten` (Books 6; kb anlagenverzeichnis-und-afa.md,\n\"Konto, Abschreibungskonto und Nutzungsdauer je Art des Anlageguts\"): its Konto and Konto of\nthe Abschreibung in SKR04 numbers, how it is written off, the proposed useful life."
+    "A kind of asset of the rule data `abschluss` `anlagearten`: its Konto and Konto of the\nAbschreibung in SKR04 numbers, how it is written off, the proposed useful life."
     afa: str
     afa_konto: NotRequired[str | None]
     beweglich: bool
@@ -814,6 +829,7 @@ class ArbeitnehmerNeu(TypedDict):
 
 class ArbeitnehmerZeile(TypedDict):
     employee_id: str
+    iban: NotRequired[str | None]
     name: str
     personalnummer: int
     staende: list[StandAb]
@@ -1093,6 +1109,17 @@ class BankEintrag(TypedDict):
     bankreferenz: NotRequired[str | None]
 
 
+class BankUndSteuerSetzen(TypedDict):
+    "Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and\nthe e-mail answers go to."
+    betrieb_id: NotRequired[str | None]
+    bic: NotRequired[str | None]
+    email: NotRequired[str | None]
+    handelsregister: NotRequired[str | None]
+    iban: NotRequired[str | None]
+    steuernummer: NotRequired[str | None]
+    ust_idnr: NotRequired[str | None]
+
+
 class BankWeg(TypedDict):
     code: str
     text: str
@@ -1169,6 +1196,11 @@ class Bankumsatz(TypedDict):
     umsatz_id: str
     valuta: NotRequired[str | None]
     verwendungszweck: str
+
+
+class Bankverbindung(TypedDict):
+    employee_id: str
+    iban: NotRequired[str | None]
 
 
 class Basiszins(TypedDict):
@@ -2746,7 +2778,7 @@ class ErneutPayload(TypedDict):
 
 
 class Eroeffnung(TypedDict):
-    "The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus\nHaben) and whether they cancel out (kb jahreswechsel: a complete opening sums to zero)."
+    "The opening entries of a batch: the lines against a Vortragskonto, their balances (Soll minus\nHaben) and whether they cancel out."
     buchungen: int
     complete: bool
     salden: dict[str, Decimal | str]
@@ -3249,7 +3281,7 @@ class FixkostenAendernPayload(TypedDict):
 
 
 class FixkostenAngaben(TypedDict):
-    "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung\n(§ 14 Abs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG; kb table \"Der Vertrag als Rechnung: Prüfung je\nAngabe\"). A statement the contract does not show stays empty."
+    "The statements of a contract besides its amounts, with the fields of an Eingangsrechnung (§ 14\nAbs. 4 Satz 1 Nr. 1, 2, 4 und 5 UStG). A statement the contract does not show stays empty."
     aussteller_anschrift: NotRequired[str | None]
     aussteller_steuernummer: NotRequired[str | None]
     empfaenger: NotRequired[str | None]
@@ -3378,7 +3410,6 @@ class Formularwert(TypedDict):
     bezeichnung: str
     objekt: NotRequired[int | None]
     person: NotRequired[int | None]
-    quelle: str
     schluessel: str
     wert: str
     zeile: NotRequired[int | None]
@@ -3450,8 +3481,10 @@ class Fremd(TypedDict):
 
 class Frist(TypedDict):
     abgabe_bis: str
+    anlagen: list[str]
     antrag_id: NotRequired[str | None]
     bescheid_id: NotRequired[str | None]
+    conditional: bool
     dauerfristverlaengerung: bool
     feiertagspruefung: Feiertagspruefung
     folge: NotRequired[str | None]
@@ -3470,6 +3503,7 @@ class Frist(TypedDict):
 
 class FristenListe(TypedDict):
     fristen: list[Frist]
+    questions: list[Warnung]
     year: int
 
 
@@ -3775,7 +3809,7 @@ class GueltigSteuerschluessel(TypedDict):
 
 
 class GueltigeVersion(TypedDict):
-    "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039)."
+    "A loaded version with its source."
     abgerufen_am: str
     art: RegelwerkArt
     geladen_am: str
@@ -3874,7 +3908,7 @@ class Identitaet(TypedDict):
 
 
 class ImBau(TypedDict):
-    "An Anlage im Bau or an Anzahlung completed into the Konto of its kind (kb\nanlagenverzeichnis-und-afa.md, \"Anlagen im Bau und geleistete Anzahlungen\"): it entered its\nposition by an Umbuchung on the day of completion (`lieferung`)."
+    "An Anlage im Bau or an Anzahlung completed into the Konto of its kind: it entered its position\nby an Umbuchung on the day of completion (`lieferung`)."
     konto: str
     zugang: str
 
@@ -5611,7 +5645,7 @@ class MonatZeile(TypedDict):
 
 
 class Nachtrag(TypedDict):
-    "Nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md, \"Nicht selbständig nutzbares\nTeil\"): from the Wirtschaftsjahr they arise in, as if spent at its beginning (R 7.4 Abs. 9 Satz 3\nEStR), the AfA is the book value at the beginning plus the amount over the remaining useful life\nthe person confirmed (H 7.4)."
+    "Nachträgliche Anschaffungskosten: from the Wirtschaftsjahr they arise in, as if spent at its\nbeginning (R 7.4 Abs. 9 Satz 3 EStR), the AfA is the book value at the beginning plus the amount\nover the remaining useful life the person confirmed (H 7.4)."
     amount: Decimal | str
     date: str
     restnutzungsdauer: int
@@ -5688,7 +5722,7 @@ class NutzungsdauerAendern(TypedDict):
 
 
 class Offen(TypedDict):
-    "A point the engine does not decide. The texts describe the household's case and never the\nstate of our sources (ADR 0039)."
+    "A point the engine does not decide. The texts describe the household's case and never the state\nof our sources."
     art: OffenArt
     code: str
     person: NotRequired[int | None]
@@ -5730,7 +5764,7 @@ class Offener(TypedDict):
 
 
 class OffenerBankumsatz(TypedDict):
-    "A Bankumsatz of the period that is not resolved (#141): its effect on the Meldung is unknown,\nit can hide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received\nturnover. Listed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and\nunder Istversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`)."
+    "A Bankumsatz of the period that is not resolved: its effect on the Meldung is unknown, it can\nhide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received turnover.\nListed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and under\nIstversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`)."
     amount: Decimal | str
     buchungstag: str
     umsatz_id: str
@@ -6486,7 +6520,7 @@ class Rechnungszeile(TypedDict):
 
 
 class Rechte(TypedDict):
-    "The rights of a team member (ADR 0030, prototype version 10 \"team right Verwalten\"). Seeing\nand working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;\n\"Nur lesen\" switches it off."
+    "The rights of a team member. Seeing and working on the books (Belege, Buchungen, Rechnungen,\nexports) is always part of a Zugriff; \"Nur lesen\" switches it off."
     lohn: NotRequired[bool]
     release: NotRequired[bool]
     verwalten: NotRequired[bool]
@@ -6639,7 +6673,7 @@ class RegelVormerkenPayload(TypedDict):
 
 
 class RegelnVersion(TypedDict):
-    "A loaded version: its range, source and Verifikationsstatus, and its entries."
+    "A loaded version: its range, source and entries."
     abgerufen_am: str
     gueltig_ab: str
     kennung: str
@@ -6977,7 +7011,7 @@ class StammdatenAmTag(TypedDict):
 
 
 class StammdatenGesetzt(TypedDict):
-    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-\nIdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal\nchecks. The Mandantenart is not among them; it is fixed at creation."
     betriebsnummer: NotRequired[str | None]
     city: NotRequired[str | None]
     display_name: NotRequired[str | None]
@@ -6996,7 +7030,7 @@ class StammdatenGesetzt(TypedDict):
 
 
 class StammdatenPayload(TypedDict):
-    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and\nUSt-IdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the\nformal checks (decuma_mandant::steuernummer).\nThe Mandantenart is not among them; it is fixed at creation."
+    "Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-\nIdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal\nchecks. The Mandantenart is not among them; it is fixed at creation."
     betriebsnummer: NotRequired[str | None]
     city: NotRequired[str | None]
     display_name: NotRequired[str | None]
@@ -7020,7 +7054,6 @@ class Stand(TypedDict):
     elstam_abgerufen_am: str
     end: NotRequired[str | None]
     gesellschafter: NotRequired[bool | None]
-    iban: NotRequired[str | None]
     identifikationsnummer: NotRequired[str | None]
     kind: MonatArt
     krankenkasse_id: NotRequired[str | None]
@@ -7895,7 +7928,7 @@ class Verschiebung(TypedDict):
 
 
 class VersionInfo(TypedDict):
-    "A loaded version with its source; its Verifikationsstatus is internal (ADR 0039)."
+    "A loaded version with its source."
     abgerufen_am: str
     art: RegelwerkArt
     geladen_am: str
@@ -8803,7 +8836,7 @@ Feldtyp = Literal["text", "betrag", "datum", "id"]
 Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
-Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission"]
+Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission", "administration"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
 Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
@@ -9099,6 +9132,8 @@ EmployeeCreatePayload = ArbeitnehmerNeu
 EmployeeCreateOutput = ArbeitnehmerId
 EmployeeRecordDeparturePayload = Austritt
 EmployeeRecordDepartureOutput = ArbeitnehmerId
+EmployeeSetBankDetailsPayload = Bankverbindung
+EmployeeSetBankDetailsOutput = ArbeitnehmerId
 EmployeeUpdatePayload = ArbeitnehmerAenderung
 EmployeeUpdateOutput = ArbeitnehmerId
 EroeffnungsbilanzPostPayload = EroeffnungPayload
@@ -9201,6 +9236,8 @@ InvoiceUpdateDraftPayload = RechnungEingabe
 InvoiceUpdateDraftOutput = Rechnung
 InvoiceDetailsSetPayload = AngabenSetzen
 InvoiceDetailsSetOutput = Rechnungsangaben
+InvoiceDetailsSetSenderIdentityPayload = BankUndSteuerSetzen
+InvoiceDetailsSetSenderIdentityOutput = Rechnungsangaben
 InvoiceReceiptConfirmPayload = BestaetigenPayload
 InvoiceReceiptConfirmOutput = Bestaetigt
 JahresabschlussPreparePayload = AbschlussJahrPayload
@@ -10126,7 +10163,7 @@ class Methods:
         return self.command("betrieb.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def betrieb_set_activity(self, payload: TaetigkeitPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Taetigkeit:
-        "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende is recorded and computes nothing."
+        "Set the Beginn and the optional Ende der Tätigkeit of a Betrieb. The Beginn decides the year of foundation (Kleinunternehmer limit, Voranmeldungszeitraum of a founder, § 18 Abs. 2 UStG); without it the Betrieb counts from the year of its first Buchung. The Ende shortens the Besteuerungszeitraum of the Umsatzsteuererklärung of its year (§ 16 Abs. 3 UStG) and moves its Frist (frist.list). taetigkeitsart: Gewerbebetrieb or freiberuflich, for a natürliche Person or a Personengesellschaft."
         return self.command("betrieb.set_activity", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def betrieb_set_buchfuehrungspflicht_notice(self, payload: MitteilungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Mitteilung:
@@ -10337,6 +10374,10 @@ class Methods:
         "Record the Austritt of an Arbeitnehmer (the last day of the employment); later months no longer settle him. Settled months keep their state."
         return self.command("employee.record_departure", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def employee_set_bank_details(self, payload: Bankverbindung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
+        "Set the bank account of an Arbeitnehmer for the transfer file of the net wages; the next transfer file uses it."
+        return self.command("employee.set_bank_details", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def employee_update(self, payload: ArbeitnehmerAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ArbeitnehmerId:
         "A new state of an Arbeitnehmer valid from a day; settled months keep the state they were settled with."
         return self.command("employee.update", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10541,6 +10582,10 @@ class Methods:
         "Set the Rechnungsangaben of a Betrieb: sender, logo (JPEG or PNG; null removes it), the pattern ({jahr}, {nummer} or {nummer:4}) and the next number (both only before the first Rechnung of the Nummernkreis), the default payment term."
         return self.command("invoice_details.set", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def invoice_details_set_sender_identity(self, payload: BankUndSteuerSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Rechnungsangaben:
+        "Set who sends the Rechnungen of a Betrieb: bank details (IBAN, BIC), Steuernummer, USt-IdNr., Handelsregister and the e-mail replies go to; fields left out stay. Administration: the IBAN is where customers pay, the e-mail where they answer."
+        return self.command("invoice_details.set_sender_identity", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def invoice_receipt_confirm(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bestaetigt:
         "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and Eingang in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
         return self.command("invoice_receipt.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10590,7 +10635,7 @@ class Methods:
         return self.command("koerperschaftsteuererklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def kontenrahmen_select(self, payload: KontenrahmenWahl, *, idempotency_key: str | None = None, rationale: str | None = None) -> KontenrahmenGewaehlt:
-        "Choose the Kontenrahmen of a Betrieb that has no Buchungen yet; afterwards it cannot change."
+        "Choose the Kontenrahmen of a Betrieb that has none recorded yet (an older Betrieb before its first Buchung). A new Betrieb records it at creation (kontenrahmen in mandant.create or betrieb.create, default skr04); once recorded it cannot change."
         return self.command("kontenrahmen.select", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def konto_create(self, payload: KontoNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Konto:
@@ -11414,7 +11459,7 @@ class Methods:
         return self.query("formation.checklist", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, and of the Einkommensteuererklärung of that Veranlagungsjahr, computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is one of its questions), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:

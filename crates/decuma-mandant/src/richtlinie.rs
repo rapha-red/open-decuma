@@ -121,9 +121,9 @@ fn not_found() -> Error {
     Error::new(Code::NotFound, "no such Mandant or Account").de("Diesen Mandanten oder Account gibt es nicht.")
 }
 
-/// The rights of a team member (ADR 0030, prototype version 10 "team right Verwalten"). Seeing
-/// and working on the books (Belege, Buchungen, Rechnungen, exports) is always part of a Zugriff;
-/// "Nur lesen" switches it off.
+// Internal: ADR 0030, prototype version 10 "team right Verwalten"
+/// The rights of a team member. Seeing and working on the books (Belege, Buchungen, Rechnungen,
+/// exports) is always part of a Zugriff; "Nur lesen" switches it off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rechte {
@@ -207,18 +207,31 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     if entry.kind == Kind::Query {
         return r;
     }
+    // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282),
+    // nobody else.
+    if entry.name.starts_with("pruefvermerk.") {
+        r.push("berater");
+        return r;
+    }
     match entry.freigabeklasse {
+        // Preparing an Einreichung is administration; its release and "eingereicht am" the Freigabe.
+        Some(Freigabeklasse::Einreichung) if vorbereitung(entry) => r.push("verwalten"),
         Some(Freigabeklasse::Filing | Freigabeklasse::Einreichung) => r.push("freigabe"),
+        Some(Freigabeklasse::Administration) => r.push("verwalten"),
         Some(_) => r.push("bearbeiten"),
         // Exports belong to the books.
         None if entry.name.contains("export") => r.push("bearbeiten"),
-        // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282),
-        // nobody else.
-        None if entry.name.starts_with("pruefvermerk.") => r.push("berater"),
         None if entry.fuer_team => {}
         None => r.push("verwalten"),
     }
     r
+}
+
+/// A Command of class submission that only prepares an Einreichung (ADR 0052): no row of the
+/// Freigaberichtlinie; its release and "eingereicht am" follow the row.
+fn vorbereitung(entry: &Entry) -> bool {
+    entry.freigabeklasse == Some(Freigabeklasse::Einreichung)
+        && !(entry.name.ends_with(".release") || entry.name.ends_with(".mark_as_submitted"))
 }
 
 /// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect). A
@@ -529,14 +542,19 @@ impl Policy for Richtlinie {
                     recht_pruefen(entry, &rechte)?;
                 }
             }
+            // A key runs only the Commands of its classes (ADR 0052): one without a class is a
+            // person's or the installation's (or an export, allowed above); a Regel or the Agent asks.
             let Some(klasse) = entry.freigabeklasse else {
-                // Administration (master data and the like): within an API-Schlüssel's Mandant;
-                // a Regel or the Agent asks.
-                return Ok(if kind == "api_schluessel" {
-                    Decision::Allow
+                return if kind == "api_schluessel" && !entry.nur_lesend {
+                    Err(Error::new(Code::NotAllowed, "only a person runs this Command")
+                        .de("Diesen Befehl führt nur ein Mensch aus.")
+                        .next("Ask a person of the Mandant to do it in the app.")
+                        .next_de("Bitte einen Menschen des Mandanten, es in der App zu tun."))
+                } else if kind == "api_schluessel" {
+                    Ok(Decision::Allow)
                 } else {
-                    Decision::AskHuman
-                });
+                    Ok(Decision::AskHuman)
+                };
             };
             // The cell Regel of Sammelkorrektur is fixed: a Regel never takes back Regeln.
             if kind == "regel" && klasse == Freigabeklasse::Sammelkorrektur {
@@ -564,6 +582,15 @@ impl Policy for Richtlinie {
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
+            }
+            // Administration and preparing an Einreichung have no cell: within its class a key runs
+            // it, a Regel or the Agent asks.
+            if klasse == Freigabeklasse::Administration || vorbereitung(entry) {
+                return Ok(if kind == "api_schluessel" {
+                    Decision::Allow
+                } else {
+                    Decision::AskHuman
+                });
             }
             Ok(zeile(db, kind, Some(id), klasse, entry, payload)
                 .await?
@@ -630,11 +657,11 @@ impl Policy for Richtlinie {
                     if !e.run_by.admits(actor) {
                         return false;
                     }
-                    // A key lists what it can run: without Freigabeklassen only exports (ADR 0047),
-                    // else the Commands of its classes and those without a class.
+                    // A key lists what it can run: the exports and the Commands of its classes
+                    // (ADR 0047, 0052).
                     match &klassen {
                         Some(ks) if e.kind == Kind::Command => {
-                            (!ks.is_empty() || e.nur_lesend) && e.freigabeklasse.is_none_or(|k| in_klassen(ks, k))
+                            e.nur_lesend || e.freigabeklasse.is_some_and(|k| in_klassen(ks, k))
                         }
                         _ => true,
                     }
@@ -750,6 +777,15 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         )
     {
         return Err(nie());
+    }
+    if r.freigabeklasse == Freigabeklasse::Administration {
+        return Err(Error::new(
+            Code::Validation,
+            "administration has no row: a key with the class runs it, a Regel or the Agent asks",
+        )
+        .de("Verwaltung hat keine Zeile: ein Schlüssel mit der Klasse führt sie aus, eine Regel oder der Agent fragt nach.")
+        .next("Leave the rows of administration out.")
+        .next_de("Lass die Zeilen der Verwaltung weg."));
     }
     if !["allow", "ask"].contains(&r.entscheidung.as_str()) {
         return Err(Error::new(Code::Validation, "entscheidung is allow or ask")
@@ -1034,4 +1070,48 @@ impl Command for ZelleSetzen {
         schreiben(ctx, &rows).await?;
         tabelle(ctx).await
     }
+}
+
+/// An API-Schlüssel sets up automation only within its own Freigabeklassen: a Regel, a webhook
+/// or an inbound channel acts later in another name (Regel, installation), so without this a key
+/// would reach beyond its classes, and so would a series that issues and sends later. Persons and other Actors pass (the policy decides for them).
+pub async fn schluessel_klasse(ctx: &mut Ctx, klasse: Option<Freigabeklasse>) -> Result<(), Error> {
+    let Actor::ApiSchluessel { id } = &ctx.actor else {
+        return Ok(());
+    };
+    // An action without a class is a person's or the installation's: never set up by a key.
+    let Some(k) = klasse else {
+        return Err(
+            Error::new(Code::NotAllowed, "this sets up work no API-Schlüssel may set up")
+                .de("Das richtet Arbeit ein, die kein API-Schlüssel einrichten darf.")
+                .next("Set it up as a person of the Mandant.")
+                .next_de("Richte es als Mensch des Mandanten ein."),
+        );
+    };
+    let id = *id;
+    let klassen: Vec<String> = sqlx::query_scalar("select freigabeklassen from api_schluessel where id = $1")
+        .bind(id)
+        .fetch_optional(ctx.db())
+        .await?
+        .unwrap_or_default();
+    let name = serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    if klassen.contains(&name) {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        format!(
+            "this sets up work of \"{}\", outside the Freigabeklassen of this API-Schlüssel",
+            k.bezeichnung(Sprache::En)
+        ),
+    )
+    .de(format!(
+        "Das richtet Arbeit für „{}“ ein, außerhalb der Freigabeklassen dieses API-Schlüssels.",
+        k.bezeichnung(Sprache::De)
+    ))
+    .next("Use a key with this Freigabeklasse, or set it up as the Inhaber.")
+    .next_de("einen Schlüssel mit dieser Freigabeklasse nehmen oder es als Inhaber einrichten"))
 }

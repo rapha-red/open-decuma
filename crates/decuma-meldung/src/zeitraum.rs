@@ -28,6 +28,7 @@ pub struct Pruefen;
 
 impl Command for Pruefen {
     const NAME: &'static str = "voranmeldungszeitraum.check";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Check the stated Voranmeldungszeitraum of this year and the next against § 18 Abs. 2 UStG; where they disagree, raise one Rückfrage. The stated period stays.";
     type Payload = Leer;
     type Output = Geprueft;

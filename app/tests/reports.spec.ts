@@ -51,10 +51,14 @@ test('Drill-down: Übersicht, Kennzahl Umsatz, GuV-Position, Konto, Buchung, Bel
   await expect(page.getByTestId('zeitraum')).toContainText('01.01.2026')
 })
 
-test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BWA, Kostenstellen, Liquidität und Offene Posten ohne Querscrollen', async ({ page }) => {
+test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft, die Positionsspalte bleibt lesbar breit; SuSa, BWA, Kostenstellen, Liquidität und Offene Posten ohne Querscrollen, ein leerer Zeitraum sagt es, Offene Posten filtert nach Alter', async ({ page, isMobile }) => {
   await muster(page)
   await page.goto(`/#/auswertungen/bilanz?zr=eigen&${JAHR}`)
   await expect(page.getByTestId('bilanz-check')).toHaveText('Aktiva = Passiva: geprüft')
+  const spalte = page.locator('.baum .pos > .first').first()
+  await expect(spalte).toBeVisible()
+  // two trees side by side from 1280 px: the comparison stands under the value, the position keeps its width
+  if (!isMobile) expect((await spalte.boundingBox())!.width).toBeGreaterThan(200)
   await expect(page.locator('.baum a.konto')).toHaveCount(0)
   await page.getByRole('button', { name: 'Alle aufklappen' }).click()
   await expect(page.locator('.baum a.konto').first()).toBeVisible()
@@ -62,9 +66,9 @@ test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BW
   await a11y(page)
   await keinQuerscrollen(page)
 
+  // The sums of the SuSa: reports.rs the_seeded_year_reports_exports_and_liquiditaet.
   await page.goto(`/#/auswertungen/susa?zr=eigen&${JAHR}`)
-  // Sum check by the test: Soll equals Haben in the SuSa.
-  await expect(page.getByTestId('susa-soll')).toHaveText(await page.getByTestId('susa-haben').textContent() ?? '')
+  await expect(page.getByTestId('susa-soll')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
   // The export is the same query with a format, produced by the instance.
@@ -81,6 +85,12 @@ test('Berichte: Bilanz klappt zu Konten auf, Alle aufklappen, geprüft; SuSa, BW
   }
   await page.goto('/#/auswertungen/liquiditaet')
   await expect(page.getByTestId('letzte-bankdaten')).toContainText('Stand der Bankdaten')
+
+  await page.goto('/#/auswertungen/bwa?zr=eigen&von=2026-11-01&bis=2026-11-30')
+  await expect(page.getByTestId('bericht-leer')).toContainText('keine Buchungen')
+  await page.goto('/#/auswertungen/offene-posten')
+  await page.getByRole('button', { name: /über 90 Tage/ }).click()
+  await expect(page).toHaveURL(/f\.altersklasse=ueber_90/)
 })
 
 test('Ohne Bilanz: eine Personengesellschaft ohne Gewinnermittlung hat keine Tabs GuV und Bilanz @desktop', async ({ page }) => {
@@ -123,7 +133,8 @@ test('Verlauf: Korrektur der Belegdaten mit alt, neu und Begründung; Filter API
   await keinQuerscrollen(page)
 })
 
-test('Suche: Enter im Feld der Shell führt zu #/suche/<text>; Vorgang nach Name und Buchung nach Betrag; nichts aus einem anderen Mandanten', async ({ page, isMobile }) => {
+// Nothing from another Mandant: reports.rs verlauf_and_search.
+test('Suche: Enter im Feld der Shell führt zu #/suche/<text>; Vorgang nach Name und Buchung nach Betrag', async ({ page, isMobile }) => {
   await muster(page)
   await page.goto('/#/startseite')
   if (isMobile) await page.getByRole('link', { name: 'Suche', exact: true }).click()
@@ -139,29 +150,4 @@ test('Suche: Enter im Feld der Shell führt zu #/suche/<text>; Vorgang nach Name
   await expect(page.getByRole('heading', { name: /Buchungen/ })).toBeVisible()
   await page.locator('.treffer a').first().click()
   await expect(page).toHaveURL(/#\/(auswertungen\/journal|eingang|belege\/alle)\//)
-
-  // Another Account with its own Mandant finds nothing of the Muster GmbH.
-  await page.context().clearCookies()
-  await konto(page, { mandant: 'Andere Muster GmbH' })
-  await page.goto('/#/suche/Versicherung%20Muster')
-  await page.reload()
-  await expect(page.getByTestId('such-stand')).toContainText('Kein Treffer')
-})
-
-test('Bilanz und Zeitraum ohne Buchungen: die Positionsspalte bleibt lesbar breit, ein leerer Zeitraum sagt es, Offene Posten filtert nach Alter', async ({ page, isMobile }) => {
-  await muster(page)
-  await page.goto(`/#/auswertungen/bilanz?zr=eigen&${JAHR}`)
-  const spalte = page.locator('.baum .pos > .first').first()
-  await expect(spalte).toBeVisible()
-  // two trees side by side from 1280 px: the comparison stands under the value, the position keeps its width
-  if (!isMobile) expect((await spalte.boundingBox())!.width).toBeGreaterThan(200)
-  await keinQuerscrollen(page)
-
-  await page.goto('/#/auswertungen/bwa?zr=eigen&von=2026-11-01&bis=2026-11-30')
-  await expect(page.getByTestId('bericht-leer')).toContainText('keine Buchungen')
-
-  await page.goto('/#/auswertungen/offene-posten')
-  await page.getByRole('button', { name: /über 90 Tage/ }).click()
-  await expect(page).toHaveURL(/f\.altersklasse=ueber_90/)
-  await a11y(page)
 })

@@ -177,7 +177,8 @@ impl decuma_mcp::Ruf for InProzess<'_> {
                 Problem {
                     code: e.code.as_str().into(),
                     detail: detail.into(),
-                    body: json!({ "code": e.code.as_str(), "detail": detail, "next_step": next_step }),
+                    // As REST: the Command the next step names (api-run M2: /mcp dropped it).
+                    body: json!({ "code": e.code.as_str(), "detail": detail, "next_step": next_step, "next_command": e.next_command() }),
                 }
             };
             let scope = self

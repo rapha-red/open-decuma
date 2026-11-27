@@ -638,6 +638,7 @@ pub struct FragebogenVorbereiten;
 
 impl Command for FragebogenVorbereiten {
     const NAME: &'static str = "formation.prepare_fragebogen";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Prepares the Fragebogen zur steuerlichen Erfassung of a company in Gründung as an Einreichung: the sections of the form version from the master data and the founders' planning figures, the choices with both ways (never preselected), and the sections left to the portal. Called again it updates the content until it is filed.";
     type Payload = FragebogenPayload;
     type Output = Fragebogen;
@@ -711,6 +712,7 @@ impl Command for EroeffnungsbilanzBuchen {
             .iter()
             .map(|z| crate::ausschuettungen::zeile(&z.konto, z.seite, z.betrag))
             .collect();
+        let vorgang = journal::offener_vorgang(ctx, &[p.beleg_id]).await?;
         let (buchung_id, nummer) = journal::buchen(
             ctx,
             &plan,
@@ -720,13 +722,16 @@ impl Command for EroeffnungsbilanzBuchen {
                 text: "Eröffnungsbilanz".into(),
                 zeilen,
                 belege: vec![p.beleg_id],
-                vorgang: None,
+                vorgang,
                 storno_von: None,
                 korrektur_von: None,
                 erfassung: Some(json!({ "eroeffnungsbilanz": true })),
             },
         )
         .await?;
+        if let Some(v) = vorgang {
+            decuma_buchhaltung::eingang::als_gebucht(ctx, v).await?;
+        }
         Ok(EroeffnungGebucht { buchung_id, nummer })
     }
 }

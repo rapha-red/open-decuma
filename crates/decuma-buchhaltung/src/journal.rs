@@ -560,6 +560,12 @@ fn fehlender_tag(regel: &SchluesselRegel, feld: &str, t: &Tage) -> Error {
             .next("Enter the Leistungsdatum: the day of the supply or service; if the Beleg names none, the day it was carried out.")
             .next_de("Trag das Leistungsdatum ein: den Tag der Lieferung oder Leistung; nennt der Beleg keinen, den Tag, an dem sie ausgeführt wurde.");
     }
+    // The day lives with the Beleg (api-run H5): buchung.post has no field for it.
+    if feld == "belegdatum" {
+        return e
+            .next("Enter the belegdatum from the Beleg with beleg_data.correct (belegdaten.belegdatum), then post again; buchung.record takes it in belegdaten.")
+            .next_de("Trag das Belegdatum vom Beleg ein (Belegdaten korrigieren), dann buche erneut.");
+    }
     e.next(format!("Enter the {feld} from the Beleg."))
         .next_de(format!("Trag das {name} vom Beleg ein."))
 }
@@ -1289,7 +1295,7 @@ pub struct ZeileEingabe {
     /// Reverse charge and Erwerb: whether the Vorsteuer is deductible (default yes).
     #[serde(default)]
     pub vorsteuer_abziehbar: Option<bool>,
-    /// The Kostenstelle of the line (Reports 1).
+    /// The Kostenstelle of the line.
     #[serde(default)]
     #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
@@ -1463,20 +1469,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         let betrag: Betrag = zeilen.iter().filter(|z| z.seite == Seite::Soll).map(|z| z.betrag).sum();
         belege.push(eigenbeleg_anlegen(ctx, e, p.datum, betrag, p.vorgang_id).await?);
     }
-    // A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario runs).
     let vorgang = match p.vorgang_id {
         Some(v) => Some(v),
-        None if !p.belege.is_empty() => {
-            let offen: Vec<Uuid> = sqlx::query_scalar(
-                "select distinct v.id from beleg b join vorgang v on v.id = b.vorgang_id
-                  where b.id = any($1) and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')",
-            )
-            .bind(&p.belege)
-            .fetch_all(ctx.db())
-            .await?;
-            (offen.len() == 1).then(|| offen[0])
-        }
-        None => None,
+        None => offener_vorgang(ctx, &p.belege).await?,
     };
     let (buchung_id, nummer) = buchen(
         ctx,
@@ -1498,6 +1493,22 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         crate::eingang::als_gebucht(ctx, v).await?;
     }
     Ok(Gebucht { buchung_id, nummer })
+}
+
+/// A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario
+/// runs; also the Eröffnungsbilanz, api-run H2): that Vorgang, if exactly one.
+pub async fn offener_vorgang(ctx: &mut Ctx, belege: &[Uuid]) -> Result<Option<Uuid>, Error> {
+    if belege.is_empty() {
+        return Ok(None);
+    }
+    let offen: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct v.id from beleg b join vorgang v on v.id = b.vorgang_id
+          where b.id = any($1) and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+    )
+    .bind(belege)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok((offen.len() == 1).then(|| offen[0]))
 }
 
 /// The manual Buchung of the Profi-Ansicht.
@@ -1775,7 +1786,8 @@ pub struct Buchungszeile {
     pub rolle: Option<Rolle>,
     /// The day that decides the Meldezeitraum.
     pub meldedatum: Option<NaiveDate>,
-    /// Posted at payment under Istversteuerung (Books 2).
+    // Internal: Books 2
+    /// Posted at payment under Istversteuerung.
     pub bei_zahlung: bool,
     /// For a line posted at payment: the deciding day of the Rechnung under Soll.
     pub leistung_meldedatum: Option<NaiveDate>,

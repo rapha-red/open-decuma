@@ -301,6 +301,8 @@ pub struct Anlegen;
 
 impl Command for Anlegen {
     const NAME: &'static str = "webhook.create";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str =
         "Subscribe a URL to event types; every delivery is signed with the secret shown once.";
     const SECRET: &'static [&'static str] = &["secret"];
@@ -352,6 +354,8 @@ pub struct Aendern;
 
 impl Command for Aendern {
     const NAME: &'static str = "webhook.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Change the URL, the event types or the description of a webhook.";
     type Payload = AendernPayload;
     type Output = Webhook;
@@ -383,6 +387,8 @@ pub struct Rotieren;
 
 impl Command for Rotieren {
     const NAME: &'static str = "webhook.rotate_secret";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Replace the signing secret of a webhook; the new one is shown once.";
     const SECRET: &'static [&'static str] = &["secret"];
     type Payload = WebhookId;
@@ -413,6 +419,8 @@ pub struct Pausieren;
 
 impl Command for Pausieren {
     const NAME: &'static str = "webhook.pause";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Pause a webhook: nothing is delivered to it until it is switched on.";
     type Payload = PausierenPayload;
@@ -436,6 +444,8 @@ pub struct Aktivieren;
 
 impl Command for Aktivieren {
     const NAME: &'static str = "webhook.activate";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Switch a paused webhook on again.";
     type Payload = WebhookId;
     type Output = Webhook;
@@ -454,6 +464,8 @@ pub struct Loeschen;
 
 impl Command for Loeschen {
     const NAME: &'static str = "webhook.delete";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Remove a webhook; its deliveries stay recorded.";
     type Payload = WebhookId;
     type Output = WebhookId;

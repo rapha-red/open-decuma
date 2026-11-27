@@ -133,4 +133,11 @@ id = "ustva-rc-satz-002"
 quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Zahlungsstrom über einen Zahlungsdienstleister“ (Steuersatz der Gebühr)"
 norm = "§ 12 Abs. 1 und 2, § 13b Abs. 1 UStG; Abschnitt 13b.13 Abs. 4 Satz 1 UStAE"
 erwartet_ablehnung = true
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Steuerschuldnerschaft des Leistungsempfängers, § 13b Abs. 1", steuersatz = "7", netto = "100.00", gegenpartei = "IE, Unternehmer mit USt-IdNr.", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-31" }] }
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, vorgaenge = [{ nr = 1, richtung = "Eingang", leistungsart = "Gebühr eines Zahlungsdienstleisters", kategorie = "Gebühren einer Plattform oder eines Vermittlers aus einem anderen EU-Staat (die Steuer schuldest du)", behandlung = "Steuerschuldnerschaft des Leistungsempfängers, § 13b Abs. 1", steuersatz = "7", netto = "100.00", gegenpartei = "IE, Unternehmer mit USt-IdNr.", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-31" }] }
+
+[[fall]]
+id = "ustva-rc-satz-003"
+quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Zahlungsstrom über einen Zahlungsdienstleister“ (Gebühren einer Plattform oder eines Vermittlers)"
+norm = "§ 12 Abs. 1 und Abs. 2 Nr. 11, § 13b Abs. 2 Nr. 1 UStG; Abschnitt 13b.13 Abs. 4 Satz 1 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, vorgaenge = [{ nr = 1, richtung = "Eingang", leistungsart = "Gebühr einer Plattform oder eines Vermittlers", kategorie = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)", behandlung = "Steuerschuldnerschaft des Leistungsempfängers, § 13b Abs. 2 Nr. 1", steuersatz = "7", netto = "200.00", gegenpartei = "US, Unternehmer", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30" }] }

@@ -110,9 +110,10 @@ pub struct Offener {
     /// A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the
     /// proposal for that day, valid only once confirmed (`supply_date`).
     pub supply_date_proposal: Option<NaiveDate>,
-    /// Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as the
-    /// day of payment, confirmed with this list; a payment before the supply moves the Vorsteuer to
-    /// it (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7). Nothing else is asked.
+    // Internal: kb buchfuehrung/belegfunktion-und-aufbewahrung.md, rules 6 and 7
+    /// Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as
+    /// the day of payment, confirmed with this list; a payment before the supply moves the
+    /// Vorsteuer to it. Nothing else is asked.
     pub card_payment_day: Option<NaiveDate>,
 }
 

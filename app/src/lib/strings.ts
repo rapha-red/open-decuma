@@ -493,6 +493,8 @@ export const S = {
   'klasse.bulk_correction.tip': { de: 'Alles zurücknehmen, was eine Regel gebucht hat. Eine Regel löst das nie aus.', en: 'Take back everything a Regel booked (bulk correction). A Regel never triggers it.' },
   'klasse.submission': { de: 'Einreichung', en: 'Einreichung' },
   'klasse.submission.tip': { de: 'Anträge, Einsprüche und Fragebogen freigeben und als eingereicht festhalten. Eine Regel tut das nie; Meldungen gibt nur ein Mensch frei.', en: 'Release Anträge, Einsprüche and the Fragebogen and record them as filed. A Regel never does; Meldungen are released by a human only.' },
+  'klasse.administration': { de: 'Verwaltung', en: 'Administration' },
+  'klasse.administration.tip': { de: 'Stammdaten, Betriebe, Bankkonten und Bankverbindung, Einstellungen, Regeln und Webhooks ändern. Eine Regel oder der Agent fragt dafür nach.', en: 'Change master data, Betriebe, Bankkonten and bank details, settings, Regeln and webhooks. A Regel or the Agent asks first.' },
 
   // Konto > Automatisierung: Regeln, Rücknahme (Work 1b, processes 6a), Freigaberichtlinie
   'rn.do': { de: 'Alles zurücknehmen, was diese Regel gebucht hat', en: 'Take back everything this Regel booked' },

@@ -393,6 +393,7 @@ impl Command for Beschliessen {
         // accepted with a warning (kb verwaltung/gewinnausschuettung-gmbh.md: § 29 Abs. 3 GmbHG, by the
         // Geschäftsanteile unless the articles provide otherwise; that depends on the case).
         let stamm = crate::anteile::stand(ctx, p.beschluss_am).await?;
+        let merkmale = crate::anteile::merkmale(ctx).await?;
         let anteile: Vec<Gesellschafter> = stamm
             .gesellschafter
             .iter()
@@ -400,7 +401,7 @@ impl Command for Beschliessen {
                 name: g.angaben.name.clone(),
                 anteil_prozent: g.prozent,
                 kapitalgesellschaft: g.angaben.art == crate::anteile::Art::Kapitalgesellschaft,
-                kirchensteuermerkmal: g.angaben.kirchensteuermerkmal.clone(),
+                kirchensteuermerkmal: merkmale.get(&g.angaben.name).cloned().flatten(),
             })
             .collect();
         // While the Stammkapital disagrees, who receives how much is not derived (kb

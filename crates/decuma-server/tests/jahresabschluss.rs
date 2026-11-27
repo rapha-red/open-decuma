@@ -973,7 +973,14 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
         &t,
         &m,
         "invoice_details.set",
-        json!({ "sender": { "street": "Musterweg 1", "postal_code": "12345", "city": "Musterstadt", "ust_idnr": format!("DE{}", "0".repeat(9)) } }),
+        json!({ "sender": { "street": "Musterweg 1", "postal_code": "12345", "city": "Musterstadt" } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set_sender_identity",
+        json!({ "ust_idnr": format!("DE{}", "0".repeat(9)) }),
     )
     .await;
     let k = i

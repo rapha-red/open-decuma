@@ -16,7 +16,7 @@ Each entry is hashed as this JSON object:
 | `command` | the stable name of the Command |
 | `payload` | the payload as JSON, every secret field replaced by the string `[secret]` |
 | `result` | the result as JSON, secret fields replaced the same way |
-| `freigabeklasse` | `ledger_write`, `filing`, `money`, `external_communication`, or `null` |
+| `freigabeklasse` | `ledger_write`, `filing`, `money`, `external_communication`, `bulk_correction`, `submission`, `administration`, or `null` (exports and Commands of persons) |
 | `begruendung` | string or `null` |
 | `prev` | the hash of the previous entry in lower-case hex; 64 zeros for the first entry |
 

@@ -320,6 +320,7 @@ pub struct Vorbereiten;
 
 impl Command for Vorbereiten {
     const NAME: &'static str = "submission.prepare";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Prepares an Einreichung to file by hand in an official portal (Antrag, Einspruch, Fragebogen, notification to a register): the data as a list, the text, the attachments. It is filed by the person after a Freigabe.";
     type Payload = VorbereitenPayload;
     type Output = Einreichung;
@@ -367,6 +368,7 @@ pub struct Aendern;
 
 impl Command for Aendern {
     const NAME: &'static str = "submission.update";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const DESCRIPTION: &'static str = "Changes the content of an Einreichung not yet filed (a proposal through the API is a change a person reviews); a Freigabe of the earlier content lapses.";
     type Payload = AendernPayload;
     type Output = Einreichung;
@@ -507,6 +509,7 @@ pub struct Antwort;
 
 impl Command for Antwort {
     const NAME: &'static str = "submission.record_answer";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::Einreichung);
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Records the answer of the authority to a filed Einreichung (bewilligt or abgelehnt) with its day and optionally the document.";
     type Payload = AntwortPayload;

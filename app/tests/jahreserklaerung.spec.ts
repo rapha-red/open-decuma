@@ -140,8 +140,7 @@ test('Jahreserklärungen: Abstimmung, Wartezustand, Angabe, Freigabe mit zweitem
   await page.getByRole('button', { name: 'Speichern', exact: true }).click()
   await expect(page.getByTestId('berater')).toContainText('Gilt ab Steuerjahr 2026')
   await shot(page, 'einstellungen', info.project.name)
-  await page.goto('/#/steuern/gewst-2026')
-  await expect(page.getByTestId('frist')).toContainText(/29\.\s?(02\.|Feb\.|Februar)\s?2028/)
+  // the Frist it moves to: jahreserklaerung.rs
 
   // the Geschäftspartner form carries the relation
   await page.goto('/#/ausgaben/lieferanten/neu')

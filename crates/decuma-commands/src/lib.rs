@@ -36,16 +36,24 @@ pub enum Freigabeklasse {
     Filing,
     Money,
     ExternalCommunication,
-    /// The Rücknahme of a Regel (Work 1b): many Stornos in one Command. Its own row of the
+    // Internal: Work 1b
+    /// The Rücknahme of a Regel: many Stornos in one Command. Its own row of the
     /// Freigaberichtlinie; an API-Schlüssel needs ledger_write for it.
     #[serde(rename = "bulk_correction")]
     Sammelkorrektur,
-    /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register;
-    /// Verwaltung 1, D-255): its Freigabe and "eingereicht am". Its own row of the
-    /// Freigaberichtlinie, open to an API-Schlüssel or the Agent, never to a Regel. Not a Meldung:
-    /// the Freigabe of a Meldung stays a human's whatever this row says.
+    // Internal: an Antrag, an Einspruch, the Fragebogen, a notification to a register; Verwaltung 1, D-255
+    /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register): its
+    /// Freigabe and "eingereicht am". Its own row of the Freigaberichtlinie, open to an API-
+    /// Schlüssel or the Agent, never to a Regel. Not a Meldung: the Freigabe of a Meldung stays a
+    /// human's whatever this row says.
     #[serde(rename = "submission")]
     Einreichung,
+    // ADR 0052.
+    /// Administration: master data, the Betriebe, the Bankkonten and their bank
+    /// details, settings, Regeln, webhooks and inbound channels. No row of the Freigaberichtlinie:
+    /// an API-Schlüssel with this class runs them, a Regel or the Agent asks, a team member needs
+    /// Verwalten.
+    Administration,
 }
 
 impl Freigabeklasse {
@@ -59,6 +67,7 @@ impl Freigabeklasse {
             Freigabeklasse::ExternalCommunication => ("External communication", "Kommunikation nach außen"),
             Freigabeklasse::Sammelkorrektur => ("Sammelkorrektur", "Sammelkorrektur"),
             Freigabeklasse::Einreichung => ("Einreichung", "Einreichung"),
+            Freigabeklasse::Administration => ("Administration", "Verwaltung"),
         };
         sp.pick(en, de)
     }
@@ -606,7 +615,8 @@ pub trait Command: Send + Sync + 'static {
     const DESCRIPTION: &'static str;
     const KIND: Kind = Kind::Command;
     const SCOPE: Scope = Scope::Mandant;
-    /// None for administration; queries have none.
+    /// Every Command a program can run has one (ADR 0052); none only for exports (`NUR_LESEND`)
+    /// and the Commands of persons or the installation. Queries have none.
     const FREIGABEKLASSE: Option<Freigabeklasse> = None;
     /// Accepts an idempotency key; a repeated key returns the first result.
     const IDEMPOTENT: bool = false;
@@ -690,6 +700,13 @@ pub struct Entry {
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
     run: Run,
+}
+
+impl Entry {
+    /// Reads `payload` as this entry's payload, without running it (guards and dry runs).
+    pub fn payload_lesen(&self, payload: &Value) -> Result<(), Error> {
+        (self.validate)(payload)
+    }
 }
 
 /// The refusal for a payload serde cannot read, with a German sentence generated from the shape of the
@@ -958,6 +975,11 @@ impl Ctx {
             text: self.sprache.pick(en, de).into(),
         });
     }
+    /// The warnings so far, taken out: a query carries none, so one that collects them from the
+    /// parts it calls returns them in its own result (`frist.list` questions).
+    pub fn take_warnings(&mut self) -> Vec<Warnung> {
+        std::mem::take(&mut self.warnungen)
+    }
     /// Emits an Event, written to the outbox with the log entry.
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");
@@ -992,6 +1014,7 @@ impl Ctx {
                     .de(format!("Diesen Befehl gibt es nicht: {name}"))
             })?;
         (entry.validate)(&payload)?;
+        run_by_pruefen(entry, &self.actor)?;
         if entry.human_inhaber_only {
             return Err(Error::new(
                 Code::NotAllowed,
@@ -1594,6 +1617,28 @@ async fn datei_anfuegen(
     Ok(v)
 }
 
+/// Who executes it whatever the policy says (RUN_BY), enforced for every policy and surface and
+/// inside another Command, not only in the handlers (security review of api-fix).
+fn run_by_pruefen(entry: &Entry, actor: &Actor) -> Result<(), Error> {
+    if entry.run_by.admits(actor) {
+        return Ok(());
+    }
+    Err(match entry.run_by {
+        RunBy::Person => Error::new(
+            Code::NeedsHuman,
+            format!("{} needs a person of the Mandant", entry.name),
+        )
+        .de("Das braucht einen Menschen des Mandanten.")
+        .next("A person of the Mandant does it in the app.")
+        .next_de("Ein Mensch des Mandanten erledigt das in der App."),
+        _ => Error::new(
+            Code::NotAllowed,
+            format!("{} is run by the installation only", entry.name),
+        )
+        .de("Das führt nur die Installation selbst aus."),
+    })
+}
+
 /// Steps 3 and 4 of execution for a Command: the mark "human Inhaber only", the second factor,
 /// the Freigaberichtlinie's refusal, then validate, then its decision, and the Begründung an Agent owes for every write. Shared by
 /// [`Executor::execute`] and the dry run `command.check`, so both always answer alike.
@@ -1623,6 +1668,7 @@ pub(crate) async fn pruefen(
     {
         return Err(zweiter_faktor_fehlt(entry));
     }
+    run_by_pruefen(entry, &call.actor)?;
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy

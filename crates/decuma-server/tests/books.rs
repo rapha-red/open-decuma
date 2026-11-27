@@ -399,6 +399,14 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
         r["detail"].as_str().unwrap().contains("1,00 €") && r["detail"].as_str().unwrap().contains("Haben"),
         "{r}"
     );
+    // api-run H5: a Beleg without its date; buchung.post has no field for it, the refusal names
+    // the Command that takes it.
+    let ohne_datum = json!({ "date": "2026-03-01", "text": "Fahrkarte", "leistungsdatum": "2026-03-01", "belege": [b["beleg_id"]], "rows": [
+        { "konto": "6815", "seite": "soll", "amount": "10.70", "betrag_ist": "brutto", "steuerschluessel": "VST_7" },
+        { "konto": "1800", "seite": "haben", "amount": "10.70" } ] });
+    let (_, r) = i.cmd(&t, &m, "buchung.post", ohne_datum).await;
+    refused(&r, "validation");
+    assert_eq!(r["next_command"], "beleg_data.correct", "{r}");
 
     i.ok(
         &t,
@@ -1326,7 +1334,23 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     let fristen = |jahr: i32| i.q(&t, &m, "frist.list", json!({ "year": jahr }));
     let r2026 = fristen(2026).await;
     let f = r2026["fristen"].as_array().unwrap();
-    assert_eq!(f.len(), 12);
+    // api-run H8: twelve Voranmeldungen, then the yearly returns of a GmbH for 2026, seven months
+    // after the year, 31.07.2027 a Saturday (§ 149 Abs. 2 Satz 1, § 108 Abs. 3 AO; kb
+    // jahresabschluss/umsatzsteuererklaerung-jahr.md, "Pflicht und Frist").
+    let jahr: Vec<(&str, &str)> = f
+        .iter()
+        .filter(|f| f["meldungsart"] != "umsatzsteuer_voranmeldung")
+        .map(|f| (f["meldungsart"].as_str().unwrap(), f["abgabe_bis"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        jahr,
+        [
+            ("umsatzsteuererklaerung", "2027-08-02"),
+            ("koerperschaftsteuererklaerung", "2027-08-02"),
+            ("gewerbesteuererklaerung", "2027-08-02")
+        ]
+    );
+    assert_eq!(f.len(), 15);
     assert!(f.iter().all(|f| f["feiertagspruefung"] == "ohne_feiertagspruefung"));
     // Today is 2026-04-02: February ended on 10.03.2026, March ends on 10.04.2026.
     assert_eq!(

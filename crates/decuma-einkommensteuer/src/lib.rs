@@ -37,8 +37,9 @@ pub enum OffenArt {
     Fachlich,
 }
 
-/// A point the engine does not decide. The texts describe the household's case and never the
-/// state of our sources (ADR 0039).
+// Internal: ADR 0039
+/// A point the engine does not decide. The texts describe the household's case and never the state
+/// of our sources.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct Offen {
     pub code: &'static str,
