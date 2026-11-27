@@ -183,3 +183,10 @@ quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „R
 norm = "§ 33 Satz 1 UStDV; Art. 5 Zweites Bürokratieentlastungsgesetz (BGBl. I 2017 S. 2143); BMF vom 15.11.2017, BStBl I 2017 S. 1518"
 gegeben = { belege = [{ nr = 1, leistungsdatum = "2024-05-10", belegdatum = "2024-05-10", brutto = "250.00", steuersatz = "19", angaben = ["Name und Anschrift des Ausstellers", "Ausstellungsdatum", "Menge und Art der Leistung", "Bruttobetrag und Steuersatz"] }, { nr = 2, leistungsdatum = "2016-12-20", belegdatum = "2017-01-10", brutto = "200.00", steuersatz = "19", angaben = ["Name und Anschrift des Ausstellers", "Ausstellungsdatum", "Menge und Art der Leistung", "Bruttobetrag und Steuersatz"] }] }
 erwartet = { ergebnis = [{ nr = 1, grenze = "250.00", belegart = "Kleinbetragsrechnung", vorsteuer = "39.92", entgelt = "210.08" }, { nr = 2, grenze = "150.00", belegart = "keine Kleinbetragsrechnung", pruefung = "Pflichtangaben des § 14 Abs. 4 UStG" }] }
+
+[[fall]]
+id = "re-eingang-027"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Rechtsgrundlagen“ (Seit wann 150 Euro) und „Offene Punkte“"
+norm = "§ 33 Satz 1 UStDV; Art. 9 und 16 Erstes Gesetz zum Abbau bürokratischer Hemmnisse (BGBl. 2006 I S. 1970); BMF vom 18.10.2006, BStBl I 2006 S. 621"
+erwartet_status = "nicht_berechenbar"
+gegeben = { belege = [{ nr = 1, leistungsdatum = "2006-12-15", belegdatum = "2006-12-15", brutto = "90.00", angaben = ["Name und Anschrift des Ausstellers", "Ausstellungsdatum", "Menge und Art der Leistung", "Bruttobetrag und Steuersatz"] }] }

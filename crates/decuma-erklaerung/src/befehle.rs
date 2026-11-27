@@ -813,6 +813,27 @@ pub struct ExternErfasst {
     pub version: i32,
 }
 
+/// The values of a return filed elsewhere stand by Kennzahl, never by line: the lines of the form
+/// differ between years while the Kennzahlen stay (USt 2 A 2025: 816 in line 118 and 820 in line
+/// 120, 2026: lines 124 and 126; kb jahresabschluss/umsatzsteuererklaerung-jahr.md, "Vordruck USt
+/// 2 A 2025 (Vorjahr)", catalog ja-ust-015).
+pub fn extern_werte_pruefen(w: &BTreeMap<String, String>) -> Result<(), Error> {
+    let zeilen: Vec<&str> = w
+        .keys()
+        .filter(|k| k.len() != 3 || !k.bytes().all(|b| b.is_ascii_digit()))
+        .map(String::as_str)
+        .collect();
+    if zeilen.is_empty() {
+        return Ok(());
+    }
+    Err(validation(
+        format!("werte {} are no Kennzahlen: give the values by Kennzahl (816, 820), not by line; the lines of the form differ between years", zeilen.join(", ")),
+        format!("Die Werte {} sind keine Kennzahlen: Gib die Werte nach Kennzahl an (816, 820), nicht nach Zeile; die Zeilen des Vordrucks unterscheiden sich zwischen den Jahren.", zeilen.join(", ")),
+    )
+    .next("Take the Kennzahl printed next to the value on the filed return, for example 816 and 820.")
+    .next_de("Nimm die Kennzahl, die auf der abgegebenen Erklärung neben dem Wert steht, zum Beispiel 816 und 820."))
+}
+
 pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
@@ -832,6 +853,7 @@ impl Command for ExternErfassen {
         let meldung = name(p.jahr);
         let (werte, version) = match &p.werte {
             Some(w) => {
+                extern_werte_pruefen(w)?;
                 let g = angaben::gesendet(ctx, &meldung).await?;
                 (w.clone(), g.last().map_or(1, |g| g.version + 1))
             }

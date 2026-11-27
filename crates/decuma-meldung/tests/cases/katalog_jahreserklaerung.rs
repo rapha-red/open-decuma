@@ -986,6 +986,40 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 diff.push(format!("not named: {nicht:?}"));
             }
         }
+        // The return 2025 filed elsewhere: Abschnitt K by the lines of the form 2025 (the kb's
+        // Rechenweg), stored by Kennzahl. The form 2026 carries the same Kennzahlen on other lines,
+        // so values keyed by line are refused (befehle::extern_werte_pruefen).
+        "ja-ust-015" => {
+            let z111 = b(g, "zwischensumme_steuer_zeile_108").unwrap() - b(g, "vorsteuer_zeile_109").unwrap();
+            let z118 = z111;
+            let z120 = z118 - b(g, "vorauszahlungssoll_zeile_119").unwrap();
+            let mut werte = std::collections::BTreeMap::new();
+            for z in arr(e, "zeilen") {
+                let (zeile, soll) = (z["zeile"].as_integer().unwrap(), b(z, "wert").unwrap());
+                let ist = match zeile {
+                    111 => z111,
+                    118 => z118,
+                    120 => z120,
+                    n => return Err(format!("line {n}")),
+                };
+                if ist != soll {
+                    diff.push(format!("line {zeile}: {ist}"));
+                }
+                if let Some(kz) = s(z, "kennzahl") {
+                    if d.felder.iter().any(|f| f.kennzahl.as_deref() == Some(kz) && f.zeile as i64 == zeile) {
+                        diff.push(format!("Kz {kz} on line {zeile} in 2026 too: the case does not tell the forms apart"));
+                    }
+                    werte.insert(kz.to_string(), ist.to_string());
+                }
+            }
+            if decuma_erklaerung::befehle::extern_werte_pruefen(&werte).is_err() {
+                diff.push(format!("by Kennzahl refused: {werte:?}"));
+            }
+            let zeilen = std::collections::BTreeMap::from([("z118".to_string(), z118.to_string())]);
+            if decuma_erklaerung::befehle::extern_werte_pruefen(&zeilen).is_ok() {
+                diff.push("by line accepted".into());
+            }
+        }
         _ => return Err("no runner".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
@@ -2786,7 +2820,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 let kb = ["bs.eqLiab.equity.subscribed.corp", "bs.eqLiab.equity.retainedEarnings"];
                 if zuordnung
                     .iter()
-                    .any(|z| summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
+                    .any(|z| !z.unzulaessig && summen.contains(z.soll.as_str()) && !kb.contains(&z.soll.as_str()))
                 {
                     diff.push("a row targets a sum".into());
                 }
@@ -2907,6 +2941,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 soll: "bs.ass.currAss.cashEquiv.bank".into(),
                 haben: "bs.ass.currAss.cashEquiv.bank".into(),
                 auffang: false,
+                unzulaessig: false,
             }];
             let l = eb::lauf(&sa, &z, &flach(&z, &[false]), eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
@@ -3153,6 +3188,27 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // Rückstellungen, Verbindlichkeiten, Rechnungsabgrenzung and Finanzergebnis by Regel 6 with the
+        // positions of the rule data: catch-all, exact (one position), "Konto zuordnen", and refused
+        // where the Posten is not permitted for tax (Regel 3).
+        "ja-ebilanz-043" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+            let rd = eb::regeldaten(&alle, "skr04").ok_or("rule data")?;
+            let flat: Vec<eb::Position> = rd.positionen.into_iter().map(|p| eb::Position { eltern: None, ..p }).collect();
+            for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                let nr = s(k, "skr04").unwrap();
+                let betrag = if s(k, "saldo") == Some("Soll") { Betrag::ONE_HUNDRED } else { -Betrag::ONE_HUNDRED };
+                let x = saldo(nr, betrag, None);
+                match (eb::lauf(&[x], &rd.zuordnung, &flat, eb::Vorzeichen::Position), s(soll, "position")) {
+                    (Err(Fehler::OhneZuordnung(o)), Some("keine")) if o == [nr] && s(soll, "naechster_schritt") == Some("Konto zuordnen") => {}
+                    (Err(Fehler::SteuerlichUnzulaessig(o)), Some("keine")) if o == [nr] && s(soll, "naechster_schritt").is_none() => {}
+                    (Ok(l), Some(p))
+                        if l.kontennachweis.first().map(|n| n.position.as_str()) == Some(p)
+                            && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}
+                    (x, _) => diff.push(format!("{nr}: engine {:?}", x.map(|l| l.kontennachweis))),
+                }
+            }
+        }
         // The Betriebsvermögensvergleich from the books: the distribution in the year of its
         // resolution, a contribution on the subscribed capital or the capital reserve; a vGA booked as
         // an expense and a hidden contribution booked as income stay in the result.
@@ -3363,6 +3419,7 @@ pub fn ebilanz_bereich(f: &crate::Fall) -> Result<crate::Gedeckt, String> {
                     diff.push(format!("{kr} {nr}: engine {ist} (auffang {auffang})"));
                 }
             }
+            Err(eb::Fehler::SteuerlichUnzulaessig(o)) if o == [nr] && s(soll, "erzeugung") == Some("abgelehnt") => {}
             Err(x) => diff.push(format!("{kr} {nr}: {x:?}")),
         }
     }

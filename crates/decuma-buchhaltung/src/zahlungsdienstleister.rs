@@ -27,6 +27,33 @@ pub const METHODE_RUECKFRAGE: &str = "payout_receipt_method";
 /// Rückfrage: how the fee of a provider in another EU member state is taxed.
 pub const GEBUEHR_RUECKFRAGE: &str = "provider_fee";
 
+/// The Kategorien of fees of payment providers, platforms and banks (rule data kategorie
+/// dienstleistung).
+const GEBUEHR_KATEGORIEN: [&str; 3] = ["plattform_eu", "plattform_drittland", "bankgebuehren"];
+
+/// A fee of a payment provider under § 13b UStG at 7 percent is refused (catalog
+/// ustva-rc-satz-002; kb accounting/umsatzsteuer-faelle.md, "Zahlungsstrom über einen
+/// Zahlungsdienstleister", Steuersatz der Gebühr): § 12 Abs. 2 UStG reduces no payment, billing,
+/// tax or fraud detection service, so the tax owed under § 13b is 19 percent (§ 12 Abs. 1 UStG) and
+/// the payment service itself is tax-free or 19 percent, never 7. Line `n` of a capture under the
+/// Kategorie `kategorie` with the rate `satz` or the key `schluessel` the person stated.
+pub fn gebuehr_satz_pruefen(n: usize, kategorie: &str, satz: Option<Betrag>, schluessel: Option<&str>) -> Result<(), Error> {
+    // The platform Kategorien are § 13b by themselves; the bank fees only with a § 13b key.
+    let sieben = match schluessel {
+        Some(s) => matches!(s, "RC_EU_7" | "RC_AUSLAND_7"),
+        None => satz == Some(Betrag::from(7)) && kategorie.starts_with("plattform_"),
+    };
+    if !(GEBUEHR_KATEGORIEN.contains(&kategorie) && sieben) {
+        return Ok(());
+    }
+    Err(validation(
+        format!("line {n}: a fee of a payment provider or platform whose tax you owe (§ 13b UStG) is never taxed at 7 percent: § 12 Abs. 2 UStG reduces no payment, billing or fraud detection service"),
+        format!("Zeile {n}: Eine Gebühr eines Zahlungsdienstleisters oder einer Plattform, deren Steuer du schuldest (§ 13b UStG), hat nie 7 Prozent: § 12 Abs. 2 UStG ermäßigt keine Zahlungs-, Abrechnungs- oder Betrugserkennungsleistung."),
+    )
+    .next("Check on the provider's statement what the service is: a taxable service with 19 percent, or a tax-free payment service (rate 0); then record the line with that rate and keep the statement as the Beleg.")
+    .next_de("Prüfe auf der Abrechnung des Anbieters, welche Leistung es ist: steuerpflichtig mit 19 Prozent oder steuerfreie Zahlungsleistung (Satz 0); erfasse die Zeile dann mit diesem Satz und lege die Abrechnung als Beleg ab."))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReceiptMethod {

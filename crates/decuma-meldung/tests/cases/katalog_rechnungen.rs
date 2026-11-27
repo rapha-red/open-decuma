@@ -1932,10 +1932,10 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 }
             }
         }
-        "re-eingang-026" => {
+        "re-eingang-026" | "re-eingang-027" => {
             // The limit on the day of the supply: the version of the rule data valid then (the DB
-            // query of rp::kleinbetrag_grenze); before the first version none is loaded, and the
-            // engine grants no relief (rp::KLEINBETRAG_OHNE_REGEL).
+            // query of rp::kleinbetrag_grenze); before the first version (2007) none is loaded, and
+            // the engine grants no relief (rp::KLEINBETRAG_OHNE_REGEL; -027, nicht_berechenbar).
             let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
@@ -1949,18 +1949,23 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     });
                 let brutto = betrag(s(b, "brutto").ok_or("brutto")?);
                 let x = rp::pruefen(&bon(s(b, "brutto").unwrap()), brutto, grenze);
+                if id == "re-eingang-027" {
+                    soll(&format!("nr {n} limit"), grenze, rp::KLEINBETRAG_OHNE_REGEL)?;
+                    soll(&format!("nr {n} Kleinbetragsrechnung"), x.kleinbetrag, false)?;
+                    continue;
+                }
                 let want = nr(e, n)?;
                 soll(
                     &format!("nr {n} Kleinbetragsrechnung"),
                     x.kleinbetrag,
                     s(want, "belegart") == Some("Kleinbetragsrechnung"),
                 )?;
+                soll(
+                    &format!("nr {n} limit"),
+                    grenze,
+                    betrag(s(want, "grenze").ok_or("grenze")?),
+                )?;
                 if x.kleinbetrag {
-                    soll(
-                        &format!("nr {n} limit"),
-                        grenze,
-                        betrag(s(want, "grenze").ok_or("grenze")?),
-                    )?;
                     soll(
                         &format!("nr {n} Vorsteuer"),
                         steuer_aus_brutto(brutto, Betrag::from(19)),

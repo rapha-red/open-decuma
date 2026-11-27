@@ -79,7 +79,13 @@ impl Regeln {
                 quelle_url: String::new(),
                 eintraege: serde_json::from_value(fl).unwrap(),
             },
-            roh: alle.into_iter().map(|(a, k, _, v)| (a, k, v)).collect(),
+            // Newest version first: a lookup by art and kennung finds the version in force now (a
+            // rule set with an older version, such as the Kleinbetrag limit of 2007, keeps it after).
+            roh: {
+                let mut alle = alle;
+                alle.sort_by(|x, y| y.2.cmp(&x.2));
+                alle.into_iter().map(|(a, k, _, v)| (a, k, v)).collect()
+            },
         }
     }
 
