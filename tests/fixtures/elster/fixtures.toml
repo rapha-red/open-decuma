@@ -134,6 +134,17 @@ id = "ebilanz-ergaenzungsbilanz"
 sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/Ergaenzungsbilanz.xml"
 expect = "ok"
 
+# The Eröffnungsbilanz with the GuV announced (rule 170205021; kb jahresabschluss/e-bilanz-xbrl-instanz.md,
+# "Eröffnungsbilanz", Regelliste): rejected; the same file without the change is accepted above.
+[[fixture]]
+id = "ebilanz-eroeffnung-guv"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer-Eroeffnung_PersG.xml"
+change = "insert_after"
+path = "//genInfo.report.id.reportElement/genInfo.report.id.reportElement.reportElements.B"
+element = "genInfo.report.id.reportElement.reportElements.GuV"
+value = ""
+expect = "170205021"
+
 # The official sample with a deliberate error: Finanzamtsnummer of the envelope does not match the Steuernummer.
 [[fixture]]
 id = "ebilanz-fachlicher-detailfehler"
