@@ -215,12 +215,19 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
         voranmeldungszeitraum: vorschlag,
         tage,
         schritte,
-        methode: sp
-            .pick(
+        // An Einzelunternehmen has one day, its start; a company three (Beurkundung, Eintragung, start).
+        methode: if einzelunternehmen(ctx).await?.is_some() {
+            sp.pick(
+                "The month for the notification and the Fragebogen is counted from the start of the activity.",
+                "Die Monatsfrist für Anzeige und Fragebogen ist ab dem Beginn der Tätigkeit gerechnet.",
+            )
+        } else {
+            sp.pick(
                 "The month for the notification and the Fragebogen is counted from the earliest of the three days.",
                 "Die Monatsfrist für Anzeige und Fragebogen ist ab dem frühesten der drei Tage gerechnet.",
             )
-            .into(),
+        }
+        .into(),
     })
 }
 

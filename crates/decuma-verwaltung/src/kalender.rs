@@ -330,9 +330,10 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         kuenstlerisch_seit: datum("artistic_activity_since"),
         arbeitseinkommen: jahreswert("expected_artistic_income", jahr),
         ksk_versichert: a.get("insured_through_ksk").and_then(Value::as_bool),
-        // Whole year: active since 1 January at the latest; an unknown start is not taken as one.
-        ganzes_jahr: datum("self_employed_since")
-            .or(datum("artistic_activity_since"))
+        // Whole year: the artistic activity (else the self-employment) since 1 January at the latest;
+        // an unknown start is not taken as one.
+        ganzes_jahr: datum("artistic_activity_since")
+            .or(datum("self_employed_since"))
             .is_some_and(|d| d <= jan),
         statusfrage: ja("asks_about_employment_status"),
     };

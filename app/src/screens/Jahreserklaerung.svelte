@@ -249,7 +249,7 @@
               <p class="small quiet">{t('je.angabe.liste')}</p>
             {:else}
               <div class="felder">
-                <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
+                <label class="field"><span>{t(q.schluessel.endsWith('.days') ? 'je.angabe.tage' : 'je.angabe.wert')}</span><input class="mono" inputmode={q.schluessel.endsWith('.days') ? 'numeric' : 'decimal'} autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
                 <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => eintragen(q.schluessel, 'grund', e.currentTarget.value)} required /></label>
                 <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
               </div>

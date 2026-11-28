@@ -203,7 +203,7 @@
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
-                  {#if meldungVon(f) || f.amount}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
+                  {#if meldungVon(f) || (f.amount && (f.lage === 'abgelaufen' || f.lage === 'erledigt'))}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
                   {#if f.voluntary}<span class="quiet">{t('vw.kal.freiwillig')}</span>{/if}
                   {#if !z && f.amount}<span class="quiet" data-testid="frist-betrag"> · {t('frist.betrag')} {geld(f.amount)}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}

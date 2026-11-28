@@ -15,6 +15,7 @@ export const JE = {
   // blocks
   'je.rueckfragen': { de: 'Das brauchen wir von dir', en: 'What we need from you' },
   'je.rueckfragen.text': { de: 'Das sind Angaben, die nur du kennst. Ohne sie gibt es keine Freigabe.', en: 'These are facts only you know. Without them there is no release.' },
+  'je.angabe.tage': { de: 'Anzahl der Tage', en: 'Number of days' },
   'je.angabe.wert': { de: 'Betrag in Euro oder Wert', en: 'Amount in euros or value' },
   'je.angabe.grund': { de: 'Woher weißt du das?', en: 'Where does it come from?' },
   'je.angabe.grund.ph': { de: 'z. B. Bescheid vom 15.03.', en: 'e.g. notice of 15 March' },
