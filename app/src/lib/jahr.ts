@@ -3,7 +3,7 @@
 // Each has its own Commands; this module reads them into one shape.
 import { command, query } from './api'
 
-export const ARTEN = ['ust', 'kst', 'gewst', 'euer', 'ebilanz', 'feststellung'] as const
+export const ARTEN = ['ust', 'kst', 'gewst', 'euer', 'ebilanz', 'feststellung', 'eroeffnungsbilanz'] as const
 export type Art = (typeof ARTEN)[number]
 const NAMEN: Record<Art, string> = {
   ust: 'umsatzsteuererklaerung',
@@ -12,12 +12,15 @@ const NAMEN: Record<Art, string> = {
   euer: 'euer',
   ebilanz: 'ebilanz',
   feststellung: 'feststellungserklaerung',
+  eroeffnungsbilanz: 'opening_ebilanz',
 }
 /** `kst-2026` is the Körperschaftsteuererklärung of 2026. */
 export function jahrMeldung(id: string): { art: Art; jahr: number } | null {
-  const m = /^(ust|kst|gewst|euer|ebilanz|feststellung)-(\d{4})$/.exec(id)
+  const m = /^(ust|kst|gewst|euer|ebilanz|feststellung|eroeffnungsbilanz)-(\d{4})$/.exec(id)
   return m ? { art: m[1] as Art, jahr: Number(m[2]) } : null
 }
+/** The E-Bilanz of a year and of the Eröffnungsbilanz: no form in Mein ELSTER, handed in with a program. */
+export const ohneFormular = (art: Art) => art === 'ebilanz' || art === 'eroeffnungsbilanz'
 
 export type Zeile = { schluessel: string; nr: number | null; text: string; wert: string | null; herkunft: string; kennzahl?: string | null; formularzeile?: string | null }
 export type Frage = { schluessel: string; frage: string; norm: string }
@@ -136,7 +139,7 @@ export async function uebermitteln(art: Art, jahr: number): Promise<{ blatt: Bla
 export const vermerken = (art: Art, jahr: number, transferticket: string) => run(`${NAMEN[art]}.mark_as_transmitted`, { year: jahr, transferticket })
 export const extern = (art: Art, jahr: number, transferticket: string, uebermittelt_am: string) => run(`${NAMEN[art]}.record_external`, { year: jahr, transferticket, transmitted_on: uebermittelt_am })
 export const angabeSetzen = (art: Art, jahr: number, zeile: string, wert: unknown, grund: string) =>
-  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung', feststellung: 'feststellungserklaerung' }[art], year: jahr, zeile, wert, reason: grund })
+  run('filing.set_input', { meldungsart: { kst: 'koerperschaftsteuererklaerung', gewst: 'gewerbesteuererklaerung', ebilanz: 'ebilanz', euer: 'einnahmenueberschussrechnung', ust: 'umsatzsteuererklaerung', feststellung: 'feststellungserklaerung', eroeffnungsbilanz: 'eroeffnungsbilanz' }[art], year: jahr, zeile, wert, reason: grund })
 /** What `filing.set_input` takes as true or false instead of an amount. */
 export const JANEIN = ['verzicht_ruecktrag', 'anteilsuebertragung', 'steuerbilanz_abweichend', 'mehrere_gemeinden', 'rechte_einordnung', 'einlagen_paid_by_year_end', 'steuerfrei', 'gesellschafterwechsel', 'ergaenzungsbilanz']
 

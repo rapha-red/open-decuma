@@ -2273,6 +2273,26 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .starts_with("Nach Erhalt der Steuernummer übermitteln"),
         "{e}"
     );
+    // #199: its Meldung stays "nicht erzeugt" with the same next step, and the Freigabe waits.
+    let jahr = json!({ "year": 2027 });
+    let g = i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await;
+    assert_eq!(g["state"], "nicht_erzeugt", "{g}");
+    assert!(
+        g["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Nach Erhalt der Steuernummer übermitteln"),
+        "{g}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "opening_ebilanz.release",
+            json!({ "year": 2027, "hash": g["stand_hash"], "checked": true }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
     i.ok(
         &t,
         &m,
@@ -2293,6 +2313,80 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         assert!(xml.contains(teil), "{teil}: {xml}");
     }
     assert!(!xml.contains("reportElements.GuV") && !xml.contains("BVV."), "{xml}");
+    // The ELSTER data set: the same instance in its envelope, Empfänger the Finanzamt of the
+    // Steuernummer, stichtag the day of the Eröffnungsbilanz.
+    // SAFETY: the tests that read the variable set the same synthetic value.
+    unsafe { std::env::set_var("DECUMA_ELSTER_HERSTELLER_ID", "12345") };
+    let f = i
+        .q(
+            &t,
+            &m,
+            "opening_balance_sheet.export_ebilanz",
+            json!({ "elster": true }),
+        )
+        .await;
+    let huelle = f["content"].as_str().unwrap();
+    for teil in [
+        r#"<Empfaenger id="F">5400</Empfaenger>"#,
+        "<ebilanz:stichtag>20270104</ebilanz:stichtag>",
+        "<HerstellerID>12345</HerstellerID>",
+    ] {
+        assert!(huelle.contains(teil), "{teil}: {huelle}");
+    }
+    assert!(
+        huelle.contains(
+            xml.trim_start_matches(r#"<?xml version="1.0" encoding="UTF-8"?>"#)
+                .trim()
+        )
+    );
+    // The Meldung of 2027: released exactly as shown (a stale hash is refused), then recorded as
+    // handed in with a program that has the official interface; the version is locked.
+    let g = i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await;
+    assert_eq!(
+        (g["state"].as_str(), g["meldung"].as_str()),
+        (Some("entwurf"), Some("eroeffnungsbilanz-2027")),
+        "{g}"
+    );
+    assert!(
+        g["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["schluessel"] == "bs.ass" && z["wert"] == "25000.00"),
+        "{g}"
+    );
+    assert!(
+        g["abgabe"].as_str().unwrap().contains("kein Formular in Mein ELSTER"),
+        "{g}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "opening_ebilanz.release",
+            json!({ "year": 2027, "hash": "00", "checked": true }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    i.ok(
+        &t,
+        &m,
+        "opening_ebilanz.release",
+        json!({ "year": 2027, "hash": g["stand_hash"], "checked": true }),
+    )
+    .await;
+    assert_eq!(
+        i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await["state"],
+        "freigegeben"
+    );
+    i.ok(
+        &t,
+        &m,
+        "opening_ebilanz.record_external",
+        json!({ "year": 2027, "transmitted_on": "2027-01-05", "transferticket": "et-eroeffnung" }),
+    )
+    .await;
+    assert_eq!(i.q(&t, &m, "opening_ebilanz.get", jahr).await["state"], "uebermittelt");
     i.ende().await;
 }
 

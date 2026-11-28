@@ -149,7 +149,7 @@ impl Ergebnis {
     }
 }
 
-async fn bezeichnungen(ctx: &mut Ctx, bis: NaiveDate) -> Result<BTreeMap<String, String>, Error> {
+pub(crate) async fn bezeichnungen(ctx: &mut Ctx, bis: NaiveDate) -> Result<BTreeMap<String, String>, Error> {
     let Ok(r) = regeln::version(ctx, "abschluss", "ebilanz_bezeichnung", bis).await else {
         return Ok(BTreeMap::new());
     };

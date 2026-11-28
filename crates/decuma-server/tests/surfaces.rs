@@ -724,6 +724,7 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
     ),
     ("euer.release", "Freigabe of a Meldung, bound to its hash"),
     ("ebilanz.release", "Freigabe of a Meldung, bound to its hash"),
+    ("opening_ebilanz.release", "Freigabe of a Meldung, bound to its hash"),
     (
         "feststellungserklaerung.release",
         "Freigabe of a Meldung, bound to its hash",

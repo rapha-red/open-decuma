@@ -2899,6 +2899,7 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "lohnsteuer_anmeldung.release",
         "mandant.delete",
         "oauth.consent",
+        "opening_ebilanz.release",
         "ownership.transfer",
         "umsatzsteuererklaerung.release",
         "zusammenfassende_meldung.release",

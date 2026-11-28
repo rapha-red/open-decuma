@@ -6208,6 +6208,7 @@ class OpeningBalanceSheetPayload(TypedDict):
 
 class OpeningEbilanzPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
+    elster: NotRequired[bool]
 
 
 class OrgankreisAntwort(TypedDict):
@@ -9904,6 +9905,10 @@ ObligationSetInputsPayload = AngabenPayload
 ObligationSetInputsOutput = Kalender
 OpenItemWriteOffRemainderPayload = ErlassenPayload
 OpenItemWriteOffRemainderOutput = Ausgebucht
+OpeningEbilanzRecordExternalPayload = JahrMeldungExternPayload
+OpeningEbilanzRecordExternalOutput = JahrMeldungExternErfasst
+OpeningEbilanzReleasePayload = JahrMeldungFreigebenPayload
+OpeningEbilanzReleaseOutput = JahrMeldungFreigegeben
 OrgankreisAnswerPayload = OrgankreisPayload
 OrgankreisAnswerOutput = OrgankreisAntwort
 OwnershipTransferPayload = ZugriffId
@@ -10365,6 +10370,8 @@ OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload
 OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei
 OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload
 OpeningBalanceSheetGetOutput = OpeningBalanceSheet
+OpeningEbilanzGetPayload = JahrMeldungJahrPayload
+OpeningEbilanzGetOutput = Jahresmeldung
 PaymentProviderListPayload = Leer
 PaymentProviderListOutput = ProviderList
 PayrollCalendarPayload = CalendarPayload
@@ -11425,6 +11432,14 @@ class Methods:
         "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (receivable.write_off)."
         return self.command("open_item.write_off_remainder", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def opening_ebilanz_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("opening_ebilanz.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def opening_ebilanz_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("opening_ebilanz.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def organkreis_answer(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> OrgankreisAntwort:
         "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
         return self.command("organkreis.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -12350,12 +12365,16 @@ class Methods:
         return self.query("open_item.list", payload)
 
     def opening_balance_sheet_export_ebilanz(self, payload: OpeningEbilanzPayload | None = None) -> EbilanzDatei:
-        "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data."
+        "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface; with elster the ELSTER data set around it (needs the installation's Hersteller-ID). Its Meldung with the Freigabe: opening_ebilanz.get. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data."
         return self.query("opening_balance_sheet.export_ebilanz", payload)
 
     def opening_balance_sheet_get(self, payload: OpeningBalanceSheetPayload | None = None) -> OpeningBalanceSheet:
         "The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download."
         return self.query("opening_balance_sheet.get", payload)
+
+    def opening_ebilanz_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+        "The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release. nicht_erzeugt while the file cannot be made yet (no Steuernummer: transmit after receiving it; master data; the day itself); a case the file is not made for (fixed assets, Erfolgskonten) as nicht_unterstuetzt with its next step. The file: opening_balance_sheet.export_ebilanz."
+        return self.query("opening_ebilanz.get", payload)
 
     def payment_provider_list(self, payload: Leer | None = None) -> ProviderList:
         "The payment providers of the Mandant with seat and receipt method, by name."

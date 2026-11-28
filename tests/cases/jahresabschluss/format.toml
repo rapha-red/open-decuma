@@ -97,3 +97,46 @@ format = "e-bilanz-huelle"
 datei = "tests/fixtures/elster/ebilanz-huelle-finanzamt.xml"
 [fall.erwartet]
 regel = "170205001"
+
+# The Eröffnungsbilanz (Bilanzart EB) of the Muster GmbH on 2027-01-04: the golden fixtures of the
+# writers (instance and envelope; catalog case ja-ebilanz-038 writes them) and the data set nr 1 of
+# ja-ebilanz-039 (GuV announced) in its envelope.
+
+[[fall]]
+id = "jahresabschluss.format.ebilanz_eroeffnung"
+titel = "Eröffnungsbilanz einer Bargründung (Bilanzart EB, Berichtsbestandteile EB und KS): angenommen"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Eröffnungsbilanz (Bilanzart EB)"
+norm = "§ 5b Abs. 1 Satz 4 EStG; Technischer Leitfaden 6.9, B.8.1, B.14.3.1.6, B.14.3.1.10"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz"
+datei = "tests/fixtures/ebilanz/eroeffnung.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "jahresabschluss.format.huelle_eroeffnung"
+titel = "Hülle der Eröffnungsbilanz: Empfänger F aus der Steuernummer, stichtag gleich Bilanzstichtag: angenommen"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Einbettung für ERiC und Übermittlung"
+norm = "§ 5b Abs. 1 Satz 4 EStG; Technischer Leitfaden 6.9, B.2.2"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz-huelle"
+datei = "tests/fixtures/elster/ebilanz-huelle-eroeffnung.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "jahresabschluss.format.huelle_eroeffnung_guv"
+titel = "Eröffnungsbilanz mit angekündigter GuV: Regel 170205021"
+art = "format"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Eröffnungsbilanz (Bilanzart EB) (Berichtsbestandteile; Regelliste 170205021)"
+norm = "§ 5b Abs. 1 Satz 4 EStG; Technischer Leitfaden 6.9, B.14.3.1.10"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
+[fall.gegeben]
+format = "e-bilanz-huelle"
+datei = "tests/fixtures/elster/ebilanz-huelle-eroeffnung-guv.xml"
+[fall.erwartet]
+regel = "170205021"

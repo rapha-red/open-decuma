@@ -916,6 +916,7 @@
           <div><Baum eng knoten={b.passiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.passiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_passiva'), wert: b.summe_passiva, vergleich: b.summe_passiva_vergleich }} /></div>
         </div>
         <p class="actions left">
+          <a class="btn primary" data-testid="eb-meldung" href={`#/steuern/eroeffnungsbilanz-${b.stichtag.slice(0, 4)}`}>{t('vw.eb.meldung')}</a>
           <button type="button" class="btn" disabled={busy} data-testid="eb-pdf" onclick={ebPdf}>{t('vw.eb.pdf')}</button>
           <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
         </p>

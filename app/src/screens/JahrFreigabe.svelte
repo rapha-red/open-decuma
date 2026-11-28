@@ -8,7 +8,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { geld } from '../lib/buch'
   import { toast } from '../lib/toast.svelte'
-  import { jahrMeldung, einkunftsart, prozent, sichtLesen, freigeben, uebermitteln, vermerken, extern, type Sicht, type Blattzeile, type Warnung } from '../lib/jahr'
+  import { jahrMeldung, ohneFormular, einkunftsart, prozent, sichtLesen, freigeben, uebermitteln, vermerken, extern, type Sicht, type Blattzeile, type Warnung } from '../lib/jahr'
   import type { Key } from '../lib/strings'
   import Crumbs from '../lib/Crumbs.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -30,7 +30,7 @@
     try {
       m = await sichtLesen(j.art, j.jahr)
       // the sheet of a released return: starting the Übermittlung again only repeats its record
-      if (m.zustand === 'freigegeben' && j.art !== 'ebilanz') {
+      if (m.zustand === 'freigegeben' && !ohneFormular(j.art)) {
         const r = await uebermitteln(j.art, j.jahr)
         blatt = r.blatt
         if (!warnungen.length) warnungen = r.warnungen
@@ -49,7 +49,7 @@
   const hash = $derived(m ? m.stand_hash.slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
   const fehlt = $derived.by(() => {
     if (!m) return null
-    if (m.zustand === 'wartet_auf_jahresabschluss' || m.nichtUnterstuetzt || m.rueckfragen.length || m.offen.length) return m.naechster
+    if (m.zustand === 'wartet_auf_jahresabschluss' || m.zustand === 'nicht_erzeugt' || m.nichtUnterstuetzt || m.rueckfragen.length || m.offen.length) return m.naechster
     if (muss && !gesehen) return t('je.fr.marken')
     if (abweicht && !abweichung) return t('je.fr.abweichung')
     if (!geprueft) return t('fr.fehlt.geprueft')
@@ -78,7 +78,7 @@
     busy = true
     error = null
     try {
-      if (j.art === 'ebilanz') await extern(j.art, j.jahr, ticket.trim(), am)
+      if (ohneFormular(j.art)) await extern(j.art, j.jahr, ticket.trim(), am)
       else await vermerken(j.art, j.jahr, ticket.trim())
       toast(t('fertig.titel'))
       await laden()
@@ -125,24 +125,24 @@
           <div class="fact"><dt>{t('fertig.ticket')}</dt><dd class="mono" data-testid="transferticket">{letzte.transferticket ?? ''}</dd></div>
           {#if letzte.transmitted_on}<div class="fact"><dt>{t('fertig.wann')}</dt><dd>{datum(letzte.transmitted_on)}</dd></div>{/if}
         {/if}
-        <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</dd></div>
+        <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(ohneFormular(j.art) ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</dd></div>
         {#if ergebnis && j.art !== 'euer'}<div class="fact"><dt>{t(Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen')}</dt><dd><strong>{ergebnis}</strong></dd></div>{/if}
       </dl>
       <Naechster text={m.naechster} action={t('je.fr.zurueck')} href={zurueck} />
     {:else if m && m.zustand === 'freigegeben'}
-      <h1>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'hand.titel')}</h1>
+      <h1>{t(ohneFormular(j.art) ? 'je.eb.vermerken' : 'hand.titel')}</h1>
       <Warnungen {warnungen} />
-      <Naechster text={j.art === 'ebilanz' ? t('je.eb.abgeben') : t('hand.naechster')} attn />
-      {#if j.art !== 'ebilanz'}
+      <Naechster text={ohneFormular(j.art) ? t('je.eb.abgeben') : t('hand.naechster')} attn />
+      {#if !ohneFormular(j.art)}
         <section>
           <h2 class="label"><span>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
           {@render blattliste()}
         </section>
       {/if}
       <form class="ticket" onsubmit={vermerkt}>
-        {#if j.art === 'ebilanz'}<label class="field" for="je-am"><span>{t('je.eb.tag')}</span><input id="je-am" type="date" bind:value={am} required /></label>{/if}
+        {#if ohneFormular(j.art)}<label class="field" for="je-am"><span>{t('je.eb.tag')}</span><input id="je-am" type="date" bind:value={am} required /></label>{/if}
         <label class="field" for="je-ticket"><span>{t('hand.ticket')}</span><input id="je-ticket" class="mono" bind:value={ticket} autocomplete="off" required /></label>
-        <button class="btn primary large" disabled={busy || !ticket.trim() || (j.art === 'ebilanz' && !am)}>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'hand.vermerken')}</button>
+        <button class="btn primary large" disabled={busy || !ticket.trim() || (ohneFormular(j.art) && !am)}>{t(ohneFormular(j.art) ? 'je.eb.vermerken' : 'hand.vermerken')}</button>
       </form>
     {:else if m}
       <div class="head">
@@ -172,12 +172,12 @@
       {/if}
       <fieldset class="wege">
         <legend class="label">{t('fr.weg')}</legend>
-        <label class="opt on"><input type="radio" name="weg" checked /> <strong>{t(j.art === 'ebilanz' ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</strong>{#if j.art !== 'ebilanz'}{' '}<span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>{/if}</label>
+        <label class="opt on"><input type="radio" name="weg" checked /> <strong>{t(ohneFormular(j.art) ? 'je.eb.vermerken' : 'fr.weg.von_hand')}</strong>{#if !ohneFormular(j.art)}{' '}<span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>{/if}</label>
       </fieldset>
       <label class="check big"><input type="checkbox" bind:checked={geprueft} disabled={!!m.rueckfragen.length || m.zustand === 'wartet_auf_jahresabschluss'} /> <span>{t('fr.geprueft')}</span></label>
       <div class="knopf">
-        <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={geben}>{t(j.art === 'ebilanz' ? 'je.eb.knopf' : 'fr.knopf')}</button>
-        <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t(j.art === 'ebilanz' ? 'je.eb.abgeben' : 'fr.danach')}</p>
+        <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={geben}>{t(ohneFormular(j.art) ? 'je.eb.knopf' : 'fr.knopf')}</button>
+        <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t(ohneFormular(j.art) ? 'je.eb.abgeben' : 'fr.danach')}</p>
       </div>
     {/if}
   </main>

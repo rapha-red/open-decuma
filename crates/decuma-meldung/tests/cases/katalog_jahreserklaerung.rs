@@ -2109,12 +2109,46 @@ fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<
     })
 }
 
+const EB_INSTANZ: &str = "tests/fixtures/ebilanz/eroeffnung.xml";
+const EB_HUELLE: &str = "tests/fixtures/elster/ebilanz-huelle-eroeffnung.xml";
+const EB_HUELLE_GUV: &str = "tests/fixtures/elster/ebilanz-huelle-eroeffnung-guv.xml";
+
+/// A synthetic 13-digit Steuernummer at the official test Finanzamt 9198: the envelope schema takes
+/// only a real Finanzamt as Empfänger.
+fn st13_eb() -> String {
+    format!("{}0{}", 9198, "11111110")
+}
+
+/// The ELSTER envelope of an instance of the Eröffnungsbilanz (stichtag 2027-01-04).
+fn eb_huelle(xml: &str) -> String {
+    use decuma_erklaerung::ebilanz_xbrl::{Absender, huelle};
+    let a = Absender {
+        hersteller_id: "00000",
+        testmerker: Some("700000004"),
+        datenlieferant: "Muster GmbH",
+    };
+    huelle(&a, &st13_eb(), NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(), xml)
+}
+
+/// A fixture of the repository: each line with the synthetic Steuernummer carries the leakguard marker.
+fn synthetisch(xml: &str) -> String {
+    xml.lines()
+        .map(|l| {
+            if l.contains(&st13_eb()) {
+                format!("{l}<!-- leakguard: allow (synthetic) -->\n")
+            } else {
+                format!("{l}\n")
+            }
+        })
+        .collect()
+}
+
 /// The Eröffnungsbilanz (ja-ebilanz-038 to -041): golden file, GCD, report parts, contexts, values,
 /// Kontennachweis, the taxonomy version, Arelle accepts it and rejects a broken sum; the pre-check
 /// rejects each data set of -039.
 fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
     use decuma_erklaerung::ebilanz_xbrl::vorabpruefung;
-    let xml = eroeffnung_instanz(&st13()).expect("instance");
+    let xml = eroeffnung_instanz(&st13_eb()).expect("instance");
     let mut diff = vec![];
     let basis = vorabpruefung(&xml);
     if !basis.is_empty() {
@@ -2137,10 +2171,10 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
             diff.push("made with fixed assets".into());
         }
     } else if id == "ja-ebilanz-038" {
-        crate::golden(
-            "ebilanz-eroeffnung-muster-gmbh-2027.xml",
-            &xml.replace(&st13(), "STEUERNUMMER"),
-        )?;
+        // The instance and its ELSTER envelope as golden fixtures: the format cases of
+        // tests/cases/jahresabschluss/format.toml hand them to Arelle and to elster-pruefen.sh.
+        crate::golden_datei(EB_INSTANZ, &synthetisch(&xml))?;
+        crate::golden_datei(EB_HUELLE, &synthetisch(&eb_huelle(&xml)))?;
         for x in arr(e, "gcd") {
             let pos = s(x, "position").unwrap();
             let ok = match (s(x, "auspraegung"), s(x, "wert")) {
@@ -2274,6 +2308,9 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 &gcd("statementType.statementType.E"),
             ),
         ];
+        // Nr 1 in its envelope: the fixture the oracle rejects (170205021, format case
+        // jahresabschluss.format.huelle_eroeffnung_guv).
+        crate::golden_datei(EB_HUELLE_GUV, &synthetisch(&eb_huelle(&faelle[0])))?;
         for (i, (m, soll)) in faelle.iter().zip(arr(e, "ergebnis")).enumerate() {
             let neu: Vec<String> = vorabpruefung(m).into_iter().filter(|b| !basis.contains(b)).collect();
             if s(soll, "datensatz") == Some("abgelehnt") && neu.is_empty() {

@@ -11,8 +11,9 @@
   "Einbettung für ERiC und Übermittlung"):
     1. ebilanz_000002.xsd with the ELSTER header schemas; the XBRL instance inside is not validated
        here (a stand-in schema accepts any xbrli:xbrl): that is ebilanz-pruefen.sh (Arelle);
-    2. of Jahresdokumentation_Bilanz_Taxonomie_6_9.ods the rules of "Header - Regeln" and every rule
-       of "Kontext - Regeln" that compares the envelope (ndh:) with the GCD data of the instance.
+    2. of Jahresdokumentation_Bilanz_Taxonomie_6_9.ods the rules of "Header - Regeln", every rule
+       of "Kontext - Regeln" that compares the envelope (ndh:) with the GCD data of the instance, and
+       the rules of the Eröffnungsbilanz on its report parts and Steuernummer (EROEFFNUNG).
   3. ERiC plausibility (ERIC_VALIDIERE): not run, it needs our own Hersteller-ID; each run says so in
      its last line, `stage 3 ... skipped (needs Hersteller-ID)`.
 
@@ -153,6 +154,9 @@ def bilanz_felder(doc):
                 for w in k:
                     if lokal(w).startswith(n + ".") and not len(w):
                         feld(f"{vor}{n}", lokal(w)[len(n) + 1:])
+                        # The chosen child as a field of its own, given ("reportElements.GuV" announced).
+                        if w.get(NIL) != "true" and not (w.text or "").strip():
+                            feld(f"{vor}{lokal(w)}", "1")
                 geh(k, im_according or n == "genInfo.report.id.accordingTo")
             elif (k.text or "").strip():
                 feld(f"{vor}{n}", ins_datum(k.text.strip()))
@@ -161,9 +165,16 @@ def bilanz_felder(doc):
     return h
 
 
+# The Kontext - Regeln of the Bilanzart Eröffnungsbilanz (EB) that read only GCD fields of the report
+# kind, its parts and the Steuernummer (kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Eröffnungsbilanz"):
+# Bilanz or "Eröffnungsbilanz ohne GuV" announced, no GuV, no Betriebsvermögensvergleich, "ohne GuV"
+# only for an EB, Steuernummer or Bundesfinanzamtsnummer.
+EROEFFNUNG = ("170405021", "170205021", "170405101", "170205028", "170205026")
+
+
 def bilanz_regeln(ods):
-    """Header - Regeln, and the Kontext - Regeln that name an envelope field (ndh:)."""
-    return R.regeln(ods, "Header") + [r for r in R.regeln(ods, "Kontext") if "ndh:" in r[3]]
+    """Header - Regeln, the Kontext - Regeln that name an envelope field (ndh:) and those of EROEFFNUNG."""
+    return R.regeln(ods, "Header") + [r for r in R.regeln(ods, "Kontext") if "ndh:" in r[3] or r[1] in EROEFFNUNG]
 
 
 # ---------------------------------------------------------------- driver
