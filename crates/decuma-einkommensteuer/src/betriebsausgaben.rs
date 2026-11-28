@@ -92,6 +92,12 @@ pub struct HomeOffice {
     /// Tagespauschale of the same person already claimed for other activities (employment, another
     /// Betrieb) in the year: the cap applies once per person.
     pub claimed_elsewhere: Decimal,
+    /// Of `days`, those on which another activity of the person (employment, another Betrieb) was
+    /// also done at home: the Tagespauschale of such a day exists once (BMF Rn. 29).
+    pub days_shared: i64,
+    /// How many of the shared days the person assigns to this activity (split or wholly, BMF Rn. 36);
+    /// None: not stated, asked.
+    pub days_shared_assigned: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
@@ -228,7 +234,23 @@ pub fn home_office(p: &Parameter, h: &HomeOffice) -> Result<HomeOfficeResult, Re
     }
     // Days of months with room costs or the Jahrespauschale never count (Nr. 6c Satz 3, BMF Rn. 39).
     r.days_excluded = h.days_in_center_months;
-    let tage = h.days + if h.no_other_workplace { h.days_also_away } else { 0 } - h.days_second_home;
+    // Shared days (kb, "mehrere Tätigkeiten"): the person assigns them, no fixed order; until then
+    // only the days of this activity alone count, also below the cap.
+    let geteilt = h.days_shared.clamp(0, h.days.max(0));
+    let zugeordnet = match h.days_shared_assigned {
+        Some(x) => x.clamp(0, geteilt),
+        None if geteilt > 0 => {
+            r.questions.push(rueckfrage(
+                "home_office_shared_days",
+                "An einigen Tagen hast du zu Hause auch für eine andere Tätigkeit gearbeitet. Die Tagespauschale gibt es je Tag nur einmal: Gib an, wie viele dieser Tage du dieser Tätigkeit zuordnest (aufgeteilt nach deinem Anteil oder ganz einer Tätigkeit). Bis dahin zählen nur die Tage mit dieser Tätigkeit allein.",
+                "On some days you also worked at home for another activity. The Tagespauschale exists once per day: state how many of these days you assign to this activity (split by your share or wholly to one activity). Until then only the days of this activity alone count.",
+            ));
+            0
+        }
+        None => 0,
+    };
+    let tage =
+        h.days - geteilt + zugeordnet + if h.no_other_workplace { h.days_also_away } else { 0 } - h.days_second_home;
     let tage = tage.max(0);
     r.days_counted = tage;
     r.tagespauschale_computed = dec(tage) * rate;
@@ -242,6 +264,72 @@ pub fn home_office(p: &Parameter, h: &HomeOffice) -> Result<HomeOfficeResult, Re
             .try_into()
             .unwrap_or(0);
     }
+    Ok(r)
+}
+
+/// The home-office days of one person with an employment and a Betrieb, as one input per year (kb
+/// arbeitszimmer-und-tagespauschale.md, "Folgen für die Software", Tagespauschale bei Anstellung und
+/// Betrieb; BMF Rn. 29): days of one activity alone, shared days and how the person assigns them.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct DaysSplit {
+    pub only_employment: i64,
+    pub only_business: i64,
+    pub shared: i64,
+    /// (to the Betrieb, to the employment); None: not assigned yet.
+    pub assigned: Option<(i64, i64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct DaysSplitResult {
+    pub days_anlage_n: i64,
+    pub days_euer: i64,
+    /// Both sides before the cap.
+    pub total: Decimal,
+    /// None while a question is open: no Tagespauschale on either side.
+    pub anlage_n: Option<Decimal>,
+    pub euer: Option<Decimal>,
+    pub questions: Vec<Offen>,
+}
+
+/// Both sides of the Tagespauschale from the one input: the Anlage N days follow from it; above the
+/// cap for the person the side to cut is asked, and neither side is set until the answer.
+pub fn days_split(p: &Parameter, x: &DaysSplit) -> Result<DaysSplitResult, Fehlt> {
+    let rate = p.d("arbeitnehmer", "tagespauschale")?;
+    let cap = p.d("arbeitnehmer", "tagespauschale_hoechstens")?;
+    let mut r = DaysSplitResult {
+        days_anlage_n: x.only_employment,
+        days_euer: x.only_business,
+        total: Z,
+        anlage_n: None,
+        euer: None,
+        questions: vec![],
+    };
+    match x.assigned.filter(|(b, a)| b + a == x.shared && *b >= 0 && *a >= 0) {
+        Some((b, a)) => {
+            r.days_euer += b;
+            r.days_anlage_n += a;
+        }
+        None if x.shared > 0 => {
+            r.questions.push(rueckfrage(
+                "home_office_shared_days",
+                "Die Tagespauschale gibt es je Tag nur einmal: Gib an, wie viele der Tage mit beiden Tätigkeiten du dem Betrieb und wie viele der Anstellung zuordnest.",
+                "The Tagespauschale exists once per day: state how many of the days with both activities you assign to the Betrieb and how many to the employment.",
+            ));
+            return Ok(r);
+        }
+        None => {}
+    }
+    r.total = dec(r.days_anlage_n + r.days_euer) * rate;
+    if r.total > cap {
+        r.questions.push(rueckfrage(
+            "home_office_cap_side",
+            "Zusammen liegen die Tagespauschalen über dem Höchstbetrag je Person. Gib an, auf welcher Seite (Anstellung oder Betrieb) gekürzt wird; bis dahin wird auf keiner Seite eine Tagespauschale angesetzt.",
+            "Together the Tagespauschalen exceed the cap per person. State on which side (employment or Betrieb) they are cut; until then no Tagespauschale is set on either side.",
+        ));
+        return Ok(r);
+    }
+    r.anlage_n = Some(dec(r.days_anlage_n) * rate);
+    r.euer = Some(dec(r.days_euer) * rate);
     Ok(r)
 }
 
@@ -295,6 +383,9 @@ pub struct Car {
     pub method: Option<CarMethod>,
     pub drive: Drive,
     pub acquired: Option<NaiveDate>,
+    /// The day the car left the Betriebsvermögen (sold, withdrawn), if in the year.
+    #[serde(default)]
+    pub disposed: Option<NaiveDate>,
     /// Gross list price at first registration, with Umsatzsteuer.
     pub list_price: Decimal,
     pub special_equipment: Decimal,
@@ -388,7 +479,9 @@ fn bruchteil(p: &Parameter, c: &Car) -> Result<Result<(Decimal, &'static str), O
             .co2_g_per_km
             .unwrap_or(if c.drive == Drive::Electric { Z } else { Decimal::MAX });
         let ok = match (zahl(e, "co2"), zahl(e, "reichweite")) {
-            (None, None) => true,
+            // Nr. 2 (2019 to 2021) names the hybrid's conditions only by § 3 Abs. 2 EmoG, which the
+            // rule data do not quantify: an electric car only; a hybrid is not decided (est-offen-026).
+            (None, None) => c.drive == Drive::Electric,
             (g, r) => g.is_some_and(|g| co2 <= g) || r.is_some_and(|r| c.electric_range_km.is_some_and(|x| x >= r)),
         };
         if ok {
@@ -403,11 +496,12 @@ fn bruchteil(p: &Parameter, c: &Car) -> Result<Result<(Decimal, &'static str), O
         }
     }
     if tag < NaiveDate::from_ymd_opt(2023, 1, 1).unwrap_or_default() {
-        // § 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 EStG (battery deduction) is not computed.
+        // § 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 EStG (battery deduction per kWh, capped per year of
+        // acquisition) is not computed, and the full list price is not used either (est-offen-026).
         return Ok(Err(rueckfrage(
             "car_battery_deduction",
-            "Für dieses Fahrzeug kann der Listenpreis um die Batteriekosten gemindert sein. Gib den angesetzten Listenpreis an.",
-            "For this car the list price may be reduced by the battery costs. State the list price used.",
+            "Für ein Elektro- oder Hybridfahrzeug, das vor 2023 angeschafft wurde, mindert sich der Listenpreis um einen Abschlag für die Batterie. Decuma rechnet diesen Abschlag nicht. Gib den Listenpreis nach Abschlag an, den du angesetzt hast, oder führe ein Fahrtenbuch.",
+            "For an electric or hybrid car acquired before 2023 the list price is reduced for the battery. Decuma does not compute this reduction. State the list price after the reduction you used, or keep a Fahrtenbuch.",
         )));
     }
     Ok(Ok((Decimal::ONE, "keiner")))
@@ -527,11 +621,23 @@ pub fn car(p: &Parameter, c: &Car) -> Result<CarResult, Refused> {
             r.commute_costs = Some(cent(c.total_costs * dec(wege) / dec(gesamt)));
         }
     } else {
-        let monate = match (c.months, c.acquired) {
-            (Some(m), _) => m,
-            (None, Some(a)) if a.year() < c.year => 12,
-            (None, Some(a)) if a.year() == c.year && a.day() == 1 => 13 - a.month(),
-            (None, None) => 12,
+        // Full months from the acquisition to the end of the year or the day the car left; a month
+        // begun or ended inside is asked (est-offen-023).
+        let ende = match c.disposed {
+            None => Some(12),
+            Some(d) if d.year() > c.year => Some(12),
+            Some(d) if d.year() == c.year && d.succ_opt().is_some_and(|n| n.day() == 1) => Some(d.month()),
+            Some(_) => None,
+        };
+        let beginn = match c.acquired {
+            None => Some(1),
+            Some(a) if a.year() < c.year => Some(1),
+            Some(a) if a.year() == c.year && a.day() == 1 => Some(a.month()),
+            Some(_) => None,
+        };
+        let monate = match (c.months, beginn, ende) {
+            (Some(m), _, _) => m,
+            (None, Some(b), Some(e)) if e >= b => e + 1 - b,
             _ => {
                 r.questions.push(rueckfrage(
                     "car_months",
@@ -585,6 +691,50 @@ pub fn car(p: &Parameter, c: &Car) -> Result<CarResult, Refused> {
         r.commute_not_deductible = Some((w - r.entfernungspauschale.unwrap_or(Z)).max(Z));
     }
     Ok(r)
+}
+
+/// The monthly Buchung of the private use under the 1 percent rule (Abschnitt 15.23 Abs. 5 Satz 4 Nr. 1
+/// Buchst. a UStAE; kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Monatsbuchung"): the share
+/// with Vorsteuer at the general rate, the rest without Umsatzsteuer; the Entnahme is their sum with
+/// the tax.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct PrivateUseBooking {
+    pub with_vat: Decimal,
+    pub vat: Decimal,
+    pub without_vat: Decimal,
+    pub entnahme: Decimal,
+}
+
+/// The monthly Buchung of a computed car, or the question where the simplification does not hold
+/// (electric or hybrid fraction, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business
+/// use of 50 percent or less).
+pub fn private_use_booking(
+    p: &Parameter,
+    c: &Car,
+    r: &CarResult,
+    vorsteuer_bei_anschaffung: bool,
+) -> Result<Result<PrivateUseBooking, Offen>, Fehlt> {
+    let geht = c.method == Some(CarMethod::OnePercent)
+        && r.asset_class == AssetClass::NotwendigesBetriebsvermoegen
+        && r.fraction == Some("keiner")
+        && !r.cost_cap
+        && vorsteuer_bei_anschaffung;
+    let Some(monat) = r.private_use_month.filter(|_| geht) else {
+        return Ok(Err(rueckfrage(
+            "car_private_use_booking",
+            "Für dieses Fahrzeug bucht Decuma die private Nutzung nicht monatlich: der 1-Prozent-Wert ist hier nicht die Bemessungsgrundlage der Umsatzsteuer (Bruchteil des Listenpreises, Kostendeckelung, Anschaffung ohne Vorsteuer, Fahrtenbuch oder Nutzung bis 50 Prozent). Gib die Bemessungsgrundlage der unentgeltlichen Wertabgabe an.",
+            "Decuma does not book the private use of this car monthly: the 1 percent value is not the base of the Umsatzsteuer here (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch or use up to 50 percent). State the base of the unentgeltliche Wertabgabe.",
+        )));
+    };
+    let ohne = cent(monat * p.d("kfz_wertabgabe", "ohne_vorsteuer_abschlag")?);
+    let mit = monat - ohne;
+    let vat = cent(mit * p.d("kfz_wertabgabe", "umsatzsteuer_satz")?);
+    Ok(Ok(PrivateUseBooking {
+        with_vat: mit,
+        vat,
+        without_vat: ohne,
+        entnahme: mit + vat + ohne,
+    }))
 }
 
 /// One trip of a Fahrtenbuch.
@@ -697,6 +847,62 @@ pub fn gifts(p: &Parameter, g: &[Gift]) -> Result<Gifts, Fehlt> {
     Ok(out)
 }
 
+/// A gift with deducted Vorsteuer, for § 15 Abs. 1a UStG.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct GiftVat {
+    pub recipient: String,
+    /// The day it was given (the Voranmeldungszeitraum of a correction).
+    pub given: NaiveDate,
+    /// Anschaffungskosten, net when the Vorsteuer is deductible (R 9b Abs. 2 EStR).
+    pub net: Decimal,
+    pub vat: Decimal,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct GiftVatOutcome {
+    /// Vorsteuer of this gift deducted in its Voranmeldung (Kennzahl 66).
+    pub deductible: Decimal,
+    /// Reduction of the Vorsteuer deducted for earlier gifts to the same recipient in the calendar
+    /// year, in the Voranmeldung of this gift (negative Kennzahl 66; § 17 Abs. 2 Nr. 5 UStG).
+    pub correction: Decimal,
+    /// Indices of the earlier gifts whose Vorsteuer this one reduces.
+    pub corrects: Vec<usize>,
+}
+
+/// Vorsteuer of gifts (§ 15 Abs. 1a UStG; Abschnitt 15.6 Abs. 4 and 5 UStAE; kb
+/// betriebsausgaben-abzugsbeschraenkungen.md, "Folgen für die Software"): per recipient and calendar
+/// year in the order given; the gift that takes the sum above the Freigrenze has no deductible
+/// Vorsteuer and reduces the Vorsteuer deducted for the earlier ones in its own period; earlier
+/// periods stay unchanged. Outcomes in the order of `g`.
+pub fn gift_vorsteuer(p: &Parameter, g: &[GiftVat]) -> Result<Vec<GiftVatOutcome>, Fehlt> {
+    let grenze = p.d("geschenke", "freigrenze")?;
+    let mut out = vec![GiftVatOutcome::default(); g.len()];
+    let mut order: Vec<usize> = (0..g.len()).collect();
+    order.sort_by_key(|&i| (g[i].given, i));
+    for (i, x) in order.iter().map(|&i| (i, &g[i])) {
+        let gleich = |y: &GiftVat| {
+            y.recipient.trim().eq_ignore_ascii_case(x.recipient.trim()) && y.given.year() == x.given.year()
+        };
+        let frueher: Vec<usize> = order
+            .iter()
+            .copied()
+            .take_while(|&j| j != i)
+            .filter(|&j| gleich(&g[j]))
+            .collect();
+        let summe: Decimal = frueher.iter().map(|&j| g[j].net).sum::<Decimal>() + x.net;
+        if summe <= grenze {
+            out[i].deductible = x.vat;
+            continue;
+        }
+        let offen: Vec<usize> = frueher.into_iter().filter(|&j| !out[j].deductible.is_zero()).collect();
+        let already: Vec<usize> = out.iter().flat_map(|o| o.corrects.clone()).collect();
+        let offen: Vec<usize> = offen.into_iter().filter(|j| !already.contains(j)).collect();
+        out[i].correction = -offen.iter().map(|&j| g[j].vat).sum::<Decimal>();
+        out[i].corrects = offen;
+    }
+    Ok(out)
+}
+
 /// A business trip of the Unternehmer within Germany.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct BusinessTrip {
@@ -770,7 +976,8 @@ pub enum ExpenseKind {
     Geldstrafe,
     /// Jagd, Fischerei, Segel- or Motorjacht and Bewirtung there.
     JagdJacht,
-    /// Clothing: whether it is typical work clothing is the person's statement.
+    /// Clothing: whether it is typical work clothing is the person's statement; typical work clothing
+    /// is an Arbeitsmittel (§ 9 Abs. 1 Satz 3 Nr. 6 EStG; H 4.7 EStH), civil clothing private.
     Kleidung,
     /// Overnight stays and other travel costs (Zeile 45).
     Uebernachtung,
@@ -809,7 +1016,7 @@ pub fn treatment(kind: ExpenseKind, typical_work_clothing: Option<bool>) -> Trea
         Telekommunikation => Treatment::Line(44),
         GeldbusseDrittstaat => Treatment::Deductible,
         Kleidung => match typical_work_clothing {
-            Some(true) => Treatment::Deductible,
+            Some(true) => Treatment::Line(52),
             Some(false) => Treatment::Entnahme,
             None => Treatment::Asked,
         },
@@ -890,6 +1097,7 @@ fn the_cap_is_applied_once_per_person() {
     let mut e = vec![];
     for f in [
         "einkommensteuer-veranlagung-2026-01-01.toml",
+        "einkommensteuer-veranlagung_nachtrag_1-2026-01-01.toml",
         "einkommensteuer-betriebsausgaben-2025-01-01.toml",
     ] {
         let pfad = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

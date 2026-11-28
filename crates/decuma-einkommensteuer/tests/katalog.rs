@@ -43,23 +43,17 @@ fn wurzel() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The rule data of the year with its Nachtrag (as `decuma_regelwerk::nachtrag_anwenden` reads it).
 fn parameter(jahr: i32) -> Parameter {
-    let pfad = wurzel().join(format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"));
-    let t: toml::Table = std::fs::read_to_string(&pfad).unwrap().parse().unwrap();
-    let mut inhalt = serde_json::to_value(&t["eintrag"]).unwrap();
-    // A Nachtrag only adds entries with new keys (regelwerk/README.md, "Nachtrag").
-    let n = wurzel().join(format!(
-        "regelwerk/einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"
-    ));
-    if let Ok(s) = std::fs::read_to_string(&n) {
-        let nt: toml::Table = s.parse().unwrap();
-        let neu = serde_json::to_value(&nt["eintrag"]).unwrap();
-        inhalt
-            .as_array_mut()
-            .unwrap()
-            .extend(neu.as_array().unwrap().iter().cloned());
+    let mut inhalt = vec![];
+    for f in [
+        format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"),
+        format!("regelwerk/einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"),
+    ] {
+        let t: toml::Table = std::fs::read_to_string(wurzel().join(f)).unwrap().parse().unwrap();
+        inhalt.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
     }
-    Parameter::aus_inhalt(jahr, &inhalt)
+    Parameter::aus_inhalt(jahr, &Value::Array(inhalt))
 }
 
 fn g<'a>(c: &'a Value, k: &str) -> &'a Value {
@@ -672,7 +666,12 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 .iter()
                 .map(|k| gd(c, k))
                 .sum();
-                let wk = e(ab::werbungskosten_n(&p, gd(c, "bruttoarbeitslohn"), nach))?;
+                let wk = e(ab::werbungskosten_n(
+                    &p,
+                    gd(c, "bruttoarbeitslohn"),
+                    nach,
+                    gd(c, "gewerkschaftsbeitraege"),
+                ))?;
                 ist.d("werbungskosten", wk)
                     .d("einkuenfte_nichtselbstaendige_arbeit", gd(c, "bruttoarbeitslohn") - wk);
             }
@@ -1677,6 +1676,7 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-017", "ausserhalb_des_umfangs"),
     ("est-az-008", "home_office_combination"),
     ("est-az-010", "home_office_center"),
+    ("est-az-013", "home_office_shared_days"),
     ("est-kfz-011", "car_one_percent_not_allowed"),
     ("est-kfz-012", "car_assignment"),
     ("est-offen-018", "home_office_betriebsraum"),
@@ -1686,6 +1686,7 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-023", "car_months"),
     ("est-offen-024", "expense_reasonableness"),
     ("est-offen-025", "per_diem_abroad"),
+    ("est-offen-026", "car_battery_deduction"),
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {

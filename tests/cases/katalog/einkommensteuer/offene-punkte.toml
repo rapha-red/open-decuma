@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/offene-punkte.toml of the knowledge base
-# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0f0203a). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkommensteuer: Fälle, die die Wissensbasis offen lässt. Das Programm muss ablehnen oder nachfragen, statt zu rechnen.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -176,7 +176,6 @@ kapitalertraege = "5000.00"
 einbehaltene_kapitalertragsteuer = "1000.00"
 antrag_guenstigerpruefung = true
 
-# est-offen-018 to est-offen-025 ported unchanged at decuma-plugin 553cfc2 (home office, car, Betriebsausgaben).
 [[fall]]
 id = "est-offen-018"
 klasse = "Betriebsraum (Lager) in der Mietwohnung: keine Abzugsbeschränkung nach Nr. 6b, aber in welche Zeile der Anlage EÜR die anteilige Miete gehört, sagt die Anleitung nicht."
@@ -284,3 +283,16 @@ bestimmt = "Restaurantbelege der eigenen Verpflegung sind keine Betriebsausgabe;
 [fall.gegeben]
 jahr = 2026
 reise = { ziel = "Paris", abreise = "2026-06-08T07:00", rueckkehr = "2026-06-09T20:00", uebernachtungen = 1 }
+
+[[fall]]
+id = "est-offen-026"
+klasse = "Hybridfahrzeug, angeschafft vor dem 01.01.2023, weder CO2- noch Reichweitengrenze erfüllt: Batterieabschlag nach Satz 2 Nr. 1 nicht ausgewertet; keine 1-Prozent-Rechnung mit vollem Listenpreis."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitte „Bruchteil des Listenpreises für Elektro- und extern aufladbare Hybridfahrzeuge“ und „Offene Punkte“ (Batterieabschlag)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 1 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt den Batterieabschlag je kWh mit Höchstbetrag je Anschaffungsjahr, wertet die Beträge aber nicht aus; ohne sie ist der anzusetzende Listenpreis offen. Das Produkt fragt zusätzlich die Batteriekapazität nicht ab, solange es den Abschlag nicht rechnet."
+bestimmt = ["Antriebsart, Anschaffungsdatum, CO2-Ausstoß und elektrische Reichweite sind Eingaben", "der volle Listenpreis ist nicht anzusetzen, wenn Nr. 1 greift"]
+[fall.gegeben]
+jahr = 2026
+angaben_der_person = { betriebliche_nutzung = "mehr als 50 Prozent", methode = "1-Prozent-Regel" }
+fahrzeug = { antrieb = "extern aufladbares Hybridelektrofahrzeug", anschaffung = "2021-03-01", co2_g_je_km = 75, elektrische_reichweite_km = 35, bruttolistenpreis = "50000.00", monate_im_betriebsvermoegen = 12 }

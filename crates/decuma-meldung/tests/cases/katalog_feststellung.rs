@@ -3,7 +3,7 @@
 //! The catalog's prose is not ported; the open point each refusal case expects is named here by id.
 
 use decuma_core::{Betrag, Rechtsform};
-use decuma_erklaerung::feststellung::{self as fe, Beteiligter, Eingabe, Einordnung, Herkunft, Zahlung};
+use decuma_erklaerung::feststellung::{self as fe, Beteiligter, Eingabe, Einordnung, Gewerbe, Herkunft, Zahlung};
 use toml::Value;
 
 fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -21,10 +21,22 @@ fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
         .unwrap_or_default()
 }
 
+/// A value of the rule data of 2025 (the catalog's Feststellungszeitraum).
+fn regel(datei: &str, schluessel: &str, feld: &str) -> Betrag {
+    let pfad = format!("{}/../../regelwerk/{datei}.toml", env!("CARGO_MANIFEST_DIR"));
+    let t: Value = toml::from_str(&std::fs::read_to_string(pfad).unwrap()).unwrap();
+    let e = arr(&t, "eintrag")
+        .iter()
+        .find(|e| s(e, "schluessel") == Some(schluessel))
+        .unwrap();
+    b(&e["wert"], feld).unwrap()
+}
+
 fn eingabe(g: &Value) -> Result<Eingabe, String> {
     let ges = g.get("gesellschaft").ok_or("gesellschaft")?;
     let rechtsform = match s(ges, "rechtsform") {
         Some("GbR") => Rechtsform::Gbr,
+        Some("PartG") => Rechtsform::Partg,
         Some("OHG") => Rechtsform::Ohg,
         Some("KG") => Rechtsform::Kg,
         x => return Err(format!("rechtsform {x:?}")),
@@ -54,7 +66,7 @@ fn eingabe(g: &Value) -> Result<Eingabe, String> {
     let herkunft = match (g.get("schluessel"), key) {
         (Some(_), None) => None,
         (_, Some(t)) => match t.get("herkunft").and_then(Value::as_str) {
-            Some("Gesellschaftsvertrag") => Some(Herkunft::Gesellschaftsvertrag),
+            Some("Gesellschaftsvertrag" | "Partnerschaftsvertrag") => Some(Herkunft::Gesellschaftsvertrag),
             x => return Err(format!("herkunft {x:?}")),
         },
         (None, None) => Some(Herkunft::Gesellschaftsvertrag),
@@ -75,9 +87,22 @@ fn eingabe(g: &Value) -> Result<Eingabe, String> {
             beteiligte[i].kommanditist = true;
         }
     }
-    for x in arr(g, "vorabverguetung") {
+    // A Vorab booked as expense is a payment classified as Vorabvergütung (Regel 11); one booked
+    // as Entnahme (or not booked) is the Vorab of the key.
+    let mut zahlungen = vec![];
+    for (n, x) in arr(g, "vorabverguetung").iter().enumerate() {
         let i = idx(s(x, "an").unwrap_or_default()).ok_or("vorab an")?;
-        beteiligte[i].vorab += b(x, "betrag").ok_or("vorab betrag")?;
+        let betrag = b(x, "betrag").ok_or("vorab betrag")?;
+        if s(x, "gebucht_als") == Some("Aufwand") {
+            zahlungen.push(Zahlung {
+                id: format!("vorab{n}"),
+                an: i,
+                betrag,
+                einordnung: Some(Einordnung::Vorabverguetung),
+            });
+        } else {
+            beteiligte[i].vorab += betrag;
+        }
     }
     for x in arr(g, "sonderbetriebsausgaben") {
         let i = idx(s(x, "gesellschafter").unwrap_or_default()).ok_or("sba")?;
@@ -87,7 +112,6 @@ fn eingabe(g: &Value) -> Result<Eingabe, String> {
         let i = idx(s(x, "gesellschafter").unwrap_or_default()).ok_or("ergaenzung")?;
         beteiligte[i].ergaenzung = Some(b(x, "ergebnis"));
     }
-    let mut zahlungen = vec![];
     for (n, x) in arr(g, "zahlungen_an_gesellschafter").iter().enumerate() {
         let einordnung = match s(x, "eingeordnet_durch_person") {
             Some("nein") => None,
@@ -104,6 +128,7 @@ fn eingabe(g: &Value) -> Result<Eingabe, String> {
     let gebucht: Betrag = zahlungen.iter().map(|z| z.betrag).sum();
     let gesamthand = b(g, "laufende_einkuenfte_gesamthand")
         .or(b(g, "gewinn_gesamthand"))
+        .or(b(g, "ergebnis_gesamthand_gebucht"))
         .or(b(g, "gewinn_gesamthand_vor_verguetung").map(|v| v - gebucht))
         .unwrap_or_default();
     let schuldzinsen = match g.get("schuldzinsen") {
@@ -128,8 +153,24 @@ fn eingabe(g: &Value) -> Result<Eingabe, String> {
         zahlungen,
         schuldzinsen,
         wechsel: Some(wechsel),
-        messbetrag: b(g, "gewerbesteuer_messbetrag_laut_messbescheid"),
-        gewerbesteuer: None,
+        gewerbe: Gewerbe {
+            messbetrag: b(g, "gewerbesteuer_messbetrag_laut_messbescheid")
+                .or(g.get("gewerbesteuer_messbetrag").and_then(|m| b(m, "betrag"))),
+            gewerbeertrag: b(g, "gewerbeertrag_laut_person"),
+            erklaerung_erfasst: !matches!(
+                s(g, "gewerbesteuererklaerung"),
+                None | Some("nicht erfasst" | "nicht abgegeben")
+            ),
+            fehlbetraege_vorjahr: s(g, "fehlbetraege_zum_schluss_des_vorjahrs_festgestellt").map(|x| x == "ja"),
+            erklaerung_verlangt: s(g, "erklaerung_vom_finanzamt_verlangt").map(|x| x == "ja"),
+            freibetrag: regel("einkommensteuer-veranlagung-2025-01-01", "gewerbe", "freibetrag"),
+            erklaerung_grenze: regel(
+                "einkommensteuer-veranlagung_nachtrag_1-2025-01-01",
+                "gewerbesteuererklaerung",
+                "gewerbeertrag_ueber",
+            ),
+            ..Default::default()
+        },
     })
 }
 
@@ -143,7 +184,7 @@ fn erwartet_offen(id: &str) -> Option<(&'static str, bool)> {
         "ja-fest-011" => ("schuldzinsen", true),
         "ja-fest-012" => ("kommanditist_verlust.B", true),
         "ja-fest-013" => ("gesellschafterwechsel", true),
-        "ja-fest-014" => ("messbescheid", false),
+        "ja-fest-014" => ("messbetrag", false),
         _ => return None,
     })
 }
@@ -199,6 +240,49 @@ pub fn fall(f: &Value) -> Result<(), String> {
             b(x, "laufende_einkuenfte_gesamthand"),
         );
         gleich(&mut diff, "Summe", Some(r.summe), b(x, "summe_gleich_gesellschaft"));
+        gleich(
+            &mut diff,
+            "Zeile 3",
+            Some(r.laufend),
+            b(x, "zeile_3_laufende_einkuenfte"),
+        );
+        gleich(&mut diff, "Zeile 6", Some(r.vorab), b(x, "zeile_6_vorab"));
+        gleich(
+            &mut diff,
+            "Gewerbeertrag abgerundet",
+            r.gewerbeertrag_abgerundet,
+            b(x, "gewerbeertrag_abgerundet"),
+        );
+        gleich(&mut diff, "Messbetrag", r.messbetrag, b(x, "gewerbesteuer_messbetrag"));
+        // "leer": the line stays empty (a zero Messbetrag is not entered).
+        let zeile_27 = r.messbetrag.filter(|m| !m.is_zero());
+        match s(x, "zeile_27_messbetrag") {
+            Some("leer") if zeile_27.is_some() => diff.push(format!("Zeile 27: engine {zeile_27:?}, expected leer")),
+            Some(v) if v != "leer" => gleich(&mut diff, "Zeile 27", zeile_27, v.parse().ok()),
+            _ => {}
+        }
+        let fragen: Vec<&str> = offen
+            .iter()
+            .filter(|o| !o.grenze)
+            .map(|o| o.schluessel.as_str())
+            .collect();
+        if x.get("freigabe_ohne_rueckfrage_messbescheid").and_then(Value::as_bool) == Some(true)
+            && fragen
+                .iter()
+                .any(|k| *k == "messbetrag" || *k == "gewerbesteuerbescheid")
+        {
+            diff.push(format!("question for the Bescheid raised: {fragen:?}"));
+        }
+        if let Some(soll) = x.get("gewerbesteuererklaerung_abzugeben").and_then(Value::as_bool) {
+            let ist = fragen.iter().any(|k| k.starts_with("gewerbesteuererklaerung."));
+            if ist != soll || (soll && x.get("rueckfrage_gewerbesteuererklaerung").is_none()) {
+                diff.push(format!("Gewerbesteuererklärung asked: engine {ist}, expected {soll}"));
+            }
+            // Both reasons of § 25 Abs. 1 Nr. 6 and 7 GewStDV were answered: nothing else is asked.
+            if !soll && !fragen.is_empty() {
+                diff.push(format!("unexpected questions {fragen:?}"));
+            }
+        }
         let summe: Betrag = r.anteile.iter().map(|a| a.einkuenfte).sum();
         gleich(
             &mut diff,
@@ -223,6 +307,16 @@ pub fn fall(f: &Value) -> Result<(), String> {
                     k if k == format!("zeile_{z3}_vorab") => Some(a.vorab),
                     k if k == format!("zeile_{z4}_sonderbereich") => Some(a.sonder),
                     "zeile_124_anteil_messbetrag_prozent" => a.prozent,
+                    "zeile_124_anteil_messbetrag_betrag" if v.as_str() == Some("leer") => {
+                        if a.messbetrag_anteil.is_some() {
+                            diff.push(format!(
+                                "Beteiligter {nr} Zeile 124: engine {:?}, expected leer",
+                                a.messbetrag_anteil
+                            ));
+                        }
+                        continue;
+                    }
+                    "zeile_124_anteil_messbetrag_betrag" => a.messbetrag_anteil,
                     k => return Err(format!("unknown expected field {k}")),
                 };
                 gleich(&mut diff, &format!("Beteiligter {nr} {k}"), engine, soll);

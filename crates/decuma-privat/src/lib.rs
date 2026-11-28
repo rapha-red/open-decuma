@@ -242,6 +242,9 @@ pub struct Arbeit {
     pub kontofuehrung: Decimal,
     #[serde(default)]
     pub weitere_werbungskosten: Decimal,
+    /// Gewerkschaftsbeiträge (§ 9 Abs. 1 Satz 3 Nr. 3 EStG).
+    #[serde(default)]
+    pub union_dues: Decimal,
     /// Answer: wages from more than one employer at the same time (asked without dates).
     #[serde(default)]
     pub zeitgleich_mehrere_arbeitgeber: Option<bool>,
@@ -688,6 +691,7 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
             p.fortbildung += w.fortbildung;
             p.kontofuehrung += w.kontofuehrung;
             p.weitere_werbungskosten += w.weitere_werbungskosten;
+            p.union_dues += w.union_dues;
             p.zeitgleich_mehrere_arbeitgeber = p.zeitgleich_mehrere_arbeitgeber.or(w.zeitgleich_mehrere_arbeitgeber);
         }
         for a in angaben_von("vorsorge", Some(*id)) {

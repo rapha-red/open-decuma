@@ -1807,7 +1807,9 @@ impl Command for Stornieren {
     type Payload = BuchungId;
     type Output = Storniert;
     async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Storniert, Error> {
-        stornieren(ctx, p.buchung_id).await
+        let s = stornieren(ctx, p.buchung_id).await?;
+        crate::erfassung::geschenk_storno_hinweis(ctx, p.buchung_id).await?;
+        Ok(s)
     }
 }
 

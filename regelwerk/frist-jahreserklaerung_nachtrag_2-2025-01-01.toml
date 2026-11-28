@@ -1,0 +1,29 @@
+# Nachtrag 2 to frist jahreserklaerung (regelwerk/README.md, "Nachtrag"; ADR 0019, amendment fix26; fix30):
+# the Besteuerungsgrenze of § 64 Abs. 3 AO for 2025. Superseded: besteuerungsgrenze_wirtschaftlicher_
+# geschaeftsbetrieb of jahreserklaerung_nachtrag_1 (50000 from 2025-01-01), wrong for the days of 2025: the
+# limit of 50.000 Euro (Art. 5 of the Gesetz vom 22.12.2025, BGBl. 2025 I Nr. 363) applies first for the
+# Veranlagungszeitraum 2026 (Art. 97 § 1b Abs. 2 EGAO); for 2025 it is 45.000 Euro (kb
+# fristen/jahreserklaerungen-nach-rechtsform.md, "Welche Erklärungen je Rechtsform", Verein; case
+# fristen-rform-017). From 2026 the entry of Nachtrag 1 holds.
+art = "frist"
+kennung = "jahreserklaerung_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/aoeg_1977/art_97__1b.html"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # fristen-rform-017
+golden_tests = false
+
+[[eintrag]]
+schluessel = "besteuerungsgrenze_wirtschaftlicher_geschaeftsbetrieb"
+supersedes = true
+betrag = "45000"
+norm = "§ 64 Abs. 3 AO in der bis 2025 anzuwendenden Fassung; Art. 97 § 1b Abs. 2 EGAO"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/aoeg_1977/art_97__1b.html"
+abgerufen_am = 2026-11-28

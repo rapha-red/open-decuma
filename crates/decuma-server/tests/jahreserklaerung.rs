@@ -1816,7 +1816,7 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
     angabe("gesellschafterwechsel".into(), json!(false)).await;
     i.ok(&t, &m, "sonderbereich.record", json!({ "gesellschafter_id": ids[1], "date": "2026-09-01", "kind": "sonderbetriebsausgabe", "amount": "1000.00", "text": "Fahrtkosten" })).await;
     let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr.clone()).await;
-    assert_eq!(fragen(&e), ["messbescheid", "gewerbesteuerbescheid"], "{e}");
+    assert_eq!(fragen(&e), ["messbetrag"], "{e}");
     for (kind, rows) in [
         ("jahresbescheid", json!({ "steuermessbetrag": "1890.00" })),
         ("gemeinde", json!({ "gewerbesteuer": "7560.00" })),
@@ -1861,6 +1861,8 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
         ),
         ("50.00".into(), "1890.00".into())
     );
+    // Zeile 124 as amount: the Messbetrag times the percentage, to the cent (ja-fest-017).
+    assert_eq!(w("beteiligter_1.messbetrag").to_string(), "945.00");
 
     i.ok(
         &t,

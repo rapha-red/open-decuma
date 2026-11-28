@@ -409,6 +409,40 @@ fn zuordnung(versionen: &[Version], out: &mut Vec<String>) {
     }
 }
 
+/// The rule sets valid on `tag` with the Nachträge valid on that day applied, as [`gueltig`] reads
+/// them from the database: (art, kennung, gueltig_ab, entries).
+pub fn inhalte_am(files: &[Datei], tag: NaiveDate) -> Vec<(Art, String, NaiveDate, Value)> {
+    let alle: Vec<Version> = lesen(files).0;
+    let am = |v: &Version| v.gueltig_ab <= tag && v.gueltig_bis.is_none_or(|b| b >= tag);
+    let (nachtraege, basen): (Vec<&Version>, Vec<&Version>) = alle
+        .iter()
+        .filter(|v| am(v))
+        .partition(|v| v.kennung.contains(NACHTRAG));
+    let mut out: Vec<(Art, String, NaiveDate, Value)> = vec![];
+    for v in basen {
+        // The newest version of a rule set on the day.
+        if out
+            .iter()
+            .any(|o| o.0 == v.art && o.1 == v.kennung && o.2 >= v.gueltig_ab)
+        {
+            continue;
+        }
+        out.retain(|o| !(o.0 == v.art && o.1 == v.kennung));
+        let mut n: Vec<&&Version> = nachtraege
+            .iter()
+            .filter(|x| x.art == v.art && x.kennung.starts_with(&format!("{}{NACHTRAG}", v.kennung)))
+            .collect();
+        n.sort_by(|a, b| a.kennung.cmp(&b.kennung));
+        let inhalt = n
+            .into_iter()
+            .fold(v.inhalt.as_array().cloned().unwrap_or_default(), |b, x| {
+                nachtrag_anwenden(b, x.inhalt.as_array().cloned().unwrap_or_default())
+            });
+        out.push((v.art, v.kennung.clone(), v.gueltig_ab, Value::Array(inhalt)));
+    }
+    out
+}
+
 /// The versions of rule files as they would be loaded: (art, kennung, gueltig_ab, entries), for
 /// a content ticket's own check of its schema. Files with findings are left out.
 /// A Nachtrag (`<kennung>_nachtrag_<n>`) is applied to its rule set as the engine reads it

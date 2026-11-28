@@ -21,7 +21,9 @@ pub fn parameter(jahr: i32) -> Parameter {
     let mut alle = vec![];
     for f in [
         format!("einkommensteuer-veranlagung-{jahr}-01-01.toml"),
+        format!("einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"),
         "einkommensteuer-betriebsausgaben-2025-01-01.toml".into(),
+        "einkommensteuer-betriebsausgaben_nachtrag_1-2025-01-01.toml".into(),
     ] {
         let t: toml::Table = std::fs::read_to_string(wurzel.join(f)).unwrap().parse().unwrap();
         alle.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
@@ -129,10 +131,61 @@ fn home_office_aus(g: &Value, jahr: i32) -> HomeOffice {
         days_second_home: zweit,
         days_brief_visit_betriebsstaette: i(&g["tage_ueberwiegend_zu_hause_mit_kurzem_besuch_der_betriebsstaette"]),
         claimed_elsewhere: Z,
+        // Shared days of this Betrieb with another activity only where the case names the days of the
+        // Betrieb alone (est-az-013); est-az-011 counts the person's days once over both activities.
+        days_shared: if g["davon_tage_nur_betrieb"].is_null() {
+            0
+        } else {
+            i(&g["davon_tage_mit_beiden_taetigkeiten"])
+        },
+        days_shared_assigned: None,
     }
 }
 
 fn arbeitszimmer(p: &Parameter, g: &Value, jahr: i32, ist: &mut Ist) -> Result<(), String> {
+    // One input per person splits both sides (est-az-014).
+    if let Some(e) = g["eingaben"]
+        .as_array()
+        .filter(|e| e.iter().any(|x| x.get("tage_beide").is_some()))
+    {
+        let mut erg = vec![];
+        for x in e {
+            let z = &x["gemeinsame_tage_zugeordnet"];
+            let r = days_split(
+                p,
+                &DaysSplit {
+                    only_employment: i(&x["tage_nur_anstellung"]),
+                    only_business: i(&x["tage_nur_betrieb"]),
+                    shared: i(&x["tage_beide"]),
+                    assigned: z.is_object().then(|| (i(&z["betrieb"]), i(&z["anstellung"]))),
+                },
+            )
+            .map_err(|f| f.to_string())?;
+            let cap = p
+                .d("arbeitnehmer", "tagespauschale_hoechstens")
+                .map_err(|f| f.to_string())?;
+            let mut v = json!({"nr": x["nr"], "tage_anlage_n": r.days_anlage_n, "tage_euer": r.days_euer});
+            match (r.anlage_n, r.euer) {
+                (Some(n), Some(eu)) => {
+                    v["tagespauschale_anlage_n"] = json!(n.to_string());
+                    v["euer_zeile_67"] = json!(eu.to_string());
+                    v["summe"] = json!((n + eu).to_string());
+                }
+                _ => {
+                    v["summe_ungekuerzt"] = json!(r.total.to_string());
+                    v["hoechstbetrag"] = json!(cap.to_string());
+                    if r.questions.iter().any(|o| o.code == "home_office_cap_side") {
+                        v["rueckfrage"] = json!(format!("Seite der Kürzung um {:.2}", r.total - cap));
+                    }
+                    v["tagespauschale_bis_zur_antwort"] = json!("auf keiner Seite angesetzt");
+                }
+            }
+            ist.offen.extend(r.questions);
+            erg.push(v);
+        }
+        ist.set("ergebnisse", erg);
+        return Ok(());
+    }
     if let Some(e) = g["eingaben"].as_array() {
         let mut erg = vec![];
         for x in e {
@@ -203,7 +256,7 @@ fn arbeitszimmer(p: &Parameter, g: &Value, jahr: i32, ist: &mut Ist) -> Result<(
 fn antrieb(x: &str) -> Drive {
     if x.starts_with("Elektro") {
         Drive::Electric
-    } else if x.starts_with("Hybrid") {
+    } else if x.contains("Hybrid") {
         Drive::Hybrid
     } else {
         Drive::Combustion
@@ -235,6 +288,7 @@ fn car_aus(g: &Value, f: &Value, jahr: i32) -> Car {
         },
         drive: antrieb(s(&f["antrieb"])),
         acquired: tag(&f["anschaffung"]).or(tag(&f["zugang"])),
+        disposed: tag(&f["abgang"]),
         list_price: d(&f["bruttolistenpreis"]) + d(&f["listenpreis_ohne_sonderausstattung"]),
         special_equipment: d(&f["sonderausstattung"]),
         list_price_used: None,
@@ -313,6 +367,48 @@ fn kfz(p: &Parameter, g: &Value, jahr: i32, soll: &Value, ist: &mut Ist) -> Resu
             .set("urteil_ordnungsmaessigkeit_durch_das_produkt", false);
         return Ok(());
     }
+    // The monthly Buchung of the private use (est-kfz-017); Konten SKR04 as the kb names them.
+    if g["fahrzeug"]["vorsteuerabzug_bei_anschaffung"].is_boolean() {
+        let f = &g["fahrzeug"];
+        let mut erg = vec![];
+        for x in g["eingaben"].as_array().into_iter().flatten() {
+            let c = Car {
+                year: jahr,
+                business_use_percent: (f["betriebliche_nutzung_ueber_50_prozent"] == json!(true))
+                    .then(|| Decimal::from(51)),
+                method: Some(CarMethod::OnePercent),
+                drive: antrieb(s(&x["antrieb"])),
+                acquired: NaiveDate::from_ymd_opt(jahr - 1, 1, 1),
+                list_price: d(&x["bruttolistenpreis"]),
+                months: Some(12),
+                // A Kostendeckelung: total costs below the 1 percent value.
+                total_costs: if x["kostendeckelung"] == json!(true) {
+                    Decimal::ONE
+                } else {
+                    Z
+                },
+                ..Default::default()
+            };
+            let r = car(p, &c).map_err(refused)?;
+            let v = match private_use_booking(p, &c, &r, f["vorsteuerabzug_bei_anschaffung"] == json!(true))
+                .map_err(|f| f.to_string())?
+            {
+                Ok(b) => json!({ "nr": x["nr"], "buchung_je_monat": [
+                    { "soll": "2131", "haben": "4645", "betrag": b.with_vat.to_string() },
+                    { "soll": "2131", "haben": "3806", "betrag": b.vat.to_string() },
+                    { "soll": "2131", "haben": "4639", "betrag": b.without_vat.to_string() },
+                ], "entnahme_je_monat": b.entnahme.to_string(),
+                    "euer_zeile_20_je_monat": r.private_use_month.unwrap_or(Z).to_string() }),
+                Err(o) => {
+                    ist.offen.push(o);
+                    json!({ "nr": x["nr"], "rueckfrage": true, "gebucht": false })
+                }
+            };
+            erg.push(v);
+        }
+        ist.set("ergebnisse", erg);
+        return Ok(());
+    }
     let eins = |f: &Value, ist: &mut Ist| -> Result<Value, String> {
         let c = car_aus(g, f, jahr);
         match car(p, &c) {
@@ -379,7 +475,7 @@ fn art_von(art: &str) -> ExpenseKind {
         GeldbusseInlandEu
     } else if has("jacht") || has("Jagd") {
         JagdJacht
-    } else if has("mantel") || has("Anzug") || has("Kleidung") {
+    } else if has("mantel") || has("Anzug") || art.to_lowercase().contains("kleidung") {
         Kleidung
     } else if has("Hotel") {
         Uebernachtung
@@ -448,6 +544,56 @@ fn betriebsausgaben(p: &Parameter, g: &Value, ist: &mut Ist) -> Result<(), Strin
             }
             Err(o) => ist.offen.push(o),
         }
+        return Ok(());
+    }
+    // Vorsteuer of gifts per recipient and calendar year, by the period of each gift.
+    if let Some(liste) = g["geschenke"].as_array() {
+        let gv: Vec<GiftVat> = liste
+            .iter()
+            .map(|x| GiftVat {
+                recipient: s(&x["empfaenger"]).into(),
+                given: tag(&x["hingabe"]).unwrap(),
+                net: d(&x["netto"]),
+                vat: d(&x["umsatzsteuer"]),
+            })
+            .collect();
+        let r = gift_vorsteuer(p, &gv).map_err(|f| f.to_string())?;
+        let mut perioden: BTreeMap<String, (Decimal, Vec<String>)> = BTreeMap::new();
+        for (n, (x, o)) in gv.iter().zip(&r).enumerate() {
+            let e = perioden
+                .entry(format!(
+                    "{:04}-{:02}",
+                    chrono::Datelike::year(&x.given),
+                    chrono::Datelike::month(&x.given)
+                ))
+                .or_default();
+            e.0 += o.deductible + o.correction;
+            if o.deductible.is_zero() && !x.vat.is_zero() {
+                let nr = |i: usize| liste[i]["nr"].to_string();
+                let mut h = format!("Vorsteuer des Geschenks Nr. {} nicht abziehbar", nr(n));
+                for j in &o.corrects {
+                    h += &format!(
+                        ", Vorsteuer des Geschenks Nr. {} nach § 17 Abs. 2 Nr. 5 UStG gemindert",
+                        nr(*j)
+                    );
+                }
+                e.1.push(h);
+            }
+        }
+        let summe: Decimal = gv.iter().map(|x| x.net).sum();
+        ist.set("summe_je_empfaenger_kalenderjahr", summe.to_string()).set(
+            "voranmeldung",
+            perioden
+                .into_iter()
+                .map(|(z, (kz, h))| {
+                    let mut v = json!({"zeitraum": z, "kz_66": kz.to_string()});
+                    if !h.is_empty() {
+                        v["hinweis"] = json!(h.join("; "));
+                    }
+                    v
+                })
+                .collect::<Vec<_>>(),
+        );
         return Ok(());
     }
     if let Some(e) = g["eingaben"].as_array() {
@@ -526,9 +672,11 @@ fn betriebsausgaben(p: &Parameter, g: &Value, ist: &mut Ist) -> Result<(), Strin
     let mut zeilen: BTreeMap<u32, Decimal> = BTreeMap::new();
     let (mut n68, mut entnahmen, mut erg) = (Z, vec![], vec![]);
     let kleidung = g["angaben_der_person"]["typische_berufskleidung"].as_bool();
+    let mut vorsteuer = Z;
+    let mut zeile_frage = false;
     for b in g["belege"].as_array().into_iter().flatten() {
         let art = s(&b["art"]);
-        let betrag = d(&b["betrag"]);
+        let betrag = d(&b["betrag"]) + d(&b["netto"]);
         let mut v = json!({"nr": b["nr"]});
         if art.starts_with("Geschenk") || art.starts_with("Kugelschreiber") {
             nr_geschenk.push(b["nr"].clone());
@@ -563,7 +711,11 @@ fn betriebsausgaben(p: &Parameter, g: &Value, ist: &mut Ist) -> Result<(), Strin
             None
         };
         match treatment(k, kl) {
-            Treatment::Line(z) => *zeilen.entry(z).or_default() += betrag,
+            Treatment::Line(z) => {
+                *zeilen.entry(z).or_default() += betrag;
+                // Paid under Istversteuerung: the Vorsteuer in Zeile 58 (Anlage EÜR 2026).
+                vorsteuer += d(&b["umsatzsteuer"]);
+            }
             Treatment::NotDeductible68 => {
                 n68 += betrag;
                 v["zeile_68"] = json!({"nicht_abziehbar": betrag.to_string()});
@@ -573,7 +725,10 @@ fn betriebsausgaben(p: &Parameter, g: &Value, ist: &mut Ist) -> Result<(), Strin
                 v["entnahme"] = json!(true);
                 ist.set("entnahme", true).set("zeile", "keine");
             }
-            Treatment::Deductible => v["abzugsverbot_nr_8"] = json!(false),
+            Treatment::Deductible => {
+                v["abzugsverbot_nr_8"] = json!(false);
+                zeile_frage = true;
+            }
             Treatment::Asked => ist.offen.push(clothing_question()),
         }
         erg.push(v);
@@ -597,9 +752,15 @@ fn betriebsausgaben(p: &Parameter, g: &Value, ist: &mut Ist) -> Result<(), Strin
             erg = liste;
         }
     }
-    for (z, b) in zeilen {
+    let mut jahr_2026 = json!({});
+    for (z, b) in &zeilen {
         ist.set(&format!("zeile_{z}"), b.to_string());
+        jahr_2026[format!("zeile_{z}")] = json!(b.to_string());
     }
+    if !vorsteuer.is_zero() {
+        jahr_2026["zeile_58"] = json!(vorsteuer.to_string());
+    }
+    ist.set("jahr_2026", jahr_2026).set("rueckfrage_zeile", zeile_frage);
     if !n68.is_zero() {
         ist.set("zeile_68", json!({"nicht_abziehbar": n68.to_string()}));
     }

@@ -1,0 +1,648 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 12 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; fix30): gifts, other not deductible
+# expenses and the steuerliche Nebenleistungen on the positions the taxonomy has for them (kb
+# jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, "Geschenke, sonstige nicht abziehbare
+# Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"; cases ja-ebilanz-047, -048): by Regel 2
+# these are the target positions and the catch-all of the Posten (Regel 6) does not apply. Superseded (ADR 0019,
+# amendment fix26), each row wrong for its whole range because it put the Konto on the catch-all: skr04.6610, skr03.4630, skr04.6437, skr03.4397,
+# skr04.7302, skr04.7304, skr03.2102, skr03.2104, skr04.7303, skr03.2103, skr04.7305, skr03.2107,
+# skr04.7308, skr03.2105, skr04.7311, skr03.2111, skr04.7306, skr03.2108, skr04.7105, skr04.7106, skr04.7107, skr03.2657, skr03.2658, skr03.2653
+# (ebilanz_nachtrag_10 and _11). New: the positions with their parents and the Mussfelder beside them
+# (scripts/ebilanz-taxonomie.py regeldaten, identifiers and structure only) and the rows of the Konten 6620 / 4635
+# and 6968 / 2308 (kontenrahmen skr04_nachtrag_8, skr03_nachtrag_9). 6436 / 4396 (Verspätungszuschläge,
+# abziehbar) keep the catch-all of GuV 8 (kb, same section). The other Konten of those Nachträge by the kb section
+# "Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)" (case
+# ja-ebilanz-049): Tagespauschale 6347 / 4287 and Arbeitszimmer deductible 6348 / 4288 on miscellaneous.deductible,
+# not deductible 6349 / 4289 on miscellaneous.nonDeductible, its Abschreibung 6223 / 4833 on tan.buildings; the
+# private use of a car 4645, 4639 / 8921, 8924 on ownConsumption.privateUseVehicles, permitted for Einzelunternehmen
+# and Personengesellschaften only (nur_personenunternehmen: a Körperschaft gets "Konto zuordnen"). The optional
+# Davon homeOfficeExpenses is not reported.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_12"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-ebilanz-047, ja-ebilanz-048
+golden_tests = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.deposits"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.income"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.income.deposits"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "skr04.6610"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6610"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4630"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4630"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6620"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6620"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4635"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4635"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6968"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6968"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2308"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2308"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6437"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6437"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4397"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4397"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7302"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7302"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7304"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7304"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2102"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2102"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2104"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2104"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7303"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7303"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2103"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2103"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7305"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7305"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2107"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2107"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7308"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7308"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2105"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2105"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7311"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7311"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2111"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2111"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7306"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7306"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2108"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2108"
+soll = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible"
+haben = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7105"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7105"
+soll = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+haben = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7106"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7106"
+soll = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+haben = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.7107"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "7107"
+soll = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+haben = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2657"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2657"
+soll = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+haben = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2658"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2658"
+soll = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+haben = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.2653"
+supersedes = true
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "2653"
+soll = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+haben = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "skr04.4645"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4645"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.8921"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "8921"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.4639"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "4639"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.8924"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "8924"
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6347"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6347"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4287"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4287"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6348"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6348"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4288"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4288"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6349"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6349"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4289"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4289"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6223"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6223"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4833"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4833"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }

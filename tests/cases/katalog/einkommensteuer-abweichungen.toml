@@ -5,3 +5,18 @@
 id = "est-offen-021"
 urteil = "nicht_vergleichbar"
 herleitung = "The Einnahmenüberschussrechnung is produced as lines of the Anlage EÜR 2026 with both columns of Zeilen 63 to 68; no Kennzahl of the electronic record is emitted, so there is no column-to-Kennzahl assignment the engine could withhold. It becomes a case once the record of the Anlage EÜR is written."
+
+[[abweichung]]
+id = "est-ba-018"
+urteil = "nicht_gebaut"
+herleitung = "The 2026 lines (Zeile 52 Arbeitsmittel, Zeile 58 Vorsteuer) pass; the Anlage EÜR 2025 lines (Zeile 51, 57) need the rule data abschluss euer 2025 (issue #222, branch od222)."
+
+[[abweichung]]
+id = "est-ba-019"
+urteil = "nicht_vergleichbar"
+herleitung = "The Buchung of the crossing gift (Vorsteuer not deductible on 6620, reduction of the earlier Vorsteuer, reclass of the earlier net from 6610 to 6620) is written by the capture against the database; the case's booking lines are checked by crates/decuma-server/tests/books4.rs gift_vorsteuer_above_the_freigrenze (6610 empty, 6620 with both gifts and the lost Vorsteuer, Kz 66 negative in the period of the crossing). The pure part (Kz 66 per period) is est-ba-017."
+
+[[abweichung]]
+id = "est-ba-020"
+urteil = "nicht_vergleichbar"
+herleitung = "A Storno is a Command against the database: buchung.storno of an earlier gift after the crossing warns gift_storno_correction with the proposed counter-entry and the Voranmeldungen to correct, and books nothing else; checked by crates/decuma-server/tests/books4.rs gift_vorsteuer_above_the_freigrenze."

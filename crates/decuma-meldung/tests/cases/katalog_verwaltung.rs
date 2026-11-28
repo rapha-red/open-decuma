@@ -4596,16 +4596,12 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     .map_err(|x| x.to_string())?,
                 ..Default::default()
             };
-            // Both variants under their setting; the configured one is what the product ships.
-            for aufrunden in [true, false] {
-                let erkl = v::bescheidvergleich(&h, &rech, aufrunden);
+            // The configured rule (rundung_anrechnung_zuschlaege, "aufgerundet": § 1 Abs. 2 SolzG with
+            // § 36 Abs. 3 EStG, kb since 27.11.2026) against the one expectation of the catalog.
+            {
+                let erkl = v::bescheidvergleich(&h, &rech, est.zuschlaege_aufrunden);
                 let fs = bs::est_formeln(&est, &k, &erkl, &erkl);
                 let erkl = bs::est_erklaert(&est, &fs, &erkl, &erkl);
-                let variante = if aufrunden {
-                    "variante_aufgerundet"
-                } else {
-                    "variante_centgenau"
-                };
                 for (soll, ist) in [
                     ("festzusetzende_einkommensteuer", "festzusetzende_einkommensteuer"),
                     ("solidaritaetszuschlag", "solidaritaetszuschlag"),
@@ -4617,8 +4613,8 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     ("abrechnung_einkommensteuer", "abrechnung_einkommensteuer"),
                     ("abrechnung_solidaritaetszuschlag", "abrechnung_solidaritaetszuschlag"),
                 ] {
-                    if wert(&at(e, variante), soll) != erkl.get(ist).copied() {
-                        diff.push(format!("{variante} {soll}: {:?}", erkl.get(ist)));
+                    if wert(e, soll) != erkl.get(ist).copied() {
+                        diff.push(format!("{soll}: {:?}", erkl.get(ist)));
                     }
                 }
             }

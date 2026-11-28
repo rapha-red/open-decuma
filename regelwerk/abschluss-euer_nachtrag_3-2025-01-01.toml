@@ -1,0 +1,64 @@
+# Nachtrag 3 to `abschluss euer` 2025 (train30): the 2025 twin of abschluss-euer_nachtrag_3-2026-01-01.toml
+# (fix30, case est-ba-018). kb jahresabschluss/euer-und-anlage-aveuer.md, "Anlage EÜR und Anlage AVEÜR
+# 2025": every line from 29 on is the 2026 number minus one, labels as in 2026: Arbeitsmittel 2025
+# Zeile 51 (2026: 52), Arbeitszimmer Zeile 65 (66), sonstige beschränkt abziehbare Zeile 67 (68),
+# Geschenke Zeile 62 (63). Konten as in 2026 (kontenrahmen skr04_nachtrag_8 of 2025).
+art = "abschluss"
+kennung = "euer_nachtrag_3"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-08-29-anlage-EUER-2025.pdf?__blob=publicationFile&v=1"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true # line numbers of the Anlage EÜR 2025 through the kb mapping table and the Konten through the kb documents named above
+zweite_ableitung = true # est-ba-018
+golden_tests = false
+
+[[eintrag]]
+schluessel = "arbeitsmittel"
+typ = "arbeitsmittel"
+zeile = 51
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 51 (Arbeitsmittel); § 9 Abs. 1 Satz 3 Nr. 6 EStG; H 4.7 EStH (Berufskleidung)"
+
+[[eintrag]]
+schluessel = "skr04.6348"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6348"
+zeile = 65
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 65 (häusliches Arbeitszimmer); § 4 Abs. 5 Satz 1 Nr. 6b, Abs. 7 EStG"
+
+[[eintrag]]
+schluessel = "skr04.6349"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6349"
+zeile = 65
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 65 (häusliches Arbeitszimmer); § 4 Abs. 5 Satz 1 Nr. 6b, Abs. 7 EStG"
+
+[[eintrag]]
+schluessel = "skr04.6223"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6223"
+zeile = 65
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 65 (Abschreibung des Arbeitszimmers); § 4 Abs. 5 Satz 1 Nr. 6b EStG"
+
+[[eintrag]]
+schluessel = "skr04.6968"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6968"
+zeile = 67
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 67 (sonstige beschränkt abziehbare Betriebsausgaben, Spalte nicht abziehbar); § 4 Abs. 5 Satz 1 Nr. 8 EStG"
+
+[[eintrag]]
+schluessel = "skr04.6620"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6620"
+zeile = 62
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 62 (Geschenke); § 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG"

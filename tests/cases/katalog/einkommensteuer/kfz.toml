@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/kfz.toml of the knowledge base
-# (decuma-plugin 553cfc2). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 55251ce). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Kraftfahrzeug des Einzelunternehmers: Zuordnung, private Nutzung, Fahrten zur ersten Betriebsstätte, Privatwagen (Anlage EÜR 2026 Zeilen 20, 72 bis 74).
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -264,3 +264,29 @@ maengel = [
   { fahrt = 2, mangel = "Kilometerstand nicht lückenlos: 10120 bis 10150 ohne Eintrag" },
 ]
 urteil_ordnungsmaessigkeit_durch_das_produkt = false
+
+[[fall]]
+id = "est-kfz-017"
+klasse = "Monatsbuchung der privaten Nutzung nach der 1-Prozent-Regel: 80 Prozent des Nutzungswerts mit 19 Prozent Umsatzsteuer, 20 Prozent ohne Umsatzsteuer, Gegenkonto Privat; Elektrofahrzeug mit Bruchteil, Kostendeckelung oder Erwerb ohne Vorsteuer: Rückfrage statt Buchung."
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Fahrzeug des Einzelunternehmers mit 1-Prozent-Regel: Monatsbuchung“"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2 UStG; Abschnitt 15.23 Abs. 5 Satz 4 Nr. 1 Buchst. a UStAE; § 6 Abs. 1 Nr. 4 Satz 2 EStG; § 12 Nr. 3 EStG"
+anmerkung = "Aufteilung auf die zwei Konten ist eine Folgerung der kb. Listenpreis bereits auf volle hundert Euro abgerundet."
+[fall.gegeben]
+jahr = 2026
+mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", kontenrahmen = "SKR04" }
+fahrzeug = { betriebliche_nutzung_ueber_50_prozent = true, methode = "1-Prozent-Regel", vorsteuerabzug_bei_anschaffung = true }
+eingaben = [
+  { nr = 1, bruttolistenpreis = "40000", antrieb = "Verbrenner", kostendeckelung = false },
+  { nr = 2, bruttolistenpreis = "40000", antrieb = "Elektro, Viertel des Listenpreises", kostendeckelung = false },
+  { nr = 3, bruttolistenpreis = "40000", antrieb = "Verbrenner", kostendeckelung = true },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, buchung_je_monat = [
+      { soll = "2131", haben = "4645", betrag = "320.00" },
+      { soll = "2131", haben = "3806", betrag = "60.80" },
+      { soll = "2131", haben = "4639", betrag = "80.00" },
+    ], entnahme_je_monat = "460.80", euer_zeile_20_je_monat = "400.00" },
+  { nr = 2, rueckfrage = true, gebucht = false },
+  { nr = 3, rueckfrage = true, gebucht = false },
+]
