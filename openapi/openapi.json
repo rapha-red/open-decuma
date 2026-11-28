@@ -315,12 +315,27 @@
       },
       "Abgelegt": {
         "properties": {
+          "content_hash": {
+            "description": "SHA-256 of the prepared copy of a picture (deskewed, cropped, contrast), hex: what the\nreading port receives. The hash of the file itself when nothing is prepared.",
+            "type": "string"
+          },
           "hash": {
             "description": "SHA-256 of the content, hex: the page reference of `beleg.deliver`.",
             "type": "string"
           },
           "media_type": {
             "type": "string"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assessment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The quality gate of a picture (JPEG, PNG, WebP); none for other files."
           },
           "size": {
             "format": "uint",
@@ -331,7 +346,8 @@
         "required": [
           "hash",
           "size",
-          "media_type"
+          "media_type",
+          "content_hash"
         ],
         "type": "object"
       },
@@ -4695,6 +4711,40 @@
       },
       "ArtenPayload": {
         "additionalProperties": false,
+        "type": "object"
+      },
+      "Assessment": {
+        "description": "The verdict of the quality gate on a picture, under the installation's limits\n(`file.quality_limits`).",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "measured": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Problem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, as a code."
+          },
+          "reason": {
+            "description": "Why not, one sentence.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "accepted",
+          "measured"
+        ],
         "type": "object"
       },
       "AssetTotals": {
@@ -11989,6 +12039,10 @@
               "null"
             ]
           },
+          "known": {
+            "description": "The same files (the same bytes, in the same order) were delivered before.",
+            "type": "boolean"
+          },
           "state": {
             "type": [
               "string",
@@ -11998,7 +12052,8 @@
         },
         "required": [
           "delivery_id",
-          "beleg_id"
+          "beleg_id",
+          "known"
         ],
         "type": "object"
       },
@@ -12702,6 +12757,11 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "skip_quality_check": {
+            "default": false,
+            "description": "Deliver pictures below the quality limits anyway: the Beleg is stored unread (the reading\nport is not asked) and its data is entered by hand.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -24806,6 +24866,40 @@
         ],
         "type": "object"
       },
+      "Limits": {
+        "additionalProperties": false,
+        "description": "The limits of the quality gate. Every field has a default; the installation sets them with\n`DECUMA_CAPTURE_LIMITS`.",
+        "properties": {
+          "max_glare": {
+            "default": 0.019999999552965164,
+            "format": "float",
+            "type": "number"
+          },
+          "min_brightness": {
+            "default": 90.0,
+            "format": "float",
+            "type": "number"
+          },
+          "min_fill": {
+            "default": 0.30000001192092896,
+            "format": "float",
+            "type": "number"
+          },
+          "min_sharpness": {
+            "default": 0.20000000298023224,
+            "format": "float",
+            "type": "number"
+          },
+          "min_side": {
+            "default": 800,
+            "description": "The shorter side of the picture, at least, in pixels.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Link": {
         "properties": {
           "invitation_id": {
@@ -33588,6 +33682,67 @@
         ],
         "type": "object"
       },
+      "Quality": {
+        "description": "What the analysis of a picture measured.",
+        "properties": {
+          "brightness": {
+            "description": "Mean brightness of the paper, 0 to 255.",
+            "format": "float",
+            "type": "number"
+          },
+          "cut_off": {
+            "description": "The document runs over one to three edges of the picture.",
+            "type": "boolean"
+          },
+          "decoded": {
+            "description": "False when the file could not be decoded as a picture; every other value is then 0.",
+            "type": "boolean"
+          },
+          "fill": {
+            "description": "Share of the picture the document takes, 0 to 1.",
+            "format": "float",
+            "type": "number"
+          },
+          "glare": {
+            "description": "Share of the document covered by burnt-out highlights, 0 to 1.",
+            "format": "float",
+            "type": "number"
+          },
+          "height": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sharpness": {
+            "description": "Edge sharpness, 0 to 1: the steepest brightness steps relative to the contrast.",
+            "format": "float",
+            "type": "number"
+          },
+          "skew_degrees": {
+            "description": "Deviation of the document from upright, in degrees.",
+            "format": "float",
+            "type": "number"
+          },
+          "width": {
+            "description": "Size of the picture as stored, in pixels (after its orientation tag).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decoded",
+          "width",
+          "height",
+          "sharpness",
+          "brightness",
+          "glare",
+          "fill",
+          "cut_off",
+          "skew_degrees"
+        ],
+        "type": "object"
+      },
       "Quelle": {
         "additionalProperties": false,
         "properties": {
@@ -36462,6 +36617,10 @@
       },
       "SeiteInfo": {
         "properties": {
+          "content_hash": {
+            "description": "SHA-256 of the prepared copy the reading port receives, hex; the page's own\nhash when nothing was prepared.",
+            "type": "string"
+          },
           "hash": {
             "type": "string"
           },
@@ -36476,7 +36635,8 @@
         "required": [
           "hash",
           "media_type",
-          "size"
+          "size",
+          "content_hash"
         ],
         "type": "object"
       },
@@ -57721,7 +57881,7 @@
             "cookie": []
           }
         ],
-        "summary": "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64.",
+        "summary": "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64.",
         "tags": [
           "file"
         ],
@@ -79126,6 +79286,86 @@
           }
         ],
         "summary": "Read a stored file of this Mandant by its SHA-256, with its content (base64).",
+        "tags": [
+          "file"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/file.quality_limits": {
+      "post": {
+        "operationId": "file.quality_limits",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.",
         "tags": [
           "file"
         ],

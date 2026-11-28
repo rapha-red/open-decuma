@@ -175,10 +175,15 @@ impl Post for Sammler {
     }
 }
 
-/// One page of a Beleg handed to the reading port.
+/// One page of a Beleg handed to the reading port: for a picture its prepared copy (deskewed,
+/// cropped, contrast; ADR 0053), else the file as stored.
 pub struct Seite {
-    /// SHA-256 of the content, hex.
+    /// SHA-256 of `inhalt`, hex: the content hash. The same bytes always give the same hash, so a
+    /// provider can recognise a page it has read before.
     pub hash: String,
+    /// SHA-256 of the page as it was stored (`beleg.get` `pages[].hash`), hex; equal to `hash`
+    /// when nothing was prepared.
+    pub stored_hash: String,
     pub medientyp: String,
     pub inhalt: Vec<u8>,
 }
@@ -249,7 +254,8 @@ pub trait Lesen: Send + Sync {
 pub struct Lesung(pub Arc<dyn Lesen>);
 
 /// The fake of `decuma dev` and the tests: answers with what was set for the hash of a Beleg's
-/// first page (`PUT /dev/lesung/{hash}`), else nothing; keeps every answer for `GET /dev/lesung`.
+/// first page, as stored or as prepared (`PUT /dev/lesung/{hash}`), else nothing; every call is
+/// counted (`calls`); keeps every answer for `GET /dev/lesung`.
 /// `verbrauch` is reported with every answer once set; a hash set with `scheitern` fails for good,
 /// one set with `fail_retryable` fails retryably once (as a rate-limited provider), then answers.
 #[derive(Default)]
@@ -259,9 +265,14 @@ pub struct LesungFake {
     verbrauch: Mutex<Option<Verbrauch>>,
     scheitern: Mutex<Vec<String>>,
     retryable: Mutex<Vec<String>>,
+    calls: std::sync::atomic::AtomicUsize,
 }
 
 impl LesungFake {
+    /// How often the port was asked.
+    pub fn calls(&self) -> usize {
+        self.calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
     pub fn setzen(&self, hash: &str, felder: serde_json::Value) {
         self.antworten
             .lock()
@@ -284,7 +295,20 @@ impl LesungFake {
 
 impl Lesen for LesungFake {
     fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, ReadError>> {
-        let hash = seiten.first().map(|s| s.hash.clone()).unwrap_or_default();
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let gesetzt = |s: &Seite| {
+            let a = self.antworten.lock().expect("fake lock");
+            let f = self.scheitern.lock().expect("fake lock");
+            let r = self.retryable.lock().expect("fake lock");
+            [&s.hash, &s.stored_hash]
+                .into_iter()
+                .find(|h| a.contains_key(*h) || f.contains(h) || r.contains(h))
+                .cloned()
+        };
+        let hash = seiten
+            .first()
+            .map(|s| gesetzt(s).unwrap_or_else(|| s.hash.clone()))
+            .unwrap_or_default();
         if self.scheitern.lock().expect("fake lock").contains(&hash) {
             return Box::pin(async { Err(ReadError::Final("the reading failed (fake)".into())) });
         }

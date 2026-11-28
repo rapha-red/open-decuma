@@ -1,0 +1,19 @@
+# ADR 0053: Guided capture, preparation and the quality gate of pictures
+
+Status: accepted (2026-11-28). Ticket #239. Amends ADR 0019 (Belegablage) and ADR 0045 (reading port).
+
+## Context
+
+A picture taken badly is read badly, whoever reads it. A blurred, dark or cut-off photo costs a reading, gives wrong values the person has to correct, and the paper is usually still at hand. Preparing a picture (upright, cropped to the page, contrast) helps every reader. None of this needs a model.
+
+## Decision
+
+- **Preparation when a page is stored.** `file.store` (and the inbound webhook and e-mail attachments) measures every picture (JPEG, PNG, WebP; `decuma_belege::prepare`) and prepares it: the orientation tag applied, the page found as the bright part of the picture (Otsu's threshold), deskewed by its main axis (second moments), cropped to it, the brightness stretched, at most 3508 pixels on the long side (A4 at 300 dpi), JPEG. The same bytes give the same prepared bytes. The original stays unchanged in the Belegablage (GoBD); the prepared copy is a file of its own, and its SHA-256 and the measurements are stored with the original's row in the same insert (`datei.prepared_hash`, `datei.quality`; the row stays insert-only). PDF, XML and HEIC are handed on as stored.
+- **The quality gate.** Limits on the measurements: shorter side (`min_side`, default 800 px), cut off at one to three edges, frame fill (`min_fill`, 0.3), brightness of the paper (`min_brightness`, 90 of 255), glare (`max_glare`, 2 % of the page burnt out; white paper of a scan is not glare), sharpness (`min_sharpness`, 0.2: the steepest 0.2 % of brightness steps relative to the contrast). Configured with `DECUMA_CAPTURE_LIMITS=key=value,...`, read by `file.quality_limits`. `file.store` answers the verdict (`quality`); `beleg.deliver` refuses a Beleg with a page below them (`validation`, "Bitte neu aufnehmen" and one sentence why) before anything else happens, unless `skip_quality_check` stores it unread for typing by hand. The reading path checks again before the port, whatever way the Beleg came in (warning `retake`): a page below the limits never reaches the reading port.
+- **The content hash.** The reading port receives the prepared copy: `Seite.hash` is its SHA-256, `Seite.stored_hash` the page as stored; `beleg.get` shows both (`pages[].content_hash`). A provider can recognise a page it read before by it. The same files delivered again are marked `known` on `beleg.deliver` (the duplicates rule of ADR 0028 decides what happens to them); `beleg.read_again` stays the way to have a Beleg read again.
+- **One document, several pages.** Unchanged: the pages of one Beleg go to the port in one request, in the order delivered; the capture screen orders them.
+- **Guided capture in the web app.** On a phone the scanning view opens the camera in the browser (`getUserMedia`) with hints while aiming from the same measurements on the live picture (closer, too dark, glare, hold still) and a manual release; "Weitere Seite" adds a page. Without camera access it offers the system camera and the file upload as before. The hints only help; the gate on the server decides.
+
+Considered: preparing in the browser only (an API client would get no gate); refusing in `file.store` (the original of a poor photo would be lost, and a person may need to keep it); a corner and perspective fit (more code; the main axis suffices for the synthetic catalog and the photos that read badly will show whether it is needed).
+
+Consequence: the limits are configuration, set on the synthetic case catalog (`tests/cases/capture/quality.toml`); an installation tunes them on its own captures. Preparation runs inside the storing Command, under two seconds per 12 megapixel page (`twelve_megapixels_under_two_seconds`, optimized build).

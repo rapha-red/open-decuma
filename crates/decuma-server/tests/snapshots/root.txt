@@ -447,6 +447,8 @@ Commands:
           Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.
   file.get
           Read a stored file of this Mandant by its SHA-256, with its content (base64).
+  file.quality_limits
+          The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.
   file.store
           Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver.
   filing.file
