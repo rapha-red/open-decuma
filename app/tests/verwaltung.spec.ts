@@ -227,8 +227,22 @@ test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermitte
 })
 
 // #228: the statements of the estimate besides the books, typed on the screen; each one changes the
-// figure (the rules: verwaltung.rs einkommensteuer_schaetzung and the case catalog vw-sch-*).
-test('Verwaltung: Angaben zur Schätzung einer Person ändern die Schätzung', async ({ page }) => {
+// figure (the rules: verwaltung.rs einkommensteuer_schaetzung and the case catalog vw-sch-*). Its own
+// instance in a year the rule data of the Einkommensteuer cover.
+const UHR26 = '2026-10-15T09:00:00Z'
+const test26 = basis.extend<object, { instanz: string }>({
+  instanz: [
+    async ({}, use) => {
+      const i = await starte(['--clock', UHR26])
+      await use(i.url)
+      await i.stop()
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instanz }, use) => use(instanz),
+})
+test26('Verwaltung: Angaben zur Schätzung einer Person ändern die Schätzung', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(UHR26))
   await konto(page)
   const r = page.request
   const m = (await api(r, 'commands', 'mandant.create', { display_name: 'Erika Muster', mandantenart: 'natuerliche_person', haushalt: false, persons: [{ first_name: 'Erika', last_name: 'Muster' }] })).body
@@ -236,10 +250,10 @@ test('Verwaltung: Angaben zur Schätzung einer Person ändern die Schätzung', a
   const ok = (x: { status: number; body: unknown }) => expect(x.status, JSON.stringify(x.body)).toBe(200)
   const b = await api(r, 'commands', 'betrieb.create', { name: 'Handel', person_id: m.persons[0], taetigkeitsart: 'gewerbebetrieb' }, h)
   ok(b)
-  ok(await api(r, 'commands', 'master_data.set_from', { valid_from: '2027-01-01', finanzamt_land: 'NW' }, h))
-  ok(await api(r, 'commands', 'closing.set_input', { year: 2027, schluessel: 'hebesatz', wert: { prozent: '400' } }, h))
-  ok(await api(r, 'commands', 'tax_payment.set_estimate_input', { year: 2027, kind: 'forecast', betrieb_id: b.body.id, value: { profit: '60000' } }, h))
-  ok(await api(r, 'commands', 'tax_payment.set_estimate_input', { year: 2027, kind: 'prepayments', value: { fixed: false } }, h))
+  ok(await api(r, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', finanzamt_land: 'NW', gewinnermittlung: 'einnahmenueberschuss' }, h))
+  ok(await api(r, 'commands', 'closing.set_input', { year: 2026, schluessel: 'hebesatz', wert: { prozent: '400' } }, h))
+  ok(await api(r, 'commands', 'tax_payment.set_estimate_input', { year: 2026, kind: 'forecast', betrieb_id: b.body.id, value: { profit: '60000' } }, h))
+  ok(await api(r, 'commands', 'tax_payment.set_estimate_input', { year: 2026, kind: 'prepayments', value: { fixed: false } }, h))
 
   await page.goto('/#/steuern/verwaltung/zahlungen')
   const summe = page.getByTestId('est-summe')

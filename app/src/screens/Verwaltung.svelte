@@ -130,6 +130,9 @@
   function estLaden(inputs: Schemas['StoredInput'][]) {
     const v = (k: string, b?: string) => (inputs.find((x) => x.kind === k && (x.betrieb_id ?? undefined) === b)?.value ?? null) as Record<string, string | boolean | null> | null
     const zahl_ = (x: unknown) => (x == null ? '' : shownNumber(String(x)))
+    const b0 = app.info?.betriebe[0]?.id
+    prognose = zahl_(b0 && v('forecast', b0)?.profit)
+    weitere = zahl_(v('other_income')?.amount)
     const l = v('wages')
     lohn = Object.fromEntries([...LOHN.map((k) => [k, zahl_(l?.[k])]), ['pension_cap_reduced', l?.pension_cap_reduced == null ? '' : String(l.pension_cap_reduced)]])
     const o = v('vorsorge')
