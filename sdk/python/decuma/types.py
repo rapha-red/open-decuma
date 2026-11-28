@@ -1263,6 +1263,7 @@ class Bankumsatz(TypedDict):
     position: int
     posting_date: str
     remittance_info: str
+    return_reason: NotRequired[str | None]
     value_date: NotRequired[str | None]
 
 
@@ -4008,10 +4009,12 @@ class GruendungSchritt(TypedDict):
 class GruendungTage(TypedDict):
     already_unternehmer: NotRequired[bool | None]
     beurkundung: NotRequired[str | None]
+    earlier_activity_start: NotRequired[str | None]
     eintragung: NotRequired[str | None]
     erste_einstellung: NotRequired[str | None]
     finanzamt_notice: NotRequired[FinanzamtVazNotice | None]
     gewerbeanzeige_am: NotRequired[str | None]
+    previous_year_vat: NotRequired[Decimal | str | None]
     start: NotRequired[str | None]
     start_kind: NotRequired[StartKind | None]
     voraussichtliche_steuer: NotRequired[Decimal | str | None]
@@ -8089,6 +8092,7 @@ class UmsatzEingabe(TypedDict):
     name: NotRequired[str | None]
     posting_date: str
     remittance_info: NotRequired[str | None]
+    return_reason: NotRequired[str | None]
     value_date: NotRequired[str | None]
 
 
@@ -8141,6 +8145,7 @@ class Umsatzzeile(TypedDict):
     position: int
     posting_date: str
     remittance_info: str
+    return_reason: NotRequired[str | None]
     state: str
     value_date: NotRequired[str | None]
 
@@ -8590,6 +8595,7 @@ class VorgelegteZeile(TypedDict):
     position: int
     posting_date: NotRequired[str | None]
     remittance_info: str
+    return_reason: NotRequired[str | None]
     uebernommen: NotRequired[bool | None]
     value_date: NotRequired[str | None]
 

@@ -105,6 +105,17 @@ pub fn ein_monat_nach(tag: NaiveDate, o: &Orte) -> NaiveDate {
     o.frueh(tag + Months::new(1))
 }
 
+/// The due day of an Abschlusszahlung (vw-zahl-022): the day the Bescheid names wins; only without it
+/// one month after the presumed Bekanntgabe (§ 36 Abs. 4 Satz 1 EStG, § 122 Abs. 2 Nr. 1 AO), which is
+/// rather too early (the Finanzamt counts from the day it posted the Bescheid).
+pub fn abschluss_faellig(
+    laut_bescheid: Option<NaiveDate>,
+    bekanntgabe: Option<NaiveDate>,
+    o: &Orte,
+) -> Option<NaiveDate> {
+    laut_bescheid.or(bekanntgabe.map(|b| ein_monat_nach(b, o)))
+}
+
 /// One line of the comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BescheidZeile")]

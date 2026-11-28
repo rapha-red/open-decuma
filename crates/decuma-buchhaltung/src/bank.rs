@@ -1071,6 +1071,7 @@ fn vorlegen(a: &Auszug, stellen: &[usize]) -> Vec<VorgelegteZeile> {
                 verwendungszweck: z.verwendungszweck.clone(),
                 bankreferenz: z.bankreferenz.clone(),
                 ende_zu_ende_referenz: z.ende_zu_ende_referenz.clone(),
+                return_reason: z.return_reason.clone(),
                 buchungstag_ohne_jahr: z.buchungstag_ohne_jahr.map(|(m, d)| format!("{m:02}-{d:02}")),
                 uebernommen: None,
             }
@@ -1100,6 +1101,8 @@ pub struct VorgelegteZeile {
     pub bankreferenz: Option<String>,
     #[serde(default)]
     pub ende_zu_ende_referenz: Option<String>,
+    #[serde(default)]
+    pub return_reason: Option<String>,
     /// MT940: the booking date as month and day ("MM-TT"), its year not yet known.
     #[serde(default)]
     pub buchungstag_ohne_jahr: Option<String>,
@@ -1120,6 +1123,7 @@ impl VorgelegteZeile {
             verwendungszweck: self.verwendungszweck.clone(),
             bankreferenz: self.bankreferenz.clone(),
             ende_zu_ende_referenz: self.ende_zu_ende_referenz.clone(),
+            return_reason: self.return_reason.clone(),
             buchungstag_ohne_jahr: self.buchungstag_ohne_jahr.as_deref().and_then(|x| {
                 let (m, d) = x.split_once('-')?;
                 Some((m.parse().ok()?, d.parse().ok()?))
@@ -1212,8 +1216,8 @@ async fn umsatz_einfuegen(
     sqlx::query(
         "insert into bankumsatz (mandant_id, id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta,
            betrag, name, iban, verwendungszweck, bankreferenz, kennung, ende_zu_ende_referenz, eintrag_betrag,
-           waehrung, betrag_waehrung, kurs, kursquelle, kurstag)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)",
+           waehrung, betrag_waehrung, kurs, kursquelle, kurstag, return_reason)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)",
     )
     .bind(ctx.target.id())
     .bind(id)
@@ -1236,6 +1240,7 @@ async fn umsatz_einfuegen(
     .bind(fremd.map(|f| f.1))
     .bind(fremd.map(|f| f.2))
     .bind(fremd.map(|f| f.3))
+    .bind(&z.return_reason)
     .execute(ctx.db())
     .await?;
     Ok(id)
@@ -1685,6 +1690,9 @@ pub struct UmsatzEingabe {
     /// The end-to-end reference the payer gave; the Abgleich matches it before the reference text.
     #[serde(default)]
     pub ende_zu_ende_referenz: Option<String>,
+    /// A returned payment: the reason the bank gives (such as a SEPA reason code).
+    #[serde(default)]
+    pub return_reason: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
@@ -1729,6 +1737,7 @@ impl Command for BankumsaetzeEinliefern {
                 verwendungszweck: t(&u.verwendungszweck).unwrap_or_default(),
                 bankreferenz: t(&u.bankreferenz),
                 ende_zu_ende_referenz: t(&u.ende_zu_ende_referenz),
+                return_reason: t(&u.return_reason),
                 ..Default::default()
             });
         }
@@ -2143,6 +2152,8 @@ pub struct Bankumsatz {
     pub eintrag: Option<Eintrag>,
     /// The end-to-end reference the payer gave (camt EndToEndId, MT940 EREF+).
     pub ende_zu_ende_referenz: Option<String>,
+    /// A returned payment: the reason the bank gives (camt RtrInf).
+    pub return_reason: Option<String>,
     #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     #[serde(rename = "bank_account_id")]
@@ -2222,6 +2233,7 @@ type UmsatzRow = (
     Option<String>,
     Option<Betrag>,
     Option<serde_json::Value>,
+    Option<String>,
 );
 
 /// Every Bankumsatz of the Mandant, oldest first.
@@ -2230,7 +2242,8 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
         "select u.id, u.bankkonto_id, u.einlieferung_id, u.beleg_id, u.position, u.buchungstag, u.valuta, u.betrag,
                u.name, u.iban, u.verwendungszweck, u.bankreferenz, u.ende_zu_ende_referenz, u.eintrag_betrag,
                case when u.waehrung is null then null else jsonb_build_object('waehrung', u.waehrung, 'amount', u.betrag_waehrung::text,
-                 'exchange_rate', u.kurs::text, 'kursquelle', u.kursquelle, 'kurstag', u.kurstag) end
+                 'exchange_rate', u.kurs::text, 'kursquelle', u.kursquelle, 'kurstag', u.kurstag) end,
+               u.return_reason
              from bankumsatz u join einlieferung e on e.id = u.einlieferung_id
              order by u.buchungstag, e.eingegangen_am, u.position",
     )
@@ -2255,7 +2268,9 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
                 ende_zu_ende_referenz,
                 eintrag_betrag,
                 fremd,
+                return_reason,
             )| Bankumsatz {
+                return_reason,
                 fremd: fremd.and_then(|f| serde_json::from_value(f).ok()),
                 eintrag: eintrag_betrag.map(|betrag| Eintrag {
                     bankreferenz: bankreferenz.clone(),

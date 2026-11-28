@@ -1277,6 +1277,104 @@ fn bank_details_and_register_numbers_need_administration_and_verwalten() {
     }
 }
 
+/// Security guard (fix33, review of bank_transaction.propose_category): a Command whose handler refuses
+/// every actor but the installation declares RUN_BY = Installation, so no tool list offers it to a
+/// program. Read from the sources: each `impl Command for` block that calls an installation guard
+/// (`nur_installation`, `nur_system`, a refusal unless `Actor::System`) names RunBy::Installation.
+#[test]
+fn an_installation_guard_in_the_handler_declares_run_by_installation() {
+    fn dateien(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                dateien(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut alle = vec![];
+    for k in std::fs::read_dir(&wurzel).unwrap().flatten() {
+        if k.path().join("src").is_dir() {
+            dateien(&k.path().join("src"), &mut alle);
+        }
+    }
+    let (mut ohne, mut geprueft) = (vec![], 0);
+    for f in alle {
+        // Comments never count as a guard or as a declaration.
+        let text: String = std::fs::read_to_string(&f)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        for block in text.split("\nimpl ").skip(1) {
+            if !(block.starts_with("Command for ") || block.starts_with("decuma_commands::Command for ")) {
+                continue;
+            }
+            let block = block.split("\n}\n").next().unwrap_or(block);
+            let waechter = [
+                "nur_installation(",
+                "nur_system(",
+                "if !matches!(ctx.actor, Actor::System",
+            ]
+            .iter()
+            .any(|w| block.contains(w));
+            if waechter {
+                geprueft += 1;
+                if !block.contains("RunBy::Installation") {
+                    let name = block
+                        .split("NAME: &'static str = \"")
+                        .nth(1)
+                        .and_then(|r| r.split('"').next());
+                    ohne.push(format!("{} ({})", name.unwrap_or("?"), f.display()));
+                }
+            }
+        }
+    }
+    // Exactly the guarded handlers known today: a new one is looked at, a lost one noticed.
+    assert_eq!(geprueft, 13, "guarded handlers found");
+    assert!(
+        ohne.is_empty(),
+        "installation guard without RUN_BY = Installation: {ohne:#?}"
+    );
+}
+
+/// The same from the outside: a key with every class does not see bank_transaction.propose_category in
+/// access.tools.
+#[tokio::test]
+async fn a_key_is_not_offered_the_category_proposal_of_the_installation() {
+    let i = start().await;
+    let (_, t) = i.account("kategorie-tools@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (_, key) = i
+        .key(
+            &t,
+            &m,
+            json!([
+                "ledger_write",
+                "money",
+                "external_communication",
+                "administration",
+                "filing"
+            ]),
+            None,
+        )
+        .await;
+    let (s, w) = i.query("access.tools", Some(&key), None, json!({})).await;
+    assert_eq!(s, 200, "{w}");
+    let namen: Vec<&str> = w
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(namen.contains(&"bank_transaction.deliver"), "{namen:?}");
+    assert!(!namen.contains(&"bank_transaction.propose_category"), "{namen:?}");
+    i.db.drop().await.unwrap();
+}
+
 /// Security guard (review of api-fix, 7): a Command run by a person or by the installation
 /// (RUN_BY) is refused to a key and to the Agent by the executor itself, before any handler.
 #[tokio::test]

@@ -222,7 +222,7 @@
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.anlagen.length || f.conditional}<p class="quiet klein" data-testid="frist-zusatz">{[f.anlagen.length ? t('frist.anlagen', { anlagen: f.anlagen.join(', ') }) : '', f.conditional ? t('frist.bedingt') : ''].filter(Boolean).join(' · ')}</p>{/if}
-                {#if f.meldungsart === 'vorauszahlungsbescheid'}<p class="quiet klein" data-testid="frist-hinweis">{f.notice}</p>{/if}
+                {#if f.notice && ['vorauszahlungsbescheid', 'vorauszahlung', 'steuerzahlung'].includes(f.meldungsart)}<p class="quiet klein" class:attn={f.meldungsart !== 'vorauszahlungsbescheid'} data-testid="frist-hinweis">{f.notice}</p>{/if}
                 {#if f.dauerfristverlaengerung}<p class="quiet klein"><Glosse text={t('frist.dfv')} /></p>{/if}
               </div>
               {#if z && aktion(z.action) && z.action.code !== 'keiner'}

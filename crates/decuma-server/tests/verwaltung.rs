@@ -1018,6 +1018,91 @@ async fn vorauszahlungsbescheid_hinweis_und_abschlusszahlung() {
     i.ende().await;
 }
 
+/// vw-zahl-017 (fix33): with a SEPA-Lastschriftmandat a Vorauszahlung is erledigt only once its debit
+/// is found as a Bankumsatz; without it, after the due day it stays open with a hint; a later credit
+/// with the bank's return reason and the debit's end-to-end reference opens it again and names the reason.
+#[tokio::test]
+async fn lastschrift_erst_mit_abbuchung_erledigt() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let (t, m) = i.gmbh("lastschrift@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bank_account.create",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
+        )
+        .await["bank_account_id"]
+        .clone();
+    i.ok(&t, &m, "tax_payment.set_recipient",
+        json!({ "steuerart": "koerperschaftsteuer", "stelle": "finanzamt", "sepa_mandat": true, "valid_from": "2027-01-01" }))
+        .await;
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20", "bekanntgabeweg": "post",
+                    "angaben": { "neue_vorauszahlungen": [{ "termin": "2027-03-10", "amount": "2254.00" }] } }),
+        )
+        .await;
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    let frist = |t: String| {
+        let i = &i;
+        let m = m.clone();
+        async move {
+            let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+            let x = f["fristen"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["period"]["kennung"] == "vz-koerperschaftsteuer-2027-1")
+                .cloned()
+                .unwrap();
+            (
+                x["lage"].as_str().unwrap().to_string(),
+                x["notice"].as_str().unwrap_or("").to_string(),
+            )
+        }
+    };
+    i.clock.set("2027-03-15T08:00:00Z".parse().unwrap());
+    let t = i.anmelden("lastschrift@example.com").await;
+    let (lage, hinweis) = frist(t.clone()).await;
+    assert_eq!(lage, "abgelaufen");
+    assert!(hinweis.starts_with("Abbuchung nicht gefunden"), "{hinweis}");
+    let liefern = |von: &str, bis: &str, tag: &str, amount: &str, extra: Value| {
+        let mut u = json!({ "posting_date": tag, "amount": amount, "remittance_info": "Muster-Steuernummer KSt VZ I 2027", "ende_zu_ende_referenz": "E2E-VZ1" });
+        u.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        json!({ "bank_account_id": bk, "opening_balance": { "amount": von, "date": tag },
+                "closing_balance": { "amount": bis, "date": tag }, "umsaetze": [u] })
+    };
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.deliver",
+        liefern("0.00", "-2254.00", "2027-03-10", "-2254.00", json!({})),
+    )
+    .await;
+    assert_eq!(frist(t.clone()).await, ("erledigt".to_string(), String::new()));
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.deliver",
+        liefern(
+            "-2254.00",
+            "0.00",
+            "2027-03-12",
+            "2254.00",
+            json!({ "remittance_info": "Rueckbuchung", "return_reason": "AM04" }),
+        ),
+    )
+    .await;
+    let (lage, hinweis) = frist(t.clone()).await;
+    assert_eq!(lage, "abgelaufen");
+    assert!(hinweis.starts_with("Lastschrift zurückgegeben (AM04)"), "{hinweis}");
+    i.ende().await;
+}
+
 /// The payment plan of a natürliche Person (#206; kb einkommensteuer/vorauszahlungen-natuerliche-
 /// person.md, "Anwendung", Zahlungskalender 2027): no row and no Körperschaftsteuer before a confirmed
 /// Bescheid; then Einkommensteuer with Kirchensteuer as the Bescheid sets it on 10.03., 10.06., 10.09.,
@@ -1067,6 +1152,30 @@ async fn zahlungsplan_natuerliche_person() {
     };
     let p = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2027 })).await;
     assert!(plan(&p).is_empty(), "no row without a confirmed Bescheid: {p}");
+    // A person with a Gewerbebetrieb: one hint each for the Einkommensteuer and the Gewerbesteuer
+    // before the first statutory day, no Frist with an amount (vw-zahl-021).
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let mut h: Vec<(String, String)> = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["meldungsart"] == "vorauszahlungsbescheid")
+        .map(|f| {
+            (
+                f["period"]["kennung"].as_str().unwrap().into(),
+                f["due_on"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    h.sort();
+    assert_eq!(
+        h,
+        [
+            ("einkommensteuer-2027".to_string(), "2027-03-10".to_string()),
+            ("gewerbesteuer-2027".to_string(), "2027-02-15".to_string())
+        ],
+        "{f}"
+    );
     let termine = |steuer: &str, tage: [&str; 4], amount: &str, kist: Option<&str>| {
         json!({ "steuerart": steuer, "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20", "bekanntgabeweg": "post",
                 "angaben": { "neue_vorauszahlungen": tage.iter().map(|d| json!({ "termin": format!("2027-{d}"), "amount": amount, "kirchensteuer": kist })).collect::<Vec<_>>() } })

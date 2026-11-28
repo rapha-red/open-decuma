@@ -419,6 +419,7 @@ pub struct BestaetigtMarkieren;
 
 impl Command for BestaetigtMarkieren {
     const NAME: &'static str = "account.mark_email_confirmed";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str =
         "Mark the e-mail address of the Account as confirmed. Only the installation itself (seed, operator jobs).";
     const SCOPE: Scope = Scope::Account;

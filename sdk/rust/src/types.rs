@@ -2146,6 +2146,9 @@ pub struct Bankumsatz {
     pub position: i32,
     pub posting_date: chrono::NaiveDate,
     pub remittance_info: String,
+    /// A returned payment: the reason the bank gives (camt RtrInf).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value_date: Option<chrono::NaiveDate>,
 }
@@ -6918,6 +6921,9 @@ pub struct GruendungTage {
     pub already_unternehmer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beurkundung: Option<chrono::NaiveDate>,
+    /// The day the earlier activity began: begun in the previous year, this year is still monthly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier_activity_start: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eintragung: Option<chrono::NaiveDate>,
     /// Employees from the start: the Betriebsnummer comes before the first notice.
@@ -6929,6 +6935,11 @@ pub struct GruendungTage {
     /// The day the Gewerbeanzeige was made ("angezeigt am").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gewerbeanzeige_am: Option<chrono::NaiveDate>,
+    /// Einzelunternehmen of someone who was an Unternehmer before: the Umsatzsteuer of the previous
+    /// year for all Betriebe together, per its Umsatzsteuererklärung. The proposal follows it, never
+    /// `voraussichtliche_steuer`; asked while missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_year_vat: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<chrono::NaiveDate>,
     /// How the activity began; asked before a Voranmeldungszeitraum is proposed. For a
@@ -13852,6 +13863,9 @@ pub struct UmsatzEingabe {
     pub posting_date: chrono::NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remittance_info: Option<String>,
+    /// A returned payment: the reason the bank gives (such as a SEPA reason code).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value_date: Option<chrono::NaiveDate>,
 }
@@ -13932,6 +13946,9 @@ pub struct Umsatzzeile {
     pub position: i32,
     pub posting_date: chrono::NaiveDate,
     pub remittance_info: String,
+    /// A returned payment: the reason the bank gives (camt RtrInf).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_reason: Option<String>,
     /// offen, zugeordnet, rueckfrage.
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14691,6 +14708,8 @@ pub struct VorgelegteZeile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posting_date: Option<chrono::NaiveDate>,
     pub remittance_info: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_reason: Option<String>,
     /// After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as
     /// read already; None while open.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -518,6 +518,7 @@ pub struct BankumsatzKategorieVorschlagen;
 
 impl Command for BankumsatzKategorieVorschlagen {
     const NAME: &'static str = "bank_transaction.propose_category";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln).";
     type Payload = UmsatzPayload;

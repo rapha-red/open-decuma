@@ -899,6 +899,7 @@ pub struct FristenFaellig;
 
 impl Command for FristenFaellig {
     const NAME: &'static str = "notification.fristen_due";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "How many reminder Events of the Fristen are due (the job of the installation).";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
@@ -916,6 +917,7 @@ pub struct FristenPruefen;
 
 impl Command for FristenPruefen {
     const NAME: &'static str = "notification.check_fristen";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Emit the reminder Events of the Fristen that are near and of the periods that ended (the job of the installation).";

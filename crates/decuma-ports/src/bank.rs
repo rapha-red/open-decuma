@@ -51,6 +51,9 @@ pub struct BankTransaction {
     pub bank_reference: Option<String>,
     #[serde(default)]
     pub end_to_end_reference: Option<String>,
+    /// A returned payment: the reason the bank gives (such as a SEPA reason code).
+    #[serde(default)]
+    pub return_reason: Option<String>,
 }
 
 /// The booked lines of one account between two balances.

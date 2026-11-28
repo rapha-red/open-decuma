@@ -274,17 +274,18 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     };
     let abweichungen: Vec<Zeile> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
-    let faellig = angaben.payment_due.or(match (&einspruchsfrist, k, l) {
-        (Some(e), Some(k), Some(l)) => Some(bs::ein_monat_nach(
-            e.bekanntgabe,
+    let faellig = match (k, l) {
+        (Some(k), Some(l)) => bs::abschluss_faellig(
+            angaben.payment_due,
+            einspruchsfrist.as_ref().map(|e| e.bekanntgabe),
             &Orte {
                 kalender: k,
                 finanzamt: l,
                 empfaenger: l,
             },
-        )),
-        _ => None,
-    });
+        ),
+        _ => angaben.payment_due,
+    };
     let mut zahlungen: Vec<Zahlung> = bs::abrechnungen(&angaben.zeilen)
         .into_iter()
         .map(|(steuer, bezeichnung, betrag)| Zahlung {

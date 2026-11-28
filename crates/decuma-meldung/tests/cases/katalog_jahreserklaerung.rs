@@ -1085,6 +1085,73 @@ fn ust_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 diff.push("by line accepted".into());
             }
         }
+        // The monthly car Wertabgabe of an Einzelunternehmer (key UST_19_WERTABGABE on 4645, no key on
+        // 4639): Kennzahl 81 of each Voranmeldung with the sales, in the year Zeile 26 / Kz 179 apart from
+        // Zeile 24. Its counterpart est-kfz-018 of the Einkommensteuer catalog (the car part alone) is
+        // checked here too, with the same engine.
+        "ja-ust-016" => {
+            let est = std::fs::read_to_string(crate::wurzel().join("tests/cases/katalog/einkommensteuer/kfz.toml"))
+                .map_err(|x| x.to_string())?;
+            let est: toml::Table = toml::from_str(&est).map_err(|x| x.to_string())?;
+            let est = est["fall"]
+                .as_array()
+                .and_then(|a| a.iter().find(|f| s(f, "id") == Some("est-kfz-018")))
+                .ok_or("est-kfz-018")?;
+            for (fid, g, e) in [(id, g, e), ("est-kfz-018", &est["gegeben"], &est["erwartet"])] {
+                // Only a keyed line reaches a Meldung; 4639 carries none, so 177 and 179 below hold
+                // without its 80 Euro.
+                let monat = |m: u32| -> Vec<(&'static str, Betrag, Option<Betrag>, String)> {
+                    arr(g, "buchungen_je_monat")
+                        .iter()
+                        .filter_map(|x| {
+                            let k = match (s(x, "schluessel"), s(x, "konto")) {
+                                (Some("UST_19"), _) => "UST_19",
+                                (Some(w), _) if w.starts_with("Wertabgabe") => "UST_19_WERTABGABE",
+                                (None, Some("4645")) => "UST_19_WERTABGABE",
+                                _ => return None,
+                            };
+                            Some((k, b(x, "betrag")?, b(x, "steuer"), format!("2026-{m:02}-15")))
+                        })
+                        .collect()
+                };
+                let vm = e.get("voranmeldung_je_monat").ok_or("voranmeldung_je_monat")?;
+                let n = g["gebuchte_monate"].as_integer().ok_or("gebuchte_monate")? as u32;
+                let mut alle = vec![];
+                let mut summe = Betrag::ZERO;
+                for m in 1..=n {
+                    let bu = monat(m);
+                    let gg = gegeben(&bu, false, None);
+                    let z = ustva::zeitraum(&format!("2026-{m:02}"))?;
+                    let erg = ustva::rechnen(r, &gg, &z, &zeilen(r, &gg, &z));
+                    for (k, feld) in [("kz81", "81"), ("steuer_kz81", "z13.steuer"), ("kz83", "83")] {
+                        if vm.get(k).is_some() && b(vm, k) != Some(wert(&erg, feld)) {
+                            diff.push(format!("{fid} {m}: {feld} engine {}", wert(&erg, feld)));
+                        }
+                    }
+                    summe += wert(&erg, "83");
+                    alle.extend(bu);
+                }
+                if e.get("voranmeldungen_kz83_summe").is_some() {
+                    gleich(&mut diff, e, "voranmeldungen_kz83_summe", summe);
+                }
+                let j = jahr_rechnen(r, &d, &gegeben(&alle, false, None), summe, false);
+                zeilen_pruefen(&d, &j, arr(e, "zeilen"), &mut diff);
+                let je = e.get("jahreserklaerung").unwrap_or(&leer);
+                if e.get("jahreserklaerung").is_some() {
+                    gleich(&mut diff, je, "zeile_26_kz179", wert(&j, "179"));
+                    gleich(&mut diff, je, "steuer_zeile_26", wert(&j, "z26.steuer.179"));
+                }
+                // Empty: Zeile 25 / Kz 178, Zeile 32 / Kz 159; Zeile 24 holds the sales alone.
+                for kz in ["178", "159"] {
+                    if !wert(&j, kz).is_zero() {
+                        diff.push(format!("{fid}: Kz {kz} engine {}", wert(&j, kz)));
+                    }
+                }
+                if e.get("jahreserklaerung").is_some() && !wert(&j, "177").is_zero() {
+                    diff.push(format!("{fid}: Kz 177 from the use {}", wert(&j, "177")));
+                }
+            }
+        }
         _ => return Err("no runner".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
@@ -2244,6 +2311,33 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
         ) && (!a.starts_with("OK") || !b.starts_with("ABGELEHNT"))
         {
             diff.push(format!("Arelle: {a} | {b}"));
+        }
+    } else if id == "ja-ebilanz-053" {
+        // The report parts of an opening: B, EB or both pass the own pre-check, neither is refused
+        // (170405021). The writer keeps EB alone (ja-ebilanz-038).
+        let gcd =
+            |k: &str| format!(r#"<de-gcd:genInfo.report.id.reportElement.reportElements.{k} contextRef="D-AKTJAHR"/>"#);
+        let eb = gcd("EB");
+        for (x, soll) in arr(g, "datensaetze").iter().zip(arr(e, "ergebnis")) {
+            let teile: Vec<&str> = arr(x, "berichtsbestandteile")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let neu: String = ["B", "EB"]
+                .iter()
+                .filter(|k| teile.contains(k))
+                .map(|k| gcd(k))
+                .collect();
+            let befunde: Vec<String> = vorabpruefung(&mutiert(&xml, &eb, &neu))
+                .into_iter()
+                .filter(|b| !basis.contains(b))
+                .collect();
+            let abgelehnt = befunde.iter().any(|b| b.contains(s(soll, "fehlercode").unwrap_or("-")));
+            if (s(soll, "datensatz") == Some("abgelehnt")) != abgelehnt
+                || (s(soll, "datensatz") == Some("zulässig") && !befunde.is_empty())
+            {
+                diff.push(format!("nr {}: {befunde:?}", x["nr"]));
+            }
         }
     } else if id == "ja-ebilanz-040" {
         let r = arr(e, "ergebnis");
@@ -3748,7 +3842,9 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" => {
             return xbrl_fall(r, id, g, e);
         }
-        "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" => return eroeffnung_fall(id, g, e),
+        "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" | "ja-ebilanz-053" => {
+            return eroeffnung_fall(id, g, e);
+        }
         _ => return Err("Variante gewählt: Vorzeichen der Position (the parameter vorzeichen_kontennachweis)".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }

@@ -17,6 +17,7 @@
     "position": 1,
     "posting_date": "2026-01-15",
     "remittance_info": "Rechnung RE-2026-0001",
+    "return_reason": null,
     "state": "rueckfrage",
     "value_date": "2026-01-15"
   },
@@ -38,6 +39,7 @@
     "position": 2,
     "posting_date": "2026-01-15",
     "remittance_info": "Abo Januar",
+    "return_reason": null,
     "state": "rueckfrage",
     "value_date": "2026-01-15"
   }
