@@ -268,9 +268,10 @@ pub fn home_office(p: &Parameter, h: &HomeOffice) -> Result<HomeOfficeResult, Re
     Ok(r)
 }
 
-/// The home-office days of one person with an employment and a Betrieb, as one input per year (kb
-/// arbeitszimmer-und-tagespauschale.md, "Folgen für die Software", Tagespauschale bei Anstellung und
-/// Betrieb; BMF Rn. 29): days of one activity alone, shared days and how the person assigns them.
+// Source: kb arbeitszimmer-und-tagespauschale.md, "Folgen für die Software", Tagespauschale bei
+// Anstellung und Betrieb.
+/// The home-office days of one person with an employment and a Betrieb, as one input per year (BMF
+/// vom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct DaysSplit {
     pub only_employment: i64,
@@ -1140,4 +1141,42 @@ fn the_cap_is_applied_once_per_person() {
         (r.tagespauschale, r.tagespauschale_not_deductible, r.days_not_deductible),
         (Some(Decimal::from(660)), Decimal::from(240), 40)
     );
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    fn parameter_2026() -> Parameter {
+        let w = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../regelwerk/einkommensteuer-veranlagung-2026-01-01.toml");
+        let t: toml::Table = std::fs::read_to_string(w).unwrap().parse().unwrap();
+        Parameter::aus_inhalt(2026, &serde_json::to_value(&t["eintrag"]).unwrap())
+    }
+
+    /// The answer to the question of est-az-014 Nr. 2 (kb arbeitszimmer-und-tagespauschale.md, "Folgen für die
+    /// Software": the person names the side on which the cap is cut; § 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG):
+    /// 110 + 110 days are 10 days above 210, cut on the side named.
+    #[test]
+    fn days_split_cut_on_the_side_named() {
+        let p = parameter_2026();
+        let x = |cut| DaysSplit {
+            only_employment: 100,
+            only_business: 80,
+            shared: 40,
+            assigned: Some((30, 10)),
+            cut: Some(cut),
+        };
+        let r = days_split(&p, &x(CutSide::Employment)).unwrap();
+        assert_eq!(
+            (r.days_anlage_n, r.anlage_n, r.days_euer, r.euer),
+            (100, Some(Decimal::from(600)), 110, Some(Decimal::from(660)))
+        );
+        assert!(r.questions.is_empty());
+        let r = days_split(&p, &x(CutSide::Business)).unwrap();
+        assert_eq!(
+            (r.anlage_n, r.euer),
+            (Some(Decimal::from(660)), Some(Decimal::from(600)))
+        );
+    }
 }
