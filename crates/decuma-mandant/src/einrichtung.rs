@@ -210,6 +210,7 @@ pub struct CodeErzeugen;
 
 impl Command for CodeErzeugen {
     const NAME: &'static str = "installation.generate_setup_code";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Make a one-time Einrichtungscode (10 minutes) and its link. Only the installation itself (decuma setup-link on the server).";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["link", "code"];
@@ -295,6 +296,7 @@ pub struct ZugangZuruecksetzen;
 
 impl Command for ZugangZuruecksetzen {
     const NAME: &'static str = "account.reset_access";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "Make a one-time password reset link for an Account, returned instead of mailed. Only the installation itself (decuma reset-access on the server).";
     const SCOPE: Scope = Scope::Account;
     const SECRET: &'static [&'static str] = &["link"];
