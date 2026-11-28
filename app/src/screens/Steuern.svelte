@@ -205,7 +205,7 @@
                 <p>
                   {#if meldungVon(f) || (f.amount && (f.lage === 'abgelaufen' || f.lage === 'erledigt'))}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
                   {#if f.voluntary}<span class="quiet">{t('vw.kal.freiwillig')}</span>{/if}
-                  {#if !z && f.amount}<span class="quiet" data-testid="frist-betrag"> · {t('frist.betrag')} {geld(f.amount)}</span>{/if}
+                  {#if !z && f.amount}<span class="quiet" data-testid="frist-betrag">{meldungVon(f) || f.lage === 'abgelaufen' || f.lage === 'erledigt' ? ' · ' : ''}{t('frist.betrag')} {geld(f.amount)}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.anlagen.length || f.conditional}<p class="quiet klein" data-testid="frist-zusatz">{[f.anlagen.length ? t('frist.anlagen', { anlagen: f.anlagen.join(', ') }) : '', f.conditional ? t('frist.bedingt') : ''].filter(Boolean).join(' · ')}</p>{/if}
