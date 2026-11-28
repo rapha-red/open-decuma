@@ -61,6 +61,8 @@ fn eintrag(
         bescheid_id: None,
         anlagen: vec![],
         conditional: false,
+        amount: None,
+        voluntary: false,
     }
 }
 

@@ -56,3 +56,11 @@ grund = "Geldbußen in Zeile 68 nicht abziehbar: catalog est-ba-010 (decuma-eink
 [[ausnahme]]
 item = "abschluss.euer.skr04.6620"
 grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 and est-ba-017 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.4645"
+grund = "private use of a car in Zeile 20: catalog est-kfz-017 end to end in the DB test jahreserklaerung::car_private_use_booked_monthly (Zeile 20 equals the booked amount); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.4639"
+grund = "private use of a car in Zeile 20: catalog est-kfz-017 end to end in the DB test jahreserklaerung::car_private_use_booked_monthly (Zeile 20 equals the booked amount); the Konto line is the rule data entry itself"

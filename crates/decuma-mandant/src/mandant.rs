@@ -1002,7 +1002,22 @@ pub struct AbPayload {
     /// valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
     #[serde(default)]
     pub fehlbetrag_festgestellt: Option<bool>,
+    /// The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
+    /// Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
+    /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
+    #[serde(default)]
+    pub requested_returns: Option<Vec<String>>,
 }
+
+/// The yearly returns a request of the Finanzamt can name: the Meldungsarten of frist.list
+/// (decuma_meldung::JAHRESERKLAERUNG, decuma_erklaerung KST, GEWST, FESTSTELLUNG, EINKOMMENSTEUER).
+pub const REQUESTABLE_RETURNS: [&str; 5] = [
+    "umsatzsteuererklaerung",
+    "koerperschaftsteuererklaerung",
+    "gewerbesteuererklaerung",
+    "feststellungserklaerung",
+    "einkommensteuer",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1103,15 +1118,16 @@ impl Command for StammdatenAbSetzen {
         if !jahresanfang
             && (p.gewerbeertrag.is_some()
                 || p.wirtschaftlicher_geschaeftsbetrieb_receipts.is_some()
-                || p.fehlbetrag_festgestellt.is_some())
+                || p.fehlbetrag_festgestellt.is_some()
+                || p.requested_returns.is_some())
             || p.wirtschaftlicher_geschaeftsbetrieb_receipts
                 .is_some_and(|b| b.is_sign_negative())
         {
             return Err(Error::new(
                 Code::Validation,
-                "gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 or more) and fehlbetrag_festgestellt belong to a year, valid from its 1 January",
+                "gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 or more), fehlbetrag_festgestellt and requested_returns belong to a year, valid from its 1 January",
             )
-            .de("gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 oder mehr) und fehlbetrag_festgestellt gehören zu einem Jahr und gelten ab seinem 1. Januar.")
+            .de("gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 oder mehr), fehlbetrag_festgestellt und requested_returns gehören zu einem Jahr und gelten ab seinem 1. Januar.")
             .next(format!("Set valid_from to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze valid_from auf den 1. Januar {}.", p.gueltig_ab.year())));
         }
@@ -1147,6 +1163,24 @@ impl Command for StammdatenAbSetzen {
                         .next_de("Wähle das Finanzamt aus der Liste."),
                 );
             }
+        }
+        if let Some(x) = p
+            .requested_returns
+            .iter()
+            .flatten()
+            .find(|x| !REQUESTABLE_RETURNS.contains(&x.as_str()))
+        {
+            return Err(Error::new(
+                Code::Validation,
+                format!(
+                    "{x} is no yearly return; requested_returns names {}",
+                    REQUESTABLE_RETURNS.join(", ")
+                ),
+            )
+            .de(format!(
+                "{x} ist keine Jahreserklärung; requested_returns nennt {}.",
+                REQUESTABLE_RETURNS.join(", ")
+            )));
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(
@@ -1328,6 +1362,7 @@ impl Command for StammdatenAbSetzen {
             ),
             ("gewerbeertrag", json!(p.gewerbeertrag)),
             ("fehlbetrag_festgestellt", json!(p.fehlbetrag_festgestellt)),
+            ("requested_returns", json!(p.requested_returns)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;

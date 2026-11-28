@@ -111,6 +111,9 @@ pub struct Person {
     /// Lives with another adult who is no child of the household (§ 24b Abs. 3 EStG).
     #[serde(default)]
     pub haushaltsgemeinschaft: bool,
+    /// Questions of her Angaben outside this engine (the home-office days shared with a Betrieb).
+    #[serde(skip)]
+    pub offen: Vec<Offen>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -1303,6 +1306,9 @@ fn rechnung(
     r.summe_der_einkuenfte = r.einkuenfte.iter().map(|e| e.summe).sum();
     if r.summe_der_einkuenfte < Z {
         push(&mut r.offen, VERLUST);
+    }
+    for o in ps.iter().flat_map(|p| &p.offen) {
+        push(&mut r.offen, o.clone());
     }
     let kinder: Vec<&Kind> = h.kinder.iter().filter(|k| k.monate > 0).collect();
     // § 24b EStG: one Person alone who does not meet the conditions of the Splitting-Verfahren.

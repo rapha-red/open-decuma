@@ -1,0 +1,41 @@
+# Nachtrag 4 to `abschluss euer` 2026 (fix31): the SKR03 Wareneingang Konten in the line of the Waren, as their
+# SKR04 counterparts 5200, 5300 and 5400 (kb jahresabschluss/euer-und-anlage-aveuer.md, "Die EÜR als Bericht über
+# ein doppeltes Journal": SKR03 3200, 3300-3309, 3400-3409, the net amount in the year of payment, the Vorsteuer
+# through the Steuerschlüssel; case ja-euer-022). Konten: kontenrahmen skr03_nachtrag_10.
+art = "abschluss"
+kennung = "euer_nachtrag_4"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # line of the Anlage EÜR 2026 through the kb; Konto by its function
+zweite_ableitung = true # catalog case ja-euer-022
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr03.3200"
+typ = "konto"
+kontenrahmen = "skr03"
+konto = "3200"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang"
+
+[[eintrag]]
+schluessel = "skr03.3300"
+typ = "konto"
+kontenrahmen = "skr03"
+konto = "3300"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 7 Prozent Vorsteuer"
+
+[[eintrag]]
+schluessel = "skr03.3400"
+typ = "konto"
+kontenrahmen = "skr03"
+konto = "3400"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 19 Prozent Vorsteuer"

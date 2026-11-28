@@ -90,6 +90,7 @@ bescheid = "a recorded Bescheid is a fact; a correction is a new record"
 bescheid_bestaetigung = "the confirmation of a Bescheid is a fact"
 steuerzahlung = "a recorded tax payment is a fact; a row of the plan is settled once"
 estimate_input = "a statement for the tax estimate of a Person is appended; the newest row per Person, year, kind and Betrieb holds"
+home_office_days = "the home-office days of a Person and year are appended; the newest row holds"
 pflicht_angabe = "an answer or master datum of the Verwaltung (calendar of duties, Gründung, Gesellschafter, recipients, Androhungen, Künstler mark, Sitzverlegung) is appended; the newest row per key holds"
 ausschuettung_beschluss = "a prepared Gesellschafterbeschluss is a fact"
 ausschuettung_unterschrift = "the signature of a resolution with its document is a fact"
@@ -120,6 +121,7 @@ meldung_angabe = "an Angabe of a yearly return; a change is a new row, the newes
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
 estimate_input = "the reference seed is a GmbH; a Person states her estimate inputs herself"
+home_office_days = "the reference seed is a GmbH; a Person states her home-office days herself"
 umstieg = "the reference seed switches from no other program"
 umstieg_zuordnung = "the reference seed maps no key of another program"
 buchung_generalumkehr = "the reference seed imports no Generalumkehr"

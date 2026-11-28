@@ -1031,34 +1031,70 @@ pub struct ImJahr {
     pub faellig: Option<NaiveDate>,
 }
 
-/// Every Voranmeldung whose period lies from `von` to `bis`.
+/// Every Voranmeldung whose period lies from `von` to `bis`: the Meldungen of `filing.list`, but
+/// only the state of those periods is computed (a year-end reads it, #226).
 pub async fn im_jahr(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<Vec<ImJahr>, Error> {
-    let abfrage = Listenabfrage {
-        pro_seite: Some(500),
-        ..Default::default()
-    };
-    let ml = <Liste as Command>::handle(abfrage, ctx).await?;
+    let v = Verlauf::laden(ctx).await?;
     let mut out = vec![];
-    // Only Voranmeldungen carry Kennzahl 83; the list holds the Zusammenfassende Meldungen too.
-    for m in ml
-        .liste
-        .zeilen
-        .into_iter()
-        .filter(|m| m.meldung.starts_with("ustva-") && m.von >= von && m.bis <= bis)
-    {
-        let s = stand(ctx, &m.meldung).await?;
+    for m in namen(ctx, &v).await? {
+        let jahr = m
+            .strip_prefix("ustva-")
+            .and_then(|k| k.get(..4))
+            .and_then(|j| j.parse::<i32>().ok());
+        if jahr.is_some_and(|j| j < von.year() || j > bis.year()) {
+            continue;
+        }
+        let s = match stand(ctx, &m).await {
+            Ok(s) => s,
+            Err(e) if e.code == Code::Validation => continue,
+            Err(e) => return Err(e),
+        };
+        if s.z.von < von || s.z.bis > bis {
+            continue;
+        }
         out.push(ImJahr {
             uebermittelt: s
                 .gesendet
                 .last()
                 .map(|g| g.werte.get("83").and_then(|x| x.parse().ok()).unwrap_or_default()),
             heute: s.zahllast(),
-            faellig: m.frist.as_ref().and_then(|f| f.zahlung_bis),
-            meldung: m.meldung,
-            bezeichnung: m.bezeichnung,
+            faellig: s.frist.as_ref().and_then(|f| f.zahlung_bis),
+            bezeichnung: bezeichnung(&s.z, s.sp),
+            meldung: m,
         });
     }
     Ok(out)
+}
+
+/// The Voranmeldungen of the Mandant: every period with a Voranmeldungszeitraum up to the one
+/// containing today, and every other one released or transmitted.
+async fn namen(ctx: &mut Ctx, v: &Verlauf) -> Result<Vec<String>, Error> {
+    let heute = ctx.heute();
+    let mut namen: Vec<String> = Vec::new();
+    if let Some(erstes) = v.erstes("voranmeldungszeitraum") {
+        for jahr in erstes.year()..=heute.year() {
+            for z in zeitraeume(v, jahr) {
+                if z.von <= heute && crate::definition(ctx, z.von).await.is_ok() {
+                    namen.push(name(&z));
+                }
+            }
+        }
+    }
+    let weitere: Vec<String> =
+        // Only Voranmeldungen: the tables hold every Meldungsart of Filing 1 (ADR 0037).
+        sqlx::query_scalar(
+            "select meldung from meldung_freigabe where meldung like 'ustva-%'
+             union select meldung from uebermittlung where meldungsart = $1",
+        )
+        .bind(crate::MELDUNGSART)
+        .fetch_all(ctx.db())
+        .await?;
+    for m in weitere {
+        if !namen.contains(&m) && crate::zeitraum_der_meldung(ctx, v, &m).await.is_ok() {
+            namen.push(m);
+        }
+    }
+    Ok(namen)
 }
 
 pub struct Liste;
@@ -1072,30 +1108,7 @@ impl Command for Liste {
     async fn handle(p: Listenabfrage, ctx: &mut Ctx) -> Result<MeldungsListe, Error> {
         let v = Verlauf::laden(ctx).await?;
         let heute = ctx.heute();
-        let mut namen: Vec<String> = Vec::new();
-        if let Some(erstes) = v.erstes("voranmeldungszeitraum") {
-            for jahr in erstes.year()..=heute.year() {
-                for z in zeitraeume(&v, jahr) {
-                    if z.von <= heute && crate::definition(ctx, z.von).await.is_ok() {
-                        namen.push(name(&z));
-                    }
-                }
-            }
-        }
-        let weitere: Vec<String> =
-            // Only Voranmeldungen: the tables hold every Meldungsart of Filing 1 (ADR 0037).
-            sqlx::query_scalar(
-                "select meldung from meldung_freigabe where meldung like 'ustva-%'
-                 union select meldung from uebermittlung where meldungsart = $1",
-            )
-            .bind(crate::MELDUNGSART)
-                .fetch_all(ctx.db())
-                .await?;
-        for m in weitere {
-            if !namen.contains(&m) && crate::zeitraum_der_meldung(ctx, &v, &m).await.is_ok() {
-                namen.push(m);
-            }
-        }
+        let namen = namen(ctx, &v).await?;
         let mut zeilen = Vec::new();
         for m in namen {
             let s = match stand(ctx, &m).await {

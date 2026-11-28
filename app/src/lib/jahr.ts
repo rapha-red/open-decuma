@@ -52,6 +52,8 @@ export type Sicht = {
   warnungen: Warnung[]
   /** Feststellungserklärung only: the Gesellschafter with their number. */
   gesellschafter: { nr: number; gesellschafter_id: string; name: string }[]
+  /** EÜR only: the monthly Buchung of the car's private use, or the question that keeps it from booking. */
+  kfzBuchung?: { months?: string[]; question?: string; key?: string } | null
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -109,6 +111,7 @@ export async function sichtLesen(art: Art, jahr: number): Promise<Sicht> {
     kontrollen: art === 'ebilanz' ? (r.bericht?.pruefungen ?? []) : [],
     warnungen: r.warnings ?? [],
     gesellschafter: art === 'feststellung' ? (r.bericht?.gesellschafter ?? []) : [],
+    kfzBuchung: art === 'euer' ? (r.bericht?.limited_expenses?.car_booking ?? null) : null,
   }
 }
 

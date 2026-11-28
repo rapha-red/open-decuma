@@ -1,0 +1,44 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 8 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"; train31): the German labels of the
+# positions abschluss-ebilanz_nachtrag_14 adds (taxonomy 6.9, de-gaap-ci label-de, role label).
+art = "abschluss"
+kennung = "ebilanz_bezeichnung_nachtrag_8"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), andere ordentliche sonstige betriebliche Aufwendungen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.sharePremium"
+typ = "bezeichnung"
+bezeichnung = "Kapitalrücklage, davon Agio aus der Ausgabe von Anteilen"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.warrantPremium"
+typ = "bezeichnung"
+bezeichnung = "Kapitalrücklage, davon Agio aus der Ausgabe von Options- und Wandlungsrechten"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.contrPremShares"
+typ = "bezeichnung"
+bezeichnung = "Kapitalrücklage, davon Zahlung aus der Gewährung eines Vorzugs für Anteile"
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.other"
+typ = "bezeichnung"
+bezeichnung = "Kapitalrücklage, davon andere Zuzahlungen in das Eigenkapital"

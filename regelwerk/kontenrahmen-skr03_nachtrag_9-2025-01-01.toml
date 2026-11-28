@@ -4,7 +4,8 @@
 # führen"): gifts not deductible, Tagespauschale, the costs of a häusliches Arbeitszimmer (deductible and not
 # deductible share, Abschreibung of the part of the building), other not deductible expenses (Geldbußen,
 # § 4 Abs. 5 Satz 1 Nr. 8 EStG), the Wertabgabe for the use of a car at 19 percent and without Umsatzsteuer.
-# Labels are the project's own.
+# Labels are the project's own. The publisher's 2025 lists carry these Konten with the same function (kb, same
+# document, "Listen 2025 (am 28.11.2026 nachgelesen)").
 art = "kontenrahmen"
 kennung = "skr03_nachtrag_9"
 gueltig_ab = 2025-01-01

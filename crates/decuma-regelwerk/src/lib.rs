@@ -432,7 +432,7 @@ pub fn inhalte_am(files: &[Datei], tag: NaiveDate) -> Vec<(Art, String, NaiveDat
             .iter()
             .filter(|x| x.art == v.art && x.kennung.starts_with(&format!("{}{NACHTRAG}", v.kennung)))
             .collect();
-        n.sort_by(|a, b| a.kennung.cmp(&b.kennung));
+        n.sort_by_key(|x| nachtrag_reihenfolge(&x.kennung));
         let inhalt = n
             .into_iter()
             .fold(v.inhalt.as_array().cloned().unwrap_or_default(), |b, x| {
@@ -462,7 +462,7 @@ pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
                         && x.gueltig_bis.unwrap_or(NaiveDate::MAX) >= v.gueltig_ab
                 })
                 .collect();
-            n.sort_by(|a, b| a.kennung.cmp(&b.kennung));
+            n.sort_by_key(|x| nachtrag_reihenfolge(&x.kennung));
             let inhalt = n
                 .into_iter()
                 .fold(v.inhalt.as_array().cloned().unwrap_or_default(), |b, x| {
@@ -476,7 +476,7 @@ pub fn inhalte(files: &[Datei]) -> Vec<(Art, String, NaiveDate, Value)> {
 /// Rule sets valid on one day as (kennung, inhalt), every Nachtrag applied to its base in the order
 /// of its kennung and not returned on its own (regelwerk/README.md, "Nachtrag").
 pub fn mit_nachtraegen(mut saetze: Vec<(String, Value)>) -> Vec<Value> {
-    saetze.sort_by(|a, b| a.0.cmp(&b.0));
+    saetze.sort_by(|a, b| nachtrag_reihenfolge(&a.0).cmp(&nachtrag_reihenfolge(&b.0)));
     saetze
         .iter()
         .filter(|(k, _)| !k.contains(NACHTRAG))
@@ -494,6 +494,15 @@ pub fn mit_nachtraegen(mut saetze: Vec<(String, Value)>) -> Vec<Value> {
 
 /// The suffix of a Nachtrag's kennung.
 pub const NACHTRAG: &str = "_nachtrag_";
+
+/// The order of Nachträge: by their number `n`, not by the text of the kennung (`_nachtrag_14` after
+/// `_nachtrag_8`; regelwerk/README.md, "Nachtrag"). A kennung without a number sorts first.
+pub fn nachtrag_reihenfolge(kennung: &str) -> (&str, u32) {
+    match kennung.split_once(NACHTRAG) {
+        Some((basis, n)) => (basis, n.parse().unwrap_or(0)),
+        None => (kennung, 0),
+    }
+}
 
 /// The mark of a Nachtrag entry that replaces the entry of its `schluessel` (ADR 0019, amendment
 /// fix26): only a Nachtrag may carry it, and only for an entry its rule set has.
@@ -576,7 +585,8 @@ fn nachtraege_pruefen(versionen: &[Version], out: &mut Vec<String>) {
             .filter(|v| {
                 ueberlappt(v, n)
                     && (v.kennung == basis
-                        || v.kennung.starts_with(&format!("{basis}{NACHTRAG}")) && v.kennung < n.kennung)
+                        || v.kennung.starts_with(&format!("{basis}{NACHTRAG}"))
+                            && nachtrag_reihenfolge(&v.kennung) < nachtrag_reihenfolge(&n.kennung))
             })
             .flat_map(|v| v.inhalt.as_array().into_iter().flatten())
             .collect();
@@ -722,7 +732,8 @@ async fn ersetzung_pruefen(tx: &mut sqlx::PgConnection, n: &Version) -> anyhow::
     for s in ersetzt {
         let geladen_am: Option<DateTime<Utc>> = sqlx::query_scalar(
             "select min(geladen_am) from regelwerk_version
-             where art = $1 and (kennung = $2 or (kennung like $2 || '_nachtrag_%' and kennung < $3))
+             where art = $1 and (kennung = $2 or (kennung like $2 || '_nachtrag_%'
+               and substring(kennung from '_nachtrag_([0-9]+)$')::int < substring($3 from '_nachtrag_([0-9]+)$')::int))
                and gueltig_ab <= coalesce($5, 'infinity'::date) and $4 <= coalesce(gueltig_bis, 'infinity'::date)
                and inhalt @> jsonb_build_array(jsonb_build_object('schluessel', $6::text))",
         )
@@ -890,16 +901,17 @@ pub async fn gueltig(
     if !kennung.contains(NACHTRAG)
         && let Some(basis) = inhalt.as_array().cloned()
     {
-        let nachtraege: Vec<Value> = sqlx::query_scalar(
-            "select inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
-             and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3) order by kennung",
+        let mut nachtraege: Vec<(String, Value)> = sqlx::query_as(
+            "select kennung, inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
+             and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)",
         )
         .bind(art)
         .bind(format!("{kennung}{NACHTRAG}"))
         .bind(tag)
         .fetch_all(&mut *db)
         .await?;
-        inhalt = Value::Array(nachtraege.into_iter().fold(basis, |b, n| {
+        nachtraege.sort_by(|a, b| nachtrag_reihenfolge(&a.0).cmp(&nachtrag_reihenfolge(&b.0)));
+        inhalt = Value::Array(nachtraege.into_iter().map(|x| x.1).fold(basis, |b, n| {
             nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
         }));
     }

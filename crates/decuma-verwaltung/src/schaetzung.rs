@@ -248,6 +248,14 @@ impl Command for EingabeSetzen {
     }
 }
 
+/// The current statements of the only Person of the Mandant for a year; none without a Person.
+pub async fn inputs(ctx: &mut Ctx, jahr: i32) -> Result<Vec<StoredInput>, Error> {
+    match person(ctx, None).await {
+        Ok(p) => stored(ctx, p, jahr).await,
+        Err(_) => Ok(vec![]),
+    }
+}
+
 /// The current statements of a Person for a year.
 async fn stored(ctx: &mut Ctx, person: Uuid, jahr: i32) -> Result<Vec<StoredInput>, Error> {
     #[allow(clippy::type_complexity)]

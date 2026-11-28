@@ -966,6 +966,10 @@ pub struct Ctx {
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
+    /// Values computed once per query: its transaction is read only, so they cannot change while it
+    /// runs, and a query reading the same state through several sub-queries computes it once
+    /// (#226). None for a Command, whose own writes would make a value stale.
+    memo: Option<std::collections::HashMap<String, Arc<dyn std::any::Any + Send + Sync>>>,
 }
 
 /// A warning in the result of a successful Command or query: it never blocks (a refusal does).
@@ -982,6 +986,16 @@ pub struct Warnung {
 impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
+    }
+    /// A value [`Ctx::memo_put`] stored under `key` during this query; always None in a Command.
+    pub fn memo<T: std::any::Any + Send + Sync>(&self, key: &str) -> Option<Arc<T>> {
+        self.memo.as_ref()?.get(key)?.clone().downcast().ok()
+    }
+    /// Keeps `v` for the rest of this query (a no-op in a Command).
+    pub fn memo_put<T: std::any::Any + Send + Sync>(&mut self, key: String, v: T) {
+        if let Some(m) = self.memo.as_mut() {
+            m.insert(key, Arc::new(v));
+        }
     }
     /// The Begründung the caller gave, if any (it is written to the Command-Log).
     pub fn begruendung(&self) -> Option<&str> {
@@ -1477,6 +1491,7 @@ impl Executor {
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
+            memo: None,
         };
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
         let Ctx {
@@ -1568,6 +1583,7 @@ impl Executor {
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,
+            memo: Some(Default::default()),
         };
         let mut payload = call.payload;
         let format = payload.get("format").and_then(Value::as_str).map(str::to_string);

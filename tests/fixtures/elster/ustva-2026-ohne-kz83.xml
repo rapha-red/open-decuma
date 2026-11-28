@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic UStVA without Kennzahl 83 (format case ustva.format.xml_ohne_kz83): rule UStVA_Kz83_Gesamtsaldo_Pflichtfeld. -->
+<Elster xmlns="http://www.elster.de/elsterxml/schema/v11">
+  <TransferHeader version="11">
+    <Verfahren>ElsterAnmeldung</Verfahren>
+    <DatenArt>UStVA</DatenArt>
+    <Vorgang>send-Auth</Vorgang>
+    <Testmerker>700000004</Testmerker>
+    <HerstellerID>00000</HerstellerID>
+    <DatenLieferant>Muster GmbH</DatenLieferant>
+    <Datei>
+      <Verschluesselung>CMSEncryptedData</Verschluesselung>
+      <Kompression>GZIP</Kompression>
+    </Datei>
+  </TransferHeader>
+  <DatenTeil>
+    <Nutzdatenblock>
+      <NutzdatenHeader version="11">
+        <NutzdatenTicket>1</NutzdatenTicket>
+        <Empfaenger id="F">9198</Empfaenger>
+        <Hersteller>
+          <ProduktName>OpenDecuma</ProduktName>
+          <ProduktVersion>0</ProduktVersion>
+        </Hersteller>
+      </NutzdatenHeader>
+      <Nutzdaten>
+        <Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v2026" version="2026">
+          <Erstellungsdatum>20260210</Erstellungsdatum>
+          <DatenLieferant>
+            <Name>Muster GmbH</Name>
+            <Strasse>Musterstrasse 1</Strasse>
+            <PLZ>12345</PLZ>
+            <Ort>Musterstadt</Ort>
+          </DatenLieferant>
+          <Steuerfall>
+            <Unternehmer>
+              <Bezeichnung>Muster GmbH</Bezeichnung>
+              <Str>Musterstrasse</Str>
+              <Hausnummer>1</Hausnummer>
+              <Ort>Musterstadt</Ort>
+              <PLZ>12345</PLZ>
+            </Unternehmer>
+            <Umsatzsteuervoranmeldung>
+              <Jahr>2026</Jahr>
+              <Zeitraum>01</Zeitraum>
+              <Steuernummer>9198011111110</Steuernummer><!-- leakguard: allow (synthetic) -->
+              <Kz09>00000</Kz09>
+              <Kz66>50.00</Kz66>
+              <Kz81>1000</Kz81>
+            </Umsatzsteuervoranmeldung>
+          </Steuerfall>
+        </Anmeldungssteuern>
+      </Nutzdaten>
+    </Nutzdatenblock>
+  </DatenTeil>
+</Elster>

@@ -114,6 +114,12 @@ pub const TYPEN: &[Typ] = &[
         felder: &[("meldung", Text), ("abgabe_bis", Datum), ("account_id", Id)],
     },
     Typ {
+        typ: "tax_payment.reminder",
+        beschreibung: "eine Vorauszahlung fällig wird",
+        beschreibung_en: "a Vorauszahlung falls due",
+        felder: &[("schluessel", Text), ("due", Datum), ("account_id", Id)],
+    },
+    Typ {
         typ: "filing.ready",
         beschreibung: "eine Meldung zur Freigabe bereit ist",
         beschreibung_en: "a Meldung is ready for the Freigabe",
@@ -196,6 +202,8 @@ pub fn feld_wort(name: &str, sp: Sprache) -> String {
         "account_id" => ("the person", "die Person"),
         "name" => ("name", "Name"),
         "abgabe_bis" => ("due date", "Abgabe bis"),
+        "schluessel" => ("payment", "Zahlung"),
+        "due" => ("due day", "fällig am"),
         "webhook_id" => ("the webhook", "der Webhook"),
         "url" => ("address", "Adresse"),
         "regel_id" => ("the Regel", "die Regel"),

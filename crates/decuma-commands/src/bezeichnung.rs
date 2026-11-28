@@ -101,6 +101,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("asset.complete", "Asset completed", "Anlage fertiggestellt"),
     ("wertabgabe.post", "Wertabgabe booked", "Wertabgabe gebucht"),
     (
+        "car.post_private_use",
+        "Private use of the car booked",
+        "Private Nutzung des Fahrzeugs gebucht",
+    ),
+    (
+        "home_office.set_days",
+        "Home-office days recorded",
+        "Homeoffice-Tage erfasst",
+    ),
+    (
         "asset.update_useful_life",
         "Useful life changed",
         "Nutzungsdauer geändert",

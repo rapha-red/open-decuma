@@ -14,6 +14,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import EstZurueck from '../lib/EstZurueck.svelte'
+  import HomeOfficeDays from '../lib/HomeOfficeDays.svelte'
 
   laden()
   const e = $derived(est.e)
@@ -218,6 +219,7 @@
                   {@render zahlfeld(`tage:${p.id}`, 'tageBetrieb', feld(a, 'arbeitstage'), (x) => setze('arbeit', p.id, { arbeitstage: x }), t('es.tage'), p.name)}
                   <label class="check"><input type="checkbox" checked={feld(a, 'kraftwagen') !== 'false'} onchange={(ev) => setze('arbeit', p.id, { kraftwagen: ev.currentTarget.checked })} /> <span class="term" use:tip={t('es.f.pkw.tip')}>{t('es.f.pkw')}</span><span class="sr"> {p.name}</span></label>
                   {@render zahlfeld(`ho:${p.id}`, 'tageHomeoffice', feld(a, 'tage_zu_hause'), (x) => setze('arbeit', p.id, { tage_zu_hause: x }), t('es.tage'), p.name)}
+                  <details class="ho-tage"><summary class="small">{t('ho.titel')}</summary><HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} /></details>
                 </section>
               {/each}
             </div>

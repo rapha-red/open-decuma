@@ -294,11 +294,20 @@ pub fn lauf(
     let mut blatt: Vec<(&Saldo, &Position, bool)> = vec![];
     let mut vermerke: Vec<(&str, &Saldo, &Position)> = vec![];
     for s in salden.iter().filter(|s| !s.saldo.is_zero()) {
-        // The most specific row wins: a key before the plain Konto before a range.
-        let z = zuordnung
-            .iter()
-            .filter(|z| trifft(z, s))
-            .max_by_key(|z| (z.steuerschluessel.is_some(), !z.konto.contains('-')));
+        // The most specific row wins: a key before the plain Konto before a range, a narrower range
+        // before a wider one (5300-5309 inside 5000-5899).
+        let breite = |k: &str| {
+            k.split_once('-')
+                .and_then(|(a, b)| b.parse::<u32>().ok()?.checked_sub(a.parse().ok()?))
+                .unwrap_or(0)
+        };
+        let z = zuordnung.iter().filter(|z| trifft(z, s)).max_by_key(|z| {
+            (
+                z.steuerschluessel.is_some(),
+                !z.konto.contains('-'),
+                std::cmp::Reverse(breite(&z.konto)),
+            )
+        });
         let ziel = z.map(|z| match s.aktiv {
             Some(a) if z.soll != z.haben => {
                 if z.soll.starts_with("bs.ass") == a {

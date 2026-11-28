@@ -102,6 +102,20 @@ impl I {
         self.geheimnisse.lock().unwrap().insert(email.into(), g);
         t
     }
+    /// A new session of a registered Account (after the clock moved past the old one).
+    async fn anmelden(&self, email: &str) -> String {
+        let g = self.geheimnisse.lock().unwrap()[email].clone();
+        let code = decuma_mandant::totp_code(&g, self.clock.now());
+        let (_, r) = self
+            .post(
+                "/v1/commands/session.sign_in",
+                None,
+                None,
+                json!({ "email": email, "password": PASSWORT, "code": code }),
+            )
+            .await;
+        r["token"].as_str().unwrap().into()
+    }
     /// A GmbH under Soll with a Steuernummer, the Land NW and the Organkreis answered "nein".
     async fn gmbh(&self, email: &str, vaz: &str) -> (String, String) {
         self.gmbh_mit(email, vaz, "skr04").await
@@ -813,6 +827,123 @@ async fn steuerzahlungen_plan() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    i.ende().await;
+}
+
+/// #218: the Vorauszahlungen a confirmed Bescheid sets are Fristen of frist.list on their due day
+/// after § 108 Abs. 3 AO (vw-zahl-002: GewSt 15.05.2027 to Tuesday 18.05.), with the payment on that
+/// day and no Schonfrist shown (vw-zahl-005); a day without an amount is none; a paid row is
+/// erledigt; a person is reminded once within the lead time, never of a paid row.
+#[tokio::test]
+async fn vorauszahlungen_in_den_fristen() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let (t, m) = i.gmbh("vzfrist@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bank_account.create",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 4), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
+        )
+        .await["bank_account_id"]
+        .clone();
+    for (steuerart, tage, amount) in [
+        ("koerperschaftsteuer", ["2027-03-10", "2027-06-10"], "2254.00"),
+        ("gewerbesteuer", ["2027-05-15", "2027-08-15"], "2103.00"),
+    ] {
+        let b = i
+            .ok(
+                &t,
+                &m,
+                "bescheid.record",
+                json!({ "steuerart": steuerart, "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20", "bekanntgabeweg": "post",
+                        "angaben": { "neue_vorauszahlungen": tage.map(|d| json!({ "termin": d, "amount": amount })) } }),
+            )
+            .await;
+        i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    }
+    let vz = |f: &Value| -> Vec<(String, String, Value, Value, String)> {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["meldungsart"] == "vorauszahlung")
+            .map(|f| {
+                let s = |k: &str| f[k].as_str().unwrap_or_default().to_string();
+                (
+                    f["period"]["kennung"].as_str().unwrap().into(),
+                    s("due_on"),
+                    f["payment_until"].clone(),
+                    f["schonfrist_until"].clone(),
+                    s("lage"),
+                )
+            })
+            .collect()
+    };
+    let z = |k: &str, d: &str, lage: &str| (k.to_string(), d.to_string(), json!(d), Value::Null, lage.to_string());
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    assert_eq!(
+        vz(&f),
+        vec![
+            z("vz-koerperschaftsteuer-2027-1", "2027-03-10", "offen"),
+            z("vz-gewerbesteuer-2027-2", "2027-05-18", "offen"),
+            z("vz-koerperschaftsteuer-2027-2", "2027-06-10", "offen"),
+            z("vz-gewerbesteuer-2027-3", "2027-08-16", "offen"),
+        ],
+        "{f}"
+    );
+    let erinnerungen = || async {
+        let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        sqlx::query_scalar::<_, String>(
+            "select payload ->> 'schluessel' from event where type = 'tax_payment.reminder' order by seq",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap()
+    };
+    // Six days ahead of 10.03. (lead time 7 days): one reminder, however often the job runs.
+    i.clock.set("2027-03-04T08:00:00Z".parse().unwrap());
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    assert_eq!(erinnerungen().await, ["vz-koerperschaftsteuer-2027-1"]);
+    // Paid early: erledigt and no reminder; the passed, unpaid Gewerbesteuer names its consequence.
+    i.clock.set("2027-06-01T08:00:00Z".parse().unwrap());
+    let t = i.anmelden("vzfrist@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "tax_payment.record",
+        json!({ "year": 2027, "schluessel": "vz-koerperschaftsteuer-2027-2", "paid_on": "2027-06-01", "bank_account_id": bk }),
+    )
+    .await;
+    i.clock.set("2027-06-05T08:00:00Z".parse().unwrap());
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    assert_eq!(erinnerungen().await, ["vz-koerperschaftsteuer-2027-1"]);
+    let t = i.anmelden("vzfrist@example.com").await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let l = vz(&f);
+    assert_eq!(l[2].4, "erledigt", "{l:?}");
+    let gew = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["period"]["kennung"] == "vz-gewerbesteuer-2027-2")
+        .unwrap();
+    assert!(gew["folge"].as_str().unwrap().contains("Säumniszuschlag"), "{gew}");
+    // The Fristen screen shows the overdue Vorauszahlung with its amount.
+    assert_eq!(
+        (gew["lage"].as_str(), gew["amount"].as_str()),
+        (Some("abgelaufen"), Some("2103.00")),
+        "{gew}"
+    );
     i.ende().await;
 }
 
@@ -3857,5 +3988,168 @@ async fn einkommensteuer_schaetzung() {
     let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
     assert!(o["income_tax"].is_null(), "{o}");
     assert_eq!(o["income_tax_question"]["code"], "estimate_married", "{o}");
+    i.ende().await;
+}
+
+/// #214 (kb lohn/sozialversicherung-selbststaendiger.md; lohn-selbst-002, -004): a self-employed
+/// natürliche Person is asked for her group of § 2 SGB VI; a teacher without employees gets the
+/// Meldung with its reminder, in the calendar and in frist.list; with no group no duty.
+#[tokio::test]
+async fn sozialversicherung_selbststaendige() {
+    let i = start("2026-05-10T09:00:00Z").await;
+    let t = i.account("lehrerin@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false,
+                    "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let sv = |k: &Value| -> Vec<Value> {
+        k["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| {
+                [
+                    "rentenversicherung",
+                    "rentenversicherung_befreiung",
+                    "statusfeststellung",
+                    "kuenstlersozialkasse",
+                ]
+                .contains(&e["id"].as_str().unwrap())
+            })
+            .cloned()
+            .collect()
+    };
+    let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2026 })).await;
+    assert!(sv(&k).is_empty(), "no Betrieb, no question: {k}");
+    let person = r["persons"][0].clone();
+    i.ok(
+        &t,
+        &m,
+        "betrieb.create",
+        json!({ "name": "Sprachkurse", "person_id": person, "taetigkeitsart": "freiberuflich" }),
+    )
+    .await;
+    let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2026 })).await;
+    let e = sv(&k);
+    assert!(
+        e.len() == 1 && e[0]["question"].is_string() && e[0]["date"].is_null(),
+        "asked: {k}"
+    );
+    let k = i
+        .ok(&t, &m, "obligation.set_inputs", json!({ "pension_groups": ["teaching"], "employs_insured_staff": false, "self_employed_since": "2026-04-01" }))
+        .await;
+    let e = sv(&k);
+    assert!(
+        e.len() == 1
+            && e[0]["id"] == "rentenversicherung"
+            && e[0]["trifft_zu"] == true
+            && e[0]["date"] == "2026-06-30"
+            && e[0]["question"].is_null()
+            && e[0]["notice"]
+                .as_str()
+                .unwrap()
+                .contains("möglicherweise rentenversicherungspflichtig"),
+        "{k}"
+    );
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2026 })).await;
+    assert!(
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["meldungsart"] == "rentenversicherung" && x["due_on"] == "2026-06-30"),
+        "{f}"
+    );
+    let k = i
+        .ok(&t, &m, "obligation.set_inputs", json!({ "pension_groups": [] }))
+        .await;
+    let e = sv(&k);
+    assert!(
+        e.len() == 1
+            && e[0]["trifft_zu"] == false
+            && e[0]["zurueckgelegt"]
+                .as_str()
+                .unwrap()
+                .contains("keine Rentenversicherungspflicht"),
+        "{k}"
+    );
+    assert_eq!(k["angaben"]["self_employed_since"], "2026-04-01", "{k}");
+    i.ende().await;
+}
+
+/// #229 (kb fristen/jahreserklaerungen-nach-rechtsform.md, table): the recipients and SEPA mandates
+/// offered follow the Steuerarten of the Mandantenart; a tax the Mandant does not pay is refused.
+#[tokio::test]
+async fn mandate_je_mandantenart() {
+    let i = start("2026-06-15T09:00:00Z").await;
+    let t = i.account("mandate@example.com").await;
+    for (art, betrieb, taxes) in [
+        (
+            "juristische_person",
+            None,
+            vec!["umsatzsteuer", "koerperschaftsteuer", "gewerbesteuer"],
+        ),
+        ("personengesellschaft", None, vec!["umsatzsteuer", "gewerbesteuer"]),
+        (
+            "natuerliche_person",
+            Some("freiberuflich"),
+            vec!["umsatzsteuer", "einkommensteuer"],
+        ),
+        (
+            "natuerliche_person",
+            Some("gewerbebetrieb"),
+            vec!["umsatzsteuer", "einkommensteuer", "gewerbesteuer"],
+        ),
+    ] {
+        let mut p = json!({ "display_name": "Muster", "mandantenart": art });
+        match art {
+            "natuerliche_person" => {
+                p["haushalt"] = false.into();
+                p["persons"] = json!([{ "first_name": "Max", "last_name": "Muster" }]);
+            }
+            "personengesellschaft" => p["rechtsform"] = "gbr".into(),
+            _ => p["rechtsform"] = "gmbh".into(),
+        }
+        let (_, r) = i.post("/v1/commands/mandant.create", Some(&t), None, p).await;
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        if let Some(a) = betrieb {
+            i.ok(
+                &t,
+                &m,
+                "betrieb.create",
+                json!({ "name": "Praxis", "person_id": r["persons"][0], "taetigkeitsart": a }),
+            )
+            .await;
+        }
+        let plan = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2026 })).await;
+        assert_eq!(plan["taxes"], json!(taxes), "{art} {betrieb:?}");
+        // No Körperschaftsteuer projection for a Mandant that owes none (od228 UI check).
+        let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2026 })).await;
+        assert_eq!(
+            o["hochrechnung"].is_object(),
+            taxes.contains(&"koerperschaftsteuer"),
+            "{art}: {o}"
+        );
+        let fremd = if art == "juristische_person" {
+            "einkommensteuer"
+        } else {
+            "koerperschaftsteuer"
+        };
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "tax_payment.set_recipient",
+                json!({ "steuerart": fremd, "stelle": "finanzamt", "sepa_mandat": true, "valid_from": "2026-06-15" }),
+            )
+            .await;
+        assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{art}: {e}");
+    }
     i.ende().await;
 }

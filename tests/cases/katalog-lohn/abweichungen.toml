@@ -67,3 +67,18 @@ herleitung = "Not built: the run pays no Sachbezüge (payroll.unsupported lists 
 id = "lohn-2027-002"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the run pays no Sachbezüge (payroll.unsupported lists sachbezuege); the Teilmonat and the Abschlag for Auszubildende are built with them."
+
+[[abweichung]]
+id = "lohn-selbst-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the calendar of #214 states no contribution amount; the Regelbeitrag of a self-employed person is computed when contributions are noted (no ticket yet). Recomputed by hand: 3955 x 18,6 % = 735,63; 1977,50 x 18,6 % = 367,815, 367,82; 603 x 18,6 % = 112,158, 112,16."
+
+[[abweichung]]
+id = "lohn-selbst-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product does not compute the Kranken- and Pflegebeitrag of a voluntarily insured self-employed person; the calendar of #214 shows no contribution."
+
+[[abweichung]]
+id = "lohn-selbst-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the booking of own contributions as Privatentnahme and of the Künstlersozialabgabe as Betriebsausgabe belongs to open-decuma #213."

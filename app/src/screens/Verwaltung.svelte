@@ -11,9 +11,9 @@
   import { seg, route, setQuery, href } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { cent, dezimal, geld, typedNumber } from '../lib/buch'
+  import { cent, dezimal, geld, shownNumber, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
-  import { flag } from '../lib/app.svelte'
+  import { app, flag } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -61,8 +61,9 @@
         ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '' }
         for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
           for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
+        sv = { gruppen: [...(a.pension_groups ?? [])], an: !!a.employs_insured_staff, seit: a.self_employed_since ?? '', kseit: a.artistic_activity_since ?? '', eink: de(a.expected_artistic_income), ksk: a.insured_through_ksk == null ? '' : String(a.insured_through_ksk), status: !!a.asks_about_employment_status }
       }, (e) => (error = e))
-    if (teil === 'zahlungen' && estStand >= 0) query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}) }).then((r) => (ausblick = r), () => {})
+    if (teil === 'zahlungen' && estStand >= 0) query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}) }).then((r) => ((ausblick = r), estLaden(r.estimate_inputs)), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
 
@@ -114,8 +115,61 @@
   let weitere = $state('')
   let estStand = $state(0)
   const dez = (s: string) => s.replace(/\./g, '').replace(',', '.')
-  const estSetzen = (kind: 'forecast' | 'other_income' | 'prepayments', value: Record<string, string | boolean> | null, betrieb_id?: string) =>
+  const estSetzen = (kind: Schemas['InputKind'], value: Record<string, string | boolean | null> | null, betrieb_id?: string) =>
     tun(() => command('tax_payment.set_estimate_input', { year: jahr, kind, value, ...(betrieb_id ? { betrieb_id } : {}) }).then(() => estStand++), t('toast.gespeichert'))
+  // The further statements (#228), as typed: amounts in the notation of the UI language, empty is
+  // not stated. A form with nothing stated takes the statement back.
+  const LOHN = ['income', 'lohnsteuer', 'solidaritaetszuschlag', 'kirchensteuer', 'pension_employee', 'pension_employer'] as const
+  const VORSORGE = ['altersvorsorge', 'kv', 'pv', 'sonstige'] as const
+  const LAENDER = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH']
+  let lohn = $state<Record<string, string>>({})
+  let vorsorge = $state<Record<string, string>>({})
+  let vorsorgeJa = $state({ krankengeld: false, zuschuss: false })
+  let kirche = $state({ member: '', land: '', rk: '', postcode: '' })
+  let gewerbe = $state<Record<string, { financing_costs: string; holdings: boolean; real_estate: boolean }>>({})
+  const gewerbeBetriebe = $derived((app.info?.betriebe ?? []).filter((b) => b.taetigkeitsart === 'gewerbebetrieb'))
+  function estLaden(inputs: Schemas['StoredInput'][]) {
+    const v = (k: string, b?: string) => (inputs.find((x) => x.kind === k && (x.betrieb_id ?? undefined) === b)?.value ?? null) as Record<string, string | boolean | null> | null
+    const zahl_ = (x: unknown) => (x == null ? '' : shownNumber(String(x)))
+    const b0 = app.info?.betriebe[0]?.id
+    prognose = zahl_(b0 && v('forecast', b0)?.profit)
+    weitere = zahl_(v('other_income')?.amount)
+    const l = v('wages')
+    lohn = Object.fromEntries([...LOHN.map((k) => [k, zahl_(l?.[k])]), ['pension_cap_reduced', l?.pension_cap_reduced == null ? '' : String(l.pension_cap_reduced)]])
+    const o = v('vorsorge')
+    vorsorge = Object.fromEntries(VORSORGE.map((k) => [k, zahl_(o?.[k])]))
+    vorsorgeJa = { krankengeld: !!o?.krankengeld, zuschuss: !!o?.zuschuss }
+    const c = v('church')
+    kirche = { member: c ? String(c.member) : '', land: String(c?.land ?? ''), rk: c?.roman_catholic == null ? '' : String(c.roman_catholic), postcode: String(c?.postcode ?? '') }
+    estInputs = inputs
+  }
+  let estInputs = $state<Schemas['StoredInput'][]>([])
+  // The facts per Gewerbebetrieb, once both the statements and the Betriebe are read.
+  $effect(() => {
+    gewerbe = Object.fromEntries(gewerbeBetriebe.map((b) => {
+      const g = estInputs.find((x) => x.kind === 'business' && x.betrieb_id === b.id)?.value as Record<string, string | boolean | null> | undefined
+      return [b.id, { financing_costs: g?.financing_costs == null ? '' : shownNumber(String(g.financing_costs)), holdings: !!g?.holdings, real_estate: !!g?.real_estate }]
+    }))
+  })
+  const betraege = (keys: readonly string[], x: Record<string, string>) => Object.fromEntries(keys.filter((k) => x[k]).map((k) => [k, typedNumber(x[k])]))
+  const lohnSpeichern = () => {
+    const b = betraege(LOHN, lohn)
+    estSetzen('wages', b.income ? { ...b, ...(lohn.pension_cap_reduced ? { pension_cap_reduced: lohn.pension_cap_reduced === 'true' } : {}) } : null)
+  }
+  const vorsorgeSpeichern = () => {
+    const b = betraege(VORSORGE, vorsorge)
+    estSetzen('vorsorge', Object.keys(b).length ? { ...b, ...vorsorgeJa } : null)
+  }
+  const kircheSpeichern = () =>
+    estSetzen('church', !kirche.member ? null : kirche.member === 'false' ? { member: false } : {
+      member: true, land: kirche.land,
+      ...(kirche.land === 'BW' && kirche.rk ? { roman_catholic: kirche.rk === 'true' } : {}),
+      ...(kirche.land === 'BW' && kirche.postcode ? { postcode: kirche.postcode.trim() } : {}),
+    })
+  const gewerbeSpeichern = (id: string) => {
+    const g = gewerbe[id]
+    estSetzen('business', g.financing_costs || g.holdings || g.real_estate ? { ...(g.financing_costs ? { financing_costs: typedNumber(g.financing_costs) } : {}), holdings: g.holdings, real_estate: g.real_estate } : null, id)
+  }
   // The screen that answers an open point of the estimate (the texts name no Command, D-262).
   const EST_LINK: Record<string, [string, Key]> = {
     estimate_activity: ['#/steuern/einstellungen', 'vw.est.link.einstellungen'],
@@ -124,7 +178,8 @@
     estimate_reduction: ['#/steuern/verwaltung/antraege/vz', 'vw.z2.anpassen'],
   }
   const BASIS = { projection: 'vw.est.basis.projection', forecast: 'vw.est.basis.forecast', questionnaire: 'vw.est.basis.questionnaire', previous_year: 'vw.est.basis.previous_year', full_year: 'vw.est.basis.full_year' } as const
-  const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
+  // The taxes the Mandant pays (#229: by Mandantenart and activity, from the plan).
+  const EMPF = $derived((plan?.taxes ?? []).map((x) => [x, x === 'gewerbesteuer' ? 'gemeinde' : 'finanzamt'] as const))
   const mandat = (st_: string) => !!plan?.empfaenger.find((e) => e.steuerart === st_)?.sepa_mandat
   const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('tax_payment.set_recipient', { steuerart, stelle, sepa_mandat, valid_from: heute() }), t('toast.gespeichert'))
 
@@ -152,6 +207,21 @@
         const p = Object.fromEntries(keys.filter((k) => ant[`${k}:${j}`]).map((k) => [k, zahl(ant[`${k}:${j}`])]))
         if (Object.keys(p).length) await command('obligation.set_inputs', { year: j, ...p })
       }
+    }, t('toast.gespeichert'))
+
+  // The answers of a self-employed person behind the social insurance entries (#214).
+  const GRUPPEN = ['teaching', 'care', 'midwife', 'artist_or_publicist', 'handwerk', 'one_client'] as const
+  let sv = $state({ gruppen: [] as string[], an: false, seit: '', kseit: '', eink: '', ksk: '', status: false })
+  let svAuf = $state('')
+  const svAntworten = (id: string) =>
+    tun(async () => {
+      await command(
+        'obligation.set_inputs',
+        id === 'kuenstlersozialkasse'
+          ? { year: jahr, ...(sv.kseit ? { artistic_activity_since: sv.kseit } : {}), ...(sv.eink ? { expected_artistic_income: zahl(sv.eink) } : {}), ...(sv.ksk ? { insured_through_ksk: sv.ksk === 'true' } : {}) }
+          : { pension_groups: sv.gruppen as (typeof GRUPPEN)[number][], employs_insured_staff: sv.an, asks_about_employment_status: sv.status, ...(sv.seit ? { self_employed_since: sv.seit } : {}) },
+      )
+      svAuf = ''
     }, t('toast.gespeichert'))
 
   // ---------- Gewinnausschüttung ----------
@@ -307,6 +377,8 @@
   type FsePerson = { first_name: string; last_name: string; date_of_birth: string; street: string; postcode: string; city: string }
   let fse = $state<Record<string, string>>({ finanzamt: '', profit1: '', profit2: '', kleinunternehmer: '', besteuerung: '', einlage: '', sacheinlage: '', eingezahlt: '', treuhand: '', gewinnermittlung: '', religion: '' })
   let fseKeineStnr = $state(false)
+  const eun = $derived(app.info?.mandantenart === 'natuerliche_person')
+  const gruendungTage = $derived(eun ? (['start'] as const) : (['beurkundung', 'eintragung', 'start'] as const))
   let fsePersonen = $state<FsePerson[]>([{ first_name: '', last_name: '', date_of_birth: '', street: '', postcode: '', city: '' }])
   let fseErgebnis = $state<Schemas['FragebogenDatei'] | null>(null)
   let fseError = $state<unknown>(null)
@@ -507,7 +579,7 @@
         {#each kalender.entries as e (e.id)}
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
-              <span class="strong">{e.pflicht}</span>
+              <span class="strong">{e.pflicht}</span>{#if e.voluntary}<span class="quiet">{` · ${t('vw.kal.freiwillig')}`}</span>{/if}
               <p class="quiet">{[e.date ? datum(e.date) : '', e.notice, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.question}
                 <p class="note" data-testid="frage-{e.id}">{e.question}</p>
@@ -528,6 +600,26 @@
                   <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
                 </form>
                 {/if}
+              {/if}
+              {#if (e.id === 'rentenversicherung' || e.id === 'kuenstlersozialkasse') && (e.question || svAuf === e.id)}
+                <form class="inline-form" data-testid="sv-{e.id}" onsubmit={(ev) => (ev.preventDefault(), svAntworten(e.id))}>
+                  {#if e.id === 'rentenversicherung'}
+                    <fieldset class="field"><legend>{t('vw.sv.gruppen')}</legend>
+                      {#each GRUPPEN as g (g)}<label><input type="checkbox" value={g} bind:group={sv.gruppen} /> {t(`vw.sv.g.${g}` as Key)}</label>{/each}
+                      <span class="quiet">{t('vw.sv.keine')}</span>
+                    </fieldset>
+                    <label><input type="checkbox" bind:checked={sv.an} /> <span use:tip={t('vw.sv.an.tip')}>{t('vw.sv.an')}</span></label>
+                    <label class="field"><span>{t('vw.sv.seit')}</span><input type="date" bind:value={sv.seit} /></label>
+                    <label><input type="checkbox" bind:checked={sv.status} /> {t('vw.sv.status')}</label>
+                  {:else}
+                    <label class="field"><span>{t('vw.sv.ksk.seit')}</span><input type="date" bind:value={sv.kseit} /></label>
+                    <label class="field"><span>{t('vw.sv.ksk.einkommen', { jahr })}</span><input inputmode="decimal" bind:value={sv.eink} /></label>
+                    <label class="field"><span>{t('vw.sv.ksk.versichert')}</span><select bind:value={sv.ksk}><option value=""></option><option value="true">{t('vw.g2.fb.ja')}</option><option value="false">{t('vw.g2.fb.nein')}</option></select></label>
+                  {/if}
+                  <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
+                </form>
+              {:else if e.id === 'rentenversicherung' || e.id === 'kuenstlersozialkasse'}
+                <button type="button" class="link-btn quiet" onclick={() => (svAuf = e.id)}>{t('vw.sv.aendern')}</button>
               {/if}
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
@@ -689,10 +781,13 @@
     {#if gruendung}
       {@const g = gruendung}
       <form class="inline-form" onsubmit={gruendungSetzen}>
-        {#each ['beurkundung', 'eintragung', 'start'] as const as k}
+        <!-- Beurkundung, Handelsregister and the kind of start are those of a company; an Einzelunternehmen has only its start. -->
+        {#each gruendungTage as k}
           <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={g.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
         {/each}
+        {#if !eun}
         <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each ['new', 'vorratsgesellschaft', 'firmenmantel'] as const as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
+        {/if}
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
           <label class="field"><span>{t('vw.g2.einstellung')}</span><input type="date" data-testid="gruendung-einstellung" value={g.tage.erste_einstellung ?? ''} oninput={(e) => (gt.erste_einstellung = e.currentTarget.value)} /></label>
@@ -729,7 +824,7 @@
         {#if uebermittelt}
           <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead.eric')}</p>
         {:else}
-          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead')} {t('vw.g2.fb.weg')} <a href="https://www.elster.de/eportal/formulare-leistungen/alleformulare/fsekapg" target="_blank" rel="noopener">{t('vw.g2.fb.elster')}</a></p>
+          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead')} {t(eun ? 'vw.g2.fb.weg.eun' : 'vw.g2.fb.weg')} <a href={`https://www.elster.de/eportal/formulare-leistungen/alleformulare/${eun ? 'fseeun' : 'fsekapg'}`} target="_blank" rel="noopener">{t('vw.g2.fb.elster')}</a></p>
         {/if}
         <form class="inline-form" onsubmit={fragebogen}>
           <label class="field"><span>{t('vw.g2.fb.taetigkeit')}</span><input bind:value={fbf.taetigkeit} /></label>
@@ -767,12 +862,15 @@
           <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.fse.gewinn2', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) + 1 })}</span><input inputmode="decimal" bind:value={fse.profit2} /></label>
           <label class="field"><span>{t('vw.fse.ku')}</span><select bind:value={fse.kleinunternehmer}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['applies', 'waived'] as k (k)}<option value={k}>{t(`vw.fse.ku.${k}` as Key)}</option>{/each}</select></label>
           <label class="field"><span>{t('vw.fse.best')}</span><select bind:value={fse.besteuerung}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['soll', 'ist_umsatz', 'ist_befreiung', 'ist_freier_beruf'] as k (k)}<option value={k}>{t(`vw.fse.best.${k}` as Key)}</option>{/each}</select></label>
-          <label class="field"><span>{t('vw.fse.einlage')}</span><select bind:value={fse.einlage}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['bar', 'sach'] as k (k)}<option value={k}>{t(`vw.fse.einlage.${k}` as Key)}</option>{/each}</select></label>
-          {#if fse.einlage === 'sach'}<label class="field"><span>{t('vw.fse.sacheinlage')}</span><input bind:value={fse.sacheinlage} /></label>{/if}
-          <label class="field"><span>{t('vw.fse.eingezahlt')}</span><input inputmode="decimal" bind:value={fse.eingezahlt} /></label>
-          <label class="field"><span>{t('vw.fse.treuhand')}</span><select bind:value={fse.treuhand}><option value="">{t('vw.g2.fb.offen')}</option><option value="ja">{t('vw.g2.fb.ja')}</option><option value="nein">{t('vw.g2.fb.nein')}</option></select></label>
+          <!-- The data set of a Kapitalgesellschaft asks for its Einlage, that of an Einzelunternehmen for the owner's Religion (elsterfse). -->
+          {#if !eun}
+            <label class="field"><span>{t('vw.fse.einlage')}</span><select bind:value={fse.einlage}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['bar', 'sach'] as k (k)}<option value={k}>{t(`vw.fse.einlage.${k}` as Key)}</option>{/each}</select></label>
+            {#if fse.einlage === 'sach'}<label class="field"><span>{t('vw.fse.sacheinlage')}</span><input bind:value={fse.sacheinlage} /></label>{/if}
+            <label class="field"><span>{t('vw.fse.eingezahlt')}</span><input inputmode="decimal" bind:value={fse.eingezahlt} /></label>
+            <label class="field"><span>{t('vw.fse.treuhand')}</span><select bind:value={fse.treuhand}><option value="">{t('vw.g2.fb.offen')}</option><option value="ja">{t('vw.g2.fb.ja')}</option><option value="nein">{t('vw.g2.fb.nein')}</option></select></label>
+          {/if}
           <label class="field"><span>{t('vw.fse.gew')}</span><select bind:value={fse.gewinnermittlung}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['einnahmenueberschussrechnung', 'betriebsvermoegensvergleich'] as k (k)}<option value={k}>{t(`vw.fse.gew.${k}` as Key)}</option>{/each}</select></label>
-          <label class="field"><span>{t('vw.fse.religion')}</span><input inputmode="numeric" maxlength="2" bind:value={fse.religion} /></label>
+          {#if eun}<label class="field"><span>{t('vw.fse.religion')}</span><input inputmode="numeric" maxlength="2" bind:value={fse.religion} /></label>{/if}
         </div>
         <h4 class="titel">{t('vw.fse.personen')}</h4>
         {#each fsePersonen as pe, i (i)}
@@ -975,6 +1073,7 @@
     <p class="quiet">{t('vw.z2.empf.lead')}</p>
     {#if ausblick}
       {@const o = ausblick}
+      {#if o.abschlusszahlungen.length || o.hochrechnung}
       <h3 class="titel">{t('vw.z2.ausblick')}</h3>
       <ul class="rows" data-testid="ausblick">
         {#each o.abschlusszahlungen as a (a.steuerart)}
@@ -988,6 +1087,7 @@
           <li><span class="strong">{t('vw.z2.diff')}</span><span class="amount strong">{geld(h.difference)}</span></li>
         {/if}
       </ul>
+      {/if}
       {#if o.hochrechnung}
         <form class="inline-form" onsubmit={(e) => (e.preventDefault(), (schwelleGesetzt = schwelle))}>
           <label class="field"><span>{t('vw.z2.schwelle')}</span><input inputmode="decimal" bind:value={schwelle} /></label>
@@ -1018,7 +1118,7 @@
           {#each e.steps as s (s.key)}
             <li><div class="was"><span>{s.label}</span><p class="quiet">{s.norm}</p></div><span class="amount">{geld(s.amount)}</span></li>
           {/each}
-          <li><span class="strong">{t('vw.est.summe')}</span><span class="amount strong">{geld(e.total)}</span></li>
+          <li><span class="strong">{t('vw.est.summe')}</span><span class="amount strong" data-testid="est-summe">{geld(e.total)}</span></li>
           {#if r}
             <li><span>{t('vw.est.gezahlt')}</span><span class="amount">{geld(r.paid)}</span></li>
             {#each r.due as v (v.due + v.tax)}
@@ -1032,19 +1132,72 @@
         <ul class="quiet" data-testid="est-annahmen">
           {#each e.notes as n (n.code)}<li>{#if n.question}<strong>{t('vw.est.frage')}:</strong>&nbsp;{/if}{n.text}{#if EST_LINK[n.code]}&nbsp;<a href={EST_LINK[n.code][0]}>{t(EST_LINK[n.code][1])}</a>{/if}</li>{/each}
         </ul>
-        <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), e.betriebe[0] && estSetzen('forecast', prognose ? { profit: dez(prognose) } : null, e.betriebe[0].betrieb_id))}>
-          <label class="field"><span>{t('vw.est.prognose', { b: e.betriebe[0]?.bezeichnung ?? '' })}</span><input inputmode="decimal" bind:value={prognose} data-testid="est-prognose" /></label>
-          <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
-        </form>
-        <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), estSetzen('other_income', weitere ? { amount: dez(weitere) } : null))}>
-          <label class="field"><span>{t('vw.est.weitere')}</span><input inputmode="decimal" bind:value={weitere} data-testid="est-weitere" /></label>
-          <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
-        </form>
         <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), (schwelleGesetzt = schwelle))}>
           <label class="field"><span>{t('vw.z2.schwelle')}</span><input inputmode="decimal" bind:value={schwelle} /></label>
           <button class="btn" disabled={busy}>{t('vw.est.rechnen')}</button>
         </form>
         {#if e.notice}<Naechster text={e.notice} /><p class="actions left"><a class="btn primary" href="#/steuern/verwaltung/antraege/vz">{t('vw.z2.anpassen')}</a></p>{/if}
+      {/if}
+      {#if o.income_tax || o.income_tax_question}
+        {@const b0 = app.info?.betriebe[0]}
+        <h4>{t('vw.est.angaben')}</h4>
+        <p class="quiet">{t('vw.est.angaben.lead')}</p>
+        <div class="est-angaben" data-testid="est-angaben">
+          {#if b0}
+            <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), estSetzen('forecast', prognose ? { profit: dez(prognose) } : null, b0.id))}>
+              <label class="field"><span>{t('vw.est.prognose', { b: b0.name })}</span><input inputmode="decimal" bind:value={prognose} data-testid="est-prognose" /></label>
+              <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+            </form>
+          {/if}
+          <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), estSetzen('other_income', weitere ? { amount: dez(weitere) } : null))}>
+            <label class="field"><span>{t('vw.est.weitere')}</span><input inputmode="decimal" bind:value={weitere} data-testid="est-weitere" /></label>
+            <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+          </form>
+          <details data-testid="est-lohn">
+            <summary>{t('vw.est.lohn')}</summary>
+            <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), lohnSpeichern())}>
+              {#each LOHN as k (k)}<label class="field"><span>{t(`vw.est.lohn.${k}` as Key)}</span><input inputmode="decimal" bind:value={lohn[k]} /></label>{/each}
+              <label class="field"><span>{t('vw.est.lohn.pension_cap_reduced')}</span><select bind:value={lohn.pension_cap_reduced}><option value="">{t('vw.est.offen')}</option><option value="true">{t('vw.est.ja')}</option><option value="false">{t('vw.est.nein')}</option></select></label>
+              <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+            </form>
+          </details>
+          <details data-testid="est-vorsorge">
+            <summary>{t('vw.est.vorsorge')}</summary>
+            <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), vorsorgeSpeichern())}>
+              {#each VORSORGE as k (k)}<label class="field"><span>{t(`vw.est.vorsorge.${k}` as Key)}</span><input inputmode="decimal" bind:value={vorsorge[k]} /></label>{/each}
+              <label class="check"><input type="checkbox" bind:checked={vorsorgeJa.krankengeld} /> <span>{t('vw.est.vorsorge.krankengeld')}</span></label>
+              <label class="check"><input type="checkbox" bind:checked={vorsorgeJa.zuschuss} /> <span>{t('vw.est.vorsorge.zuschuss')}</span></label>
+              <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+            </form>
+          </details>
+          <details data-testid="est-kirche">
+            <summary>{t('vw.est.kirche')}</summary>
+            <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), kircheSpeichern())}>
+              <label class="field"><span>{t('vw.est.kirche.member')}</span><select bind:value={kirche.member}><option value="">{t('vw.est.offen')}</option><option value="true">{t('vw.est.ja')}</option><option value="false">{t('vw.est.nein')}</option></select></label>
+              {#if kirche.member === 'true'}
+                <label class="field"><span>{t('vw.est.kirche.land')}</span><select bind:value={kirche.land} required><option value=""></option>{#each LAENDER as l (l)}<option value={l}>{t(`land.${l}` as Key) || l}</option>{/each}</select></label>
+                {#if kirche.land === 'BW'}
+                  <label class="field"><span>{t('vw.est.kirche.rk')}</span><select bind:value={kirche.rk}><option value="">{t('vw.est.offen')}</option><option value="true">{t('vw.est.kirche.rk.ja')}</option><option value="false">{t('vw.est.kirche.rk.nein')}</option></select></label>
+                  <label class="field"><span>{t('vw.est.kirche.plz')}</span><input inputmode="numeric" autocomplete="postal-code" maxlength="5" bind:value={kirche.postcode} /></label>
+                {/if}
+              {/if}
+              <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+            </form>
+          </details>
+          {#each gewerbeBetriebe as b (b.id)}
+            {#if gewerbe[b.id]}
+              <details data-testid="est-gewerbe">
+                <summary>{t('vw.est.gewerbe', { b: b.name })}</summary>
+                <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), gewerbeSpeichern(b.id))}>
+                  <label class="field"><span>{t('vw.est.gewerbe.financing_costs')}</span><input inputmode="decimal" bind:value={gewerbe[b.id].financing_costs} /></label>
+                  <label class="check"><input type="checkbox" bind:checked={gewerbe[b.id].holdings} /> <span>{t('vw.est.gewerbe.holdings')}</span></label>
+                  <label class="check"><input type="checkbox" bind:checked={gewerbe[b.id].real_estate} /> <span>{t('vw.est.gewerbe.real_estate')}</span></label>
+                  <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+                </form>
+              </details>
+            {/if}
+          {/each}
+        </div>
       {/if}
     {/if}
   {:else if teil === 'antraege' && id !== 'dfv'}
@@ -1160,6 +1313,13 @@
 </section>
 
 <style>
+  .est-angaben details {
+    margin: var(--s3) 0;
+  }
+  .est-angaben summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
   .lead {
     margin: var(--s3) 0 var(--s5);
     font-size: var(--fs-lg);

@@ -383,6 +383,7 @@ async fn ein_unternehmer(ctx: &mut Ctx) -> Result<(), Error> {
 }
 
 /// A computed Meldungsstand of one version.
+#[derive(Clone)]
 pub struct Berechnet {
     pub version: regeln::Version,
     pub def: Definition,
@@ -727,6 +728,7 @@ pub(crate) async fn frist(ctx: &mut Ctx, z: &Zeitraum) -> Result<Option<Frist>, 
 }
 
 /// Everything known about one Meldung now.
+#[derive(Clone)]
 pub struct Stand {
     pub meldung: String,
     pub z: Zeitraum,
@@ -831,6 +833,18 @@ pub async fn zum_tag(ctx: &mut Ctx, tag: NaiveDate) -> Result<Option<Kurz>, Erro
 }
 
 pub async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
+    // Within one query the state cannot change: filing.list, the Zusammenfassende Meldung and a
+    // year-end read the same periods (#226).
+    let key = format!("decuma_meldung::stand {meldung}");
+    if let Some(s) = ctx.memo::<Stand>(&key) {
+        return Ok((*s).clone());
+    }
+    let s = stand_rechnen(ctx, meldung).await?;
+    ctx.memo_put(key, s.clone());
+    Ok(s)
+}
+
+async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     let v = Verlauf::laden(ctx).await?;
     let z = zeitraum_der_meldung(ctx, &v, meldung).await?;
     ein_unternehmer(ctx).await?;

@@ -7,17 +7,20 @@
 # the first failure (the gate); otherwise every step runs, so one loop shows every problem.
 # An oracle that did not run (not configured, SETUP missing) is printed as its own SKIPPED line; in a
 # step named oracles* it makes the run end with exit 3: skipped is a finding, never green.
+# One named reason is shown as SKIPPED but does not fail the run: ERiC plausibility (stage 3 of the
+# ELSTER oracle) needs the installation's own Hersteller-ID, which a development host does not have.
 STEP_PREFIX=${STEP_PREFIX:-test} STEP_FAILED="" STEP_SKIPPED="" STEP_RAN=0
 STEP_LOGS=${STEP_LOGS:-$(mktemp -d)}
 mkdir -p "$STEP_LOGS"
 
 STEP_SKIP='[1-9][0-9]* skipped \((oracle|validator) not configured\)|oracle: SETUP|skipped: oracle not configured'
+STEP_SKIP_NOTED='skipped \(needs Hersteller-ID\)'
 
 step_summary() {
   # nextest, cargo test (summed), the case runners, Playwright.
   { grep -hE '^ *Summary \[' "$1" | sed -E 's/^ *Summary \[[^]]*\] *//'
     grep -hE '^test result:' "$1" | awk '{p+=$4; f+=$6} END {if (NR) print "cargo test " p " passed, " f " failed"}'
-    grep -hE '^(domain cases|oracle cases|oracle cache|format cases|invariants|coverage):' "$1"
+    grep -hE '^(domain cases|oracle cases|oracle cache|format cases|elster fixtures|invariants|coverage):' "$1"
     grep -hE '^ +[0-9]+ (passed|failed|flaky|skipped)( |$)' "$1" | sed -E 's/^ +//; s/ \(.*//'
   } | paste -sd ';' | sed 's/;/; /g'
 }
@@ -41,6 +44,7 @@ step() {
       grep -hE "$STEP_SKIP" "$log" | awk '!seen[$0]++' | head -10 | sed "s/^/$STEP_PREFIX: $n SKIPPED oracle: /"
       case $n in oracles*) STEP_SKIPPED+=" $n" ;; esac
     fi
+    grep -hE "$STEP_SKIP_NOTED" "$log" | awk '!seen[$0]++' | head -10 | sed "s/^/$STEP_PREFIX: $n SKIPPED (not failing): /"
   else
     step_failures "$log" | sed 's/^/    /'
     echo "$STEP_PREFIX: $n FAILED $((SECONDS - s))s, log $log"
