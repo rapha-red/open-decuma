@@ -473,7 +473,9 @@ fn ausgeben(aus: Result<String, String>) -> u8 {
 /// Wissen of the search: the published knowledge base in `DECUMA_KNOWLEDGE_DIR` (Markdown), linked
 /// under `DECUMA_KNOWLEDGE_URL`; without the directory the index is empty.
 async fn wissen_laden(app: &crate::App) -> anyhow::Result<()> {
-    let dir = std::env::var("DECUMA_KNOWLEDGE_DIR").ok().filter(|d| !d.trim().is_empty());
+    let dir = std::env::var("DECUMA_KNOWLEDGE_DIR")
+        .ok()
+        .filter(|d| !d.trim().is_empty());
     let url = std::env::var("DECUMA_KNOWLEDGE_URL").unwrap_or_default();
     let n = decuma_auswertung::wissen::laden(&app.exec.pool, dir.as_deref().map(std::path::Path::new), &url)
         .await

@@ -338,7 +338,14 @@ impl Command for Suche {
                 f("page", &["name", "synonyms"]),
                 f(
                     "beleg",
-                    &["nummer", "aussteller", "rechnungsnummer", "belegart", "belegdatum", "brutto"],
+                    &[
+                        "nummer",
+                        "aussteller",
+                        "rechnungsnummer",
+                        "belegart",
+                        "belegdatum",
+                        "brutto",
+                    ],
                 ),
                 f("invoice", &["number", "customer", "text", "items", "date", "amount"]),
                 f("contact", &["number", "name", "city", "ust_idnr"]),

@@ -76,10 +76,7 @@ fn stufe(q: &str, term: &str) -> Option<(u8, f32)> {
             continue;
         }
         // A typing error only in a word of four letters or more: short ones match too much.
-        let best = woerter
-            .iter()
-            .map(|x| aehnlich(w, x))
-            .fold(0.0, f32::max);
+        let best = woerter.iter().map(|x| aehnlich(w, x)).fold(0.0, f32::max);
         if w.chars().count() < 4 || best < 0.5 {
             return None;
         }
@@ -121,6 +118,9 @@ mod tests {
         // pg_trgm: similarity('mahnugen', 'mahnungen') = 7 / 12
         assert!((aehnlich("mahnugen", "mahnungen") - 7.0 / 12.0).abs() < 1e-6);
         assert_eq!(normal("Gewinn- und Verlustrechnung"), "gewinn und verlustrechnung");
-        assert_eq!(normal("Lohnsteuer-Anmeldung Übersicht"), "lohnsteuer anmeldung uebersicht");
+        assert_eq!(
+            normal("Lohnsteuer-Anmeldung Übersicht"),
+            "lohnsteuer anmeldung uebersicht"
+        );
     }
 }

@@ -31,7 +31,8 @@ const WURZEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 #[test]
 fn navigation_cases() {
-    let d: Datei = toml::from_str(&std::fs::read_to_string(format!("{WURZEL}/tests/cases/search/pages.toml")).unwrap()).unwrap();
+    let d: Datei =
+        toml::from_str(&std::fs::read_to_string(format!("{WURZEL}/tests/cases/search/pages.toml")).unwrap()).unwrap();
     let mut fehler = vec![];
     for f in &d.fall {
         let r = seiten::suchen(&f.text, |n| f.hat.as_ref().is_none_or(|h| h.iter().any(|x| x == n)));
@@ -44,10 +45,20 @@ fn navigation_cases() {
                 && (f.command.is_none() || r[0].1.command == f.command)
         };
         if !ok {
-            fehler.push(format!("{} ({}): {:?} gave {:?}", f.id, f.klasse, f.text, r.iter().take(3).map(|x| &x.1.href).collect::<Vec<_>>()));
+            fehler.push(format!(
+                "{} ({}): {:?} gave {:?}",
+                f.id,
+                f.klasse,
+                f.text,
+                r.iter().take(3).map(|x| &x.1.href).collect::<Vec<_>>()
+            ));
         }
     }
-    println!("search page cases: {} passed, {} failed", d.fall.len() - fehler.len(), fehler.len());
+    println!(
+        "search page cases: {} passed, {} failed",
+        d.fall.len() - fehler.len(),
+        fehler.len()
+    );
     assert!(fehler.is_empty(), "{}", fehler.join("\n"));
 }
 
@@ -57,12 +68,19 @@ fn register_names_routes_of_the_app() {
     let routes = std::fs::read_to_string(format!("{WURZEL}/app/src/lib/routes.ts")).unwrap();
     let routes: Vec<Vec<&str>> = routes
         .lines()
-        .filter_map(|l| l.trim().strip_prefix("'/")?.split_once('\'').map(|(r, _)| r.split('/').collect()))
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("'/")?
+                .split_once('\'')
+                .map(|(r, _)| r.split('/').collect())
+        })
         .collect();
     for s in seiten::REGISTER.iter() {
         let teile: Vec<&str> = s.href.trim_start_matches("#/").split('/').collect();
         assert!(
-            routes.iter().any(|r| r.len() == teile.len() && r.iter().zip(&teile).all(|(a, b)| a.starts_with(':') || a == b)),
+            routes
+                .iter()
+                .any(|r| r.len() == teile.len() && r.iter().zip(&teile).all(|(a, b)| a.starts_with(':') || a == b)),
             "{} is no route of app/src/lib/routes.ts",
             s.href
         );

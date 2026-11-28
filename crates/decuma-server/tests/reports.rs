@@ -1199,10 +1199,18 @@ impl Passt {
     fn auf(&self, h: &Value) -> bool {
         self.kind.as_ref().is_none_or(|k| h["kind"] == k.as_str())
             && self.enthaelt.as_ref().is_none_or(|s| {
-                format!("{} {}", h["zeile"].as_str().unwrap_or(""), h["href"].as_str().unwrap_or("")).contains(s.as_str())
+                format!(
+                    "{} {}",
+                    h["zeile"].as_str().unwrap_or(""),
+                    h["href"].as_str().unwrap_or("")
+                )
+                .contains(s.as_str())
             })
             && self.datum.as_ref().is_none_or(|d| h["date"] == d.as_str())
-            && self.betrag.as_ref().is_none_or(|b| h["amount"].as_str().is_some_and(|a| dec(&json!(a)) == dec(&json!(b))))
+            && self
+                .betrag
+                .as_ref()
+                .is_none_or(|b| h["amount"].as_str().is_some_and(|a| dec(&json!(a)) == dec(&json!(b))))
             && self.command.as_ref().is_none_or(|c| h["command"] == c.as_str())
     }
 }
@@ -1244,9 +1252,13 @@ struct Suchfaelle {
 async fn search_cases() {
     let i = seeded("2026-11-28T09:00:00Z", Some("muster-gmbh")).await;
     let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let n = decuma_auswertung::wissen::laden(&i.app.exec.pool, Some(&wurzel.join("tests/fixtures/knowledge")), "https://kb.example")
-        .await
-        .unwrap();
+    let n = decuma_auswertung::wissen::laden(
+        &i.app.exec.pool,
+        Some(&wurzel.join("tests/fixtures/knowledge")),
+        "https://kb.example",
+    )
+    .await
+    .unwrap();
     assert_eq!(n, 4, "drafts and Offene Punkte stay out");
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
@@ -1256,21 +1268,42 @@ async fn search_cases() {
     let mut fehler = vec![];
     for f in &d.fall {
         let r = i.q(&t, &m, "search", json!({ "text": f.text, "je_art": 20 })).await;
-        let hits: Vec<&Value> = r["groups"].as_array().unwrap().iter().flat_map(|g| g["hits"].as_array().unwrap()).collect();
+        let hits: Vec<&Value> = r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g["hits"].as_array().unwrap())
+            .collect();
         let mut left: Vec<&Value> = hits.iter().take(f.menge.len()).copied().collect();
         let ok = (!f.keine || hits.is_empty())
             && f.erste.as_ref().is_none_or(|p| hits.first().is_some_and(|h| p.auf(h)))
             && f.reihe.len() <= hits.len()
             && f.reihe.iter().zip(&hits).all(|(p, h)| p.auf(h))
-            && f.menge.iter().all(|p| left.iter().position(|h| p.auf(h)).map(|x| left.remove(x)).is_some())
+            && f.menge
+                .iter()
+                .all(|p| left.iter().position(|h| p.auf(h)).map(|x| left.remove(x)).is_some())
             && !f.nicht.iter().any(|p| hits.iter().any(|h| p.auf(h)))
-            && f.anzahl.iter().all(|(k, n)| r["groups"].as_array().unwrap().iter().any(|g| g["kind"] == k.as_str() && g["count"] == *n));
+            && f.anzahl.iter().all(|(k, n)| {
+                r["groups"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|g| g["kind"] == k.as_str() && g["count"] == *n)
+            });
         if !ok {
-            let top: Vec<String> = hits.iter().take(4).map(|h| format!("{} {} {} {}", h["kind"], h["zeile"], h["date"], h["amount"])).collect();
+            let top: Vec<String> = hits
+                .iter()
+                .take(4)
+                .map(|h| format!("{} {} {} {}", h["kind"], h["zeile"], h["date"], h["amount"]))
+                .collect();
             fehler.push(format!("{} ({}): {:?} gave {top:?}", f.id, f.klasse, f.text));
         }
     }
-    println!("search object cases: {} passed, {} failed", d.fall.len() - fehler.len(), fehler.len());
+    println!(
+        "search object cases: {} passed, {} failed",
+        d.fall.len() - fehler.len(),
+        fehler.len()
+    );
     assert!(fehler.is_empty(), "{}", fehler.join("\n"));
 
     // A function names a Command of the catalogue; every Command of the register exists.
@@ -1285,7 +1318,18 @@ async fn search_cases() {
 
     // 95th percentile under 100 ms on the seed (the server's own time, one round trip each).
     let mut ms = vec![];
-    for q in ["Muster", "BWA", "AR-2026", "238,00", "19.03.2026", "Papier", "Beispiel AG", "Rechnung", "Mahnugen", "Verzugszinsen"] {
+    for q in [
+        "Muster",
+        "BWA",
+        "AR-2026",
+        "238,00",
+        "19.03.2026",
+        "Papier",
+        "Beispiel AG",
+        "Rechnung",
+        "Mahnugen",
+        "Verzugszinsen",
+    ] {
         for _ in 0..4 {
             let t0 = Instant::now();
             i.q(&t, &m, "search", json!({ "text": q })).await;
@@ -1311,17 +1355,48 @@ async fn search_stays_in_the_mandant() {
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&ta), None, json!({})).await;
     let ma = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
     let (tb, mb) = i.neu("andere@example.com", "juristische_person").await;
-    i.ok(&tb, &mb, "business_partner.create", json!({ "roles": ["lieferant"], "name": "Fremdlieferant Beispiel KG" })).await;
-    i.buchen(&tb, &mb, "2026-11-02", "Übersetzungshonorare Fremdmandant", &[("1800", "s", "16660.00"), ("4400", "h", "16660.00")])
-        .await;
+    i.ok(
+        &tb,
+        &mb,
+        "business_partner.create",
+        json!({ "roles": ["lieferant"], "name": "Fremdlieferant Beispiel KG" }),
+    )
+    .await;
+    i.buchen(
+        &tb,
+        &mb,
+        "2026-11-02",
+        "Übersetzungshonorare Fremdmandant",
+        &[("1800", "s", "16660.00"), ("4400", "h", "16660.00")],
+    )
+    .await;
     for text in ["Fremdlieferant Beispiel", "Übersetzungshonorare", "16.660,00"] {
         let b = i.q(&tb, &mb, "search", json!({ "text": text })).await;
-        assert!(!b["groups"].as_array().unwrap().is_empty(), "{text}: B finds its own row: {b}");
+        assert!(
+            !b["groups"].as_array().unwrap().is_empty(),
+            "{text}: B finds its own row: {b}"
+        );
         let a = i.q(&ta, &ma, "search", json!({ "text": text })).await;
         assert_eq!(a["groups"], json!([]), "{text}: A finds nothing of B");
     }
-    decuma_server::zweiter_faktor_einschalten(&i.app, &ta, "muster-passwort-2026").await.unwrap();
-    let k = i.ok(&ta, &ma, "api_key.create", json!({ "name": "Suche", "approval_classes": [] })).await;
-    let a = i.q(k["token"].as_str().unwrap(), &ma, "search", json!({ "text": "Übersetzungshonorare" })).await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ta, "muster-passwort-2026")
+        .await
+        .unwrap();
+    let k = i
+        .ok(
+            &ta,
+            &ma,
+            "api_key.create",
+            json!({ "name": "Suche", "approval_classes": [] }),
+        )
+        .await;
+    let a = i
+        .q(
+            k["token"].as_str().unwrap(),
+            &ma,
+            "search",
+            json!({ "text": "Übersetzungshonorare" }),
+        )
+        .await;
     assert_eq!(a["groups"], json!([]), "A's API-Schlüssel finds nothing of B");
 }

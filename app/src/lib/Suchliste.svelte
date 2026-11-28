@@ -84,7 +84,7 @@
       aria-activedescendant={flach.length ? 'treffer-' + aktiv : undefined}
       onkeydown={taste}
     />
-    {#if overlay}<button type="button" class="esc" onclick={() => (such.offen = false)} aria-label={t('su.schliessen')}>Esc</button>{/if}
+    {#if overlay}<button type="button" class="esc" onclick={() => (such.offen = false)} aria-label={'Esc ' + t('su.schliessen')}>Esc</button>{/if}
   </div>
 
   <div class="treffer" id="suche-treffer" role="listbox" aria-label={t('su.title')}>

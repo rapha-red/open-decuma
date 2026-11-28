@@ -37,8 +37,11 @@ pub fn zerlegen(pfad: &str, md: &str) -> Vec<Abschnitt> {
         None => ("", md),
     };
     let feld = |n: &str| {
-        kopf.lines()
-            .find_map(|l| l.strip_prefix(n)?.strip_prefix(':').map(|v| v.trim().trim_matches('"').to_string()))
+        kopf.lines().find_map(|l| {
+            l.strip_prefix(n)?
+                .strip_prefix(':')
+                .map(|v| v.trim().trim_matches('"').to_string())
+        })
     };
     if feld("status").as_deref() == Some("draft") {
         return vec![];
@@ -155,7 +158,9 @@ mod tests {
         let md = "---\ntitle: Muster-Dokument\nstatus: stable\n---\n\n# Muster-Dokument\n\nVorrede.\n\n## Ergebnis\n\nEins.\n\n### Grenze, § 1\n\nZwei.\n\n## Offene Punkte\n\nIntern.\n";
         let a = zerlegen("bereich/muster", md);
         assert_eq!(
-            a.iter().map(|x| (x.ueberschrift.as_str(), x.anker.as_str(), x.text.as_str())).collect::<Vec<_>>(),
+            a.iter()
+                .map(|x| (x.ueberschrift.as_str(), x.anker.as_str(), x.text.as_str()))
+                .collect::<Vec<_>>(),
             [("Ergebnis", "ergebnis", "Eins."), ("Grenze, § 1", "grenze--1", "Zwei.")]
         );
         assert_eq!(a[0].titel, "Muster-Dokument");
