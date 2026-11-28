@@ -546,12 +546,17 @@ class Angaben(TypedDict):
 
 
 class AngabenPayload(TypedDict):
+    artistic_activity_since: NotRequired[str | None]
     betriebsstaette: NotRequired[bool | None]
     eingaenge_eu: NotRequired[Decimal | str | None]
+    employs_insured_staff: NotRequired[bool | None]
     erloese_nichtunternehmer_eu: NotRequired[Decimal | str | None]
+    expected_artistic_income: NotRequired[Decimal | str | None]
     first_fiscal_year_start: NotRequired[str | None]
     kuenstler_entgelte_vorjahr: NotRequired[Decimal | str | None]
     kuenstlersozialabgabe_grundlage: NotRequired[KsaGrundlage | None]
+    pension_groups: NotRequired[list[PensionGroup] | None]
+    self_employed_since: NotRequired[str | None]
     versendungen_eu: NotRequired[Decimal | str | None]
     versicherte_beschaeftigte_vorjahr: NotRequired[bool | None]
     year: NotRequired[int | None]
@@ -9191,6 +9196,7 @@ Nutzungsart = Literal["laufend", "gegenstand"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
+PensionGroup = Literal["teaching", "care", "midwife", "artist_or_publicist", "handwerk", "one_client"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 PrepaidPeriod = Literal["payment", "supply"]
 PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
@@ -11182,7 +11188,7 @@ class Methods:
         return self.command("obligation.set_aside", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def obligation_set_inputs(self, payload: AngabenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kalender:
-        "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed."
+        "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed."
         return self.command("obligation.set_inputs", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def open_item_write_off_remainder(self, payload: ErlassenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgebucht:
@@ -12090,7 +12096,7 @@ class Methods:
         return self.query("oauth.request", payload)
 
     def obligation_calendar(self, payload: KalenderPayload) -> Kalender:
-        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
+        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
         return self.query("obligation.calendar", payload)
 
     def open_item_get(self, payload: PostenId) -> OffenerPosten:

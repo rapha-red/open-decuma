@@ -742,13 +742,13 @@ Commands:
   oauth.request
           Check an app's request to connect over OAuth and say who asks for what (the consent screen).
   obligation.calendar
-          The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
+          The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
   obligation.restore
           Takes a duty set aside up again.
   obligation.set_aside
           Sets a duty of the calendar aside ("betrifft mich nicht") with a required reason; it stays visible and can be taken up again.
   obligation.set_inputs
-          Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.
+          Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed.
   open_item.get
           One Offener Posten with its Buchung, Belege and payments.
   open_item.list

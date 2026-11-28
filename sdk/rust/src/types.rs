@@ -926,15 +926,25 @@ pub struct Angaben {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AngabenPayload {
+    /// The day the artistic or publicist activity was first taken up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artistic_activity_since: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betriebsstaette: Option<bool>,
     /// The statistical value of goods received from other member states in `jahr`, as above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eingaenge_eu: Option<rust_decimal::Decimal>,
+    /// Regularly employs an insured employee in connection with the activity (trainees count,
+    /// geringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employs_insured_staff: Option<bool>,
     /// Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
     /// member states, net, in `jahr`. Given, it replaces the value from the books for that year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erloese_nichtunternehmer_eu: Option<rust_decimal::Decimal>,
+    /// The expected Arbeitseinkommen in `year` from the artistic or publicist activity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_artistic_income: Option<rust_decimal::Decimal>,
     /// The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before
     /// it are not listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -945,6 +955,13 @@ pub struct AngabenPayload {
     /// abs2 (own advertising or use; only above the limit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kuenstlersozialabgabe_grundlage: Option<KsaGrundlage>,
+    /// A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her
+    /// activity as she sees it; empty: none of them. Decuma never decides the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pension_groups: Option<Vec<PensionGroup>>,
+    /// The day the self-employed activity was taken up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_employed_since: Option<chrono::NaiveDate>,
     /// The statistical value of goods sent to other member states in `jahr`, sales or not; the
     /// larger of it and the books counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10517,6 +10534,23 @@ pub struct PayrollTotals {
     pub total_costs: rust_decimal::Decimal,
 }
 
+/// A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PensionGroup {
+    #[serde(rename = "teaching")]
+    Teaching,
+    #[serde(rename = "care")]
+    Care,
+    #[serde(rename = "midwife")]
+    Midwife,
+    #[serde(rename = "artist_or_publicist")]
+    ArtistOrPublicist,
+    #[serde(rename = "handwerk")]
+    Handwerk,
+    #[serde(rename = "one_client")]
+    OneClient,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PersonIdnr {
     pub idnr: String,
@@ -18279,7 +18313,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Kalender>, crate::Error> {
         self.command("obligation.set_aside", payload, opts).await
     }
-    /// Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.
+    /// Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed.
     pub async fn obligation_set_inputs(
         &self,
         payload: &AngabenPayload,
@@ -19795,7 +19829,7 @@ impl crate::Client {
     pub async fn oauth_request(&self, payload: &Anfrage) -> Result<crate::Outcome<AnfrageInfo>, crate::Error> {
         self.query("oauth.request", payload).await
     }
-    /// The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
+    /// The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
     pub async fn obligation_calendar(
         &self,
         payload: &KalenderPayload,

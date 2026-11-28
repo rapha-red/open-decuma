@@ -345,8 +345,8 @@ pub fn kalender(w: &Werte, jahr: i32, f: &Fakten, sp: Sprache) -> Vec<Eintrag> {
     v
 }
 
-/// A group of § 2 Satz 1 SGB VI as the self-employed person names it (kb
-/// lohn/sozialversicherung-selbststaendiger.md); Decuma never decides it.
+// Source: kb lohn/sozialversicherung-selbststaendiger.md.
+/// A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PensionGroup {
