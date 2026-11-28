@@ -23,7 +23,8 @@ use crate::{actor_json, betrieb, hat_betrieb, internal, json, not_found, sha256,
 /// What the Belegablage accepts (configuration `DECUMA_BELEG_TYPES`, `DECUMA_BELEG_MAX_MB`,
 /// `DECUMA_BELEG_MAX_PAGES`), and the margin of the Kleinunternehmer warning in percent of the
 /// limit (`DECUMA_KLEINUNTERNEHMER_WARNUNG`, default 90), and the limits of the quality gate of
-/// pictures (`DECUMA_CAPTURE_LIMITS`, ADR 0053).
+/// pictures (`DECUMA_CAPTURE_LIMITS`, ADR 0053), and how often `beleg.read_again` may read one
+/// Beleg whose readings end without fields (`DECUMA_READ_AGAIN_MAX`, default 5).
 #[derive(Clone, Debug)]
 pub struct Grenzen {
     pub typen: Vec<String>,
@@ -31,6 +32,7 @@ pub struct Grenzen {
     pub max_seiten: usize,
     pub ku_warnung_prozent: Betrag,
     pub quality: Limits,
+    pub read_again_max: i64,
 }
 
 impl Default for Grenzen {
@@ -50,6 +52,7 @@ impl Default for Grenzen {
             max_seiten: 20,
             ku_warnung_prozent: Betrag::from(90),
             quality: Limits::default(),
+            read_again_max: 5,
         }
     }
 }
@@ -82,6 +85,11 @@ impl Grenzen {
         }
         if let Some(l) = var("DECUMA_CAPTURE_LIMITS") {
             g.quality = Limits::parse(&l).map_err(|e| format!("DECUMA_CAPTURE_LIMITS: {e}"))?;
+        }
+        if let Some(n) = var("DECUMA_READ_AGAIN_MAX") {
+            g.read_again_max = n
+                .parse()
+                .map_err(|_| format!("DECUMA_READ_AGAIN_MAX: {n:?} is no number"))?;
         }
         if let Some(p) = var("DECUMA_KLEINUNTERNEHMER_WARNUNG") {
             g.ku_warnung_prozent = p
@@ -1143,6 +1151,21 @@ async fn ust_idnr_trennen(ctx: &mut Ctx, f: &mut Felder) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether `beleg.read_again` may still read a Beleg: every answer or failure of the port is an
+/// Event; the first is the delivery's reading, each further one a re-read without a result (the
+/// Beleg is still unread).
+async fn reread_left(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    let max = ctx.services.get::<Grenzen>().map(|g| g.read_again_max).unwrap_or(5);
+    let n: i64 = sqlx::query_scalar(
+        "select count(*) from event where type in ('beleg.reading_failed', 'beleg.reading_outcome')
+           and payload->>'beleg_id' = $1",
+    )
+    .bind(beleg.to_string())
+    .fetch_one(ctx.db())
+    .await?;
+    Ok(n <= max)
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReadAgainPayload {
@@ -1196,6 +1219,15 @@ impl Command for BelegReadAgain {
                 .de("Dieser Beleg hat schon Belegdaten.")
                 .next("Correct them with beleg_data.correct.")
                 .next_de("Korrigiere sie, wenn etwas nicht stimmt."));
+        }
+        if !reread_left(ctx, p.beleg_id).await? {
+            return Err(Error::new(
+                Code::Conflict,
+                "this Beleg was read again without a result as often as allowed",
+            )
+            .de("Dieser Beleg wurde so oft wie erlaubt ohne Ergebnis erneut gelesen.")
+            .next("Enter the data of the Beleg by hand (beleg_data.correct).")
+            .next_de("Daten von Hand erfassen."));
         }
         let belegdaten = mit_port_lesen(ctx, &port, p.beleg_id, vorgang, &seiten).await?;
         let zustand = match vorgang {
@@ -1847,7 +1879,7 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
     Ok(Beleg {
         reading_outcome,
         hints,
-        can_read_again: unread && reading_offered(ctx).await?,
+        can_read_again: unread && reading_offered(ctx).await? && reread_left(ctx, beleg_id).await?,
         reading_failure: reading_failure.map(|r| if r { "retryable" } else { "final" }.into()),
         wartet_auf_berichtigung,
         beleg_id,

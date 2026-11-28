@@ -231,6 +231,7 @@ Everything comes from the environment.
 | `DECUMA_TIME_ZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
 | `DECUMA_FORMULARNAME_TAGE` | `serve` | Days after which a form name of the catalogue (Anträge, Fragebogen) is shown with the warning `formularname_alt`, default `365` |
 | `DECUMA_BELEG_TYPES`, `DECUMA_BELEG_MAX_MB`, `DECUMA_BELEG_MAX_PAGES` | `serve` | Accepted media types (comma-separated), size limit (default 25) and page limit (default 20) per Beleg |
+| `DECUMA_READ_AGAIN_MAX` | `serve` | How often `beleg.read_again` reads one Beleg whose readings end without fields before it refuses with "Daten von Hand erfassen" (default 5) |
 | `DECUMA_CAPTURE_LIMITS` | `serve`, `dev` | Limits of the quality gate a picture must meet before it is read (ADR 0053), as `key=value` pairs separated by commas over the defaults: `min_text_height=10` (height of a line of text on the prepared page, pixels), `min_sharpness=0.2`, `min_brightness=90` (paper after the contrast step, 0 to 255), `max_glare=0.02` (share of the page), `min_fill=0.3` (share of the picture); `file.quality_limits` shows them |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |

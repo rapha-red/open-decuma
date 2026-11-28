@@ -2029,3 +2029,36 @@ async fn a_structured_e_rechnung_reaches_the_decision_step() {
     assert_eq!(bereit(&i, &b).await, 1);
     i.ende().await;
 }
+
+/// `beleg.read_again` on a Beleg whose readings keep ending without fields stops after the
+/// configured number of re-reads (default 5): refused with the neutral next step, and
+/// `can_read_again` false, so a caller cannot loop a provider that charges per call.
+#[tokio::test]
+async fn reading_again_without_a_result_is_bounded() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("nochmal@example.com").await;
+    let bytes = pdf("r1");
+    i.fake
+        .scheitern(&hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)));
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    for _ in 0..5 {
+        let r = i
+            .ok(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+            .await;
+        assert_eq!(codes(&r), ["not_read"], "{r}");
+    }
+    let calls = i.fake.calls();
+    let (s, r) = i
+        .cmd(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Daten von Hand erfassen.")),
+        "{r}"
+    );
+    assert_eq!(i.fake.calls(), calls, "the provider is not asked again");
+    let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(d["can_read_again"], false);
+    i.ende().await;
+}
