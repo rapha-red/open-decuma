@@ -567,16 +567,20 @@ dialog::backdrop {
   font-weight: var(--fw-bold);
   border-left-color: var(--accent);
 }
-/* the top line of the main column (#238): the search field, Ctrl/Cmd+K */
+/* the top line of the main column (#238, D-357): a compact search field (Ctrl/Cmd+K) beside the bell */
 .top {
   display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 1180px;
   padding: var(--s3) var(--s7) 0;
 }
 .suchknopf {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  width: min(100%, 380px);
+  width: min(100%, 260px);
   min-height: 36px;
   padding: 0 var(--s2) 0 var(--s3);
   border: var(--hairline);
@@ -1544,9 +1548,6 @@ td.betrag {
   position: relative;
   color: var(--ink-2);
   text-decoration: none;
-}
-.brand .bell {
-  margin-left: auto;
 }
 /* `.side a` pads and left-borders every sidebar link; the bell is an icon button and must keep its 36 px */
 .side .brand a.bell {

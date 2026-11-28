@@ -196,7 +196,6 @@
     <nav class="side" aria-label={t('nav.label')}>
       <div class="brand">
         {@render wordmark()}
-        {@render bell()}
         <button type="button" class="icon-btn toggle" onclick={toggleRail} aria-expanded={!rail} aria-label={t(rail ? 'nav.aufklappen' : 'nav.einklappen')} use:tip={t(rail ? 'nav.aufklappen' : 'nav.einklappen')}><Icon name="sidebar" /></button>
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
@@ -228,10 +227,12 @@
     </header>
 
     <main class="main" bind:this={main} id="main">
+      <!-- D-357: a compact search field beside the bell; it opens the overlay, also by Ctrl/Cmd+K -->
       <header class="top">
         <button type="button" class="suchknopf" onclick={() => (such.offen = true)} aria-haspopup="dialog" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
           <Icon name="suche" size={16} /><span>{t('su.knopf')}</span><kbd>{mac ? '⌘' : t('su.strg')} K</kbd>
         </button>
+        {@render bell()}
       </header>
       {#if berater() && s[0] !== 'kanzlei'}
         <p class="als-team"><strong>{t('shell.als_berater', { mandant: app.meiner?.mandant_anzeigename ?? '' })}</strong> · <span use:tip={t('shell.berater.tip')}>{app.meiner?.permissions.verwalten ? t('recht.verwalten') : t('recht.buecher')}</span> · <a href="#/kanzlei">{t('shell.zur_kanzlei')}</a></p>

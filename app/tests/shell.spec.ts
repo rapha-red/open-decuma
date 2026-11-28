@@ -96,7 +96,7 @@ test('Benachrichtigungen: jede Zeile hat „Öffnen“, das zum Ziel führt; die
   await a11y(page)
   await keinQuerscrollen(page)
   if (!isMobile) {
-    const w = await page.locator('.side .bell svg').evaluate((e) => e.getBoundingClientRect().width)
+    const w = await page.locator('.top .bell svg').evaluate((e) => e.getBoundingClientRect().width)
     expect(w).toBeGreaterThanOrEqual(18)
   }
   await zeile.getByRole('button', { name: /Öffnen/ }).click()
