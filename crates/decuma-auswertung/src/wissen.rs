@@ -81,7 +81,9 @@ pub fn zerlegen(pfad: &str, md: &str) -> Vec<Abschnitt> {
                 }
                 continue;
             }
-            if h == "Offen" || h.starts_with("Offene Punkte") || h.starts_with("StB-Frage") {
+            // Internal headings, matched in lower case (any spelling of the case).
+            let k = h.to_lowercase();
+            if k == "offen" || k.starts_with("offene punkte") || k.starts_with("stb-frage") {
                 intern = Some(ebene);
                 if ebene <= 3 {
                     fertig(aktuell.take(), &titel, &mut aus);
