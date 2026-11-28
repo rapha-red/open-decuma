@@ -3935,6 +3935,18 @@ fn summe_knoten(k: &[Knoten], f: fn(&Knoten) -> Betrag) -> Betrag {
     k.iter().map(f).sum()
 }
 
+/// The checks of the year-end of `jahr` alone, as `closing.workbook` lists them, without the
+/// Abschlussbuchungen, the size class and the statements: what `attention.list` reads of a
+/// Wirtschaftsjahr that still runs (#226), with its Stichtag. An error where the workbook would
+/// refuse.
+pub async fn nur_pruefungen(ctx: &mut Ctx, jahr: i32) -> Result<(NaiveDate, Vec<Pruefung>), Error> {
+    let j = jahr_laden(ctx, jahr, true).await?;
+    let b = basis(ctx, &j).await?;
+    let pr = pruefungen(ctx, &j, &b).await?;
+    decuma_auswertung::ohne_position_pruefen(&b, &decuma_auswertung::bilanz(&b, Form::Kleinst).ohne)?;
+    Ok((j.stichtag, pr))
+}
+
 /// The Jahresabschluss of the books as posted, or with the closing entries not yet posted (the
 /// preview, never the basis of an Aufstellung).
 pub async fn werte(

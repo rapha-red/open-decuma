@@ -352,6 +352,7 @@ pub struct Pruefung {
     pub text: String,
 }
 
+#[derive(Clone)]
 pub struct Ergebnis {
     pub werte: Vec<Wert>,
     pub pruefungen: Vec<Pruefung>,
