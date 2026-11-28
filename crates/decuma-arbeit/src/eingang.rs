@@ -235,7 +235,7 @@ impl Command for WebhookEinliefern {
             });
         }
         grenzen.pruefen(&p.medientyp, &bytes)?;
-        let hash = ablage.ablegen(ctx, bytes, &p.medientyp).await?.to_vec();
+        let hash = ablage.store_page(ctx, bytes, &p.medientyp).await?.0.to_vec();
         let (e, ids) = einliefern_kanal(
             ctx,
             "webhook",
@@ -812,7 +812,7 @@ impl Command for EmailEmpfangen {
         let original = ablage.ablegen(ctx, raw, "message/rfc822").await?.to_vec();
         let mut belege = vec![];
         for (t, b) in anhaenge {
-            belege.push(ablage.ablegen(ctx, b, &t).await?.to_vec());
+            belege.push(ablage.store_page(ctx, b, &t).await?.0.to_vec());
         }
         let mut alle = vec![original.clone()];
         alle.extend(belege.iter().cloned());

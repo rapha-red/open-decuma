@@ -10,12 +10,13 @@ There are two ways in. Both see the same Commands, the same Freigaberichtlinie a
 
 | Port (trait in `decuma_ports`) | Service you register | Asked when | Answer |
 |---|---|---|---|
-| `Lesen::lesen(&[Seite])` | `Lesung(Arc<dyn Lesen>)` | inside `beleg.deliver`, once per Beleg | `Lesergebnis { felder, verbrauch }`: `felder` in the shape of `Belegdaten.felder` (docs/app-contract.md), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read |
+| `Lesen::lesen(&[Seite])` | `Lesung(Arc<dyn Lesen>)` | inside `beleg.deliver`, once per Beleg, with all its pages; a picture as its prepared copy (ADR 0053), never one below the quality limits | `Lesergebnis { felder, verbrauch }`: `felder` in the shape of `Belegdaten.felder` (docs/app-contract.md), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read |
 | `Entscheiden::entscheiden(&Frage)` | `Entscheidung { port, schwelle }` | after the Regeln on `case.ready`, when a read line has no Kategorie and no Kontierungsregel acted (ADR 0045) | `Antwort { wahrscheinlichkeiten, verbrauch }`: a probability per option of `Frage.optionen`, 0 to 1 |
 | `HinweisQuelle::hinweise(jahr, angaben, &[Seite])` | `Hinweisquelle(Arc<dyn HinweisQuelle>)` | `notice.create_from_beleg` | `Vec<HinweisVorschlag>`: title, norm and the proposed Angabe; the effect in euro is computed by the engine |
 
 The guarantees stay above the port, whatever you implement:
 
+- A picture is prepared before any port sees it (deskewed, cropped to the page, contrast; ADR 0053) and checked against the quality limits (`file.quality_limits`, `DECUMA_CAPTURE_LIMITS`): a page below them gets "Bitte neu aufnehmen" with one sentence why, and the port is not asked. `Seite.hash` is the content hash of what you receive; a page you read before has the same hash.
 - A provider never books. A reading becomes a Vorschlag the person confirms; a decision becomes a Vorschlag only when the most probable option of the closed set reaches your `schwelle`, else a Rückfrage (`kategorie_waehlen`) with the same options. An option outside the set is ignored; there is no default answer.
 - An `Err`, or an answer that is not Belegdaten, leaves the Beleg stored unread with the warning `not_read`, exactly as without a provider.
 - `verbrauch` (`Verbrauch { einheiten, kosten, modell }`, your provider's own count) becomes the Event `reading.usage` or `decision.usage`, so you meter from the outbox exactly once.
@@ -35,7 +36,8 @@ struct MyReader;
 impl Lesen for MyReader {
     fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, String>> {
         Box::pin(async move {
-            // Your provider: seiten[i].inhalt (bytes), .medientyp, .hash.
+            // Your provider: seiten[i].inhalt (bytes), .medientyp, .hash (SHA-256 of inhalt:
+            // the same bytes give the same hash, a cache key), .stored_hash (the page as stored).
             todo!("read the fields of the Beleg")
         })
     }

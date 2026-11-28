@@ -59,6 +59,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<journal::KontoBlatt>(),
         entry::<journal::KontoAnlegen>(),
         entry::<eingang::DateiAblegen>(),
+        entry::<eingang::QualityLimits>(),
         entry::<eingang::Einliefern>(),
         entry::<eingang::BelegReadAgain>(),
         entry::<eingang::Einstellungen>(),

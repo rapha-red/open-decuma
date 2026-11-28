@@ -105,7 +105,7 @@ export async function datei(url: string): Promise<Blob> {
 }
 
 /** Stores one file in the Belegablage (the file route next to the registry); returns its hash. */
-export async function hochladen(f: File): Promise<{ hash: string; size: number; media_type: string }> {
+export async function hochladen(f: File): Promise<Schemas['Abgelegt']> {
   // A HEIC picture often arrives without a media type; the instance checks the content anyway.
   ohneMandant('file.store')
   const typ = f.type || (/\.hei[cf]$/i.test(f.name) ? 'image/heic' : 'application/octet-stream')

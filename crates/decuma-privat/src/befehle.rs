@@ -933,6 +933,7 @@ impl Command for HinweisAusBeleg {
             let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
             s.push(decuma_ports::Seite {
                 hash: hex::encode(h),
+                stored_hash: hex::encode(h),
                 medientyp: d.medientyp,
                 inhalt,
             });

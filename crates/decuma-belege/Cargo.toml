@@ -13,13 +13,16 @@ decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
 futures = "0.3"
 hex = "0.4.3"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 object_store = { version = "0.14.2", features = ["aws", "fs"] }
 schemars = { version = "1.2.3", features = ["chrono04"] }
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "chrono"] }
+tokio = { version = "1.54.1", features = ["rt"] }
 
 [dev-dependencies]
 decuma-store = { version = "0.1.0", path = "../decuma-store" }
-serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["full"] }
+toml = "1.2.2"

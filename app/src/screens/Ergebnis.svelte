@@ -11,7 +11,7 @@
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
   import { kategorien, cent, geld, eingabe, dezimal, fragtErhalten, type Bezahlt, type Feld, type Kategorie } from '../lib/buch'
-  import type { Karte } from '../lib/belege.svelte'
+  import { trotzdem, type Karte } from '../lib/belege.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
@@ -102,14 +102,20 @@
   }
 </script>
 
-<article class="karte" class:attn={abgelehnt || karte.stand === 'fehler'} aria-label={karte.name}>
+<article class="karte" class:attn={abgelehnt || karte.stand === 'fehler' || karte.stand === 'neu_aufnehmen'} aria-label={karte.name}>
   <div class="rest">
     <h3>{(werte.aussteller || karte.name) + (karte.seiten > 1 ? ` · ${t('scan.seiten', { n: karte.seiten })}` : '')}</h3>
-    <span class="status" class:an={karte.stand === 'erhalten'} class:attn={karte.stand === 'fehler'}>{t(`karte.${karte.gebucht === 'rueckfrage' ? 'rueckfrage' : karte.gebucht ? 'gebucht' : karte.stand}` as Key)}</span>
+    <span class="status" class:an={karte.stand === 'erhalten'} class:attn={karte.stand === 'fehler' || karte.stand === 'neu_aufnehmen'}>{t(`karte.${karte.gebucht === 'rueckfrage' ? 'rueckfrage' : karte.gebucht ? 'gebucht' : karte.stand}` as Key)}</span>
   </div>
 
   {#if karte.stand === 'fehler'}
     <Refusal error={karte.error} />
+  {:else if karte.stand === 'neu_aufnehmen'}
+    <p role="alert">{karte.grund}</p>
+    <p class="actions left">
+      <button type="button" class="btn" use:tip={t('k3.ungelesen.tip')} onclick={() => trotzdem(karte)}>{t('k3.ungelesen')}</button>
+      <button type="button" class="btn" onclick={() => (karte.verworfen = true)}>{t('k3.verwerfen')}</button>
+    </p>
   {:else if e && abgelehnt}
     <p>{t('karte.dublette.abgelehnt')}</p>
     <Warnungen warnungen={karte.warnungen} />

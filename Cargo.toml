@@ -23,6 +23,18 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
+# Preparation of captured pictures (decuma-belege prepare): pixel loops and JPEG coding run in the
+# storing Command; optimized a 12 megapixel page takes about 1.2 s (#239 allows 2 s).
+[profile.dev.package.decuma-belege]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
 # Every dependency at opt-level 1 (the workspace crates stay unoptimized for debugging): the server
 # tests ran 205 s -> 129 s, and the browser tests run against a faster debug server. Built once per
 # Cargo.lock change (sccache), about 6 min at 3 jobs.

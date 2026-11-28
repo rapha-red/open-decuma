@@ -1652,3 +1652,59 @@ async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_ko
     );
     i.ende().await;
 }
+
+/// #239: a picture below the quality limits gets "Bitte neu aufnehmen" with why, and the reading
+/// port is never asked for it: not at the delivery, not when stored unread anyway, not on
+/// `beleg.read_again`. A good picture reaches the port as its prepared copy (content hash).
+#[tokio::test]
+async fn a_picture_below_the_quality_limits_never_reaches_the_reading_port() {
+    use decuma_belege::synthetic::Capture;
+    let i = start(true).await;
+    let (t, m) = i.gmbh("aufnahme@example.com").await;
+    let unscharf = Capture { blur: 6.0, ..Default::default() }.bytes();
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&unscharf));
+    let felder = json!({ "aussteller": { "wert": "Muster GmbH", "zustand": "gelesen" } });
+    i.fake.setzen(&hash, felder.clone());
+    let (s, d) = i.hochladen(&t, &m, unscharf, "image/jpeg").await;
+    assert_eq!((s, d["quality"]["accepted"].clone(), d["quality"]["problem"].clone()), (200, json!(false), json!("blurred")), "{d}");
+    let (s, r) = i.cmd(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    assert!(r["detail"].as_str().unwrap().starts_with("Bitte neu aufnehmen: Das Bild ist unscharf"), "{r}");
+    assert_eq!(r["retry_payload"], json!({ "skip_quality_check": true }), "{r}");
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]], "skip_quality_check": true })).await;
+    assert_eq!((b["belegdaten"].clone(), codes(&b)), (Value::Null, vec!["retake".to_string()]), "{b}");
+    let (_, again) = i.cmd(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(codes(&again), ["retake"], "{again}");
+    assert_eq!(i.fake.calls(), 0, "the reading port was asked");
+
+    let gut = Capture { angle: 5.0, ..Default::default() }.bytes();
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&gut));
+    i.fake.setzen(&hash, felder);
+    let (_, d) = i.hochladen(&t, &m, gut, "image/jpeg").await;
+    assert_eq!(d["quality"]["accepted"], true, "{d}");
+    assert_ne!(d["content_hash"], d["hash"]);
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert_eq!(b["belegdaten"]["felder"]["aussteller"]["wert"], "Muster GmbH", "{b}");
+    assert_eq!(i.fake.calls(), 1);
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(g["pages"][0]["content_hash"], d["content_hash"]);
+    let (_, f) = i.query(&t, &m, "file.get", json!({ "hash": d["content_hash"] })).await;
+    assert_eq!(f["media_type"], "image/jpeg", "the prepared copy is stored");
+    i.ende().await;
+}
+
+/// #239: the same bytes delivered twice give the same content hash, and the second delivery is
+/// marked as known.
+#[tokio::test]
+async fn the_same_bytes_twice_have_the_same_content_hash_and_are_known() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("bekannt@example.com").await;
+    let bytes = decuma_belege::synthetic::Capture { angle: -3.0, ..Default::default() }.bytes();
+    let (_, a) = i.hochladen(&t, &m, bytes.clone(), "image/jpeg").await;
+    let (_, b) = i.hochladen(&t, &m, bytes, "image/jpeg").await;
+    assert_eq!(a["content_hash"], b["content_hash"]);
+    let erst = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [a["hash"]] })).await;
+    let zweit = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [b["hash"]] })).await;
+    assert_eq!((erst["known"].clone(), zweit["known"].clone()), (json!(false), json!(true)));
+    i.ende().await;
+}

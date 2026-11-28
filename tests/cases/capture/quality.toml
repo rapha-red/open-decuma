@@ -1,0 +1,175 @@
+# Case catalog of guided capture and preparation (open-decuma #239, ADR 0053): synthetic captures
+# (crates/decuma-belege/src/synthetic.rs) with the expected verdict of the quality gate under the
+# default limits, and for accepted ones the properties of the prepared document. One case per
+# equivalence class. No tax rule is involved; the source is the ADR.
+#
+# gegeben.seiten: the pages of one document, each a capture (width, height, scale, angle, shift,
+# blur, light, glare, paper, background, landscape, seed, format). erwartet: angenommen, and
+# problem + seite (1-based) when refused; orientation (portrait/landscape), seiten and
+# seitenverhaeltnis (width / height of every prepared page, within 1.5 %: upright and cropped to the
+# page, whose proportions are 1 : 1.414) when accepted.
+
+[[fall]]
+id = "capture.gate.sharp"
+titel = "Scharfes Foto auf dunklem Tisch"
+klasse = "a good photo: every limit met"
+[[fall.gegeben.seiten]]
+seed = 1
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.gate.blurred"
+titel = "Verwackeltes Foto"
+klasse = "below the sharpness limit"
+[[fall.gegeben.seiten]]
+blur = 6.0
+[fall.erwartet]
+angenommen = false
+problem = "blurred"
+seite = 1
+
+[[fall]]
+id = "capture.gate.dark"
+titel = "Foto bei zu wenig Licht"
+klasse = "below the brightness limit"
+[[fall.gegeben.seiten]]
+light = 0.3
+[fall.erwartet]
+angenommen = false
+problem = "too_dark"
+seite = 1
+
+[[fall]]
+id = "capture.gate.glare"
+titel = "Blendlicht auf dem Beleg"
+klasse = "above the glare limit"
+[[fall.gegeben.seiten]]
+glare = 0.15
+[fall.erwartet]
+angenommen = false
+problem = "glare"
+seite = 1
+
+[[fall]]
+id = "capture.prepare.skewed"
+titel = "Schräg aufgenommen"
+klasse = "accepted, deskewed and cropped"
+[[fall.gegeben.seiten]]
+angle = 7.0
+scale = 0.75
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.prepare.skewed_left"
+titel = "Schräg in die andere Richtung"
+klasse = "accepted, deskewed against the other direction"
+[[fall.gegeben.seiten]]
+angle = -12.0
+scale = 0.7
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.gate.cut_off"
+titel = "Beleg ragt aus dem Bild"
+klasse = "the document runs over an edge"
+[[fall.gegeben.seiten]]
+shift = 0.3
+[fall.erwartet]
+angenommen = false
+problem = "cut_off"
+seite = 1
+
+[[fall]]
+id = "capture.gate.too_far"
+titel = "Beleg zu klein im Bild"
+klasse = "below the frame fill limit"
+[[fall.gegeben.seiten]]
+scale = 0.3
+[fall.erwartet]
+angenommen = false
+problem = "too_far"
+seite = 1
+
+[[fall]]
+id = "capture.gate.low_resolution"
+titel = "Zu geringe Auflösung"
+klasse = "the shorter side below the resolution limit"
+[[fall.gegeben.seiten]]
+width = 480
+height = 640
+[fall.erwartet]
+angenommen = false
+problem = "low_resolution"
+seite = 1
+
+[[fall]]
+id = "capture.prepare.scan"
+titel = "Weißer Scan ohne Hintergrund"
+klasse = "the whole picture is the document; white paper is no glare"
+[[fall.gegeben.seiten]]
+width = 1240
+height = 1754
+scale = 1.0
+paper = 255
+format = "png"
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.prepare.landscape"
+titel = "Beleg im Querformat"
+klasse = "accepted, orientation landscape"
+[[fall.gegeben.seiten]]
+width = 2000
+height = 1500
+landscape = true
+[fall.erwartet]
+angenommen = true
+orientation = "landscape"
+seiten = 1
+seitenverhaeltnis = 1.414
+
+[[fall]]
+id = "capture.pages.two"
+titel = "Zwei Seiten, ein Beleg"
+klasse = "several pages, every one accepted: one document"
+[[fall.gegeben.seiten]]
+seed = 1
+[[fall.gegeben.seiten]]
+seed = 2
+angle = 4.0
+scale = 0.8
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 2
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.pages.one_blurred"
+titel = "Zwei Seiten, die zweite unscharf"
+klasse = "one page below a limit refuses the document, naming the page"
+[[fall.gegeben.seiten]]
+seed = 1
+[[fall.gegeben.seiten]]
+seed = 2
+blur = 6.0
+[fall.erwartet]
+angenommen = false
+problem = "blurred"
+seite = 2

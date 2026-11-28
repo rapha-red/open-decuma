@@ -5,8 +5,9 @@
 </script>
 
 <script lang="ts">
-  // The scanning view, the one way in for documents. Phone: the system camera through a file input
-  // with capture, one hint, the page strip (tap a page, move it forward or back, remove it),
+  // The scanning view, the one way in for documents. Phone: the camera in the browser with hints
+  // while aiming and a manual release (ADR 0053); without camera access the system camera through
+  // a file input with capture and the upload. The page strip (tap a page, move it forward or back, remove it),
   // "Weitere Seite", "Neuer Beleg", "Fertig". Wide screens: one drop area; several pictures dropped
   // in one go are the pages of one Beleg, every other file is a Beleg of its own. Nothing is sent
   // before "Fertig".
@@ -14,6 +15,7 @@
   import { t } from '../lib/i18n.svelte'
   import { privat } from '../lib/app.svelte'
   import { query } from '../lib/api'
+  import { hinweis, type Hinweis, type Limits } from '../lib/aufnahme'
   import { toast } from '../lib/toast.svelte'
   import { ablage } from '../lib/startseite.svelte'
   import { liefern, neueKarte, ARTEN } from '../lib/belege.svelte'
@@ -82,6 +84,56 @@
     gewaehlt = null
   }
 
+  // ---- the camera in the browser: live picture, a hint every 400 ms, the shutter takes the frame ----
+  let video = $state<HTMLVideoElement>()
+  let live = $state(false)
+  let tipp = $state<Hinweis | null>(null)
+  let grenzen: Limits | null = null
+  $effect(() => {
+    if (!phone.current || !video) return
+    let strom: MediaStream | null = null
+    let takt = 0
+    let aus = false
+    const probe = document.createElement('canvas')
+    ;(async () => {
+      try {
+        grenzen = await query('file.quality_limits', {})
+        strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false })
+        if (aus) return strom.getTracks().forEach((t) => t.stop())
+        video!.srcObject = strom
+        await video!.play()
+        live = true
+        takt = window.setInterval(() => {
+          if (!video!.videoWidth || !grenzen) return
+          const f = 480 / Math.max(video!.videoWidth, video!.videoHeight)
+          probe.width = Math.round(video!.videoWidth * f)
+          probe.height = Math.round(video!.videoHeight * f)
+          const c = probe.getContext('2d', { willReadFrequently: true })!
+          c.drawImage(video!, 0, 0, probe.width, probe.height)
+          tipp = hinweis(c.getImageData(0, 0, probe.width, probe.height), grenzen)
+        }, 400)
+      } catch {
+        // No camera, no permission, or no getUserMedia: the system camera and the upload remain.
+        live = false
+      }
+    })()
+    return () => {
+      aus = true
+      clearInterval(takt)
+      strom?.getTracks().forEach((t) => t.stop())
+      live = false
+    }
+  })
+  /** The shutter: the live frame as a JPEG page, or the system camera without live picture. */
+  function ausloesen() {
+    if (!live || !video?.videoWidth) return kamera.click()
+    const c = document.createElement('canvas')
+    c.width = video.videoWidth
+    c.height = video.videoHeight
+    c.getContext('2d')!.drawImage(video, 0, 0)
+    c.toBlob((b) => b && hinzu([new File([b], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' })]), 'image/jpeg', 0.92)
+  }
+
   // Files dropped on the field of the Startseite arrive here once.
   if (ablage.dateien.length) {
     const d = ablage.dateien
@@ -123,13 +175,20 @@
     </div>
   {/if}
   {#if phone.current}
-    <div class="sucher">
-      <Icon name="kamera" size={40} />
-      <p>{t('scan.hinweis')}</p>
+    <div class="sucher" class:live>
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video bind:this={video} playsinline muted aria-label={t('k3.sucher')} hidden={!live}></video>
+      {#if live}
+        <p class="tipp" class:gut={tipp === 'gut'} role="status">{t(tipp ? `k3.h.${tipp}` : 'scan.hinweis')}</p>
+      {:else}
+        <Icon name="kamera" size={40} />
+        <p>{t('scan.hinweis')}</p>
+      {/if}
     </div>
+    {#if !live}<p class="quiet small" data-testid="ohne-kamera">{t('k3.ohne_kamera')}</p>{/if}
     <div class="ausloeser">
       <button type="button" class="btn" onclick={() => datei.click()}><Icon name="hochladen" size={18} />{t('scan.datei')}</button>
-      <button type="button" class="shutter" onclick={() => kamera.click()} aria-label={seiten ? t('scan.weitere_seite') : t('scan.foto')}><span></span></button>
+      <button type="button" class="shutter" onclick={ausloesen} aria-label={seiten ? t('scan.weitere_seite') : t('scan.foto')}><span></span></button>
       <button type="button" class="btn primary" disabled={!seiten || busy} onclick={fertig}>{t('aktion.fertig')}</button>
     </div>
     <p class="quiet center">{seiten ? t('scan.weitere_seite') : t('scan.foto')}</p>
@@ -195,7 +254,7 @@
 
   {#if karten.length}
     <section class="karten" aria-label={t('scan.ergebnisse')}>
-      {#each karten as k (k.id)}<Ergebnis karte={k} />{/each}
+      {#each karten.filter((k) => !k.verworfen) as k (k.id)}<Ergebnis karte={k} />{/each}
     </section>
   {/if}
 
@@ -213,3 +272,31 @@
     </section>
   {/if}
 </div>
+
+<style>
+  .sucher.live {
+    position: relative;
+    padding: 0;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .sucher video {
+    display: block;
+    width: 100%;
+    max-height: 60vh;
+    object-fit: cover;
+  }
+  .tipp {
+    position: absolute;
+    left: var(--s3);
+    right: var(--s3);
+    bottom: var(--s3);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r);
+    background: var(--ink);
+    color: var(--accent-ink);
+  }
+  .tipp.gut {
+    background: var(--accent);
+  }
+</style>

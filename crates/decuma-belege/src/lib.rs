@@ -3,6 +3,10 @@
 //! back end is the local file system or S3-compatible object storage, chosen by configuration
 //! (ADR 0019). Retrieval verifies the hash and never serves an object that does not match.
 
+pub mod prepare;
+#[doc(hidden)]
+pub mod synthetic;
+
 use std::sync::Arc;
 
 use anyhow::{Context, bail};
@@ -69,14 +73,60 @@ impl Ablage {
     /// Stores a Beleg for the Mandant of the Command, inside its transaction: the metadata row
     /// if absent, the object if absent. Returns the hash.
     pub async fn ablegen(&self, ctx: &mut Ctx, bytes: Vec<u8>, medientyp: &str) -> Result<Hash, Error> {
+        self.store(ctx, bytes, medientyp, None).await
+    }
+
+    /// Stores a file that may be a page of a Beleg: a picture (`prepare::PREPARED_TYPES`) is
+    /// measured and prepared first, the prepared copy stored as a file of its own and named in the
+    /// original's row with the measurements (ADR 0053). Returns the hash of the original and, for a
+    /// picture, the content hash of the prepared copy (none when it could not be decoded) and the
+    /// measurements.
+    pub async fn store_page(
+        &self,
+        ctx: &mut Ctx,
+        bytes: Vec<u8>,
+        medientyp: &str,
+    ) -> Result<(Hash, Option<(Option<Hash>, prepare::Quality)>), Error> {
+        if !prepare::PREPARED_TYPES.contains(&medientyp) {
+            return Ok((self.ablegen(ctx, bytes, medientyp).await?, None));
+        }
+        let (bytes, result) = tokio::task::spawn_blocking(move || {
+            let r = prepare::prepare(&bytes);
+            (bytes, r)
+        })
+        .await
+        .map_err(internal)?;
+        let (prepared, quality) = match result {
+            Ok(p) => {
+                let h = self.ablegen(ctx, p.bytes, prepare::PREPARED_MEDIA_TYPE).await?;
+                (Some(h), p.quality)
+            }
+            Err(q) => (None, q),
+        };
+        let hash = self.store(ctx, bytes, medientyp, Some((prepared.as_ref(), &quality))).await?;
+        Ok((hash, Some((prepared, quality))))
+    }
+
+    async fn store(
+        &self,
+        ctx: &mut Ctx,
+        bytes: Vec<u8>,
+        medientyp: &str,
+        prepared: Option<(Option<&Hash>, &prepare::Quality)>,
+    ) -> Result<Hash, Error> {
         let Target::Mandant(mandant) = ctx.target else {
             return Err(internal("a Beleg is stored for a Mandant"));
         };
         let hash: Hash = Sha256::digest(&bytes).into();
         let groesse = i64::try_from(bytes.len()).map_err(internal)?;
         let now = ctx.now;
+        let quality = prepared
+            .map(|(_, q)| serde_json::to_string(q))
+            .transpose()
+            .map_err(internal)?;
         sqlx::query(
-            "insert into datei (mandant_id, hash, groesse, medientyp, eingang_am) values ($1, $2, $3, $4, $5)
+            "insert into datei (mandant_id, hash, groesse, medientyp, eingang_am, prepared_hash, quality)
+             values ($1, $2, $3, $4, $5, $6, $7::text::jsonb)
              on conflict do nothing",
         )
         .bind(mandant.0)
@@ -84,6 +134,8 @@ impl Ablage {
         .bind(groesse)
         .bind(medientyp)
         .bind(now)
+        .bind(prepared.and_then(|(h, _)| h).map(|h| h.to_vec()))
+        .bind(quality)
         .execute(ctx.db())
         .await?;
         let key = key(mandant, &hash);

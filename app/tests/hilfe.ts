@@ -100,8 +100,10 @@ export function totp(geheimnis: string, zeit = Date.now()) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0')
 }
 
-/** A small synthetic PNG (a grey page with one random line), different on every call. */
-export function png(): Buffer {
+/** A synthetic PNG of a page (grey paper with lines of "text" and one random line, different on
+ * every call) that meets the quality limits of the instance (ADR 0053); `unscharf` blurs it below
+ * the sharpness limit. */
+export function png({ unscharf = false } = {}): Buffer {
   const chunk = (typ: string, d: Buffer) => {
     const len = Buffer.alloc(4)
     len.writeUInt32BE(d.length)
@@ -110,14 +112,35 @@ export function png(): Buffer {
     crc.writeUInt32BE(crc32(td))
     return Buffer.concat([len, td, crc])
   }
-  const [w, h] = [40, 56]
+  const [w, h] = [900, 1272]
   const kopf = Buffer.alloc(13)
   kopf.writeUInt32BE(w, 0)
   kopf.writeUInt32BE(h, 4)
   kopf[8] = 8
-  kopf[9] = 2
-  const zufall = Math.floor(Math.random() * h)
-  const zeilen = Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, y === zufall ? Math.floor(Math.random() * 200) : 235)]))
+  kopf[9] = 0
+  const zufall = 60 + Math.floor(Math.random() * (h - 120))
+  const grau = new Uint8Array(w * h).fill(235)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const zeile = Math.floor(y / 50)
+      const text = y % 50 < 18 && y > 80 && y < h - 80 && x > 70 && x < 70 + 300 + ((zeile * 97) % 450)
+      if (text || (y === zufall && x > 60 && x < w - 60)) grau[y * w + x] = y === zufall ? Math.floor(Math.random() * 120) : 30
+    }
+  if (unscharf) {
+    // A box blur of 25 px, rows then columns.
+    const r = 12
+    for (const [n, m, at] of [[h, w, (i: number, j: number) => i * w + j], [w, h, (i: number, j: number) => j * w + i]] as const) {
+      for (let i = 0; i < n; i++) {
+        const z = Array.from({ length: m }, (_, j) => grau[at(i, j)])
+        for (let j = 0; j < m; j++) {
+          let s = 0
+          for (let k = -r; k <= r; k++) s += z[Math.min(m - 1, Math.max(0, j + k))]
+          grau[at(i, j)] = Math.round(s / (2 * r + 1))
+        }
+      }
+    }
+  }
+  const zeilen = Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.from(grau.subarray(y * w, (y + 1) * w))]))
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', kopf), chunk('IDAT', deflateSync(Buffer.concat(zeilen))), chunk('IEND', Buffer.alloc(0))])
 }
 /** A small synthetic PDF, different on every call. */

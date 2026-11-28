@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use base64::Engine;
 use chrono::{DateTime, NaiveDate, Utc};
 use decuma_belege::Ablage;
+use decuma_belege::prepare::{Limits, Problem, Quality};
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
 use decuma_commands::{BoxFuture, Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
@@ -21,13 +22,15 @@ use crate::{actor_json, betrieb, hat_betrieb, internal, json, not_found, sha256,
 
 /// What the Belegablage accepts (configuration `DECUMA_BELEG_TYPES`, `DECUMA_BELEG_MAX_MB`,
 /// `DECUMA_BELEG_MAX_PAGES`), and the margin of the Kleinunternehmer warning in percent of the
-/// limit (`DECUMA_KLEINUNTERNEHMER_WARNUNG`, default 90).
+/// limit (`DECUMA_KLEINUNTERNEHMER_WARNUNG`, default 90), and the limits of the quality gate of
+/// pictures (`DECUMA_CAPTURE_LIMITS`, ADR 0053).
 #[derive(Clone, Debug)]
 pub struct Grenzen {
     pub typen: Vec<String>,
     pub max_bytes: usize,
     pub max_seiten: usize,
     pub ku_warnung_prozent: Betrag,
+    pub quality: Limits,
 }
 
 impl Default for Grenzen {
@@ -46,6 +49,7 @@ impl Default for Grenzen {
             max_bytes: 25 * 1024 * 1024,
             max_seiten: 20,
             ku_warnung_prozent: Betrag::from(90),
+            quality: Limits::default(),
         }
     }
 }
@@ -75,6 +79,9 @@ impl Grenzen {
             g.max_seiten = n
                 .parse()
                 .map_err(|_| format!("DECUMA_BELEG_MAX_PAGES: {n:?} is no number"))?;
+        }
+        if let Some(l) = var("DECUMA_CAPTURE_LIMITS") {
+            g.quality = Limits::parse(&l).map_err(|e| format!("DECUMA_CAPTURE_LIMITS: {e}"))?;
         }
         if let Some(p) = var("DECUMA_KLEINUNTERNEHMER_WARNUNG") {
             g.ku_warnung_prozent = p
@@ -159,6 +166,36 @@ pub struct Abgelegt {
     pub groesse: usize,
     #[serde(rename = "media_type")]
     pub medientyp: String,
+    /// SHA-256 of the prepared copy of a picture (deskewed, cropped, contrast), hex: what the
+    /// reading port receives. The hash of the file itself when nothing is prepared.
+    pub content_hash: String,
+    /// The quality gate of a picture (JPEG, PNG, WebP); none for other files.
+    pub quality: Option<Assessment>,
+}
+
+/// The verdict of the quality gate on a picture, under the installation's limits
+/// (`file.quality_limits`).
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Assessment {
+    pub accepted: bool,
+    /// Why not, as a code.
+    pub problem: Option<Problem>,
+    /// Why not, one sentence.
+    pub reason: Option<String>,
+    pub measured: Quality,
+}
+
+fn assess(ctx: &Ctx, limits: &Limits, q: Quality) -> Assessment {
+    let problem = limits.check(&q);
+    Assessment {
+        accepted: problem.is_none(),
+        problem,
+        reason: problem.map(|p| {
+            let (en, de) = p.why();
+            ctx.sprache.pick(en, de).to_string()
+        }),
+        measured: q,
+    }
 }
 
 /// Stores one file unchanged in the Belegablage (the upload route `POST /v1/files` runs it).
@@ -166,7 +203,7 @@ pub struct DateiAblegen;
 
 impl Command for DateiAblegen {
     const NAME: &'static str = "file.store";
-    const DESCRIPTION: &'static str = "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64.";
+    const DESCRIPTION: &'static str = "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiPayload;
@@ -179,12 +216,29 @@ impl Command for DateiAblegen {
         grenzen.pruefen(&p.medientyp, &bytes)?;
         let groesse = bytes.len();
         let ablage = ctx.services.get::<Ablage>()?;
-        let hash = ablage.ablegen(ctx, bytes, &p.medientyp).await?;
+        let (hash, prepared) = ablage.store_page(ctx, bytes, &p.medientyp).await?;
+        let content_hash = hex::encode(prepared.as_ref().and_then(|(h, _)| *h).unwrap_or(hash));
         Ok(Abgelegt {
             hash: hex::encode(hash),
             groesse,
             medientyp: p.medientyp,
+            content_hash,
+            quality: prepared.map(|(_, q)| assess(ctx, &grenzen.quality, q)),
         })
+    }
+}
+
+/// Query: the limits of the quality gate of pictures, for a capture screen's hints.
+pub struct QualityLimits;
+
+impl Command for QualityLimits {
+    const NAME: &'static str = "file.quality_limits";
+    const DESCRIPTION: &'static str = "The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = Limits;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Limits, Error> {
+        Ok(ctx.services.get::<Grenzen>().map(|g| g.quality.clone()).unwrap_or_default())
     }
 }
 
@@ -634,6 +688,10 @@ pub struct EinliefernPayload {
     pub kanal: Kanal,
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
+    /// Deliver pictures below the quality limits anyway: the Beleg is stored unread (the reading
+    /// port is not asked) and its data is entered by hand.
+    #[serde(default)]
+    pub skip_quality_check: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -645,9 +703,24 @@ pub struct Eingeliefert {
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
     pub dublette_von: Option<Uuid>,
+    /// The same files (the same bytes, in the same order) were delivered before.
+    pub known: bool,
     #[serde(rename = "state")]
     pub zustand: Option<String>,
     pub belegdaten: Option<Belegdaten>,
+}
+
+/// The first page below the quality limits, 0-based, with why. A page without measurements (not
+/// a picture, or stored before measuring) passes.
+fn gate(limits: &Limits, pages: &[Option<Quality>]) -> Option<(usize, Problem)> {
+    pages
+        .iter()
+        .enumerate()
+        .find_map(|(i, q)| Some((i, limits.check(q.as_ref()?)?)))
+}
+
+fn quality_of(v: Option<Value>) -> Option<Quality> {
+    serde_json::from_value(v?).ok()
 }
 
 fn hash_bytes(h: &str) -> Option<Vec<u8>> {
@@ -695,7 +768,7 @@ impl Command for Einliefern {
             .map(|h| hash_bytes(h))
             .collect::<Option<_>>()
             .ok_or_else(|| validation("a page is a SHA-256 in hex", "Eine Seite ist ein SHA-256 in Hex."))?;
-        let da: Vec<(Vec<u8>, String)> = sqlx::query_as("select hash, medientyp from datei where hash = any($1)")
+        let da: Vec<(Vec<u8>, Option<Value>)> = sqlx::query_as("select hash, quality from datei where hash = any($1)")
             .bind(&seiten)
             .fetch_all(ctx.db())
             .await?;
@@ -711,6 +784,27 @@ impl Command for Einliefern {
             )
             .next("Upload the file first (POST /v1/files or file.store).")
             .next_de("Lade die Datei zuerst hoch."));
+        }
+        let qualitaet: Vec<Option<Quality>> = seiten
+            .iter()
+            .map(|s| quality_of(da.iter().find(|(h, _)| h == s).and_then(|(_, q)| q.clone())))
+            .collect();
+        if !p.skip_quality_check
+            && let Some((i, problem)) = gate(&grenzen.quality, &qualitaet)
+        {
+            let (en, de) = problem.why();
+            let (en, de) = if seiten.len() == 1 {
+                (format!("Please capture it again: {en}"), format!("Bitte neu aufnehmen: {de}"))
+            } else {
+                (
+                    format!("Please capture page {} again: {en}", i + 1),
+                    format!("Bitte nimm Seite {} neu auf: {de}", i + 1),
+                )
+            };
+            return Err(validation(en, de)
+                .next("Take the picture again; or deliver it with skip_quality_check to store it unread and enter its data by hand.")
+                .next_de("Nimm das Bild neu auf, oder lege den Beleg ungelesen ab und erfasse seine Daten von Hand.")
+                .retry(json!({ "skip_quality_check": true })));
         }
         let betrieb = if hat_betrieb(ctx).await? {
             Some(betrieb(ctx, p.betrieb_id).await?)
@@ -773,6 +867,7 @@ impl Command for Einliefern {
                     beleg_id: id,
                     vorgang_id: vorgang,
                     dublette_von: None,
+                    known: true,
                     zustand,
                     belegdaten: verlauf(ctx, id).await?.into_iter().next(),
                 });
@@ -812,6 +907,7 @@ impl Command for Einliefern {
             einlieferung_id: einlieferung,
             beleg_id: beleg,
             vorgang_id: vorgang,
+            known: dublette_von.is_some(),
             dublette_von,
             zustand,
             belegdaten,
@@ -835,11 +931,34 @@ pub(crate) async fn mit_port_lesen(
     let decuma_commands::Target::Mandant(m) = ctx.target else {
         return Err(internal("a Beleg belongs to a Mandant"));
     };
+    let mut qualitaet = vec![];
+    let mut lesen = vec![];
     for h in seiten {
-        let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
+        let (prepared, q): (Option<Vec<u8>>, Option<Value>) =
+            sqlx::query_as("select prepared_hash, quality from datei where hash = $1")
+                .bind(h)
+                .fetch_one(ctx.db())
+                .await?;
+        qualitaet.push(quality_of(q));
+        lesen.push(prepared.unwrap_or_else(|| h.clone()));
+    }
+    // The quality gate holds before the port, whatever way the Beleg came in (ADR 0053).
+    let grenzen = ctx.services.get::<Grenzen>().map(|g| (*g).clone()).unwrap_or_default();
+    if let Some((i, problem)) = gate(&grenzen.quality, &qualitaet) {
+        let (en, de) = problem.why();
+        ctx.warn(
+            "retake",
+            &format!("Page {} was not read: {en} Capture it again, or enter the data of the Beleg.", i + 1),
+            &format!("Seite {} wurde nicht gelesen: {de} Nimm sie neu auf oder erfasse die Daten des Belegs.", i + 1),
+        );
+        return Ok(None);
+    }
+    for (h, l) in seiten.iter().zip(&lesen) {
+        let hash: [u8; 32] = l.as_slice().try_into().map_err(internal)?;
         let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
         s.push(Seite {
-            hash: hex::encode(h),
+            hash: hex::encode(l),
+            stored_hash: hex::encode(h),
             medientyp: d.medientyp,
             inhalt,
         });
@@ -1500,6 +1619,9 @@ pub struct SeiteInfo {
     pub medientyp: String,
     #[serde(rename = "size")]
     pub groesse: i64,
+    /// SHA-256 of the prepared copy the reading port receives (ADR 0053), hex; the page's own
+    /// hash when nothing was prepared.
+    pub content_hash: String,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1575,8 +1697,8 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         row.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
     let mut info = vec![];
     for h in &seiten {
-        let (medientyp, groesse): (String, i64) =
-            sqlx::query_as("select medientyp, groesse from datei where hash = $1")
+        let (medientyp, groesse, prepared): (String, i64, Option<Vec<u8>>) =
+            sqlx::query_as("select medientyp, groesse, prepared_hash from datei where hash = $1")
                 .bind(h)
                 .fetch_one(ctx.db())
                 .await?;
@@ -1584,6 +1706,7 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
             hash: hex::encode(h),
             medientyp,
             groesse,
+            content_hash: hex::encode(prepared.as_ref().unwrap_or(h)),
         });
     }
     let verlauf = verlauf(ctx, beleg_id).await?;

@@ -56,3 +56,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0050 | [What needs attention in one query; Commands no program runs](0050-attention-list-and-run-by.md) | accepted |
 | 0051 | [Bank port and agent-runtime port](0051-bank-port-and-agent-runtime-port.md) | accepted |
 | 0052 | [Every write Command has a Freigabeklasse; administration is one](0052-every-write-has-a-freigabeklasse.md) | accepted |
+| 0053 | [Guided capture, preparation and the quality gate of pictures](0053-capture-preparation-and-quality-gate.md) | accepted |

@@ -29,6 +29,7 @@ import { BOOKS5 } from './strings/books5.ts'
 import { BOOKS6 } from './strings/books6.ts'
 import { ERFASSUNG } from './strings/erfassung.ts'
 import { BOOKS7 } from './strings/books7.ts'
+import { AUFNAHME } from './strings/aufnahme.ts'
 import { GRUENDER } from './strings/gruender.ts'
 import { ESTBESCHEID } from './strings/estbescheid.ts'
 import { LEISTUNGSORT } from './strings/leistungsort.ts'
@@ -2004,6 +2005,7 @@ export const S = {
   ...BOOKS6,
   ...ERFASSUNG,
   ...BOOKS7,
+  ...AUFNAHME,
   ...GRUENDER,
   ...ESTBESCHEID,
   ...LEISTUNGSORT,
