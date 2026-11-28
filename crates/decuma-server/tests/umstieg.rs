@@ -1474,7 +1474,7 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
     // The person applying sees the account the hash binds (#224).
     assert_eq!(
         a["contacts"][0]["bank_details"],
-        json!([{ "number": "10001", "iban": "DE89370400440532013000", "bic": "COBADEFFXXX" }]), // leakguard: allow
+        json!([{ "number": "10001", "name": "Muster Handel GmbH", "iban": "DE89370400440532013000", "bic": "COBADEFFXXX" }]), // leakguard: allow
         "{a}"
     );
     i.ok(
@@ -1551,7 +1551,32 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         .await
         .unwrap();
         assert_eq!(namen, ["Muster Handel GmbH", "Beispiel Werkstatt KG"]);
+        // The account was set as the Inhaber, with the file's hash and who added it.
+        let grund: String = sqlx::query_scalar(
+            "select begruendung from command_log where command = 'business_partner.set_bank_details'",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert!(
+            grund.contains(&format!("SHA-256 {}", k["hash"].as_str().unwrap())) && grund.contains("hinzugefügt von"),
+            "{grund}"
+        );
     }
+    // Take back removes the account (a row of its own) and archives that partner.
+    i.ok(&t, &m, "migration.roll_back", json!({ "umstieg_id": id })).await;
+    let gp = i.q(&t, &m, "business_partner.list", json!({})).await;
+    let kunde = gp["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["number"] == "10001")
+        .unwrap();
+    assert_eq!(
+        (&kunde["iban"], kunde["archived_at"].is_null()),
+        (&Value::Null, false),
+        "{kunde}"
+    );
     i.ende().await;
 }
 
@@ -1638,7 +1663,10 @@ async fn a_ledger_write_key_cannot_set_the_iban_of_a_partner() {
         json!({ "umstieg_id": uid, "name": "EXTF_Stamm.csv", "content": b64(&stamm) }),
     )
     .await;
+    // The key's file carries no account: only someone who may set bank details takes it over.
     let a = i.analyse(&t, &m, &uid).await;
+    assert_eq!(a["contacts"][0]["bank_details"], json!([]), "{a}");
+    assert_eq!(a["contacts"][0]["questions"][0]["question"], "bankverbindung", "{a}");
     let (s, r) = i
         .cmd(
             &key,
@@ -1656,6 +1684,69 @@ async fn a_ledger_write_key_cannot_set_the_iban_of_a_partner() {
         .filter(|g| !g["iban"].is_null())
         .collect();
     assert!(mit.is_empty(), "{alle}");
+
+    // The Inhaber's file: the account with the partner's name. A corrected file is not ignored:
+    // its account is asked while the first one is there, taken once that is taken out. An
+    // account that is no IBAN is asked, never stored (and never a panic).
+    let datei = |konto: &str, iban: &str| {
+        b64(&extf(
+            "\"EXTF\";700;16;\"Debitoren/Kreditoren\";5;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;;;\"\";\"\";;;;\"\";;\"\";;;\"\";;;\"\";\"\"",
+            254,
+            &[&[
+                (1, konto),
+                (2, "\"Muster Werkstatt GmbH\""),
+                (45, &format!("\"{iban}\"")),
+            ]],
+        ))
+    };
+    let banken = |a: &Value| -> Vec<(String, String, String)> {
+        a["contacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|k| k["bank_details"].as_array().unwrap().clone())
+            .map(|b| {
+                (
+                    b["number"].as_str().unwrap().into(),
+                    b["name"].as_str().unwrap().into(),
+                    b["iban"].as_str().unwrap().into(),
+                )
+            })
+            .collect()
+    };
+    let neu = "GB82WEST12345698765432"; // leakguard: allow (synthetic example IBAN)
+    let erst = i
+        .ok(
+            &t,
+            &m,
+            "migration.add_contacts",
+            json!({ "umstieg_id": uid, "name": "stamm.csv", "content": datei("70002", iban) }),
+        )
+        .await;
+    let zweit = json!({ "umstieg_id": uid, "name": "stamm-neu.csv", "content": datei("70002", neu) });
+    let k = i.ok(&t, &m, "migration.add_contacts", zweit.clone()).await;
+    assert_eq!(k["questions"].as_array().map(Vec::len), Some(1), "{k}");
+    let w = |n: &str, x: &str| (n.to_string(), "Muster Werkstatt GmbH".to_string(), x.to_string());
+    assert_eq!(banken(&i.analyse(&t, &m, &uid).await), [w("70002", iban)]);
+    i.ok(
+        &t,
+        &m,
+        "migration.remove_file",
+        json!({ "umstieg_id": uid, "hash": erst["hash"] }),
+    )
+    .await;
+    i.ok(&t, &m, "migration.add_contacts", zweit).await;
+    assert_eq!(banken(&i.analyse(&t, &m, &uid).await), [w("70002", neu)]);
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "migration.add_contacts",
+            json!({ "umstieg_id": uid, "name": "breit.csv", "content": datei("70003", "ＤＥ89370400440532013000") }),
+        )
+        .await;
+    assert_eq!(k["questions"].as_array().map(Vec::len), Some(1), "{k}");
+    assert_eq!(banken(&i.analyse(&t, &m, &uid).await), [w("70002", neu)]);
 
     // A person: only with a Begründung; the log keeps it with the Actor.
     let (s, r) = i.cmd(&t, &m, "business_partner.set_bank_details", setzen.clone()).await;

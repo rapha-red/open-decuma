@@ -55,6 +55,30 @@ impl Command for Verwalten {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+struct PartnerRef {
+    business_partner_id: Uuid,
+}
+
+/// Runs the bank details Command inside itself with an origin text, as a confirmed Regel or a
+/// Rücknahme rerun does (`Ctx::ausfuehren` with the origin as Begründung of the inner entry).
+struct BestaetigtAusfuehren;
+impl Command for BestaetigtAusfuehren {
+    const NAME: &'static str = "beispiel.bestaetigt_ausfuehren";
+    const DESCRIPTION: &'static str = "Sample inner run with an origin.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
+    type Payload = PartnerRef;
+    type Output = Value;
+    async fn handle(p: PartnerRef, ctx: &mut Ctx) -> Result<Value, Error> {
+        ctx.ausfuehren(
+            "business_partner.set_bank_details",
+            json!({ "business_partner_id": p.business_partner_id, "iban": "DE89370400440532013000" }), // leakguard: allow
+            Some("Regel Muster; bestätigt"),
+        )
+        .await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 struct Datei {
     #[serde(rename = "content")]
     inhalt: String,
@@ -83,6 +107,7 @@ fn registry() -> Registry {
         entry::<Freigeben>(),
         entry::<Verwalten>(),
         entry::<BelegAblegen>(),
+        entry::<BestaetigtAusfuehren>(),
     ]);
     Registry::new(e, &decuma_server::declared_flags(), &[])
 }
@@ -3031,4 +3056,32 @@ async fn data_processing_agreement_is_asked_of_the_inhaber_of_a_business() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
+}
+
+/// Security review od224 (3): a Command that needs a Begründung, run inside another one with an
+/// origin text (a Regel confirmed, a Rücknahme rerun), does not take the origin as its Begründung.
+#[tokio::test]
+async fn an_origin_text_is_no_begruendung_of_an_inner_command() {
+    let i = start().await;
+    let (_, t) = i.account("origin@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let (s, r) = i
+        .cmd(
+            "business_partner.create",
+            Some(&t),
+            Some(&m),
+            json!({ "roles": ["lieferant"], "name": "Muster Papier GmbH" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i
+        .cmd(
+            "beispiel.bestaetigt_ausfuehren",
+            Some(&t),
+            Some(&m),
+            json!({ "business_partner_id": r["business_partner_id"] }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.db.drop().await.unwrap();
 }

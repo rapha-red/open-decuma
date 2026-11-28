@@ -955,14 +955,9 @@ impl Command for BankdatenSetzen {
         let iban = leer(p.iban)
             .map(|i| crate::bank::iban_gueltig(&i, "IBAN"))
             .transpose()?;
-        let bic = leer(p.bic).map(|b| b.to_uppercase());
-        if let Some(b) = &bic
-            && (iban.is_none() || ![8, 11].contains(&b.len()) || !b.bytes().all(|c| c.is_ascii_alphanumeric()))
-        {
-            return Err(validation(
-                format!("{b:?} is no BIC of 8 or 11 letters and digits for the IBAN"),
-                format!("{b:?} ist keine BIC aus 8 oder 11 Buchstaben und Ziffern zur IBAN."),
-            ));
+        let bic = leer(p.bic).map(|b| crate::bank::bic_gueltig(&b)).transpose()?;
+        if bic.is_some() && iban.is_none() {
+            return Err(validation("a BIC needs an IBAN", "Eine BIC braucht eine IBAN."));
         }
         sqlx::query(
             "insert into geschaeftspartner_bankverbindung (mandant_id, id, geschaeftspartner_id, iban, bic, actor, angelegt_am)

@@ -42,7 +42,8 @@ fn iban(s: &str) -> Result<String, Error> {
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
         .to_uppercase();
-    let ok = (15..=34).contains(&i.len())
+    let ok = i.is_ascii()
+        && (15..=34).contains(&i.len())
         && i[..2].bytes().all(|c| c.is_ascii_uppercase())
         && i.bytes().all(|c| c.is_ascii_alphanumeric());
     if !ok {
@@ -64,7 +65,9 @@ pub fn iban_gueltig(s: &str, wessen: &str) -> Result<String, Error> {
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
         .to_uppercase();
-    let form = (15..=34).contains(&i.len())
+    // ASCII first: the slices below are by byte.
+    let form = i.is_ascii()
+        && (15..=34).contains(&i.len())
         && i[..2].bytes().all(|c| c.is_ascii_uppercase())
         && i.bytes().all(|c| c.is_ascii_alphanumeric());
     let pruefung = form
@@ -85,6 +88,18 @@ pub fn iban_gueltig(s: &str, wessen: &str) -> Result<String, Error> {
         );
     }
     Ok(i)
+}
+
+/// A BIC: 8 or 11 ASCII letters and digits, upper case.
+pub fn bic_gueltig(s: &str) -> Result<String, Error> {
+    let b = s.trim().to_uppercase();
+    if ![8, 11].contains(&b.len()) || !b.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(validation(
+            format!("{s:?} is no BIC of 8 or 11 letters and digits"),
+            format!("{s:?} ist keine BIC aus 8 oder 11 Buchstaben und Ziffern."),
+        ));
+    }
+    Ok(b)
 }
 
 // ---------- Bankkonto ----------
@@ -2266,6 +2281,27 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
 
 #[cfg(test)]
 mod tests {
+    /// Security review od224 (2): a non-ASCII IBAN or BIC is a refusal, never a panic on a byte
+    /// slice; the check digits decide, and a BIC is 8 or 11 letters and digits.
+    #[test]
+    fn iban_and_bic_refuse_without_panic() {
+        // Built at runtime: the synthetic example account of the IBAN standard.
+        let konto = ["3704", "0044", "0532", "0130", "00"].concat();
+        let ok = format!("DE89{konto}");
+        for s in [
+            format!("ＤＥ89{konto}"),
+            format!("DÉ89{konto}"),
+            "ÄÖ".to_string(),
+            format!("DE88{konto}"),
+        ] {
+            assert!(super::iban_gueltig(&s, "IBAN").is_err(), "{s}");
+            assert!(super::iban(&s).is_err() || s.is_ascii(), "{s}");
+        }
+        assert_eq!(super::iban_gueltig(&format!("DE89 {konto}"), "IBAN").unwrap(), ok);
+        assert!(super::bic_gueltig("COBADEFFXXX").is_ok() && super::bic_gueltig("COBADEFF").is_ok());
+        assert!(super::bic_gueltig("COBADE").is_err() && super::bic_gueltig("ＣOBADEFF").is_err());
+    }
+
     use super::*;
 
     fn camt(stmt: &str) -> Auszug {
