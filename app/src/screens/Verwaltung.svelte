@@ -114,7 +114,7 @@
   let weitere = $state('')
   let estStand = $state(0)
   const dez = (s: string) => s.replace(/\./g, '').replace(',', '.')
-  const estSetzen = (kind: 'forecast' | 'other_income', value: Record<string, string> | null, betrieb_id?: string) =>
+  const estSetzen = (kind: 'forecast' | 'other_income' | 'prepayments', value: Record<string, string | boolean> | null, betrieb_id?: string) =>
     tun(() => command('tax_payment.set_estimate_input', { year: jahr, kind, value, ...(betrieb_id ? { betrieb_id } : {}) }).then(() => estStand++), t('toast.gespeichert'))
   const BASIS = { projection: 'vw.est.basis.projection', forecast: 'vw.est.basis.forecast', questionnaire: 'vw.est.basis.questionnaire', previous_year: 'vw.est.basis.previous_year', full_year: 'vw.est.basis.full_year' } as const
   const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
@@ -1002,7 +1002,7 @@
         {:else if r?.hold && Number(r.hold) > 0}
           <p class="strong" data-testid="est-bereithalten">{t('vw.est.bereithalten', { betrag: geld(r.hold) })}</p>
         {/if}
-        {#if e.reserve_question}<Naechster text={e.reserve_question.text} />{/if}
+        {#if e.reserve_question}<Naechster text={e.reserve_question.text} />{#if e.reserve_question.code === 'estimate_prepayments'}<p class="actions left"><button class="btn" disabled={busy} onclick={() => estSetzen('prepayments', { fixed: false })} data-testid="est-keine-vz">{t('vw.est.keine_vz')}</button></p>{/if}{/if}
         <ul class="rows" data-testid="est-schaetzung">
           {#each e.betriebe as b (b.betrieb_id)}
             <li><div class="was"><span>{t('vw.est.gewinn', { b: b.bezeichnung })}</span><p class="quiet">{t(BASIS[b.basis], { k: b.completed_months, m: b.activity_months })}</p></div><span class="amount">{geld(b.profit_year)}</span></li>
@@ -1022,7 +1022,7 @@
         </ul>
         <h4>{t('vw.est.annahmen')}</h4>
         <ul class="quiet" data-testid="est-annahmen">
-          {#each e.notes as n (n.code)}<li>{#if n.question}<span class="status">{t('vw.est.frage')}</span> {/if}{n.text}</li>{/each}
+          {#each e.notes as n (n.code)}<li>{#if n.question}<strong>{t('vw.est.frage')}:</strong>&nbsp;{/if}{n.text}</li>{/each}
         </ul>
         <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), e.betriebe[0] && estSetzen('forecast', prognose ? { profit: dez(prognose) } : null, e.betriebe[0].betrieb_id))}>
           <label class="field"><span>{t('vw.est.prognose', { b: e.betriebe[0]?.bezeichnung ?? '' })}</span><input inputmode="decimal" bind:value={prognose} data-testid="est-prognose" /></label>

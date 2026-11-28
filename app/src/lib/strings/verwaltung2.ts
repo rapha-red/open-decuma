@@ -195,6 +195,7 @@ export const VERWALTUNG2 = {
   'vw.est.frage': { de: 'Frage', en: 'Question' },
   'vw.est.prognose': { de: 'Dein erwarteter Gewinn {b} im Jahr', en: 'Your expected profit {b} for the year' },
   'vw.est.weitere': { de: 'Weitere Einkünfte im Tarif (Miete, Renten, sonstige), ohne Lohn und ohne Kapitalerträge mit Abgeltungsteuer', en: 'Other income in the tariff (rent, pensions, other), without wages and without capital income with Abgeltungsteuer' },
+  'vw.est.keine_vz': { de: 'Für das Jahr sind keine Vorauszahlungen festgesetzt', en: 'No Vorauszahlungen are fixed for the year' },
   'vw.est.speichern': { de: 'Speichern', en: 'Save' },
   'vw.est.rechnen': { de: 'Neu rechnen', en: 'Recompute' },
 } satisfies Record<string, { de: string; en: string }>
