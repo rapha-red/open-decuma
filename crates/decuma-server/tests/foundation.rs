@@ -387,3 +387,56 @@ async fn two_instances_run_side_by_side_and_drop_their_database_on_exit() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+/// A handler that panics answers the neutral internal error in the caller's language, and the
+/// server keeps serving (#233).
+#[tokio::test]
+async fn a_panicking_handler_answers_a_neutral_500_and_the_server_keeps_serving() {
+    use axum::routing::get;
+    let router = decuma_server::panik_abfangen(
+        axum::Router::new()
+            .route(
+                "/boom",
+                get(|| async {
+                    if true {
+                        panic!("byte index 1 is not a char boundary")
+                    }
+                }),
+            )
+            .route("/ok", get(|| async { "ok" })),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let http = reqwest::Client::new();
+    for (sprache, text) in [
+        ("de", "Bei uns ist etwas schiefgelaufen."),
+        ("en", "Something went wrong on our side."),
+    ] {
+        let r = http
+            .get(format!("{url}/boom"))
+            .header("accept-language", sprache)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 500);
+        let body = r.text().await.unwrap();
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            (v["code"].as_str(), v["detail"].as_str()),
+            (Some("internal"), Some(text)),
+            "{v}"
+        );
+        assert!(!body.contains("char boundary") && !body.contains("/boom"), "{body}");
+    }
+    assert_eq!(
+        http.get(format!("{url}/ok"))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+        "ok"
+    );
+}
