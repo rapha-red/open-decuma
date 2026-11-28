@@ -940,85 +940,6 @@ coverage: 1363/1401 items, allowlist 16, no rule yet 22
 | `abschluss.ebilanz.bs.ass.fixAss.tan.inConstrAdvPaym.equipmUnderConstr` |  | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.ass.fixAss.fin.particip` |  | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.ass.fixAss.fin.otherLoans` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7302` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2102` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7303` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2103` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7304` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2104` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7308` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2105` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7305` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2107` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7306` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2108` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7311` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2111` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6436` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (Regel 2, no catch-all) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4396` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (Regel 2, no catch-all) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6437` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4397` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7105` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2657` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7106` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2658` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.7107` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2653` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6610` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4630` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.income.deposits` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.income.deposits.AO233a` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6620` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4635` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6968` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.2308` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.4645` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.8921` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.4639` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.8924` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6347` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4287` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6348` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4288` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6349` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4289` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.6223` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.4833` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.5300` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.5300-5309` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.5400` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.5400-5409` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.3300` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.3300-3309` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.3400` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.3400-3409` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
-| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.otherOrdinary` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.bs.eqLiab.equity.capRes.sharePremium` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.bs.eqLiab.equity.capRes.warrantPremium` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.bs.eqLiab.equity.capRes.contrPremShares` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.bs.eqLiab.equity.capRes.other` |  | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.2925` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 1 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.0841` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 1 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.2926` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 2 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.0842` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 2 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.2927` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 3 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.0843` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 3 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr04.2928` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 4 HGB) | ja-ebilanz-001 |
-| `abschluss.ebilanz.skr03.0844` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 4 HGB) | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.ass.currAss.inventory` |  | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.ass.currAss.inventory.advPaymPaid` |  | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.ass.currAss.inventory.finishedAndMerch` |  | ja-ebilanz-001 |
@@ -1232,7 +1153,15 @@ coverage: 1363/1401 items, allowlist 16, no rule yet 22
 | `abschluss.ebilanz.skr03.0540-0550` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.6; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md | ja-ebilanz-001 |
 | `abschluss.ebilanz.skr03.0590` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regel 6: Auffangposition des Postens aktiva.A.III.6; Bereich aus kb jahresabschluss/gliederung-bilanz-und-guv.md | ja-ebilanz-001 |
 | `abschluss.ebilanz.skr03.0840` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.0841` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 1 HGB) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.0842` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 2 HGB) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.0843` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 3 HGB) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.0844` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 4 HGB) | ja-ebilanz-001 |
 | `abschluss.ebilanz.skr03.0845` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.2925` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 1 HGB) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.2926` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 2 HGB) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.2927` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 3 HGB) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.2928` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 4 HGB) | ja-ebilanz-001 |
 | `abschluss.ebilanz.skr04.2929` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (row 2920), Regeln der Zuordnung (rule 7) | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.ass.currAss.receiv.other.unpaidSupplementaryCalls` |  | ja-ebilanz-001 |
 | `abschluss.ebilanz.bs.eqLiab.equity.capRes.cashRequGmbh` |  | ja-ebilanz-001 |
@@ -1241,6 +1170,77 @@ coverage: 1363/1401 items, allowlist 16, no rule yet 22
 | `abschluss.ebilanz.skr03.0830` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
 | `abschluss.ebilanz.skr03.0831-0838` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
 | `abschluss.ebilanz.skr03.0839` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7302` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2102` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7303` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2103` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7304` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2104` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7308` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2105` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7305` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2107` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7306` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2108` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7311` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2111` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6436` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (Regel 2, no catch-all) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4396` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (Regel 2, no catch-all) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6437` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4397` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7105` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2657` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7106` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2658` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.7107` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2653` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6610` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4630` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.income.deposits` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.fin.netInterest.income.deposits.AO233a` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6620` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4635` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6968` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.2308` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (am 27.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.4645` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.8921` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.4639` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.8924` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6347` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4287` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6348` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4288` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6349` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4289` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.6223` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.4833` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.5300` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.5300-5309` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.5400` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr04.5400-5409` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.3300` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.3300-3309` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.3400` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.skr03.3400-3409` | kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt) | ja-ebilanz-001 |
+| `abschluss.ebilanz.is.netIncome.regular.operatingTC.otherCost.otherOrdinary` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.bs.eqLiab.equity.capRes.sharePremium` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.bs.eqLiab.equity.capRes.warrantPremium` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.bs.eqLiab.equity.capRes.contrPremShares` |  | ja-ebilanz-001 |
+| `abschluss.ebilanz.bs.eqLiab.equity.capRes.other` |  | ja-ebilanz-001 |
 | `abschluss.formularzeilen.kst.jahresueberschuss` | Anleitung zur Anlage GK 2025, Zeile 11 (Jahresüberschuss/-fehlbetrag); § 60 Abs. 2 EStDV | jahresabschluss.formularzeile.jahresueberschuss |
 | `abschluss.formularzeilen.kst.solidaritaetszuschlag` | Anleitung zur Anlage GK 2025, Zeile 82 (Solidaritätszuschlag); § 10 Nr. 2 KStG | jahresabschluss.formularzeile.solidaritaetszuschlag |
 | `abschluss.formularzeilen.kst.einlagen_kapitalruecklage` | Anleitung zur Anlage KSt 1 F 2025, Zeile 95 (Einlagen, erfolgsneutral erfasst); § 27 Abs. 1 KStG | jahresabschluss.formularzeile.einlagen_kapitalruecklage |
