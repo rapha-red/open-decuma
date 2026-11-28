@@ -194,7 +194,7 @@ pub fn ist_lohn(name: &str) -> bool {
 }
 
 /// Exports that hold every row of the books, payroll included.
-const VOLLSTAENDIGE_EXPORTE: &[&str] = &["mandant.export", "datev.export", "check.export", "beleg.export_zip"];
+pub const VOLLSTAENDIGE_EXPORTE: &[&str] = &["mandant.export", "datev.export", "check.export", "beleg.export_zip"];
 
 /// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
 /// every payroll entry, Commands and queries alike (Lohn 1, ADR 0040), and for a Command the
