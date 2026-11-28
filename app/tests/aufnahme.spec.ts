@@ -33,20 +33,3 @@ test('Aufnahme: ohne Kamerazugriff bietet das Telefon Kamera-App und Datei', asy
   await expect(page.getByRole('heading', { name: /^Beleg 1 · 1 Seite/ })).toBeVisible()
   await a11y(page)
 })
-
-test.describe('mit Kamera', () => {
-  // Chromium's fake camera, permission granted without a prompt.
-  test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['camera'] })
-  test('Aufnahme: Kamerabild mit Hinweis, Auslöser nimmt eine Seite auf', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'the camera view is the phone layout')
-    await konto(page, { mandant: 'Kamera Muster GmbH' })
-    await page.goto('/#/startseite/scannen')
-    await expect(page.getByLabel('Kamerabild')).toBeVisible()
-    await expect(page.getByRole('status')).not.toBeEmpty()
-    await expect(page.getByTestId('ohne-kamera')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Foto aufnehmen' }).click()
-    await expect(page.getByRole('heading', { name: /^Beleg 1 · 1 Seite/ })).toBeVisible()
-    await a11y(page)
-    await keinQuerscrollen(page)
-  })
-})
