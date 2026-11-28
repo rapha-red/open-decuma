@@ -142,6 +142,7 @@ fn objekte(basis: &str) -> String {
     )
 }
 
+// $12: the caller sees payroll; without, the Lohnjournal of a payroll run (its Eigenbeleg) is left out.
 const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         array[f->'rechnungsnummer'->>'wert'] as refs, b.nummer as nr,
         concat_ws(' ', f->'aussteller'->>'wert', f->'rechnungsnummer'->>'wert', f->'belegart'->>'wert') as hay,
@@ -150,7 +151,8 @@ const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         '#/belege/' || b.id as href
       from beleg b
       left join lateral (select d.felder as f from belegdaten d where d.beleg_id = b.id
-                         order by d.erfasst_am desc limit 1) x on true";
+                         order by d.erfasst_am desc limit 1) x on true
+      where $12::bool or not exists (select 1 from lohnlauf l where l.beleg_id = b.id)";
 
 const RECHNUNG: &str = "select r.id, coalesce(r.kunde->>'name', g.name) as name, array[r.nummer] as refs,
         null::bigint as nr,

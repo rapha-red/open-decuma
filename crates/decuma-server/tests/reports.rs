@@ -1524,6 +1524,30 @@ async fn search_keeps_payroll_to_who_sees_it() {
         ["Buchung 1: Einzahlung Stammkapital"],
         "no payment of wages without Sieht Lohn"
     );
-    let n = alle(ohne).await;
+    let n = alle(ohne.clone()).await;
     assert!(n <= 3, "at most the one Buchung that is no payroll, per text: {n}");
+
+    // The Eigenbeleg of a run (the Lohnjournal, its amount the month's gross): found by its number
+    // by the Inhaber, by nobody without Sieht Lohn.
+    let laeufe = i.q(&t, &m, "payroll_run.get", json!({ "month": "2026-12" })).await;
+    let beleg_id = laeufe[0]["beleg_id"].clone();
+    let b = i.q(&t, &m, "beleg.get", json!({ "beleg_id": beleg_id })).await;
+    let nr = b["number"]
+        .as_i64()
+        .or(b["nummer"].as_i64())
+        .unwrap_or_else(|| panic!("{b}"));
+    assert!(nr >= 10, "two digits at least: {nr}");
+    let funde = |r: &Value| {
+        r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["kind"] == "beleg")
+            .flat_map(|g| g["hits"].as_array().unwrap().clone())
+            .any(|h| h["id"] == beleg_id)
+    };
+    let r = i.q(&t, &m, "search", json!({ "text": nr.to_string() })).await;
+    assert!(funde(&r), "the Inhaber finds the Lohnjournal: {r}");
+    let r = i.q(&ohne, &m, "search", json!({ "text": nr.to_string() })).await;
+    assert!(!funde(&r), "no Lohnjournal without Sieht Lohn: {r}");
 }
