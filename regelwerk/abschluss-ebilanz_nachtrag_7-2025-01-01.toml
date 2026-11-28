@@ -3,7 +3,7 @@
 # marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
 # (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
 #
-# Nachtrag 7 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; train 26): the SKR03 Konten of the
+# Nachtrag 7 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"): the SKR03 Konten of the
 # Kapitalrücklage 0840 to 0845 (kontenrahmen skr03_nachtrag_4) on the position of their SKR04 counterpart 2920,
 # bs.eqLiab.equity.capRes (kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, table
 # "Zuordnung der Konten der Regeldaten", row 2920, and "Regeln der Zuordnung", rule 7: the same function has the

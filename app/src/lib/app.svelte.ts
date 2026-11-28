@@ -74,9 +74,9 @@ export const seiteVon = (path: string) => app.seiten.find((p) => path === '/' + 
 export const verwaltet = () => !app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.verwalten
 export const inhaber = () => !app.meiner || app.meiner.kind === 'inhaber'
 export const berater = () => app.meiner?.kind === 'berater'
-/** May give the Freigabe: the Inhaber, or a team member with the switch on; a Berater never (D-282). */
+/** May give the Freigabe: the Inhaber, or a team member with the switch on; a Berater never. */
 export const darfFreigeben = () => !app.meiner || app.meiner.kind === 'inhaber' || (app.meiner.kind !== 'berater' && !!app.meiner.permissions.release)
-/** The Kanzlei exists for a person who is Berater of at least one Mandant (D-282). */
+/** The Kanzlei exists for a person who is Berater of at least one Mandant. */
 export const kanzleiDa = () => app.kanzlei.some((z) => z.kind === 'berater')
 export async function kanzleiLaden() {
   app.kanzlei = await query('advisor_firm.list', {}).catch(() => [])

@@ -1,5 +1,5 @@
 //! Verwaltung 1 (#134): what a company does besides its Meldungen. Einreichungen filed by hand in
-//! an official portal (D-255), and the pure calculators of the Verwaltung (payments, distribution,
+//! an official portal, and the pure calculators of the Verwaltung (payments, distribution,
 //! disclosure, calendar, founding) read by the case catalog `tests/cases/katalog-verwaltung`.
 //! The Antrag auf Dauerfristverlängerung is a Meldung and lives in `decuma_meldung::dauerfrist`.
 

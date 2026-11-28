@@ -1,5 +1,5 @@
 titel = "A tax payment no Meldung is assigned to is not netted with a year by its date"
-kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 2 und 3; decision of the requirements session 2026-11-24 (every tax line belongs to the Besteuerungszeitraum of its Meldung, a payment to the Meldung it settles)"
+kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 2 und 3; decision of domain review 2026-11-24 (every tax line belongs to the Besteuerungszeitraum of its Meldung, a payment to the Meldung it settles)"
 norm = "§ 18 Abs. 4 UStG; § 246 Abs. 2 Satz 1 HGB"
 bericht = "bilanz"
 von = "2026-01-01"

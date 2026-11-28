@@ -1187,7 +1187,7 @@ async fn anmeldung_als_meldung() {
     assert_eq!(zeilen[1], (Value::Null, json!("26 01")));
     let kennzahlen: Vec<&str> = zeilen[2..].iter().map(|z| z.0.as_str().unwrap()).collect();
     assert_eq!(kennzahlen, ["86", "42", "48", "49", "61", "62", "83"]);
-    // As typed into the form: a decimal comma (UI check train 12), the count of Kz 86 whole.
+    // As typed into the form: a decimal comma (UI check), the count of Kz 86 whole.
     assert_eq!((&zeilen[2].1, &zeilen[3].1), (&json!("2"), &json!("2111,16")));
     let (s, r) = i
         .cmd(
@@ -1589,7 +1589,7 @@ async fn quartal_mit_leerem_monat_und_liste() {
         "{l}"
     );
 
-    // One Betriebsstätte per Anmeldung (requirements answer 8): the settings hold exactly one, and
+    // One Betriebsstätte per Anmeldung (domain review answer 8): the settings hold exactly one, and
     // a second Finanzamt from inside the period is never merged into this Anmeldung.
     let (s, r) = i
         .cmd(

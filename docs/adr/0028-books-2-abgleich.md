@@ -14,7 +14,7 @@ Status: accepted (2026-11-23). Settles the technical choices of the second block
 - **Steuerschlüssel and Kategorie** `KLEINUNTERNEHMER` / `erloes_kleinunternehmer` (Konto 4184, the § 19 Konto of the publisher's SKR04 list for 2026) and Kennzahl 70 were added to the 2026 versions in place (pre-release; drop local databases that loaded them).
 - **Migration 0012.**
 
-Open points (for the requirements session; also in the report):
+Open points (for domain review; also in the report):
 
 1. Settled by the audit: the Meldezeitraum of `KLEINUNTERNEHMER` in Kennzahl 48 is the period of the performance (Anleitung USt 1 E 2026 zu Zeile 23); the kb row of the key does not state it yet.
 2. Settled by the audit: SKR04 2026 has Konto 4184 for § 19 revenue (4100 is § 4 Nr. 8 ff. UStG); the kb document on SKR04 does not name it yet.

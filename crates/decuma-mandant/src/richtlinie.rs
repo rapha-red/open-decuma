@@ -194,7 +194,7 @@ pub fn ist_lohn(name: &str) -> bool {
 }
 
 /// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
-/// every payroll entry, Commands and queries alike (D-267; Lohn 1, ADR 0040), and for a Command the
+/// every payroll entry, Commands and queries alike (Lohn 1, ADR 0040), and for a Command the
 /// right of its class: `freigabe` for the class filing, `verwalten` for administration,
 /// `bearbeiten` (the books) for everything else. The rights combine; none decides alone. What
 /// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
@@ -207,7 +207,7 @@ pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     if entry.kind == Kind::Query {
         return r;
     }
-    // A Prüfvermerk changes nothing in the books; a Berater can always record one (D-282),
+    // A Prüfvermerk changes nothing in the books; a Berater can always record one,
     // nobody else.
     if entry.name.starts_with("pruefvermerk.") {
         r.push("berater");
@@ -235,7 +235,7 @@ fn vorbereitung(entry: &Entry) -> bool {
 }
 
 /// The active Zugriff of an Account on the Mandant of the transaction: (rights in effect). A
-/// Berater never holds the Freigabe, whatever the stored switches say (D-117, D-282).
+/// Berater never holds the Freigabe, whatever the stored switches say.
 pub(crate) async fn zugriff_rechte(db: &mut PgConnection, account: Uuid) -> Result<Option<Rechte>, Error> {
     let row: Option<(serde_json::Value, bool, String)> =
         sqlx::query_as("select rechte, nur_lesen, art from zugriff where mitglied = $1 and zustand = 'erteilt'")
@@ -561,7 +561,7 @@ impl Policy for Richtlinie {
                 return Err(Error::new(Code::NotAllowed, "a Regel never runs a Sammelkorrektur")
                     .de("Eine Regel führt nie eine Sammelkorrektur aus."));
             }
-            // Nor does a Regel ever release or file an Einreichung (D-255).
+            // Nor does a Regel ever release or file an Einreichung.
             if kind == "regel" && klasse == Freigabeklasse::Einreichung {
                 return Err(Error::new(Code::NotAllowed, "a Regel never releases an Einreichung")
                     .de("Eine Regel gibt nie eine Einreichung frei."));
@@ -836,7 +836,7 @@ impl Command for Setzen {
     type Output = Gesetzt;
     async fn handle(p: SetzenPayload, ctx: &mut Ctx) -> Result<Gesetzt, Error> {
         p.regeln.iter().try_for_each(regel_pruefen)?;
-        // A person with Verwalten changes every row but those of Meldungen (D-267, D-282).
+        // A person with Verwalten changes every row but those of Meldungen.
         let (actor, target) = (ctx.actor.clone(), ctx.target);
         if grenze(ctx.db(), &actor, target).await?.is_some() {
             let filing = |rs: &[Regel]| {

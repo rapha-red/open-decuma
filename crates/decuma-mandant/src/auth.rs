@@ -252,7 +252,7 @@ impl Authenticate for Zugang {
             if let Some((mandant, id, secret)) = parse_token(bearer, "dk") {
                 let von = self.key(mandant, id, secret).await?;
                 // A key a person created reaches that person's Account for the few queries the
-                // policy opens to it (the Kanzlei view, D-282); everything else of an Account
+                // policy opens to it (the Kanzlei view); everything else of an Account
                 // needs a session.
                 let target = match (scope, von) {
                     (Scope::Account, Some(a)) => Target::Account(AccountId(a)),

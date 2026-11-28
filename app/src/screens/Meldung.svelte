@@ -71,7 +71,7 @@
   const letzte = $derived(m?.versions.at(-1))
   const zurueckZu = $derived(href(`/steuern/${id}`, { kz: route.query.kz }))
 
-  // Prüfvermerk of a Berater: scope and comment, bound to the hash of this Meldungsstand (D-282).
+  // Prüfvermerk of a Berater: scope and comment, bound to the hash of this Meldungsstand.
   let umfang = $state<'ganz' | 'umsatz' | 'vorsteuer'>('ganz')
   let kommentar = $state('')
   let pvFehler = $state<unknown>(null)
@@ -217,7 +217,7 @@
 
     {#key pvNeu}<Pruefvermerk meldung={id} />{/key}
     {#if berater() && m.state !== 'entfaellt'}
-      <!-- A Berater never gives the Freigabe (D-117): the one action here is the Prüfvermerk. -->
+      <!-- A Berater never gives the Freigabe: the one action here is the Prüfvermerk. -->
       <div class="actions left cta">
         <a class="btn primary" href={`#/steuern/${id}/pruefvermerk`}>{t('pv.festhalten')}</a>
         <span class="quiet" use:tip={t('recht.berater.keine_freigabe')}>{t('pv.nur_mandant')}</span>

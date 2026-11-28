@@ -1,4 +1,4 @@
-//! What fires by itself can be paused with a reason and resumed by that reason (D-285): the shared
+//! What fires by itself can be paused with a reason and resumed by that reason: the shared
 //! shape of the four kinds (Regeln, series of Rechnungen, Fixkosten series, the automatic Mahnwesen).
 //! Nothing is deleted or changed by a pause; what fell due meanwhile is listed, never caught up.
 

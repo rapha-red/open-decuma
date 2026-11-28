@@ -1723,7 +1723,7 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         .cmd("account.set_data", Some(&t), None, json!({ "language": "de" }))
         .await;
     assert_eq!(s, 200);
-    // D-290: what the person uses Decuma for is an Account setting; unanswered reads as null.
+    // What the person uses Decuma for is an Account setting; unanswered reads as null.
     let (_, r) = i.query("account.get", Some(&t), None, json!({})).await;
     assert!(r["usage"].is_null(), "{r}");
     let (s, r) = i

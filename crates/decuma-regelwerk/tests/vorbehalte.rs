@@ -120,7 +120,7 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "steuerschluessel-standard-2026-01-01",
-        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; orchestrator 2026-11-24)",
+        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; domain review 2026-11-24)",
     ),
     // The 2025 versions of the Voranmeldung sets (#193 item 1), the same reservations.
     (
@@ -147,7 +147,7 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "steuerschluessel-standard-2025-01-01",
-        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; orchestrator 2026-11-24)",
+        "computed: NSTB_AUSLAND (Kz 45) and UST_13B_AUSGANG (Kz 60) by the Leistungsausführung, the kb's inference from the Anleitung; no tax in the Kennzahl (ADR 0039). UST_14C: a reduction after the correction enters Kz 69 of its period with a minus sign, the kb's inference from Vordruck, record type and § 168 AO (storno-und-14c.md, Minderung der Kennzahl 69; domain review 2026-11-24)",
     ),
 ];
 

@@ -15,7 +15,7 @@ Done when the case suite prints `domain cases: N passed, 0 failed`, `invariants:
 
 ## Run it locally
 
-Testing runs on your own machine; hosted CI minutes are not relied on. Which level to run when (L0 check, L1 affected, L2 full gate once per merge train, L3 scenarios and oracles): skill `testing`. Report the summary lines.
+Testing runs on your own machine; hosted CI minutes are not relied on. Which level to run when (L0 check, L1 affected, L2 full gate before a merge, L3 scenarios and oracles): skill `testing`. Report the summary lines.
 
 ```
 scripts/test.sh quick      # in the loop: pure unit tests, cases, catalogs, coverage, invariants (seconds, no database)

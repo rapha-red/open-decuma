@@ -1480,7 +1480,7 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
     i.ende().await;
 }
 
-/// Beginn and Ende der Tätigkeit are Stammdaten of the Betrieb (orchestrator 2026-11-24), one
+/// Beginn and Ende der Tätigkeit are Stammdaten of the Betrieb (domain review 2026-11-24), one
 /// field for the Kleinunternehmer status and the founders' rule (§ 18 Abs. 2 Satz 4 UStG, R15):
 /// a stated Beginn decides both; without one the founders' rule counts from the year of the first
 /// Buchung (a Rückfrage), the Kleinunternehmer year of foundation is never guessed; an Ende in the

@@ -241,7 +241,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
             link: Some(format!("#/konto/automatisierung/regeln/{}", s(p, "regel_id"))),
             an: An::Alle,
         },
-        // One message for the whole pause, listing what was paused (D-285).
+        // One message for the whole pause, listing what was paused.
         "automation.paused" => Anlass {
             anlass: "automatik_pausiert",
             schluessel: e.id.to_string(),
@@ -253,7 +253,7 @@ fn anlass(e: &Event) -> Option<Anlass> {
     })
 }
 
-/// What a pause stopped, in one text; the reason `downgrade` is the change to Kostenlos.
+/// What a pause stopped, in one text; the reason `downgrade` is a change of plan.
 fn pausiert_text(p: &Value, sp: Sprache) -> String {
     let de = sp == Sprache::De;
     let namen = |k: &str| -> Vec<String> {
@@ -266,9 +266,9 @@ fn pausiert_text(p: &Value, sp: Sprache) -> String {
     };
     let grund = if s(p, "grund") == "downgrade" {
         if de {
-            "mit dem Wechsel zu Kostenlos"
+            "mit einem Tarifwechsel"
         } else {
-            "with the change to Kostenlos"
+            "with a change of plan"
         }
         .to_string()
     } else {

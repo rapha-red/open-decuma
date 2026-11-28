@@ -20,7 +20,6 @@ pub struct AccountInfo {
     /// de or en; null: not chosen, the browser decides.
     #[serde(rename = "language")]
     pub sprache: Option<Sprache>,
-    // Internal: D-290
     /// What Decuma is used for (unternehmen, haushalt, mehrere); null: not answered, the app speaks
     /// of "dein Unternehmen". It decides the wording only, never what exists.
     #[serde(rename = "usage")]

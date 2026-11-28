@@ -2124,7 +2124,7 @@ url = "https://www.gesetze-im-internet.de/hgb/__266.html"
 abgerufen_am = 2026-11-25
 
 # Verwaltung 1 (#134): the Konten of an open distribution (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md,
-# "Ergebnisverwendung und Gewinnvortrag der GmbH"; requirements session 2026-11-25): Passiva C. 8. "davon aus Steuern" by the
+# "Ergebnisverwendung und Gewinnvortrag der GmbH"; domain review 2026-11-25): Passiva C. 8. "davon aus Steuern" by the
 # ranges of the kb (3500-3899), no side change.
 [[eintrag]]
 schluessel = "3519"

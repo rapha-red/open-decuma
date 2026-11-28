@@ -1643,7 +1643,7 @@ async fn faellig_liste(ctx: &mut Ctx) -> Result<Vec<(Uuid, NaiveDate)>, Error> {
         .collect())
 }
 
-/// Why the automatic Mahnwesen is paused (D-285) and from which day levels count again.
+/// Why the automatic Mahnwesen is paused and from which day levels count again.
 async fn pause(ctx: &mut Ctx) -> Result<(Option<String>, Option<NaiveDate>), Error> {
     Ok(sqlx::query_as("select pausiert_durch, ab from mahnwesen")
         .fetch_optional(ctx.db())
@@ -1671,7 +1671,7 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<(Vec<Uuid>, bool), Error> 
 
 const MAHNWESEN_NAME: &str = "Automatisches Mahnwesen";
 
-/// Pauses the automatic drafts with the reason; the settings stay as they are (D-285).
+/// Pauses the automatic drafts with the reason; the settings stay as they are.
 pub async fn pausieren_alle(ctx: &mut Ctx, grund: &str) -> Result<Vec<Posten>, Error> {
     if !einstellungen(ctx).await?.automatisch_erstellen || pause(ctx).await?.0.is_some() {
         return Ok(vec![]);

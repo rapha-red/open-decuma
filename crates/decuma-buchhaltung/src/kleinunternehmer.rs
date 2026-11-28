@@ -356,7 +356,7 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
     let summe = gesamtumsatz(ctx, jahr).await?;
     let (summe_de, grenze_de, tag_de) = (DE.eur(summe), DE.eur(grenze), DE.tag(tag));
     // Without a stated Beginn (and no revenue Buchung of an earlier year) the year of foundation is never
-    // assumed: where its lower limit would decide (orchestrator 2026-11-24, ADR 0039 gate), the date is asked and nothing is
+    // assumed: where its lower limit would decide (domain review 2026-11-24, ADR 0039 gate), the date is asked and nothing is
     // computed on a guess; revenue with KLEINUNTERNEHMER waits (sperre).
     // A revenue Buchung (Umsatz) of an earlier year proves the activity began before: then no
     // question, and the previous-year limit is checked as usual. An expense alone does not

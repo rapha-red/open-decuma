@@ -1,4 +1,4 @@
-//! Pausing and resuming everything that fires by itself, in one step each (D-285): the Regeln, the
+//! Pausing and resuming everything that fires by itself, in one step each: the Regeln, the
 //! series of recurring Rechnungen, the Fixkosten series and the automatic Mahnwesen. A pause
 //! carries a reason, deletes and changes nothing, and is one notice; the resume switches on exactly
 //! what that reason paused, so what a person paused before stays paused. What fell due meanwhile

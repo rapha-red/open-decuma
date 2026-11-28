@@ -1,6 +1,6 @@
 titel = "Umsatzsteuer, Vorsteuer and Vorauszahlungen of one Finanzamt and year are one amount"
 # The fourth field of a line is its Besteuerungszeitraum: the year of the Meldung that declares a
-# tax line, or that a payment settles (decision of the requirements session, 2026-11-24).
+# tax line, or that a payment settles (decision of domain review, 2026-11-24).
 kb = "jahresabschluss/gliederung-bilanz-und-guv.md, Konten mit wechselnder Bilanzseite, Regel Nr. 2 und Beispiel"
 norm = "§ 16 Abs. 2 Satz 1, § 18 Abs. 3 und 4 UStG; § 266 Abs. 2 B. II. 4. HGB"
 bericht = "bilanz"

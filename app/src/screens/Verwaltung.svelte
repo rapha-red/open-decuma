@@ -410,7 +410,7 @@
 
   // ---------- Eröffnungsbilanz: the opening Buchung as a statement, as PDF and as E-Bilanz ----------
   let eb = $state<Schemas['OpeningBalanceSheet'] | null>(null)
-  // D-300: "übermittelt für dich" only with a transmission way switched on; otherwise prepared and sent by the person.
+  // "übermittelt für dich" only with a transmission way switched on; otherwise prepared and sent by the person.
   const uebermittelt = $derived(flag('eric') || flag('auftrag'))
   let ebForm = $state<'klein' | 'kleinst'>('klein')
   let ebAuf = $state<Record<string, boolean>>({})

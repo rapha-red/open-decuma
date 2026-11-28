@@ -1,4 +1,4 @@
-// Texts of the Berater, the Prüfvermerk and the Kanzlei view (D-282), German and English.
+// Texts of the Berater, the Prüfvermerk and the Kanzlei view, German and English.
 type Entry = { de: string; en: string; quelle?: string }
 
 export const BERATER = {

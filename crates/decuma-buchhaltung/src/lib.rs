@@ -274,7 +274,7 @@ pub async fn taetigkeit_beginn(ctx: &mut Ctx) -> Result<Option<chrono::NaiveDate
 }
 
 /// The day the activity counts from: the stated Beginn, without one 1 January of the year of the
-/// first Buchung (orchestrator, requirements session 2026-11-24). Used by the founders' rule of
+/// first Buchung (domain review 2026-11-24). Used by the founders' rule of
 /// the Voranmeldungszeitraum, which only raises a Rückfrage; never for a rule that decides whether
 /// an amount is taxable (the Kleinunternehmer year of foundation reads the stated Beginn).
 pub async fn taetigkeit_ab(ctx: &mut Ctx) -> Result<Option<chrono::NaiveDate>, Error> {

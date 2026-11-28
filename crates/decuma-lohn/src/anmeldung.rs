@@ -478,7 +478,7 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
     let steuernummer = leer(e.as_ref().and_then(|e| e.lohnsteuer_steuernummer.clone())).or(leer(mandant));
     let finanzamt = leer(e.as_ref().and_then(|e| e.lohnsteuer_finanzamt.clone()));
     // One Anmeldung goes to one Finanzamt: a change of the Betriebsstätte inside the period would
-    // merge two into one (requirements answer 2026-11-24, kb lsta "Folgen für die Software").
+    // merge two into one (domain review answer 2026-11-24, kb lsta "Folgen für die Software").
     let im_zeitraum: Vec<Value> = sqlx::query_scalar(
         "select daten from lohn_einstellung where betrieb_id = $1 and gueltig_ab > $2 and gueltig_ab <= $3",
     )

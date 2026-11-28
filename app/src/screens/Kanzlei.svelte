@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Kanzlei (D-282): a list and nothing more. The Mandanten where the person holds a Zugriff, per
+  // Kanzlei: a list and nothing more. The Mandanten where the person holds a Zugriff, per
   // Mandant what waits (open Rückfragen, Meldungen without a Prüfvermerk, the next Frist) and
   // "Öffnen". It owns no data and does nothing across Mandanten.
   import { app, kanzleiLaden, wechseln } from '../lib/app.svelte'

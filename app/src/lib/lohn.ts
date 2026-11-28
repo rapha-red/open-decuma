@@ -5,7 +5,7 @@ import { app } from './app.svelte'
 import { lang } from './i18n.svelte'
 import { heute } from './mandant'
 
-/** "Sieht Lohn" (D-267): the Inhaber always, a team member or Berater only with the switch; nobody
+/** "Sieht Lohn": the Inhaber always, a team member or Berater only with the switch; nobody
  * where the installation does not offer payroll (`installation.links` nicht_angeboten). */
 export const siehtLohn = () =>
   !app.links.nicht_angeboten?.includes('lohn') && (!app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.lohn)

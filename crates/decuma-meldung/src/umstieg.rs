@@ -167,7 +167,7 @@ fn wj_beginn(d: NaiveDate) -> NaiveDate {
 }
 
 /// A Voranmeldungszeitraum before the cut of an applied Umstieg is never filed from Decuma: its
-/// values would come from imported lines (requirements answer 2). Answered "extern abgegeben" it
+/// values would come from imported lines (domain review answer 2). Answered "extern abgegeben" it
 /// is recorded; answered "nicht abgegeben" it is handed in from the previous system first.
 pub async fn vor_dem_stichtag(ctx: &mut Ctx, bis: NaiveDate) -> Result<(), Error> {
     let vor: bool =

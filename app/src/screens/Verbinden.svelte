@@ -17,7 +17,7 @@
   let mandant = $state(app.mandant?.mandant_id ?? app.mandanten[0]?.mandant_id ?? '')
   let schreiben = $state(false)
   let klassen = $state<Schemas['Freigabeklasse'][]>([])
-  // One business or household: no choice to make, and no "Mandant" (D-290).
+  // One business or household: no choice to make, and no "Mandant".
   const mehrere = $derived(begriff() === 'mandant' || app.mandanten.length > 1)
   query('oauth.request', anfrage).then((i) => (info = i), (e) => (error = e))
 

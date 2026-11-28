@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Wie bezahlt?" (D-231, D-279): "Bar" only when the Mandant has a Kasse; without one a line says
+  // "Wie bezahlt?" (D-279): "Bar" only when the Mandant has a Kasse; without one a line says
   // to take "Privat ausgelegt" or to add a Kasse.
   import { query } from './api'
   import { t } from './i18n.svelte'

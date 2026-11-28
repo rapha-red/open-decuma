@@ -70,7 +70,7 @@ test('Account löschen bleibt ohne Unternehmen erreichbar: Konto > Du', async ({
   expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).not.toBe(200)
 })
 
-test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant“ (D-290)', async ({ page }) => {
+test('Ein Unternehmen: CLI und MCP und der Verbinden-Schirm sagen nie „Mandant“', async ({ page }) => {
   await page.route('**/v1/queries/installation.links', async (r) => {
     const echt = await r.fetch()
     await r.fulfill({ response: echt, json: { ...(await echt.json()), mcp: 'oauth' } })

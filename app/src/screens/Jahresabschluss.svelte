@@ -30,7 +30,7 @@
   import Crumbs from '../lib/Crumbs.svelte'
   import type { Snippet } from 'svelte'
 
-  /** The tab bar of Steuern, which this page keeps (D-161). */
+  /** The tab bar of Steuern, which this page keeps. */
   let { tabs }: { tabs?: Snippet } = $props()
 
   type AM = QueryResult<'closing.workbook'>

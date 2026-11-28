@@ -812,7 +812,7 @@ impl Command for StammdatenSetzen {
                 .collect()
             })
             .unwrap_or_default();
-        // I-26 (D-220): free until the first Meldung, then only as a recorded change with a reason.
+        // I-26: free until the first Meldung, then only as a recorded change with a reason.
         let identitaet = p.anzeigename.as_ref().is_some_and(|n| *n != vorher.anzeigename)
             || p.steuernummer.is_some() && p.steuernummer != vorher.steuernummer
             || p.ust_idnr.is_some() && p.ust_idnr != vorher.ust_idnr;
@@ -1726,7 +1726,7 @@ pub struct RechtsformGesetzt {
 }
 
 /// `legal_form.set`: states or changes the Rechtsform. After the first Meldung only as a change
-/// with a Begründung, which the Command-Log keeps with the old and the new value (I-26, D-220).
+/// with a Begründung, which the Command-Log keeps with the old and the new value (I-26).
 pub struct RechtsformSetzen;
 
 impl Command for RechtsformSetzen {

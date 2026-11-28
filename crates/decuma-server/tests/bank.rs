@@ -691,7 +691,7 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     assert!(a["warnings"][0]["text"].as_str().unwrap().contains("5.000,00 €"), "{a}");
     let b = i.ok(&t, &m, "bank_account.create", neu(2)).await;
     assert_eq!(codes(&b), ["opening_balance_not_posted", "konto_shared"]);
-    // Answer 3 of the requirements session: a neutral fact, the reason, the next step as an offer.
+    // Answer 3 of domain review: a neutral fact, the reason, the next step as an offer.
     let geteilt = b["warnings"][1]["text"].as_str().unwrap();
     assert!(
         geteilt.contains("nicht mehr mit einem einzelnen Kontoauszug vergleichen")
@@ -775,7 +775,7 @@ async fn a_new_bankkonto_warns_and_date_formats_are_named() {
     i.ende().await;
 }
 
-/// A CSV file without a balance column (requirements answers 2 and 4 of 2026-11-24, catalog
+/// A CSV file without a balance column (domain review answers 2 and 4 of 2026-11-24, catalog
 /// bank-csv-005 to -009): a profile names its headings or says it has none; a saved profile
 /// without them takes them from the file once, confirmed. A stated closing balance the file does
 /// not lead to refuses it; without one the file is read with the warning saldo_nicht_geprueft,

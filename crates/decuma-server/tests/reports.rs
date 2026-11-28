@@ -562,7 +562,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
             ms = ms.min(t0.elapsed().as_millis());
         }
         // Guards a regression of more than an order of magnitude, not a benchmark: the gate runs
-        // this beside the whole suite, where the fastest of three reached 4.9 s (train 26); 15 s
+        // this beside the whole suite, where the fastest of three reached 4.9 s; 15 s
         // holds there with headroom and still fails a report that turned 30 times slower.
         eprintln!("latency {name}: {ms} ms");
         assert!(ms < 15_000, "{name} took {ms} ms");

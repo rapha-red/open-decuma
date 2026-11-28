@@ -31,7 +31,7 @@ pub enum Klasse {
     Reset,
     /// Commands that send e-mail: per signed-in caller, else per source address.
     Mail,
-    /// Contact and Done-for-you requests: per signed-in caller, else per source address.
+    /// Contact requests: per signed-in caller, else per source address.
     Kontakt,
     /// Calls with an API-Schlüssel, and the remote MCP endpoint: per key or token.
     Api,

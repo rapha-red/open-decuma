@@ -41,7 +41,7 @@ pub enum Freigabeklasse {
     /// Freigaberichtlinie; an API-Schlüssel needs ledger_write for it.
     #[serde(rename = "bulk_correction")]
     Sammelkorrektur,
-    // Internal: an Antrag, an Einspruch, the Fragebogen, a notification to a register; Verwaltung 1, D-255
+    // Internal: an Antrag, an Einspruch, the Fragebogen, a notification to a register; Verwaltung 1
     /// An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register): its
     /// Freigabe and "eingereicht am". Its own row of the Freigaberichtlinie, open to an API-
     /// Schlüssel or the Agent, never to a Regel. Not a Meldung: the Freigabe of a Meldung stays a
@@ -627,8 +627,8 @@ impl From<sqlx::Error> for Error {
     }
 }
 
-/// The Account queries an API-Schlüssel may run, for the person who created it: the Kanzlei view
-/// (D-282 (5)), which then answers for the key's own Mandant only (I-01). Every other Account
+/// The Account queries an API-Schlüssel may run, for the person who created it: the Kanzlei view,
+/// which then answers for the key's own Mandant only (I-01). Every other Account
 /// Command or query needs a session.
 pub const KONTO_MIT_SCHLUESSEL: &[&str] = &["advisor_firm.list"];
 
@@ -1849,7 +1849,7 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
     };
     // A person never reads the Command name (D-262): it stands in brackets for agents only.
     let mut e = Error::new(code, format!("{en} ({})", entry.name)).de(format!("{de}."));
-    // The team, the Tarif, deleting and transferring the Mandant stay with the Inhaber (D-267).
+    // The team, the Tarif, deleting and transferring the Mandant stay with the Inhaber.
     if entry.nur_inhaber && matches!(access, Access::Zugriff { .. }) {
         e = e
             .next("The Inhaber decides this.")

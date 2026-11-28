@@ -1,4 +1,4 @@
-// The one place that decides what the app calls a Mandant (D-290). "Mandant" stays the term of the
+// The one place that decides what the app calls a Mandant. "Mandant" stays the term of the
 // API and the data; a person who keeps the books of one business or one household is addressed
 // with "dein Unternehmen" or "dein Haushalt". Only Accounts that serve several (the answer
 // "mehrere", more than one Mandant, a Berater Zugriff) see "Mandant". `t()` fills the placeholders

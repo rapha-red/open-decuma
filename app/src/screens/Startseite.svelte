@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Startseite with its tabs: Suche und Befehle (greeting, "Nächster Schritt" and the one field of D-155),
+  // Startseite with its tabs: Suche und Befehle (greeting, "Nächster Schritt" and the one field),
   // Scannen (the one way in for documents) and Zu erledigen (the queue with one-tap answers), Verlauf as a
   // quiet link at the right. No chat area and no placeholder for it. A household (Mandant "Privat") sees
   // its Einkommensteuererklärung (PrivatStart).

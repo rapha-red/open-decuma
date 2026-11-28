@@ -1,4 +1,4 @@
-//! Berater (D-282): the Prüfvermerk on a Meldung and the Kanzlei view. A Prüfvermerk is voluntary,
+//! Berater: the Prüfvermerk on a Meldung and the Kanzlei view. A Prüfvermerk is voluntary,
 //! bound to the hash of the Meldungsstand it reviewed, never a precondition of the Freigabe and
 //! without any request workflow. The Kanzlei view is a list of the Mandanten where the person
 //! holds an active Zugriff, with what waits in each; nothing is computed across Mandanten.

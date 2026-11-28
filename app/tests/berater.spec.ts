@@ -1,4 +1,4 @@
-// Berater in the browser (D-282, #17 #31 #38): the Inhaber grants a Berater Zugriff (Beruf, no
+// Berater in the browser (#17 #31 #38): the Inhaber grants a Berater Zugriff (Beruf, no
 // Freigabe switch, the line on the Berater's responsibility); the Berater registers, sees the
 // Kanzlei list, opens the Mandant, records a Prüfvermerk on a Meldung and has Konto without Team;
 // the Inhaber sees the Prüfvermerk at the Freigabe. Runs at 390 px and at 1280 px. With SHOTS=<dir>
