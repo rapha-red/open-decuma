@@ -24,6 +24,9 @@ const ANALYSIS: u32 = 1000;
 const MAX_SIDE: u32 = 3508;
 /// A skew below this is left as it is, in degrees.
 const MIN_SKEW: f32 = 0.5;
+/// The contrast step amplifies the brightness at most this much; more turns the noise of a dark
+/// photo into grain as strong as the text.
+const MAX_GAIN: f32 = 4.0;
 
 /// What the analysis of a picture measured.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -35,7 +38,7 @@ pub struct Quality {
     pub height: u32,
     /// Edge sharpness, 0 to 1: the steepest brightness steps relative to the contrast.
     pub sharpness: f32,
-    /// Mean brightness of the paper, 0 to 255.
+    /// Mean brightness of the paper after the contrast step, 0 to 255.
     pub brightness: f32,
     /// Share of the document covered by burnt-out highlights, 0 to 1.
     pub glare: f32,
@@ -45,6 +48,10 @@ pub struct Quality {
     pub cut_off: bool,
     /// Deviation of the document from upright, in degrees.
     pub skew_degrees: f32,
+    /// Height of a line of text on the prepared page (the median), in pixels; 0 when no line was
+    /// found.
+    #[serde(default)]
+    pub text_height: f32,
 }
 
 /// The limits of the quality gate. Every field has a default; the installation sets them with
@@ -52,8 +59,8 @@ pub struct Quality {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
-    /// The shorter side of the picture, at least, in pixels.
-    pub min_side: u32,
+    /// The height of a line of text on the prepared page, at least, in pixels.
+    pub min_text_height: f32,
     pub min_sharpness: f32,
     pub min_brightness: f32,
     pub max_glare: f32,
@@ -65,7 +72,7 @@ impl Default for Limits {
         // ponytail: set on the synthetic case catalog (tests/cases/capture); tune on real
         // captures, the limits are configuration.
         Self {
-            min_side: 800,
+            min_text_height: 10.0,
             min_sharpness: 0.2,
             min_brightness: 90.0,
             max_glare: 0.02,
@@ -129,8 +136,6 @@ impl Limits {
     pub fn check(&self, q: &Quality) -> Option<Problem> {
         if !q.decoded {
             Some(Problem::Unreadable)
-        } else if q.width.min(q.height) < self.min_side {
-            Some(Problem::LowResolution)
         } else if q.cut_off {
             Some(Problem::CutOff)
         } else if q.fill < self.min_fill {
@@ -141,6 +146,8 @@ impl Limits {
             Some(Problem::Glare)
         } else if q.sharpness < self.min_sharpness {
             Some(Problem::Blurred)
+        } else if q.text_height < self.min_text_height {
+            Some(Problem::LowResolution)
         } else {
             None
         }
@@ -163,7 +170,7 @@ impl Limits {
                 .ok_or_else(|| format!("{pair:?} is not key=value"))?;
             let f = || v.trim().parse::<f32>().map_err(|_| format!("{k}: {v:?} is no number"));
             match k.trim() {
-                "min_side" => l.min_side = v.trim().parse().map_err(|_| format!("min_side: {v:?} is no number"))?,
+                "min_text_height" => l.min_text_height = f()?,
                 "min_sharpness" => l.min_sharpness = f()?,
                 "min_brightness" => l.min_brightness = f()?,
                 "max_glare" => l.max_glare = f()?,
@@ -196,6 +203,7 @@ fn undecoded() -> Quality {
         fill: 0.0,
         cut_off: false,
         skew_degrees: 0.0,
+        text_height: 0.0,
     }
 }
 
@@ -220,7 +228,7 @@ pub fn prepare(bytes: &[u8]) -> Result<Prepared, Quality> {
     let mut rgb = img.to_rgb8();
     drop(img);
     let m = measure(&small(&rgb));
-    let quality = Quality {
+    let mut quality = Quality {
         decoded: true,
         width: w,
         height: h,
@@ -230,6 +238,7 @@ pub fn prepare(bytes: &[u8]) -> Result<Prepared, Quality> {
         fill: m.fill,
         cut_off: m.edges > 0 && m.edges < 4,
         skew_degrees: m.skew,
+        text_height: 0.0,
     };
     let mut found = m;
     if found.skew.abs() >= MIN_SKEW {
@@ -248,6 +257,10 @@ pub fn prepare(bytes: &[u8]) -> Result<Prepared, Quality> {
         let (nw, nh) = ((page.width() as f32 * f) as u32, (page.height() as f32 * f) as u32);
         page = imageops::thumbnail(&page, nw.max(1), nh.max(1));
     }
+    // Brightness and text are judged on what the reader gets: the prepared page (D-342).
+    let g = small(&page);
+    quality.brightness = measure(&g).brightness;
+    quality.text_height = text_height(&g) * page.width().max(page.height()) as f32 / g.width().max(g.height()) as f32;
     let mut out = vec![];
     JpegEncoder::new_with_quality(&mut out, 90)
         .encode_image(&page)
@@ -477,7 +490,51 @@ pub fn rotate(src: &RgbImage, degrees: f32) -> RgbImage {
     out
 }
 
-/// Stretches the brightness so that the darkest and brightest percent reach black and white.
+/// The median height of the lines of text, in pixels of `g`: runs of at least two rows holding
+/// ink. Ink is darker than its surroundings (a shadow across the page is not ink); the margin, a
+/// column dark in most rows (a strip of table left by the crop, a vertical rule) and a row dark
+/// across nearly all of the page are not text.
+fn text_height(g: &GrayImage) -> f32 {
+    let (w, h) = g.dimensions();
+    let around = imageops::fast_blur(g, w.max(h) as f32 / 20.0);
+    let mut hist = [0u64; 256];
+    for p in g.pixels() {
+        hist[p.0[0] as usize] += 1;
+    }
+    let step = ((percentile(&hist, 0.99).saturating_sub(percentile(&hist, 0.01))) / 4).max(20);
+    let m = w / 50;
+    let ink = |x: u32, y: u32| {
+        x >= m && x + m < w && g.get_pixel(x, y).0[0].saturating_add(step) < around.get_pixel(x, y).0[0]
+    };
+    let mut cols = vec![0u32; w as usize];
+    for y in 0..h {
+        for x in 0..w {
+            cols[x as usize] += ink(x, y) as u32;
+        }
+    }
+    let min = (w / 200).max(2) as usize;
+    let (mut runs, mut run) = (vec![], 0u32);
+    for y in 0..=h {
+        let n = if y < h {
+            (0..w).filter(|&x| cols[x as usize] <= h / 2 && ink(x, y)).count()
+        } else {
+            0
+        };
+        if n >= min && n <= w as usize * 9 / 10 {
+            run += 1;
+        } else {
+            if run >= 2 {
+                runs.push(run);
+            }
+            run = 0;
+        }
+    }
+    runs.sort_unstable();
+    runs.get(runs.len() / 2).map_or(0.0, |&r| r as f32)
+}
+
+/// Stretches the brightness so that the darkest and brightest percent reach black and white, by
+/// at most `MAX_GAIN`.
 fn stretch(page: &mut RgbImage) {
     let mut hist = [0u64; 256];
     for p in page.pixels().step_by(7) {
@@ -488,8 +545,8 @@ fn stretch(page: &mut RgbImage) {
     if hi <= lo || (lo == 0 && hi == 255) {
         return;
     }
-    let lut: [u8; 256] =
-        std::array::from_fn(|v| ((v as f32 - lo as f32) * 255.0 / (hi - lo) as f32).clamp(0.0, 255.0) as u8);
+    let gain = (255.0 / (hi - lo) as f32).min(MAX_GAIN);
+    let lut: [u8; 256] = std::array::from_fn(|v| ((v as f32 - lo as f32) * gain).clamp(0.0, 255.0) as u8);
     for p in page.pixels_mut() {
         p.0 = p.0.map(|v| lut[v as usize]);
     }
