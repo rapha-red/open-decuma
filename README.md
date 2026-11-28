@@ -4,7 +4,23 @@ Open-source German bookkeeping and tax stack for small companies (GmbH, UG, GbR)
 
 OpenDecuma is the free, self-hosted application layer of Decuma. Everything deterministic lives here; no model call is required for any core workflow.
 
-> **Status: pre-alpha.** No release and no stable API yet. Decisions are in `docs/adr/`.
+> **Status: pre-alpha.** No release and no stable API yet; data formats and names can still change between commits. Do not keep real books in it yet. Decisions are in `docs/adr/`.
+
+## What works today
+
+- Ledger: SKR03 and SKR04, immutable Journal, Belege, bank import and Abgleich, Rechnungen and E-Rechnung, Kassenbuch, foreign currency (ADR 0024, 0027 to 0031).
+- Filings: Umsatzsteuer-Voranmeldung, Zusammenfassende Meldung, Lohnsteuer-Anmeldung, yearly returns, Jahresabschluss and E-Bilanz data, each computed from the Journal and released bound to a hash (ADR 0025, 0034, 0040, 0042, 0043). Transmission is by hand in Mein ELSTER: the app shows the released values to type in.
+- Auswertungen, DATEV-Format export and data for the tax audit (ADR 0032, 0035).
+- Team, Berater access, Regeln, webhooks and the approval policy (ADR 0020, 0030, 0052).
+- REST, CLI, MCP and SDKs over the same command layer (ADR 0018, 0033, 0046).
+
+What is not supported is listed, never computed silently: `docs/ustva-2026-nicht-unterstuetzt.md`, `docs/lohn-nicht-unterstuetzt.md`, `docs/jahreserklaerung-nicht-unterstuetzt.md`.
+
+## What it is not
+
+- Not tax advice and not a Steuerberater (see the disclaimer below).
+- Not an AI product: no model provider, prompt or agent is built in. It provides the ports, the tool catalogue, dry run and approval policy to connect your own (`docs/ports.md`, ADR 0049).
+- Not a direct ELSTER transmission yet: ERiC is never distributed with this code (ADR 0009); transmission through it with your own certificate is not built.
 
 ## Principles
 
@@ -20,9 +36,9 @@ OpenDecuma is the free, self-hosted application layer of Decuma. Everything dete
 | `crates/` | The Rust workspace: `decuma-core` (money, ids, clock), `decuma-commands` (the command layer), `decuma-store` (PostgreSQL, migrations, isolation suite), one crate per domain, `decuma-api`, `decuma-cli` and `decuma-mcp` (the surfaces), `decuma-server` (the `decuma` binary) |
 | `openapi/`, `sdk/` | OpenAPI document and SDKs (Python, TypeScript, Rust; `docs/sdk.md`), Apache-2.0 |
 | `docs/adr/` | Architecture and product decisions |
-| `scripts/` | Repository tooling (`test.sh`, `leakguard.py`) |
+| `scripts/` | Repository tooling (`test.sh`, `gate.sh`, `leakguard.py`, `orakel/` validators) |
 | `tests/` | Tests with synthetic data only |
-| `.claude/skills/` | Agent skills: `port-knowledge` |
+| `.claude/skills/` | Contributor tooling for coding agents: `domain-tests`, `testing`, `port-knowledge` |
 
 ## Run it on your own machine
 
@@ -31,7 +47,7 @@ git clone https://github.com/rapha-red/open-decuma decuma && cd decuma
 sh deploy/setup.sh      # checks the machine, asks four questions, starts Decuma, prints the link for the first account
 ```
 
-Needs Docker with Compose; no account anywhere and no service of the maintainer. `docs/self-hosting.md` covers the setup, the manual way, backups, TLS and upgrades.
+Needs a Linux machine (or macOS, or Windows with WSL 2) with Docker and Compose 2.23 or later, `curl`, 3 GB of memory and 6 GB of free disk for the first build; no account anywhere and no service of the maintainer. `docs/self-hosting.md` covers the setup, the manual way, backups, TLS and upgrades.
 
 ## Build on it: first calls in five minutes
 
@@ -73,7 +89,7 @@ How results are checked (primary sources, case catalogs with a coverage matrix, 
 
 ## Contributing
 
-Not open for contributions yet. Before any commit, run `git config core.hooksPath .githooks`: the pre-commit hook runs `scripts/leakguard.py`, which blocks secrets, personal and company identifiers and real data files.
+Not open for contributions yet; issues are welcome. How contributions will work, and the rules of the repository: `CONTRIBUTING.md`. Security problems: `SECURITY.md`.
 
 ## Disclaimer
 
@@ -88,3 +104,4 @@ AGPL-3.0 (`LICENSE`), except `openapi/` and `sdk/`, which are Apache-2.0 (ADR 00
 | Files | Material | Terms |
 |---|---|---|
 | `regelwerk/abschluss-ebilanz-2025-01-01.toml` (element names and structure), `regelwerk/abschluss-ebilanz_bezeichnung-2025-01-01.toml` (German labels) | Edited extract of the E-Bilanz taxonomy 6.9 (HGB taxonomy de-gaap-ci-2025-04-01), (c) XBRL Deutschland e.V. - see http://www.xbrl.de; converted to TOML, names and labels unchanged | XBRL Deutschland e.V. Disclaimer (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not the repository licence; each file keeps the original notice (`decuma regelwerk-pruefen` refuses taxonomy data without it) |
+| `crates/decuma-buchhaltung/assets/LiberationSans-Regular.ttf` | Liberation Sans Regular (Liberation Fonts 2.x, unmodified), embedded in generated PDFs; (c) 2010 Google Corporation, (c) 2012 Red Hat, Inc. | SIL Open Font License 1.1 (`crates/decuma-buchhaltung/assets/LICENSE-LiberationSans.txt`) |

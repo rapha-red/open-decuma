@@ -145,7 +145,7 @@ test('Lohn: wechselt die Belegschaft im Quartal, wartet die Freigabe auf die Zah
   await expect(page.getByRole('button', { name: 'Prüfen und freigeben' })).toBeDisabled()
   await a11y(page)
   await keinQuerscrollen(page)
-  // Three equal counts: one button, and another count can be typed (UI check train 12).
+  // Three equal counts: one button, and another count can be typed (UI check).
   await expect(r.getByRole('button', { name: '2 bestätigen' })).toHaveCount(1)
   await r.getByLabel('Andere Zahl').fill('3')
   await r.getByRole('button', { name: 'Zahl bestätigen' }).click()

@@ -95,7 +95,7 @@ ausschuettung_beschluss = "a prepared Gesellschafterbeschluss is a fact"
 ausschuettung_unterschrift = "the signature of a resolution with its document is a fact"
 ausschuettung = "a posted distribution is a fact with its immutable Buchungen"
 steuerbescheinigung = "an issued Steuerbescheinigung is locked; a supplement is a row of its own"
-# Berater (D-282)
+# Berater
 pruefvermerk = "a Prüfvermerk is a fact bound to the Meldungsstand it reviewed; a new one is a row of its own"
 fixkosten_betrag = "the amount of a recurring expense from a date on; a change (Nachtrag) is a row of its own"
 

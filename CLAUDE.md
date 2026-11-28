@@ -1,6 +1,6 @@
 # OpenDecuma
 
-Public repository (private on GitHub until the license and trademark decisions are made, then public). Open-source application layer of Decuma: German bookkeeping and tax stack, operable by humans and MCP-capable agents. Product context of the hosted product is kept elsewhere; this repo holds only what is safe and useful for everyone, and builds, runs and self-hosts on its own (`docs/self-hosting.md`).
+Public repository. Open-source application layer of Decuma: German bookkeeping and tax stack, operable by humans and MCP-capable agents. Product context of the hosted product is kept elsewhere; this repo holds only what is safe and useful for everyone, and builds, runs and self-hosts on its own (`docs/self-hosting.md`).
 
 ## Skills
 

@@ -262,7 +262,7 @@ test('Nur mit der Tastatur: registrieren bis zur Firmenkarte', async ({ page }) 
   await expect(page.locator('.fact dd.missing').first()).toBeVisible()
 })
 
-test('Deep link while signed out: one sign-in in between, then the linked screen (UI check train 12) @desktop', async ({ page }) => {
+test('Deep link while signed out: one sign-in in between, then the linked screen (UI check) @desktop', async ({ page }) => {
   const { email } = await konto(page, { mandant: 'Muster GmbH' })
   await page.context().clearCookies()
   await page.goto('/#/steuern/fristen')

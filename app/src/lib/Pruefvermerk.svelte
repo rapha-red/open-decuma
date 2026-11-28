@@ -1,6 +1,6 @@
 <script lang="ts">
   // The newest Prüfvermerk of a Meldung in one line: who, Beruf (self-declared), scope, comment,
-  // and whether it covers the values shown (D-282). Nothing when there is none: it is voluntary.
+  // and whether it covers the values shown. Nothing when there is none: it is voluntary.
   import { query, type Schemas } from './api'
   import { t, datum } from './i18n.svelte'
   import { tip } from './tip'

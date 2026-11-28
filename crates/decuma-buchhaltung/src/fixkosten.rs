@@ -1033,7 +1033,7 @@ pub(crate) async fn faellige(ctx: &mut Ctx) -> Result<Vec<FaelligerTermin>, Erro
         .collect())
 }
 
-/// Pauses every running series with the reason (D-285).
+/// Pauses every running series with the reason.
 pub async fn pausieren_alle(ctx: &mut Ctx, grund: &str) -> Result<Vec<Posten>, Error> {
     let mut out = vec![];
     for f in alle(ctx, None).await?.into_iter().filter(|f| f.zustand == "aktiv") {

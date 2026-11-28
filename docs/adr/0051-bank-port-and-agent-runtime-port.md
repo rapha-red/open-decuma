@@ -1,6 +1,6 @@
 # ADR 0051: Bank port and agent-runtime port
 
-Status: accepted (2026-11-26). Builds the two ports ADR 0008 names that had no trait yet (#39), on top of the bank import (ADR 0027) and the agent harness surface (ADR 0044). Number 0051: 0049 and 0050 are taken on the merge train.
+Status: accepted (2026-11-26). Builds the two ports ADR 0008 names that had no trait yet (#39), on top of the bank import (ADR 0027) and the agent harness surface (ADR 0044). Number 0051: 0049 and 0050 were taken by parallel work.
 
 ## Bank port
 

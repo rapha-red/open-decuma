@@ -1228,7 +1228,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             "ohne_leistungsdatum",
             json!({ "eigenbeleg": { "rationale": "Rechnung fehlt", "empfaenger": "Cloud SARL", "zweck": "Hosting" },
             "belegdaten": { "rows": [zeile("software_eu", json!({}))] } }),
-            // The field in words, never its key (UI check train 8).
+            // The field in words, never its key (UI check).
             "Leistungsdatum fehlt",
         ),
     ];

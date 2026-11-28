@@ -394,7 +394,7 @@ async fn dauerfristverlaengerung_als_meldung() {
     i.ende().await;
 }
 
-/// Einreichungen (D-255, R10): "eingereicht am" is refused before the Freigabe; an API-Schlüssel
+/// Einreichungen (R10): "eingereicht am" is refused before the Freigabe; an API-Schlüssel
 /// may prepare and change one but releases it only once the Mandant opened the row Einreichung;
 /// a change of the content voids the Freigabe; the cell Regel is fixed; the same key stays refused
 /// on the Freigabe of the Dauerfristverlängerung, row opened or not (it is a Meldung).
@@ -2029,7 +2029,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .map(|x| x[1].as_str().unwrap().to_string())
     };
     // A Steuernummer that is no number the Finanzamt issued ("Muster-Steuernummer") is not shown
-    // as one; the person enters it in the portal (train28 UI check, finding 3).
+    // as one; the person enters it in the portal (UI check).
     assert_eq!(
         wert("Steuernummer, zuständiges Finanzamt: Steuernummer").as_deref(),
         Some("")

@@ -12,7 +12,7 @@ Run the smallest level that proves your change; a narrow change never runs the w
 | L0 | `scripts/test.sh check [base]` | after every edit | seconds once built |
 | L1 | `scripts/test.sh affected [base]` | before every commit you report, instead of the full gate | minutes |
 | domain loop | `scripts/test.sh quick` | while changing domain logic or rule data | seconds |
-| L2 | `scripts/test.sh full` (the gate; browser tests with `GATE_PLAYWRIGHT=1`) | once per merge train, by the orchestrator only | tens of minutes |
+| L2 | `scripts/test.sh full` (the gate; browser tests with `GATE_PLAYWRIGHT=1`) | before a merge, by the maintainer | tens of minutes |
 | L3 | `scripts/test.sh szenarien`, `scripts/test.sh oracles` | nightly and before a release; oracles also when L1 selects them | minutes |
 
 `base` defaults to `origin/main`; the selection takes `git diff base...HEAD` plus uncommitted and untracked files.

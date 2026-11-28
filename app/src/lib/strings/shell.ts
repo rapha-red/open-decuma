@@ -11,7 +11,7 @@ export const SHELL = {
   'start.fristen.seit': { de: 'seit', en: 'since' },
   'start.fristen.laedt': { de: 'Fristen werden geladen', en: 'Loading the Fristen' },
 
-  // the one field of the Startseite (D-155, D-166, D-011)
+  // the one field of the Startseite
   'cmd.label': { de: 'Eingabe', en: 'Input' },
   'cmd.ph': { de: 'Suchen, Befehl eingeben oder Beleg hierher ziehen', en: 'Search, type a command or drop a Beleg here' },
   'cmd.ph.m': { de: 'Suchen oder Befehl', en: 'Search or command' },

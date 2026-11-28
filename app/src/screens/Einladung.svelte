@@ -28,7 +28,7 @@
   let mitCode = $state(false)
   let busy = $state(false)
   let heading = $state<HTMLElement>()
-  // A Berater confirms the Beruf; the Inhaber's choice is the prefill (D-132, D-282).
+  // A Berater confirms the Beruf; the Inhaber's choice is the prefill.
   const BERUFE = ['steuerberater', 'wirtschaftspruefer', 'rechtsanwalt', 'buchhalter'] as const
   let beruf = $state<(typeof BERUFE)[number] | undefined>(undefined)
   const berater = $derived(info?.kind === 'berater')

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The one field of the Startseite (D-155, D-166): search in Vorgänge, Belege and Buchungen, open a
+  // The one field of the Startseite: search in Vorgänge, Belege and Buchungen, open a
   // screen by its command, drop Belege on it. Paperclip and camera lead to the scanning view. The
   // open edition promises no model feature (ADR 0049); a hosted build may say what its Tarif includes
   // (`ErweiterungEinschub`, place `startseite.befehlsfeld`).
@@ -163,7 +163,7 @@
   .treffer a.oben {
     background: var(--chrome);
   }
-  /* phone (D-166): the field is visible at once, the camera beside it is the largest control */
+  /* phone: the field is visible at once, the camera beside it is the largest control */
   @media (max-width: 760px) {
     .befehlsfeld {
       margin-top: var(--s4);

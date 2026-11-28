@@ -302,7 +302,7 @@ mod tests {
     use super::*;
 
     /// A Voranmeldung not transmitted: not yet due on the day of the check, it explains the debt;
-    /// overdue, it is a difference (requirements answer 3 of train 14; ja-abschluss-038).
+    /// overdue, it is a difference (domain review; catalog ja-abschluss-038).
     #[test]
     fn nicht_abgegeben_faellig_oder_noch_nicht() {
         let d = |m, t| NaiveDate::from_ymd_opt(2027, m, t).unwrap();

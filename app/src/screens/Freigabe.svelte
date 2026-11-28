@@ -249,7 +249,7 @@
         </fieldset>
 
         {#if berater()}
-        <!-- No Freigabe for a Berater (D-117, D-282): the Prüfvermerk instead. -->
+        <!-- No Freigabe for a Berater: the Prüfvermerk instead. -->
         <section class="release">
           <p>{t('pv.nur_mandant')} <a href={`#/steuern/${id}/pruefvermerk`}>{t('pv.festhalten')}</a></p>
         </section>

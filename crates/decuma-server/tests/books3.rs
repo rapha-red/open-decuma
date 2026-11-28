@@ -1222,7 +1222,7 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
     );
     let pdf = i.datei(&t, &m, r["files"][0]["hash"].as_str().unwrap()).await;
     assert!(pdf.windows(12).any(|w| w == b"factur-x.xml"), "the XML is embedded");
-    // UI check train 8 #2: the Entwurf of a Storno of a ZUGFeRD Rechnung names the original
+    // UI check: the Entwurf of a Storno of a ZUGFeRD Rechnung names the original
     // (BG-3) from it, so nothing is missing and it can be issued (kb e-rechnung 4.4).
     let st = i
         .ok(
@@ -1719,7 +1719,7 @@ async fn mahnwesen_ausschalten_stops_the_automatic_drafts_and_keeps_the_levels()
     i.ende().await;
 }
 
-/// R8 (D-240): an Entwurf has no number; an issued Rechnung counts in the Voranmeldung under
+/// R8: an Entwurf has no number; an issued Rechnung counts in the Voranmeldung under
 /// Soll without being sent and starts no due date of the Mahnwesen while unsent; sending twice
 /// keeps its one number.
 #[tokio::test(flavor = "multi_thread")]
@@ -1769,7 +1769,7 @@ async fn issuing_is_not_sending() {
     i.ende().await;
 }
 
-/// D-285: one step pauses everything that fires by itself, each marked with the reason; what a
+/// One step pauses everything that fires by itself, each marked with the reason; what a
 /// person paused before stays paused; one Event for the one notice; a second call changes nothing.
 /// One resume switches on exactly what the reason paused; what fell due meanwhile is listed and
 /// not caught up; the next due run after the resume runs once.

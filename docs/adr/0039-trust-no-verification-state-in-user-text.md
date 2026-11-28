@@ -1,6 +1,6 @@
 # ADR 0039: Trust: no verification state in user-facing text; gate rule
 
-Status: accepted (2026-11-24, owner decision D-262 as refined by the requirements session).
+Status: accepted (2026-11-24, owner decision D-262 as refined by domain review).
 
 ## Context
 
@@ -9,7 +9,7 @@ Screens, API, CLI and MCP answers carried the internal verification state of rul
 ## Decision
 
 1. **No verification state in user-facing or agent-facing text.** Hinweise, warnings, refusals, labels, tooltips, rule data served by queries and command descriptions do not say "nicht verifiziert", "vorläufig", "nicht amtlich belegt", "Verifikationsstatus", "kb" or "Wissensbasis". The state stays internal: rule data comments (`# internal (ADR 0039, not shown): ...`), fields that are never serialised (`verifikation`, `verifiziert`, a parameter's `hinweis`, a Kategorie's `kb`), code comments, ADRs and the reservation list below.
-2. **Gate rule** (criterion refined 2026-11-24 by the requirements session). A rule whose error can change the tax due or a deduction by more than a rounding difference, or the period in which tax is due, ships only verified, or gated: a neutral refusal or failed Prüfung with a next step, or a Rückfrage. The text describes the user's case and the next step, not our gap; for our own gap it does not send the user to a Steuerberater (next step: "Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."). Judgment topics that depend on the user's case stay flagged in plain words about the case; an estimate is still called an estimate.
+2. **Gate rule** (criterion refined 2026-11-24 by domain review). A rule whose error can change the tax due or a deduction by more than a rounding difference, or the period in which tax is due, ships only verified, or gated: a neutral refusal or failed Prüfung with a next step, or a Rückfrage. The text describes the user's case and the next step, not our gap; for our own gap it does not send the user to a Steuerberater (next step: "Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben."). Judgment topics that depend on the user's case stay flagged in plain words about the case; an estimate is still called an estimate.
    A Kennzahl that carries no tax and whose period rests on a reasoned inference from the official Anleitung is computed and listed on the reservation list (Kennzahl 45 and 60 by the Leistungsausführung: NSTB_AUSLAND, UST_13B_AUSGANG). Where the source leaves open whether a payment before the performance moves such a turnover, the payment is refused (`anzahlung_offen`).
 3. **Not gated: rounding parameters.** A parameter whose worst case is a rounding difference within the form's tolerance (full-euro Bemessungsgrundlage, base of the computed tax, the rounding of a deductible part of Kennzahl 61 and 67, the cent split of an Ist payment) ships as a versioned parameter, silent to users, on the reservation list.
 4. **Not gated: management reports and suggestions.** Rule data that declares no amount in a filing and places no amount in a position of Bilanz or GuV, such as the rows of the BWA (its last row equals the GuV result whatever the rows), ships silent to users as `report`; a list a person confirms on every use ships as `suggestion`.

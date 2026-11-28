@@ -2,7 +2,7 @@
 # Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
 # e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
 #
-# Nachtrag 8 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"; train31): the German labels of the
+# Nachtrag 8 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"): the German labels of the
 # positions abschluss-ebilanz_nachtrag_14 adds (taxonomy 6.9, de-gaap-ci label-de, role label).
 art = "abschluss"
 kennung = "ebilanz_bezeichnung_nachtrag_8"

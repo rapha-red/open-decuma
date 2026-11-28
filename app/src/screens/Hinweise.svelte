@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Hinweise of the Unternehmen: what the engine computes by rule from the books, in every tier
-  // (D-252, D-284), each with the place it comes from one step away. A Hinweis decides nothing.
+  // Hinweise of the Unternehmen: what the engine computes by rule from the books, each
+  // with the place it comes from one step away. A Hinweis decides nothing.
   // Today these are the notes of the open Meldungen and of the checks of the Jahresabschluss.
   import { query } from '../lib/api'
   import { t } from '../lib/i18n.svelte'

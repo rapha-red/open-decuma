@@ -1,4 +1,4 @@
-//! The one search of the shell (D-245): Vorgänge, Belege and Buchungen of the Mandant by text, an
+//! The one search of the shell: Vorgänge, Belege and Buchungen of the Mandant by text, an
 //! amount in German notation, a date or a number. PostgreSQL only, a limit per kind; row-level
 //! security keeps it to the Mandant. Rechnungen and Geschäftspartner join when their tables exist.
 

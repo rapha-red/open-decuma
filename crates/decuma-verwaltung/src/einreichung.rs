@@ -1,4 +1,4 @@
-//! Einreichung von Hand (D-255): an Antrag, an Einspruch, the Fragebogen or a notification to a
+//! Einreichung von Hand: an Antrag, an Einspruch, the Fragebogen or a notification to a
 //! register, prepared here and filed by the person in the official portal. States: vorbereitet,
 //! freigegeben, eingereicht, then bewilligt or abgelehnt where the authority answers. The Freigabe
 //! binds the hash of the prepared content; "eingereicht am" needs a valid one. Its Freigabeklasse

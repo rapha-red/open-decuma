@@ -4,7 +4,7 @@
 # decuma-buchhaltung::anlage. kb buchfuehrung/hardware-gwg-nutzungsdauer.md ("Ergebnis", "Folgen
 # für die Software": the limits are data per Wirtschaftsjahr). Amounts are Anschaffungskosten
 # without the deductible Vorsteuer (§ 9b Abs. 1 EStG). Each limit is included ("nicht übersteigen").
-# Read again at the statute on 24.11.2026 for the year 2026 (verdict 5a of the requirements session).
+# Read again at the statute on 24.11.2026 for the year 2026 (verdict 5a of domain review).
 art = "grenze"
 kennung = "gwg"
 gueltig_ab = 2025-01-01

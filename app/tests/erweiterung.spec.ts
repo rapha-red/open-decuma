@@ -49,7 +49,7 @@ test('ohne Erweiterung gibt es die Seiten nicht', async ({ page }) => {
 })
 
 test('gehostet: die Zeile unter dem Feld der Startseite kommt aus der Erweiterung, nie „in den gehosteten Tarifen“', async ({ page }) => {
-  const modul = `export default { seiten: [], zeigen() {}, einschub(el, k) { if (k.ort === 'startseite.befehlsfeld') el.innerHTML = '<p data-testid="start-tarif">Dein Tarif ist Kostenlos.</p>' } }`
+  const modul = `export default { seiten: [], zeigen() {}, einschub(el, k) { if (k.ort === 'startseite.befehlsfeld') el.innerHTML = '<p data-testid="start-tarif">Zeile der Erweiterung.</p>' } }`
   await page.route('**/test-erweiterung.js', (r) => r.fulfill({ contentType: 'text/javascript', body: modul }))
   await page.route('**/v1/queries/installation.links', async (r) => {
     const echt = await r.fetch()
@@ -57,5 +57,5 @@ test('gehostet: die Zeile unter dem Feld der Startseite kommt aus der Erweiterun
   })
   await konto(page, { mandant: 'Gehostet Muster GmbH' })
   await page.goto('/#/startseite')
-  await expect(page.getByTestId('start-tarif')).toHaveText('Dein Tarif ist Kostenlos.')
+  await expect(page.getByTestId('start-tarif')).toHaveText('Zeile der Erweiterung.')
 })

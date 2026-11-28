@@ -300,7 +300,7 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
     )
     .await;
     // Angaben recorded at the same instant (the clock stands still): the last one counts, not the
-    // one with the larger random id (od230 #5).
+    // one with the larger random id (#230).
     for n in 1..=5 {
         i.ok(
             &t,

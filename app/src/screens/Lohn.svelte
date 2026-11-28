@@ -2,7 +2,7 @@
   // Lohn: Beschäftigte with their master data, the Abrechnung of a month with the Lohnkonto, the
   // Zahlungen of a month, the Lohnsteuer-Anmeldungen and the reports for the SV-Meldeportal with the
   // set-up of the one lohnsteuerliche Betriebsstätte, the Jahresende (Lohnsteuerbescheinigung, Jahresmeldung), the Dokumente the runs stored. Only for a
-  // person with "Sieht Lohn" (D-267); the instance refuses every payroll query to anyone else.
+  // person with "Sieht Lohn"; the instance refuses every payroll query to anyone else.
   import { reiter } from '../lib/reiter'
   import { t } from '../lib/i18n.svelte'
   import { route, seg } from '../lib/router.svelte'

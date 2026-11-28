@@ -155,7 +155,7 @@ test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freig
   await expect(page.getByText('Nicht in dieser Vorbereitung')).toBeVisible()
   await expect(page.getByText('Umsatzsteuer-Identifikationsnummer beantragen · Noch nicht gewählt')).toBeVisible()
   await expect(page.getByText('Inhalt prüfen und freigeben')).toBeVisible()
-  // D-300 without a transmission way: the person sends the Fragebogen in Mein ELSTER
+  // Without a transmission way: the person sends the Fragebogen in Mein ELSTER
   await expect(page.getByTestId('fb-weg')).toContainText('Übertrage die Angaben und sende ab.')
   await expect(page.getByTestId('fb-weg').getByRole('link')).toHaveAttribute('href', /alleformulare\/fsekapg$/)
   // the Eröffnungsbilanz: booked from the form (founding document uploaded there), shown as PDF and E-Bilanz file

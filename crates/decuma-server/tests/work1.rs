@@ -2037,7 +2037,7 @@ fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
     }
 }
 
-/// R11 (D-267, D-282): a team member or Berater with Verwalten manages the books and the
+/// R11: a team member or Berater with Verwalten manages the books and the
 /// administration like the Inhaber, but every Command of the team, deleting the Mandant and the
 /// rows of Meldungen in the Freigaberichtlinie stay with the Inhaber ("Das legt der Inhaber
 /// fest."); the row Buchung can be changed; no Freigabe without its own right.
@@ -2307,7 +2307,7 @@ async fn a_key_sets_up_no_automation_beyond_its_freigabeklassen() {
     );
     i.ok(&breit, &m, "webhook.create", hook).await;
     let r = i.ok(&breit, &m, "rule.create", regel).await;
-    // Security review of train 26: a series that sends later is external communication; a key
+    // A security review: a series that sends later is external communication; a key
     // creates or changes one only with that class.
     let k = i.ok(&t, &m, "business_partner.create", json!({ "roles": ["kunde"], "name": "Beispiel AG", "street": "Beispielweg 2",
         "postal_code": "54321", "city": "Beispielstadt", "customer_kind": "unternehmer", "email_invoice": "buchhaltung@example.com" }))
@@ -3058,7 +3058,7 @@ async fn zwei_uebermittelte(i: &I, email: &str) -> (String, String, String, [Val
     (t, m, id, [april, mai])
 }
 
-/// rn-17 to rn-19 (requirements session, condition a): a transmitted period is included only by a
+/// rn-17 to rn-19 (domain review, condition a): a transmitted period is included only by a
 /// human with the Freigabe right and the second factor, one by one; the included period gets the
 /// Berichtigung of exactly that period (ustva-ber-004); a period not ticked stays untouched and is
 /// listed as skipped.
@@ -3124,7 +3124,7 @@ async fn transmitted_periods_are_included_one_by_one() {
     i.ende().await;
 }
 
-/// ustva-ber-008 (requirements session, condition b): a Buchung in a year whose
+/// ustva-ber-008 (domain review, condition b): a Buchung in a year whose
 /// Umsatzsteuererklärung is filed in the product or recorded as filed elsewhere, or in a locked
 /// year (I-28), is never reversed, even when its period is included; with both, `jahr_gesperrt`.
 #[tokio::test]
@@ -3722,7 +3722,7 @@ async fn a_confirmation_does_not_pass_a_second_factor_command_without_the_factor
     i.ende().await;
 }
 
-// ---------- Berater, Prüfvermerk, Kanzlei (D-282) ----------
+// ---------- Berater, Prüfvermerk, Kanzlei ----------
 
 impl I {
     /// Invites `email` as Berater to the Mandant; registers the person or accepts with `token`.
@@ -4059,7 +4059,7 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
     .unwrap();
     // A service to a business in another member state in February: the list of A then carries
     // the Zusammenfassende Meldung of Q1 too, which takes no Prüfvermerk and must not zero the
-    // counts (UI check train 12, finding 26).
+    // counts (UI check).
     i.ok(
         &ta,
         &a,
@@ -4190,7 +4190,7 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
     i.ende().await;
 }
 
-/// D-223: the ceiling of persons counts the Inhaber and open invitations; the 10th person is
+/// The ceiling of persons counts the Inhaber and open invitations; the 10th person is
 /// invited, the 11th refused with the next step; withdrawing an invitation frees a place;
 /// lowering the ceiling removes no one.
 #[tokio::test]
@@ -4273,7 +4273,7 @@ async fn the_ceiling_of_persons_counts_the_inhaber_and_open_invitations() {
     i.ende().await;
 }
 
-/// R1 "Inhaberschaft übertragen" (D-267, architecture section 12): only to a team member whose
+/// R1 "Inhaberschaft übertragen" (architecture section 12): only to a team member whose
 /// Zugriff is accepted, only by the Inhaber, only with the second factor, at once; the former
 /// Inhaber stays with Verwalten and gives no Freigabe afterwards.
 #[tokio::test]

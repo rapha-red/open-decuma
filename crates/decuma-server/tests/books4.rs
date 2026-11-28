@@ -388,7 +388,7 @@ async fn foreign_currency_at_the_monthly_rate() {
         )
         .await;
     assert_eq!((s, e["code"].as_str()), (409, Some("conflict")), "{e}");
-    // German text in plain words, no Command name (UI check train 8).
+    // German text in plain words, no Command name (UI check).
     assert!(
         e["next_step"]
             .as_str()
@@ -1418,7 +1418,7 @@ async fn personengesellschaft_privatkonten() {
     i.ende().await;
 }
 
-/// The shipped Regel kleindifferenz_erlassen (catalog op-ausgleich-018, -020; D-240 off by
+/// The shipped Regel kleindifferenz_erlassen (catalog op-ausgleich-018, -020; off by
 /// default): switched off nothing is cleared; switched on it waives an own Forderung's rest within
 /// grenze-kleindifferenz at the payment, split in the payment's period, with the Regel as actor;
 /// above the parameter and on the payable side it never fires.
@@ -1812,7 +1812,7 @@ async fn fixkosten_vertrag_als_rechnung() {
     i.ende().await;
 }
 
-/// The Rückfrage "Betrag weicht vom Vertrag ab" (requirements answer 2): a debit to the Lieferant
+/// The Rückfrage "Betrag weicht vom Vertrag ab" (domain review answer 2): a debit to the Lieferant
 /// with another amount links nothing and asks once; "nachtrag" records the Nachtrag from the rate
 /// (a further Beleg) and books 1100.00 + 209.00 (catalog op-serie-005); "einmalig" books the paid
 /// 1309.00 once with Vorsteuer 190.00, the tax of the contract; "gehoert_nicht_dazu" leaves the

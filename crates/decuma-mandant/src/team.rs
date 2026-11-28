@@ -37,7 +37,6 @@ fn rechte_text(r: &Rechte, nur_lesen: bool, s: Sprache) -> String {
     w.join(", ")
 }
 
-// Internal: D-282
 /// The kind of a Zugriff: a team member, or a Berater from outside who works with the same
 /// switches, never with the Freigabe, and can record a Prüfvermerk.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -64,7 +63,6 @@ impl Zugriffsart {
     }
 }
 
-// Internal: D-132
 /// The Beruf a Berater states: shown on the Prüfvermerk as self-declared, limits nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -99,7 +97,7 @@ fn kein_freigaberecht() -> Error {
     .next_de("Lass die Freigabe aus, oder lade die Person als Teammitglied ein.")
 }
 
-/// The ceiling of persons (D-223): the Inhaber and open invitations count; lowering it removes no one.
+/// The ceiling of persons: the Inhaber and open invitations count; lowering it removes no one.
 async fn obergrenze_pruefen(ctx: &mut Ctx) -> Result<(), Error> {
     let (max, gehostet) = {
         let e = ctx.services.get::<Einstellungen>()?;
@@ -536,7 +534,7 @@ pub struct Uebertragen {
     pub zugriff_id: Uuid,
 }
 
-/// "Inhaberschaft übertragen" (D-267, architecture section 12): only to a team member whose
+/// "Inhaberschaft übertragen" (architecture section 12): only to a team member whose
 /// Zugriff is accepted and active, at once, with the second factor. The former Inhaber stays as a
 /// team member with Verwalten and without the Freigabe; the new Inhaber decides from then on.
 pub struct InhaberschaftUebertragen;
@@ -555,7 +553,7 @@ impl Command for InhaberschaftUebertragen {
         if z.zustand != "erteilt" || z.nur_lesen {
             return Err(nur_teammitglied());
         }
-        // A Berater works for the Mandant from outside and never holds it (D-282).
+        // A Berater works for the Mandant from outside and never holds it.
         if z.art == Zugriffsart::Berater {
             return Err(Error::new(Code::Conflict, "the ownership does not go to a Berater")
                 .de("Die Inhaberschaft geht nicht an einen Berater.")
@@ -1317,7 +1315,7 @@ async fn annehmen(
     beruf: Option<Beruf>,
 ) -> Result<Angenommen, Error> {
     offen_pruefen(&g)?;
-    // A Berater states the Beruf; the Inhaber's choice is only the prefill (D-132, D-282).
+    // A Berater states the Beruf; the Inhaber's choice is only the prefill.
     let beruf = match (g.art.as_str(), beruf) {
         ("berater", Some(b)) => Some(b.as_str()),
         ("berater", None) => {

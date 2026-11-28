@@ -659,7 +659,7 @@ async fn a_year_closed_outside_decuma_is_refused_with_the_opening_values() {
     assert_eq!(w["year"], 2025);
 }
 
-/// No Buchung before the day of the opening values (requirements answer 1 of train 14): opening
+/// No Buchung before the day of the opening values (domain review): opening
 /// values taken over on 1 July refuse a Buchung of 30 June with the next step; a Saldenvortrag of a
 /// closed year does not count as opening values.
 #[tokio::test]
@@ -1235,7 +1235,7 @@ async fn a_buchung_citing_a_beleg_books_its_vorgang() {
 }
 
 /// The two master data fields of the year-end are stored (the field list of stammdaten_verlauf
-/// knows them, migration 0055); a train 20 UI check found both refused by the database.
+/// knows them, migration 0055); a UI check found both refused by the database.
 #[tokio::test]
 async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
     let i = start("2027-02-15T10:00:00Z").await;

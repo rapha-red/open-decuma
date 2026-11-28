@@ -876,7 +876,7 @@ async fn umstieg_im_laufenden_jahr() {
     )
     .await;
 
-    // February, before the cut and not filed (requirements answer 2): never filed from Decuma.
+    // February, before the cut and not filed (domain review answer 2): never filed from Decuma.
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
     let (st, r) = i
         .cmd(&t, &m, "filing.release", json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true }))

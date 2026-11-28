@@ -94,7 +94,7 @@
   const start = (): Required<R> => ({ verwalten: true, release: false, lohn: false })
   let email = $state('')
   let art = $state<'teammitglied' | 'berater'>('teammitglied')
-  // no default: the person states the profession (D-282), none is preselected
+  // no default: the person states the profession, none is preselected
   let beruf = $state<(typeof BERUFE)[number] | ''>('')
   let neuR = $state(start())
   let fehler = $state<unknown>(null)

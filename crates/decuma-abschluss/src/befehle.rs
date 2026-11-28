@@ -1,6 +1,6 @@
 //! The Commands and queries of Year-end 1. Names: `anlage.*`, `abschluss.*`, `abschlussbuchung.*`,
-//! `jahresabschluss.*`, `jahr.*` (D-281: reserved for Pro and Agent in the hosted product). The
-//! computations are the pure modules of this crate; here they meet the Journal and the records.
+//! `jahresabschluss.*`, `jahr.*`. The computations are the pure modules of this crate; here they
+//! meet the Journal and the records.
 
 use std::collections::BTreeMap;
 

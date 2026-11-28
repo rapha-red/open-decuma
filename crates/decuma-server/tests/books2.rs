@@ -1203,7 +1203,7 @@ async fn kleinunternehmer_threshold() {
     i.ende().await;
 }
 
-/// No year of foundation is assumed without a stated Beginn (orchestrator 2026-11-24): a
+/// No year of foundation is assumed without a stated Beginn (domain review 2026-11-24): a
 /// Gesamtumsatz between the limit of the year of foundation and the running-year limit asks for
 /// the date, computes nothing on a guess and holds revenue with KLEINUNTERNEHMER; the answer
 /// needs the Beginn entered.

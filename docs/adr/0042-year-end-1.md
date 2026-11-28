@@ -4,7 +4,7 @@ Status: accepted (2026-11-25), issue #131.
 
 ## Context
 
-A Kapitalgesellschaft that keeps a balance sheet closes its Wirtschaftsjahr in the product. The rules come from kb `jahresabschluss/` and the catalog `testfaelle/jahresabschluss/` (ported at decuma-plugin a7389b9) with the verdicts of the requirements session of 2026-11-25.
+A Kapitalgesellschaft that keeps a balance sheet closes its Wirtschaftsjahr in the product. The rules come from kb `jahresabschluss/` and the catalog `testfaelle/jahresabschluss/` (ported at decuma-plugin a7389b9) with the verdicts of domain review of 2026-11-25.
 
 ## Decision
 

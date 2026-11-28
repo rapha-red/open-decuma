@@ -26,7 +26,7 @@
     ...(verwaltet()
       ? [
           ['unternehmen', privat ? t('konto.tab.privat') : t('konto.tab.unternehmen'), privat ? t('konto.tab.privat.tip') : t('konto.tab.unternehmen.tip')],
-          // The team stays with the Inhaber (R11, D-267, D-282).
+          // The team stays with the Inhaber (R11).
           ...(inhaber() ? [['team', t('konto.tab.team'), t('konto.tab.team.tip')]] : []),
           ['automatisierung', t('konto.tab.automatisierung'), t('konto.tab.automatisierung.tip')],
           // Tabs of an extension (a hosted build's Tarif): the Inhaber's, like Team.

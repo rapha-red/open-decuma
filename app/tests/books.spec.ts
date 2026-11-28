@@ -173,7 +173,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   await a11y(page)
 })
 
-// UI check train 8 #5: the currency read from a Beleg stays with it; a USD amount is never booked as euros.
+// UI check: the currency read from a Beleg stays with it; a USD amount is never booked as euros.
 test('Beleg in fremder Währung: Beträge in USD, die Währung geht mit der Buchung', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Dollar Muster GmbH' })
   const [a, sa] = await zweiSaetze(page)

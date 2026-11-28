@@ -6,4 +6,4 @@ The application layer is free and self-hostable while a hosted product is sold o
 
 Considered: permissive licences (maximum adoption, no protection against hosted clones) and source-available licences (protection, but not open source).
 
-Consequence: the official ELSTER library ERiC has its own licence and is never distributed with this code (ADR 0009). Whether AGPL code next to ERiC raises a licence question is listed in ADR 0001.
+Consequence: the official ELSTER library ERiC has its own licence and is never distributed with this code (ADR 0009).

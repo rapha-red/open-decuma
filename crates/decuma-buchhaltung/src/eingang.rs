@@ -2710,7 +2710,7 @@ impl Command for RueckfrageBeantworten {
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
-            // The file stays filed; the reason names the Beleg it repeats (D-231).
+            // The file stays filed; the reason names the Beleg it repeats.
             let nr: Option<i64> = sqlx::query_scalar(
                 "select b.nummer from rueckfrage r join beleg b on b.id = r.andere_beleg_id where r.id = $1",
             )
@@ -2720,7 +2720,7 @@ impl Command for RueckfrageBeantworten {
             let notiz = nr.map(|n| format!("Derselbe Beleg wie Beleg {n}"));
             erledigen(ctx, vorgang, "doppelt", notiz.as_deref()).await?;
         } else if art == "dublette_inhalt" {
-            // "Nein, ein anderer": a Beleg of its own; its Vorschlag waits for the person (D-231).
+            // "Nein, ein anderer": a Beleg of its own; its Vorschlag waits for the person.
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;
         } else if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && p.antwort == "nicht_fuer_uns" {

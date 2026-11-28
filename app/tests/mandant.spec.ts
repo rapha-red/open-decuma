@@ -30,7 +30,7 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
   expect(Object.keys(openapi.paths).filter((p) => /chat/i.test(p))).toEqual([])
 })
 
-// D-290: "Mandant" stays the term of the API; the app says what the answer to "Wofür nutzt du Decuma?" says.
+// "Mandant" stays the term of the API; the app says what the answer to "Wofür nutzt du Decuma?" says.
 test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unternehmen, Haushalt oder Mandant; mit einem Mandanten heißt der Umschalter Unternehmen, mit zwei Mandant', async ({ page, isMobile }) => {
   await konto(page)
   for (const [nutzung, satz, knopf] of [

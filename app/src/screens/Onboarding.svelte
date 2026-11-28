@@ -48,7 +48,7 @@
   let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; reason: string } | null>(null)
   const jahr = Number(heute().slice(0, 4))
   const neu = $derived(!!a.beginn && Number(a.beginn.slice(0, 4)) === jahr)
-  // The question comes once, before the first Mandant (D-290); the answer is an Account setting.
+  // The question comes once, before the first Mandant; the answer is an Account setting.
   const fragtNutzung = app.mandanten.length === 0 && !app.account?.usage
   let schritt = $state<Schritt>(fragtNutzung ? 'nutzung' : a.nutzung === 'haushalt' ? 'person' : 'art')
   let angelegt = $state(false)

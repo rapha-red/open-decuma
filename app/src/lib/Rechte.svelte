@@ -6,7 +6,7 @@
   import { tip } from './tip'
 
   type R = { verwalten: boolean; release: boolean; lohn: boolean }
-  // A Berater has the same switches, never the Freigabe (D-282).
+  // A Berater has the same switches, never the Freigabe.
   let { rechte = $bindable(), freigabeFest = false, berater = false, onchange }: { rechte: R; freigabeFest?: boolean; berater?: boolean; onchange?: (r: R) => void } = $props()
   const id = $props.id()
   const set = (k: keyof R, v: boolean) => {
