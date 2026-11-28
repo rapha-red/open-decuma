@@ -12099,7 +12099,7 @@ pub enum RegelwerkArt {
 pub struct Registriert {
     pub access_id: uuid::Uuid,
     pub account_id: uuid::Uuid,
-    /// Always true: the invitation link proved the address.
+    /// Always false: the address is confirmed with the link mailed to it.
     pub email_bestaetigt: bool,
     pub mandant_id: uuid::Uuid,
 }

@@ -35619,7 +35619,7 @@
             "type": "string"
           },
           "email_bestaetigt": {
-            "description": "Always true: the invitation link proved the address.",
+            "description": "Always false: the address is confirmed with the link mailed to it.",
             "type": "boolean"
           },
           "mandant_id": {

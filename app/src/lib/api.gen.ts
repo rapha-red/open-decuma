@@ -20929,7 +20929,7 @@ export interface components {
             access_id: string;
             /** Format: uuid */
             account_id: string;
-            /** @description Always true: the invitation link proved the address. */
+            /** @description Always false: the address is confirmed with the link mailed to it. */
             email_bestaetigt: boolean;
             /** Format: uuid */
             mandant_id: string;
