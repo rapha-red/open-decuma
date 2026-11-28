@@ -250,6 +250,7 @@ impl Command for EingabeSetzen {
 
 /// The current statements of a Person for a year.
 async fn stored(ctx: &mut Ctx, person: Uuid, jahr: i32) -> Result<Vec<StoredInput>, Error> {
+    #[allow(clippy::type_complexity)]
     let rows: Vec<(String, Option<Uuid>, Option<Value>, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
         "select distinct on (art, betrieb_id) art, betrieb_id, wert, erfasst_am from estimate_input
           where person_id = $1 and jahr = $2 order by art, betrieb_id, nr desc",

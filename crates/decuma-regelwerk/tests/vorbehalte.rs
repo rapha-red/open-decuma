@@ -69,6 +69,10 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "gated: only the plain rate; different membership of spouses is an open point of the estimate, not a form value",
     ),
     (
+        "einkommensteuer-veranlagung_nachtrag_1-2026-01-01/kirchensteuer",
+        "estimate only (#207): the rate of the Land of residence with the Baden-Württemberg exception; Kappung and Mindestbeträge named as assumptions, a couple is asked first",
+    ),
+    (
         "einkommensteuer-bescheidvergleich-2025-01-01/rundung_anrechnung_zuschlaege",
         "rounding: the credited Solidaritätszuschlag and Kirchensteuer rounded up to full euro (aufgerundet, default) or to the cent; below one euro per amount; both variants run against est-bescheid-010",
     ),
