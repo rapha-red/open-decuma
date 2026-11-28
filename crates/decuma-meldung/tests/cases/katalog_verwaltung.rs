@@ -3366,12 +3366,15 @@ fn schaetzung(f: &Value) -> Result<(), String> {
             }
         }
         // Baden-Württemberg: the rate by denomination and postcode (Bad Wimpfen, rule data
-        // kirchensteuer_ausnahme); without the postcode a Roman Catholic is asked, nothing estimated.
+        // kirchensteuer_ausnahme); without the postcode a Roman Catholic is asked, nothing estimated;
+        // without the denomination, 8 Prozent outside 74206, else asked and nothing estimated.
         "vw-sch-023" => {
             let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
             for x in liste(g, "eingaben") {
                 let soll_x = ergebnis(nr(&x));
-                let rk = s(&x, &["religionsgemeinschaft"]).map(|r| r == "römisch-katholisch");
+                let rk = s(&x, &["religionsgemeinschaft"])
+                    .filter(|r| *r != "nicht angegeben")
+                    .map(|r| r == "römisch-katholisch");
                 let plz = s(&x, &["postleitzahl"]).filter(|p| p.chars().all(|c| c.is_ascii_digit()));
                 let r = rechne(&es::EstimateInput {
                     year: 2026,

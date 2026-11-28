@@ -1,0 +1,111 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names only, converted to TOML, names unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 13 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; fix31): the Wareneingang Konten with 7 and
+# 19 percent Vorsteuer (kontenrahmen skr04_nachtrag_9, skr03_nachtrag_10) on the positions of their rate under
+# the Aufwendungen für bezogene Waren, both Mussfelder (kb jahresabschluss/e-bilanz-kontenzuordnung-und-
+# ergebnisverwendung.md, "Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"; case
+# ja-ebilanz-050): the Konto of the rule data and the range of the list, so a Konto of the range a Kontenplan
+# adds does not take the catch-all of GuV 5 a (Nachtrag 5). The positions are in the base file.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_13"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr04.5300"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5300"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.5300-5309"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5300-5309"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.5400"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5400"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.5400-5409"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5400-5409"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3300"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3300"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3300-3309"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3300-3309"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3400"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3400"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3400-3409"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3400-3409"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang mit 7 und 19 Prozent Vorsteuer (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }

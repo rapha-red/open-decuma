@@ -1593,12 +1593,19 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 let t = NaiveDate::from_ymd_opt(jahr, 5, 5).unwrap();
                 let mut p = vec![];
                 for v in arr(g, "vorgaenge") {
-                    let konto = v["konto"].as_str().and_then(|x| x.split(' ').next()).ok_or("konto")?;
-                    let zeile = r
-                        .iter()
-                        .find(|x| x["typ"] == "konto" && x["kontenrahmen"] == "skr04" && x["konto"] == konto)
-                        .and_then(|x| x["zeile"].as_u64())
-                        .ok_or(format!("{jahr}: no line for Konto {konto}"))? as u32;
+                    // "5400 (3400)": the SKR04 Konto, the SKR03 one in brackets, both in the same line.
+                    let text = v["konto"].as_str().ok_or("konto")?;
+                    let linie = |kr: &str, konto: &str| {
+                        r.iter()
+                            .find(|x| x["typ"] == "konto" && x["kontenrahmen"] == kr && x["konto"] == konto)
+                            .and_then(|x| x["zeile"].as_u64())
+                    };
+                    let konto = text.split(' ').next().ok_or("konto")?;
+                    let zeile = linie("skr04", konto).ok_or(format!("{jahr}: no line for Konto {konto}"))? as u32;
+                    let skr03 = text.split(['(', ')']).nth(1).ok_or("skr03")?;
+                    if linie("skr03", skr03) != Some(zeile.into()) {
+                        diff.push(format!("{jahr}: SKR03 {skr03} line {:?}", linie("skr03", skr03)));
+                    }
                     let vst = b(v, "vorsteuer");
                     p.push(einzel(
                         zeile,
@@ -3554,8 +3561,9 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             }
         }
         // Arbeitszimmer, Tagespauschale and the private use of a car: own positions; the car's for an
-        // Einzelunternehmen only, a GmbH gets "Konto zuordnen".
-        "ja-ebilanz-049" => {
+        // Einzelunternehmen only, a GmbH gets "Konto zuordnen". Wareneingang 7 and 19 percent on the
+        // positions of their rate (ja-ebilanz-050).
+        "ja-ebilanz-049" | "ja-ebilanz-050" => {
             let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
             for (k, soll) in arr(g, "eingaben").iter().zip(arr(e, "ergebnis")) {
                 let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
@@ -3952,7 +3960,13 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         "ja-euer-012" => &["abschluss.euer.skr04.4184"],
         // The lines of 2025 and 2026 side by side: the Wareneingang and the sums of each year's form.
         "ja-euer-021" => &["abschluss.euer.skr04.5200", "abschluss.euer.formular"],
-        "ja-euer-022" => &["abschluss.euer.skr04.5300", "abschluss.euer.skr04.5400"],
+        "ja-euer-022" => &[
+            "abschluss.euer.skr04.5300",
+            "abschluss.euer.skr04.5400",
+            "abschluss.euer.skr03.3200",
+            "abschluss.euer.skr03.3300",
+            "abschluss.euer.skr03.3400",
+        ],
         // The limits of § 141 AO: profit above (ja-euer-018), both exactly at the limit (ja-euer-019).
         "ja-euer-019" => &[
             "grenze.buchfuehrungspflicht.gesamtumsatz",

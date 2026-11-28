@@ -398,20 +398,36 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         return Ok(());
     }
     for jahr in [heute.year() - 1, heute.year()] {
+        let jp = Some(json!({ "year": jahr }));
+        let hinweise = |pr: &[decuma_abschluss::befehle::Pruefung], items: &mut Vec<Item>| {
+            for pr in pr.iter().filter(|p| p.stand == "hinweis") {
+                let mut i = item(AttentionKind::Notice, pr.text.clone(), "closing.workbook", jp.clone());
+                i.reference = Some(format!("{}-{jahr}", pr.schluessel));
+                i.source = Some(format!("Jahresabschluss {jahr}"));
+                i.amount = pr.betrag;
+                i.href = Some(format!("#/steuern/jahresabschluss/{jahr}/vorbereiten"));
+                items.push(i);
+            }
+        };
+        // A year that still runs has no next step here, only the Hinweise of its checks: the rest
+        // of the workbook is not computed (#226).
+        if jahr == heute.year() {
+            match decuma_abschluss::befehle::nur_pruefungen(ctx, jahr).await {
+                Ok((stichtag, pr)) if stichtag >= heute => {
+                    hinweise(&pr, items);
+                    continue;
+                }
+                // A year Decuma does not close has none, as below.
+                Err(_) => continue,
+                Ok(_) => {}
+            }
+        }
         let p = decuma_abschluss::befehle::JahrPayload { jahr };
         // A year Decuma does not close (before its books, not a Kapitalgesellschaft) has none.
         let Ok(am) = <decuma_abschluss::befehle::AbschlussArbeitsmappe as Command>::handle(p, ctx).await else {
             continue;
         };
-        let jp = Some(json!({ "year": jahr }));
-        for pr in am.pruefungen.iter().filter(|p| p.stand == "hinweis") {
-            let mut i = item(AttentionKind::Notice, pr.text.clone(), "closing.workbook", jp.clone());
-            i.reference = Some(format!("{}-{jahr}", pr.schluessel));
-            i.source = Some(format!("Jahresabschluss {jahr}"));
-            i.amount = pr.betrag;
-            i.href = Some(format!("#/steuern/jahresabschluss/{jahr}/vorbereiten"));
-            items.push(i);
-        }
+        hinweise(&am.pruefungen, items);
         let gebucht: bool = sqlx::query_scalar("select exists(select 1 from buchung where datum between $1 and $2)")
             .bind(am.beginn)
             .bind(am.stichtag)
