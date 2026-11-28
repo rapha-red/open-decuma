@@ -298,6 +298,8 @@ impl Command for InRechnungUmwandeln {
                 preis_netto: Some(a.netto),
                 kategorie: None,
                 steuersatz: Some(a.steuersatz),
+                service_kind: None,
+                performed_in: None,
             }],
             leistungsdatum: None,
             leistungszeitraum: None,

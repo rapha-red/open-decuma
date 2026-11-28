@@ -1,0 +1,59 @@
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/ausstellungspflicht.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "re-frist-001"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Pflicht zur Ausstellung) und „Rechtsgrundlagen“ (§ 14 Abs. 2 UStG)"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "Unternehmer im Inland, für sein Unternehmen", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { pflicht = true, rechnung_spaetestens = "2026-09-10" }
+
+[[fall]]
+id = "re-frist-002"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Ergebnis“ (Pflicht zur Ausstellung)"
+norm = "§ 14 Abs. 2 Satz 1 und 2 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "Privatperson", leistung = "Übersetzung einer Urkunde", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { pflicht = false, rechnung_spaetestens = "keine", warnung_bei_fehlender_rechnung = false }
+
+[[fall]]
+id = "re-frist-003"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Pflicht zur Ausstellung, Nr. 3) und „Rechtsgrundlagen“"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 3 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "Privatperson", leistung = "Badsanierung im Einfamilienhaus der Person (Werklieferung)", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { pflicht = true, rechnung_spaetestens = "2026-09-10" }
+
+[[fall]]
+id = "re-frist-004"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Pflicht zur Ausstellung, Nr. 2) und „Rechtsgrundlagen“"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 2 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "eingetragener Verein, nur ideeller Bereich, nicht Unternehmer", leistung = "Übersetzung der Satzung", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { pflicht = true, rechnung_spaetestens = "2026-09-10" }
+
+[[fall]]
+id = "re-frist-005"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Pflicht zur Ausstellung) und „Rechtsgrundlagen“"
+norm = "§ 14 Abs. 2 Satz 2 UStG („wenn der Umsatz nicht nach § 4 Nummer 8 bis 29 steuerfrei ist“)"
+gegeben = { steuerfall = "steuerfrei ohne Vorsteuerabzug (§ 4 Nr. 14 UStG, Heilbehandlung)", empfaenger = "Unternehmer im Inland, für sein Unternehmen", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { pflicht = false, rechnung_spaetestens = "keine" }
+
+[[fall]]
+id = "re-frist-006"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ (Pflicht zur Ausstellung) und „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Wochenende und Feiertag; Software)"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG; § 108 Abs. 1 und 3 AO"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "Unternehmer im Inland, für sein Unternehmen", leistung_ausgefuehrt = "2026-07-16" }
+erwartet = { pflicht = true, rechnung_spaetestens = "2027-01-16", kennzeichnung = "ohne Wochenendverschiebung gerechnet", moeglicher_spaeterer_tag = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "re-frist-007"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Zur Frist bis zum 15. Tag des Folgemonats, Folge der Versäumung)"
+norm = "§ 14 Abs. 2 Satz 2, § 26a Abs. 2 Nr. 1 UStG"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "Unternehmer im Inland, für sein Unternehmen", leistung_ausgefuehrt = "2026-01-15", rechnung_ausgestellt = "2026-08-03" }
+erwartet = { rechnung_spaetestens = "2026-07-15", ausgestellt = true, tatbestand_26a_abs_2_nr_1_ustg = true }
+
+[[fall]]
+id = "re-frist-008"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Drittland) und „Offene Punkte“"
+norm = "§ 14 Abs. 2, § 3a Abs. 2 UStG; Abschnitt 14.1 Abs. 20 Satz 1 UStAE"
+gegeben = { steuerfall = "nicht steuerbar, Leistungsort im Ausland", empfaenger = "Unternehmer in der Schweiz, Unternehmerbescheinigung liegt vor", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { rechnung_wird_ausgestellt = true, steuerbetrag = "keiner", pflicht = { status = "nicht_berechenbar" } }

@@ -5,7 +5,7 @@
   // and notes the rules derive. "Ausstellen und senden" does both after one confirmation; "Nur
   // ausstellen" beside it. The number comes only with issuing.
   import { untrack } from 'svelte'
-  import { command, query, Problem, type Warnung } from '../lib/api'
+  import { command, query, Problem, type Warnung, type Schemas } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -22,7 +22,7 @@
 
   let { entwurf = null, close, trail, fertig }: { entwurf?: Rechnung | null; close: string; trail: [string, string][]; fertig?: () => void } = $props()
 
-  type Zeile = { produkt_id: string; bezeichnung: string; menge: string; einheit: string; preis: string; kategorie: string }
+  type Zeile = { produkt_id: string; bezeichnung: string; menge: string; einheit: string; preis: string; kategorie: string; art?: string; wo?: string }
   const FREI = ''
   let kunden = $state<Partner[]>([])
   let produkte = $state<Produkt[]>([])
@@ -41,7 +41,7 @@
   let r = $state<Rechnung | null>(start)
   let kunde = $state(start?.customer.business_partner_id ?? '')
   let zeilen = $state<Zeile[]>(
-    start?.line_items.map((p) => ({ produkt_id: p.product_id ?? FREI, bezeichnung: p.name, menge: String(p.quantity), einheit: p.unit, preis: eingabe(cent(String(p.net_price))), kategorie: p.product_id ? '' : p.category })) ?? [
+    start?.line_items.map((p) => ({ produkt_id: p.product_id ?? FREI, bezeichnung: p.name, menge: String(p.quantity), einheit: p.unit, preis: eingabe(cent(String(p.net_price))), kategorie: p.product_id ? '' : p.category, art: p.service_kind ?? '', wo: p.performed_in ?? '' })) ?? [
       { produkt_id: FREI, bezeichnung: '', menge: '1', einheit: '', preis: '', kategorie: '' },
     ],
   )
@@ -79,6 +79,9 @@
   let wahl = $state<Record<number, string>>({})
 
   const produkt = (id: string) => produkte.find((p) => p.product_id === id)
+  type ServiceKind = NonNullable<Schemas['PositionEingabe']['service_kind']>
+  type Sitz = NonNullable<Schemas['PositionEingabe']['performed_in']>
+  const ARTEN: ServiceKind[] = ['catalog', 'on_site', 'streamed', 'property', 'electronic', 'other']
   function waehle(z: Zeile, id: string) {
     z.produkt_id = id
     const p = produkt(id)
@@ -89,8 +92,10 @@
     customer_id: kunde,
     line_items: zeilen.flatMap((z, i) => (vollstaendig(z) ? [{ z, i }] : [])).map(({ z, i }) => {
       const c = cent(z.preis)
-      if (z.produkt_id) return { product_id: z.produkt_id, quantity: typedNumber(String(z.menge || '1')), net_price: c === null ? undefined : dezimal(c), category: wahl[i] || undefined }
-      return { name: z.bezeichnung.trim(), quantity: typedNumber(String(z.menge || '1')), unit: z.einheit.trim() || undefined, net_price: c === null ? undefined : dezimal(c), category: z.kategorie || undefined }
+      // The kind of service decides the place of a service abroad (§ 3a UStG); the person chooses it.
+      const ort = { service_kind: (z.art || undefined) as ServiceKind | undefined, performed_in: (['on_site', 'property'].includes(z.art ?? '') && z.wo ? z.wo : undefined) as Sitz | undefined }
+      if (z.produkt_id) return { product_id: z.produkt_id, quantity: typedNumber(String(z.menge || '1')), net_price: c === null ? undefined : dezimal(c), category: wahl[i] || undefined, ...ort }
+      return { name: z.bezeichnung.trim(), quantity: typedNumber(String(z.menge || '1')), unit: z.einheit.trim() || undefined, net_price: c === null ? undefined : dezimal(c), category: z.kategorie || undefined, ...ort }
     }),
     leistungsdatum: zeitraum || (art === 'anzahlung' && nichtVereinbart) ? undefined : leistungsdatum || undefined,
     leistungszeitraum: zeitraum && von && bis ? { von, bis } : undefined,
@@ -134,6 +139,8 @@
   let frage = $state<'senden' | 'ausstellen' | null>(null)
   let offen = $state(false)
   const kundeJetzt = $derived(kunden.find((k) => k.business_partner_id === kunde))
+  // Asked where it can change the treatment: a Kunde abroad, or a private one (Grundstück, § 14 Abs. 2 UStG).
+  const fragtArt = $derived(!!kundeJetzt && (kundeJetzt.sitz !== 'inland' || kundeJetzt.customer_kind === 'verbraucher'))
   const mail = $derived(angaben?.mail_konfiguriert ?? true)
   async function bereit() {
     clearTimeout(timer)
@@ -245,6 +252,18 @@
             <label class="field frei"><span>{t('pr.kategorie')}</span>
               <select value={wahl[i] ?? ''} onchange={(e) => (wahl[i] = e.currentTarget.value)}><option value="">{t('re.kategorie.regel')}</option>{#each kats as k (k.schluessel)}<option value={k.schluessel}>{k.satz}</option>{/each}</select>
             </label>
+          {/if}
+          {#if fragtArt}
+            <div class="paar frei">
+              <label class="field"><span>{t('lo.art')}</span>
+                <select bind:value={z.art} title={t('lo.art.tip')} data-testid="service-kind"><option value="">{t('lo.art.keine')}</option>{#each ARTEN as a (a)}<option value={a}>{t(`lo.art.${a}`)}</option>{/each}</select>
+              </label>
+              {#if z.art === 'on_site' || z.art === 'property'}
+                <label class="field"><span>{t('lo.wo')}</span>
+                  <select bind:value={z.wo}><option value="">{t('lo.art.keine')}</option>{#each ['inland', 'eu', 'drittland'] as const as w (w)}<option value={w}>{t(`lo.wo.${w}`)}</option>{/each}</select>
+                </label>
+              {/if}
+            </div>
           {/if}
         {/each}
         <div><button type="button" class="link-btn" onclick={() => zeilen.push({ produkt_id: FREI, bezeichnung: '', menge: '1', einheit: '', preis: '', kategorie: '' })}>{t('re.zeile.neu')}</button></div>

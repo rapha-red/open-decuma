@@ -561,6 +561,53 @@ async fn mandatory_content_per_kind() {
         .await;
     assert_eq!(s, 422, "a consumer abroad needs the Kategorie chosen");
 
+    // #209, kb leistungsort-dienstleistungen-ausland.md (ustva-ort-001): consulting for a private
+    // person in Switzerland is not taxable at home (§ 3a Abs. 4 UStG), in Austria 19 percent
+    // (§ 3a Abs. 1 UStG); without the kind of service it asks.
+    let beratung = json!([{ "name": "Beratung", "unit": "Stunde", "net_price": "100.00", "steuersatz": "19", "service_kind": "catalog" }]);
+    let ch = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Hans Muster", "land": "CH", "sitz": "drittland", "customer_kind": "verbraucher" }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "invoice.create_draft",
+            json!({ "customer_id": ch, "leistungsdatum": "2026-03-02", "line_items": beratung }),
+        )
+        .await;
+    assert_eq!(
+        r["line_items"][0]["category"], "erloes_drittland_nicht_steuerbar",
+        "{r}"
+    );
+    assert_eq!(r["line_items"][0]["steuerschluessel"], "NSTB_AUSLAND");
+    assert_eq!(r["totals"]["steuer"], json!([]));
+    let at = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Maria Muster", "land": "AT", "sitz": "eu", "customer_kind": "verbraucher" }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "invoice.create_draft",
+            json!({ "customer_id": at, "leistungsdatum": "2026-03-02", "line_items": beratung }),
+        )
+        .await;
+    assert_eq!(r["line_items"][0]["steuerschluessel"], "UST_19", "{r}");
+    let (s, f) = i
+        .cmd(&t, &m, "invoice.create_draft", json!({ "customer_id": ch, "line_items": [{ "name": "Beratung", "unit": "Stunde", "net_price": "100.00", "steuersatz": "19" }] }))
+        .await;
+    assert_eq!(s, 422);
+    assert!(f["next_step"].as_str().unwrap().contains("Art der Leistung"), "{f}");
+
     let (t, m) = i.mandant("ku@example.com", true).await;
     let k = i.kunde(&t, &m, json!({})).await;
     let p = i.produkt(&t, &m, "100.00").await;
@@ -587,6 +634,40 @@ async fn mandatory_content_per_kind() {
 /// (§ 14 Abs. 4 Satz 1 Nr. 4 UStG); a number that skips two warns luecke_in_der_nummernfolge naming
 /// them and is saved (Abschnitt 14.5 Abs. 10 Satz 4 UStAE). A second Betrieb cannot take a pattern
 /// that reads like the first one's (Abschnitt 14.5 Abs. 11 UStAE).
+/// § 14 Abs. 2 Satz 2 UStG (#210, re-frist-001, -002, -007): a Rechnung to a business dated after
+/// six months from the service warns, never refuses; to a private person without Grundstück none.
+#[tokio::test(flavor = "multi_thread")]
+async fn late_invoice_warns_after_six_months() {
+    let i = start("2027-07-20T09:00:00Z").await;
+    let (t, m) = i.mandant("frist@example.com", false).await;
+    let p = i.produkt(&t, &m, "100.00").await;
+    let warnt = async |kunde: &str| {
+        let e = i
+            .ok(
+                &t,
+                &m,
+                "invoice.create_draft",
+                json!({ "customer_id": kunde, "leistungsdatum": "2027-01-15", "line_items": [{ "product_id": p }] }),
+            )
+            .await;
+        let r = i
+            .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
+            .await;
+        codes(&r).contains(&"invoice_after_six_month_limit".to_string())
+    };
+    let firma = i.kunde(&t, &m, json!({})).await;
+    assert!(warnt(&firma).await, "six months ended on 15.07.2027");
+    let privat = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Erika Muster", "customer_kind": "verbraucher" }),
+        )
+        .await;
+    assert!(!warnt(&privat).await);
+    i.ende().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn own_numbers_are_unique_and_gaps_warn() {
     let i = start("2026-03-02T09:00:00Z").await;

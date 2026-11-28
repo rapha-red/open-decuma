@@ -15408,7 +15408,12 @@ export interface components {
             business_partner_id?: string | null;
             /** @default null */
             city?: string | null;
-            /** @default null */
+            /**
+             * @description `unternehmer`: receives the service for its business. Outside the EU only with its status
+             *     shown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11
+             *     UStAE); without that it counts as no business.
+             * @default null
+             */
             customer_kind?: components["schemas"]["Kundenart"] | null;
             /** @default null */
             e_invoice?: components["schemas"]["EFormat"] | null;
@@ -19518,11 +19523,13 @@ export interface components {
             name: string;
             net_price: string | number;
             netto: string | number;
+            performed_in?: components["schemas"]["Sitz"] | null;
             /** Format: uint32 */
             pos: number;
             /** Format: uuid */
             product_id?: string | null;
             quantity: string | number;
+            service_kind?: components["schemas"]["ServiceKind"] | null;
             steuersatz: string | number;
             steuerschluessel: string;
             treatment: string;
@@ -19535,6 +19542,8 @@ export interface components {
             name?: string | null;
             /** @default null */
             net_price?: string | number | null;
+            /** @description on_site: where the service is performed; property: where the Grundstück lies. */
+            performed_in?: components["schemas"]["Sitz"] | null;
             /**
              * Format: uuid
              * @default null
@@ -19542,6 +19551,11 @@ export interface components {
             product_id?: string | null;
             /** @default 1 */
             quantity?: string | number;
+            /**
+             * @description The kind of service, for the place of a service to a Kunde abroad without a chosen Kategorie
+             *     (§ 3a UStG); without it such a position asks.
+             */
+            service_kind?: components["schemas"]["ServiceKind"] | null;
             /** @default null */
             steuersatz?: string | number | null;
             /** @default null */
@@ -20875,6 +20889,11 @@ export interface components {
             /** Format: uuid */
             question_id?: string | null;
         };
+        /**
+         * @description The kind of a service as far as its place depends on it: the fixed list the person chooses
+         *     from; the product never classifies a service itself.
+         */
+        ServiceKind: "catalog" | "on_site" | "streamed" | "property" | "electronic" | "other";
         /**
          * @description The schema of the field: debit or credit.
          * @enum {string}
