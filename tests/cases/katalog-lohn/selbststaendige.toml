@@ -1,0 +1,59 @@
+# Ported by scripts/katalog-port.py from `testfaelle/lohn/selbststaendige.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "lohn-selbst-001"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitt „Beiträge 2026, § 165 SGB VI und DRV“"
+norm = "§ 165 Abs. 1 Satz 1 Nr. 1 und Satz 2 SGB VI; DRV, Berechnungsgrößen und Beitragswerte 2026 (V0091)"
+gegeben = { jahr = 2026, bezugsgroesse_monat = "3955.00", mindestbeitragsbemessungsgrundlage_monat = "603.00", beitragssatz_prozent = "18.6" }
+erwartet = { regelbeitrag = "735.63", halber_regelbeitrag = "367.82", mindestbeitrag = "112.16", hoechstbeitrag = "1571.70" }
+
+[[fall]]
+id = "lohn-selbst-002"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“, „Anwendung“ und „Folgen für die Software“"
+norm = "§ 2 Satz 1 Nr. 1, § 6 Abs. 1a, § 165 Abs. 1 Satz 2, § 190a Abs. 1 SGB VI"
+gegeben = { beginn_der_taetigkeit = "2026-04-01", angaben_der_person = { gruppe_2_sgb_vi = "Nr. 1, Lehrerin", versicherungspflichtige_arbeitnehmer = 0 } }
+erwartet = { feststellung_durch_das_produkt = false, aufgabe = { art = "Meldung an die Rentenversicherung", erinnerung = "2026-06-30" }, befreiung_existenzgruender_angeboten = false, halber_regelbeitrag_moeglich_bis = "2029-12-31" }
+
+[[fall]]
+id = "lohn-selbst-003"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“, „Anwendung“ (Variante) und „Folgen für die Software“"
+norm = "§ 2 Satz 1 Nr. 9, § 6 Abs. 1a und Abs. 4 SGB VI"
+gegeben = { beginn_der_taetigkeit = "2026-04-01", erstmalige_aufnahme = true, angaben_der_person = { gruppe_2_sgb_vi = "Nr. 9, ein Auftraggeber", versicherungspflichtige_arbeitnehmer = 0 } }
+erwartet = { aufgabe = { art = "Meldung an die Rentenversicherung", erinnerung = "2026-06-30" }, befreiung_existenzgruender_angeboten = true, befreiung_endet = "drei Jahre nach dem 2026-04-01", rueckwirkung_ab_beginn = "nur bei Antrag innerhalb von drei Monaten", hinweis_statusfeststellung = true }
+
+[[fall]]
+id = "lohn-selbst-004"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitt „Ergebnis“ (alle anderen Selbständigen)"
+norm = "§ 2, § 4 Abs. 2 SGB VI"
+gegeben = { beginn_der_taetigkeit = "2026-04-01", angaben_der_person = { gruppe_2_sgb_vi = "keine", auftraggeber = "mehrere" } }
+erwartet = { aufgabe = "keine" }
+
+[[fall]]
+id = "lohn-selbst-005"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“ (Künstler und Publizisten) und „Anwendung“ (Variante Künstlerin)"
+norm = "§§ 1, 3 Abs. 1 und 2 KSVG"
+gegeben = { angaben_der_person = { taetigkeit = "Illustration, künstlerisch im Sinne des KSVG", arbeitnehmer = 0 }, erstmalige_aufnahme = "2026-02-01", eingaben = [{ nr = 1, jahr = 2026, voraussichtliches_arbeitseinkommen = "3000.00" }, { nr = 2, jahr = 2030, voraussichtliches_arbeitseinkommen = "3000.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, versicherungspflicht_ksk = "möglich (Berufsanfängerin)", beitragsanteil_der_person = "Hälfte", faelligkeit = "Fünfter des Folgemonats" }, { nr = 2, versicherungspflicht_ksk = "versicherungsfrei (Arbeitseinkommen bis 3.900 Euro)" }] }
+
+[[fall]]
+id = "lohn-selbst-006"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“ (Krankenversicherung, Beitrag) und „Anwendung“"
+norm = "§ 240 Abs. 4 und 4a SGB V"
+gegeben = { jahr = 2026, eingaben = [{ nr = 1, voraussichtliche_einnahmen_monat = "2000.00" }, { nr = 2, voraussichtliche_einnahmen_monat = "900.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, bemessungsgrundlage_monat = "2000.00", art = "vorläufig" }, { nr = 2, bemessungsgrundlage_monat = "1318.33", art = "vorläufig" }], endgueltig_nach = "Einkommensteuerbescheid des Jahres" }
+
+[[fall]]
+id = "lohn-selbst-007"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Steuerliche Einordnung der Beiträge“ und „Folgen für die Software“ (Buchung)"
+norm = "§ 4 Abs. 4, § 10 Abs. 1 Nr. 2 und 3, § 12 EStG; §§ 24, 25 KSVG"
+gegeben = { zahlungen_vom_geschaeftskonto = [{ nr = 1, art = "Rentenbeitrag der Person an die Deutsche Rentenversicherung", betrag = "367.82" }, { nr = 2, art = "Kranken- und Pflegebeitrag der Person, freiwillig versichert", betrag = "420.00" }, { nr = 3, art = "Künstlersozialabgabe des Unternehmens", betrag = "250.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, betriebsausgabe = false, buchung = "Privatentnahme", ausweis = "Vorsorgeaufwand" }, { nr = 2, betriebsausgabe = false, buchung = "Privatentnahme", ausweis = "Vorsorgeaufwand" }, { nr = 3, betriebsausgabe = true }] }
+
+[[fall]]
+id = "lohn-selbst-008"
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Folgen für die Software“ (Nur Hinweis) und „Offene Punkte“"
+norm = "§§ 7, 7a SGB IV; § 2 Satz 1 Nr. 9 SGB VI; § 5 Abs. 5 SGB V"
+erwartet_ablehnung = true
+gegeben = { beginn_der_taetigkeit = "2026-04-01", sachverhalt = "Programmiererin arbeitet im Büro eines einzigen Auftraggebers nach dessen Arbeitszeiten; daneben angestellt mit 20 Wochenstunden", frage_der_person = "Bin ich scheinselbständig oder hauptberuflich selbständig?" }

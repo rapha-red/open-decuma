@@ -3889,7 +3889,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed. */
+        /** Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed. */
         post: operations["obligation.set_inputs"];
         delete?: never;
         options?: never;
@@ -7799,7 +7799,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason. */
+        /** The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason. */
         post: operations["obligation.calendar"];
         delete?: never;
         options?: never;
@@ -9846,6 +9846,12 @@ export interface components {
             wohnort?: string | null;
         };
         AngabenPayload: {
+            /**
+             * Format: date
+             * @description The day the artistic or publicist activity was first taken up.
+             * @default null
+             */
+            artistic_activity_since?: string | null;
             /** @default null */
             betriebsstaette?: boolean | null;
             /**
@@ -9854,11 +9860,22 @@ export interface components {
              */
             eingaenge_eu?: string | number | null;
             /**
+             * @description Regularly employs an insured employee in connection with the activity (trainees count,
+             *     geringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).
+             * @default null
+             */
+            employs_insured_staff?: boolean | null;
+            /**
              * @description Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
              *     member states, net, in `jahr`. Given, it replaces the value from the books for that year.
              * @default null
              */
             erloese_nichtunternehmer_eu?: string | number | null;
+            /**
+             * @description The expected Arbeitseinkommen in `year` from the artistic or publicist activity.
+             * @default null
+             */
+            expected_artistic_income?: string | number | null;
             /**
              * Format: date
              * @description The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before
@@ -9874,6 +9891,18 @@ export interface components {
              * @default null
              */
             kuenstlersozialabgabe_grundlage?: components["schemas"]["KsaGrundlage"] | null;
+            /**
+             * @description A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her
+             *     activity as she sees it; empty: none of them. Decuma never decides the group.
+             * @default null
+             */
+            pension_groups?: components["schemas"]["PensionGroup"][] | null;
+            /**
+             * Format: date
+             * @description The day the self-employed activity was taken up.
+             * @default null
+             */
+            self_employed_since?: string | null;
             /**
              * @description The statistical value of goods sent to other member states in `jahr`, sales or not; the
              *     larger of it and the books counts.
@@ -19453,6 +19482,8 @@ export interface components {
             solidaritaetszuschlag: string | number;
             total_costs: string | number;
         };
+        /** @description A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it. */
+        PensionGroup: "teaching" | "care" | "midwife" | "artist_or_publicist" | "handwerk" | "one_client";
         PersonIdnr: {
             idnr: string;
             /** Format: uuid */

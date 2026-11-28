@@ -3859,3 +3859,95 @@ async fn einkommensteuer_schaetzung() {
     assert_eq!(o["income_tax_question"]["code"], "estimate_married", "{o}");
     i.ende().await;
 }
+
+/// #214 (kb lohn/sozialversicherung-selbststaendiger.md; lohn-selbst-002, -004): a self-employed
+/// natürliche Person is asked for her group of § 2 SGB VI; a teacher without employees gets the
+/// Meldung with its reminder, in the calendar and in frist.list; with no group no duty.
+#[tokio::test]
+async fn sozialversicherung_selbststaendige() {
+    let i = start("2026-05-10T09:00:00Z").await;
+    let t = i.account("lehrerin@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false,
+                    "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let sv = |k: &Value| -> Vec<Value> {
+        k["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| {
+                [
+                    "rentenversicherung",
+                    "rentenversicherung_befreiung",
+                    "statusfeststellung",
+                    "kuenstlersozialkasse",
+                ]
+                .contains(&e["id"].as_str().unwrap())
+            })
+            .cloned()
+            .collect()
+    };
+    let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2026 })).await;
+    assert!(sv(&k).is_empty(), "no Betrieb, no question: {k}");
+    let person = r["persons"][0].clone();
+    i.ok(
+        &t,
+        &m,
+        "betrieb.create",
+        json!({ "name": "Sprachkurse", "person_id": person, "taetigkeitsart": "freiberuflich" }),
+    )
+    .await;
+    let k = i.q(&t, &m, "obligation.calendar", json!({ "year": 2026 })).await;
+    let e = sv(&k);
+    assert!(
+        e.len() == 1 && e[0]["question"].is_string() && e[0]["date"].is_null(),
+        "asked: {k}"
+    );
+    let k = i
+        .ok(&t, &m, "obligation.set_inputs", json!({ "pension_groups": ["teaching"], "employs_insured_staff": false, "self_employed_since": "2026-04-01" }))
+        .await;
+    let e = sv(&k);
+    assert!(
+        e.len() == 1
+            && e[0]["id"] == "rentenversicherung"
+            && e[0]["trifft_zu"] == true
+            && e[0]["date"] == "2026-06-30"
+            && e[0]["question"].is_null()
+            && e[0]["notice"]
+                .as_str()
+                .unwrap()
+                .contains("möglicherweise rentenversicherungspflichtig"),
+        "{k}"
+    );
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2026 })).await;
+    assert!(
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["meldungsart"] == "rentenversicherung" && x["due_on"] == "2026-06-30"),
+        "{f}"
+    );
+    let k = i
+        .ok(&t, &m, "obligation.set_inputs", json!({ "pension_groups": [] }))
+        .await;
+    let e = sv(&k);
+    assert!(
+        e.len() == 1
+            && e[0]["trifft_zu"] == false
+            && e[0]["zurueckgelegt"]
+                .as_str()
+                .unwrap()
+                .contains("keine Rentenversicherungspflicht"),
+        "{k}"
+    );
+    assert_eq!(k["angaben"]["self_employed_since"], "2026-04-01", "{k}");
+    i.ende().await;
+}

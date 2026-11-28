@@ -2739,6 +2739,15 @@
       "AngabenPayload": {
         "additionalProperties": false,
         "properties": {
+          "artistic_activity_since": {
+            "default": null,
+            "description": "The day the artistic or publicist activity was first taken up.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "betriebsstaette": {
             "default": null,
             "type": [
@@ -2756,9 +2765,27 @@
               "null"
             ]
           },
+          "employs_insured_staff": {
+            "default": null,
+            "description": "Regularly employs an insured employee in connection with the activity (trainees count,\ngeringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "erloese_nichtunternehmer_eu": {
             "default": null,
             "description": "Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other\nmember states, net, in `jahr`. Given, it replaces the value from the books for that year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "expected_artistic_income": {
+            "default": null,
+            "description": "The expected Arbeitseinkommen in `year` from the artistic or publicist activity.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -2795,6 +2822,26 @@
             ],
             "default": null,
             "description": "Which rule of § 24 KSVG applies: abs1 (publisher, agency, advertising for others; no limit) or\nabs2 (own advertising or use; only above the limit)."
+          },
+          "pension_groups": {
+            "default": null,
+            "description": "A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her\nactivity as she sees it; empty: none of them. Decuma never decides the group.",
+            "items": {
+              "$ref": "#/components/schemas/PensionGroup"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "self_employed_since": {
+            "default": null,
+            "description": "The day the self-employed activity was taken up.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "versendungen_eu": {
             "default": null,
@@ -31464,6 +31511,41 @@
           "total_costs"
         ],
         "type": "object"
+      },
+      "PensionGroup": {
+        "description": "A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it.",
+        "oneOf": [
+          {
+            "const": "teaching",
+            "description": "Nr. 1, Lehrer und Erzieher.",
+            "type": "string"
+          },
+          {
+            "const": "care",
+            "description": "Nr. 2, Pflegepersonen in der Kranken-, Wochen-, Säuglings- oder Kinderpflege.",
+            "type": "string"
+          },
+          {
+            "const": "midwife",
+            "description": "Nr. 3, Hebammen und Entbindungspfleger.",
+            "type": "string"
+          },
+          {
+            "const": "artist_or_publicist",
+            "description": "Nr. 5, Künstler und Publizisten nach dem KSVG (insured through the Künstlersozialkasse).",
+            "type": "string"
+          },
+          {
+            "const": "handwerk",
+            "description": "Nr. 8, Gewerbetreibende in der Handwerksrolle.",
+            "type": "string"
+          },
+          {
+            "const": "one_client",
+            "description": "Nr. 9, auf Dauer und im Wesentlichen nur für einen Auftraggeber.",
+            "type": "string"
+          }
+        ]
       },
       "PersonIdnr": {
         "properties": {
@@ -64247,7 +64329,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.",
+        "summary": "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed.",
         "tags": [
           "obligation"
         ],
@@ -82548,7 +82630,7 @@
             "cookie": []
           }
         ],
-        "summary": "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.",
+        "summary": "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.",
         "tags": [
           "obligation"
         ],

@@ -61,6 +61,7 @@
         ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '' }
         for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
           for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
+        sv = { gruppen: [...(a.pension_groups ?? [])], an: !!a.employs_insured_staff, seit: a.self_employed_since ?? '', kseit: a.artistic_activity_since ?? '', eink: de(a.expected_artistic_income) }
       }, (e) => (error = e))
     if (teil === 'zahlungen' && estStand >= 0) query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
@@ -152,6 +153,21 @@
         const p = Object.fromEntries(keys.filter((k) => ant[`${k}:${j}`]).map((k) => [k, zahl(ant[`${k}:${j}`])]))
         if (Object.keys(p).length) await command('obligation.set_inputs', { year: j, ...p })
       }
+    }, t('toast.gespeichert'))
+
+  // The answers of a self-employed person behind the social insurance entries (#214).
+  const GRUPPEN = ['teaching', 'care', 'midwife', 'artist_or_publicist', 'handwerk', 'one_client'] as const
+  let sv = $state({ gruppen: [] as string[], an: false, seit: '', kseit: '', eink: '' })
+  let svAuf = $state('')
+  const svAntworten = (id: string) =>
+    tun(async () => {
+      await command(
+        'obligation.set_inputs',
+        id === 'kuenstlersozialkasse'
+          ? { year: jahr, ...(sv.kseit ? { artistic_activity_since: sv.kseit } : {}), ...(sv.eink ? { expected_artistic_income: zahl(sv.eink) } : {}) }
+          : { pension_groups: sv.gruppen as (typeof GRUPPEN)[number][], employs_insured_staff: sv.an, ...(sv.seit ? { self_employed_since: sv.seit } : {}) },
+      )
+      svAuf = ''
     }, t('toast.gespeichert'))
 
   // ---------- Gewinnausschüttung ----------
@@ -528,6 +544,24 @@
                   <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
                 </form>
                 {/if}
+              {/if}
+              {#if (e.id === 'rentenversicherung' || e.id === 'kuenstlersozialkasse') && (e.question || svAuf === e.id)}
+                <form class="inline-form" data-testid="sv-{e.id}" onsubmit={(ev) => (ev.preventDefault(), svAntworten(e.id))}>
+                  {#if e.id === 'rentenversicherung'}
+                    <fieldset class="field"><legend>{t('vw.sv.gruppen')}</legend>
+                      {#each GRUPPEN as g (g)}<label><input type="checkbox" value={g} bind:group={sv.gruppen} /> {t(`vw.sv.g.${g}` as Key)}</label>{/each}
+                      <span class="quiet">{t('vw.sv.keine')}</span>
+                    </fieldset>
+                    <label><input type="checkbox" bind:checked={sv.an} /> <span use:tip={t('vw.sv.an.tip')}>{t('vw.sv.an')}</span></label>
+                    <label class="field"><span>{t('vw.sv.seit')}</span><input type="date" bind:value={sv.seit} /></label>
+                  {:else}
+                    <label class="field"><span>{t('vw.sv.ksk.seit')}</span><input type="date" bind:value={sv.kseit} /></label>
+                    <label class="field"><span>{t('vw.sv.ksk.einkommen', { jahr })}</span><input inputmode="decimal" bind:value={sv.eink} /></label>
+                  {/if}
+                  <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
+                </form>
+              {:else if e.id === 'rentenversicherung' || e.id === 'kuenstlersozialkasse'}
+                <button type="button" class="link-btn quiet" onclick={() => (svAuf = e.id)}>{t('vw.sv.aendern')}</button>
               {/if}
               {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
               {#if grundFuer === e.id}
