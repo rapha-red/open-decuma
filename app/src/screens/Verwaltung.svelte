@@ -122,7 +122,8 @@
   const VORSORGE = ['altersvorsorge', 'kv', 'pv', 'sonstige'] as const
   const LAENDER = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH']
   let lohn = $state<Record<string, string>>({})
-  let vorsorge = $state<Record<string, string | boolean>>({})
+  let vorsorge = $state<Record<string, string>>({})
+  let vorsorgeJa = $state({ krankengeld: false, zuschuss: false })
   let kirche = $state({ member: '', land: '', rk: '', postcode: '' })
   let gewerbe = $state<Record<string, { financing_costs: string; holdings: boolean; real_estate: boolean }>>({})
   const gewerbeBetriebe = $derived((app.info?.betriebe ?? []).filter((b) => b.taetigkeitsart === 'gewerbebetrieb'))
@@ -132,7 +133,8 @@
     const l = v('wages')
     lohn = Object.fromEntries([...LOHN.map((k) => [k, zahl_(l?.[k])]), ['pension_cap_reduced', l?.pension_cap_reduced == null ? '' : String(l.pension_cap_reduced)]])
     const o = v('vorsorge')
-    vorsorge = { ...Object.fromEntries(VORSORGE.map((k) => [k, zahl_(o?.[k])])), krankengeld: !!o?.krankengeld, zuschuss: !!o?.zuschuss }
+    vorsorge = Object.fromEntries(VORSORGE.map((k) => [k, zahl_(o?.[k])]))
+    vorsorgeJa = { krankengeld: !!o?.krankengeld, zuschuss: !!o?.zuschuss }
     const c = v('church')
     kirche = { member: c ? String(c.member) : '', land: String(c?.land ?? ''), rk: c?.roman_catholic == null ? '' : String(c.roman_catholic), postcode: String(c?.postcode ?? '') }
     estInputs = inputs
@@ -145,14 +147,14 @@
       return [b.id, { financing_costs: g?.financing_costs == null ? '' : shownNumber(String(g.financing_costs)), holdings: !!g?.holdings, real_estate: !!g?.real_estate }]
     }))
   })
-  const betraege = (keys: readonly string[], x: Record<string, string | boolean>) => Object.fromEntries(keys.filter((k) => x[k]).map((k) => [k, typedNumber(String(x[k]))]))
+  const betraege = (keys: readonly string[], x: Record<string, string>) => Object.fromEntries(keys.filter((k) => x[k]).map((k) => [k, typedNumber(x[k])]))
   const lohnSpeichern = () => {
     const b = betraege(LOHN, lohn)
     estSetzen('wages', b.income ? { ...b, ...(lohn.pension_cap_reduced ? { pension_cap_reduced: lohn.pension_cap_reduced === 'true' } : {}) } : null)
   }
   const vorsorgeSpeichern = () => {
     const b = betraege(VORSORGE, vorsorge)
-    estSetzen('vorsorge', Object.keys(b).length ? { ...b, krankengeld: !!vorsorge.krankengeld, zuschuss: !!vorsorge.zuschuss } : null)
+    estSetzen('vorsorge', Object.keys(b).length ? { ...b, ...vorsorgeJa } : null)
   }
   const kircheSpeichern = () =>
     estSetzen('church', !kirche.member ? null : kirche.member === 'false' ? { member: false } : {
@@ -1067,7 +1069,7 @@
           {#each e.steps as s (s.key)}
             <li><div class="was"><span>{s.label}</span><p class="quiet">{s.norm}</p></div><span class="amount">{geld(s.amount)}</span></li>
           {/each}
-          <li><span class="strong">{t('vw.est.summe')}</span><span class="amount strong">{geld(e.total)}</span></li>
+          <li><span class="strong">{t('vw.est.summe')}</span><span class="amount strong" data-testid="est-summe">{geld(e.total)}</span></li>
           {#if r}
             <li><span>{t('vw.est.gezahlt')}</span><span class="amount">{geld(r.paid)}</span></li>
             {#each r.due as v (v.due + v.tax)}
@@ -1114,8 +1116,8 @@
             <summary>{t('vw.est.vorsorge')}</summary>
             <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), vorsorgeSpeichern())}>
               {#each VORSORGE as k (k)}<label class="field"><span>{t(`vw.est.vorsorge.${k}` as Key)}</span><input inputmode="decimal" bind:value={vorsorge[k]} /></label>{/each}
-              <label class="check"><input type="checkbox" bind:checked={vorsorge.krankengeld} /> <span>{t('vw.est.vorsorge.krankengeld')}</span></label>
-              <label class="check"><input type="checkbox" bind:checked={vorsorge.zuschuss} /> <span>{t('vw.est.vorsorge.zuschuss')}</span></label>
+              <label class="check"><input type="checkbox" bind:checked={vorsorgeJa.krankengeld} /> <span>{t('vw.est.vorsorge.krankengeld')}</span></label>
+              <label class="check"><input type="checkbox" bind:checked={vorsorgeJa.zuschuss} /> <span>{t('vw.est.vorsorge.zuschuss')}</span></label>
               <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
             </form>
           </details>

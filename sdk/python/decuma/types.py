@@ -967,6 +967,7 @@ class AusBelegPayload(TypedDict):
 
 class Ausblick(TypedDict):
     abschlusszahlungen: list[Erwartet]
+    estimate_inputs: list[StoredInput]
     hochrechnung: NotRequired[Hochrechnung | None]
     income_tax: NotRequired[IncomeTaxEstimate | None]
     income_tax_question: NotRequired[EstimateQuestion | None]
@@ -6329,6 +6330,7 @@ class Pflicht(TypedDict):
 class Plan(TypedDict):
     empfaenger: list[Empfaenger]
     rows: list[ZahlungsplanZeile]
+    taxes: list[str]
     without_amount: int
     year: int
 
