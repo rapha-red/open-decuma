@@ -68,6 +68,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "lstb" => lstb_fall(r, g, f.get("erwartet").ok_or("erwartet")?),
         "meld" => meld_fall(r, id, g, f),
         "ebv" => ebv_fall(g, f.get("erwartet").ok_or("erwartet")?),
+        "selbst" => selbst_fall(r, id, g, f),
         _ => Err(format!("no runner for {id}")),
     }
 }
@@ -2063,4 +2064,150 @@ fn meld_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
         }
     }
     ergebnis(diff)
+}
+
+/// The social insurance entries of a self-employed person in the calendar (#214, lohn-selbst-*;
+/// decuma_verwaltung::pflichten::sozialversicherung). The texts are Hinweise: each pension duty
+/// says "möglicherweise", no entry states a contribution amount.
+fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> {
+    use decuma_verwaltung::pflichten::{self as p, PensionGroup as G};
+    // Contributions (-001, -006) and their booking (-007, #213) are not built (abweichungen.toml).
+    if matches!(id, "lohn-selbst-001" | "lohn-selbst-006" | "lohn-selbst-007") {
+        return Err("not built".into());
+    }
+    let w = crate::katalog_verwaltung::werte(r, "pflichten");
+    let leer = Value::Table(Default::default());
+    let a = g.get("angaben_der_person").unwrap_or(&leer);
+    let gruppe = s(a, "gruppe_2_sgb_vi").unwrap_or_default();
+    let gruppen = match () {
+        _ if gruppe.starts_with("Nr. 1,") => vec![G::Teaching],
+        _ if gruppe.starts_with("Nr. 9,") => vec![G::OneClient],
+        _ if s(a, "taetigkeit").is_some_and(|t| t.contains("künstlerisch")) => vec![G::ArtistOrPublicist],
+        // lohn-selbst-008 states no group; the question is the one of Nr. 9 (one client).
+        _ if gruppe.is_empty() && id == "lohn-selbst-008" => vec![G::OneClient],
+        _ => vec![],
+    };
+    let mut angaben = p::Selbststaendig {
+        gruppen: Some(gruppen),
+        versicherte_arbeitnehmer: a
+            .get("versicherungspflichtige_arbeitnehmer")
+            .and_then(Value::as_integer)
+            .unwrap_or(0)
+            > 0,
+        beginn: s(g, "beginn_der_taetigkeit").map(tag),
+        kuenstlerisch_seit: s(g, "erstmalige_aufnahme").map(tag),
+        arbeitseinkommen: None,
+    };
+    let sv = |a: &p::Selbststaendig, jahr: i32| p::sozialversicherung(&w, jahr, a, decuma_commands::Sprache::De);
+    let mut diff = vec![];
+    let k = sv(&angaben, 2026);
+    let finde = |k: &[p::Eintrag], id: &str| k.iter().find(|x| x.id == id).cloned();
+    let text = |x: &p::Eintrag| {
+        format!(
+            "{} {}",
+            x.hinweis.as_deref().unwrap_or_default(),
+            x.grund.as_deref().unwrap_or_default()
+        )
+    };
+    for x in &k {
+        let t = text(x);
+        if t.contains("rentenversicherungspflichtig") && !t.contains("möglicherweise rentenversicherungspflichtig") {
+            diff.push(format!("{}: states the duty as a finding", x.id));
+        }
+        if t.contains("Beratung") {
+            diff.push(format!("{}: Beratung", x.id));
+        }
+    }
+    let e = f.get("erwartet").unwrap_or(&leer);
+    let meldung =
+        finde(&k, "rentenversicherung").filter(|x| x.eintrag && x.pflicht == "Meldung an die Rentenversicherung");
+    match e.get("aufgabe") {
+        Some(Value::Table(t)) => match &meldung {
+            Some(m) if m.datum == s(&Value::Table(t.clone()), "erinnerung").map(tag) => {}
+            m => diff.push(format!("Meldung: {m:?}")),
+        },
+        Some(_) if meldung.is_some() => diff.push(format!("a Meldung where none is due: {meldung:?}")),
+        _ => {}
+    }
+    if let Some(bis) = s(e, "halber_regelbeitrag_moeglich_bis") {
+        let t = meldung.as_ref().map(text).unwrap_or_default();
+        if !t.contains(&format!(
+            "Bis {} ist der halbe Regelbeitrag möglich",
+            tag(bis).format("%d.%m.%Y")
+        )) {
+            diff.push(format!("halber Regelbeitrag: {t}"));
+        }
+    }
+    if let Some(soll) = e.get("befreiung_existenzgruender_angeboten").and_then(Value::as_bool) {
+        let b = finde(&k, "rentenversicherung_befreiung");
+        if b.is_some() != soll {
+            diff.push(format!("Befreiung: {b:?}"));
+        }
+        if let Some(b) = b.filter(|_| s(e, "befreiung_endet").is_some()) {
+            let t = text(&b);
+            // "drei Jahre nach dem 2026-04-01"; retroactive only on request within three months.
+            if !t.contains("also 3 Jahre nach diesem Tag")
+                || !t.contains("01.04.2026")
+                || !t.contains("innerhalb von 3 Monaten")
+                || b.datum
+                    != angaben
+                        .beginn
+                        .map(|d| d + chrono::Months::new(3) - chrono::Days::new(1))
+            {
+                diff.push(format!("Befreiung: {b:?}"));
+            }
+        }
+    }
+    if e.get("hinweis_statusfeststellung").and_then(Value::as_bool) == Some(true) || id == "lohn-selbst-008" {
+        match finde(&k, "statusfeststellung") {
+            Some(x)
+                if text(&x).contains("stellt Decuma nicht fest")
+                    && text(&x).contains("§ 7a Abs. 5 SGB IV")
+                    && text(&x).contains("Deutsche Rentenversicherung Bund")
+                    && x.datum == Some(tag("2026-04-30")) => {}
+            x => diff.push(format!("Statusfeststellung: {x:?}")),
+        }
+    }
+    if id == "lohn-selbst-004" {
+        match finde(&k, "rentenversicherung") {
+            Some(x)
+                if !x.eintrag
+                    && text(&x).contains("keine Rentenversicherungspflicht kraft Gesetzes")
+                    && text(&x).contains("innerhalb von 5 Jahren") => {}
+            x => diff.push(format!("§ 4 Abs. 2: {x:?}")),
+        }
+        if k.iter().any(|x| x.eintrag) {
+            diff.push(format!("entries where none is due: {k:?}"));
+        }
+    }
+    for (eingabe, soll) in g
+        .get("eingaben")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .zip(e.get("ergebnisse").and_then(Value::as_array).into_iter().flatten())
+    {
+        angaben.arbeitseinkommen = dz(eingabe, "voraussichtliches_arbeitseinkommen");
+        let jahr = eingabe.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
+        let x = finde(&sv(&angaben, jahr), "kuenstlersozialkasse");
+        let ksk = s(soll, "versicherungspflicht_ksk").unwrap_or_default();
+        let ok = match &x {
+            Some(x) if ksk.starts_with("möglich") => {
+                x.eintrag
+                    && text(x).contains("möglicherweise über die Künstlersozialkasse")
+                    && text(x).contains("Berufsanfänger")
+                    && (s(soll, "beitragsanteil_der_person") != Some("Hälfte")
+                        || text(x).contains("die Hälfte der Beiträge"))
+                    && (s(soll, "faelligkeit").is_none() || text(x).contains("am Fünften des Folgemonats"))
+            }
+            Some(x) if ksk.starts_with("versicherungsfrei") => {
+                !x.eintrag && text(x).contains("versicherungsfrei") && text(x).contains("3.900")
+            }
+            _ => false,
+        };
+        if !ok {
+            diff.push(format!("{jahr}: {x:?}"));
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
