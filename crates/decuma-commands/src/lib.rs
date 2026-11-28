@@ -1071,7 +1071,13 @@ impl Ctx {
             return Err(needs_confirmation(entry, &payload));
         }
         let logged = redact(&payload, entry.secret);
-        let out = (entry.run)(payload, self).await?;
+        // The inner handler sees the Begründung it is logged with (a Command that requires one).
+        let aussen = begruendung.map(|b| std::mem::replace(&mut self.begruendung, Some(b.to_string())));
+        let out = (entry.run)(payload, self).await;
+        if let Some(a) = aussen {
+            self.begruendung = a;
+        }
+        let out = out?;
         chain::append(
             &mut self.tx,
             self.target,
