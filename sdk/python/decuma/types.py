@@ -1614,6 +1614,7 @@ class BescheideAngaben(TypedDict):
     erklaert: NotRequired[dict[str, Decimal | str]]
     erlaeuterungen: NotRequired[str | None]
     neue_vorauszahlungen: NotRequired[list[Vorauszahlung]]
+    payment_due: NotRequired[str | None]
     person: NotRequired[str | None]
     rechtsbehelf: NotRequired[str | None]
     rechtsbehelf_bis: NotRequired[str | None]
@@ -3736,6 +3737,7 @@ class Frist(TypedDict):
     period: ZeitraumInfo
     postponed: list[Verschiebung]
     quelle_url: str
+    remind_on: NotRequired[str | None]
     schonfrist_until: NotRequired[str | None]
     tage: int
     voluntary: bool
@@ -4004,6 +4006,7 @@ class GruendungSchritt(TypedDict):
 
 
 class GruendungTage(TypedDict):
+    already_unternehmer: NotRequired[bool | None]
     beurkundung: NotRequired[str | None]
     eintragung: NotRequired[str | None]
     erste_einstellung: NotRequired[str | None]
@@ -4156,6 +4159,7 @@ class Hochrechnung(TypedDict):
 
 
 class HomeOfficeDays(TypedDict):
+    has_betrieb: bool
     input: NotRequired[DaysSplit | None]
     person_id: str
     result: NotRequired[DaysSplitResult | None]
@@ -4569,6 +4573,17 @@ class KategorieVorschlagEntschieden(TypedDict):
 class KategorienPayload(TypedDict):
     date: str
     direction: NotRequired[str | None]
+
+
+class KeinBescheid(TypedDict):
+    steuerart: str
+    year: int
+
+
+class KeinBescheidPayload(TypedDict):
+    "Payload of `tax_payment.confirm_no_bescheid`."
+    steuerart: str
+    year: int
 
 
 class Kennzahlen(TypedDict):
@@ -9408,7 +9423,7 @@ Sitz = Literal["inland", "eu", "drittland"]
 SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
-StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel"]
+StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel", "takeover", "relocation"]
 SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
@@ -10018,6 +10033,8 @@ SvMeldungRecordPayload = SvMeldungVermerkenPayload
 SvMeldungRecordOutput = SvMeldungVermerkt
 SvMeldungRollBackPayload = SvMeldungZuruecknehmenPayload
 SvMeldungRollBackOutput = LohnOk
+TaxPaymentConfirmNoBescheidPayload = KeinBescheidPayload
+TaxPaymentConfirmNoBescheidOutput = KeinBescheid
 TaxPaymentReconcilePayload = AbgleichenPayload
 TaxPaymentReconcileOutput = ZahlungsplanVermerkt
 TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload
@@ -11465,7 +11482,7 @@ class Methods:
         return self.command("person.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def person_set_idnr(self, payload: PersonSetIdnrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PersonIdnr:
-        "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung."
+        "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung."
         return self.command("person.set_idnr", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def private_remove_master_record(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
@@ -11671,6 +11688,10 @@ class Methods:
     def sv_meldung_roll_back(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
         "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
         return self.command("sv_meldung.roll_back", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_payment_confirm_no_bescheid(self, payload: KeinBescheidPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KeinBescheid:
+        "Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual."
+        return self.command("tax_payment.confirm_no_bescheid", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def tax_payment_reconcile(self, payload: AbgleichenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungsplanVermerkt:
         "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused."

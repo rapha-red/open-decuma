@@ -325,6 +325,10 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                 ),
                 "einspruchsfrist" => ("bescheid.get", f.bescheid_id.map(|b| json!({ "id": b }))),
                 "umsatzsteuer_voranmeldung" | "zusammenfassende_meldung" => ("filing.list", None),
+                // A payment of the plan or the hint on a missing Vorauszahlungsbescheid.
+                "vorauszahlung" | "steuerzahlung" | "vorauszahlungsbescheid" => {
+                    ("tax_payment.plan", Some(json!({ "year": jahr })))
+                }
                 _ => ("obligation.calendar", None),
             };
             let text = format!("Frist {} {}", f.meldungsart, f.zeitraum.kennung);

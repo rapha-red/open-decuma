@@ -2800,6 +2800,10 @@ pub struct BescheideAngaben {
     pub erlaeuterungen: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub neue_vorauszahlungen: Option<Vec<Vorauszahlung>>,
+    /// The due day of the Abschlusszahlung as the Bescheid states it; it wins over the day computed from
+    /// the Bekanntgabe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payment_due: Option<chrono::NaiveDate>,
     /// An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose
     /// Erklärung it is compared with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6413,6 +6417,10 @@ pub struct Frist {
     /// The days the end of the filing Frist moved past.
     pub postponed: Vec<Verschiebung>,
     pub quelle_url: String,
+    /// The day the reminder goes out at the latest, whatever the person's lead time (a payment without
+    /// SEPA-Lastschriftmandat: the second business day before the due day).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remind_on: Option<chrono::NaiveDate>,
     /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
     /// Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6904,6 +6912,10 @@ pub struct GruendungSchritt {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GruendungTage {
+    /// Einzelunternehmen: whether the person was an Unternehmer before this start (another
+    /// self-employed activity); asked before a Voranmeldungszeitraum is proposed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub already_unternehmer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beurkundung: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7115,6 +7127,8 @@ pub struct Hochrechnung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HomeOfficeDays {
+    /// The Person has a Betrieb: without one only the days of the employment are asked.
+    pub has_betrieb: bool,
     /// The stored input; None: not stated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<DaysSplit>,
@@ -7823,6 +7837,19 @@ pub struct KategorienPayload {
     /// ausgabe or einnahme; none: both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeinBescheid {
+    pub steuerart: String,
+    pub year: i32,
+}
+
+/// Payload of `tax_payment.confirm_no_bescheid`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeinBescheidPayload {
+    pub steuerart: String,
+    pub year: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12917,6 +12944,10 @@ pub enum StartKind {
     Vorratsgesellschaft,
     #[serde(rename = "firmenmantel")]
     Firmenmantel,
+    #[serde(rename = "takeover")]
+    Takeover,
+    #[serde(rename = "relocation")]
+    Relocation,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16439,6 +16470,8 @@ pub type SvMeldungRecordPayload = SvMeldungVermerkenPayload;
 pub type SvMeldungRecordOutput = SvMeldungVermerkt;
 pub type SvMeldungRollBackPayload = SvMeldungZuruecknehmenPayload;
 pub type SvMeldungRollBackOutput = LohnOk;
+pub type TaxPaymentConfirmNoBescheidPayload = KeinBescheidPayload;
+pub type TaxPaymentConfirmNoBescheidOutput = KeinBescheid;
 pub type TaxPaymentReconcilePayload = AbgleichenPayload;
 pub type TaxPaymentReconcileOutput = ZahlungsplanVermerkt;
 pub type TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload;
@@ -18886,7 +18919,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Id>, crate::Error> {
         self.command("person.create", payload, opts).await
     }
-    /// Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.
+    /// Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.
     pub async fn person_set_idnr(
         &self,
         payload: &PersonSetIdnrPayload,
@@ -19301,6 +19334,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
         self.command("sv_meldung.roll_back", payload, opts).await
+    }
+    /// Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual.
+    pub async fn tax_payment_confirm_no_bescheid(
+        &self,
+        payload: &KeinBescheidPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<KeinBescheid>, crate::Error> {
+        self.command("tax_payment.confirm_no_bescheid", payload, opts).await
     }
     /// Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.
     pub async fn tax_payment_reconcile(

@@ -42,6 +42,11 @@ pub struct Tage {
     /// Vorratsgesellschaft `start` is the day its activity began, for a Firmenmantel the takeover.
     #[serde(default)]
     pub start_kind: Option<vaz::StartKind>,
+    // Internal: catalog vw-gruend-019.
+    /// Einzelunternehmen: whether the person was an Unternehmer before this start (another
+    /// self-employed activity); asked before a Voranmeldungszeitraum is proposed.
+    #[serde(default)]
+    pub already_unternehmer: Option<bool>,
     /// The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal.
     #[serde(default)]
     pub finanzamt_notice: Option<FinanzamtNotice>,
@@ -179,7 +184,12 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
     )
     .fetch_one(ctx.db())
     .await?;
-    schritte.push(p::Schritt {
+    // An Einzelunternehmen draws one up only when it keeps books (Gewinnermittlung 02, vw-gruend-019).
+    let bilanz = g.einzelunternehmen.is_none()
+        || decuma_mandant::mandant::gewinnermittlung(ctx, ctx.heute()).await?
+            == Some(decuma_mandant::mandant::Gewinnermittlung::Bilanz);
+    if bilanz {
+        schritte.push(p::Schritt {
         id: "eroeffnungsbilanz".into(),
         aufgabe: sp
             .pick(
@@ -206,6 +216,7 @@ pub async fn checkliste(ctx: &mut Ctx) -> Result<Checkliste, Error> {
             .into(),
         ),
     });
+    }
     let vorschlag = match tage.beginn {
         Some(b) => Some(vaz_vorschlag(ctx, b, &tage).await?),
         None => None,
@@ -310,14 +321,23 @@ async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, t: &Tage) -> Result<Vaz
         next_year: None,
         question: None,
     };
-    match vaz::gruendung_vorschlag(t.start_kind, beginn, jahr, t.voraussichtliche_steuer, bis, notiz) {
+    // An Einzelunternehmen starts new, by a takeover or a relocation (no Vorratsgesellschaft or
+    // Firmenmantel); a company starts new or as one of those two (kb verwaltung/gruendung-einzelunternehmen.md).
+    let eu = einzelunternehmen(ctx).await?.is_some();
+    let (art, vorher) = match (eu, t.start_kind) {
+        (true, Some(vaz::StartKind::Vorratsgesellschaft | vaz::StartKind::Firmenmantel)) => (None, None),
+        (true, k) => (k, t.already_unternehmer),
+        (false, Some(vaz::StartKind::Takeover | vaz::StartKind::Relocation)) => (None, Some(false)),
+        (false, k) => (k, Some(false)),
+    };
+    match vaz::gruendung_vorschlag(art, vorher, beginn, jahr, t.voraussichtliche_steuer, bis, notiz) {
         Err((en, de)) => {
             v.question = Some(sp.pick(&en, &de).to_string());
             v.grund = v.question.clone().unwrap_or_default();
         }
         Ok(Some((p, en, de))) => {
             v.vorschlag = Some(p);
-            let schaetzung = if jahr <= bis && t.start_kind == Some(vaz::StartKind::New) && notiz.is_none() {
+            let schaetzung = if jahr <= bis && art == Some(vaz::StartKind::New) && notiz.is_none() {
                 sp.pick(
                     " The expected tax is your estimate; it depends on your case.",
                     " Die voraussichtliche Steuer ist deine Schätzung; das hängt von deinem Fall ab.",
@@ -329,7 +349,7 @@ async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, t: &Tage) -> Result<Vaz
             // The next year follows from the start alone (Satz 4 from 2027, Satz 5); with a notice it is
             // the Finanzamt's again.
             if notiz.is_none() {
-                v.next_year = vaz::gruendung_vorschlag(t.start_kind, beginn, jahr + 1, None, bis, None)
+                v.next_year = vaz::gruendung_vorschlag(art, vorher, beginn, jahr + 1, None, bis, None)
                     .ok()
                     .flatten()
                     .map(|x| x.0);

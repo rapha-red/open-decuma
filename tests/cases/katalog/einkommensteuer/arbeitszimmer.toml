@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/arbeitszimmer.toml of the knowledge base
-# (decuma-plugin 55251ce). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 6ccaf1f). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Häusliches Arbeitszimmer und Tagespauschale bei Gewinneinkünften 2026 (Anlage EÜR Zeilen 44, 52, 66, 67).
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -216,4 +216,25 @@ eingaben = [
 ergebnisse = [
   { nr = 1, tage_anlage_n = 70, tagespauschale_anlage_n = "420.00", tage_euer = 110, euer_zeile_67 = "660.00", summe = "1080.00" },
   { nr = 2, tage_anlage_n = 110, tage_euer = 110, summe_ungekuerzt = "1320.00", hoechstbetrag = "1260.00", rueckfrage = "Seite der Kürzung um 60.00", tagespauschale_bis_zur_antwort = "auf keiner Seite angesetzt" },
+]
+
+[[fall]]
+id = "est-az-015"
+klasse = "Gemeinsame Tage über 210, Rückfrage beantwortet: die genannte Seite verliert die Tage über 210; reicht sie nicht, wird der Rest auf der anderen Seite gestrichen; zusammen höchstens 1.260 Euro."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Folgen für die Software“ (Tagespauschale bei Anstellung und Betrieb)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1, § 9 Abs. 5 Satz 1 EStG; BMF vom 15.08.2023 Rn. 29 Satz 2, Rn. 36"
+anmerkung = "Folgt auf est-az-014 Nr. 2 (Rückfrage). Nr. 1 und 2: 110 + 110 = 220 Tage, 10 Tage zu viel. Nr. 3: Anlage N 4 Tage, Anlage EÜR 216 Tage; die Anstellung fällt auf 0, die übrigen 6 Tage werden beim Betrieb gestrichen."
+[fall.gegeben]
+jahr = 2026
+taetigkeiten = ["Anstellung (Anlage N)", "Grafikdesign (freier Beruf, Anlage EÜR)"]
+eingaben = [
+  { nr = 1, tage_nur_anstellung = 100, tage_nur_betrieb = 80, tage_beide = 40, gemeinsame_tage_zugeordnet = { betrieb = 30, anstellung = 10 }, kuerzung_auf_seite = "Anstellung" },
+  { nr = 2, tage_nur_anstellung = 100, tage_nur_betrieb = 80, tage_beide = 40, gemeinsame_tage_zugeordnet = { betrieb = 30, anstellung = 10 }, kuerzung_auf_seite = "Betrieb" },
+  { nr = 3, tage_nur_anstellung = 0, tage_nur_betrieb = 212, tage_beide = 8, gemeinsame_tage_zugeordnet = { betrieb = 4, anstellung = 4 }, kuerzung_auf_seite = "Anstellung" },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, tage_anlage_n = 100, tagespauschale_anlage_n = "600.00", tage_euer = 110, euer_zeile_67 = "660.00", summe = "1260.00" },
+  { nr = 2, tage_anlage_n = 110, tagespauschale_anlage_n = "660.00", tage_euer = 100, euer_zeile_67 = "600.00", summe = "1260.00" },
+  { nr = 3, tage_anlage_n = 0, tagespauschale_anlage_n = "0.00", tage_euer = 210, euer_zeile_67 = "1260.00", summe = "1260.00" },
 ]

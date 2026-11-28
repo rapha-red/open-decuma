@@ -158,7 +158,12 @@ fn arbeitszimmer(p: &Parameter, g: &Value, jahr: i32, ist: &mut Ist) -> Result<(
                     only_business: i(&x["tage_nur_betrieb"]),
                     shared: i(&x["tage_beide"]),
                     assigned: z.is_object().then(|| (i(&z["betrieb"]), i(&z["anstellung"]))),
-                    cut: None,
+                    // The answer to the question of est-az-014 Nr. 2 (est-az-015).
+                    cut: match x["kuerzung_auf_seite"].as_str() {
+                        Some("Anstellung") => Some(CutSide::Employment),
+                        Some("Betrieb") => Some(CutSide::Business),
+                        _ => None,
+                    },
                 },
             )
             .map_err(|f| f.to_string())?;
@@ -366,6 +371,83 @@ fn kfz(p: &Parameter, g: &Value, jahr: i32, soll: &Value, ist: &mut Ist) -> Resu
             .collect();
         ist.set("maengel", m)
             .set("urteil_ordnungsmaessigkeit_durch_das_produkt", false);
+        return Ok(());
+    }
+    // Zeile 20 with monthly Buchungen (est-kfz-019): booked months against the months in the
+    // Betriebsvermögen.
+    if g["eingaben"][0]["gebuchte_monate"].is_string() {
+        let f = &g["fahrzeug"];
+        let monate = |v: &Value| -> Vec<u32> {
+            const N: [&str; 12] = [
+                "Januar",
+                "Februar",
+                "März",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember",
+            ];
+            let nr = |x: &str| N.iter().position(|n| *n == x.trim()).map_or(0, |p| p as u32 + 1);
+            let (a, b) = s(v).split_once(" bis ").unwrap_or((s(v), s(v)));
+            (nr(a)..=nr(b)).collect()
+        };
+        let mut erg = vec![];
+        for x in g["eingaben"].as_array().into_iter().flatten() {
+            let im_bv = monate(&x["monate_im_betriebsvermoegen"]);
+            let gebucht = monate(&x["gebuchte_monate"]);
+            let c = Car {
+                year: jahr,
+                business_use_percent: (f["betriebliche_nutzung_ueber_50_prozent"] == json!(true))
+                    .then(|| Decimal::from(51)),
+                method: Some(CarMethod::OnePercent),
+                drive: antrieb(s(&f["antrieb"])),
+                acquired: NaiveDate::from_ymd_opt(jahr - 1, 1, 1),
+                list_price: d(&f["bruttolistenpreis"]),
+                months: Some(im_bv.len() as u32),
+                ..Default::default()
+            };
+            let r = car(p, &c).map_err(refused)?;
+            let b = private_use_booking(p, &c, &r, true)
+                .map_err(|f| f.to_string())?
+                .map_err(|o| o.code.to_string())?;
+            let monat = r.private_use_month.unwrap_or(Z);
+            let y = private_use_year(
+                r.private_use.unwrap_or(Z),
+                monat * Decimal::from(gebucht.len() as u32),
+                &im_bv,
+                &gebucht,
+                &b,
+            );
+            let mut v = json!({ "nr": x["nr"], "jahreswert": y.year_value.to_string(), "gebucht": y.booked.to_string(),
+                "euer_zeile_20": y.line_20.to_string() });
+            if !y.missing.is_empty() {
+                v["ergaenzt"] = json!(y.added.to_string());
+                v["hinweis_fehlende_monate"] = json!(months_de(&y.missing));
+                v["fehlende_umsatzsteuer"] = json!(y.missing_vat.to_string());
+                // The Buchung proposed per month is that of est-kfz-017 Nr. 1 (same list price).
+                if (b.with_vat, b.vat, b.without_vat) == (Decimal::from(320), Decimal::new(6080, 2), Decimal::from(80))
+                {
+                    v["vorgeschlagene_buchung_je_monat"] = json!("wie est-kfz-017 Nr. 1");
+                }
+            }
+            if !y.extra.is_empty() {
+                v["unterschied"] = json!((y.booked - y.year_value).to_string());
+                v["vorgeschlagene_stornierung"] = json!(months_de(&y.extra));
+                v["umsatzsteuer_der_stornierung"] = json!(y.extra_vat.to_string());
+            }
+            if let Some(o) = y.question {
+                v["rueckfrage"] = json!(true);
+                v["erklaerung_fertig_zur_uebermittlung"] = json!(false);
+                ist.offen.push(o);
+            }
+            erg.push(v);
+        }
+        ist.set("ergebnisse", erg);
         return Ok(());
     }
     // The monthly Buchung of the private use (est-kfz-017); Konten SKR04 as the kb names them.

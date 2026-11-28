@@ -1725,6 +1725,24 @@ async fn attention_ranks_by_urgency_and_names_the_next_command() {
     i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     let a = i.q(&key, &m, "attention.list", json!({})).await;
     let items = a["items"].as_array().unwrap();
+    // The GmbH has no Vorauszahlungsbescheid: its hints lead to the payment plan (vw-zahl-018).
+    assert!(
+        items
+            .iter()
+            .filter(|x| x["reference"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("vorauszahlungsbescheid-")))
+            .all(|x| x["next_command"] == "tax_payment.plan"),
+        "{a}"
+    );
+    let items: Vec<&Value> = items
+        .iter()
+        .filter(|x| {
+            !x["reference"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("vorauszahlungsbescheid-"))
+        })
+        .collect();
     let was: Vec<(&str, &str, &str, bool)> = items
         .iter()
         .map(|x| {

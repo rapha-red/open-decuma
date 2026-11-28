@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/kfz.toml of the knowledge base
-# (decuma-plugin 55251ce). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 6ccaf1f). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Kraftfahrzeug des Einzelunternehmers: Zuordnung, private Nutzung, Fahrten zur ersten Betriebsstätte, Privatwagen (Anlage EÜR 2026 Zeilen 20, 72 bis 74).
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -289,4 +289,43 @@ ergebnisse = [
     ], entnahme_je_monat = "460.80", euer_zeile_20_je_monat = "400.00" },
   { nr = 2, rueckfrage = true, gebucht = false },
   { nr = 3, rueckfrage = true, gebucht = false },
+]
+
+[[fall]]
+id = "est-kfz-018"
+klasse = "Umsatzsteuer der monatlich gebuchten privaten Fahrzeugnutzung: 80-Prozent-Teil als Wertabgabe nach § 3 Abs. 9a Nr. 1 UStG in Kennzahl 81 der Voranmeldung und in Zeile 26 / Kennzahl 179 der Jahreserklärung, nicht in den Zeilen der Entnahmen; der 20-Prozent-Teil in keiner Zeile."
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitt „Fahrzeug des Einzelunternehmers mit 1-Prozent-Regel: Monatsbuchung“ (Tatbestand, Steuerschlüssel und Zeilen) und Abschnitt „Laufende Wertabgabe je Voranmeldungszeitraum“ Nr. 3"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 13 Abs. 1 Nr. 2 UStG; Abschnitte 3.4 Abs. 3 und 15.23 Abs. 5 UStAE; Vordruck USt 1 A 2026 und USt 2 A 2026"
+anmerkung = "Buchung je Monat wie est-kfz-017 Nr. 1 (Listenpreis 40.000 Euro): 320,00 Euro auf 4645 mit 60,80 Euro Umsatzsteuer, 80,00 Euro auf 4639. Zwölf Monate gebucht, Voranmeldung monatlich."
+[fall.gegeben]
+jahr = 2026
+mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, kontenrahmen = "SKR04" }
+buchungen_je_monat = [
+  { konto = "4645", betrag = "320.00", steuer = "60.80" },
+  { konto = "4639", betrag = "80.00" },
+]
+gebuchte_monate = 12
+[fall.erwartet]
+voranmeldung_je_monat = { kz81 = "320", steuer_kz81 = "60.80" }
+jahreserklaerung = { zeile_26_kz179 = "3840", steuer_zeile_26 = "729.60", zeile_25_kz178 = "leer", zeile_24_kz177_aus_der_nutzung = "leer", zeile_32_kz159 = "leer" }
+betrag_4639_in_einer_umsatzsteuerzeile = false
+
+[[fall]]
+id = "est-kfz-019"
+klasse = "Zeile 20 der Anlage EÜR bei Monatsbuchung der privaten Nutzung: Jahreswert nach den Monaten im Betriebsvermögen; gebuchte Monate darin enthalten, der Rest ergänzt, nichts doppelt; fehlende Monate genannt und zur Buchung vorgeschlagen; mehr gebucht als der Jahreswert: Stornierung vorgeschlagen und Rückfrage."
+quelle_kb = "kb/einkommensteuer/kfz-nutzung-einzelunternehmer.md, Abschnitt „Folgen für die Software“ (Zeile 20 bei Monatsbuchung)"
+norm = "§ 6 Abs. 1 Nr. 4 Satz 2 EStG; § 13 Abs. 1 Nr. 2 UStG; Anleitung zur Anlage EÜR 2026, Zeilen 17 und 20"
+anmerkung = "1 Prozent von 40.000 Euro = 400 Euro je Monat (320,00 auf 4645 mit 60,80 Umsatzsteuer, 80,00 auf 4639). Nr. 2: Fahrzeug am 30.09.2026 veräußert, neun Monate im Betriebsvermögen; der Abgang zum Monatsende vermeidet den offenen Punkt des angebrochenen Monats."
+[fall.gegeben]
+jahr = 2026
+mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04" }
+fahrzeug = { bruttolistenpreis = "40000", antrieb = "Verbrenner", methode = "1-Prozent-Regel", betriebliche_nutzung_ueber_50_prozent = true, kostendeckelung = false }
+eingaben = [
+  { nr = 1, monate_im_betriebsvermoegen = "Januar bis Dezember", gebuchte_monate = "Januar bis Mai" },
+  { nr = 2, monate_im_betriebsvermoegen = "Januar bis September", gebuchte_monate = "Januar bis Dezember" },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, jahreswert = "4800.00", gebucht = "2000.00", ergaenzt = "2800.00", euer_zeile_20 = "4800.00", hinweis_fehlende_monate = "Juni bis Dezember", vorgeschlagene_buchung_je_monat = "wie est-kfz-017 Nr. 1", fehlende_umsatzsteuer = "425.60" },
+  { nr = 2, jahreswert = "3600.00", gebucht = "4800.00", euer_zeile_20 = "4800.00", unterschied = "1200.00", vorgeschlagene_stornierung = "Oktober bis Dezember", umsatzsteuer_der_stornierung = "182.40", rueckfrage = true, erklaerung_fertig_zur_uebermittlung = false },
 ]

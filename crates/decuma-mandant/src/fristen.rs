@@ -160,6 +160,10 @@ pub struct Frist {
     /// an effect, said in `folge`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub voluntary: bool,
+    /// The day the reminder goes out at the latest, whatever the person's lead time (a payment without
+    /// SEPA-Lastschriftmandat: the second business day before the due day).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remind_on: Option<NaiveDate>,
 }
 
 /// One entry of the Fristen or holiday rule data (one shape for both files).
@@ -251,6 +255,15 @@ impl Kalender {
             .find(|t| t.datum == d)
             .map(|t| t.name.as_str())
     }
+}
+
+/// A business day of the banks by the product rule (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md,
+/// "Folgen für die Software"; § 675n Abs. 1 BGB): Monday to Friday without the holidays of `land`
+/// and without 24 and 31 December; the business days of each bank are not known, so rather too early.
+pub fn geschaeftstag(d: NaiveDate, kalender: Option<(&Kalender, Land)>) -> bool {
+    !matches!(d.weekday(), Weekday::Sat | Weekday::Sun)
+        && !(d.month() == 12 && matches!(d.day(), 24 | 31))
+        && kalender.is_none_or(|(k, l)| k.feiertag(&land_code(l), d).is_none())
 }
 
 /// Moves `d` past Saturdays, Sundays and the holidays of `land` (none: weekends only).
@@ -416,6 +429,7 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         conditional: false,
         amount: None,
         voluntary: false,
+        remind_on: None,
     })
 }
 
@@ -535,6 +549,7 @@ pub fn berechnen(
         conditional: false,
         amount: None,
         voluntary: false,
+        remind_on: None,
     })
 }
 
@@ -644,6 +659,7 @@ pub async fn feste_frist(
         conditional: false,
         amount: None,
         voluntary: false,
+        remind_on: None,
     })
 }
 

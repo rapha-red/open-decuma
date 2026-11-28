@@ -653,6 +653,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             conditional: false,
             amount: None,
             voluntary: false,
+            remind_on: None,
         });
     }
     Ok(out)

@@ -292,7 +292,7 @@
             {#each auswahl('home_office.room') ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen('home_office.room', w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
           </div>
           {#if personId}
-            <details class="ho-tage"><summary>{t('ho.titel')}</summary><HomeOfficeDays person={personId} jahr={j.jahr} onsaved={laden} /></details>
+            <HomeOfficeDays person={personId} jahr={j.jahr} onsaved={laden} klappbar />
           {/if}
         {:else if weitere === 'car'}
           <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen('car.business_use_percent', feld('car.business_use_percent').wert.trim()))}>

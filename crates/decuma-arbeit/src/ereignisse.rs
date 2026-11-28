@@ -239,7 +239,7 @@ pub async fn werte(db: &mut PgConnection, typ: &Typ, payload: &Value) -> Result<
         .and_then(|s| s.parse::<Uuid>().ok())
     {
         let felder: Option<Value> = sqlx::query_scalar(
-            "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+            "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
         )
         .bind(beleg)
         .fetch_optional(db)

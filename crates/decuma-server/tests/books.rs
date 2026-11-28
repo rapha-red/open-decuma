@@ -1339,7 +1339,13 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     // jahresabschluss/umsatzsteuererklaerung-jahr.md, "Pflicht und Frist").
     let jahr: Vec<(&str, &str)> = f
         .iter()
-        .filter(|f| f["meldungsart"] != "umsatzsteuer_voranmeldung")
+        // The hint on a missing Vorauszahlungsbescheid is verwaltung.rs's (vw-zahl-018).
+        .filter(|f| {
+            !matches!(
+                f["meldungsart"].as_str(),
+                Some("umsatzsteuer_voranmeldung" | "vorauszahlungsbescheid")
+            )
+        })
         .map(|f| (f["meldungsart"].as_str().unwrap(), f["due_on"].as_str().unwrap()))
         .collect();
     assert_eq!(
@@ -1354,7 +1360,8 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
             ("gewerbesteuererklaerung", "2027-08-02")
         ]
     );
-    assert_eq!(f.len(), 18);
+    // 18 plus the two hints on a missing Vorauszahlungsbescheid (Körperschaft- and Gewerbesteuer).
+    assert_eq!(f.len(), 20);
     // The Fristen of the year-end are no Fristen of the Finanzamt.
     assert!(
         f.iter()

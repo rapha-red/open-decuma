@@ -150,6 +150,59 @@ pub fn termine(w: &Werte, jahr: i32, steuern: &[&'static str]) -> Vec<(&'static 
     out
 }
 
+/// The day a payment reminder goes out at the latest (vw-zahl-017; kb "Folgen für die Software",
+/// Zahlungsweg): the lead time before the due day; without a SEPA-Lastschriftmandat no later than the
+/// start of the second business day before it (§ 675s Abs. 1 BGB: one day to execute, one for the
+/// cut-off or a paper order), also when the lead time is shorter.
+pub fn erinnerung_am(
+    faellig: NaiveDate,
+    lastschrift: bool,
+    vorlauf_tage: u64,
+    geschaeftstag: impl Fn(NaiveDate) -> bool,
+) -> NaiveDate {
+    let vorlauf = faellig - Days::new(vorlauf_tage);
+    match lastschrift {
+        true => vorlauf,
+        false => vorlauf.min(zweiter_geschaeftstag_vor(faellig, geschaeftstag)),
+    }
+}
+
+/// The second business day before `faellig`.
+pub fn zweiter_geschaeftstag_vor(faellig: NaiveDate, geschaeftstag: impl Fn(NaiveDate) -> bool) -> NaiveDate {
+    let (mut d, mut n) = (faellig, 0);
+    while n < 2 {
+        d = d - Days::new(1);
+        n += usize::from(geschaeftstag(d));
+    }
+    d
+}
+
+/// A payment by SEPA-Lastschrift counts as made on the due day (§ 224 Abs. 2 Nr. 3 AO) once that day
+/// passed, until a Bankumsatz shows the debit returned: then it is open again (AEAO zu § 224).
+pub fn lastschrift_entrichtet(lastschrift: bool, heute: NaiveDate, faellig: NaiveDate, zurueckgegeben: bool) -> bool {
+    lastschrift && heute > faellig && !zurueckgegeben
+}
+
+/// Rows of the payment plan that are Fristen of their own (vw-zahl-019): Vorauszahlungen and the
+/// payments a Bescheid sets with its own due day (Abschlusszahlung, increase of a Vorauszahlung); the
+/// Sondervorauszahlung and the Kapitalertragsteuer of a distribution have the Frist of their Anmeldung.
+pub fn eigene_zahlungsfrist(art: &str) -> bool {
+    matches!(art, "vorauszahlung" | "bescheid")
+}
+
+/// Vorauszahlungen exist only with a Bescheid (vw-zahl-018; § 37 Abs. 3 Satz 1 EStG): without a
+/// recorded one, one hint per Steuerart and year "record the Vorauszahlungsbescheid or confirm there is
+/// none" instead of four Fristen without an amount, due the lead time before the first statutory day;
+/// none once a Bescheid is recorded or its absence confirmed.
+pub fn bescheid_hinweis_am(
+    bescheid_erfasst: bool,
+    keiner_bestaetigt: bool,
+    erster_termin: NaiveDate,
+    vorlauf_tage: u64,
+) -> Option<NaiveDate> {
+    (!bescheid_erfasst && !keiner_bestaetigt).then(|| erster_termin - Days::new(vorlauf_tage))
+}
+
 /// The Einkommensteuer per Termin of a natürliche Person from a yearly amount: a quarter, none
 /// below the minimums of § 37 Abs. 5 Satz 1 EStG (the same entries the Körperschaftsteuer reads).
 /// The plan takes the amount of the Bescheid; this checks a Bescheid and a forecast.

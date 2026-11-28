@@ -601,27 +601,74 @@ async fn rechnen_2026(
                     out.fragen.push(frage(sp, o, schl(k), norm));
                 }
                 // The monthly Buchungen of the private use (car.post_private_use) already stand in
-                // Zeile 20 from the books: only the rest of the year's value is added (#230).
+                // Zeile 20 from the books: only the rest of the year's value is added (#230); months
+                // not booked are named, more booked than the value asks (est-kfz-019).
                 let gebucht = zeile(20);
                 let rest = r.private_use.map(|x| (x - gebucht).max(Betrag::ZERO));
-                if r.private_use.is_some_and(|x| gebucht > x) {
-                    out.warnungen.push((
-                        "car_private_use_booked_above_value",
-                        format!("The private use booked for the year ({}) is more than its value from the car's Angaben ({}). Cancel the monthly Buchungen that no longer apply (buchung.storno).", sp.eur(gebucht), sp.eur(r.private_use.unwrap_or_default())),
-                        format!("Die für das Jahr gebuchte private Nutzung ({}) ist höher als ihr Wert nach den Angaben zum Fahrzeug ({}). Storniere die Monatsbuchungen, die nicht mehr passen.", Sprache::De.eur(gebucht), Sprache::De.eur(r.private_use.unwrap_or_default())),
-                    ));
-                }
-                if r.questions.is_empty() {
-                    out.bericht.insert(
-                        "car_booking".into(),
-                        buchung_bericht(
-                            sp,
-                            &p,
-                            &c,
-                            &r,
-                            a("car.acquired_with_vorsteuer").and_then(Value::as_bool),
-                        )?,
-                    );
+                let bericht = if r.questions.is_empty() {
+                    let b = buchung_bericht(
+                        sp,
+                        &p,
+                        &c,
+                        &r,
+                        a("car.acquired_with_vorsteuer").and_then(Value::as_bool),
+                    )?;
+                    out.bericht.insert("car_booking".into(), b.clone());
+                    Some(b)
+                } else {
+                    None
+                };
+                if let (Some(wert), Some(b)) = (r.private_use, bericht.as_ref().filter(|b| b.get("booking").is_some()))
+                {
+                    let monat = |v: &Value| v.as_str().and_then(|m| m.get(5..7)?.parse::<u32>().ok());
+                    let im_bv: Vec<u32> = b["months"].as_array().into_iter().flatten().filter_map(monat).collect();
+                    let gebuchte: Vec<Option<String>> = sqlx::query_scalar(
+                        "select distinct b.erfassung->$2->>'month' from buchung b where b.betrieb_id = $1 and b.erfassung ? $2
+                            and b.erfassung->$2->>'month' like $3 and b.storno_von is null
+                            and not exists(select 1 from buchung s where s.storno_von = b.id)",
+                    )
+                    .bind(betrieb)
+                    .bind(crate::car_private_use::MARKER)
+                    .bind(format!("{jahr}-%"))
+                    .fetch_all(ctx.db())
+                    .await?;
+                    let gebuchte: Vec<u32> = gebuchte.iter().filter_map(|m| monat(&json!(m))).collect();
+                    let buchung: ba::PrivateUseBooking = serde_json::from_value(b["booking"].clone())
+                        .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
+                    let y = ba::private_use_year(wert, gebucht, &im_bv, &gebuchte, &buchung);
+                    // Months are named only once something is booked: a year without monthly
+                    // Buchungen takes the whole value in Zeile 20.
+                    if !gebuchte.is_empty() && !y.missing.is_empty() {
+                        let m = ba::months_de(&y.missing);
+                        out.warnungen.push((
+                            "car_private_use_months_missing",
+                            format!("The private use is not booked for {m}; Zeile 20 adds it ({}). Book those months (proposed: the same monthly Buchung); the Umsatzsteuer of {} is still missing from the Voranmeldungen.", sp.eur(y.added), sp.eur(y.missing_vat)),
+                            format!("Die private Nutzung ist für {m} nicht gebucht; Zeile 20 ergänzt sie ({}). Buche diese Monate (Vorschlag: dieselbe Monatsbuchung); die Umsatzsteuer von {} fehlt noch in den Voranmeldungen.", Sprache::De.eur(y.added), Sprache::De.eur(y.missing_vat)),
+                        ));
+                    }
+                    if let Some(o) = &y.question {
+                        let storno = if y.extra.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                " {} {} (Umsatzsteuer {}).",
+                                sp.pick("Proposed: cancel", "Vorschlag: Storno"),
+                                ba::months_de(&y.extra),
+                                sp.eur(y.extra_vat)
+                            )
+                        };
+                        out.fragen.push(Frage {
+                            schluessel: schl("car.private_use_booked"),
+                            frage: format!(
+                                "{} ({} / {}){storno}",
+                                tx(sp, o.text_en, o.text),
+                                sp.eur(gebucht),
+                                sp.eur(wert)
+                            ),
+                            norm: norm.into(),
+                        });
+                    }
+                    out.bericht.insert("car_private_use_year".into(), json!(y));
                 }
                 for (z, x) in [
                     (20, rest),

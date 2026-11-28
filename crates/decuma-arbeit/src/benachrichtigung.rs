@@ -131,7 +131,22 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
         "frist_naht" if d.get("zahlung").is_some() => {
             let bis = s(d, "due");
             let tag = bis.parse().map_or(bis, |t| sp.tag(t));
-            let name = zahlung_name(&s(d, "schluessel"));
+            let k = s(d, "schluessel");
+            // The hint on a missing Vorauszahlungsbescheid (`vzb-<steuerart>-<year>`, vw-zahl-018).
+            if let Some((st, jahr)) = k.strip_prefix("vzb-").and_then(|r| r.rsplit_once('-')) {
+                let st = zahlung_name(&format!("vz-{st}-{jahr}-1"));
+                let st = st.split('-').next().unwrap_or(&st).to_string();
+                return if de {
+                    format!(
+                        "{st} {jahr}: Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt (erster Termin {tag})."
+                    )
+                } else {
+                    format!(
+                        "{st} {jahr}: record the Vorauszahlungsbescheid or confirm that there is none (first Termin {tag})."
+                    )
+                };
+            }
+            let name = zahlung_name(&k);
             if de {
                 format!("{name}: fällig am {tag}.")
             } else {
@@ -811,14 +826,21 @@ async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
     }
     let mut out = vec![];
     for f in fristen {
-        // A Vorauszahlung of the plan (#218): reminded until paid; it has no Meldung.
-        if f.meldungsart == "vorauszahlung" {
+        // A payment of the plan (#218, vw-zahl-017 to -019) or the hint on a missing
+        // Vorauszahlungsbescheid: reminded until paid or confirmed; it has no Meldung. Without a
+        // SEPA-Lastschriftmandat no later than `remind_on`, whatever the lead time.
+        if matches!(
+            f.meldungsart.as_str(),
+            "vorauszahlung" | "steuerzahlung" | "vorauszahlungsbescheid"
+        ) {
             if f.lage != decuma_mandant::fristen::Lage::Erledigt {
                 for (a, tage) in &vorlauf {
-                    if heute >= f.abgabe_bis - Duration::days(*tage) && heute <= f.abgabe_bis {
+                    let ab = f.abgabe_bis - Duration::days(*tage);
+                    let ab = f.remind_on.map_or(ab, |r| r.min(ab));
+                    if heute >= ab && heute <= f.abgabe_bis {
                         out.push((
                             "tax_payment.reminder",
-                            json!({ "schluessel": f.zeitraum.kennung, "due": f.abgabe_bis, "account_id": a }),
+                            json!({ "schluessel": if f.meldungsart == "vorauszahlungsbescheid" { format!("vzb-{}", f.zeitraum.kennung) } else { f.zeitraum.kennung.clone() }, "due": f.abgabe_bis, "account_id": a }),
                         ));
                     }
                 }
@@ -983,6 +1005,11 @@ fn text_follows_the_language_of_the_reader() {
     assert_eq!(
         text("frist_naht", &d, Sprache::En),
         "Voranmeldung Q3 2026: the Frist ends on 12 Oct 2026."
+    );
+    let h = json!({ "zahlung": true, "schluessel": "vzb-koerperschaftsteuer-2027", "due": "2027-03-10" });
+    assert_eq!(
+        text("frist_naht", &h, Sprache::De),
+        "Körperschaftsteuer 2027: Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt (erster Termin 10.03.2027)."
     );
     let z = json!({ "zahlung": true, "schluessel": "vz-koerperschaftsteuer-2027-2", "due": "2027-06-10" });
     assert_eq!(

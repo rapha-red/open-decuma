@@ -3570,8 +3570,9 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         }
         // Arbeitszimmer, Tagespauschale and the private use of a car: own positions; the car's for an
         // Einzelunternehmen only, a GmbH gets "Konto zuordnen". Wareneingang 7 and 19 percent on the
-        // positions of their rate (ja-ebilanz-050).
-        "ja-ebilanz-049" | "ja-ebilanz-050" => {
+        // positions of their rate (ja-ebilanz-050); Wareneingang without a rate in the Konto by the
+        // Steuerschlüssel of the Buchung, the catch-all without one, SKR03 3200 as SKR04 5200 (ja-ebilanz-051).
+        "ja-ebilanz-049" | "ja-ebilanz-050" | "ja-ebilanz-051" | "ja-ebilanz-052" => {
             let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
             for (k, soll) in arr(g, "eingaben").iter().zip(arr(e, "ergebnis")) {
                 let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
@@ -3590,14 +3591,15 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     .into_iter()
                     .map(|p| eb::Position { eltern: None, ..p })
                     .collect();
-                let betrag = if s(k, "saldo") == Some("Soll") {
-                    Betrag::ONE_HUNDRED
-                } else {
-                    -Betrag::ONE_HUNDRED
+                // A Konto without a balance on the day (the Saldenvortrag 9000, ja-ebilanz-052 Nr. 31).
+                let betrag = match s(k, "saldo") {
+                    Some("Soll") => Betrag::ONE_HUNDRED,
+                    Some("Haben") => -Betrag::ONE_HUNDRED,
+                    _ => Betrag::ZERO,
                 };
                 match (
                     eb::lauf(
-                        &[saldo(nr, betrag, None)],
+                        &[saldo(nr, betrag, s(k, "steuerschluessel").filter(|x| *x != "ohne"))],
                         &rd.zuordnung,
                         &flat,
                         eb::Vorzeichen::Position,
@@ -3605,6 +3607,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     s(soll, "ablehnung"),
                 ) {
                     (Err(Fehler::OhneZuordnung(o)), Some("Konto zuordnen")) if o == [nr] => {}
+                    (Ok(l), None) if s(soll, "position") == Some("keine") && l.kontennachweis.is_empty() => {}
                     (Ok(l), None)
                         if l.kontennachweis.first().map(|n| n.position.as_str()) == s(soll, "position")
                             && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}

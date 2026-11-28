@@ -947,6 +947,77 @@ async fn vorauszahlungen_in_den_fristen() {
     i.ende().await;
 }
 
+/// vw-zahl-018, -019: a GmbH without a recorded Vorauszahlungsbescheid gets one hint per Steuerart and
+/// year in frist.list (no Frist with an amount) until it confirms there is none; an Abschlusszahlung of
+/// a confirmed Bescheid is a Frist with its amount on the due day the Bescheid states.
+#[tokio::test]
+async fn vorauszahlungsbescheid_hinweis_und_abschlusszahlung() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let (t, m) = i.gmbh("vzhinweis@example.com", "monat").await;
+    let art = |f: &Value, a: &str| -> Vec<(String, String)> {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["meldungsart"] == a)
+            .map(|f| {
+                (
+                    f["period"]["kennung"].as_str().unwrap().to_string(),
+                    f["amount"].as_str().unwrap_or("-").to_string(),
+                )
+            })
+            .collect()
+    };
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let mut h = art(&f, "vorauszahlungsbescheid");
+    h.sort();
+    assert_eq!((h.len(), art(&f, "vorauszahlung").len()), (2, 0), "{h:?} {f}");
+    i.ok(
+        &t,
+        &m,
+        "tax_payment.confirm_no_bescheid",
+        json!({ "steuerart": "koerperschaftsteuer", "year": 2027 }),
+    )
+    .await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    assert_eq!(
+        art(&f, "vorauszahlungsbescheid"),
+        [("gewerbesteuer-2027".to_string(), "-".to_string())],
+        "{f}"
+    );
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-07-12", "bekanntgabeweg": "post",
+                    "angaben": { "rows": { "abschlusszahlung_koerperschaftsteuer": "1200.00" }, "payment_due": "2027-08-16" } }),
+        )
+        .await;
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    assert_eq!(
+        art(&f, "steuerzahlung"),
+        [(
+            "Abschlusszahlung Körperschaftsteuer 2026".to_string(),
+            "1200.00".to_string()
+        )],
+        "{f}"
+    );
+    let z = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["meldungsart"] == "steuerzahlung")
+        .unwrap();
+    assert_eq!(
+        (z["due_on"].as_str(), z["remind_on"].as_str()),
+        (Some("2027-08-16"), Some("2027-08-12")),
+        "{z}"
+    );
+    i.ende().await;
+}
+
 /// The payment plan of a natürliche Person (#206; kb einkommensteuer/vorauszahlungen-natuerliche-
 /// person.md, "Anwendung", Zahlungskalender 2027): no row and no Körperschaftsteuer before a confirmed
 /// Bescheid; then Einkommensteuer with Kirchensteuer as the Bescheid sets it on 10.03., 10.06., 10.09.,

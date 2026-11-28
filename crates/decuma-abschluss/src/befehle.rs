@@ -1812,7 +1812,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     let belege: Vec<(i64, chrono::DateTime<chrono::Utc>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "select b.nummer, b.eingang_am, d.felder->'belegdatum'->>'wert', d.felder->'leistungsdatum'->>'wert', d.felder->'netto'->>'wert'
          from beleg b left join vorgang v on v.id = b.vorgang_id
-           left join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.id desc limit 1) d on true
+           left join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
          where b.eigenbeleg is null and b.dublette_von is null and (v.id is null or v.betrieb_id = $1)
            and coalesce(v.zustand, '') not in ('gebucht', 'erledigt_ohne_buchung')
            and not exists (select 1 from buchung_beleg x where x.beleg_id = b.id)

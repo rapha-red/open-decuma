@@ -125,6 +125,11 @@ pub enum StartKind {
     Vorratsgesellschaft,
     /// An existing company taken over that was dormant or barely active; the start is the takeover.
     Firmenmantel,
+    // Internal: kb verwaltung/gruendung-einzelunternehmen.md.
+    /// Einzelunternehmen: a Betrieb taken over from its owner.
+    Takeover,
+    /// Einzelunternehmen: the Betrieb moved; the Unternehmer was one before.
+    Relocation,
 }
 
 /// A period with its reason (en, de).
@@ -134,8 +139,13 @@ pub type Begruendet = (Voranmeldungszeitraum, String, String);
 /// confirm: the notice of the Finanzamt first; a Vorratsgesellschaft or Firmenmantel monthly in the
 /// year of the start and the next (Satz 5); a new company by `vorschlag`. Ok(None) while the tax it
 /// depends on is missing; Err with the question (en, de) while the kind of start is not given.
+/// `vorher_unternehmer` (an Einzelunternehmen; a company passes Some(false)): a start or takeover by
+/// someone who was no Unternehmer before is a Neugründung (§ 18 Abs. 2 Satz 4 UStG); one who was, or
+/// a relocation, follows the tax of the previous year of the whole enterprise (`steuer`); unanswered,
+/// it is asked and nothing is proposed (vw-gruend-019).
 pub fn gruendung_vorschlag(
     art: Option<StartKind>,
+    vorher_unternehmer: Option<bool>,
     start: NaiveDate,
     jahr: i32,
     steuer: Option<Betrag>,
@@ -148,6 +158,12 @@ pub fn gruendung_vorschlag(
             "Wie hat die Tätigkeit begonnen: neu gegründet, Vorratsgesellschaft erworben oder bestehende Gesellschaft übernommen?".into(),
         ));
     };
+    if mitteilung.is_none() && matches!(art, StartKind::New | StartKind::Takeover) && vorher_unternehmer.is_none() {
+        return Err((
+            "Were you an Unternehmer before this start (another self-employed activity)?".into(),
+            "Warst du vor diesem Beginn schon Unternehmer (andere selbständige Tätigkeit)?".into(),
+        ));
+    }
     if let Some((v, am)) = mitteilung {
         return Ok(Some((
             v,
@@ -159,7 +175,7 @@ pub fn gruendung_vorschlag(
         )));
     }
     let s = start.year();
-    if art != StartKind::New && (jahr == s || jahr == s + 1) {
+    if matches!(art, StartKind::Vorratsgesellschaft | StartKind::Firmenmantel) && (jahr == s || jahr == s + 1) {
         let (en, de) = if art == StartKind::Vorratsgesellschaft {
             (
                 "the activity of the Vorratsgesellschaft began",
@@ -178,8 +194,9 @@ pub fn gruendung_vorschlag(
             ),
         )));
     }
-    let beginn = (art == StartKind::New).then_some(start);
-    let gruender = art == StartKind::New && (jahr == s || jahr == s + 1);
+    let neu = matches!(art, StartKind::New | StartKind::Takeover) && vorher_unternehmer == Some(false);
+    let beginn = neu.then_some(start);
+    let gruender = neu && (jahr == s || jahr == s + 1);
     match steuer {
         _ if gruender && jahr > aussetzung_bis => Ok(Some(vorschlag(jahr, beginn, Betrag::ZERO, aussetzung_bis))),
         Some(t) => Ok(Some(vorschlag(jahr, beginn, t, aussetzung_bis))),

@@ -59,6 +59,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<zahlungsplan::Vermerken>(),
         entry::<zahlungsplan::Abgleichen>(),
         entry::<zahlungsplan::EmpfaengerSetzen>(),
+        entry::<zahlungsplan::KeinBescheidBestaetigen>(),
         entry::<zahlungsplan::AusblickLesen>(),
         entry::<schaetzung::EingabeSetzen>(),
         entry::<kalender::KalenderLesen>(),

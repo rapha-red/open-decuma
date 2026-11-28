@@ -113,3 +113,24 @@ quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte �
 norm = "§ 37 Abs. 3 Satz 3 EStG; § 164 Abs. 1 Satz 2, Abs. 2 Satz 2 AO"
 erwartet_ablehnung = true
 gegeben = { festgesetzte_vorauszahlungen_im_jahr = "4000.00", hochrechnung_der_jahressteuer = "9018.00" }
+
+[[fall]]
+id = "vw-zahl-017"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Wann eine Zahlung als entrichtet gilt“ (Dauer einer Überweisung, AEAO zu § 224) und „Folgen für die Software“ (Zahlungsweg)"
+norm = "§ 675n Abs. 1, § 675s Abs. 1 BGB; § 224 Abs. 2 Nr. 2 und 3 AO; AEAO zu § 224"
+gegeben = { land = "NW", eingaben = [{ nr = 1, zahlung = "Körperschaftsteuer-Vorauszahlung I 2027 laut Bescheid", faellig = "2027-03-10", lastschriftmandat = false, vorlauf_tage = 1 }, { nr = 2, zahlung = "Körperschaftsteuer-Vorauszahlung I 2027 laut Bescheid", faellig = "2027-03-10", lastschriftmandat = false, vorlauf_tage = 7 }, { nr = 3, zahlung = "Umsatzsteuer April 2027", faellig = "2027-05-10", lastschriftmandat = false, vorlauf_tage = 2 }, { nr = 4, zahlung = "Körperschaftsteuer-Vorauszahlung I 2027 laut Bescheid", faellig = "2027-03-10", lastschriftmandat = true, vorlauf_tage = 1 }, { nr = 5, zahlung = "Körperschaftsteuer-Vorauszahlung I 2027 laut Bescheid", faellig = "2027-03-10", lastschriftmandat = true, vorlauf_tage = 1, bankumsatz = "Rückgabe der Lastschrift mangels Deckung am 2027-03-12" }] }
+erwartet = { ergebnisse = [{ nr = 1, erinnerung_am = "2027-03-08" }, { nr = 2, erinnerung_am = "2027-03-03" }, { nr = 3, erinnerung_am = "2027-05-05" }, { nr = 4, erinnerung_am = "2027-03-09", nach_dem_faelligkeitstag = "entrichtet am 2027-03-10, Frist erledigt" }, { nr = 5, erinnerung_am = "2027-03-09", nach_der_rueckgabe = "offen, Frist wieder offen, Säumniszuschlag ab dem 2027-03-11 möglich" }] }
+
+[[fall]]
+id = "vw-zahl-018"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Folgen für die Software“ (Vorauszahlungen gibt es nur mit Bescheid)"
+norm = "§ 37 Abs. 1 Satz 1 und Abs. 3 Satz 1 EStG; § 31 Abs. 1 KStG; § 19 Abs. 1, 3 und 4 GewStG"
+gegeben = { jahr = 2027, mandant = { art = "GmbH" }, land = "NW", vorlauf_tage = 7, eingaben = [{ nr = 1, steuerart = "Körperschaftsteuer", bescheid_erfasst = false, kein_bescheid_bestaetigt = false }, { nr = 2, steuerart = "Körperschaftsteuer", bescheid_erfasst = false, kein_bescheid_bestaetigt = true }] }
+erwartet = { ergebnisse = [{ nr = 1, fristen_mit_betrag = [], hinweise = [{ text_sinngemaess = "Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt", am = "2027-03-03", anzahl_je_steuerart_und_jahr = 1 }], im_zahlungsplan = ["2027-03-10", "2027-06-10", "2027-09-10", "2027-12-10"] }, { nr = 2, fristen_mit_betrag = [], hinweise = [] }] }
+
+[[fall]]
+id = "vw-zahl-019"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitte „Fälligkeit je Steuer“ und „Folgen für die Software“ (Weitere Zahlungen als Fristen)"
+norm = "§ 36 Abs. 4 Satz 1, § 37 Abs. 4 Satz 2 EStG; § 31 Abs. 1 KStG; § 20 Abs. 2, § 19 Abs. 3 Satz 2 GewStG; § 48 UStDV; § 44 Abs. 1 Satz 5, § 45a Abs. 1 EStG"
+gegeben = { mandant = { art = "GmbH" }, vorlauf_tage = 7, eingaben = [{ nr = 1, zahlung = "Körperschaftsteuer 2026, Abschlusszahlung laut Bescheid", betrag = "1200.00", faellig_laut_bescheid = "2027-08-16" }, { nr = 2, zahlung = "Gewerbesteuer-Vorauszahlungen 2027, Erhöhungsbetrag laut geändertem Vorauszahlungsbescheid", betrag = "600.00", faellig_laut_bescheid = "2027-07-19" }, { nr = 3, zahlung = "Sondervorauszahlung 2027", faellig = "2027-02-10" }, { nr = 4, zahlung = "Kapitalertragsteuer einer Ausschüttung", zufluss = "2027-06-30" }] }
+erwartet = { ergebnisse = [{ nr = 1, frist = "2027-08-16", erinnerung_am = "2027-08-09", betrag = "1200.00" }, { nr = 2, frist = "2027-07-19", erinnerung_am = "2027-07-12", betrag = "600.00" }, { nr = 3, zweite_zahlungsfrist = false, frist_der_anmeldung = "2027-02-10" }, { nr = 4, zweite_zahlungsfrist = false, frist_der_anmeldung = "2027-06-30" }] }

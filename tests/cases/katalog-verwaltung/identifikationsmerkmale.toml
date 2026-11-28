@@ -6,15 +6,15 @@
 id = "vw-idm-001"
 quelle_kb = "kb/foundation/steuerliche-identifikationsmerkmale.md, Abschnitte „Ergebnis“, „Anwendung“ und „Folgen für die Software“"
 norm = "§§ 139a, 139b, 139c AO; § 27a Abs. 1 UStG; Abschnitt 27a.1 UStAE"
-gegeben = { person = "Erika Muster", betriebe = [{ nr = 1, taetigkeit = "Übersetzung" }, { nr = 2, taetigkeit = "Onlinehandel" }], eingaben = [{ merkmal = "Identifikationsnummer", wert = "01234567890", quelle = "Brief des BZSt" }, { merkmal = "USt-IdNr.", wert = "DE000000000", quelle = "Brief des BZSt", zugang = "2026-04-02" }] }  # leakguard: allow
+gegeben = { person = "Erika Muster", betriebe = [{ nr = 1, taetigkeit = "Übersetzung" }, { nr = 2, taetigkeit = "Onlinehandel" }], eingaben = [{ merkmal = "Identifikationsnummer", wert = "86095742719", quelle = "Brief des BZSt" }, { merkmal = "USt-IdNr.", wert = "DE000000000", quelle = "Brief des BZSt", zugang = "2026-04-02" }] }  # leakguard: allow
 erwartet = { identifikationsnummer = { ebene = "Person", aenderbar = false }, steuernummer = { ebene = "Betrieb" }, w_idnr = { ebene = "Betrieb, je Betrieb ein Unterscheidungsmerkmal" }, ust_idnr = { ebene = "Unternehmer", anzahl = 1 }, felder_mit_zugangsdatum_und_quelle = true }
 
 [[fall]]
 id = "vw-idm-002"
 quelle_kb = "kb/foundation/steuerliche-identifikationsmerkmale.md, Abschnitte „Ergebnis“ (Format) und „Folgen für die Software“ (Formatprüfung); Abschnitt „Offene Punkte“ (Prüfziffernverfahren)"
 norm = "§ 139a Abs. 1 AO; § 27a UStG; § 139c AO; WIdV"
-gegeben = { eingaben = [{ nr = 1, merkmal = "Identifikationsnummer", wert = "01234567890" }, { nr = 2, merkmal = "Identifikationsnummer", wert = "0123456789" }, { nr = 3, merkmal = "USt-IdNr.", wert = "DE000000000" }, { nr = 4, merkmal = "USt-IdNr.", wert = "DE00000000A" }, { nr = 5, merkmal = "W-IdNr.", wert = "DE000000000-00001" }, { nr = 6, merkmal = "W-IdNr.", wert = "DE000000000" }, { nr = 7, merkmal = "W-IdNr.", wert = "DE000000000-0001" }] }  # leakguard: allow
-erwartet = { format_in_ordnung = [true, false, true, false, true, false, false], pruefziffer_geprueft = false }
+gegeben = { eingaben = [{ nr = 1, merkmal = "Identifikationsnummer", wert = "86095742719" }, { nr = 2, merkmal = "Identifikationsnummer", wert = "0123456789" }, { nr = 3, merkmal = "USt-IdNr.", wert = "DE000000000" }, { nr = 4, merkmal = "USt-IdNr.", wert = "DE00000000A" }, { nr = 5, merkmal = "W-IdNr.", wert = "DE000000000-00001" }, { nr = 6, merkmal = "W-IdNr.", wert = "DE000000000" }, { nr = 7, merkmal = "W-IdNr.", wert = "DE000000000-0001" }] }  # leakguard: allow
+erwartet = { format_in_ordnung = [true, false, true, false, true, false, false], pruefziffer_geprueft = { Identifikationsnummer = true, "USt-IdNr." = false, "W-IdNr." = false } }  # leakguard: allow
 
 [[fall]]
 id = "vw-idm-003"
@@ -43,3 +43,10 @@ quelle_kb = "kb/foundation/steuerliche-identifikationsmerkmale.md, Abschnitte �
 norm = "§ 139c AO; öffentliche Bekanntmachung des BZSt; BZSt (Stand 10.09.2026)"
 gegeben = { eingaben = [{ nr = 1, ust_idnr = "DE000000000", erteilt = "2024-11-30" }, { nr = 2, ust_idnr = "DE000000000", erteilt = "2026-04-02" }] }  # leakguard: allow
 erwartet = { ergebnisse = [{ nr = 1, vorschlag_w_idnr = "DE000000000-00001", bestaetigung_durch_die_person = true }, { nr = 2, vorschlag_w_idnr = "keiner" }] }  # leakguard: allow
+
+[[fall]]
+id = "vw-idm-007"
+quelle_kb = "kb/foundation/steuerliche-identifikationsmerkmale.md, Abschnitte „Prüfziffer und Aufbau der Identifikationsnummer (am 28.11.2026 ergänzt)“ und „Folgen für die Software“ (Formatprüfung)"
+norm = "§ 139a Abs. 1 Satz 2 AO („die letzte Stelle ist eine Prüfziffer“); ELSTER, Prüfung der Steuer- und Steueridentifikationsnummer, Kapitel 2.2 (Stand 02.09.2026)"
+gegeben = { eingaben = [{ nr = 1, wert = "86095742719", betrieb = "Echtbetrieb" }, { nr = 2, wert = "65929970489", betrieb = "Echtbetrieb" }, { nr = 3, wert = "25768131411", betrieb = "Echtbetrieb" }, { nr = 4, wert = "02476291358", betrieb = "Echtbetrieb" }, { nr = 5, wert = "86095742718", betrieb = "Echtbetrieb" }, { nr = 6, wert = "12345678903", betrieb = "Echtbetrieb" }, { nr = 7, wert = "11123456786", betrieb = "Echtbetrieb" }, { nr = 8, wert = "11223456785", betrieb = "Echtbetrieb" }, { nr = 9, wert = "12111345675", betrieb = "Echtbetrieb" }, { nr = 10, wert = "02476291358", betrieb = "Testbetrieb" }] }  # leakguard: allow
+erwartet = { ergebnisse = [{ nr = 1, gueltig = true }, { nr = 2, gueltig = true }, { nr = 3, gueltig = true }, { nr = 4, gueltig = false }, { nr = 5, gueltig = false }, { nr = 6, gueltig = false }, { nr = 7, gueltig = false }, { nr = 8, gueltig = false }, { nr = 9, gueltig = false }, { nr = 10, gueltig = true }], abgelehnte_nummer_gespeichert = false, meldung_nennt_richtige_pruefziffer = false }
