@@ -933,6 +933,7 @@ dependencies = [
  "lettre",
  "reqwest",
  "rust_decimal",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
