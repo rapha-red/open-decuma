@@ -762,9 +762,15 @@ Commands:
   open_item.write_off_remainder
           Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs.
   opening_balance_sheet.export_ebilanz
-          The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface.
+          The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface; with elster the ELSTER data set around it (needs the installation's Hersteller-ID).
   opening_balance_sheet.get
           The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.
+  opening_ebilanz.get
+          The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release.
+  opening_ebilanz.record_external
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
+  opening_ebilanz.release
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
   organkreis.answer
           Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein).
   ownership.transfer

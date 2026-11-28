@@ -10543,6 +10543,11 @@ pub struct OpeningEbilanzPayload {
     /// The Betrieb; default the only one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
+    /// true: the ELSTER data set (the instance in its envelope, Verfahren ElsterBilanz) for a
+    /// transmission through the ELSTER interface with the installation's own Hersteller-ID; default
+    /// the XBRL instance alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elster: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16250,6 +16255,10 @@ pub type ObligationSetInputsPayload = AngabenPayload;
 pub type ObligationSetInputsOutput = Kalender;
 pub type OpenItemWriteOffRemainderPayload = ErlassenPayload;
 pub type OpenItemWriteOffRemainderOutput = Ausgebucht;
+pub type OpeningEbilanzRecordExternalPayload = JahrMeldungExternPayload;
+pub type OpeningEbilanzRecordExternalOutput = JahrMeldungExternErfasst;
+pub type OpeningEbilanzReleasePayload = JahrMeldungFreigebenPayload;
+pub type OpeningEbilanzReleaseOutput = JahrMeldungFreigegeben;
 pub type OrgankreisAnswerPayload = OrgankreisPayload;
 pub type OrgankreisAnswerOutput = OrgankreisAntwort;
 pub type OwnershipTransferPayload = ZugriffId;
@@ -16709,6 +16718,8 @@ pub type OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload;
 pub type OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei;
 pub type OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload;
 pub type OpeningBalanceSheetGetOutput = OpeningBalanceSheet;
+pub type OpeningEbilanzGetPayload = JahrMeldungJahrPayload;
+pub type OpeningEbilanzGetOutput = Jahresmeldung;
 pub type PaymentProviderListPayload = Leer;
 pub type PaymentProviderListOutput = ProviderList;
 pub type PayrollCalendarPayload = CalendarPayload;
@@ -18706,6 +18717,22 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Ausgebucht>, crate::Error> {
         self.command("open_item.write_off_remainder", payload, opts).await
     }
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    pub async fn opening_ebilanz_record_external(
+        &self,
+        payload: &JahrMeldungExternPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<JahrMeldungExternErfasst>, crate::Error> {
+        self.command("opening_ebilanz.record_external", payload, opts).await
+    }
+    /// Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+    pub async fn opening_ebilanz_release(
+        &self,
+        payload: &JahrMeldungFreigebenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
+        self.command("opening_ebilanz.release", payload, opts).await
+    }
     /// Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
     pub async fn organkreis_answer(
         &self,
@@ -20236,7 +20263,7 @@ impl crate::Client {
     pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<PostenListe>, crate::Error> {
         self.query("open_item.list", payload).await
     }
-    /// The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.
+    /// The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface; with elster the ELSTER data set around it (needs the installation's Hersteller-ID). Its Meldung with the Freigabe: opening_ebilanz.get. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.
     pub async fn opening_balance_sheet_export_ebilanz(
         &self,
         payload: &OpeningEbilanzPayload,
@@ -20249,6 +20276,13 @@ impl crate::Client {
         payload: &OpeningBalanceSheetPayload,
     ) -> Result<crate::Outcome<OpeningBalanceSheet>, crate::Error> {
         self.query("opening_balance_sheet.get", payload).await
+    }
+    /// The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release. nicht_erzeugt while the file cannot be made yet (no Steuernummer: transmit after receiving it; master data; the day itself); a case the file is not made for (fixed assets, Erfolgskonten) as nicht_unterstuetzt with its next step. The file: opening_balance_sheet.export_ebilanz.
+    pub async fn opening_ebilanz_get(
+        &self,
+        payload: &JahrMeldungJahrPayload,
+    ) -> Result<crate::Outcome<Jahresmeldung>, crate::Error> {
+        self.query("opening_ebilanz.get", payload).await
     }
     /// The payment providers of the Mandant with seat and receipt method, by name.
     pub async fn payment_provider_list(&self, payload: &Leer) -> Result<crate::Outcome<ProviderList>, crate::Error> {

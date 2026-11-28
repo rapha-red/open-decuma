@@ -313,6 +313,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("ebilanz.release", "E-Bilanz released", "E-Bilanz freigegeben"),
     (
+        "opening_ebilanz.record_external",
+        "E-Bilanz of the Eröffnungsbilanz recorded as handed in",
+        "E-Bilanz der Eröffnungsbilanz als abgegeben erfasst",
+    ),
+    (
+        "opening_ebilanz.release",
+        "E-Bilanz of the Eröffnungsbilanz released",
+        "E-Bilanz der Eröffnungsbilanz freigegeben",
+    ),
+    (
         "inbox.set_settings",
         "Eingang settings changed",
         "Einstellungen des Eingangs geändert",
