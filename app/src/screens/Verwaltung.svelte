@@ -62,7 +62,7 @@
         for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
           for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
       }, (e) => (error = e))
-    if (teil === 'zahlungen') query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}), _: estStand }).then((r) => (ausblick = r), () => {})
+    if (teil === 'zahlungen' && estStand >= 0) query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}) }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
 
@@ -116,7 +116,7 @@
   const dez = (s: string) => s.replace(/\./g, '').replace(',', '.')
   const estSetzen = (kind: 'forecast' | 'other_income', value: Record<string, string> | null, betrieb_id?: string) =>
     tun(() => command('tax_payment.set_estimate_input', { year: jahr, kind, value, ...(betrieb_id ? { betrieb_id } : {}) }).then(() => estStand++), t('toast.gespeichert'))
-  const BASIS: Record<string, string> = { projection: 'vw.est.basis.projection', forecast: 'vw.est.basis.forecast', questionnaire: 'vw.est.basis.questionnaire', previous_year: 'vw.est.basis.previous_year', full_year: 'vw.est.basis.full_year' }
+  const BASIS = { projection: 'vw.est.basis.projection', forecast: 'vw.est.basis.forecast', questionnaire: 'vw.est.basis.questionnaire', previous_year: 'vw.est.basis.previous_year', full_year: 'vw.est.basis.full_year' } as const
   const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
   const mandat = (st_: string) => !!plan?.empfaenger.find((e) => e.steuerart === st_)?.sepa_mandat
   const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('tax_payment.set_recipient', { steuerart, stelle, sepa_mandat, valid_from: heute() }), t('toast.gespeichert'))

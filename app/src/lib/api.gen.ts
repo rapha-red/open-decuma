@@ -5070,6 +5070,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/tax_payment.set_estimate_input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back. */
+        post: operations["tax_payment.set_estimate_input"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/tax_payment.set_recipient": {
         parameters: {
             query?: never;
@@ -8666,7 +8683,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer from the profit of her Betriebe and the other income she states, each step with its norm, as the expected Nachzahlung or Erstattung to put aside. */
+        /** What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer from the completed months of her Betriebe (or her forecast) and the statements of tax_payment.set_estimate_input, each step with its norm and each assumption named, with the Vorauszahlungen still due on their dates and the estimated final payment per creditor spread over the months to December. An estimate, not a Bescheid. */
         post: operations["tax_payment.outlook"];
         delete?: never;
         options?: never;
@@ -10575,8 +10592,8 @@ export interface components {
             abschlusszahlungen: components["schemas"]["Erwartet"][];
             hochrechnung?: components["schemas"]["Hochrechnung"] | null;
             /**
-             * @description A natürliche Person: the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer
-             *     of the year against the fixed Vorauszahlungen.
+             * @description A natürliche Person: the estimate of the year from her books and her statements
+             *     (tax_payment.set_estimate_input), with the monthly reserve beside the Vorauszahlungen.
              */
             income_tax?: components["schemas"]["IncomeTaxEstimate"] | null;
             /** @description Why the income tax estimate is withheld, with the next step. */
@@ -10586,23 +10603,11 @@ export interface components {
         };
         AusblickPayload: {
             /**
-             * @description A natürliche Person: Einkünfte outside the books for the whole year, as the person states
-             *     them (zero or more). Without it the income tax estimate counts the Betriebe only and says so.
-             * @default null
-             */
-            other_income?: string | number | null;
-            /**
              * @description The difference between the projected Körperschaftsteuer and the fixed Vorauszahlungen above
              *     which the Hinweis "Anpassung vorbereiten" appears; set by the Mandant, no built-in value.
              * @default null
              */
             schwelle?: string | number | null;
-            /**
-             * @description A natürliche Person: tax already withheld for the year, such as Lohnsteuer and
-             *     Solidaritätszuschlag on wages (§ 36 Abs. 2 Nr. 2 EStG).
-             * @default null
-             */
-            tax_withheld?: string | number | null;
             /**
              * Format: int32
              * @description The running year; the Abschlusszahlungen are those of the year before.
@@ -11945,13 +11950,6 @@ export interface components {
             /** Format: uint */
             person: number;
         };
-        BetriebEstimate: {
-            bezeichnung: string;
-            einkunftsart: components["schemas"]["Einkunftsart"];
-            gewerbesteuer?: components["schemas"]["Gewerbesteuer"] | null;
-            profit_to_date: string | number;
-            profit_year: string | number;
-        };
         BetriebInfo: {
             /**
              * Format: date
@@ -12002,6 +12000,20 @@ export interface components {
              * @default null
              */
             betrieb_id?: string | null;
+        };
+        BetriebProfit: {
+            /** Format: uint32 */
+            activity_months: number;
+            /** @description projection, forecast, questionnaire, previous_year or full_year. */
+            basis: components["schemas"]["ProfitBasis"];
+            /** Format: uuid */
+            betrieb_id: string;
+            bezeichnung: string;
+            /** Format: uint32 */
+            completed_months: number;
+            einkunftsart: components["schemas"]["Einkunftsart"];
+            gewerbesteuer?: components["schemas"]["Gewerbesteuer"] | null;
+            profit_year: string | number;
         };
         /** @description Where an identifier came from and the day it holds from: every identifier with its day and source. */
         BetriebSetTaxIdsPayload: {
@@ -14326,6 +14338,34 @@ export interface components {
         EstZustand: {
             state: string;
         };
+        EstimateInputPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb of a forecast, questionnaire or business statement.
+             * @default null
+             */
+            betrieb_id?: string | null;
+            kind: components["schemas"]["InputKind"];
+            /**
+             * Format: uuid
+             * @description The Person; default the only one of the Mandant.
+             * @default null
+             */
+            person_id?: string | null;
+            /**
+             * @description The statement, shaped by `kind`; null takes it back.
+             * @default null
+             */
+            value?: unknown;
+            /** Format: int32 */
+            year: number;
+        };
+        /** @description An assumption the estimate is computed with, or a question that would bring it closer. */
+        EstimateNote: {
+            code: string;
+            question: boolean;
+            text: string;
+        };
         EstimateQuestion: {
             code: string;
             text: string;
@@ -15927,39 +15967,28 @@ export interface components {
             zeile: number;
         };
         IncomeTaxEstimate: {
-            /** @description The assumptions the person confirms. */
-            assumptions: string[];
-            /** @description What the estimate rests on, in one sentence. */
+            /** @description "Schätzung, kein Bescheid", in one sentence. */
             basis: string;
-            betriebe: components["schemas"]["BetriebEstimate"][];
-            /**
-             * @description Total minus tax withheld minus prepayments: above zero the expected Nachzahlung, below zero
-             *     the expected Erstattung.
-             */
-            difference: string | number;
+            betriebe: components["schemas"]["BetriebProfit"][];
+            /** @description The statements read, each with the day it was made. */
+            inputs: components["schemas"]["StoredInput"][];
             /** @description Always true: an estimate from the books, never a Bescheid. */
             is_estimate: boolean;
-            /** Format: uint32 */
-            months: number;
+            /** @description Every product rule the figure rests on, and the questions open. */
+            notes: components["schemas"]["EstimateNote"][];
             /** @description "Anpassung der Vorauszahlungen vorbereiten" above the threshold of the Mandant. */
             notice?: string | null;
-            /** @description Whether the person stated her other income; without it the estimate counts the Betriebe only. */
-            other_income_stated: boolean;
-            /**
-             * @description Einkommensteuer (with Solidaritätszuschlag) and Gewerbesteuer fixed as Vorauszahlungen for the
-             *     year by confirmed Bescheide, without Kirchensteuer.
-             */
-            prepayments: string | number;
-            /** @description The amount to put aside: the expected Nachzahlung, zero when a refund is expected. */
-            reserve: string | number;
-            /** @description Each step with its norm, from the Summe der Einkünfte to the Gewerbesteuer. */
+            /** @description The reserve beside the Vorauszahlungen, or why there is none. */
+            reserve?: components["schemas"]["Reserve"] | null;
+            reserve_question?: components["schemas"]["EstimateQuestion"] | null;
+            /** @description Each step with its norm, from the Summe der Einkünfte to the tax withheld. */
             steps: components["schemas"]["EstimateStep"][];
             tax_withheld: string | number;
-            /** @description Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer of the year. */
+            /** @description Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer of the year. */
             total: string | number;
             /**
              * Format: date
-             * @description Payments booked up to this day.
+             * @description Payments counted up to this day: the end of the last completed month, or of the year.
              */
             until: string;
         };
@@ -15987,6 +16016,8 @@ export interface components {
             /** Format: date-time */
             widerrufen_am?: string | null;
         };
+        /** @description The kinds of statement (one current value per Person, year, kind and Betrieb). */
+        InputKind: "forecast" | "questionnaire" | "business" | "wages" | "other_income" | "capital_income" | "vorsorge" | "church" | "prepayments";
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Installation: {
             agb?: string | null;
@@ -19571,6 +19602,15 @@ export interface components {
         };
         /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
         PrepaidPeriod: "payment" | "supply";
+        /** @description A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer). */
+        Prepayment: {
+            amount: string | number;
+            /** Format: date */
+            due: string;
+            paid: boolean;
+            /** @description einkommensteuer or gewerbesteuer. */
+            tax: string;
+        };
         /**
          * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
          *     on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
@@ -19746,6 +19786,8 @@ export interface components {
             name: string;
             profile: components["schemas"]["Profil"];
         };
+        /** @description Where the profit of a Betrieb for the year comes from. */
+        ProfitBasis: "projection" | "forecast" | "questionnaire" | "previous_year" | "full_year";
         ProviderList: {
             rows: components["schemas"]["PaymentProvider"][];
         };
@@ -20492,6 +20534,29 @@ export interface components {
             steuerfreier_teil?: string | number | null;
             steuerpflichtig: string | number;
             vermerke: components["schemas"]["Offen"][];
+        };
+        Reserve: {
+            /** @description The Vorauszahlungen still due, each on its date: not part of the monthly amount. */
+            due: components["schemas"]["Prepayment"][];
+            /**
+             * @description The estimated Abschlusszahlung to the Finanzamt (Einkommensteuer, Solidaritätszuschlag,
+             *     Kirchensteuer; § 36 Abs. 4 EStG); negative: an expected refund.
+             */
+            final_finanzamt: string | number;
+            /** @description The estimated Abschlusszahlung to the Gemeinde (Gewerbesteuer; § 20 Abs. 2, 3 GewStG). */
+            final_gemeinde: string | number;
+            /** @description Both together, as a figure only; the reserve never nets one creditor's refund against the other. */
+            final_payment: string | number;
+            /** @description After the year, until the Bescheide: the amount to hold ready. */
+            hold?: string | number | null;
+            /** @description The positive final payments spread over `months`, rounded up to the cent; none after the year. */
+            monthly?: string | number | null;
+            /**
+             * Format: uint32
+             * @description Months to December including the running one; zero after the year.
+             */
+            months: number;
+            paid: string | number;
         };
         Retrieval: {
             changed: boolean;
@@ -21448,6 +21513,14 @@ export interface components {
              */
             zeitraum_auch_bei_ist?: boolean;
             zusammenfassende_meldung: boolean;
+        };
+        StoredInput: {
+            /** Format: uuid */
+            betrieb_id?: string | null;
+            kind: components["schemas"]["InputKind"];
+            /** Format: date-time */
+            recorded_at: string;
+            value: unknown;
         };
         Storniert: {
             /** Format: uuid */
@@ -36059,6 +36132,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZahlungsplanVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_payment.set_estimate_input": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["EstimateInputPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredInput"][];
                 };
             };
             /** @description Problem */

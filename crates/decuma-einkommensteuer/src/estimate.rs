@@ -354,7 +354,7 @@ fn step(key: &'static str, label: &'static str, label_en: &'static str, norm: &'
 
 // --- Profit of the year ---------------------------------------------------------------------
 
-/// Where the profit of a Betrieb for the year comes from (kb, "Hochrechnung des Gewinns").
+/// Where the profit of a Betrieb for the year comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProfitBasis {

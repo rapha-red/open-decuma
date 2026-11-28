@@ -4959,7 +4959,7 @@
                 "type": "null"
               }
             ],
-            "description": "A natürliche Person: the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer\nof the year against the fixed Vorauszahlungen."
+            "description": "A natürliche Person: the estimate of the year from her books and her statements\n(tax_payment.set_estimate_input), with the monthly reserve beside the Vorauszahlungen."
           },
           "income_tax_question": {
             "anyOf": [
@@ -4986,29 +4986,9 @@
       "AusblickPayload": {
         "additionalProperties": false,
         "properties": {
-          "other_income": {
-            "default": null,
-            "description": "A natürliche Person: Einkünfte outside the books for the whole year, as the person states\nthem (zero or more). Without it the income tax estimate counts the Betriebe only and says so.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number",
-              "null"
-            ]
-          },
           "schwelle": {
             "default": null,
             "description": "The difference between the projected Körperschaftsteuer and the fixed Vorauszahlungen above\nwhich the Hinweis \"Anpassung vorbereiten\" appears; set by the Mandant, no built-in value.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number",
-              "null"
-            ]
-          },
-          "tax_withheld": {
-            "default": null,
-            "description": "A natürliche Person: tax already withheld for the year, such as Lohnsteuer and\nSolidaritätszuschlag on wages (§ 36 Abs. 2 Nr. 2 EStG).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -8893,47 +8873,6 @@
         ],
         "type": "object"
       },
-      "BetriebEstimate": {
-        "properties": {
-          "bezeichnung": {
-            "type": "string"
-          },
-          "einkunftsart": {
-            "$ref": "#/components/schemas/Einkunftsart"
-          },
-          "gewerbesteuer": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Gewerbesteuer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "profit_to_date": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
-          "profit_year": {
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          }
-        },
-        "required": [
-          "bezeichnung",
-          "einkunftsart",
-          "profit_to_date",
-          "profit_year"
-        ],
-        "type": "object"
-      },
       "BetriebInfo": {
         "properties": {
           "buchfuehrungspflicht_mitteilung_am": {
@@ -9052,6 +8991,61 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "BetriebProfit": {
+        "properties": {
+          "activity_months": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/ProfitBasis",
+            "description": "projection, forecast, questionnaire, previous_year or full_year."
+          },
+          "betrieb_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bezeichnung": {
+            "type": "string"
+          },
+          "completed_months": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "einkunftsart": {
+            "$ref": "#/components/schemas/Einkunftsart"
+          },
+          "gewerbesteuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gewerbesteuer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profit_year": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "betrieb_id",
+          "bezeichnung",
+          "einkunftsart",
+          "basis",
+          "completed_months",
+          "activity_months",
+          "profit_year"
+        ],
         "type": "object"
       },
       "BetriebSetTaxIdsPayload": {
@@ -16009,6 +16003,65 @@
         ],
         "type": "object"
       },
+      "EstimateInputPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "betrieb_id": {
+            "default": null,
+            "description": "The Betrieb of a forecast, questionnaire or business statement.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InputKind"
+          },
+          "person_id": {
+            "default": null,
+            "description": "The Person; default the only one of the Mandant.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "default": null,
+            "description": "The statement, shaped by `kind`; null takes it back."
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EstimateNote": {
+        "description": "An assumption the estimate is computed with, or a question that would bring it closer.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "question": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "question"
+        ],
+        "type": "object"
+      },
       "EstimateQuestion": {
         "properties": {
           "code": {
@@ -20839,39 +20892,33 @@
       },
       "IncomeTaxEstimate": {
         "properties": {
-          "assumptions": {
-            "description": "The assumptions the person confirms.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "basis": {
-            "description": "What the estimate rests on, in one sentence.",
+            "description": "\"Schätzung, kein Bescheid\", in one sentence.",
             "type": "string"
           },
           "betriebe": {
             "items": {
-              "$ref": "#/components/schemas/BetriebEstimate"
+              "$ref": "#/components/schemas/BetriebProfit"
             },
             "type": "array"
           },
-          "difference": {
-            "description": "Total minus tax withheld minus prepayments: above zero the expected Nachzahlung, below zero\nthe expected Erstattung.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
+          "inputs": {
+            "description": "The statements read, each with the day it was made.",
+            "items": {
+              "$ref": "#/components/schemas/StoredInput"
+            },
+            "type": "array"
           },
           "is_estimate": {
             "description": "Always true: an estimate from the books, never a Bescheid.",
             "type": "boolean"
           },
-          "months": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
+          "notes": {
+            "description": "Every product rule the figure rests on, and the questions open.",
+            "items": {
+              "$ref": "#/components/schemas/EstimateNote"
+            },
+            "type": "array"
           },
           "notice": {
             "description": "\"Anpassung der Vorauszahlungen vorbereiten\" above the threshold of the Mandant.",
@@ -20880,28 +20927,29 @@
               "null"
             ]
           },
-          "other_income_stated": {
-            "description": "Whether the person stated her other income; without it the estimate counts the Betriebe only.",
-            "type": "boolean"
-          },
-          "prepayments": {
-            "description": "Einkommensteuer (with Solidaritätszuschlag) and Gewerbesteuer fixed as Vorauszahlungen for the\nyear by confirmed Bescheide, without Kirchensteuer.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
-            ]
-          },
           "reserve": {
-            "description": "The amount to put aside: the expected Nachzahlung, zero when a refund is expected.",
-            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
-            "type": [
-              "string",
-              "number"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reserve"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reserve beside the Vorauszahlungen, or why there is none."
+          },
+          "reserve_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstimateQuestion"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "steps": {
-            "description": "Each step with its norm, from the Summe der Einkünfte to the Gewerbesteuer.",
+            "description": "Each step with its norm, from the Summe der Einkünfte to the tax withheld.",
             "items": {
               "$ref": "#/components/schemas/EstimateStep"
             },
@@ -20915,7 +20963,7 @@
             ]
           },
           "total": {
-            "description": "Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer of the year.",
+            "description": "Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer of the year.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -20923,7 +20971,7 @@
             ]
           },
           "until": {
-            "description": "Payments booked up to this day.",
+            "description": "Payments counted up to this day: the end of the last completed month, or of the year.",
             "format": "date",
             "type": "string"
           }
@@ -20932,16 +20980,12 @@
           "is_estimate",
           "basis",
           "until",
-          "months",
           "betriebe",
           "steps",
           "total",
           "tax_withheld",
-          "prepayments",
-          "difference",
-          "reserve",
-          "other_income_stated",
-          "assumptions"
+          "notes",
+          "inputs"
         ],
         "type": "object"
       },
@@ -21046,6 +21090,56 @@
           "status"
         ],
         "type": "object"
+      },
+      "InputKind": {
+        "description": "The kinds of statement (one current value per Person, year, kind and Betrieb).",
+        "oneOf": [
+          {
+            "const": "forecast",
+            "description": "The person's own forecast of the profit of a Betrieb for the year: `{ \"profit\": \"...\" }`.",
+            "type": "string"
+          },
+          {
+            "const": "questionnaire",
+            "description": "The profit estimate of the Fragebogen zur steuerlichen Erfassung (year of the start).",
+            "type": "string"
+          },
+          {
+            "const": "business",
+            "description": "Facts of a Gewerbebetrieb: `financing_costs` (interest, rents, leases, licences of the year),\n`holdings`, `real_estate`.",
+            "type": "string"
+          },
+          {
+            "const": "wages",
+            "description": "Wages beside the Betriebe: income after Werbungskosten, Lohnsteuer, Solidaritätszuschlag and\nKirchensteuer withheld, the pension contributions, `pension_cap_reduced`.",
+            "type": "string"
+          },
+          {
+            "const": "other_income",
+            "description": "Rent, pensions and other income taxed by the tariff: `{ \"amount\": \"...\" }`.",
+            "type": "string"
+          },
+          {
+            "const": "capital_income",
+            "description": "Kapitalerträge that bore Kapitalertragsteuer: stored and never counted (§ 43 Abs. 5 EStG).",
+            "type": "string"
+          },
+          {
+            "const": "vorsorge",
+            "description": "Contributions of the year (Altersvorsorge, Kranken- and Pflegeversicherung, others).",
+            "type": "string"
+          },
+          {
+            "const": "church",
+            "description": "Church membership, Land of residence, and in Baden-Württemberg denomination and postcode.",
+            "type": "string"
+          },
+          {
+            "const": "prepayments",
+            "description": "No Vorauszahlungsbescheid exists because none were fixed: `{ \"fixed\": false }`. Without it\nand without a Bescheid there is no monthly reserve (\"already paid\" would be a guess).",
+            "type": "string"
+          }
+        ]
       },
       "Installation": {
         "description": "The legal documents of the installation; unset ones are null and hidden by the app.",
@@ -31878,6 +31972,36 @@
           }
         ]
       },
+      "Prepayment": {
+        "description": "A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer).",
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "due": {
+            "format": "date",
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "tax": {
+            "description": "einkommensteuer or gewerbesteuer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "due",
+          "tax",
+          "amount",
+          "paid"
+        ],
+        "type": "object"
+      },
       "PrepaymentFor": {
         "description": "What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands\non until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).",
         "oneOf": [
@@ -32484,6 +32608,36 @@
           "profile"
         ],
         "type": "object"
+      },
+      "ProfitBasis": {
+        "description": "Where the profit of a Betrieb for the year comes from.",
+        "oneOf": [
+          {
+            "const": "projection",
+            "description": "The completed months converted to the months of activity in the year.",
+            "type": "string"
+          },
+          {
+            "const": "forecast",
+            "description": "The person's own forecast; it always wins.",
+            "type": "string"
+          },
+          {
+            "const": "questionnaire",
+            "description": "The estimate of the Fragebogen zur steuerlichen Erfassung, in the year of the start.",
+            "type": "string"
+          },
+          {
+            "const": "previous_year",
+            "description": "The profit of the year before from the books.",
+            "type": "string"
+          },
+          {
+            "const": "full_year",
+            "description": "The year is over: the booked profit.",
+            "type": "string"
+          }
+        ]
       },
       "ProviderList": {
         "properties": {
@@ -34851,6 +35005,81 @@
           "besteuerungsanteil_prozent",
           "steuerpflichtig",
           "vermerke"
+        ],
+        "type": "object"
+      },
+      "Reserve": {
+        "properties": {
+          "due": {
+            "description": "The Vorauszahlungen still due, each on its date: not part of the monthly amount.",
+            "items": {
+              "$ref": "#/components/schemas/Prepayment"
+            },
+            "type": "array"
+          },
+          "final_finanzamt": {
+            "description": "The estimated Abschlusszahlung to the Finanzamt (Einkommensteuer, Solidaritätszuschlag,\nKirchensteuer; § 36 Abs. 4 EStG); negative: an expected refund.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "final_gemeinde": {
+            "description": "The estimated Abschlusszahlung to the Gemeinde (Gewerbesteuer; § 20 Abs. 2, 3 GewStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "final_payment": {
+            "description": "Both together, as a figure only; the reserve never nets one creditor's refund against the other.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hold": {
+            "description": "After the year, until the Bescheide: the amount to hold ready.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "monthly": {
+            "description": "The positive final payments spread over `months`, rounded up to the cent; none after the year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "months": {
+            "description": "Months to December including the running one; zero after the year.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "paid": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "paid",
+          "due",
+          "final_finanzamt",
+          "final_gemeinde",
+          "final_payment",
+          "months"
         ],
         "type": "object"
       },
@@ -37536,6 +37765,31 @@
           "vorsteuer",
           "quelle_url",
           "abgerufen_am"
+        ],
+        "type": "object"
+      },
+      "StoredInput": {
+        "properties": {
+          "betrieb_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InputKind"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "value": true
+        },
+        "required": [
+          "kind",
+          "value",
+          "recorded_at"
         ],
         "type": "object"
       },
@@ -69353,6 +69607,89 @@
         }
       }
     },
+    "/v1/commands/tax_payment.set_estimate_input": {
+      "post": {
+        "operationId": "tax_payment.set_estimate_input",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/EstimateInputPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StoredInput"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.",
+        "tags": [
+          "tax_payment"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/tax_payment.set_recipient": {
       "post": {
         "operationId": "tax_payment.set_recipient",
@@ -86180,7 +86517,7 @@
             "cookie": []
           }
         ],
-        "summary": "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag and Gewerbesteuer from the profit of her Betriebe and the other income she states, each step with its norm, as the expected Nachzahlung or Erstattung to put aside.",
+        "summary": "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer from the completed months of her Betriebe (or her forecast) and the statements of tax_payment.set_estimate_input, each step with its norm and each assumption named, with the Vorauszahlungen still due on their dates and the estimated final payment per creditor spread over the months to December. An estimate, not a Bescheid.",
         "tags": [
           "tax_payment"
         ],
