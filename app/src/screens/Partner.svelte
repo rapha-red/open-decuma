@@ -98,7 +98,8 @@
       steuernummer: opt(f.steuernummer),
       zahlungsziel_tage: f.zahlungsziel_tage === '' ? undefined : Number(f.zahlungsziel_tage),
       kundenart: rolle === 'kunde' ? (f.kundenart as 'unternehmer' | 'verbraucher' | 'juristische_person_ohne_unternehmen') : undefined,
-      ...(drittlandUnternehmer && nachweis.kind && nachweis.date ? { business_status_proof: { kind: nachweis.kind as 'authority_certificate' | 'other', date: nachweis.date } } : {}),
+      // "kein Nachweis" removes a stored proof; a kind without its date is not sent.
+      ...(drittlandUnternehmer && nachweis.kind && nachweis.date ? { business_status_proof: { kind: nachweis.kind as 'authority_certificate' | 'other', date: nachweis.date } } : drittlandUnternehmer && !nachweis.kind ? { business_status_proof: null } : {}),
       leitweg_id: rolle === 'kunde' ? opt(f.leitweg_id) : undefined,
       e_rechnung: rolle === 'kunde' ? f.e_rechnung || undefined : undefined,
       beziehung: f.beziehung || (p?.beziehung ? 'keine' : undefined),
