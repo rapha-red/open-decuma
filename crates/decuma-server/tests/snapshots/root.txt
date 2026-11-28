@@ -708,7 +708,7 @@ Commands:
   migration.list
           The Umstiege of the Mandant, newest first.
   migration.remove_file
-          Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
+          Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.
   migration.roll_back
           Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them.
   migration.set_balances

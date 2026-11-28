@@ -13847,6 +13847,12 @@ pub struct UmstiegContactsFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<Vec<KontaktFrage>>,
     pub role: String,
+    /// SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_hash: Option<String>,
+    /// The Actor who added the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploaded_by: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13912,6 +13918,9 @@ pub struct UmstiegMeldungPayload {
 pub struct UmstiegPartnerBank {
     pub bic: String,
     pub iban: String,
+    /// The partner's name as in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub number: String,
 }
 
@@ -18447,7 +18456,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<UmstiegAngelegt>, crate::Error> {
         self.command("migration.create", payload, opts).await
     }
-    /// Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
+    /// Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.
     pub async fn migration_remove_file(
         &self,
         payload: &DateiEntfernenPayload,

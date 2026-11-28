@@ -40714,6 +40714,15 @@
           },
           "role": {
             "type": "string"
+          },
+          "source_hash": {
+            "default": "",
+            "description": "SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "default": null,
+            "description": "The Actor who added the file."
           }
         },
         "required": [
@@ -40895,6 +40904,11 @@
             "type": "string"
           },
           "iban": {
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "The partner's name as in the file.",
             "type": "string"
           },
           "number": {
@@ -63272,7 +63286,7 @@
             "cookie": []
           }
         ],
-        "summary": "Take a file out of an Umstieg that is not applied yet; the stored file itself stays.",
+        "summary": "Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.",
         "tags": [
           "migration"
         ],

@@ -3651,7 +3651,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take a file out of an Umstieg that is not applied yet; the stored file itself stays. */
+        /** Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays. */
         post: operations["migration.remove_file"];
         delete?: never;
         options?: never;
@@ -22539,6 +22539,16 @@ export interface components {
              */
             questions?: components["schemas"]["KontaktFrage"][];
             role: string;
+            /**
+             * @description SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).
+             * @default
+             */
+            source_hash?: string;
+            /**
+             * @description The Actor who added the file.
+             * @default null
+             */
+            uploaded_by?: unknown;
         };
         UmstiegContactsPayload: {
             /**
@@ -22616,6 +22626,11 @@ export interface components {
         UmstiegPartnerBank: {
             bic: string;
             iban: string;
+            /**
+             * @description The partner's name as in the file.
+             * @default
+             */
+            name?: string;
             number: string;
         };
         UmstiegProblem: {

@@ -8118,6 +8118,8 @@ class UmstiegContactsFile(TypedDict):
     numbers: NotRequired[dict[str, str]]
     questions: NotRequired[list[KontaktFrage]]
     role: str
+    source_hash: NotRequired[str]
+    uploaded_by: NotRequired[Any]
 
 
 class UmstiegContactsPayload(TypedDict):
@@ -8159,6 +8161,7 @@ class UmstiegMeldungPayload(TypedDict):
 class UmstiegPartnerBank(TypedDict):
     bic: str
     iban: str
+    name: NotRequired[str]
     number: str
 
 
@@ -11252,7 +11255,7 @@ class Methods:
         return self.command("migration.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_remove_file(self, payload: DateiEntfernenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
-        "Take a file out of an Umstieg that is not applied yet; the stored file itself stays."
+        "Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays."
         return self.command("migration.remove_file", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_roll_back(self, payload: UmstiegZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZurueckgenommen:
