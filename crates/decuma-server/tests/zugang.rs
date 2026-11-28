@@ -134,7 +134,8 @@ fn server_log() -> Arc<Mutex<Vec<u8>>> {
         tracing_subscriber::fmt()
             .with_max_level(tracing::Level::TRACE)
             .with_writer(move || Buf(b.clone()))
-            .init();
+            .try_init()
+            .ok();
         buf
     })
     .clone()
@@ -1900,6 +1901,8 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
         )
         .await;
     assert_eq!(s, 200);
+    // The code that switched the factor on is used up; the next step's code signs in.
+    let naechster = || code(i.clock.now() + chrono::Duration::seconds(30));
     let (s, r) = i
         .cmd(
             "account.generate_recovery_codes",
@@ -1940,10 +1943,17 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
         i.cmd("session.sign_in", None, None, anmelden(Some(code(i.clock.now()))))
             .await
             .0,
+        401,
+        "the code of the confirmation does not sign in"
+    );
+    assert_eq!(
+        i.cmd("session.sign_in", None, None, anmelden(Some(naechster())))
+            .await
+            .0,
         200
     );
     assert_eq!(
-        i.cmd("session.sign_in", None, None, anmelden(Some(code(i.clock.now()))))
+        i.cmd("session.sign_in", None, None, anmelden(Some(naechster())))
             .await
             .0,
         401,
@@ -1997,7 +2007,7 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
         ),
         (&json!("inhaber@example.com"), &json!(true), &json!(true), &Value::Null)
     );
-    let (s, _) = i
+    let (s, r) = i
         .cmd(
             "account.second_factor.disable",
             Some(&t),
@@ -2005,7 +2015,9 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
             json!({ "password": PASSWORT }),
         )
         .await;
-    assert_eq!(s, 200);
+    assert_eq!(s, 200, "{r}");
+    // Past the window of the failed sign-ins above (wrong and replayed codes count).
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
     assert_eq!(i.cmd("session.sign_in", None, None, anmelden(None)).await.0, 200);
     // Überall abmelden: every session, this one too.
     let (s, r) = i.cmd("session.end_all", Some(&t), None, json!({})).await;
@@ -2921,6 +2933,16 @@ async fn a_password_reset_ends_keys_and_other_reset_links() {
     let anmelden = json!({ "email": "reset@example.com", "password": "Zweites-Passwort-0815", "code": codes[1] });
     let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
     let t = r["token"].as_str().unwrap().to_string();
+    // The revocation stands in the Mandant's Command-Log, as a revocation by hand would.
+    let (_, v) = i.query("history.list", Some(&t), Some(&m), json!({})).await;
+    assert!(
+        v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["command"] == "api_key.revoke"),
+        "{v}"
+    );
     let (s, r) = i
         .cmd(
             "api_key.create",

@@ -7,7 +7,7 @@ use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token, totp_passt_ctx};
+use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token};
 
 /// Lifetime of a session.
 pub const SITZUNG_DAUER: Duration = Duration::days(14);
@@ -401,17 +401,27 @@ pub(crate) async fn zugaenge_beenden(ctx: &mut Ctx, account: AccountId) -> Resul
         .bind(account.0)
         .fetch_all(ctx.db())
         .await?;
+    // Each revocation stands in the Mandant's Command-Log as one by hand would, by the person.
+    let zurueck = std::mem::replace(&mut ctx.actor, Actor::Human { account_id: account });
     for m in mandanten {
         sqlx::query("select set_config('decuma.mandant_id', $1, true)")
             .bind(m.to_string())
             .execute(ctx.db())
             .await?;
-        sqlx::query("update api_schluessel set widerrufen_am = $2 where erstellt_von = $1 and widerrufen_am is null")
-            .bind(account.0)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "update api_schluessel set widerrufen_am = $2 where erstellt_von = $1 and widerrufen_am is null returning id",
+        )
+        .bind(account.0)
+        .bind(ctx.now)
+        .fetch_all(ctx.db())
+        .await?;
+        for id in ids {
+            let id = serde_json::json!({ "id": id });
+            ctx.log_in(Target::Mandant(MandantId(m)), "api_key.revoke", &id, &id)
+                .await?;
+        }
     }
+    ctx.actor = zurueck;
     Ok(())
 }
 
@@ -713,11 +723,13 @@ impl Command for ZweiterFaktorBestaetigen {
             .bind(account.0)
             .fetch_one(ctx.db())
             .await?;
-        if !geheimnis.is_some_and(|g| totp_passt_ctx(ctx, &g, &p.code)) {
+        // The code is used up as at sign-in: its step is the last used of the new secret.
+        let Some(schritt) = geheimnis.and_then(|g| crate::totp_schritt_ctx(ctx, &g, &p.code)) else {
             return Err(Error::new(Code::Validation, "the code does not match").de("Der Code stimmt nicht."));
-        }
-        sqlx::query("update account set totp_aktiv = true where account_id = $1")
+        };
+        sqlx::query("update account set totp_aktiv = true, totp_schritt = $2 where account_id = $1")
             .bind(account.0)
+            .bind(schritt)
             .execute(ctx.db())
             .await?;
         // A session that never presented the factor must not pass a marked Command: every other

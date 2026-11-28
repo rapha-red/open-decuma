@@ -39,7 +39,8 @@ fn server_log() -> Arc<Mutex<Vec<u8>>> {
         tracing_subscriber::fmt()
             .with_max_level(tracing::Level::TRACE)
             .with_writer(move || Buf(b.clone()))
-            .init();
+            .try_init()
+            .ok();
         buf
     })
     .clone()
