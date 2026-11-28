@@ -261,6 +261,8 @@ decuma.example.com {
 }
 ```
 
+The server takes the caller's address (for the limits on sign-in and registration) from `X-Forwarded-For` only when the request comes from this machine (loopback) or from a proxy named in `DECUMA_TRUSTED_PROXIES` (comma-separated addresses or CIDRs), and then only the last entry, the one that proxy added. Under Docker the proxy on the host reaches the container from the Docker network's gateway: set `DECUMA_TRUSTED_PROXIES` to it (for example `172.16.0.0/12`), else every caller counts as that one address.
+
 ## Upgrade
 
 Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup.

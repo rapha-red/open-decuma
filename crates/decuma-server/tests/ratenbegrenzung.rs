@@ -39,7 +39,14 @@ async fn start(env: &[(&str, &str)]) -> S {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
     S {
         url,
         clock,
@@ -201,4 +208,36 @@ async fn a_malformed_token_counts_for_its_address() {
     assert_eq!(s.call("/mcp", "203.0.113.9", Some("erfunden-2")).await.0, 200);
     assert_eq!(s.call("/mcp", "203.0.113.9", Some("erfunden-3")).await.0, 429);
     assert_eq!(s.call("/mcp", "203.0.113.9", Some(OAUTH)).await.0, 200);
+}
+
+/// A public Command counts for its address whatever token comes with it: a well-formed but
+/// unchecked token gets no budget of its own. A signed-in Command counts per token.
+#[tokio::test]
+async fn public_commands_count_by_address_whatever_the_token() {
+    let limits = [("DECUMA_RATE_MAIL", "1/60"), ("DECUMA_RATE_CONTACT", "1/60")];
+    for name in [
+        "account.request_email_confirmation",
+        "kontakt.senden",
+        "done_for_you.request",
+    ] {
+        let s = start(&limits).await;
+        assert_eq!(s.call(name, "203.0.113.9", Some(SITZUNG)).await.0, 200, "{name}");
+        assert_eq!(s.call(name, "203.0.113.9", Some(ANDERER)).await.0, 429, "{name}");
+    }
+    let s = start(&limits).await;
+    assert_eq!(s.call("access.invite", "203.0.113.9", Some(SITZUNG)).await.0, 200);
+    assert_eq!(s.call("access.invite", "203.0.113.9", Some(ANDERER)).await.0, 200);
+}
+
+/// The address is the last hop the proxy in front (here on this machine) added, never an
+/// earlier entry the caller wrote itself.
+#[tokio::test]
+async fn the_address_is_the_last_hop_of_the_proxy() {
+    let s = start(&[("DECUMA_RATE_SIGN_IN", "1/15")]).await;
+    assert_eq!(s.call("session.sign_in", "6.6.6.6, 198.51.100.1", None).await.0, 200);
+    assert_eq!(s.call("session.sign_in", "7.7.7.7, 198.51.100.1", None).await.0, 429);
+    assert_eq!(
+        s.call("session.sign_in", "198.51.100.1, 203.0.113.9", None).await.0,
+        200
+    );
 }

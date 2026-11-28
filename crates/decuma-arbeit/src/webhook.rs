@@ -90,7 +90,7 @@ fn bits(ip: IpAddr) -> (u128, u8) {
     }
 }
 
-fn im_netz(ip: IpAddr, (netz, len): (IpAddr, u8)) -> bool {
+pub fn im_netz(ip: IpAddr, (netz, len): (IpAddr, u8)) -> bool {
     let ((a, w), (n, wn)) = (bits(ip), bits(netz));
     if w != wn {
         return false;
