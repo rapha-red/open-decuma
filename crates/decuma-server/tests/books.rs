@@ -12,7 +12,7 @@ use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
-mod common;
+use crate::common;
 use common::PASSWORT;
 
 struct I {

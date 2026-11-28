@@ -149,11 +149,11 @@ fn key(behandlung: &str, satz: Option<&str>) -> Option<&'static str> {
 }
 
 fn eintraege<T: serde::de::DeserializeOwned>(art: Art) -> Vec<T> {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     // Every rule set of the art (Kategorien live in several, Books 4). The catalog names SKR04
     // Konten; another Kontenrahmen is translated through `skr04`.
     let inhalt: Vec<serde_json::Value> = alle
-        .into_iter()
+        .iter()
         .filter(|v| v.0 == art && (art != Art::Kontenrahmen || v.1 == "skr04"))
         .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
         .collect();

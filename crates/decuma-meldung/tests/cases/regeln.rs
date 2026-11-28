@@ -38,7 +38,7 @@ impl Regeln {
     /// newest of all without a day, or when the rule set starts later; ponytail: a rule set without
     /// a version of that year falls back to its newest one, enough for the Voranmeldung runner).
     pub fn am(tag: Option<NaiveDate>) -> Self {
-        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+        let alle = crate::inhalte();
         let eine = |art: Art, kennung: &str| {
             let v: Vec<_> = alle.iter().filter(|v| v.0 == art && v.1 == kennung).collect();
             let passend = v.iter().filter(|v| tag.is_none_or(|t| v.2 <= t)).max_by_key(|v| v.2);
@@ -56,7 +56,7 @@ impl Regeln {
         let (_, _, _, fl) = eine(Art::Frist, "lohnsteuer_anmeldung");
         // A file states its end itself (gueltig_bis); the loader keeps it out of `inhalte`.
         let bis_von = |prefix: &str| -> NaiveDate {
-            decuma_regelwerk::eingebaut()
+            crate::eingebaut()
                 .iter()
                 .find(|d| d.name.contains(prefix))
                 .and_then(|d| {
@@ -91,7 +91,7 @@ impl Regeln {
             // Newest version first: a lookup by art and kennung finds the version in force now (a
             // rule set with an older version, such as the Kleinbetrag limit of 2007, keeps it after).
             roh: {
-                let mut alle = alle;
+                let mut alle = alle.to_vec();
                 alle.sort_by_key(|x| std::cmp::Reverse(x.2));
                 alle.into_iter().map(|(a, k, _, v)| (a, k, v)).collect()
             },

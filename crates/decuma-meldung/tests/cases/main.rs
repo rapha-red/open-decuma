@@ -93,6 +93,25 @@ struct Datei {
 /// What a passing case proves: the coverage items it touched.
 pub type Gedeckt = BTreeSet<String>;
 
+/// The built-in rule data, read once per run: every case reading it again cost minutes in a debug build.
+pub fn eingebaut() -> &'static [decuma_regelwerk::Datei] {
+    static E: std::sync::OnceLock<Vec<decuma_regelwerk::Datei>> = std::sync::OnceLock::new();
+    E.get_or_init(decuma_regelwerk::eingebaut)
+}
+
+/// `decuma_regelwerk::inhalte` of the built-in rule data, once per run.
+pub fn inhalte() -> &'static [(decuma_regelwerk::Art, String, chrono::NaiveDate, serde_json::Value)] {
+    static I: std::sync::OnceLock<Vec<(decuma_regelwerk::Art, String, chrono::NaiveDate, serde_json::Value)>> =
+        std::sync::OnceLock::new();
+    I.get_or_init(|| decuma_regelwerk::inhalte(eingebaut()))
+}
+
+/// Every built-in rule file parsed as TOML, once per run (for header fields such as gueltig_bis).
+pub fn tabellen() -> &'static [toml::Table] {
+    static T: std::sync::OnceLock<Vec<toml::Table>> = std::sync::OnceLock::new();
+    T.get_or_init(|| eingebaut().iter().map(|d| d.text.parse().unwrap()).collect())
+}
+
 pub fn wurzel() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

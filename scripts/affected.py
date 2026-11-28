@@ -37,12 +37,14 @@ def say(s=""):
 SELFTEST = [
     ("app/tests/zm.spec.ts", dict(specs={"zm"})),
     ("app/src/screens/Lohn.svelte", dict(specs={"bereiche", "lohn"})),
+    ("app/src/screens/PrivatEst.svelte", dict(specs={"privat"})),
+    ("app/src/screens/lohn/Zahlungen.svelte", dict(specs={"bereiche"})),
     ("app/src/lib/Refusal.svelte", dict(specs={"shell", "mandant", "screens"})),
     ("app/src/App.svelte", dict(specs={"shell", "mandant"})),
     ("docs/verification.md", dict(specs=set(), nextest="")),
     ("regelwerk/README.md", dict(specs=set(), nextest="", regel="0", oracles="0")),
     ("crates/decuma-lohn/src/lib.rs", dict(specs=set(), tested={"package(decuma-lohn)", "package(decuma-server)"}, cases="1")),
-    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), nextest_build="-p decuma-server --test filing", cases="0")),
+    ("crates/decuma-server/tests/filing.rs", dict(specs=set(), tested={"binary_id(decuma-server::server) & (test(/^filing::/))"}, cases="0")),
     ("unbekannt/datei.txt", dict(specs="all")),
 ]
 if level == "selftest":
@@ -90,11 +92,14 @@ def old_text(f):
 # ---- Cargo ---------------------------------------------------------------------------------------
 meta = json.loads(sh("cargo", "metadata", "--no-deps", "--format-version", "1"))
 pkgs = {p["name"]: p for p in meta["packages"]}
+# A dev-dependency edge selects the dependent's tests but does not carry on: what depends on that
+# crate uses its library, which did not change.
 dependents_of = {n: set() for n in pkgs}
+dev_dependents_of = {n: set() for n in pkgs}
 for n, p in pkgs.items():
     for d in p["dependencies"]:
         if d["name"] in pkgs:
-            dependents_of[d["name"]].add(n)
+            (dev_dependents_of if d["kind"] == "dev" else dependents_of)[d["name"]].add(n)
 pdir = {n: Path(p["manifest_path"]).parent.relative_to(ROOT).as_posix() for n, p in pkgs.items()}
 # Integration test targets: (crate, target) -> its file, or its directory when the target is a main.rs.
 targets = {}
@@ -108,6 +113,17 @@ WORKSPACE_FILES = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.to
 rs_files = {p.relative_to(ROOT).as_posix(): p.read_text(errors="replace") for d in pdir.values() for p in (ROOT / d).rglob("*.rs") if "/target/" not in p.as_posix()}
 
 whole, binaries, cargo_why = set(), set(), []
+# A test target made of modules (tests/main.rs with `mod books;`): the modules whose file changed;
+# None when a shared file (main.rs, common/) changed, so the whole binary runs.
+modules = {}
+
+
+def add_binary(t, rs):
+    binaries.add(t)
+    rel = rs[len(targets[t]):] if targets[t].endswith("/") else ""
+    m = rel[: -len(".rs")] if rel.endswith(".rs") and "/" not in rel and rel != "main.rs" else None
+    if t not in modules or modules[t] is not None:
+        modules[t] = (modules.get(t) or set()) | {m} if m else None
 
 
 def rule_data(f):
@@ -130,7 +146,7 @@ for f in files:
     crate = "decuma-regelwerk" if rule_data(f) else max((n for n, d in pdir.items() if f.startswith(d + "/")), key=lambda n: len(pdir[n]), default=None)
     if crate:
         t = target_of(f)
-        (binaries.add(t) if t else whole.add(crate))
+        (add_binary(t, f) if t else whole.add(crate))
         continue
     if f.startswith(("tests/", "openapi/")):
         # Data read by tests: the test targets (or crates) whose source names the path or a parent of it.
@@ -140,9 +156,9 @@ for f in files:
         for rs, text in rs_files.items():
             if any(re.search(re.escape(nd) + r'/?["{]', text) for nd in needles):
                 t = target_of(rs)
-                hit.add(t if t else (next(n for n, d in pdir.items() if rs.startswith(d + "/")), None))
-        for c, t in hit:
-            (binaries.add((c, t)) if t else whole.add(c))
+                hit.add((t, rs) if t else ((next(n for n, d in pdir.items() if rs.startswith(d + "/")), None), rs))
+        for (c, t), rs in hit:
+            (add_binary((c, t), rs) if t else whole.add(c))
         if not hit:
             cargo_why.append(f"{f}: no test reads it")
 
@@ -152,19 +168,20 @@ while todo:
     for d in dependents_of[todo.popleft()] - tested:
         tested.add(d)
         todo.append(d)
+tested |= {d for c in tested for d in dev_dependents_of[c]}
 binaries = {b for b in binaries if b[0] not in tested}
 cases = any(f.startswith("tests/cases/") or rule_data(f) for f in files) or "decuma-meldung" in tested or ("decuma-meldung", "cases") in binaries
 katalog = "decuma-einkommensteuer" in tested or ("decuma-einkommensteuer", "katalog") in binaries
 oracles = any(f.startswith(("tests/cases/golden/", "scripts/orakel/", "tests/fixtures/elsterfse/")) or rule_data(f) for f in files)
 regel = any(rule_data(f) for f in files)
 clippy = sorted(whole | {c for c, _ in binaries})
-filt = [f"package({c})" for c in sorted(tested)] + [f"binary_id({c}::{t})" for c, t in sorted(binaries - NO_NEXTEST)]
+def bin_filter(c, t):
+    ms = modules.get((c, t))
+    return f"(binary_id({c}::{t}) & ({' | '.join(f'test(/^{m}::/)' for m in sorted(ms))}))" if ms else f"binary_id({c}::{t})"
+
+
+filt = [f"package({c})" for c in sorted(tested)] + [bin_filter(c, t) for c, t in sorted(binaries - NO_NEXTEST)]
 nextest = f"({' | '.join(filt)}) & not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))" if filt else ""
-# Build and list only what the filter can select: the packages, and for test binaries alone just those.
-nx_bins = binaries - NO_NEXTEST
-nextest_build = " ".join(f"-p {c}" for c in sorted(tested | {c for c, _ in nx_bins}))
-if nx_bins and not tested:
-    nextest_build += "".join(f" --test {t}" for t in sorted({t for _, t in nx_bins}))
 
 # ---- Playwright ----------------------------------------------------------------------------------
 specs_dir = ROOT / "app/tests"
@@ -201,9 +218,12 @@ def screen_specs(f, primary=False):
     """The specs that visit a screen (`/<name>` in the spec); primary: only the one(s) visiting it most."""
     if not f.startswith("app/src/screens/") or not f.endswith(".svelte"):
         return set()
-    n = re.escape(Path(f).stem)
-    hits = {s: len(re.findall(rf"/{n}\b", t, re.I)) for s, t in spec_text.items()}
-    top = max(hits.values())
+    # A screen in a folder (screens/lohn/Zahlungen) is its route under that folder first (/lohn/zahlungen).
+    for name in dict.fromkeys([Path(f).relative_to("app/src/screens").with_suffix("").as_posix(), Path(f).stem]):
+        hits = {s: len(re.findall(rf"/{re.escape(name)}\b", t, re.I)) for s, t in spec_text.items()}
+        top = max(hits.values())
+        if top:
+            break
     return {s for s, c in hits.items() if c and (c == top or not primary)}
 
 
@@ -371,7 +391,7 @@ app = any(f.startswith(("app/", "openapi/")) for f in files)
 say(f"{level}: base {sh('git', 'rev-parse', '--short', base).strip()}, {len(files)} changed files")
 say(f"  clippy:     {' '.join(clippy) or 'none'}")
 if level == "affected":
-    tb = ", ".join(f"{c}::{t}" for c, t in sorted(binaries))
+    tb = ", ".join(f"{c}::{t}" + (f" ({' '.join(sorted(modules[(c, t)]))})" if modules.get((c, t)) else "") for c, t in sorted(binaries))
     say(f"  tests of:   {' '.join(sorted(tested)) or 'none'}" + (f"; test binaries {tb}" if tb else ""))
     for w in cargo_why:
         say(f"    {w}")
@@ -387,5 +407,5 @@ if level == "affected":
         say(f"    ... and {len(why) - 40} more paths")
 elif app:
     say("  app check:  yes")
-for k, v in dict(clippy=" ".join(clippy), nextest=nextest, nextest_build=nextest_build, cases=int(cases), katalog=int(katalog), oracles=int(oracles), regel=int(regel), app=int(app), specs=" ".join(sorted(specs))).items():
+for k, v in dict(clippy=" ".join(clippy), nextest=nextest, cases=int(cases), katalog=int(katalog), oracles=int(oracles), regel=int(regel), app=int(app), specs=" ".join(sorted(specs))).items():
     print(f"{k}={shlex.quote(str(v))}")

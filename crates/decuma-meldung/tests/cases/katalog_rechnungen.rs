@@ -74,10 +74,10 @@ fn kategorie_von(steuerfall: &str) -> Result<&'static str, String> {
 }
 
 fn kategorien() -> Vec<KategorieRegel> {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     // Every rule set of the art (Kategorien live in several, Books 4).
     let inhalt: Vec<serde_json::Value> = alle
-        .into_iter()
+        .iter()
         .filter(|v| v.0 == Art::Kategorie)
         .flat_map(|v| v.3.as_array().cloned().unwrap_or_default())
         .collect();
@@ -2065,7 +2065,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             // The limit on the day of the supply: the version of the rule data valid then (the DB
             // query of rp::kleinbetrag_grenze); before the first version (2007) none is loaded, and
             // the engine grants no relief (rp::KLEINBETRAG_OHNE_REGEL; -027, nicht_berechenbar).
-            let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+            let alle = crate::inhalte();
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
                 let leistung = tag(b, "leistungsdatum")?;
