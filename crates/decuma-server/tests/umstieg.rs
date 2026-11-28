@@ -1379,7 +1379,11 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
                 (110, "14"),
                 (111, "2,00"),
             ],
-            &[(1, "10002"), (2, "\"Beispiel Werkstatt KG\"")],
+            &[
+                (1, "10002"),
+                (2, "\"Beispiel Werkstatt KG\""),
+                (45, "\"GB82WEST12345698765432\""), // leakguard: allow (synthetic example IBAN)
+            ],
             &[
                 (1, "70001"),
                 (2, "\"Muster Papier GmbH\""),
@@ -1474,7 +1478,10 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
     // The person applying sees the account the hash binds (#224).
     assert_eq!(
         a["contacts"][0]["bank_details"],
-        json!([{ "number": "10001", "name": "Muster Handel GmbH", "iban": "DE89370400440532013000", "bic": "COBADEFFXXX" }]), // leakguard: allow
+        json!([
+            { "number": "10001", "name": "Muster Handel GmbH", "iban": "DE89370400440532013000", "bic": "COBADEFFXXX" }, // leakguard: allow
+            { "number": "10002", "name": "Beispiel Werkstatt KG", "iban": "GB82WEST12345698765432", "bic": "" } // leakguard: allow
+        ]),
         "{a}"
     );
     i.ok(
@@ -1563,19 +1570,39 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
             "{grund}"
         );
     }
-    // Take back removes the account (a row of its own) and archives that partner.
+    // Take back removes the accounts it set (a row of its own; the partner is archived), but not
+    // one an administrator changed meanwhile.
+    let gp = i.q(&t, &m, "business_partner.list", json!({})).await;
+    let von = |gp: &Value, nr: &str| {
+        gp["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["number"] == nr)
+            .unwrap()
+            .clone()
+    };
+    let spaeter = "FR1420041010050500013M02606"; // leakguard: allow (synthetic example IBAN)
+    let r: Value = i
+        .http
+        .post(format!("{}/v1/commands/business_partner.set_bank_details", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&json!({ "payload": { "business_partner_id": von(&gp, "10001")["business_partner_id"], "iban": spaeter }, "rationale": "Neue Bankverbindung laut Schreiben" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r["iban"], spaeter, "{r}");
     i.ok(&t, &m, "migration.roll_back", json!({ "umstieg_id": id })).await;
     let gp = i.q(&t, &m, "business_partner.list", json!({})).await;
-    let kunde = gp["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|g| g["number"] == "10001")
-        .unwrap();
+    let (a, b) = (von(&gp, "10001"), von(&gp, "10002"));
     assert_eq!(
-        (&kunde["iban"], kunde["archived_at"].is_null()),
-        (&Value::Null, false),
-        "{kunde}"
+        (&a["iban"], &b["iban"], b["archived_at"].is_null()),
+        (&json!(spaeter), &Value::Null, false),
+        "{gp}"
     );
     i.ende().await;
 }
@@ -1735,7 +1762,11 @@ async fn a_ledger_write_key_cannot_set_the_iban_of_a_partner() {
         json!({ "umstieg_id": uid, "hash": erst["hash"] }),
     )
     .await;
-    i.ok(&t, &m, "migration.add_contacts", zweit).await;
+    i.ok(&t, &m, "migration.add_contacts", zweit.clone()).await;
+    assert_eq!(banken(&i.analyse(&t, &m, &uid).await), [w("70002", neu)]);
+    // The identical file again changes nothing: no question, the account stays.
+    let k = i.ok(&t, &m, "migration.add_contacts", zweit).await;
+    assert_eq!(k["questions"], json!([]), "{k}");
     assert_eq!(banken(&i.analyse(&t, &m, &uid).await), [w("70002", neu)]);
     let k = i
         .ok(

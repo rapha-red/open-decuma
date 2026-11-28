@@ -1089,6 +1089,7 @@ impl Ctx {
         .await?;
         Ok(out)
     }
+    /// Only for a person's own act (owner-only apply).
     /// `ausfuehren` with a Begründung the inner handler also sees (a Command that requires one).
     /// Only for a person's own act (the Umstieg applied by its Inhaber): `ausfuehren` keeps the
     /// outer Begründung for the handler, so a machine origin ("Regel …; bestätigt") never

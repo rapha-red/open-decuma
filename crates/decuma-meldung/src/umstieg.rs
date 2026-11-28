@@ -730,6 +730,7 @@ impl Command for KontakteHinzufuegen {
                 if teil.iter().filter(|x| x.konto == k.konto).count() > 1
                     || kontakte
                         .iter()
+                        .filter(|e| e.source_hash != out.hash)
                         .any(|e| e.bank_details.iter().any(|x| x.number == k.konto))
                 {
                     frage(
@@ -2560,6 +2561,7 @@ impl Command for Anwenden {
             return Err(internal("an Umstieg belongs to a Mandant"));
         };
         let mut partner: Vec<Value> = vec![];
+        let mut bank_rows: Vec<i64> = vec![];
         for k in &a.contacts {
             let (_, bytes) = ablage.lesen(ctx.db(), mandant, &hash_von(&k.hash)?).await?;
             let v = ctx
@@ -2597,6 +2599,14 @@ impl Command for Anwenden {
                         ),
                     )
                     .await?;
+                    // The row this apply wrote: take back removes an account only while it holds.
+                    let nr: i64 = sqlx::query_scalar(
+                        "select max(nr) from geschaeftspartner_bankverbindung where geschaeftspartner_id = $1",
+                    )
+                    .bind(id)
+                    .fetch_one(ctx.db())
+                    .await?;
+                    bank_rows.push(nr);
                 }
             }
             partner.extend(neu);
@@ -2767,7 +2777,7 @@ impl Command for Anwenden {
             .bind(&ids)
             .bind(&p.analyse_hash)
             .bind(ctx.now)
-            .bind(json!({ "partner": partner, "vorgaenge": vorgaenge }))
+            .bind(json!({ "partner": partner, "vorgaenge": vorgaenge, "bank_rows": bank_rows }))
             .execute(ctx.db())
             .await?;
         ctx.emit(
@@ -2858,17 +2868,21 @@ impl Command for Zuruecknehmen {
         // refers to them meanwhile), its Vorgänge in the Eingang are closed. The stored files stay
         // as evidence (GoBD), at reversed Buchungen only.
         let partner: Vec<Uuid> = von(&r.angelegt["partner"]);
-        // An account set by applying is removed with a row of its own (the rows are insert-only,
-        // so such a partner is archived, not deleted).
+        // An account set by applying is removed with a row of its own while it is still the one
+        // that holds (an account an administrator set since stays; this Command is no
+        // administration). The rows are insert-only, so such a partner is archived, not deleted.
+        let bank_rows: Vec<i64> = von(&r.angelegt["bank_rows"]);
         sqlx::query(
             "insert into geschaeftspartner_bankverbindung (mandant_id, id, geschaeftspartner_id, iban, bic, actor, angelegt_am)
              select $2, gen_random_uuid(), g.id, null, null, $3, $4 from geschaeftspartner g
-             where g.id = any($1) and exists (select 1 from geschaeftspartner_bankverbindung x where x.geschaeftspartner_id = g.id)",
+             where g.id = any($1) and (select max(nr) from geschaeftspartner_bankverbindung x
+               where x.geschaeftspartner_id = g.id) = any($5)",
         )
         .bind(&partner)
         .bind(ctx.target.id())
         .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
         .bind(ctx.now)
+        .bind(&bank_rows)
         .execute(ctx.db())
         .await?;
         sqlx::query(

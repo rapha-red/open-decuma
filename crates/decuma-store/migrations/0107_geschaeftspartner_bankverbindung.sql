@@ -1,7 +1,7 @@
 -- #224 (ADR 0052, ADR 0035): the bank account of a Geschäftspartner is where a payment goes:
 -- administration, set only by business_partner.set_bank_details (with a Begründung), apart from
 -- the master data a bookkeeping key may change. Insert-only: the newest row holds (iban null:
--- removed; ties of the same instant by nr), with the Actor who set it.
+-- removed; newest by nr, the order of insertion), with the Actor who set it.
 create table geschaeftspartner_bankverbindung (
   mandant_id uuid not null references mandant,
   id uuid primary key,
