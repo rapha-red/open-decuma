@@ -1274,7 +1274,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
                 let sp = ctx.sprache;
                 let hinweis = p.schwelle.filter(|s| differenz.abs() > *s).map(|_| {
                     sp.pick(
-                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung (antrag.prepare, vorauszahlung_anpassen). That depends on your case.",
+                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung. That depends on your case.",
                         "Die hochgerechnete Steuer weicht um mehr als deine Schwelle von den festgesetzten Vorauszahlungen ab: Anpassung vorbereiten. Das hängt von deinem Fall ab.",
                     )
                     .to_string()

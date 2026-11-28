@@ -41,6 +41,9 @@
   // ---- the form: empty for "neu", filled for a record ----
   const leer = () => ({ name: '', number: '', street: '', postal_code: '', city: '', land: 'DE', sitz: 'inland', email_invoice: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '', beziehung: '' })
   let f = $state(leer())
+  // Proof of the business status of a Kunde outside the EU (§ 3a UStG, Abschnitt 3a.2 Abs. 11 UStAE).
+  let nachweis = $state({ kind: '', date: '' })
+  const drittlandUnternehmer = $derived(rolle === 'kunde' && f.kundenart === 'unternehmer' && (f.land.trim().toUpperCase() || 'DE') !== 'DE' && f.sitz === 'drittland')
   let p = $state<Schemas['PartnerAkte'] | null>(null)
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -63,6 +66,7 @@
         if (rolle === 'lieferant') query('business_partner.get_kuenstler', { business_partner_id: id! }).then((k) => (kue = { kuenstler: k.kuenstler, art: k.kind ?? 'natuerliche_person' }), () => {})
         p = r as typeof p
         f = { ...leer(), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)])), kundenart: r.customer_kind ?? 'unternehmer' }
+        nachweis = { kind: r.business_status_proof?.kind ?? '', date: r.business_status_proof?.date ?? '' }
       },
       (e) => (error = e),
     )
@@ -93,7 +97,8 @@
       ust_idnr: opt(f.ust_idnr),
       steuernummer: opt(f.steuernummer),
       zahlungsziel_tage: f.zahlungsziel_tage === '' ? undefined : Number(f.zahlungsziel_tage),
-      kundenart: rolle === 'kunde' ? f.kundenart : undefined,
+      kundenart: rolle === 'kunde' ? (f.kundenart as 'unternehmer' | 'verbraucher' | 'juristische_person_ohne_unternehmen') : undefined,
+      ...(drittlandUnternehmer && nachweis.kind && nachweis.date ? { business_status_proof: { kind: nachweis.kind as 'authority_certificate' | 'other', date: nachweis.date } } : {}),
       leitweg_id: rolle === 'kunde' ? opt(f.leitweg_id) : undefined,
       e_rechnung: rolle === 'kunde' ? f.e_rechnung || undefined : undefined,
       beziehung: f.beziehung || (p?.beziehung ? 'keine' : undefined),
@@ -154,7 +159,7 @@
       <div class="paar">
         <label class="field"><span>{t('gp.nummer')}</span><input bind:value={f.number} autocomplete="off" /></label>
         {#if rolle === 'kunde'}
-          <label class="field"><span>{t('gp.kundenart')}</span><select bind:value={f.kundenart}><option value="unternehmer">{t('gp.kundenart.unternehmer')}</option><option value="verbraucher">{t('gp.kundenart.verbraucher')}</option></select></label>
+          <label class="field"><span>{t('gp.kundenart')}</span><select bind:value={f.kundenart}><option value="unternehmer">{t('gp.kundenart.unternehmer')}</option><option value="verbraucher">{t('gp.kundenart.verbraucher')}</option><option value="juristische_person_ohne_unternehmen">{t('lo.kundenart.jp')}</option></select></label>
         {/if}
       </div>
       <label class="field"><span>{t('gp.strasse')}</span><input bind:value={f.street} autocomplete="off" /></label>
@@ -168,6 +173,12 @@
           <label class="field"><span>{t('gp.sitz')}</span><select bind:value={f.sitz}>{#each SITZ.slice(1) as x (x)}<option value={x}>{t(`gp.sitz.${x}` as Key)}</option>{/each}</select></label>
         {/if}
       </div>
+      {#if drittlandUnternehmer}
+        <div class="paar">
+          <label class="field"><span use:tip={t('lo.nachweis.tip')}>{t('lo.nachweis')}</span><select bind:value={nachweis.kind} data-testid="gp-nachweis"><option value="">{t('lo.nachweis.keiner')}</option><option value="authority_certificate">{t('lo.nachweis.authority_certificate')}</option><option value="other">{t('lo.nachweis.other')}</option></select></label>
+          <label class="field"><span>{t('lo.nachweis.datum')}</span><input type="date" bind:value={nachweis.date} /></label>
+        </div>
+      {/if}
       <div class="field">
         <label for="gp-ust">{t('gp.ust_idnr')}</label>
         <div class="mit-knopf">

@@ -547,6 +547,9 @@ pub struct Ableitung {
     pub service_kind: Option<ServiceKind>,
     #[serde(default)]
     pub performed_in: Option<Sitz>,
+    /// A Kunde outside the EU stated as `unternehmer` has its proof stored (business_status_proof).
+    #[serde(default)]
+    pub nachweis: bool,
 }
 
 type Frage = (&'static str, &'static str);
@@ -562,8 +565,11 @@ pub fn kategorie_ableiten(a: &Ableitung) -> Result<String, Frage> {
         // § 19 Abs. 1 UStG frees only turnover at home; the place does not depend on the status of
         // the supplier, a place outside the EU stays not taxable (kb leistungsort-dienstleistungen-
         // ausland.md, "Kleinunternehmer"). Anything else keeps the Kleinunternehmer's Kategorie.
+        // A service to a business in another EU state has its place there (§ 3a Abs. 2 UStG): not
+        // taxable at home, so no Kleinunternehmer turnover, the note on the recipient's liability
+        // (§ 14a Abs. 1 UStG, § 19 Abs. 1 Satz 2 excludes only Satz 3; re-ausgang-019).
         return Ok(match ort {
-            Ok(k) if k.starts_with("erloes_drittland_") => k,
+            Ok(k) if k.starts_with("erloes_drittland_") || k == "erloes_eu_unternehmer" => k,
             _ => "erloes_kleinunternehmer".into(),
         });
     }
@@ -601,10 +607,20 @@ fn leistungsort(a: &Ableitung) -> Result<String, Frage> {
     if a.art == ProduktArt::Lieferung {
         return Err(("a Lieferung abroad", "Lieferung ins Ausland"));
     }
+    // A juristische Person with a USt-IdNr. counts as a business for the place (§ 3a Abs. 2 Satz 3
+    // UStG); outside the EU only a business whose proof is stored (Abschnitt 3a.2 Abs. 11 UStAE).
     let b2b = match (a.sitz, a.kundenart, a.ust_idnr) {
-        (Sitz::Eu, Some(Kundenart::Unternehmer), true) => Some("erloes_eu_unternehmer"),
-        (Sitz::Drittland, Some(Kundenart::Unternehmer), _) => Some("erloes_drittland_unternehmer"),
+        (Sitz::Eu, Some(Kundenart::Unternehmer | Kundenart::JuristischePersonOhneUnternehmen), true) => {
+            Some("erloes_eu_unternehmer")
+        }
+        (Sitz::Drittland, Some(Kundenart::Unternehmer), _) if a.nachweis => Some("erloes_drittland_unternehmer"),
         _ => None,
+    };
+    // Stated as no business, or a business outside the EU without its proof (until it is stored).
+    let kein_unternehmen = match a.kundenart {
+        Some(Kundenart::Unternehmer) => a.sitz == Sitz::Drittland && !a.nachweis,
+        Some(_) => true,
+        None => false,
     };
     match (a.service_kind, b2b) {
         (Some(S::Property), _) => match a.performed_in {
@@ -644,7 +660,7 @@ fn leistungsort(a: &Ableitung) -> Result<String, Frage> {
         (Some(S::Catalog), None) => inland(),
         // § 3a Abs. 1 UStG for a Kunde who is no business; a Kunde outside the EU of unstated
         // status is asked, never assumed.
-        (Some(S::Other), None) if a.sitz == Sitz::Eu || a.kundenart == Some(Kundenart::Verbraucher) => inland(),
+        (Some(S::Other), None) if a.sitz == Sitz::Eu || kein_unternehmen => inland(),
         (Some(S::Other), None) => Err((
             "state whether the Kunde is a business with its status shown (Abschnitt 3a.2 Abs. 11 UStAE)",
             "gib an, ob der Kunde ein Unternehmen mit Nachweis ist (Abschnitt 3a.2 Abs. 11 UStAE)",
@@ -701,9 +717,23 @@ pub(crate) async fn behandeln(
                 satz: satz_gegeben.map(|s| satz_text(Some(s))),
                 service_kind: e.service_kind,
                 performed_in: e.performed_in,
+                nachweis: kunde.business_status_proof.is_some(),
             })
             .map_err(|(en, de)| nicht_ableitbar(n, en, de))?,
         };
+        // kb leistungsort-dienstleistungen-ausland.md, "Folgen für die Software" (ustva-ort-011).
+        if e.kategorie.is_none()
+            && kunde.sitz == Sitz::Drittland
+            && kunde.kundenart == Some(Kundenart::Unternehmer)
+            && kunde.business_status_proof.is_none()
+            && kname.starts_with("erloes_inland_")
+        {
+            ctx.warn(
+                "business_status_proof_missing",
+                "The Kunde outside the EU is recorded as a business, but no proof of its status is stored: until it is, the service counts as one to a non-business and is taxed at home. Store the proof (kind, date, Beleg) with the Kunde, then issue the Rechnung.",
+                "Der Kunde außerhalb der EU ist als Unternehmen erfasst, aber ein Nachweis dafür ist nicht gespeichert: bis dahin gilt die Leistung als an einen Nichtunternehmer und ist im Inland steuerpflichtig. Hinterlege den Nachweis (Art, Datum, Beleg) beim Kunden und stelle dann die Rechnung aus.",
+            );
+        }
         let k: &KategorieRegel = kategorien
             .iter()
             .find(|k| k.schluessel == kname && k.richtung == "einnahme")
@@ -733,7 +763,10 @@ pub(crate) async fn behandeln(
                 || e.steuersatz.is_some_and(|s| s > Betrag::ZERO)
                 || !matches!(
                     kname.as_str(),
-                    "erloes_kleinunternehmer" | "erloes_drittland_unternehmer" | "erloes_drittland_nicht_steuerbar"
+                    "erloes_kleinunternehmer"
+                        | "erloes_drittland_unternehmer"
+                        | "erloes_drittland_nicht_steuerbar"
+                        | "erloes_eu_unternehmer"
                 ))
         {
             return Err(ku_steuer());
@@ -1887,6 +1920,7 @@ pub fn zugferd(
         steuernummer: None,
         zahlungsziel_tage: None,
         kundenart: Some(Kundenart::Unternehmer),
+        business_status_proof: None,
         ustid_pruefung: None,
         leitweg_id: None,
         e_rechnung: None,
@@ -2323,8 +2357,8 @@ pub fn frist_14_abs_2(leistung: NaiveDate) -> NaiveDate {
 /// Whether § 14 Abs. 2 Satz 2 UStG obliges to issue this Rechnung within six months: a turnover not
 /// tax-free under § 4 Nr. 8 bis 29 UStG to a business (Nr. 1), a taxable Werklieferung or service
 /// connected with a Grundstück to anyone (Nr. 3). Not taxable at home: whether a duty exists is
-/// open (re-frist-008), so no notice; the EU cases have the earlier day of § 14a UStG. Nr. 2 (a
-/// juristische Person that is no business) is no fact of the product.
+/// open (re-frist-008), so no notice; the EU cases have the earlier day of § 14a UStG. `unternehmer`: the
+/// recipient falls under Nr. 1 or 2 (Kundenart::rechnungspflicht).
 pub fn pflicht_14_abs_2(unternehmer: bool, pos: &[Position]) -> bool {
     pos.iter().any(|p| match p.steuerschluessel.as_str() {
         "UST_19" | "UST_7" => unternehmer || p.service_kind == Some(ServiceKind::Property),
@@ -2987,7 +3021,7 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
             ctx.warn("rechnung_nach_frist_14a", &en, &de);
         }
     } else if let Some(l) = r.leistungstag()
-        && pflicht_14_abs_2(kunde.kundenart == Some(Kundenart::Unternehmer), &r.positionen)
+        && pflicht_14_abs_2(Kundenart::rechnungspflicht(kunde.kundenart), &r.positionen)
         && let Some((en, de)) = frist_14_abs_2_warnung(l, datum)
     {
         // kb rechnungsanforderungen-vorsteuer.md, "Ergebnis": a notice, never a refusal; only from

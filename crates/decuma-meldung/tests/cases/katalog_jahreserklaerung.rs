@@ -1585,6 +1585,43 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The three Wareneingang Konten in the line of the Waren of each year (kb, "Die EÜR als Bericht
+        // über ein doppeltes Journal"): the line of the SKR04 Konto from the year's rule data, the
+        // Vorsteuer in the year's Vorsteuer line, the expenses summed in the year's sum line.
+        "ja-euer-022" => {
+            for (jahr, k) in [(2025, "jahr_2025"), (2026, "jahr_2026")] {
+                let r = abschluss("euer", jahr).ok_or(format!("abschluss euer {jahr}"))?;
+                let f = eu::Formular::aus(&r).ok_or("formular")?;
+                let t = NaiveDate::from_ymd_opt(jahr, 5, 5).unwrap();
+                let mut p = vec![];
+                for v in arr(g, "vorgaenge") {
+                    let konto = v["konto"].as_str().and_then(|x| x.split(' ').next()).ok_or("konto")?;
+                    let zeile = r
+                        .iter()
+                        .find(|x| x["typ"] == "konto" && x["kontenrahmen"] == "skr04" && x["konto"] == konto)
+                        .and_then(|x| x["zeile"].as_u64())
+                        .ok_or(format!("{jahr}: no line for Konto {konto}"))? as u32;
+                    let vst = b(v, "vorsteuer");
+                    p.push(einzel(
+                        zeile,
+                        b(v, "netto").unwrap(),
+                        vst.unwrap_or_default(),
+                        vst.map(|_| f.umsatzsteuer[2]),
+                        t,
+                    ));
+                }
+                let erg = eu::berechnen(jahr, &f, &p, &[]);
+                for (key, soll) in e[k].as_table().ok_or(k)? {
+                    let n: u32 = key
+                        .strip_prefix("zeile_")
+                        .and_then(|x| x.parse().ok())
+                        .ok_or(key.clone())?;
+                    if zeile(&erg, n) != soll.as_str().and_then(|x| x.parse().ok()) {
+                        diff.push(format!("{jahr} {key}: engine {:?}, expected {soll}", zeile(&erg, n)));
+                    }
+                }
+            }
+        }
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {
@@ -3916,6 +3953,7 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         "ja-euer-012" => &["abschluss.euer.skr04.4184"],
         // The lines of 2025 and 2026 side by side: the Wareneingang and the sums of each year's form.
         "ja-euer-021" => &["abschluss.euer.skr04.5200", "abschluss.euer.formular"],
+        "ja-euer-022" => &["abschluss.euer.skr04.5300", "abschluss.euer.skr04.5400"],
         // The limits of § 141 AO: profit above (ja-euer-018), both exactly at the limit (ja-euer-019).
         "ja-euer-019" => &[
             "grenze.buchfuehrungspflicht.gesamtumsatz",

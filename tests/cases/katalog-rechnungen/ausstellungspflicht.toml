@@ -57,3 +57,17 @@ quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „
 norm = "§ 14 Abs. 2, § 3a Abs. 2 UStG; Abschnitt 14.1 Abs. 20 Satz 1 UStAE"
 gegeben = { steuerfall = "nicht steuerbar, Leistungsort im Ausland", empfaenger = "Unternehmer in der Schweiz, Unternehmerbescheinigung liegt vor", leistung_ausgefuehrt = "2026-03-10" }
 erwartet = { rechnung_wird_ausgestellt = true, steuerbetrag = "keiner", pflicht = { status = "nicht_berechenbar" } }
+
+[[fall]]
+id = "re-frist-009"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Ergebnis“ (Pflicht zur Ausstellung)"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1, § 19 Abs. 1 Satz 1 und 2 UStG"
+gegeben = { mandant = { besteuerung = "Kleinunternehmer (§ 19 UStG)" }, steuerfall = "steuerfrei als Kleinunternehmer", empfaenger = "Unternehmer im Inland, für sein Unternehmen", leistung_ausgefuehrt = "2026-03-10" }
+erwartet = { pflicht = true, rechnung_spaetestens = "2026-09-10" }
+
+[[fall]]
+id = "re-frist-010"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Ergebnis“ (Pflicht zur Ausstellung, Ende der Frist)"
+norm = "§ 14 Abs. 2 Satz 2 Nr. 1 UStG; §§ 186, 187 Abs. 1, 188 Abs. 2 und 3 BGB"
+gegeben = { steuerfall = "steuerpflichtige Inlandsleistung", empfaenger = "Unternehmer im Inland, für sein Unternehmen", leistung_ausgefuehrt = "2026-08-31" }
+erwartet = { pflicht = true, rechnung_spaetestens = "2027-02-28", gekennzeichnet_ohne_verschiebung = true }

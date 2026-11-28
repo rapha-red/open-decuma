@@ -1,6 +1,6 @@
-# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/feststellung.toml` of the knowledge base at commit
-# 0f0203a (leakguard: allow), this file only; the other files of the folder stay at QUELLE. Ids, given facts and expected
-# values unchanged; the prose is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/feststellung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "ja-fest-001"

@@ -198,4 +198,7 @@ export const VERWALTUNG2 = {
   'vw.est.keine_vz': { de: 'Für das Jahr sind keine Vorauszahlungen festgesetzt', en: 'No Vorauszahlungen are fixed for the year' },
   'vw.est.speichern': { de: 'Speichern', en: 'Save' },
   'vw.est.rechnen': { de: 'Neu rechnen', en: 'Recompute' },
+  'vw.est.link.einstellungen': { de: 'Zu den Steuer-Einstellungen', en: 'Go to the tax settings' },
+  'vw.est.link.abschluss': { de: 'Zum Jahresabschluss', en: 'Go to the Jahresabschluss' },
+  'vw.est.link.post': { de: 'Bescheid erfassen', en: 'Record the Bescheid' },
 } satisfies Record<string, { de: string; en: string }>

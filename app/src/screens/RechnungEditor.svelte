@@ -140,7 +140,7 @@
   let offen = $state(false)
   const kundeJetzt = $derived(kunden.find((k) => k.business_partner_id === kunde))
   // Asked where it can change the treatment: a Kunde abroad, or a private one (Grundstück, § 14 Abs. 2 UStG).
-  const fragtArt = $derived(!!kundeJetzt && (kundeJetzt.sitz !== 'inland' || kundeJetzt.customer_kind === 'verbraucher'))
+  const fragtArt = $derived(!!kundeJetzt && (kundeJetzt.sitz !== 'inland' || kundeJetzt.customer_kind !== 'unternehmer'))
   const mail = $derived(angaben?.mail_konfiguriert ?? true)
   async function bereit() {
     clearTimeout(timer)

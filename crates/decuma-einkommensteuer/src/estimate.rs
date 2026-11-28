@@ -204,14 +204,14 @@ pub struct Estimate {
 pub const ACTIVITY: Offen = offen(
     "estimate_activity",
     OffenArt::Rueckfrage,
-    "Für einen Betrieb fehlt, ob er ein Gewerbe oder ein freier Beruf ist; davon hängt die Gewerbesteuer ab. Trage es beim Betrieb ein (betrieb.set_activity).",
-    "A Betrieb has no kind of activity (Gewerbe or freier Beruf); the Gewerbesteuer depends on it. Enter it on the Betrieb (betrieb.set_activity).",
+    "Für einen Betrieb fehlt, ob er ein Gewerbe oder ein freier Beruf ist; davon hängt die Gewerbesteuer ab. Trage es in den Steuer-Einstellungen beim Betrieb ein.",
+    "A Betrieb has no kind of activity (Gewerbe or freier Beruf); the Gewerbesteuer depends on it. Enter it on the Betrieb in the tax settings.",
 );
 pub const HEBESATZ: Offen = offen(
     "estimate_hebesatz",
     OffenArt::Rueckfrage,
-    "Für den Gewerbebetrieb fehlt der Hebesatz der Gemeinde; ohne ihn gibt es keine Gewerbesteuer und keine Ermäßigung nach § 35 EStG. Trage ihn ein (closing.set_input, hebesatz).",
-    "The Gewerbebetrieb has no Hebesatz of its municipality; without it there is no Gewerbesteuer and no reduction under § 35 EStG. Enter it (closing.set_input, hebesatz).",
+    "Für den Gewerbebetrieb fehlt der Hebesatz der Gemeinde; ohne ihn gibt es keine Gewerbesteuer und keine Ermäßigung nach § 35 EStG. Trage ihn im Jahresabschluss ein.",
+    "The Gewerbebetrieb has no Hebesatz of its municipality; without it there is no Gewerbesteuer and no reduction under § 35 EStG. Enter it in the Jahresabschluss.",
 );
 pub const MARRIED: Offen = offen(
     "estimate_married",
@@ -228,14 +228,14 @@ pub const NEGATIVE_INCOME: Offen = offen(
 pub const PROFIT_BASIS: Offen = offen(
     "estimate_profit_basis",
     OffenArt::Rueckfrage,
-    "Für eine Hochrechnung sind noch keine drei Monate abgeschlossen, und es gibt weder deine Prognose noch einen Gewinn des Vorjahrs in den Büchern. Gib deinen erwarteten Gewinn des Jahres an (tax_payment.set_estimate_input, forecast).",
-    "Fewer than three months are completed for a projection, and there is neither your forecast nor a profit of the year before in the books. State the profit you expect for the year (tax_payment.set_estimate_input, forecast).",
+    "Für eine Hochrechnung sind noch keine drei Monate abgeschlossen, und es gibt weder deine Prognose noch einen Gewinn des Vorjahrs in den Büchern. Gib deinen erwarteten Gewinn des Jahres an.",
+    "Fewer than three months are completed for a projection, and there is neither your forecast nor a profit of the year before in the books. State the profit you expect for the year.",
 );
 pub const HINZURECHNUNG: Offen = offen(
     "estimate_hinzurechnung",
     OffenArt::Rueckfrage,
-    "Zinsen, Mieten, Pachten, Leasingraten und Lizenzen des Betriebs können zusammen über 200.000 Euro liegen; dann erhöht eine Hinzurechnung die Gewerbesteuer. Gib die Summe dieser Beträge für das Jahr an (tax_payment.set_estimate_input, business, financing_costs).",
-    "Interest, rents, leases and licence fees of the Betrieb may add up to more than 200,000 euros; then an addition raises the Gewerbesteuer. State the sum of these amounts for the year (tax_payment.set_estimate_input, business, financing_costs).",
+    "Zinsen, Mieten, Pachten, Leasingraten und Lizenzen des Betriebs können zusammen über 200.000 Euro liegen; dann erhöht eine Hinzurechnung die Gewerbesteuer. Gib die Summe dieser Beträge für das Jahr an.",
+    "Interest, rents, leases and licence fees of the Betrieb may add up to more than 200,000 euros; then an addition raises the Gewerbesteuer. State the sum of these amounts for the year.",
 );
 pub const HOLDINGS: Offen = offen(
     "estimate_holdings",
@@ -246,8 +246,8 @@ pub const HOLDINGS: Offen = offen(
 pub const PREPAYMENTS: Offen = offen(
     "estimate_prepayments",
     OffenArt::Rueckfrage,
-    "Für das Jahr fehlt der Vorauszahlungsbescheid: ohne die festgesetzten Vorauszahlungen gibt es keine Rücklage je Monat. Erfasse den Bescheid (bescheid.record), oder gib an, dass keine Vorauszahlungen festgesetzt sind (tax_payment.set_estimate_input, prepayments).",
-    "The Vorauszahlungsbescheid of the year is missing: without the fixed Vorauszahlungen there is no monthly reserve. Record the Bescheid (bescheid.record), or state that no Vorauszahlungen were fixed (tax_payment.set_estimate_input, prepayments).",
+    "Für das Jahr fehlt der Vorauszahlungsbescheid: ohne die festgesetzten Vorauszahlungen gibt es keine Rücklage je Monat. Erfasse den Bescheid bei der Post vom Finanzamt, oder gib an, dass keine Vorauszahlungen festgesetzt sind.",
+    "The Vorauszahlungsbescheid of the year is missing: without the fixed Vorauszahlungen there is no monthly reserve. Record the Bescheid with the mail from the Finanzamt, or state that no Vorauszahlungen were fixed.",
 );
 pub const CHURCH_JOINT: Offen = offen(
     "estimate_church_joint",
@@ -266,8 +266,8 @@ pub const NOTE_ESTIMATE: Offen = offen(
 pub const NOTE_VORSORGE: Offen = offen(
     "estimate_vorsorge_missing",
     OffenArt::Rueckfrage,
-    "Vorsorgeaufwendungen nicht berücksichtigt, Schätzung eher zu hoch: gib deine Beiträge zu Kranken-, Pflege- und Rentenversicherung des Jahres an (tax_payment.set_estimate_input, vorsorge).",
-    "Vorsorgeaufwendungen not counted, the estimate errs high: state your health, care and pension contributions of the year (tax_payment.set_estimate_input, vorsorge).",
+    "Vorsorgeaufwendungen nicht berücksichtigt, Schätzung eher zu hoch: gib deine Beiträge zu Kranken-, Pflege- und Rentenversicherung des Jahres an.",
+    "Vorsorgeaufwendungen not counted, the estimate errs high: state your health, care and pension contributions of the year.",
 );
 pub const NOTE_PENSION_CAP: Offen = offen(
     "estimate_pension_cap",
@@ -284,14 +284,14 @@ pub const NOTE_PENSION_REDUCED: Offen = offen(
 pub const NOTE_CHURCH_PLACE: Offen = offen(
     "estimate_church_place",
     OffenArt::Rueckfrage,
-    "In Baden-Württemberg gilt für die römisch-katholische Kirchensteuer in einem Ort ein höherer Satz (9 statt 8 Prozent; als römisch-katholisch ohne Postleitzahl gerechnet mit 9 Prozent). Gib an, ob du römisch-katholisch bist, und deine Postleitzahl (tax_payment.set_estimate_input, church).",
-    "In Baden-Württemberg one place has a higher rate for the Roman Catholic Kirchensteuer (9 instead of 8 percent; as Roman Catholic without a postcode computed at 9 percent). State whether you are Roman Catholic, and your postcode (tax_payment.set_estimate_input, church).",
+    "In Baden-Württemberg gilt für die römisch-katholische Kirchensteuer in einem Ort ein höherer Satz (9 statt 8 Prozent); als römisch-katholisch ohne deine Postleitzahl zeigt die Schätzung keine Kirchensteuer. Gib an, ob du römisch-katholisch bist, und deine Postleitzahl.",
+    "In Baden-Württemberg one place has a higher rate for the Roman Catholic Kirchensteuer (9 instead of 8 percent); as Roman Catholic without your postcode the estimate shows no Kirchensteuer. State whether you are Roman Catholic, and your postcode.",
 );
 pub const NOTE_CHURCH_MISSING: Offen = offen(
     "estimate_church_missing",
     OffenArt::Rueckfrage,
-    "Ohne Kirchensteuer gerechnet: ob du Mitglied einer Kirche bist und in welchem Land du wohnst, steht nicht in deinen Angaben (tax_payment.set_estimate_input, church). Als Mitglied fällt die Steuer höher aus.",
-    "Computed without Kirchensteuer: whether you belong to a church and the Land you live in are not in your details (tax_payment.set_estimate_input, church). As a member the tax is higher.",
+    "Ohne Kirchensteuer gerechnet: ob du Mitglied einer Kirche bist und in welchem Land du wohnst, steht nicht in deinen Angaben. Als Mitglied fällt die Steuer höher aus.",
+    "Computed without Kirchensteuer: whether you belong to a church and the Land you live in are not in your details. As a member the tax is higher.",
 );
 pub const NOTE_CHURCH: Offen = offen(
     "estimate_church",
@@ -332,8 +332,8 @@ pub const NOTE_SINGLE: Offen = offen(
 pub const NOTE_REDUCTION: Offen = offen(
     "estimate_reduction",
     OffenArt::Fachlich,
-    "Die Vorauszahlungen sind höher als die geschätzte Steuer: es ist nichts zurückzulegen. Ob du eine Herabsetzung beantragst, entscheidest du; Decuma bereitet den Antrag nur vor (antrag.prepare, vorauszahlung_anpassen).",
-    "The Vorauszahlungen are higher than the estimated tax: nothing to put aside. Whether you apply for a reduction is your decision; Decuma only prepares the application (antrag.prepare, vorauszahlung_anpassen).",
+    "Die Vorauszahlungen sind höher als die geschätzte Steuer: es ist nichts zurückzulegen. Ob du eine Herabsetzung beantragst, entscheidest du; Decuma bereitet den Antrag nur vor.",
+    "The Vorauszahlungen are higher than the estimated tax: nothing to put aside. Whether you apply for a reduction is your decision; Decuma only prepares the application.",
 );
 pub const NOTE_FURTHER: Offen = offen(
     "estimate_further_changes",
@@ -478,23 +478,24 @@ pub fn kirchensteuer(p: &Parameter, zve: Decimal, children: u32, land: &str) -> 
 
 /// The local exception of the rule data (`kirchensteuer_ausnahme`): Baden-Württemberg, römisch-
 /// katholisch in the postcode 74206, 9 instead of 8 Prozent. Returns the rate when it applies, and
-/// whether to ask: a member of the Land without the denomination is asked and computed at the rate
-/// of the Land; a Roman Catholic without the postcode is asked and computed at the higher rate.
+/// whether to ask, and whether the Kirchensteuer can be estimated: a member of the Land without the
+/// denomination is asked and computed at the rate of the Land; a Roman Catholic without the
+/// postcode is asked and gets no Kirchensteuer until then (vw-sch-023).
 pub fn kirchensteuer_ausnahme(
     p: &Parameter,
     land: &str,
     roman_catholic: Option<bool>,
     postcode: Option<&str>,
-) -> Result<(Option<Decimal>, bool), Fehlt> {
+) -> Result<(Option<Decimal>, bool, bool), Fehlt> {
     if land != p.wert("kirchensteuer_ausnahme", "land")?.as_str().unwrap_or_default() {
-        return Ok((None, false));
+        return Ok((None, false, true));
     }
     let satz = p.d("kirchensteuer_ausnahme", "satz")?;
     let plz = p.wert("kirchensteuer_ausnahme", "postleitzahlen")?;
     Ok(match (roman_catholic, postcode) {
-        (Some(false), _) => (None, false),
-        (None, _) => (None, true),
-        (Some(true), None) => (Some(satz), true),
+        (Some(false), _) => (None, false, true),
+        (None, _) => (None, true, true),
+        (Some(true), None) => (None, true, false),
         (Some(true), Some(x)) => (
             plz.as_array()
                 .into_iter()
@@ -502,6 +503,7 @@ pub fn kirchensteuer_ausnahme(
                 .any(|z| z.as_str() == Some(x))
                 .then_some(satz),
             false,
+            true,
         ),
     })
 }
@@ -619,9 +621,12 @@ pub fn estimate(p: &Parameter, e: &EstimateInput) -> Result<Result<Estimate, Off
         } => {
             notes.push(NOTE_CHURCH);
             let (b, mut k) = kirchensteuer(p, zve, e.children, land)?;
-            let (satz, fragen) = kirchensteuer_ausnahme(p, land, *roman_catholic, postcode.as_deref())?;
+            let (satz, fragen, schaetzen) = kirchensteuer_ausnahme(p, land, *roman_catholic, postcode.as_deref())?;
             if let Some(x) = satz {
                 k = crate::cent_ab(b * x);
+            }
+            if !schaetzen {
+                k = Z;
             }
             if fragen {
                 notes.push(NOTE_CHURCH_PLACE);

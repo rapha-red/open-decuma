@@ -25,6 +25,24 @@ konto = "5200"
 zeile = 29
 norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang"
 
+# Wareneingang 7 Prozent Vorsteuer (SKR04 5300, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a; case ja-euer-022).
+[[eintrag]]
+schluessel = "skr04.5300"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5300"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 7 Prozent Vorsteuer"
+
+# Wareneingang 19 Prozent Vorsteuer (SKR04 5400, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a; case ja-euer-022).
+[[eintrag]]
+schluessel = "skr04.5400"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5400"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 19 Prozent Vorsteuer"
+
 # The sums: income 12 to 22 in Zeile 23 (Kennzahl 159), expenses 24 to 75 in Zeile 76 (Kennzahl
 # 199), the profit in Zeile 98 (Kennzahl 219).
 [[eintrag]]

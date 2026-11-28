@@ -71,3 +71,10 @@ quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt
 norm = "§ 3a Abs. 1 und Abs. 4 Satz 2 Nr. 1 und 3 UStG; Abschnitt 3a.9 Abs. 13 und 15 UStAE"
 erwartet_status = "nicht_berechenbar"
 gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "", netto = "5000.00", leistungsdatum = "2026-11-20", rechnungsdatum = "2026-11-20", gegenpartei = "Privatperson, USA" }] }
+
+[[fall]]
+id = "ustva-ort-011"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Nachweis des Status des Kunden“ und „Folgen für die Software“ (Unternehmernachweis)"
+norm = "§ 3a Abs. 1 und 2 UStG; Abschnitt 3a.2 Abs. 11 UStAE; § 147 Abs. 1 Nr. 5 AO"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "sonstige", netto = "1000.00", leistungsdatum = "2026-09-07", rechnungsdatum = "2026-09-07", gegenpartei = "Unternehmer in Kanada, Nachweis gespeichert: Bescheinigung der Steuerbehörde vom 2026-08-20, Beleg verknüpft" }, { nr = 2, richtung = "Ausgang", leistungsart = "sonstige", steuersatz = "19", netto = "500.00", steuer = "95.00", leistungsdatum = "2026-09-14", rechnungsdatum = "2026-09-14", gegenpartei = "Kunde in Kanada als Unternehmer erfasst, kein Nachweis gespeichert" }] }
+erwartet = { rueckfrage_vor_rechnung = [{ vorgang = 2, frage = "Unternehmernachweis" }], zeitraum = [{ zeitraum = "2026-09", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" }, { kz = "45", zeile = 36, gemeldet = "1000", exakt = "1000.00" }, { kz = "83", zeile = 50, gemeldet = "95.00" }], ergebnis = "Zahllast" }] }

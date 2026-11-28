@@ -581,7 +581,7 @@ pub async fn schaetzung(
         .filter(|(s, r)| r.final_payment.abs() > *s)
         .map(|_| {
             sp.pick(
-                "The estimated tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung der Vorauszahlungen (antrag.prepare, vorauszahlung_anpassen). That depends on your case.",
+                "The estimated tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung der Vorauszahlungen. That depends on your case.",
                 "Die geschätzte Steuer weicht um mehr als deine Schwelle von den festgesetzten Vorauszahlungen ab: Anpassung der Vorauszahlungen vorbereiten. Das hängt von deinem Fall ab.",
             )
             .to_string()

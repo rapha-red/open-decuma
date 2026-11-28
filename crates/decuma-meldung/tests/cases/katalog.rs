@@ -543,7 +543,7 @@ fn ort_schluessel(r: &Regeln, ku: bool, v: &Vorgang) -> Result<Option<String>, S
         .ok_or(format!("no country in {gp:?}"))?;
     let kundenart = if gp.starts_with("Privatperson") || gp.contains("kein Unternehmernachweis") {
         Some(Kundenart::Verbraucher)
-    } else if gp.starts_with("Unternehmer") {
+    } else if gp.starts_with("Unternehmer") || gp.contains("als Unternehmer erfasst") {
         Some(Kundenart::Unternehmer)
     } else {
         None
@@ -562,6 +562,9 @@ fn ort_schluessel(r: &Regeln, ku: bool, v: &Vorgang) -> Result<Option<String>, S
         satz: v.steuersatz.clone(),
         service_kind,
         performed_in,
+        // The proof of the status of a Kunde outside the EU as stored (ustva-ort-011).
+        nachweis: gp.contains("Nachweis gespeichert") && !gp.contains("kein Nachweis")
+            || gp.contains("Unternehmerbescheinigung liegt vor"),
     })
     .map_err(|(en, _)| format!("refused: {en}"))?;
     let e = r

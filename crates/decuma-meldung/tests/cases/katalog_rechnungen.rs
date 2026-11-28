@@ -1212,6 +1212,61 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        // The place outside the EU (re-ausgang-018) and the Kleinunternehmer's service to a business
+        // in another EU state (re-ausgang-019): the Kategorie of the invoice rule, its key and note.
+        // The Zusammenfassende Meldung of a Kleinunternehmer is refused (zm.rs, § 18a Abs. 4 UStG)
+        // and the USt-IdNr. is not demanded on his Rechnung: both are Commands, not this rule.
+        "re-ausgang-018" | "re-ausgang-019" => {
+            use decuma_buchhaltung::partner::{Kundenart, ProduktArt, Sitz};
+            use decuma_buchhaltung::rechnung::{Ableitung, ServiceKind};
+            let ku = id == "re-ausgang-019";
+            let kat = rechnung::kategorie_ableiten(&Ableitung {
+                kleinunternehmer: ku,
+                sitz: if ku { Sitz::Eu } else { Sitz::Drittland },
+                kundenart: Some(if ku {
+                    Kundenart::Unternehmer
+                } else {
+                    Kundenart::Verbraucher
+                }),
+                ust_idnr: ku,
+                art: ProduktArt::Leistung,
+                produkt_kategorie: None,
+                satz: None,
+                service_kind: Some(if ku { ServiceKind::Other } else { ServiceKind::Catalog }),
+                performed_in: None,
+                nachweis: false,
+            })
+            .map_err(|(en, _)| format!("refused: {en}"))?;
+            if s(e, "steuerbetrag") == Some("keiner") {
+                ohne_steuer(r, &kat)?;
+            }
+            let h = rechnung::hinweis_der_kategorie(&kat);
+            let text = h.as_ref().map(|h| h.text.clone()).unwrap_or_default();
+            if let Some(t) = s(e, "gesetzter_hinweis").or(s(e, "pflichthinweis")) {
+                soll("note", text.contains(t), true)?;
+            }
+            for t in liste(e, "nicht_als_hinweis").iter().filter_map(Value::as_str) {
+                soll(&format!("note without {t:?}"), text.contains(t), false)?;
+            }
+            if let Some(b) = e.get("kategorie_kleinunternehmer_erloes").and_then(Value::as_bool) {
+                soll("Kleinunternehmer Kategorie", kat == "erloes_kleinunternehmer", b)?;
+            }
+            if let Some(b) = e.get("hinweis_kleinunternehmerbefreiung").and_then(Value::as_bool) {
+                soll("§ 19 note", h.as_ref().is_some_and(|h| h.code == "kleinunternehmer"), b)?;
+            }
+            // Not in the Gesamtumsatz: the Gesamtumsatz leaves out the NSTB keys (kleinunternehmer.rs).
+            if let Some(b) = e.get("im_gesamtumsatz").and_then(Value::as_bool) {
+                soll("in the Gesamtumsatz", !schluessel_von(&kat)?.starts_with("NSTB"), b)?;
+            }
+            if let Some(d) = s(e, "rechnung_spaetestens") {
+                soll(
+                    "§ 14a day",
+                    rechnung::frist_14a(tag(g, "leistung_ausgefuehrt")?).to_string(),
+                    d.to_string(),
+                )?;
+            }
+            Ok(())
+        }
         x => Err(format!("not expressible: no rule for {x}")),
     }
 }
@@ -1335,11 +1390,17 @@ fn frist_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String> 
         x => kategorie_von(x)?,
     };
     let empfaenger = s(g, "empfaenger").ok_or("empfaenger")?;
-    // The recipient as the master data state it: a business, or else a person.
-    let unternehmer = empfaenger.starts_with("Unternehmer");
-    if empfaenger.contains("nicht Unternehmer") {
-        return Err("not expressible: a juristische Person that is no business (§ 14 Abs. 2 Satz 2 Nr. 2 UStG)".into());
-    }
+    // The recipient as the master data state it: a business, a juristische Person that is none
+    // (a Verein with only its ideal purpose, customer kind of § 14 Abs. 2 Satz 2 Nr. 2 UStG), or a person.
+    use decuma_buchhaltung::partner::Kundenart;
+    let kundenart = if empfaenger.starts_with("Unternehmer") {
+        Some(Kundenart::Unternehmer)
+    } else if empfaenger.contains("nicht Unternehmer") {
+        Some(Kundenart::JuristischePersonOhneUnternehmen)
+    } else {
+        Some(Kundenart::Verbraucher)
+    };
+    let unternehmer = Kundenart::rechnungspflicht(kundenart);
     let schluessel = schluessel_von(kat)?;
     let mut p = position(kat, &schluessel, if schluessel == "UST_19" { "19" } else { "0" });
     // Werklieferung in the person's house: a supply connected with a Grundstück, by the person's choice.

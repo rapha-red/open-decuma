@@ -3359,7 +3359,77 @@ fn schaetzung(f: &Value) -> Result<(), String> {
                 }
             }
         }
-        "vw-sch-019" | "vw-sch-020" | "vw-sch-021" => {
+        // Baden-Württemberg: the rate by denomination and postcode (Bad Wimpfen, rule data
+        // kirchensteuer_ausnahme); without the postcode a Roman Catholic is asked, nothing estimated.
+        "vw-sch-023" => {
+            let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let rk = s(&x, &["religionsgemeinschaft"]).map(|r| r == "römisch-katholisch");
+                let plz = s(&x, &["postleitzahl"]).filter(|p| p.chars().all(|c| c.is_ascii_digit()));
+                let r = rechne(&es::EstimateInput {
+                    year: 2026,
+                    betriebe: vec![frei(Betrag::from(50000))],
+                    church: Church::Member {
+                        land: land.into(),
+                        roman_catholic: rk,
+                        postcode: plz.map(Into::into),
+                    },
+                    ..Default::default()
+                })?
+                .map_err(|o| o.code.to_string())?;
+                let gefragt = r.notes.iter().any(|n| n.code == es::NOTE_CHURCH_PLACE.code);
+                if s(&soll_x, &["rueckfrage"]).is_some() != gefragt {
+                    diff.push(format!("nr {:?}: asked {gefragt}", nr(&x)));
+                }
+                if soll_x.get("kirchensteuer_geschaetzt").and_then(Value::as_bool) == Some(false) {
+                    if !r.kirchensteuer.is_zero() {
+                        diff.push(format!("nr {:?}: Kirchensteuer {}", nr(&x), r.kirchensteuer));
+                    }
+                    continue;
+                }
+                // The rate on the given Bemessung (the tariff tax of the case).
+                let (satz, _, _) = es::kirchensteuer_ausnahme(&p, land, rk, plz).map_err(fehlt)?;
+                let bem = z(g, "tarifliche_einkommensteuer");
+                let k = match satz {
+                    Some(x) => decuma_einkommensteuer::cent_ab(bem * x),
+                    None => decuma_einkommensteuer::veranlagung::kirchensteuer(&p, bem, Some(land)).map_err(fehlt)?,
+                };
+                soll(&soll_x, "bemessung", bem, &mut diff);
+                soll(&soll_x, "kirchensteuer", k, &mut diff);
+            }
+        }
+        // The Altersvorsorge beside wages: own and employer's pension contributions with the
+        // Basisrente up to the Höchstbetrag, minus the tax-free employer's share.
+        "vw-sch-024" => {
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let (an, ag) = (
+                    z(g, "rentenversicherung_arbeitnehmeranteil"),
+                    z(g, "steuerfreier_arbeitgeberanteil_3_nr_62"),
+                );
+                let v = es::vorsorge(
+                    &p,
+                    &VorsorgeInput {
+                        altersvorsorge: z(&x, "basisrente"),
+                        ..Default::default()
+                    },
+                    true,
+                    an,
+                    ag,
+                )
+                .map_err(fehlt)?;
+                soll(
+                    &soll_x,
+                    "altersvorsorge_vor_kappung",
+                    an + ag + z(&x, "basisrente"),
+                    &mut diff,
+                );
+                soll(&soll_x, "altersvorsorge_angesetzt", v.altersvorsorge, &mut diff);
+                soll(&soll_x, "nach_kappung", v.altersvorsorge + ag, &mut diff);
+            }
+        }
+        "vw-sch-019" | "vw-sch-020" | "vw-sch-021" | "vw-sch-022" => {
             let eingaben = liste(g, "eingaben");
             for x in if eingaben.is_empty() { vec![g.clone()] } else { eingaben } {
                 let soll_x = if x.get("nr").is_some() {

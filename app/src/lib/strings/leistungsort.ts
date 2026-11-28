@@ -13,4 +13,11 @@ export const LEISTUNGSORT = {
   'lo.wo.inland': { de: 'In Deutschland', en: 'In Germany' },
   'lo.wo.eu': { de: 'In einem anderen EU-Staat', en: 'In another EU state' },
   'lo.wo.drittland': { de: 'Außerhalb der EU', en: 'Outside the EU' },
+  'lo.kundenart.jp': { de: 'Juristische Person ohne Unternehmen (Behörde, Verein)', en: 'Juristische Person that is no business (authority, Verein)' },
+  'lo.nachweis': { de: 'Nachweis als Unternehmen', en: 'Proof of business status' },
+  'lo.nachweis.tip': { de: 'Für Leistungen außerhalb von Beratung, Übersetzung, Werbung und Ähnlichem zählt ein Kunde außerhalb der EU nur mit Nachweis als Unternehmen. Ohne Nachweis rechnet Decuma mit deutscher Umsatzsteuer. Bewahre den Nachweis als Beleg auf.', en: 'For services other than consulting, translation, advertising and the like, a customer outside the EU counts as a business only with proof. Without it Decuma charges German VAT. Keep the proof as a Beleg.' },
+  'lo.nachweis.keiner': { de: 'kein Nachweis', en: 'no proof' },
+  'lo.nachweis.authority_certificate': { de: 'Bescheinigung der Steuerbehörde des Landes', en: 'Certificate of the tax authority of its country' },
+  'lo.nachweis.other': { de: 'Anderer Nachweis (Registernummer, Handelsregister)', en: 'Other proof (registration number, commercial register)' },
+  'lo.nachweis.datum': { de: 'Datum des Nachweises', en: 'Date of the proof' },
 }

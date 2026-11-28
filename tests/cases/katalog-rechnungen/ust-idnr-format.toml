@@ -63,7 +63,7 @@ id = "re-idnr-009"
 quelle_kb = "kb/umsatzsteuer/ust-idnr-pruefung.md, Abschnitt „Folgen für die Software“ (erster, sechster und siebter Punkt)"
 norm = "§ 18e UStG; Abschnitt 18e.1 UStAE"
 gegeben = { geschaeftspartner = [{ nr = 1, lage = "Formatverstoß bei der Eingabe" }, { nr = 2, lage = "Format in Ordnung, Bestätigungsdienst nicht erreichbar" }, { nr = 3, lage = "Format in Ordnung, Abfrage meldet ungültig" }] }
-erwartet = { ergebnis = [{ nr = 1, sperre = false }, { nr = 2, sperre = false, zustand = "USt-IdNr. nicht bestätigt", wiederholung_angeboten = true, sofortige_wiederholung_in_schleife = false }, { nr = 3, sperre = false, warnung_mit_statustext = true, bewusste_entscheidung_fuer_den_steuerschluessel = true }] }
+erwartet = { ergebnis = [{ nr = 1, sperre = false, hinweis = true }, { nr = 2, sperre = false, zustand = "USt-IdNr. nicht bestätigt", wiederholung_angeboten = true, sofortige_wiederholung_in_schleife = false }, { nr = 3, sperre = false, warnung_mit_statustext = true, bewusste_entscheidung_fuer_den_steuerschluessel = true }] }
 
 [[fall]]
 id = "re-idnr-010"

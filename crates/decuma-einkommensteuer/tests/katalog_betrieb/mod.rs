@@ -760,6 +760,42 @@ fn betriebsausgaben(p: &Parameter, g: &Value, ist: &mut Ist) -> Result<(), Strin
     if !vorsteuer.is_zero() {
         jahr_2026["zeile_58"] = json!(vorsteuer.to_string());
     }
+    // The same lines in the Anlage EÜR 2025 by the rule data's line map (abschluss euer 2025,
+    // entry formular, zeilen_2026: ranges with the offset to 2026).
+    let t: toml::Table = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../regelwerk/abschluss-euer-2025-01-01.toml"),
+    )
+    .unwrap()
+    .parse()
+    .unwrap();
+    let karte: Vec<(i64, i64, i64)> = t["eintrag"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e.get("typ").and_then(|x| x.as_str()) == Some("formular"))
+        .unwrap()["zeilen_2026"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            let r = r.as_array().unwrap();
+            (
+                r[0].as_integer().unwrap(),
+                r[1].as_integer().unwrap(),
+                r[2].as_integer().unwrap(),
+            )
+        })
+        .collect();
+    let mut jahr_2025 = json!({});
+    for (k, v) in jahr_2026.as_object().unwrap() {
+        let z26: i64 = k["zeile_".len()..].parse().unwrap();
+        let z = karte
+            .iter()
+            .find(|(a, b, o)| (a + o..=b + o).contains(&z26))
+            .map_or(z26, |(_, _, o)| z26 - o);
+        jahr_2025[format!("zeile_{z}")] = v.clone();
+    }
+    ist.set("jahr_2025", jahr_2025);
     ist.set("jahr_2026", jahr_2026).set("rueckfrage_zeile", zeile_frage);
     if !n68.is_zero() {
         ist.set("zeile_68", json!({"nicht_abziehbar": n68.to_string()}));

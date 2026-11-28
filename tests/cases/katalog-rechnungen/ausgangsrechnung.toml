@@ -120,3 +120,17 @@ quelle_kb = "kb/accounting/e-rechnung.md, Abschnitt „Nachträglich erzeugte E-
 norm = "§ 14 Abs. 4 Satz 1 Nr. 1, § 14c Abs. 1 UStG; Abschnitt 14c.1 Abs. 4 Satz 5 und 6, Abs. 4a Satz 2 UStAE"
 erwartet_ablehnung = true
 gegeben = { rechnung = { nummer = "RE-2026-0043", ausstellungsdatum = "2026-10-06", format = "PDF mit Zustimmung des Empfängers", leistung_ausgefuehrt = "2026-10-01", anschrift_aussteller_auf_der_rechnung = "Musterweg 1, 12345 Musterstadt" }, stammdaten_heute = { anschrift_aussteller = "Beispielallee 9, 12345 Musterstadt" }, export = { tag = "2026-11-20", format = "XRechnung", verlangt = "mit heutiger Anschrift" } }
+
+[[fall]]
+id = "re-ausgang-018"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Zeile Nichtunternehmer mit Leistungsort im Drittland)"
+norm = "§ 3a Abs. 4 Satz 1, § 14 Abs. 2 Satz 1, § 14a Abs. 1 Satz 1 UStG; Abschnitt 14.1 Abs. 20 Satz 1, Abschnitt 14c.1 Abs. 1 Satz 7 Nr. 4 UStAE"
+gegeben = { steuerfall = "nicht steuerbar, Leistungsort im Ausland", empfaenger = "Privatperson mit Wohnsitz in der Schweiz", leistung = "Übersetzung (§ 3a Abs. 4 Satz 2 Nr. 3 UStG)" }
+erwartet = { steuerbetrag = "keiner", gesetzlicher_pflichthinweis = "keiner nach deutschem Recht", gesetzter_hinweis = "Nicht im Inland steuerbare Leistung (Leistungsort außerhalb der EU)", nicht_als_hinweis = ["steuerfrei", "Steuerschuldnerschaft des Leistungsempfängers"] }
+
+[[fall]]
+id = "re-ausgang-019"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Pflichthinweise auf Ausgangsrechnungen je Fall“ (Zeile Kleinunternehmer, sonstige Leistung an einen Unternehmer in einem anderen EU-Staat); kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt „Folgen für die Software“"
+norm = "§ 3a Abs. 2, § 14a Abs. 1 Satz 1 bis 3, § 18a Abs. 4, § 19 Abs. 1 Satz 1 und 2, Abs. 2 UStG"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Kleinunternehmer (§ 19 UStG)" }, empfaenger = "Unternehmer in Österreich, verwendet seine USt-IdNr.", leistung = "Grafikdesign", leistung_ausgefuehrt = "2026-05-12", netto = "800.00" }
+erwartet = { ort = "Österreich, im Inland nicht steuerbar", kategorie_kleinunternehmer_erloes = false, steuerbetrag = "keiner", pflichthinweis = "Steuerschuldnerschaft des Leistungsempfängers", rechnung_spaetestens = "2026-06-15", ust_idnr_pflicht = false, hinweis_kleinunternehmerbefreiung = false, im_gesamtumsatz = false, zusammenfassende_meldung = false }
