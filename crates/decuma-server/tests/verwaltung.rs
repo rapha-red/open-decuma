@@ -102,6 +102,20 @@ impl I {
         self.geheimnisse.lock().unwrap().insert(email.into(), g);
         t
     }
+    /// A new session of a registered Account (after the clock moved past the old one).
+    async fn anmelden(&self, email: &str) -> String {
+        let g = self.geheimnisse.lock().unwrap()[email].clone();
+        let code = decuma_mandant::totp_code(&g, self.clock.now());
+        let (_, r) = self
+            .post(
+                "/v1/commands/session.sign_in",
+                None,
+                None,
+                json!({ "email": email, "password": PASSWORT, "code": code }),
+            )
+            .await;
+        r["token"].as_str().unwrap().into()
+    }
     /// A GmbH under Soll with a Steuernummer, the Land NW and the Organkreis answered "nein".
     async fn gmbh(&self, email: &str, vaz: &str) -> (String, String) {
         self.gmbh_mit(email, vaz, "skr04").await
@@ -900,6 +914,7 @@ async fn vorauszahlungen_in_den_fristen() {
     assert_eq!(erinnerungen().await, ["vz-koerperschaftsteuer-2027-1"]);
     // Paid early: erledigt and no reminder; the passed, unpaid Gewerbesteuer names its consequence.
     i.clock.set("2027-06-01T08:00:00Z".parse().unwrap());
+    let t = i.anmelden("vzfrist@example.com").await;
     i.ok(
         &t,
         &m,
@@ -912,6 +927,7 @@ async fn vorauszahlungen_in_den_fristen() {
         .await
         .unwrap();
     assert_eq!(erinnerungen().await, ["vz-koerperschaftsteuer-2027-1"]);
+    let t = i.anmelden("vzfrist@example.com").await;
     let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
     let l = vz(&f);
     assert_eq!(l[2].4, "erledigt", "{l:?}");
