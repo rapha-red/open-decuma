@@ -162,7 +162,8 @@ const RECHNUNG: &str = "select r.id, coalesce(r.kunde->>'name', g.name) as name,
         r.zaehler as ord, '#/einnahmen/rechnungen/' || r.id as href
       from rechnung r join geschaeftspartner g on g.id = r.kunde_id";
 
-const KONTAKT: &str = "select id, name, array[nummer, ust_idnr] as refs, null::bigint as nr,
+// A Kontakt's name is its own ref: the whole name ranks it first.
+const KONTAKT: &str = "select id, name, array[nummer, ust_idnr, name] as refs, null::bigint as nr,
         concat_ws(' ', name, nummer, ort, ust_idnr) as hay,
         concat_ws(', ', concat_ws(' ', nummer, name), ort) as line,
         null::date as tag, null::numeric as betrag, null::bigint as ord,

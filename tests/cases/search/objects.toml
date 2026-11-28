@@ -37,8 +37,10 @@ id = "search.object.name_prefix_two_words"
 klasse = "a prefix of two words"
 text = "Telefon Muster"
 reihe = [
-  { kind = "beleg", datum = "2026-05-18" },
-  { kind = "beleg", datum = "2026-03-10" },
+  { kind = "beleg", enthaelt = "Telefon Muster AG", datum = "2026-07-18" },
+  { kind = "beleg", enthaelt = "Telefon Muster AG", datum = "2026-07-17" },
+  { kind = "beleg", enthaelt = "Telefon Muster AG", datum = "2026-07-16" },
+  { kind = "beleg", enthaelt = "Telefon Muster AG T-5", datum = "2026-05-18" },
 ]
 
 [[fall]]
@@ -59,19 +61,23 @@ erste = { kind = "beleg", enthaelt = "Papier Muster KG", betrag = "172.50" }
 
 [[fall]]
 id = "search.object.amount_two_belege_then_buchungen"
-klasse = "the same amount in two Belege and in Buchungen: Belege first"
+klasse = "the same amount in four Belege and in Buchungen: Belege first, newest first"
 text = "238,00"
-menge = [
-  { kind = "beleg", datum = "2026-03-20", betrag = "238.00" },
-  { kind = "beleg", datum = "2026-03-20", betrag = "238.00" },
+reihe = [
+  { kind = "beleg", datum = "2026-08-03", betrag = "238.00" },
+  { kind = "beleg", datum = "2026-07-05", betrag = "238.00" },
+  { kind = "beleg", enthaelt = "Beratung Muster B-1", datum = "2026-03-20", betrag = "238.00" },
+  { kind = "beleg", enthaelt = "Beratung Muster B-1", datum = "2026-03-20", betrag = "238.00" },
 ]
+anzahl = { beleg = 4 }
 nicht = [{ kind = "beleg", betrag = "1238.00" }]
 
 [[fall]]
 id = "search.object.date"
-klasse = "a date: the Buchungen of the day"
+klasse = "a date: the Beleg of the day, then the Buchungen of the day"
 text = "19.03.2026"
-erste = { kind = "buchung", datum = "2026-03-19" }
+erste = { kind = "beleg", datum = "2026-03-19" }
+anzahl = { buchung = 2 }
 nicht = [{ kind = "buchung", datum = "2026-03-18" }]
 
 [[fall]]
@@ -103,9 +109,13 @@ erste = { kind = "contact", enthaelt = "K-001 Beispiel AG" }
 
 [[fall]]
 id = "search.object.invoice_customer"
-klasse = "the first letters of a customer: its invoice (before the Kontakt of the same tier)"
+klasse = "the first letters of a customer: Beleg, invoice and Kontakt of the same tier in the order of the kinds"
 text = "Muster Pleite"
-erste = { kind = "invoice", enthaelt = "Muster Pleite KG" }
+reihe = [
+  { kind = "beleg", enthaelt = "Muster Pleite KG RE-2026-0008" },
+  { kind = "invoice", enthaelt = "Rechnung RE-2026-0008 Muster Pleite KG", betrag = "595.00" },
+  { kind = "contact", enthaelt = "K-005 Muster Pleite KG" },
+]
 
 [[fall]]
 id = "search.object.page_first"

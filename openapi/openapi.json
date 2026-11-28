@@ -38807,7 +38807,7 @@
           },
           "kind": {
             "default": null,
-            "description": "Only this kind (vorgang, beleg, buchung): \"Alle n anzeigen\".",
+            "description": "Only this kind (page, beleg, invoice, contact, buchung, knowledge): \"Alle n anzeigen\".",
             "type": [
               "string",
               "null"
@@ -40217,6 +40217,13 @@
               "null"
             ]
           },
+          "command": {
+            "description": "A function: the Command the page starts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "date": {
             "format": "date",
             "type": [
@@ -40225,11 +40232,16 @@
             ]
           },
           "href": {
+            "description": "The app route; for Wissen the document's address with the section's anchor.",
             "type": "string"
           },
           "id": {
+            "description": "The object; none for a page or a section of Wissen.",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kind": {
             "type": "string"
@@ -40240,7 +40252,6 @@
         },
         "required": [
           "kind",
-          "id",
           "zeile",
           "href"
         ],
@@ -87317,7 +87328,7 @@
             "cookie": []
           }
         ],
-        "summary": "One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.",
+        "summary": "One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).",
         "tags": [
           "search"
         ],
