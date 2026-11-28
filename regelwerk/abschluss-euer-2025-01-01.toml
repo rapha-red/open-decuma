@@ -1,0 +1,131 @@
+# The Einnahmenüberschussrechnung of Wirtschaftsjahr 2025 (issue #222): which Konto and
+# Steuerschlüssel feed which line of the Anlage EÜR 2025, schema as in abschluss-euer-2026-01-01.toml.
+# kb jahresabschluss/euer-und-anlage-aveuer.md, "Anlage EÜR und Anlage AVEÜR 2025 (Wirtschaftsjahr
+# 2025)": lines 1 to 26 and 28 as 2026; Waren 2025 Zeile 27 (2026 Zeile 29); every other line from 29
+# on is the 2026 number minus one; labels and Kennzahlen are those of 2026. Anlage AVEÜR 2025: same
+# lines and groups, Zeile 63 transferred into Zeile 33 of the Anlage EÜR. Catalog case ja-euer-021.
+art = "abschluss"
+kennung = "euer"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2025-08-29-anlage-EUER-2025.pdf?__blob=publicationFile&v=1"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # line numbers of the Anlage EÜR 2025 through the kb (line-by-line comparison with 2026); Konten as in 2026
+zweite_ableitung = true # catalog case ja-euer-021, derived from the kb without the rule data
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr04.4400"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "4400"
+zeile = 15
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 15 (umsatzsteuerpflichtige Betriebseinnahmen)"
+
+[[eintrag]]
+schluessel = "skr04.4184"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "4184"
+zeile = 12
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 12 (Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer)"
+
+# Wareneingang (SKR04 5200, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a).
+[[eintrag]]
+schluessel = "skr04.5200"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5200"
+zeile = 27
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 27 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang"
+
+# Wareneingang 7 Prozent Vorsteuer (SKR04 5300, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a; case ja-euer-022).
+[[eintrag]]
+schluessel = "skr04.5300"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5300"
+zeile = 27
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 27 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 7 Prozent Vorsteuer"
+
+# Wareneingang 19 Prozent Vorsteuer (SKR04 5400, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a; case ja-euer-022).
+[[eintrag]]
+schluessel = "skr04.5400"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5400"
+zeile = 27
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 27 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 19 Prozent Vorsteuer"
+
+[[eintrag]]
+schluessel = "skr04.6310"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6310"
+zeile = 39
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 39 (Miete für Geschäftsräume); Konto Miete für Räume"
+
+[[eintrag]]
+schluessel = "skr04.6805"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6805"
+zeile = 43
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 43 (Telekommunikation); Konto Telefon, Mobilfunk und Internet"
+
+[[eintrag]]
+schluessel = "skr04.6821"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6821"
+zeile = 45
+norm = "Anleitung zur Anlage EÜR 2025, Zeile 45 (Fortbildungskosten); Konto Fortbildung"
+
+[[eintrag]]
+schluessel = "steuer"
+typ = "steuer"
+steuer = 17
+vorsteuer = 57
+norm = "Anleitung zur Anlage EÜR 2025, Zeilen 17 und 57; § 11 EStG"
+
+[[eintrag]]
+schluessel = "finanzamt.skr04"
+typ = "finanzamt"
+kontenrahmen = "skr04"
+konto = "3820"
+abfluss = 58
+zufluss = 18
+norm = "Anleitung zur Anlage EÜR 2025, Zeilen 18 und 58; H 11 EStH (zehn Tage)"
+
+[[eintrag]]
+schluessel = "einkunftsart"
+typ = "einkunftsart"
+zeile = 8
+freiberuflich = 3
+gewerbebetrieb = 2
+norm = "Anlage EÜR 2025, Zeile 8 (1 Land- und Forstwirtschaft, 2 Gewerbebetrieb, 3 selbständige Arbeit)"
+
+[[eintrag]]
+schluessel = "anlage"
+typ = "anlage"
+linear = 33
+gwg = 36
+norm = "Anleitung zur Anlage AVEÜR 2025 (Zeile 63 in Zeile 33); Anleitung zur Anlage EÜR 2025, Zeile 36"
+
+# The sums: income 12 to 22 in Zeile 23 (Kennzahl 159), expenses 24 to 74 in Zeile 75 (Kennzahl
+# 199), the profit in Zeile 97 (Kennzahl 219). zeilen_2026: (first, last, offset) to the line of the
+# Anlage EÜR 2026 with the same label.
+[[eintrag]]
+schluessel = "formular"
+typ = "formular"
+einnahmen = [12, 22]
+summe_einnahmen = 23
+ausgaben = [24, 74]
+summe_ausgaben = 75
+gewinn = 97
+zeilen_2026 = [[1, 26, 0], [27, 27, 2], [28, 28, 0], [29, 107, 1]]
+norm = "Anlage EÜR 2025, Zeilen 23, 75 und 97; BMF-Schreiben vom 29.08.2025"

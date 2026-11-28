@@ -108,6 +108,9 @@ pub async fn gesamtumsatz_des_betriebs(ctx: &mut Ctx, jahr: i32, betrieb: Uuid) 
     gesamtumsatz_von(ctx, jahr, Some(betrieb), false).await
 }
 
+/// With `ausnahmen` (the Kleinunternehmer limit) not taxable receipts (keys NSTB_*: place of the
+/// service abroad) do not count: § 19 Abs. 2 UStG sums the steuerbare Umsätze (kb
+/// umsatzsteuer/leistungsort-dienstleistungen-ausland.md, "Kleinunternehmer"; ustva-ort-008, re-ausgang-019).
 async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausnahmen: bool) -> Result<Betrag, Error> {
     let summe: Betrag = sqlx::query_scalar(concat!(
         "with rolle as (",
@@ -118,7 +121,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
                  where z2.art = 'forderung' and z2.weg <> 'verrechnung' and z2.posten_id <> z2.buchung_id and extract(year from z2.datum) = $1
                    and l.seite = 'soll' and l.rolle = 'basis' and l.steuerschluessel in (
                      select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
-                     where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')
+                     where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang' and (not $3 or k->>'schluessel' not like 'NSTB%'))
                    and not exists (select 1 from buchung s where s.storno_von = z2.buchung_id)
                    and ($2::uuid is null or exists (select 1 from buchung pb where pb.id = z2.posten_id and pb.betrieb_id = $2))), 0)
          from zahlung z
@@ -126,7 +129,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
            select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
                     filter (where l.rolle = 'basis' and l.steuerschluessel in (
                       select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
-                      where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')), 0) as entgelt,
+                      where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang' and (not $3 or k->>'schluessel' not like 'NSTB%'))), 0) as entgelt,
                   coalesce(sum(l.betrag) filter (where l.seite = 'soll' and exists (
                     select 1 from rolle ro join buchung pb on pb.betrieb_id = ro.betrieb_id
                     where pb.id = l.buchung_id and ro.rolle = 'forderungen' and ro.konto = l.konto)), 0) as brutto
@@ -137,7 +140,7 @@ async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausna
            select coalesce(sum(case when l.seite = 'haben' then l.betrag else -l.betrag end)
                     filter (where l.rolle = 'basis' and l.steuerschluessel in (
                       select k->>'schluessel' from regelwerk_version r, jsonb_array_elements(r.inhalt) k
-                      where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang')), 0) as entgelt
+                      where r.art = 'steuerschluessel' and k->>'richtung' = 'ausgang' and (not $3 or k->>'schluessel' not like 'NSTB%'))), 0) as entgelt
            from buchungszeile l where l.buchung_id = z.buchung_id) a
          where z.art in ('forderung', 'anzahlung') and z.weg <> 'verrechnung' and extract(year from z.datum) = $1
            and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)

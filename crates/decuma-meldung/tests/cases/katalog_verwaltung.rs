@@ -1756,8 +1756,8 @@ fn folgt_aus(f: &Value) -> Result<(), String> {
             }
         }
         "vw-bescheid-011" => {
-            let def = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
-                .into_iter()
+            let def = crate::inhalte()
+                .iter()
                 .find(|v| {
                     v.0 == decuma_regelwerk::Art::Formulardefinition
                         && v.1 == "ust2a"
@@ -3038,6 +3038,510 @@ fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
+/// The running tax estimate of a person (vw-sch-*): decuma_einkommensteuer::estimate over the rule
+/// data `einkommensteuer veranlagung` 2026 with its Nachtrag.
+fn schaetzung(f: &Value) -> Result<(), String> {
+    use decuma_einkommensteuer::estimate::{self as es, Church, OtherIncome, ProfitBasis, VorsorgeInput, Wages};
+    use decuma_einkommensteuer::veranlagung::{Betrieb, Einkunftsart};
+    let p = decuma_einkommensteuer::Parameter::aus_inhalt(
+        2026,
+        &decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+            .into_iter()
+            .find(|x| {
+                x.0 == decuma_regelwerk::Art::Einkommensteuer && x.1 == "veranlagung" && x.2.to_string() == "2026-01-01"
+            })
+            .ok_or("rule data einkommensteuer veranlagung 2026")?
+            .3,
+    );
+    let id = s(f, &["id"]).unwrap_or_default();
+    let leer = Value::Table(Default::default());
+    let at = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Table(Default::default()));
+    let g = &at(f, "gegeben");
+    let e = &at(f, "erwartet");
+    let bt = |v: &Value, k: &str| s(v, &[k]).and_then(|x| x.parse::<Betrag>().ok());
+    let z = |v: &Value, k: &str| bt(v, k).unwrap_or_default();
+    let ja = |v: &Value, k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let liste = |v: &Value, k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    let nr = |v: &Value| v.get("nr").and_then(Value::as_integer);
+    let ergebnis = |n: Option<i64>| {
+        liste(e, "ergebnisse")
+            .into_iter()
+            .find(|x| nr(x) == n)
+            .unwrap_or(leer.clone())
+    };
+    let fehlt = |x: decuma_einkommensteuer::Fehlt| x.to_string();
+    let basis_name = |b: ProfitBasis| match b {
+        ProfitBasis::Projection | ProfitBasis::FullYear => "Hochrechnung",
+        ProfitBasis::Forecast => "Prognose der Person",
+        ProfitBasis::Questionnaire => "Fragebogen",
+        ProfitBasis::PreviousYear => "Vorjahr",
+    };
+    let mut diff = vec![];
+    let today = d(g, "stichtag");
+    let gewerbe = |gewinn: Betrag| Betrieb {
+        bezeichnung: "Betrieb".into(),
+        einkunftsart: Some(Einkunftsart::Gewerbebetrieb),
+        gewinn,
+        hebesatz: Some(Betrag::from(400)),
+        ..Default::default()
+    };
+    let frei = |gewinn: Betrag| Betrieb {
+        einkunftsart: Some(Einkunftsart::SelbstaendigeArbeit),
+        hebesatz: None,
+        ..gewerbe(gewinn)
+    };
+    let rechne = |i: &es::EstimateInput| es::estimate(&p, i).map_err(fehlt);
+    match id {
+        "vw-sch-001" | "vw-sch-002" | "vw-sch-004" | "vw-sch-005" => {
+            // The profit of the completed months as the caller cuts it (the running month left out).
+            let bis_monat = g
+                .as_table()
+                .into_iter()
+                .flatten()
+                .find(|(k, _)| k.starts_with("gewinn_") && !k.contains("stichtag"))
+                .and_then(|(_, v)| v.as_str()?.parse::<Betrag>().ok())
+                .ok_or("gewinn")?;
+            let r = es::project_profit(&es::ProfitFacts {
+                year: 2026,
+                today: today.ok_or("stichtag")?,
+                start: d(g, "beginn_der_taetigkeit"),
+                profit_completed: bis_monat,
+                depreciation: if ja(g, "abschreibung_gebucht") {
+                    Betrag::ZERO
+                } else {
+                    z(g, "abschreibung_des_jahres_laut_anlagenverzeichnis")
+                },
+                forecast: bt(g, "prognose_der_person"),
+                ..Default::default()
+            })
+            .map_err(|o| o.code.to_string())?;
+            if s(e, &["grundlage"]) != Some(basis_name(r.basis)) {
+                diff.push(format!("grundlage {:?}", r.basis));
+            }
+            for (k, v) in [
+                ("abgeschlossene_monate", r.completed_months),
+                ("monate_der_taetigkeit_im_jahr", r.activity_months),
+            ] {
+                if let Some(x) = e.get(k).and_then(Value::as_integer)
+                    && x != v as i64
+                {
+                    diff.push(format!("{k}: {v}, expected {x}"));
+                }
+            }
+            soll(e, "hochgerechneter_gewinn", r.profit, &mut diff);
+            soll(e, "gewinn", r.profit, &mut diff);
+        }
+        "vw-sch-003" => {
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let r = es::project_profit(&es::ProfitFacts {
+                    year: 2026,
+                    today: today.ok_or("stichtag")?,
+                    start: ja(&x, "gruendungsjahr")
+                        .then(|| chrono::NaiveDate::from_ymd_opt(2026, 1, 1))
+                        .flatten(),
+                    profit_completed: z(g, "gewinn_januar"),
+                    forecast: bt(&x, "prognose_der_person"),
+                    questionnaire: bt(&x, "schaetzung_fragebogen"),
+                    previous_year: bt(&x, "gewinn_vorjahr"),
+                    ..Default::default()
+                });
+                match (r, ja(&soll_x, "rueckfrage")) {
+                    (Ok(r), false) => {
+                        if s(&soll_x, &["grundlage"]) != Some(basis_name(r.basis)) {
+                            diff.push(format!("nr {:?}: grundlage {:?}", nr(&x), r.basis));
+                        }
+                        soll(&soll_x, "gewinn", r.profit, &mut diff);
+                    }
+                    (Err(o), true) if o.code == es::PROFIT_BASIS.code => {}
+                    (r, _) => diff.push(format!("nr {:?}: {r:?}", nr(&x))),
+                }
+            }
+        }
+        "vw-sch-006" | "vw-sch-008" | "vw-sch-009" => {
+            let kv = &at(g, "krankenversicherung");
+            let vorsorge =
+                (!g.get("vorsorge_angegeben").is_some_and(|v| v.as_bool() == Some(false))).then(|| VorsorgeInput {
+                    altersvorsorge: z(&at(g, "altersvorsorge"), "beitrag"),
+                    kv: z(kv, "beitrag"),
+                    krankengeld: ja(kv, "anspruch_auf_krankengeld"),
+                    pv: z(g, "pflegeversicherung"),
+                    sonstige: z(g, "sonstige_vorsorge"),
+                    zuschuss: ja(kv, "zuschuss_oder_beihilfe"),
+                });
+            let x = rechne(&es::EstimateInput {
+                year: 2026,
+                betriebe: vec![frei(Betrag::from(50000))],
+                vorsorge,
+                church: Church::NoMember,
+                ..Default::default()
+            })?
+            .map_err(|o| o.code.to_string())?;
+            soll(
+                e,
+                "hoechstbetrag_nr_3_und_3a",
+                x.vorsorge.hoechstbetrag_nr_3_und_3a,
+                &mut diff,
+            );
+            soll(
+                e,
+                "kranken_und_pflege_angesetzt",
+                x.vorsorge.kranken_und_pflege,
+                &mut diff,
+            );
+            soll(e, "altersvorsorge_angesetzt", x.vorsorge.altersvorsorge, &mut diff);
+            soll(e, "vorsorge_angesetzt", x.vorsorge.total, &mut diff);
+            soll(
+                e,
+                "sonderausgaben_pauschbetrag",
+                x.sonderausgaben_pauschbetrag,
+                &mut diff,
+            );
+            soll(e, "sonderausgaben_gesamt", x.sonderausgaben, &mut diff);
+            let gefragt = x.notes.iter().any(|n| n.code == es::NOTE_VORSORGE.code);
+            if ja(e, "gefragt") != gefragt {
+                diff.push(format!("asked {gefragt}"));
+            }
+        }
+        "vw-sch-007" => {
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let v = es::vorsorge(
+                    &p,
+                    &VorsorgeInput {
+                        kv: z(&x, "basisbeitraege_kranken_und_pflege"),
+                        krankengeld: ja(&x, "anspruch_auf_krankengeld"),
+                        sonstige: z(&x, "sonstige_vorsorge"),
+                        zuschuss: ja(&x, "zuschuss_oder_beihilfe"),
+                        ..Default::default()
+                    },
+                    true,
+                    Betrag::ZERO,
+                    Betrag::ZERO,
+                )
+                .map_err(fehlt)?;
+                soll(
+                    &soll_x,
+                    "hoechstbetrag_nr_3_und_3a",
+                    v.hoechstbetrag_nr_3_und_3a,
+                    &mut diff,
+                );
+                soll(&soll_x, "kranken_und_pflege_angesetzt", v.kranken_und_pflege, &mut diff);
+            }
+        }
+        // A Gewerbebetrieb of 50.036 gives the zvE 50.000 and an Ermäßigung nach § 35: the
+        // Bemessung stays the tariff tax before it.
+        "vw-sch-010" => {
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let church = if ja(&x, "kirchenmitglied") {
+                    Church::Member {
+                        land: land_code(s(&x, &["wohnsitz_land"]).unwrap_or_default())
+                            .ok_or("land")?
+                            .into(),
+                        roman_catholic: None,
+                        postcode: None,
+                    }
+                } else {
+                    Church::NoMember
+                };
+                let r = rechne(&es::EstimateInput {
+                    year: 2026,
+                    betriebe: vec![gewerbe(Betrag::from(50036))],
+                    church,
+                    ..Default::default()
+                })?
+                .map_err(|o| o.code.to_string())?;
+                if z(g, "tarifliche_einkommensteuer") != r.tarifliche_einkommensteuer || r.ermaessigung_35.is_zero() {
+                    diff.push(format!(
+                        "tariff {} § 35 {}",
+                        r.tarifliche_einkommensteuer, r.ermaessigung_35
+                    ));
+                }
+                soll(&soll_x, "bemessung", r.kirchensteuer_bemessung, &mut diff);
+                soll(&soll_x, "kirchensteuer", r.kirchensteuer, &mut diff);
+            }
+        }
+        "vw-sch-011" => {
+            let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
+            let (bem, kist) = es::kirchensteuer(&p, z(g, "zu_versteuerndes_einkommen"), 1, land).map_err(fehlt)?;
+            soll(e, "bemessung", bem, &mut diff);
+            soll(e, "kirchensteuer", kist, &mut diff);
+        }
+        "vw-sch-013" | "vw-sch-015" => {
+            let gewinn = bt(g, "steuerpflichtiger_gewinn").ok_or("gewinn")?;
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let grenze: Betrag = ["schuldzinsen", "mieten_pachten_leasing", "lizenzen"]
+                    .iter()
+                    .map(|k| z(&x, k))
+                    .sum();
+                soll(&soll_x, "obere_grenze", grenze, &mut diff);
+                let r = rechne(&es::EstimateInput {
+                    year: 2026,
+                    betriebe: vec![gewerbe(gewinn)],
+                    church: Church::NoMember,
+                    gewerbe: es::GewerbeFacts {
+                        financing_upper_bound: grenze,
+                        real_estate: ja(&x, "grundbesitz_im_betriebsvermoegen"),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                })?;
+                let r = match (r, ja(&soll_x, "rueckfrage")) {
+                    (Err(o), true) if o.code == es::HINZURECHNUNG.code => continue,
+                    (Ok(r), false) => r,
+                    (r, _) => {
+                        diff.push(format!("nr {:?}: {:?}", nr(&x), r.err().map(|o| o.code)));
+                        continue;
+                    }
+                };
+                let gw = r.betriebe[0].gewerbesteuer.as_ref().ok_or("gewerbesteuer")?;
+                // The Gewerbeertrag is the profit, rounded down to 100 Euro only for the Messbetrag.
+                soll(&soll_x, "gewerbeertrag", r.betriebe[0].profit_year, &mut diff);
+                if gw.gewerbeertrag != (gewinn / Betrag::ONE_HUNDRED).floor() * Betrag::ONE_HUNDRED {
+                    diff.push(format!("gewerbeertrag {}", gw.gewerbeertrag));
+                }
+                let note = |c: &str| r.notes.iter().any(|n| n.code == c);
+                if s(&soll_x, &["annahme_genannt"]).is_some() && !note(es::NOTE_GEWERBEERTRAG.code) {
+                    diff.push("assumption not stated".into());
+                }
+                if soll_x
+                    .get("hinweis_kuerzung")
+                    .and_then(Value::as_bool)
+                    .is_some_and(|h| h != note(es::NOTE_REAL_ESTATE.code))
+                {
+                    diff.push(format!("nr {:?}: hint on the Kürzung", nr(&x)));
+                }
+            }
+        }
+        "vw-sch-016" | "vw-sch-017" => {
+            let w = &at(g, "andere_einkuenfte");
+            let k = &at(g, "kapitalertraege_mit_abgeltungsteuer");
+            let r = rechne(&es::EstimateInput {
+                year: 2026,
+                betriebe: vec![frei(z(g, "gewinn_betrieb"))],
+                other_income: OtherIncome {
+                    wages: bt(w, "arbeitslohn_einkuenfte").map(|income| Wages {
+                        income,
+                        lohnsteuer: z(w, "lohnsteuer_einbehalten"),
+                        pension_cap_reduced: Some(false),
+                        ..Default::default()
+                    }),
+                    in_tariff: z(w, "uebrige_einkuenfte_im_tarif"),
+                    capital_income: bt(k, "ertraege").map(|income| es::CapitalIncome {
+                        income,
+                        kapitalertragsteuer: z(k, "kapitalertragsteuer"),
+                    }),
+                },
+                church: Church::NoMember,
+                ..Default::default()
+            })?
+            .map_err(|o| o.code.to_string())?;
+            soll(e, "summe_der_einkuenfte", r.summe_der_einkuenfte, &mut diff);
+            soll(e, "anzurechnende_lohnsteuer", r.tax_withheld, &mut diff);
+            soll(e, "angerechnete_kapitalertragsteuer", r.tax_withheld, &mut diff);
+        }
+        "vw-sch-018" => {
+            for x in liste(g, "eingaben") {
+                let r = rechne(&es::EstimateInput {
+                    year: 2026,
+                    betriebe: vec![frei(z(g, "gewinn_betrieb"))],
+                    other_income: OtherIncome {
+                        in_tariff: z(&x, "uebrige_einkuenfte_im_tarif"),
+                        ..Default::default()
+                    },
+                    joint: s(&x, &["veranlagung"]) == Some("Zusammenveranlagung"),
+                    ..Default::default()
+                })?;
+                if r.is_ok() {
+                    diff.push(format!("nr {:?}: a figure", nr(&x)));
+                }
+            }
+        }
+        // Baden-Württemberg: the rate by denomination and postcode (Bad Wimpfen, rule data
+        // kirchensteuer_ausnahme); without the postcode a Roman Catholic is asked, nothing estimated.
+        "vw-sch-023" => {
+            let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let rk = s(&x, &["religionsgemeinschaft"]).map(|r| r == "römisch-katholisch");
+                let plz = s(&x, &["postleitzahl"]).filter(|p| p.chars().all(|c| c.is_ascii_digit()));
+                let r = rechne(&es::EstimateInput {
+                    year: 2026,
+                    betriebe: vec![frei(Betrag::from(50000))],
+                    church: Church::Member {
+                        land: land.into(),
+                        roman_catholic: rk,
+                        postcode: plz.map(Into::into),
+                    },
+                    ..Default::default()
+                })?
+                .map_err(|o| o.code.to_string())?;
+                let gefragt = r.notes.iter().any(|n| n.code == es::NOTE_CHURCH_PLACE.code);
+                if s(&soll_x, &["rueckfrage"]).is_some() != gefragt {
+                    diff.push(format!("nr {:?}: asked {gefragt}", nr(&x)));
+                }
+                if soll_x.get("kirchensteuer_geschaetzt").and_then(Value::as_bool) == Some(false) {
+                    if !r.kirchensteuer.is_zero() {
+                        diff.push(format!("nr {:?}: Kirchensteuer {}", nr(&x), r.kirchensteuer));
+                    }
+                    continue;
+                }
+                // The rate on the given Bemessung (the tariff tax of the case).
+                let (satz, _, _) = es::kirchensteuer_ausnahme(&p, land, rk, plz).map_err(fehlt)?;
+                let bem = z(g, "tarifliche_einkommensteuer");
+                let k = match satz {
+                    Some(x) => decuma_einkommensteuer::cent_ab(bem * x),
+                    None => decuma_einkommensteuer::veranlagung::kirchensteuer(&p, bem, Some(land)).map_err(fehlt)?,
+                };
+                soll(&soll_x, "bemessung", bem, &mut diff);
+                soll(&soll_x, "kirchensteuer", k, &mut diff);
+            }
+        }
+        // The Altersvorsorge beside wages: own and employer's pension contributions with the
+        // Basisrente up to the Höchstbetrag, minus the tax-free employer's share.
+        "vw-sch-024" => {
+            for x in liste(g, "eingaben") {
+                let soll_x = ergebnis(nr(&x));
+                let (an, ag) = (
+                    z(g, "rentenversicherung_arbeitnehmeranteil"),
+                    z(g, "steuerfreier_arbeitgeberanteil_3_nr_62"),
+                );
+                let v = es::vorsorge(
+                    &p,
+                    &VorsorgeInput {
+                        altersvorsorge: z(&x, "basisrente"),
+                        ..Default::default()
+                    },
+                    true,
+                    an,
+                    ag,
+                )
+                .map_err(fehlt)?;
+                soll(
+                    &soll_x,
+                    "altersvorsorge_vor_kappung",
+                    an + ag + z(&x, "basisrente"),
+                    &mut diff,
+                );
+                soll(&soll_x, "altersvorsorge_angesetzt", v.altersvorsorge, &mut diff);
+                soll(&soll_x, "nach_kappung", v.altersvorsorge + ag, &mut diff);
+            }
+        }
+        "vw-sch-019" | "vw-sch-020" | "vw-sch-021" | "vw-sch-022" => {
+            let eingaben = liste(g, "eingaben");
+            for x in if eingaben.is_empty() { vec![g.clone()] } else { eingaben } {
+                let soll_x = if x.get("nr").is_some() {
+                    ergebnis(nr(&x))
+                } else {
+                    e.clone()
+                };
+                let tag = d(&x, "stichtag").ok_or("stichtag")?;
+                let gs = &at(g, "geschaetzt");
+                // Per creditor: Finanzamt (Einkommensteuer, Zuschläge, minus tax withheld), Gemeinde.
+                let finanzamt = bt(&x, "geschaetzte_abschlusszahlung").unwrap_or_else(|| {
+                    ["einkommensteuer_nach_35", "solidaritaetszuschlag", "kirchensteuer"]
+                        .iter()
+                        .map(|k| z(gs, k))
+                        .sum::<Betrag>()
+                        - z(g, "steuerabzugsbetraege")
+                });
+                let gemeinde = z(gs, "gewerbesteuer");
+                // The plan of the Vorauszahlungsbescheid: the statutory dates of the year (rule data
+                // `verwaltung zahlungen`), paid as `gezahlt` lists.
+                let gezahlt: Vec<String> = liste(g, "gezahlt")
+                    .iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect();
+                let b = &at(g, "vorauszahlungsbescheid");
+                let vz = g.get("vorauszahlungsbescheid").and_then(Value::as_table).map(|_| {
+                    let mut v = vec![];
+                    for (tax, k, tage) in [
+                        (
+                            "Einkommensteuer",
+                            "einkommensteuer_je_termin",
+                            [(3, 10), (6, 10), (9, 10), (12, 10)],
+                        ),
+                        (
+                            "Gewerbesteuer",
+                            "gewerbesteuer_je_termin",
+                            [(2, 15), (5, 15), (8, 15), (11, 15)],
+                        ),
+                    ] {
+                        let Some(amount) = bt(b, k) else { continue };
+                        for (m, t) in tage {
+                            let due = chrono::NaiveDate::from_ymd_opt(2026, m, t).unwrap_or_default();
+                            v.push(es::Prepayment {
+                                due,
+                                tax: tax.into(),
+                                amount,
+                                paid: gezahlt.iter().any(|x| x.starts_with(&format!("{due} {tax}"))),
+                            });
+                        }
+                    }
+                    v.sort_by_key(|x| x.due);
+                    v
+                });
+                let leer_vz = vec![];
+                let vz = match (vz, s(&x, &["vorauszahlungsbescheid"])) {
+                    (Some(v), _) => Some(v),
+                    (None, Some("nicht erfasst")) => None,
+                    (None, _) => Some(leer_vz),
+                };
+                let r = match es::reserve(2026, tag, finanzamt, gemeinde, vz.as_deref()) {
+                    Err(o) if ja(&soll_x, "rueckfrage") && o.code == es::PREPAYMENTS.code => continue,
+                    Err(o) => {
+                        diff.push(o.code.into());
+                        continue;
+                    }
+                    Ok(r) => r,
+                };
+                soll(&soll_x, "schon_gezahlt", r.paid, &mut diff);
+                soll(&soll_x, "geschaetzte_abschlusszahlung", r.final_payment, &mut diff);
+                soll(&soll_x, "bereithalten", r.hold.unwrap_or_default(), &mut diff);
+                match s(&soll_x, &["ruecklage_je_monat"]) {
+                    Some("keine") if r.monthly.is_some() => diff.push("a monthly amount".into()),
+                    Some(m) if m != "keine" && m.parse::<Betrag>().ok() != r.monthly => {
+                        diff.push(format!("monthly {:?}", r.monthly))
+                    }
+                    _ => {}
+                }
+                if let Some(m) = soll_x.get("monate").and_then(Value::as_integer)
+                    && m != r.months as i64
+                {
+                    diff.push(format!("months {}", r.months));
+                }
+                if let Some(due) = soll_x.get("noch_faellige_vorauszahlungen").and_then(Value::as_array) {
+                    let ist: Vec<(String, String, Betrag)> = r
+                        .due
+                        .iter()
+                        .map(|x| (x.due.to_string(), x.tax.clone(), x.amount))
+                        .collect();
+                    let soll_due: Vec<(String, String, Betrag)> = due
+                        .iter()
+                        .map(|x| {
+                            (
+                                s(x, &["termin"]).unwrap_or_default().into(),
+                                s(x, &["steuer"]).unwrap_or_default().into(),
+                                z(x, "betrag"),
+                            )
+                        })
+                        .collect();
+                    if ist != soll_due {
+                        diff.push(format!("due {ist:?}"));
+                    }
+                }
+                if ja(&soll_x, "hinweis_herabsetzung") && r.final_payment >= Betrag::ZERO {
+                    diff.push("no hint on a reduction".into());
+                }
+            }
+        }
+        _ => return Err("no runner for this case".into()),
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
 fn b_(v: &Value, k: &str) -> Betrag {
     s(v, &[k]).and_then(|x| x.parse().ok()).unwrap_or_default()
 }
@@ -3212,6 +3716,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     }
     if id.starts_with("vw-idm-") {
         return merkmale(f);
+    }
+    if id.starts_with("vw-sch-") {
+        return schaetzung(f);
     }
     if id == "vw-gruend-014" {
         return finanzamt(r, f);
@@ -4159,16 +4666,12 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     .map_err(|x| x.to_string())?,
                 ..Default::default()
             };
-            // Both variants under their setting; the configured one is what the product ships.
-            for aufrunden in [true, false] {
-                let erkl = v::bescheidvergleich(&h, &rech, aufrunden);
+            // The configured rule (rundung_anrechnung_zuschlaege, "aufgerundet": § 1 Abs. 2 SolzG with
+            // § 36 Abs. 3 EStG, kb since 27.11.2026) against the one expectation of the catalog.
+            {
+                let erkl = v::bescheidvergleich(&h, &rech, est.zuschlaege_aufrunden);
                 let fs = bs::est_formeln(&est, &k, &erkl, &erkl);
                 let erkl = bs::est_erklaert(&est, &fs, &erkl, &erkl);
-                let variante = if aufrunden {
-                    "variante_aufgerundet"
-                } else {
-                    "variante_centgenau"
-                };
                 for (soll, ist) in [
                     ("festzusetzende_einkommensteuer", "festzusetzende_einkommensteuer"),
                     ("solidaritaetszuschlag", "solidaritaetszuschlag"),
@@ -4180,8 +4683,8 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
                     ("abrechnung_einkommensteuer", "abrechnung_einkommensteuer"),
                     ("abrechnung_solidaritaetszuschlag", "abrechnung_solidaritaetszuschlag"),
                 ] {
-                    if wert(&at(e, variante), soll) != erkl.get(ist).copied() {
-                        diff.push(format!("{variante} {soll}: {:?}", erkl.get(ist)));
+                    if wert(e, soll) != erkl.get(ist).copied() {
+                        diff.push(format!("{soll}: {:?}", erkl.get(ist)));
                     }
                 }
             }

@@ -1,0 +1,116 @@
+# Nachtrag to einkommensteuer veranlagung 2026 (ADR 0019, amendment "Nachtrag"): the entries the tax
+# estimate of a self-employed person reads (#207, decuma_einkommensteuer::estimate). kb
+# einkommensteuer/sonderausgaben-vorsorge-kinder.md states the Sonderausgaben 2026 "gleich" as 2025;
+# kb einkommensteuer/anlage-s-g-aus-euer.md: "Gesetzlich unverändert belegt: Faktor 4, Freibetrag
+# 24.500 Euro, Messzahl 3,5 Prozent"; Mindesthebesatz 200 until 2027 (§ 36 Abs. 5b GewStG).
+# Also (fix30):
+# (1) The limit of
+# § 25 Abs. 1 Nr. 1 GewStDV above which a Gewerbesteuererklärung is due, compared with the Gewerbeertrag
+# of § 7 GewStG before the rounding of § 11 GewStG (kb jahresabschluss/feststellung-gewinnverteilung-
+# personengesellschaft.md, "Ergebnis", Regel 12; cases ja-fest-018, -020, -021). Read by the
+# Feststellungserklärung (decuma_erklaerung::feststellung_befehle) together with gewerbe.freibetrag.
+# (2) Whether union dues are deducted besides the Arbeitnehmer-Pauschbetrag: § 9a Satz 3 EStG in the
+# version from VZ 2026 (§ 52 Abs. 1 EStG); before, they are ordinary Werbungskosten inside the
+# Pauschbetrag (kb einkommensteuer/anlage-n-arbeitnehmer.md, "Werbungskosten, Übersicht"; cases
+# est-n-009 to -011). Read by decuma_einkommensteuer::abzuege::werbungskosten_n.
+art = "einkommensteuer"
+kennung = "veranlagung_nachtrag_1"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # fix30 entries: testfaelle/jahresabschluss/feststellung.toml, anlage-n.toml; #207: own cases tests/cases/einkommensteuer/schaetzung.toml, derived by hand from the kb
+golden_tests = false # true for the entries of #207 (tests/cases/einkommensteuer/schaetzung.toml); none for those of fix30
+
+[[eintrag]]
+schluessel = "sonderausgaben"
+norm = "§ 10 Abs. 1 Nr. 5, § 10b Abs. 1, § 10c EStG"
+wert = { kinderbetreuung_satz = "0.80", kinderbetreuung_hoechstens = "4800", spenden_satz = "0.20", pauschbetrag = "36" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10c.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "gewerbe"
+norm = "§ 11 Abs. 1 und 2, § 16 Abs. 4 GewStG; R 14.1 Satz 3 GewStR; § 35 Abs. 1 EStG"
+wert = { freibetrag = "24500", messzahl = "0.035", faktor = "4", mindesthebesatz = "200" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
+abgerufen_am = 2026-11-23
+
+# § 8 Nr. 1 GewStG: the allowance above which the Finanzierungsanteile are added (the estimate's
+# upper-bound check, kb einkommensteuer/steuerschaetzung-und-ruecklage.md, "Gewerbeertrag gleich
+# Gewinn als Annahme").
+[[eintrag]]
+schluessel = "gewerbe_hinzurechnung"
+norm = "§ 8 Nr. 1 GewStG"
+wert = { freibetrag = "200000" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__8.html"
+abgerufen_am = 2026-11-28
+
+# § 10 Abs. 3 Satz 1 und 2 EStG with § 4 SvBezGrV 2026: Höchstbeitrag zur knappschaftlichen
+# Rentenversicherung, aufgerundet, 30.826 Euro, zusammen 61.652 Euro (kb
+# einkommensteuer/steuerschaetzung-und-ruecklage.md, "Vorsorgeaufwendungen 2026"; DRV of 20.04.2026).
+[[eintrag]]
+schluessel = "altersvorsorge"
+norm = "§ 10 Abs. 3 EStG; § 4 SVBezGrV 2026"
+wert = { hoechstbetrag = "30826" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/svbezgrv_2026/BJNR1160A0025.html"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "vorsorge"
+norm = "§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4, Abs. 4 Satz 1 bis 4 EStG"
+wert = { krankengeld_kuerzung = "0.04", hoechstbetrag = "2800", hoechstbetrag_mit_zuschuss = "1900" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10.html"
+abgerufen_am = 2026-11-28
+
+# The Land of residence decides (§ 3 Abs. 1 KiStG NRW as the example of the Länder): 8 Prozent in
+# Bayern and Baden-Württemberg, 9 Prozent elsewhere. internal (ADR 0039, not shown): the rates of each
+# Land are not yet read in the Bundessteuerblatt; Kappung, Mindestbeträge, besonderes Kirchgeld are
+# not modelled (kb, "Offene Punkte").
+[[eintrag]]
+schluessel = "kirchensteuer"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuergesetze der Länder"
+verifiziert = false
+wert = { satz_by_bw = "0.08", satz = "0.09" }
+[eintrag.quelle]
+url = "https://verwaltung.bund.de/leistungsverzeichnis/de/rechte-und-pflichten/102835434"
+abgerufen_am = 2026-11-28
+
+# The local exception of Baden-Württemberg 2026: "Für die römisch-katholische Kirchensteuer des in
+# Baden-Württemberg gelegenen Teils der Diözese Mainz (Stadt Bad Wimpfen - Postleitzahlenbereich:
+# 74206 ...) beträgt der Steuersatz ... 9% der Bemessungsgrundlage" (Bekanntmachung vom 22.05.2026,
+# FM3-S2442-3/38, GABl. 2026 S. 242; kb einkommensteuer/steuerschaetzung-und-ruecklage.md). Sachsen 2026:
+# 9 Prozent (Bekanntmachung über die Kirchensteuerbeschlüsse 2026), the general rate above.
+[[eintrag]]
+schluessel = "kirchensteuer_ausnahme"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuerbeschlüsse Baden-Württemberg 2026"
+wert = { land = "BW", konfession = "roemisch_katholisch", postleitzahlen = ["74206"], satz = "0.09" }
+[eintrag.quelle]
+url = "https://im.baden-wuerttemberg.de/fileadmin/redaktion/m-im/intern/dateien/pdf/20260701_GABl._2026__Seite_242_243_IM.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "gewerbesteuererklaerung"
+norm = "§ 25 Abs. 1 Nr. 1 GewStDV"
+wert = { gewerbeertrag_ueber = "24500" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "werbungskosten_9a"
+norm = "§ 9a Satz 3 EStG (Fassung ab VZ 2026); § 9 Abs. 1 Satz 3 Nr. 3 EStG"
+wert = { gewerkschaft_neben_pauschbetrag = true }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__9a.html"
+abgerufen_am = 2026-11-27

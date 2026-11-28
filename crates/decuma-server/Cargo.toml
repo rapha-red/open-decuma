@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+# One test binary for all server tests (tests/main.rs): a link of the server per file cost minutes.
+autotests = false
 
 [dependencies]
 anyhow = "1.0.105"
@@ -61,3 +63,7 @@ tracing-subscriber = "0.3.23"
 [[bin]]
 name = "decuma"
 path = "src/main.rs"
+
+[[test]]
+name = "server"
+path = "tests/main.rs"

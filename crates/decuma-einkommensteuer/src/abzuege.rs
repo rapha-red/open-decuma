@@ -36,9 +36,25 @@ pub fn tagespauschale(p: &Parameter, tage: i64) -> Result<Decimal, Fehlt> {
 }
 
 /// Werbungskosten as deducted: the proven ones or the Arbeitnehmer-Pauschbetrag, the latter only up
-/// to the wages (§ 9a Satz 1 Nr. 1 Buchst. a, Satz 2 EStG).
-pub fn werbungskosten_n(p: &Parameter, arbeitslohn: Decimal, nachgewiesen: Decimal) -> Result<Decimal, Fehlt> {
-    Ok(nachgewiesen.max(p.d("arbeitnehmer", "pauschbetrag")?.min(arbeitslohn)))
+/// to the wages (§ 9a Satz 1 Nr. 1 Buchst. a, Satz 2 EStG). Union dues (§ 9 Abs. 1 Satz 3 Nr. 3
+/// EStG) are proven Werbungskosten; where the rule data of the year says so (§ 9a Satz 3 EStG, from
+/// 2026) they are deducted besides the Pauschbetrag, the limit of Satz 2 not applying to them.
+pub fn werbungskosten_n(
+    p: &Parameter,
+    arbeitslohn: Decimal,
+    nachgewiesen: Decimal,
+    union_dues: Decimal,
+) -> Result<Decimal, Fehlt> {
+    let pb = p.d("arbeitnehmer", "pauschbetrag")?.min(arbeitslohn);
+    let neben = p
+        .wert("werbungskosten_9a", "gewerkschaft_neben_pauschbetrag")?
+        .as_bool()
+        .ok_or_else(|| Fehlt("werbungskosten_9a.gewerkschaft_neben_pauschbetrag".into()))?;
+    Ok(if neben {
+        nachgewiesen.max(pb) + union_dues
+    } else {
+        (nachgewiesen + union_dues).max(pb)
+    })
 }
 
 // --- Vorsorge ---------------------------------------------------------------------------------

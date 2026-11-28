@@ -509,7 +509,7 @@ impl Error {
 
 /// The first word of an English text that is the name of a registered Command.
 pub fn named_command(text: &str) -> Option<&'static str> {
-    let namen = BEFEHLE.get()?;
+    let namen = BEFEHLE.lock().unwrap_or_else(|e| e.into_inner());
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
         .find_map(|w| namen.get(w.trim_matches('.')).copied())
 }
@@ -589,9 +589,11 @@ impl Error {
     }
 }
 
-/// The names of every Command and query a registry of this process holds: what
-/// [`Error::next_command`] recognises.
-static BEFEHLE: std::sync::OnceLock<std::collections::BTreeSet<&'static str>> = std::sync::OnceLock::new();
+/// The names of every Command and query the registries of this process hold: what
+/// [`Error::next_command`] recognises. Every registry adds its names (one test binary builds
+/// several registries; the first alone made the result depend on the test order).
+static BEFEHLE: std::sync::Mutex<std::collections::BTreeSet<&'static str>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -862,7 +864,10 @@ impl Registry {
             assert!(map.insert(e.name, e).is_none(), "Command registered twice");
         }
         let flags = declared.iter().map(|f| (*f, on.contains(&f.name))).collect();
-        BEFEHLE.get_or_init(|| map.keys().copied().collect());
+        BEFEHLE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(map.keys().copied());
         Self { entries: map, flags }
     }
     pub fn get(&self, name: &str) -> Option<&Entry> {

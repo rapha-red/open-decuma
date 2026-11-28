@@ -8,7 +8,7 @@ use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 
-mod common;
+use crate::common;
 use common::PASSWORT;
 
 struct I {
@@ -3640,4 +3640,222 @@ async fn gruendung_fragebogen_datensatz() {
     );
     assert!(!x.contains("Steuerberater") && !x.contains("Empfangsbev"), "{x}");
     assert_eq!(f["file_name"], "fragebogen-kapg.xml");
+}
+
+/// The income tax estimate of a self-employed person (#207; kb einkommensteuer/steuerschaetzung-und-
+/// ruecklage.md, cases vw-sch-001, 004, 016, 017, 021): a Freiberuflerin on 15 December with 22.000
+/// Euro received in November and 1.000 Euro in December. Only the eleven completed months count:
+/// 22.000 * 12 / 11 = 24.000, zvE 23.964, Einkommensteuer 2.578 (§ 32a EStG 2026). Without a
+/// Vorauszahlungsbescheid no monthly reserve, a Rückfrage. The stored statements of the year (forecast
+/// 50.000, other income 10.000, capital income with Kapitalertragsteuer) hold for every later read:
+/// zvE 59.964, Einkommensteuer 14.219, the Kapitalertragsteuer never credited. A household of two is
+/// asked first.
+#[tokio::test]
+async fn einkommensteuer_schaetzung() {
+    let i = start("2026-12-15T09:00:00Z").await;
+    let t = i.account("erika@example.com").await;
+    let person = |personen: Value| json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false, "persons": personen });
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            person(json!([{ "first_name": "Erika", "last_name": "Muster" }])),
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "betrieb.create",
+            json!({ "name": "Übersetzungen", "person_id": r["persons"][0], "taetigkeitsart": "freiberuflich" }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true, "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% AR-1\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg = i
+        .ok(
+            &t,
+            &m,
+            "beleg.deliver",
+            json!({ "pages": [d["hash"]], "betrieb_id": b["id"] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": b["id"], "paid": "bank", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Erika Muster", "belegdatum": "2026-11-02", "leistungsdatum": "2026-11-02",
+            "rechnungsnummer": "AR-1", "rechnung_erhalten_am": "2026-11-02",
+            "rows": [{ "category": "erloes_kleinunternehmer", "netto": "22000.00" }] } }),
+    )
+    .await;
+    let d2: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% AR-2\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg2 = i
+        .ok(
+            &t,
+            &m,
+            "beleg.deliver",
+            json!({ "pages": [d2["hash"]], "betrieb_id": b["id"] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": beleg2["beleg_id"], "betrieb_id": b["id"], "paid": "bank", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Erika Muster", "belegdatum": "2026-12-05", "leistungsdatum": "2026-12-05",
+            "rechnungsnummer": "AR-2", "rechnung_erhalten_am": "2026-12-05",
+            "rows": [{ "category": "erloes_kleinunternehmer", "netto": "1000.00" }] } }),
+    )
+    .await;
+    let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2026 })).await;
+    assert!(o["hochrechnung"].is_null(), "no Körperschaftsteuer for a person: {o}");
+    let e = &o["income_tax"];
+    assert_eq!(e["is_estimate"], true, "{o}");
+    assert_eq!(e["until"], "2026-11-30");
+    assert_eq!(e["betriebe"][0]["basis"], "projection");
+    assert_eq!(e["betriebe"][0]["completed_months"], 11);
+    let schritt = |e: &Value, k: &str| -> String {
+        let s = e["steps"].as_array().unwrap().iter().find(|s| s["key"] == k).unwrap();
+        assert!(
+            s["norm"].as_str().is_some_and(|n| n.contains('§')),
+            "step {k} names its norm: {s}"
+        );
+        s["amount"].as_str().unwrap().parse::<f64>().unwrap().to_string()
+    };
+    assert_eq!(schritt(e, "summe_der_einkuenfte"), "24000");
+    assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "23964");
+    assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "2578");
+    assert_eq!(schritt(e, "gewerbesteuer"), "0");
+    assert!(e["reserve"].is_null(), "{e}");
+    assert_eq!(e["reserve_question"]["code"], "estimate_prepayments", "{e}");
+    let zahl = |v: &Value| v.as_str().unwrap().parse::<f64>().unwrap();
+    let notes: Vec<&str> = e["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["code"].as_str().unwrap())
+        .collect();
+    assert!(
+        notes.contains(&"estimate_vorsorge_missing") && notes.contains(&"estimate_church_missing"),
+        "{notes:?}"
+    );
+    // Stored statements: the forecast wins, other income counts, capital income with
+    // Kapitalertragsteuer neither counts nor is credited (it was creditable through tax_withheld).
+    for (kind, value, betrieb) in [
+        ("forecast", json!({ "profit": "50000" }), Some(b["id"].clone())),
+        ("other_income", json!({ "amount": "10000" }), None),
+        (
+            "capital_income",
+            json!({ "income": "3000", "kapitalertragsteuer": "750" }),
+            None,
+        ),
+        ("prepayments", json!({ "fixed": false }), None),
+    ] {
+        let mut p = json!({ "year": 2026, "kind": kind, "value": value });
+        if let Some(b) = betrieb {
+            p["betrieb_id"] = b;
+        }
+        i.ok(&t, &m, "tax_payment.set_estimate_input", p).await;
+    }
+    for _ in 0..2 {
+        let o = i
+            .q(
+                &t,
+                &m,
+                "tax_payment.outlook",
+                json!({ "year": 2026, "schwelle": "500" }),
+            )
+            .await;
+        let e = &o["income_tax"];
+        assert_eq!(e["betriebe"][0]["basis"], "forecast", "{e}");
+        assert_eq!(schritt(e, "summe_der_einkuenfte"), "60000");
+        assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "14219");
+        assert_eq!(schritt(e, "steuerabzug"), "0");
+        assert_eq!(e["inputs"].as_array().unwrap().len(), 4, "{e}");
+        // No Vorauszahlungen fixed: the whole tax is the final payment, spread over December alone.
+        assert_eq!(e["reserve"]["months"], 1, "{e}");
+        assert_eq!(zahl(&e["reserve"]["monthly"]), 14219.0);
+        assert!(e["notice"].as_str().is_some_and(|n| n.contains("Anpassung")), "{e}");
+        assert!(
+            e["notes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["code"] == "estimate_capital_income")
+        );
+    }
+    // A statement taken back no longer counts; a value of the wrong shape is refused.
+    i.ok(
+        &t,
+        &m,
+        "tax_payment.set_estimate_input",
+        json!({ "year": 2026, "kind": "other_income", "value": null }),
+    )
+    .await;
+    let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2026 })).await;
+    assert_eq!(schritt(&o["income_tax"], "summe_der_einkuenfte"), "50000");
+    let (st, _) = i
+        .cmd(
+            &t,
+            &m,
+            "tax_payment.set_estimate_input",
+            json!({ "year": 2026, "kind": "forecast", "value": { "profit": "1" } }),
+        )
+        .await;
+    assert_eq!(st, 422, "a forecast needs its Betrieb");
+    // Two persons: whether they are assessed jointly is theirs to choose; a Rückfrage, no figure.
+    let (_, r2) = i
+        .post(
+            "/v1/commands/mandant.create",
+            Some(&t),
+            None,
+            person(json!([{ "first_name": "Erika", "last_name": "Muster" }, { "first_name": "Max", "last_name": "Muster" }])),
+        )
+        .await;
+    let m2 = r2["mandant_id"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m2,
+        "betrieb.create",
+        json!({ "name": "Übersetzungen", "person_id": r2["persons"][0], "taetigkeitsart": "freiberuflich" }),
+    )
+    .await;
+    let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
+    assert!(o["income_tax"].is_null(), "{o}");
+    assert_eq!(o["income_tax_question"]["code"], "estimate_married", "{o}");
+    i.ende().await;
 }

@@ -14,7 +14,7 @@ Each SDK has the version of the OpenAPI document. A Command or query is called b
 
 ## Regenerate
 
-After the OpenAPI document changed (`UPDATE_OPENAPI=1 cargo test -p decuma-server --test surfaces`):
+After the OpenAPI document changed (`UPDATE_OPENAPI=1 cargo test -p decuma-server --test server surfaces::`):
 
 ```sh
 (cd sdk/typescript && npm ci && npm run gen)

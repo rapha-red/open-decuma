@@ -5070,6 +5070,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/tax_payment.set_estimate_input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back. */
+        post: operations["tax_payment.set_estimate_input"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/tax_payment.set_recipient": {
         parameters: {
             query?: never;
@@ -8666,7 +8683,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. */
+        /** What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer from the completed months of her Betriebe (or her forecast) and the statements of tax_payment.set_estimate_input, each step with its norm and each assumption named, with the Vorauszahlungen still due on their dates and the estimated final payment per creditor spread over the months to December. An estimate, not a Bescheid. */
         post: operations["tax_payment.outlook"];
         delete?: never;
         options?: never;
@@ -10574,6 +10591,13 @@ export interface components {
         Ausblick: {
             abschlusszahlungen: components["schemas"]["Erwartet"][];
             hochrechnung?: components["schemas"]["Hochrechnung"] | null;
+            /**
+             * @description A natürliche Person: the estimate of the year from her books and her statements
+             *     (tax_payment.set_estimate_input), with the monthly reserve beside the Vorauszahlungen.
+             */
+            income_tax?: components["schemas"]["IncomeTaxEstimate"] | null;
+            /** @description Why the income tax estimate is withheld, with the next step. */
+            income_tax_question?: components["schemas"]["EstimateQuestion"] | null;
             /** Format: int32 */
             year: number;
         };
@@ -11977,6 +12001,20 @@ export interface components {
              */
             betrieb_id?: string | null;
         };
+        BetriebProfit: {
+            /** Format: uint32 */
+            activity_months: number;
+            /** @description projection, forecast, questionnaire, previous_year or full_year. */
+            basis: components["schemas"]["ProfitBasis"];
+            /** Format: uuid */
+            betrieb_id: string;
+            bezeichnung: string;
+            /** Format: uint32 */
+            completed_months: number;
+            einkunftsart: components["schemas"]["Einkunftsart"];
+            gewerbesteuer?: components["schemas"]["Gewerbesteuer"] | null;
+            profit_year: string | number;
+        };
         /** @description Where an identifier came from and the day it holds from: every identifier with its day and source. */
         BetriebSetTaxIdsPayload: {
             /** Format: uuid */
@@ -12220,6 +12258,24 @@ export interface components {
             steuerschluessel?: string | null;
             /** Format: date */
             steuerschluessel_version?: string | null;
+        };
+        /**
+         * @description The stored proof of the business status of a Kunde outside the EU: without it a service outside
+         *     the catalog of § 3a Abs. 4 UStG is treated as one to a non-business.
+         */
+        BusinessStatusProof: {
+            /**
+             * Format: uuid
+             * @description The Beleg that holds it.
+             * @default null
+             */
+            beleg_id?: string | null;
+            /**
+             * Format: date
+             * @description The day of the proof.
+             */
+            date: string;
+            kind: components["schemas"]["ProofKind"];
         };
         /** @description The fields every report result carries. */
         BwaAusgabe: {
@@ -14300,6 +14356,44 @@ export interface components {
         EstZustand: {
             state: string;
         };
+        EstimateInputPayload: {
+            /**
+             * Format: uuid
+             * @description The Betrieb of a forecast, questionnaire or business statement.
+             * @default null
+             */
+            betrieb_id?: string | null;
+            kind: components["schemas"]["InputKind"];
+            /**
+             * Format: uuid
+             * @description The Person; default the only one of the Mandant.
+             * @default null
+             */
+            person_id?: string | null;
+            /**
+             * @description The statement, shaped by `kind`; null takes it back.
+             * @default null
+             */
+            value?: unknown;
+            /** Format: int32 */
+            year: number;
+        };
+        /** @description An assumption the estimate is computed with, or a question that would bring it closer. */
+        EstimateNote: {
+            code: string;
+            question: boolean;
+            text: string;
+        };
+        EstimateQuestion: {
+            code: string;
+            text: string;
+        };
+        EstimateStep: {
+            amount: string | number;
+            key: string;
+            label: string;
+            norm: string;
+        };
         Export: {
             /** @description Path of the download on this instance (`GET`), with the same credentials and headers. */
             download_url: string;
@@ -15290,6 +15384,8 @@ export interface components {
             beziehung?: components["schemas"]["Beziehung"] | null;
             /** Format: uuid */
             business_partner_id: string;
+            /** @default null */
+            business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
             city?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -15330,9 +15426,19 @@ export interface components {
              * @default null
              */
             business_partner_id?: string | null;
+            /**
+             * @description For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it).
+             * @default null
+             */
+            business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
             /** @default null */
             city?: string | null;
-            /** @default null */
+            /**
+             * @description `unternehmer`: receives the service for its business. Outside the EU only with its status
+             *     shown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11
+             *     UStAE); without that it counts as no business.
+             * @default null
+             */
             customer_kind?: components["schemas"]["Kundenart"] | null;
             /** @default null */
             e_invoice?: components["schemas"]["EFormat"] | null;
@@ -15890,6 +15996,32 @@ export interface components {
             /** Format: uint */
             zeile: number;
         };
+        IncomeTaxEstimate: {
+            /** @description "Schätzung, kein Bescheid", in one sentence. */
+            basis: string;
+            betriebe: components["schemas"]["BetriebProfit"][];
+            /** @description The statements read, each with the day it was made. */
+            inputs: components["schemas"]["StoredInput"][];
+            /** @description Always true: an estimate from the books, never a Bescheid. */
+            is_estimate: boolean;
+            /** @description Every product rule the figure rests on, and the questions open. */
+            notes: components["schemas"]["EstimateNote"][];
+            /** @description "Anpassung der Vorauszahlungen vorbereiten" above the threshold of the Mandant. */
+            notice?: string | null;
+            /** @description The reserve beside the Vorauszahlungen, or why there is none. */
+            reserve?: components["schemas"]["Reserve"] | null;
+            reserve_question?: components["schemas"]["EstimateQuestion"] | null;
+            /** @description Each step with its norm, from the Summe der Einkünfte to the tax withheld. */
+            steps: components["schemas"]["EstimateStep"][];
+            tax_withheld: string | number;
+            /** @description Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer of the year. */
+            total: string | number;
+            /**
+             * Format: date
+             * @description Payments counted up to this day: the end of the last completed month, or of the year.
+             */
+            until: string;
+        };
         IndividualTotal: {
             refund: string | number;
             solidaritaetszuschlag: string | number;
@@ -15914,6 +16046,8 @@ export interface components {
             /** Format: date-time */
             widerrufen_am?: string | null;
         };
+        /** @description The kinds of statement (one current value per Person, year, kind and Betrieb). */
+        InputKind: "forecast" | "questionnaire" | "business" | "wages" | "other_income" | "capital_income" | "vorsorge" | "church" | "prepayments";
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Installation: {
             agb?: string | null;
@@ -16819,8 +16953,7 @@ export interface components {
              */
             kuenstler: boolean;
         };
-        /** @enum {string} */
-        Kundenart: "unternehmer" | "verbraucher";
+        Kundenart: ("unternehmer" | "verbraucher") | "juristische_person_ohne_unternehmen";
         /** @description A rate found for a currency and month. */
         Kurs: {
             currency: string;
@@ -19161,6 +19294,8 @@ export interface components {
             buchungen: components["schemas"]["PartnerBuchung"][];
             /** Format: uuid */
             business_partner_id: string;
+            /** @default null */
+            business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
             city?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -19414,11 +19549,13 @@ export interface components {
             name: string;
             net_price: string | number;
             netto: string | number;
+            performed_in?: components["schemas"]["Sitz"] | null;
             /** Format: uint32 */
             pos: number;
             /** Format: uuid */
             product_id?: string | null;
             quantity: string | number;
+            service_kind?: components["schemas"]["ServiceKind"] | null;
             steuersatz: string | number;
             steuerschluessel: string;
             treatment: string;
@@ -19431,6 +19568,8 @@ export interface components {
             name?: string | null;
             /** @default null */
             net_price?: string | number | null;
+            /** @description on_site: where the service is performed; property: where the Grundstück lies. */
+            performed_in?: components["schemas"]["Sitz"] | null;
             /**
              * Format: uuid
              * @default null
@@ -19438,6 +19577,11 @@ export interface components {
             product_id?: string | null;
             /** @default 1 */
             quantity?: string | number;
+            /**
+             * @description The kind of service, for the place of a service to a Kunde abroad without a chosen Kategorie
+             *     (§ 3a UStG); without it such a position asks.
+             */
+            service_kind?: components["schemas"]["ServiceKind"] | null;
             /** @default null */
             steuersatz?: string | number | null;
             /** @default null */
@@ -19498,6 +19642,15 @@ export interface components {
         };
         /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
         PrepaidPeriod: "payment" | "supply";
+        /** @description A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer). */
+        Prepayment: {
+            amount: string | number;
+            /** Format: date */
+            due: string;
+            paid: boolean;
+            /** @description einkommensteuer or gewerbesteuer. */
+            tax: string;
+        };
         /**
          * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
          *     on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
@@ -19673,6 +19826,10 @@ export interface components {
             name: string;
             profile: components["schemas"]["Profil"];
         };
+        /** @description Where the profit of a Betrieb for the year comes from. */
+        ProfitBasis: "projection" | "forecast" | "questionnaire" | "previous_year" | "full_year";
+        /** @description How a Kunde outside the EU showed that it is a business (Abschnitt 3a.2 Abs. 11 UStAE). */
+        ProofKind: "authority_certificate" | "other";
         ProviderList: {
             rows: components["schemas"]["PaymentProvider"][];
         };
@@ -20420,6 +20577,29 @@ export interface components {
             steuerpflichtig: string | number;
             vermerke: components["schemas"]["Offen"][];
         };
+        Reserve: {
+            /** @description The Vorauszahlungen still due, each on its date: not part of the monthly amount. */
+            due: components["schemas"]["Prepayment"][];
+            /**
+             * @description The estimated Abschlusszahlung to the Finanzamt (Einkommensteuer, Solidaritätszuschlag,
+             *     Kirchensteuer; § 36 Abs. 4 EStG); negative: an expected refund.
+             */
+            final_finanzamt: string | number;
+            /** @description The estimated Abschlusszahlung to the Gemeinde (Gewerbesteuer; § 20 Abs. 2, 3 GewStG). */
+            final_gemeinde: string | number;
+            /** @description Both together, as a figure only; the reserve never nets one creditor's refund against the other. */
+            final_payment: string | number;
+            /** @description After the year, until the Bescheide: the amount to hold ready. */
+            hold?: string | number | null;
+            /** @description The positive final payments spread over `months`, rounded up to the cent; none after the year. */
+            monthly?: string | number | null;
+            /**
+             * Format: uint32
+             * @description Months to December including the running one; zero after the year.
+             */
+            months: number;
+            paid: string | number;
+        };
         Retrieval: {
             changed: boolean;
             lohnsteuer: unknown;
@@ -20737,6 +20917,11 @@ export interface components {
             /** Format: uuid */
             question_id?: string | null;
         };
+        /**
+         * @description The kind of a service as far as its place depends on it: the fixed list the person chooses
+         *     from; the product never classifies a service itself.
+         */
+        ServiceKind: "catalog" | "on_site" | "streamed" | "property" | "electronic" | "other";
         /**
          * @description The schema of the field: debit or credit.
          * @enum {string}
@@ -21375,6 +21560,14 @@ export interface components {
              */
             zeitraum_auch_bei_ist?: boolean;
             zusammenfassende_meldung: boolean;
+        };
+        StoredInput: {
+            /** Format: uuid */
+            betrieb_id?: string | null;
+            kind: components["schemas"]["InputKind"];
+            /** Format: date-time */
+            recorded_at: string;
+            value: unknown;
         };
         Storniert: {
             /** Format: uuid */
@@ -35986,6 +36179,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZahlungsplanVermerkt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_payment.set_estimate_input": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["EstimateInputPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredInput"][];
                 };
             };
             /** @description Problem */

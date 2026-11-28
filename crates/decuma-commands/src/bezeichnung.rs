@@ -976,6 +976,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Gesellschafter festgehalten",
     ),
     (
+        "tax_payment.set_estimate_input",
+        "Statement for the tax estimate recorded",
+        "Angabe zur Steuerschätzung festgehalten",
+    ),
+    (
         "tax_payment.set_recipient",
         "Recipient of a tax recorded",
         "Empfänger einer Steuer festgehalten",

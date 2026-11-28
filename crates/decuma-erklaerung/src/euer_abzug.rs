@@ -43,11 +43,14 @@ pub const ANGABEN: &[(&str, &str)] = &[
     ("home_office.days", "days"),
     ("home_office.costs_center_period", "amount"),
     ("home_office.share", "amount"),
+    ("home_office.shared_days", "days"),
+    ("home_office.shared_days_assigned", "days"),
     ("car.business_use_percent", "amount"),
     ("car.assignment", "gewillkuert|privatvermoegen"),
     ("car.method", "one_percent|fahrtenbuch"),
     ("car.drive", "combustion|electric|hybrid"),
     ("car.acquired", "date"),
+    ("car.disposed", "date"),
     ("car.list_price", "amount"),
     ("car.special_equipment", "amount"),
     ("car.list_price_used", "amount"),
@@ -126,7 +129,8 @@ fn fehlt(e: decuma_einkommensteuer::Fehlt) -> Error {
     Error::new(Code::Internal, e.to_string())
 }
 
-/// The lines of Zeilen 63, 66, 67, 68, 20 and 72 to 74 of one Betrieb and year.
+/// The lines of Zeilen 63, 66, 67, 68, 20 and 72 to 74 of one Betrieb and year. The module works in
+/// the numbering of the Anlage EÜR 2026 (`Sonder::zeile` too); the result is in the lines of `f`.
 #[allow(clippy::too_many_arguments)]
 pub async fn rechnen(
     ctx: &mut Ctx,
@@ -136,6 +140,24 @@ pub async fn rechnen(
     sonder: &[Sonder],
     basis: &eu::Ergebnis,
     aveuer: &eu::Aveuer,
+    f: &eu::Formular,
+) -> Result<Abzug, Error> {
+    let mut out = rechnen_2026(ctx, jahr, betrieb, angaben, sonder, basis, aveuer, f).await?;
+    out.weitere.iter_mut().for_each(|(z, _)| *z = f.zeile(*z));
+    out.nicht_abziehbar = out.nicht_abziehbar.into_iter().map(|(z, b)| (f.zeile(z), b)).collect();
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn rechnen_2026(
+    ctx: &mut Ctx,
+    jahr: i32,
+    betrieb: Uuid,
+    angaben: &BTreeMap<String, Value>,
+    sonder: &[Sonder],
+    basis: &eu::Ergebnis,
+    aveuer: &eu::Aveuer,
+    f: &eu::Formular,
 ) -> Result<Abzug, Error> {
     let sp = ctx.sprache;
     let mut out = Abzug::default();
@@ -160,7 +182,8 @@ pub async fn rechnen(
     }
 
     let home = !summe(66).is_zero() || mit("home_office.");
-    let auto = mit("car.") || (69..=71).any(|z| basis.zeilen.contains_key(&z)) || aveuer.gruppen.contains_key("kfz");
+    let auto =
+        mit("car.") || (69..=71).any(|z| basis.zeilen.contains_key(&f.zeile(z))) || aveuer.gruppen.contains_key("kfz");
     let gifts = sonder.iter().any(|s| s.zeile == 63);
     if !(home || auto || gifts) {
         return Ok(out);
@@ -243,9 +266,9 @@ pub async fn rechnen(
                     Some("jahrespauschale") => Some(ba::HomeOfficeChoice::Jahrespauschale),
                     _ => None,
                 };
-                // The cap applies once per person: home-office days of an employment (Anlage N of
-                // the same person) count first; other Betriebe of the person split the rest by the
-                // share each states.
+                // The cap applies once per person over all activities, in no fixed order (kb
+                // arbeitszimmer-und-tagespauschale.md, "mehrere Tätigkeiten"; BMF Rn. 29, 36): above
+                // it the person states the amount for this Betrieb.
                 let mut angestellt = 0i64;
                 if let Some(pid) = person {
                     let w: Vec<Value> = sqlx::query_scalar(
@@ -283,7 +306,7 @@ pub async fn rechnen(
                 let eigen = Betrag::from(days) * rate;
                 let mut elsewhere = arbeit + andere_betraege;
                 let mut ohne_67 = false;
-                if andere_betraege > Betrag::ZERO && eigen + elsewhere > cap {
+                if elsewhere > Betrag::ZERO && eigen + elsewhere > cap {
                     match zahl(a("home_office.share")) {
                         Some(s) if s + elsewhere <= cap => elsewhere = cap - s,
                         _ => {
@@ -309,6 +332,23 @@ pub async fn rechnen(
                     }
                 }
                 let ganzjaehrig = room == ba::Room::Arbeitszimmer && center == ba::Center::Yes;
+                // Days shared with another activity at home (employment or another Betrieb): asked,
+                // also below the cap; until then the line counts only the days of this Betrieb alone
+                // once the number is known, and none before (est-az-013).
+                let andere_zu_hause = angestellt > 0 || andere_betraege > Betrag::ZERO;
+                let geteilt = ganz(a("home_office.shared_days"));
+                if andere_zu_hause && days > 0 && geteilt.is_none() && !ganzjaehrig {
+                    ohne_67 = true;
+                    out.fragen.push(Frage {
+                        schluessel: schl("home_office.shared_days"),
+                        frage: tx(
+                            sp,
+                            "You also worked at home for another activity (employment or another Betrieb). On how many of the home-office days of this Betrieb did you also work at home for the other activity (0 if none)?",
+                            "Du hast zu Hause auch für eine andere Tätigkeit gearbeitet (Anstellung oder anderer Betrieb). An wie vielen der Homeoffice-Tage dieses Betriebs hast du zu Hause auch für die andere Tätigkeit gearbeitet (0, wenn an keinem)?",
+                        ),
+                        norm: "§ 4 Abs. 5 Satz 1 Nr. 6c EStG; BMF vom 15.08.2023 Rn. 29, 36".into(),
+                    });
+                }
                 // Working at home without the Mittelpunkt the whole year: the Tagespauschale needs the
                 // days; never assumed as none (D-262).
                 if a("home_office.days").is_none()
@@ -337,6 +377,8 @@ pub async fn rechnen(
                     days: if ganzjaehrig { 0 } else { days },
                     days_in_center_months: if ganzjaehrig { days } else { 0 },
                     claimed_elsewhere: elsewhere,
+                    days_shared: if ganzjaehrig { 0 } else { geteilt.unwrap_or(0) },
+                    days_shared_assigned: ganz(a("home_office.shared_days_assigned")),
                     ..Default::default()
                 };
                 match ba::home_office(&p, &h) {
@@ -346,6 +388,7 @@ pub async fn rechnen(
                                 "home_office_center" => "home_office.center",
                                 "home_office_choice" => "home_office.choice",
                                 "home_office_costs_part_year" => "home_office.costs_center_period",
+                                "home_office_shared_days" => "home_office.shared_days_assigned",
                                 _ => "home_office.room",
                             };
                             out.fragen.push(frage(sp, o, schl(k), norm));
@@ -416,7 +459,7 @@ pub async fn rechnen(
     if auto {
         let norm =
             "§ 6 Abs. 1 Nr. 4, § 4 Abs. 5 Satz 1 Nr. 6 EStG; Anleitung zur Anlage EÜR 2026, Zeilen 20 und 69 bis 74";
-        let zeile = |z: u32| basis.zeilen.get(&z).copied().unwrap_or_default();
+        let zeile = |z: u32| basis.zeilen.get(&f.zeile(z)).copied().unwrap_or_default();
         // Total costs: Zeilen 69 to 71 and the AfA of the group Kfz (interest: state the total).
         let gesamt = zahl(a("car.total_costs")).unwrap_or_else(|| {
             zeile(69) + zeile(70) + zeile(71) + aveuer.gruppen.get("kfz").map_or(Betrag::ZERO, |g| g.afa)
@@ -442,6 +485,7 @@ pub async fn rechnen(
                 _ => ba::Drive::Combustion,
             },
             acquired: text(a("car.acquired")).and_then(|d| d.parse().ok()),
+            disposed: text(a("car.disposed")).and_then(|d| d.parse().ok()),
             list_price: zahl(a("car.list_price")).unwrap_or_default(),
             special_equipment: zahl(a("car.special_equipment")).unwrap_or_default(),
             list_price_used: zahl(a("car.list_price_used")),

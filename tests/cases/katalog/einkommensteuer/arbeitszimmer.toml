@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/arbeitszimmer.toml of the knowledge base
-# (decuma-plugin 553cfc2). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 55251ce). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Häusliches Arbeitszimmer und Tagespauschale bei Gewinneinkünften 2026 (Anlage EÜR Zeilen 44, 52, 66, 67).
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -184,3 +184,36 @@ aufgezeichnete_tage = [
 [fall.erwartet]
 tage_angesetzt = 40
 zeile_67 = "240.00"
+
+[[fall]]
+id = "est-az-013"
+klasse = "Tagespauschale bei Anstellung und Betrieb derselben Person: Aufteilung auf die Tätigkeiten oder Zuordnung zu einer wählt die Person; keine feste Reihenfolge (Anstellung zuerst) durch das Produkt; Rückfrage, auch unter 1.260 Euro."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Ergebnis“ (mehrere Tätigkeiten)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c, § 9 Abs. 5 Satz 1 EStG; BMF vom 15.08.2023 Rn. 29, 36"
+erwartet_ablehnung = "Das Produkt fragt, wie die Tagespauschale der Tage mit beiden Tätigkeiten verteilt wird: aufgeteilt nach einem Anteil, den die Person nennt, oder ganz einer Tätigkeit zugeordnet, für die die Voraussetzungen vorliegen. Bis zur Antwort setzt es die Tagespauschale dieser Tage in keiner Anlage an; Tage mit nur einer Tätigkeit gehören zu dieser Tätigkeit."
+[fall.gegeben]
+jahr = 2026
+taetigkeiten = ["Anstellung (Anlage N)", "Grafikdesign (freier Beruf, Anlage EÜR)"]
+aufgezeichnete_tage_ueberwiegend_zu_hause = 120
+davon_tage_mit_beiden_taetigkeiten = 40
+davon_tage_nur_betrieb = 80
+anmerkung = "Die Tage nur im Betrieb (80 x 6 = 480 Euro) stehen ohne Rückfrage in Zeile 67; offen ist nur die Verteilung der 40 gemeinsamen Tage (240 Euro)."
+
+[[fall]]
+id = "est-az-014"
+klasse = "Gemeinsame Tage von Anstellung und Betrieb: eine Angabe teilt beide Seiten, die Tage der Anlage N folgen daraus; über 210 Tage zusammen Rückfrage, auf welcher Seite der Höchstbetrag gekürzt wird."
+quelle_kb = "kb/einkommensteuer/arbeitszimmer-und-tagespauschale.md, Abschnitt „Folgen für die Software“ (Tagespauschale bei Anstellung und Betrieb)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1, § 9 Abs. 5 Satz 1 EStG; BMF vom 15.08.2023 Rn. 29"
+anmerkung = "Folgt auf est-az-013 (Rückfrage nach der Verteilung). Nr. 2: 6 x 220 = 1.320 Euro über 1.260 Euro."
+[fall.gegeben]
+jahr = 2026
+taetigkeiten = ["Anstellung (Anlage N)", "Grafikdesign (freier Beruf, Anlage EÜR)"]
+eingaben = [
+  { nr = 1, tage_nur_anstellung = 60, tage_nur_betrieb = 80, tage_beide = 40, gemeinsame_tage_zugeordnet = { betrieb = 30, anstellung = 10 } },
+  { nr = 2, tage_nur_anstellung = 100, tage_nur_betrieb = 80, tage_beide = 40, gemeinsame_tage_zugeordnet = { betrieb = 30, anstellung = 10 } },
+]
+[fall.erwartet]
+ergebnisse = [
+  { nr = 1, tage_anlage_n = 70, tagespauschale_anlage_n = "420.00", tage_euer = 110, euer_zeile_67 = "660.00", summe = "1080.00" },
+  { nr = 2, tage_anlage_n = 110, tage_euer = 110, summe_ungekuerzt = "1320.00", hoechstbetrag = "1260.00", rueckfrage = "Seite der Kürzung um 60.00", tagespauschale_bis_zur_antwort = "auf keiner Seite angesetzt" },
+]

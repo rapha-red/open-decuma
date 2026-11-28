@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/bescheid.toml of the knowledge base
-# (decuma-plugin 553cfc2). Never edit an expectation; disagreements go to abweichungen.toml of this folder.
+# (decuma-plugin 0f0203a). Never edit an expectation; disagreements go to abweichungen.toml of this folder.
 # Runner: crates/decuma-meldung/tests/cases/katalog_verwaltung.rs (est_bescheid), DB-free.
 # Einkommensteuer, Gruppe Bescheidvergleich: Einkommensteuerbescheid gegen die übermittelte Erklärung.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“; Zeilen und Marken wie ../verwaltung/bescheid.toml (vw-bescheid-008 bis -011).
@@ -166,30 +166,23 @@ anmerkung = "Prüft nur die Marke der Kirchensteuerzeile. Die Abweichung von Ein
 
 [[fall]]
 id = "est-bescheid-010"
-klasse = "Solidaritätszuschlag zur Lohnsteuer mit Cent: ob seine Anrechnung wie die Lohnsteuer auf volle Euro aufgerundet wird, ist offen und nur Rundung: zwei Varianten."
-quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Festsetzung, Zuschlagsteuern und Anrechnung“ und „Offene Punkte“ (erster Punkt)"
-norm = "§ 36 Abs. 3 EStG; § 1 Abs. 2 SolzG; § 3 Abs. 3, § 4 SolzG"
+klasse = "Solidaritätszuschlag zur Lohnsteuer mit Cent: seine Anrechnung wird wie die Lohnsteuer als Summe auf volle Euro aufgerundet."
+quelle_kb = "kb/einkommensteuer/einkommensteuerbescheid-vergleich.md, Abschnitte „Ergebnis“ (Anrechnung der Zuschläge) und „Festsetzung, Zuschlagsteuern und Anrechnung“"
+norm = "§ 36 Abs. 3 EStG; § 1 Abs. 2 SolzG; § 51a Abs. 1 EStG; § 3 Abs. 3, § 4 SolzG"
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung"
 kirchensteuer = "keine"
 zu_versteuerndes_einkommen = "100000"
 lohnsteuerbescheinigung = { lohnsteuer = "30000.40", solidaritaetszuschlag = "1200.55" }
-[fall.erwartet.variante_aufgerundet]
+[fall.erwartet]
 festzusetzende_einkommensteuer = "31088.00"
 solidaritaetszuschlag = "1325.42"
 anzurechnende_lohnsteuer = "30001.00"
 anzurechnender_solidaritaetszuschlag = "1201.00"
 abrechnung_einkommensteuer = "1087.00"
 abrechnung_solidaritaetszuschlag = "124.42"
-[fall.erwartet.variante_centgenau]
-festzusetzende_einkommensteuer = "31088.00"
-solidaritaetszuschlag = "1325.42"
-anzurechnende_lohnsteuer = "30001.00"
-anzurechnender_solidaritaetszuschlag = "1200.55"
-abrechnung_einkommensteuer = "1087.00"
-abrechnung_solidaritaetszuschlag = "124.87"
-anmerkung = "Tarif und Solidaritätszuschlag 2025 für 100.000 Euro: 31.088 und 1.325,42 Euro (am Rechner des BMF bestätigt, kb/einkommensteuer/ueberblick-und-veranlagung.md). Die Lohnsteuer wird in beiden Varianten aufgerundet (§ 36 Abs. 3 EStG). Ein Port vergleicht mit der konfigurierten Variante; ein Bescheid, der der anderen Variante entspricht, ergibt eine Abweichung von 0,45 Euro, die als Rundungsfrage gekennzeichnet wird."
+anmerkung = "Tarif und Solidaritätszuschlag 2025 für 100.000 Euro: 31.088 und 1.325,42 Euro (am Rechner des BMF bestätigt, kb/einkommensteuer/ueberblick-und-veranlagung.md). Bis 27.11.2026 zwei Varianten; entschieden durch § 1 Abs. 2 SolzG mit § 36 Abs. 3 EStG (Abschnitt VI. Steuererhebung; nur § 36a ausgenommen). Ein Bescheid mit 1.200,55 ergibt eine Abweichung von 0,45 Euro, die als Rundungsdifferenz gekennzeichnet wird."
 
 [[fall]]
 id = "est-bescheid-011"

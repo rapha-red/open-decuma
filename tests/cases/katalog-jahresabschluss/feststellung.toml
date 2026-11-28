@@ -1,6 +1,6 @@
-# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/feststellung.toml` of the knowledge base at commit
-# ece64fa (leakguard: allow), this file only; the other files of the folder stay at QUELLE. Ids, given facts and expected
-# values unchanged; the prose is not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/jahresabschluss/feststellung.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
 
 [[fall]]
 id = "ja-fest-001"
@@ -25,10 +25,10 @@ erwartet = { beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "60000.00",
 
 [[fall]]
 id = "ja-fest-004"
-quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 5, 8)"
-norm = "§ 35 Abs. 2 Satz 2 Halbsatz 2 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeile 6 und 105"
-gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, gewinn_gesamthand = "100000.00", vorabverguetung = [{ an = "A", betrag = "10000.00", grundlage = "Gesellschaftsvertrag (Vorabgewinn)" }] }
-erwartet = { beteiligte = [{ nr = 1, zeile_105_vorab = "10000.00", einkuenfte = "55000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }, { nr = 2, zeile_105_vorab = "0.00", einkuenfte = "45000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }], summe_gleich_gesellschaft = "100000.00" }
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 5, 8, 11)"
+norm = "§ 35 Abs. 2 Satz 2 Halbsatz 2 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeile 6 und 105; Muster Anlage FE 1 2024 Zeilen 3 und 6"
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, gewinn_gesamthand = "100000.00", vorabverguetung = [{ an = "A", betrag = "10000.00", grundlage = "Gesellschaftsvertrag (Vorabgewinn)", gebucht_als = "Entnahme" }] }
+erwartet = { zeile_3_laufende_einkuenfte = "90000.00", zeile_6_vorab = "10000.00", beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "45000.00", zeile_105_vorab = "10000.00", einkuenfte = "55000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }, { nr = 2, zeile_103_laufende_einkuenfte = "45000.00", zeile_105_vorab = "0.00", einkuenfte = "45000.00", zeile_124_anteil_messbetrag_prozent = "50.00" }], summe_gleich_gesellschaft = "100000.00" }
 
 [[fall]]
 id = "ja-fest-005"
@@ -95,7 +95,56 @@ gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "selbständige A
 
 [[fall]]
 id = "ja-fest-014"
-quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 8)"
-norm = "§ 35 Abs. 2 Satz 1, Abs. 3 Satz 2, Abs. 4 EStG"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 8, 12)"
+norm = "§ 35 Abs. 2 Satz 1, Abs. 4 EStG; § 25 Abs. 1 Nr. 1 GewStDV"
 erwartet_ablehnung = true
-gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "60", B = "40", herkunft = "Gesellschaftsvertrag" }, gewerbesteuer_messbescheid = "nicht erfasst" }
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "60", B = "40", herkunft = "Gesellschaftsvertrag" }, gewerbesteuer_messbescheid = "nicht erfasst", gewerbesteuererklaerung = "nicht erfasst", gewerbeertrag_ueber_freibetrag = true }
+
+[[fall]]
+id = "ja-fest-015"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 2, 3, 6, 10)"
+norm = "§ 1 Abs. 1 und 4 PartGG; § 709 Abs. 3 BGB; § 18 Abs. 4 Satz 2 EStG; § 4 Abs. 3 EStG"
+gegeben = { gesellschaft = { rechtsform = "PartG", einkunftsart = "selbständige Arbeit", gewinnermittlung = "EÜR" }, schluessel = { A = "70", B = "30", herkunft = "Partnerschaftsvertrag" }, laufende_einkuenfte_gesamthand = "80000.00" }
+erwartet = { anlage = "FE-S", beteiligte = [{ nr = 1, zeile_73_laufende_einkuenfte = "56000.00", zeile_76_sonderbereich = "0.00", einkuenfte = "56000.00" }, { nr = 2, zeile_73_laufende_einkuenfte = "24000.00", zeile_76_sonderbereich = "0.00", einkuenfte = "24000.00" }], summe_gleich_gesellschaft = "80000.00", gewerbesteuer_messbetrag_anteil = "entfällt (keine gewerblichen Einkünfte)" }
+
+[[fall]]
+id = "ja-fest-016"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 5, 11)"
+norm = "Muster Anlage FE 1 2024 Zeilen 3 und 6 (Kennzahlen 100, 108); ELSTER-Anleitung 2025 Anlage FE-G Zeile 3, 6, 103, 105"
+gegeben = { gesellschaft = { rechtsform = "OHG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, ergebnis_gesamthand_gebucht = "90000.00", vorabverguetung = [{ an = "A", betrag = "10000.00", grundlage = "Gesellschaftsvertrag (Vorabgewinn)", gebucht_als = "Aufwand" }] }
+erwartet = { zeile_3_laufende_einkuenfte = "90000.00", zeile_6_vorab = "10000.00", beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "45000.00", zeile_105_vorab = "10000.00", einkuenfte = "55000.00" }, { nr = 2, zeile_103_laufende_einkuenfte = "45000.00", zeile_105_vorab = "0.00", einkuenfte = "45000.00" }], summe_gleich_gesellschaft = "100000.00" }
+
+[[fall]]
+id = "ja-fest-017"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitte „Ergebnis“ (Regel 12) und „Anwendung“"
+norm = "§ 35 Abs. 2 Satz 2 und 4 EStG; ELSTER-Anleitung 2025 Anlage FE-G Zeile 27 und 124"
+gegeben = { gesellschaft = { rechtsform = "KG", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "Bilanz", kommanditist = "keiner mit Verlustanteil" }, schluessel = { A = "2", B = "1", herkunft = "Gesellschaftsvertrag" }, gewerbesteuer_messbetrag = { betrag = "2000.00", herkunft = "Gewerbesteuererklärung 2025, von der Person bestätigt" } }
+erwartet = { zeile_27_messbetrag = "2000.00", beteiligte = [{ nr = 1, zeile_124_anteil_messbetrag_prozent = "66.67", zeile_124_anteil_messbetrag_betrag = "1333.40" }, { nr = 2, zeile_124_anteil_messbetrag_prozent = "33.33", zeile_124_anteil_messbetrag_betrag = "666.60" }] }
+
+[[fall]]
+id = "ja-fest-018"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 12)"
+norm = "§ 11 Abs. 1 Satz 3 Nr. 1 GewStG; § 25 Abs. 1 Nr. 1 GewStDV; § 35 Abs. 1 Satz 1 Nr. 2 EStG"
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "24580.00", gewerbeertrag_laut_person = "24580.00", gewerbesteuererklaerung = "nicht abgegeben" }
+erwartet = { gewerbeertrag_abgerundet = "24500", gewerbesteuer_messbetrag = "0", zeile_27_messbetrag = "leer", beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "12290.00", einkuenfte = "12290.00", zeile_124_anteil_messbetrag_betrag = "leer" }, { nr = 2, zeile_103_laufende_einkuenfte = "12290.00", einkuenfte = "12290.00", zeile_124_anteil_messbetrag_betrag = "leer" }], freigabe_ohne_rueckfrage_messbescheid = true, gewerbesteuererklaerung_abzugeben = true, rueckfrage_gewerbesteuererklaerung = "Der Gewerbeertrag liegt über 24.500 Euro; dann ist eine Gewerbesteuererklärung abzugeben, auch wenn der Messbetrag null ist. Ist sie abgegeben, erfasse sie; sonst ist sie noch zu erstellen." }
+
+[[fall]]
+id = "ja-fest-019"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regeln 6, 13)"
+norm = "Muster Anlage FE 1 2024 (Betragsfelder in Euro und Cent); § 709 Abs. 3 BGB"
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "selbständige Arbeit", gewinnermittlung = "EÜR", beteiligte = 3 }, schluessel = { A = "1", B = "1", C = "1", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "100000.00" }
+erwartet = { anlage = "FE-S", beteiligte = [{ nr = 1, zeile_73_laufende_einkuenfte = "33333.33" }, { nr = 2, zeile_73_laufende_einkuenfte = "33333.33" }, { nr = 3, zeile_73_laufende_einkuenfte = "33333.34" }], summe_gleich_gesellschaft = "100000.00" }
+
+[[fall]]
+id = "ja-fest-020"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 12)"
+norm = "§ 7 Satz 1, § 11 Abs. 1 Satz 3 Nr. 1 GewStG; § 25 Abs. 1 Nr. 1, 6 und 7 GewStDV; § 35 Abs. 1 Satz 1 Nr. 2 EStG"
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "24450.00", gewerbeertrag_laut_person = "24450.00", fehlbetraege_zum_schluss_des_vorjahrs_festgestellt = "nein", erklaerung_vom_finanzamt_verlangt = "nein", gewerbesteuererklaerung = "nicht abgegeben" }
+erwartet = { gewerbeertrag_abgerundet = "24400", gewerbesteuer_messbetrag = "0", zeile_27_messbetrag = "leer", beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "12225.00", einkuenfte = "12225.00", zeile_124_anteil_messbetrag_betrag = "leer" }, { nr = 2, zeile_103_laufende_einkuenfte = "12225.00", einkuenfte = "12225.00", zeile_124_anteil_messbetrag_betrag = "leer" }], freigabe_ohne_rueckfrage_messbescheid = true, gewerbesteuererklaerung_abzugeben = false }
+
+[[fall]]
+id = "ja-fest-021"
+quelle_kb = "kb/jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md, Abschnitt „Ergebnis“ (Regel 12)"
+norm = "§ 7 Satz 1, § 11 Abs. 1 Satz 3 Nr. 1 GewStG; § 25 Abs. 1 Nr. 1, 6 und 7 GewStDV; § 35 Abs. 1 Satz 1 Nr. 2 EStG"
+gegeben = { gesellschaft = { rechtsform = "GbR", einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR" }, schluessel = { A = "50", B = "50", herkunft = "Gesellschaftsvertrag" }, laufende_einkuenfte_gesamthand = "24450.00", gewerbeertrag_laut_person = "24450.00", fehlbetraege_zum_schluss_des_vorjahrs_festgestellt = "ja", erklaerung_vom_finanzamt_verlangt = "nein", gewerbesteuererklaerung = "nicht abgegeben" }
+erwartet = { gewerbeertrag_abgerundet = "24400", gewerbesteuer_messbetrag = "0", zeile_27_messbetrag = "leer", beteiligte = [{ nr = 1, zeile_103_laufende_einkuenfte = "12225.00", einkuenfte = "12225.00", zeile_124_anteil_messbetrag_betrag = "leer" }, { nr = 2, zeile_103_laufende_einkuenfte = "12225.00", einkuenfte = "12225.00", zeile_124_anteil_messbetrag_betrag = "leer" }], freigabe_ohne_rueckfrage_messbescheid = true, gewerbesteuererklaerung_abzugeben = true, rueckfrage_gewerbesteuererklaerung = "Zum Schluss des Vorjahrs sind vortragsfähige Fehlbeträge festgestellt; dann ist eine Gewerbesteuererklärung abzugeben, auch wenn der Gewerbeertrag 24.500 Euro nicht übersteigt und der Messbetrag null ist. Ist sie abgegeben, erfasse sie; sonst ist sie noch zu erstellen." }

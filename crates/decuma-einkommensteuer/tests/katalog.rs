@@ -43,11 +43,17 @@ fn wurzel() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The rule data of the year with its Nachtrag (as `decuma_regelwerk::nachtrag_anwenden` reads it).
 fn parameter(jahr: i32) -> Parameter {
-    let pfad = wurzel().join(format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"));
-    let t: toml::Table = std::fs::read_to_string(&pfad).unwrap().parse().unwrap();
-    let inhalt = serde_json::to_value(&t["eintrag"]).unwrap();
-    Parameter::aus_inhalt(jahr, &inhalt)
+    let mut inhalt = vec![];
+    for f in [
+        format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"),
+        format!("regelwerk/einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"),
+    ] {
+        let t: toml::Table = std::fs::read_to_string(wurzel().join(f)).unwrap().parse().unwrap();
+        inhalt.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
+    }
+    Parameter::aus_inhalt(jahr, &Value::Array(inhalt))
 }
 
 fn g<'a>(c: &'a Value, k: &str) -> &'a Value {
@@ -660,7 +666,12 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 .iter()
                 .map(|k| gd(c, k))
                 .sum();
-                let wk = e(ab::werbungskosten_n(&p, gd(c, "bruttoarbeitslohn"), nach))?;
+                let wk = e(ab::werbungskosten_n(
+                    &p,
+                    gd(c, "bruttoarbeitslohn"),
+                    nach,
+                    gd(c, "gewerkschaftsbeitraege"),
+                ))?;
                 ist.d("werbungskosten", wk)
                     .d("einkuenfte_nichtselbstaendige_arbeit", gd(c, "bruttoarbeitslohn") - wk);
             }
@@ -1665,6 +1676,7 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-017", "ausserhalb_des_umfangs"),
     ("est-az-008", "home_office_combination"),
     ("est-az-010", "home_office_center"),
+    ("est-az-013", "home_office_shared_days"),
     ("est-kfz-011", "car_one_percent_not_allowed"),
     ("est-kfz-012", "car_assignment"),
     ("est-offen-018", "home_office_betriebsraum"),
@@ -1674,6 +1686,7 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-023", "car_months"),
     ("est-offen-024", "expense_reasonableness"),
     ("est-offen-025", "per_diem_abroad"),
+    ("est-offen-026", "car_battery_deduction"),
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
@@ -1915,6 +1928,13 @@ fn eigene_faelle() -> (usize, Vec<String>) {
         for c in serde_json::to_value(t).unwrap()["fall"].as_array().unwrap() {
             n += 1;
             let id = c["id"].as_str().unwrap();
+            // The tax estimate (#207): the input of `estimate::estimate`, its Estimate or open point.
+            if !c["gegeben"]["schaetzung"].is_null() {
+                if let Some(d) = schaetzung_fall(c) {
+                    fehler.push(format!("FAILED {id}: {d}"));
+                }
+                continue;
+            }
             let h: Haushalt = match serde_json::from_value(c["gegeben"]["haushalt"].clone()) {
                 Ok(h) => h,
                 Err(x) => {
@@ -1980,6 +2000,40 @@ fn eigene_faelle() -> (usize, Vec<String>) {
         }
     }
     (n, fehler)
+}
+
+fn schaetzung_fall(c: &Value) -> Option<String> {
+    use decuma_einkommensteuer::estimate::{EstimateInput, estimate};
+    let e: EstimateInput = match serde_json::from_value(c["gegeben"]["schaetzung"].clone()) {
+        Ok(e) => e,
+        Err(x) => return Some(format!("input {x}")),
+    };
+    let soll_offen = c["erwartet_offen"].as_array().and_then(|a| a.first()?.as_str());
+    match (estimate(&parameter(e.year), &e), soll_offen) {
+        (Err(x), _) => Some(x.to_string()),
+        (Ok(Err(o)), Some(s)) if o.code == s => None,
+        (Ok(Err(o)), _) => Some(format!("withheld by {}", o.code)),
+        (Ok(Ok(_)), Some(s)) => Some(format!("expected the open point {s}")),
+        (Ok(Ok(r)), None) => {
+            let ist = serde_json::to_value(&r).unwrap();
+            let diff: Vec<String> = c["erwartet"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(pfad, soll)| {
+                    let w = pfad.split('.').try_fold(&ist, |v, k| match k.parse::<usize>() {
+                        Ok(i) if v.is_array() => v.get(i),
+                        _ => v.get(k),
+                    });
+                    match w {
+                        Some(i) if gleich(soll, i) => None,
+                        w => Some(format!("{pfad}: expected {soll}, engine {w:?}")),
+                    }
+                })
+                .collect();
+            (!diff.is_empty()).then(|| diff.join("; "))
+        }
+    }
 }
 
 fn main() {

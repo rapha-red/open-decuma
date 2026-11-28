@@ -1,0 +1,30 @@
+# Nachtrag 2 to kategorie dienstleistung (regelwerk/README.md, "Nachtrag"; #209): a service whose place lies
+# outside the EU for a Kunde who is no business shown as such: a service of the catalog of § 3a Abs. 4 Satz 2
+# UStG to a person resident there, teaching or a similar service performed there, a service streamed to a person
+# there, a service connected with a Grundstück there (kb umsatzsteuer/leistungsort-dienstleistungen-ausland.md,
+# "Entscheidungstabelle", rows 5, 7, 7a, 8; cases ustva-ort-001, -004, -005, -006). Not taxable at home,
+# Kennzahl 45 like a service to a business outside the EU, which keeps its own Kategorie.
+art = "kategorie"
+kennung = "dienstleistung_nachtrag_2"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # § 3a Abs. 3 and 4 UStG read through the kb on 27.11.2026
+zweite_ableitung = true # ustva-ort-001, -004, -005, -006
+golden_tests = false
+
+[[eintrag]]
+schluessel = "erloes_drittland_nicht_steuerbar"
+vor = "erloes_igl"
+satz = "Dienstleistung mit Leistungsort außerhalb der EU an jemanden, der kein Unternehmen ist (z. B. Beratung oder Übersetzung für eine Privatperson dort; im Inland nicht steuerbar)"
+richtung = "einnahme"
+konto = "4338"
+steuerschluessel = { "0" = "NSTB_AUSLAND" }
+kb = "umsatzsteuer/leistungsort-dienstleistungen-ausland.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-11-27

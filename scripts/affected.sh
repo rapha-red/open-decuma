@@ -32,15 +32,23 @@ if [ "$regel" = 1 ] || git diff --name-only "$(git merge-base "$base" HEAD)" -- 
 fi
 [ "$level" = check ] && { step_end; exit 0; }
 
-# shellcheck disable=SC2086
-[ -n "$nextest" ] && step nextest cargo nextest run $nextest_build --no-fail-fast --ignore-default-filter -E "$nextest"
-[ "$katalog" = 1 ] && step katalog cargo test -q -p decuma-einkommensteuer --test katalog
-[ "$regel" = 1 ] && step regelwerk cargo run -q -p decuma-server --bin decuma -- check-rule-data regelwerk
-if [ "$oracles" = 1 ]; then step oracles env DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases
-elif [ "$cases" = 1 ]; then step cases cargo test -q -p decuma-meldung --test cases; fi
+# The app first when browser specs run: the server embeds app/dist (build.rs watches it and
+# DECUMA_REQUIRE_APP), so nextest and the Playwright binary share one build of decuma-server.
 if [ -n "$specs" ]; then
+  export DECUMA_REQUIRE_APP=1
   step app-build bash -c 'cd app && npm run build'
-  step server-build env DECUMA_REQUIRE_APP=1 cargo build -q -p decuma-server --bin decuma
+fi
+# Every cargo build below selects --workspace, as the gate does: one feature set, so the steps share
+# one build (a -p selection resolves other dependency features and built the tree again per step and
+# per selection). The first run in a clone builds every test target; later runs build what changed.
+[ -n "$nextest$specs" ] || [ "$regel" = 1 ] && step build cargo test --workspace --no-run
+[ -n "$nextest" ] && step nextest cargo nextest run --workspace --no-fail-fast --ignore-default-filter -E "$nextest"
+[ "$katalog" = 1 ] && step katalog cargo test -q --workspace --test katalog
+[ "$regel" = 1 ] && step regelwerk target/debug/decuma check-rule-data regelwerk
+# --test cases also runs decuma-auswertung's cases (seconds).
+if [ "$oracles" = 1 ]; then step oracles env DECUMA_ORAKEL=1 cargo test -q --workspace --test cases
+elif [ "$cases" = 1 ]; then step cases cargo test -q --workspace --test cases; fi
+if [ -n "$specs" ]; then
   # The desktop project only; the phone project (390 px) runs in L2, or here with PW_PHONE=1.
   # shellcheck disable=SC2046
   step playwright bash -c "cd app && npx playwright test $(printf 'tests/%s.spec.ts ' $specs) $([ "${PW_PHONE:-0}" = 1 ] || echo --project=desktop) --workers=${PW_WORKERS:-2} --reporter=line"

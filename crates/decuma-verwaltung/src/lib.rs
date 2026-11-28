@@ -20,6 +20,7 @@ pub mod kalender;
 pub mod offenlegung;
 pub mod offenlegung_datei;
 pub mod pflichten;
+pub mod schaetzung;
 pub mod steuerbescheinigung;
 pub mod taetigkeit;
 pub mod zahlung;
@@ -59,6 +60,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<zahlungsplan::Abgleichen>(),
         entry::<zahlungsplan::EmpfaengerSetzen>(),
         entry::<zahlungsplan::AusblickLesen>(),
+        entry::<schaetzung::EingabeSetzen>(),
         entry::<kalender::KalenderLesen>(),
         entry::<kalender::AngabenSetzen>(),
         entry::<kalender::Zuruecklegen>(),

@@ -3,7 +3,7 @@
 [[fall]]
 id = "einnahmen.behandlung.drittland_unternehmer"
 titel = "A business outside the EU"
-klasse = "A business outside the EU: place at the recipient, not taxable at home."
+klasse = "A business outside the EU with its proof stored: place at the recipient, not taxable at home (without the proof: catalog ustva-ort-011)."
 quelle_kb = "umsatzsteuer/saas-erloese-und-stripe.md, Ergebnis (Tabelle je Kunde)"
 norm = "§ 3a Abs. 2 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
@@ -13,6 +13,7 @@ sitz = "drittland"
 kundenart = "unternehmer"
 ust_idnr = false
 art = "leistung"
+nachweis = true
 [fall.erwartet]
 kategorie = "erloes_drittland_unternehmer"
 
@@ -102,15 +103,15 @@ kategorie = "erloes_inland_7"
 [[fall]]
 id = "einnahmen.behandlung.kleinunternehmer"
 titel = "A Kleinunternehmer"
-klasse = "A Kleinunternehmer: tax-free under § 19 UStG for every Kunde."
+klasse = "A Kleinunternehmer: tax-free under § 19 UStG for a Kunde at home (his service to a business in another EU state is not taxable at home: catalog re-ausgang-019)."
 quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md, Folgen für die Software Nr. 4"
 norm = "§ 19 Abs. 1 UStG; § 34a UStDV"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
 [fall.gegeben]
 kleinunternehmer = true
-sitz = "eu"
+sitz = "inland"
 kundenart = "unternehmer"
-ust_idnr = true
+ust_idnr = false
 art = "leistung"
 produkt_kategorie = "erloes_inland_19"
 [fall.erwartet]

@@ -1,0 +1,57 @@
+# Nachtrag to `abschluss euer` 2026 (issue #222): the sums of the form as rule data, since the line
+# numbers change from year to year (2025: abschluss-euer-2025-01-01.toml), and the Wareneingang.
+# kb jahresabschluss/euer-und-anlage-aveuer.md, "Anlage EÜR 2026" and "Anlage EÜR und Anlage AVEÜR
+# 2025". Number 2: Nachtrag 1 of 2026 is the one of issue #213 (gifts, Gewerbesteuer).
+art = "abschluss"
+kennung = "euer_nachtrag_2"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # line numbers of the Anlage EÜR 2026 through the kb; Konto by its label
+zweite_ableitung = true # catalog cases ja-euer-001 and ja-euer-021
+golden_tests = true
+
+# Wareneingang (SKR04 5200, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a).
+[[eintrag]]
+schluessel = "skr04.5200"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5200"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang"
+
+# Wareneingang 7 Prozent Vorsteuer (SKR04 5300, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a; case ja-euer-022).
+[[eintrag]]
+schluessel = "skr04.5300"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5300"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 7 Prozent Vorsteuer"
+
+# Wareneingang 19 Prozent Vorsteuer (SKR04 5400, kb accounting/konten-je-funktion-skr03-skr04.md, GuV 5 a; case ja-euer-022).
+[[eintrag]]
+schluessel = "skr04.5400"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5400"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto Wareneingang 19 Prozent Vorsteuer"
+
+# The sums: income 12 to 22 in Zeile 23 (Kennzahl 159), expenses 24 to 75 in Zeile 76 (Kennzahl
+# 199), the profit in Zeile 98 (Kennzahl 219).
+[[eintrag]]
+schluessel = "formular"
+typ = "formular"
+einnahmen = [12, 22]
+summe_einnahmen = 23
+ausgaben = [24, 75]
+summe_ausgaben = 76
+gewinn = 98
+zeilen_2026 = [[1, 108, 0]]
+norm = "Anlage EÜR 2026, Zeilen 23, 76 und 98; BMF-Schreiben vom 01.09.2026"

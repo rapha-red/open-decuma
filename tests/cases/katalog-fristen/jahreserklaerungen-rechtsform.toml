@@ -113,3 +113,10 @@ quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Eine
 norm = "§ 149 Abs. 5 AO; § 16 Abs. 3, § 18 Abs. 3 Satz 2 UStG; § 108 Abs. 1 AO mit § 187 Abs. 1, § 188 Abs. 2 BGB; § 149 Abs. 3 Nr. 1 AO"
 gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2026, beraten = true, land = "NW", mandant = { rechtsform = "Einzelunternehmen", taetigkeit = "freiberuflich", gewinnermittlung = "EÜR", besteuerung = "Regelbesteuerung, Istversteuerung", taetigkeit_endet = "2026-09-30" } }
 erwartet = { erklaerungen = [{ erklaerung = "Einkommensteuer", datum = "2028-02-29", anlagen = ["Anlage S", "Anlage EÜR"] }, { erklaerung = "Umsatzsteuer", datum = "2026-10-30" }], nicht_in_liste = ["Gewerbesteuer", "Körperschaftsteuer", "Feststellung"], kennzeichnung = "ohne Feiertagsprüfung" }
+
+[[fall]]
+id = "fristen-rform-017"
+quelle_kb = "kb/fristen/jahreserklaerungen-nach-rechtsform.md, Abschnitt „Welche Erklärungen je Rechtsform“ (Zeile eingetragener Verein, steuerbegünstigt)"
+norm = "§ 64 Abs. 3 AO in der bis 2025 und ab 2026 anzuwendenden Fassung; Art. 97 § 1b Abs. 2 EGAO; § 5 Abs. 1 Nr. 9 Satz 2 KStG; § 3 Nr. 6 Satz 2 GewStG; § 25 Abs. 1 Nr. 5 GewStDV; § 149 Abs. 2 AO"
+gegeben = { regel = "Jahreserklärungen des Mandanten", besteuerungszeitraum = 2025, beraten = false, land = "NW", mandant = { rechtsform = "e.V.", steuerbeguenstigt = true, einnahmen_wgb = 48000, gewerbeertrag = 8000, unternehmer = true, kleinunternehmer = false } }
+erwartet = { erklaerungen = [{ erklaerung = "Körperschaftsteuer", datum = "2026-07-31" }, { erklaerung = "Gewerbesteuer", datum = "2026-07-31" }, { erklaerung = "Umsatzsteuer", datum = "2026-07-31" }], nicht_in_liste = ["Feststellung", "Einkommensteuer"] }

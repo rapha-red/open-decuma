@@ -1,0 +1,80 @@
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/leistungsort-ausland.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ustva-ort-001"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Entscheidungstabelle“ (Zeilen 1, 3, 4, 5), „Voranmeldung 2026“ und „Anwendung“"
+norm = "§ 3a Abs. 1, 2 und 4 UStG; Abschnitt 3a.2 Abs. 9 bis 11, 3a.8, 3a.9 Abs. 14 UStAE; Vordruck USt 1 A 2026 Zeilen 13, 35, 36"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Beratung (§ 3a Abs. 4 Satz 2 Nr. 3)", netto = "1000.00", leistungsdatum = "2026-04-20", rechnungsdatum = "2026-04-30", gegenpartei = "Unternehmer, Frankreich, USt-IdNr. verwendet und nach § 18e qualifiziert bestätigt" }, { nr = 2, richtung = "Ausgang", leistungsart = "Übersetzung (§ 3a Abs. 4 Satz 2 Nr. 3)", netto = "2000.00", leistungsdatum = "2026-05-12", rechnungsdatum = "2026-05-12", gegenpartei = "Privatperson, Schweiz" }, { nr = 3, richtung = "Ausgang", leistungsart = "Beratung (§ 3a Abs. 4 Satz 2 Nr. 3)", netto = "1000.00", leistungsdatum = "2026-05-28", rechnungsdatum = "2026-06-01", gegenpartei = "Unternehmer, USA, Unternehmerbescheinigung liegt vor" }, { nr = 4, richtung = "Ausgang", leistungsart = "Beratung (§ 3a Abs. 4 Satz 2 Nr. 3)", steuersatz = "19", netto = "500.00", steuer = "95.00", leistungsdatum = "2026-06-15", rechnungsdatum = "2026-06-15", gegenpartei = "Privatperson, Österreich" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-Q2", vorgaenge = [1, 2, 3, 4], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" }, { kz = "21", zeile = 35, gemeldet = "1000", exakt = "1000.00" }, { kz = "45", zeile = 36, gemeldet = "3000", exakt = "3000.00" }, { kz = "83", zeile = 50, gemeldet = "95.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ort-002"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Entscheidungstabelle“ (Zeilen 2 und 3) und „Folgen für die Software“"
+norm = "§ 3a Abs. 1 UStG; Abschnitt 3a.2 Abs. 9 Satz 9, Abschnitt 3a.8 Nr. 2 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Werbung (§ 3a Abs. 4 Satz 2 Nr. 2)", steuersatz = "19", netto = "800.00", steuer = "152.00", leistungsdatum = "2026-07-10", rechnungsdatum = "2026-07-10", gegenpartei = "Unternehmen in Italien, keine USt-IdNr. verwendet" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-07", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "800", exakt = "800.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "152.00" }, { kz = "83", zeile = 50, gemeldet = "152.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ort-003"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt „Entscheidungstabelle“ (Zeile 6)"
+norm = "§ 3a Abs. 1 UStG"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "sonstige", steuersatz = "19", netto = "300.00", steuer = "57.00", leistungsdatum = "2026-07-20", rechnungsdatum = "2026-07-20", gegenpartei = "Privatperson, Kanada" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-07", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "300", exakt = "300.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "57.00" }, { kz = "83", zeile = 50, gemeldet = "57.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ort-004"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Nachweis des Status des Kunden“ und „Entscheidungstabelle“ (Zeilen 4 bis 6)"
+norm = "§ 3a Abs. 1, 2 und 4 UStG; Abschnitt 3a.2 Abs. 11 und 12 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Übersetzung (§ 3a Abs. 4 Satz 2 Nr. 3)", netto = "1200.00", leistungsdatum = "2026-08-04", rechnungsdatum = "2026-08-04", gegenpartei = "Auftraggeber in Japan, kein Unternehmernachweis" }, { nr = 2, richtung = "Ausgang", leistungsart = "sonstige", steuersatz = "19", netto = "400.00", steuer = "76.00", leistungsdatum = "2026-08-18", rechnungsdatum = "2026-08-18", gegenpartei = "Auftraggeber in Japan, kein Unternehmernachweis" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-08", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "400", exakt = "400.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "76.00" }, { kz = "45", zeile = 36, gemeldet = "1200", exakt = "1200.00" }, { kz = "83", zeile = 50, gemeldet = "76.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ort-005"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt „Entscheidungstabelle“ (Zeile 7)"
+norm = "§ 3a Abs. 3 Nr. 3 Satz 1 UStG; Abschnitt 3a.6 Abs. 1 und 2 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Unterricht vor Ort", ort_der_taetigkeit = "Schweiz", netto = "1500.00", leistungsdatum = "2026-09-12", rechnungsdatum = "2026-09-14", gegenpartei = "Privatpersonen, Schweiz" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-09", vorgaenge = [1], kennzahlen = [{ kz = "45", zeile = 36, gemeldet = "1500", exakt = "1500.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ort-006"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt „Entscheidungstabelle“ (Zeile 7a)"
+norm = "§ 3a Abs. 3 Nr. 3 Satz 2 UStG; Abschnitt 3a.6 Abs. 2b UStAE"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Unterricht, virtuell verfügbar gemacht", netto = "250.00", leistungsdatum = "2026-10-05", rechnungsdatum = "2026-10-05", gegenpartei = "Privatperson, USA" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-10", vorgaenge = [1], kennzahlen = [{ kz = "45", zeile = 36, gemeldet = "250", exakt = "250.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ort-007"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt „Entscheidungstabelle“ (Reihenfolge der Prüfung, Zeile 8)"
+norm = "§ 3a Abs. 3 Nr. 1 UStG"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Leistung im Zusammenhang mit einem Grundstück", grundstueck = "Inland", steuersatz = "19", netto = "2000.00", steuer = "380.00", leistungsdatum = "2026-10-21", rechnungsdatum = "2026-10-21", gegenpartei = "Unternehmer, Schweiz, Unternehmerbescheinigung liegt vor" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-10", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "380.00" }], ergebnis = "Zahllast" }] }
+
+[[fall]]
+id = "ustva-ort-008"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Kleinunternehmer“ und „Folgen für die Software“"
+norm = "§ 19 Abs. 1 und 2 UStG; § 3a Abs. 4 UStG"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Übersetzung (§ 3a Abs. 4 Satz 2 Nr. 3)", netto = "3000.00", leistungsdatum = "2026-11-03", rechnungsdatum = "2026-11-03", zahlungen = [{ datum = "2026-11-10", brutto = "3000.00" }], gegenpartei = "Privatperson, Norwegen" }, { nr = 2, richtung = "Ausgang", leistungsart = "Übersetzung (§ 3a Abs. 4 Satz 2 Nr. 3)", netto = "1000.00", leistungsdatum = "2026-11-05", rechnungsdatum = "2026-11-05", zahlungen = [{ datum = "2026-11-12", brutto = "1000.00" }], gegenpartei = "Privatperson, Inland" }] }
+erwartet = { ort = [{ vorgang = 1, ort = "Norwegen, nicht steuerbar" }, { vorgang = 2, ort = "Inland, steuerfrei nach § 19 Abs. 1 UStG" }], gesamtumsatz_2026_aus_diesen_vorgaengen = "1000.00", zeitraum = [{ zeitraum = "2026-Q4", vorgaenge = [1, 2], abgabe = false }] }
+
+[[fall]]
+id = "ustva-ort-009"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Entscheidungstabelle“ (Zeile 7) und „Offene Punkte“ (§ 4 Nr. 21)"
+norm = "§ 3a Abs. 3 Nr. 3 Satz 1, § 4 Nr. 21 UStG"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "Unterricht vor Ort", ort_der_taetigkeit = "Inland", netto = "800.00", leistungsdatum = "2026-06-24", rechnungsdatum = "2026-06-24", gegenpartei = "Privatperson, USA" }] }
+
+[[fall]]
+id = "ustva-ort-010"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitt „Offene Punkte“ (StB-Frage individuelle Software)"
+norm = "§ 3a Abs. 1 und Abs. 4 Satz 2 Nr. 1 und 3 UStG; Abschnitt 3a.9 Abs. 13 und 15 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "", netto = "5000.00", leistungsdatum = "2026-11-20", rechnungsdatum = "2026-11-20", gegenpartei = "Privatperson, USA" }] }
+
+[[fall]]
+id = "ustva-ort-011"
+quelle_kb = "kb/umsatzsteuer/leistungsort-dienstleistungen-ausland.md, Abschnitte „Nachweis des Status des Kunden“ und „Folgen für die Software“ (Unternehmernachweis)"
+norm = "§ 3a Abs. 1 und 2 UStG; Abschnitt 3a.2 Abs. 11 UStAE; § 147 Abs. 1 Nr. 5 AO"
+gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", leistungsart = "sonstige", netto = "1000.00", leistungsdatum = "2026-09-07", rechnungsdatum = "2026-09-07", gegenpartei = "Unternehmer in Kanada, Nachweis gespeichert: Bescheinigung der Steuerbehörde vom 2026-08-20, Beleg verknüpft" }, { nr = 2, richtung = "Ausgang", leistungsart = "sonstige", steuersatz = "19", netto = "500.00", steuer = "95.00", leistungsdatum = "2026-09-14", rechnungsdatum = "2026-09-14", gegenpartei = "Kunde in Kanada als Unternehmer erfasst, kein Nachweis gespeichert" }] }
+erwartet = { rueckfrage_vor_rechnung = [{ vorgang = 2, frage = "Unternehmernachweis" }], zeitraum = [{ zeitraum = "2026-09", vorgaenge = [1, 2], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "500", exakt = "500.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "95.00" }, { kz = "45", zeile = 36, gemeldet = "1000", exakt = "1000.00" }, { kz = "83", zeile = 50, gemeldet = "95.00" }], ergebnis = "Zahllast" }] }

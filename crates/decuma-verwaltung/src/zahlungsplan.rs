@@ -1156,6 +1156,11 @@ pub struct Ausblick {
     pub jahr: i32,
     pub abschlusszahlungen: Vec<Erwartet>,
     pub hochrechnung: Option<Hochrechnung>,
+    /// A natürliche Person: the estimate of the year from her books and her statements
+    /// (tax_payment.set_estimate_input), with the monthly reserve beside the Vorauszahlungen.
+    pub income_tax: Option<crate::schaetzung::IncomeTaxEstimate>,
+    /// Why the income tax estimate is withheld, with the next step.
+    pub income_tax_question: Option<crate::schaetzung::EstimateQuestion>,
 }
 
 async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> {
@@ -1219,7 +1224,20 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
     // converted to twelve months, times the rate of the Körperschaftsteuer of the rule data.
     let heute = ctx.heute();
     let jan = NaiveDate::from_ymd_opt(p.jahr, 1, 1).unwrap_or(heute);
-    let hochrechnung = if heute.year() == p.jahr && heute.month() > 1 {
+    // A natürliche Person owes no Körperschaftsteuer: her estimate is the income tax one (#207).
+    let person = sqlx::query_scalar::<_, String>("select mandantenart from mandant")
+        .fetch_one(ctx.db())
+        .await?
+        == "natuerliche_person";
+    let (income_tax, income_tax_question) = if person {
+        match crate::schaetzung::schaetzung(ctx, p.jahr, p.schwelle).await? {
+            Ok(x) => (x, None),
+            Err(q) => (None, Some(q)),
+        }
+    } else {
+        (None, None)
+    };
+    let hochrechnung = if !person && heute.year() == p.jahr && heute.month() > 1 {
         let bis = heute;
         let plan = journal::plan(ctx, b, bis, true).await?;
         let konten: Vec<String> = plan
@@ -1256,7 +1274,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
                 let sp = ctx.sprache;
                 let hinweis = p.schwelle.filter(|s| differenz.abs() > *s).map(|_| {
                     sp.pick(
-                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung (antrag.prepare, vorauszahlung_anpassen). That depends on your case.",
+                        "The projected tax differs from the fixed Vorauszahlungen by more than your threshold: prepare an Anpassung. That depends on your case.",
                         "Die hochgerechnete Steuer weicht um mehr als deine Schwelle von den festgesetzten Vorauszahlungen ab: Anpassung vorbereiten. Das hängt von deinem Fall ab.",
                     )
                     .to_string()
@@ -1293,6 +1311,8 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
         jahr: p.jahr,
         abschlusszahlungen,
         hochrechnung,
+        income_tax,
+        income_tax_question,
     })
 }
 
@@ -1300,7 +1320,7 @@ pub struct AusblickLesen;
 
 impl Command for AusblickLesen {
     const NAME: &'static str = "tax_payment.outlook";
-    const DESCRIPTION: &'static str = "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.";
+    const DESCRIPTION: &'static str = "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer from the completed months of her Betriebe (or her forecast) and the statements of tax_payment.set_estimate_input, each step with its norm and each assumption named, with the Vorauszahlungen still due on their dates and the estimated final payment per creditor spread over the months to December. An estimate, not a Bescheid.";
     const KIND: Kind = Kind::Query;
     type Payload = AusblickPayload;
     type Output = Ausblick;

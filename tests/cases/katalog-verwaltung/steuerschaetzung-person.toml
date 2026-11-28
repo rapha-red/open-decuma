@@ -1,0 +1,171 @@
+# Ported by scripts/katalog-port.py from `testfaelle/verwaltung/steuerschaetzung-person.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "vw-sch-001"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ und „Hochrechnung des Gewinns“"
+norm = "§ 37 Abs. 1 Satz 1, Abs. 3 Satz 3 EStG (Maßstab); Produktregel"
+gegeben = { jahr = 2026, stichtag = "2026-05-14", beginn_der_taetigkeit = "vor 2026", gewinn_januar_bis_april = "20000.00", gewinn_mai_bis_stichtag = "3000.00" }
+erwartet = { grundlage = "Hochrechnung", abgeschlossene_monate = 4, monate_der_taetigkeit_im_jahr = 12, hochgerechneter_gewinn = "60000.00" }
+
+[[fall]]
+id = "vw-sch-002"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Hochrechnung des Gewinns“"
+norm = "§ 37 Abs. 3 Satz 3 EStG (Maßstab); Produktregel"
+gegeben = { jahr = 2026, stichtag = "2026-08-03", beginn_der_taetigkeit = "2026-04-01", gewinn_april_bis_juli = "12000.00" }
+erwartet = { grundlage = "Hochrechnung", abgeschlossene_monate = 4, monate_der_taetigkeit_im_jahr = 9, hochgerechneter_gewinn = "27000.00" }
+
+[[fall]]
+id = "vw-sch-003"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ und „Hochrechnung des Gewinns“"
+norm = "§ 37 Abs. 3 Satz 2 und 3 EStG; Produktregel"
+gegeben = { jahr = 2026, stichtag = "2026-02-20", gewinn_januar = "9000.00", eingaben = [{ nr = 1, prognose_der_person = "50000.00", gewinn_vorjahr = "45000.00" }, { nr = 2, gruendungsjahr = true, schaetzung_fragebogen = "30000.00" }, { nr = 3, gewinn_vorjahr = "45000.00" }, { nr = 4 }] }
+erwartet = { ergebnisse = [{ nr = 1, grundlage = "Prognose der Person", gewinn = "50000.00" }, { nr = 2, grundlage = "Fragebogen", gewinn = "30000.00" }, { nr = 3, grundlage = "Vorjahr", gewinn = "45000.00" }, { nr = 4, grundlage = "keine", rueckfrage = true }] }
+
+[[fall]]
+id = "vw-sch-004"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ und „Folgen für die Software“"
+norm = "Produktregel"
+gegeben = { jahr = 2026, stichtag = "2026-07-10", gewinn_januar_bis_juni = "30000.00", prognose_der_person = "48000.00" }
+erwartet = { grundlage = "Prognose der Person", gewinn = "48000.00" }
+
+[[fall]]
+id = "vw-sch-005"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Hochrechnung des Gewinns“"
+norm = "§ 4 Abs. 3 Satz 3, § 11 EStG; Produktregel"
+gegeben = { jahr = 2026, stichtag = "2026-07-10", gewinn_januar_bis_juni_ohne_abschreibung = "30000.00", abschreibung_des_jahres_laut_anlagenverzeichnis = "4000.00", abschreibung_gebucht = false }
+erwartet = { grundlage = "Hochrechnung", hochgerechneter_gewinn = "56000.00" }
+
+[[fall]]
+id = "vw-sch-006"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Vorsorgeaufwendungen 2026“"
+norm = "§ 10 Abs. 1 Nr. 2, Nr. 3 Buchst. a Satz 4, Abs. 3, Abs. 4 Satz 1 und 4, § 10c EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", krankenversicherung = { art = "gesetzlich, freiwillig", beitrag = "6000.00", anspruch_auf_krankengeld = true, zuschuss_oder_beihilfe = false }, pflegeversicherung = "1000.00", sonstige_vorsorge = "300.00", altersvorsorge = { art = "Basisrente", beitrag = "5000.00" }, uebrige_sonderausgaben_nachgewiesen = "0.00" }
+erwartet = { hoechstbetrag_nr_3_und_3a = "2800.00", kranken_und_pflege_angesetzt = "6760.00", altersvorsorge_angesetzt = "5000.00", sonderausgaben_pauschbetrag = "36.00", sonderausgaben_gesamt = "11796.00" }
+
+[[fall]]
+id = "vw-sch-007"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Vorsorgeaufwendungen 2026“"
+norm = "§ 10 Abs. 1 Nr. 3, 3a, Abs. 4 Satz 1, 2 und 4 EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", eingaben = [{ nr = 1, basisbeitraege_kranken_und_pflege = "1500.00", anspruch_auf_krankengeld = false, sonstige_vorsorge = "2000.00", zuschuss_oder_beihilfe = false }, { nr = 2, basisbeitraege_kranken_und_pflege = "1500.00", anspruch_auf_krankengeld = false, sonstige_vorsorge = "2000.00", zuschuss_oder_beihilfe = true }, { nr = 3, basisbeitraege_kranken_und_pflege = "5900.00", anspruch_auf_krankengeld = false, sonstige_vorsorge = "0.00", zuschuss_oder_beihilfe = false }] }
+erwartet = { ergebnisse = [{ nr = 1, hoechstbetrag_nr_3_und_3a = "2800.00", kranken_und_pflege_angesetzt = "2800.00" }, { nr = 2, hoechstbetrag_nr_3_und_3a = "1900.00", kranken_und_pflege_angesetzt = "1900.00" }, { nr = 3, kranken_und_pflege_angesetzt = "5900.00" }] }
+
+[[fall]]
+id = "vw-sch-008"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Vorsorgeaufwendungen 2026“; kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Altersvorsorgeaufwendungen, § 10 Abs. 1 Nr. 2, Abs. 3 EStG“"
+norm = "§ 10 Abs. 3 Satz 1 EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", altersvorsorge = { art = "berufsständisches Versorgungswerk", beitrag = "35000.00" } }
+erwartet = { altersvorsorge_angesetzt = "30826.00" }
+
+[[fall]]
+id = "vw-sch-009"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Vorsorgeaufwendungen 2026“ und „Folgen für die Software“"
+norm = "§ 10c Satz 1 EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", vorsorge_angegeben = false }
+erwartet = { gefragt = true, vorsorge_angesetzt = "0.00", sonderausgaben_gesamt = "36.00", annahme_genannt = "Vorsorgeaufwendungen nicht berücksichtigt, Schätzung eher zu hoch" }
+
+[[fall]]
+id = "vw-sch-010"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Kirchensteuer nach dem Land des Wohnsitzes“"
+norm = "§ 51a Abs. 2 Satz 1 und 3, Abs. 6 EStG; § 3 Abs. 1 KiStG NRW"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", kinder = 0, zu_versteuerndes_einkommen = "50000", tarifliche_einkommensteuer = "10548", ermaessigung_35 = "4968", eingaben = [{ nr = 1, kirchenmitglied = true, wohnsitz_land = "Bayern", betrieb_land = "Bayern" }, { nr = 2, kirchenmitglied = true, wohnsitz_land = "Nordrhein-Westfalen", betrieb_land = "Nordrhein-Westfalen" }, { nr = 3, kirchenmitglied = true, wohnsitz_land = "Baden-Württemberg", betrieb_land = "Hessen" }, { nr = 4, kirchenmitglied = false, wohnsitz_land = "Hessen", betrieb_land = "Hessen" }] }
+erwartet = { festzusetzende_einkommensteuer = "5580", ergebnisse = [{ nr = 1, bemessung = "10548", satz_prozent = "8", kirchensteuer = "843.84" }, { nr = 2, bemessung = "10548", satz_prozent = "9", kirchensteuer = "949.32" }, { nr = 3, bemessung = "10548", satz_prozent = "8", kirchensteuer = "843.84" }, { nr = 4, kirchensteuer = "0.00" }] }
+
+[[fall]]
+id = "vw-sch-011"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Kirchensteuer nach dem Land des Wohnsitzes“; kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt „Ergebnis“ (Freibeträge 2026)"
+norm = "§ 51a Abs. 2 Satz 1 EStG; § 32 Abs. 6 Satz 1, § 32a Abs. 1 EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", kinder = 1, freibetraege_je_elternteil = { kinderfreibetrag = "3414", betreuung_erziehung_ausbildung = "1464" }, zu_versteuerndes_einkommen = "50000", kirchenmitglied = true, wohnsitz_land = "Nordrhein-Westfalen" }
+erwartet = { zu_versteuerndes_einkommen_fuer_die_kirchensteuer = "45122", bemessung = "8876", kirchensteuer = "798.84" }
+
+[[fall]]
+id = "vw-sch-012"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Kirchensteuer nach dem Land des Wohnsitzes“ (besonderes Kirchgeld, Aufteilung)"
+norm = "§ 51a Abs. 6 EStG; § 4 Abs. 1 Nr. 5 KiStG NRW"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, veranlagung = "Zusammenveranlagung", person_a = { kirchenmitglied = true }, person_b = { kirchenmitglied = false }, wohnsitz_land = "Nordrhein-Westfalen" }
+
+[[fall]]
+id = "vw-sch-013"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Gewerbeertrag gleich Gewinn als Annahme“"
+norm = "§ 7 Satz 1, § 9 Nr. 1 GewStG"
+gegeben = { jahr = 2026, taetigkeit = "Gewerbe (Angabe der Person)", steuerpflichtiger_gewinn = "60000.00", eingaben = [{ nr = 1, grundbesitz_im_betriebsvermoegen = false }, { nr = 2, grundbesitz_im_betriebsvermoegen = true }] }
+erwartet = { ergebnisse = [{ nr = 1, gewerbeertrag = "60000.00", annahme_genannt = "ohne Hinzurechnungen und Kürzungen", hinweis_kuerzung = false }, { nr = 2, gewerbeertrag = "60000.00", annahme_genannt = "ohne Hinzurechnungen und Kürzungen", hinweis_kuerzung = true }] }
+
+[[fall]]
+id = "vw-sch-014"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Gewerbeertrag gleich Gewinn als Annahme“"
+norm = "§ 4 Abs. 5b EStG; § 7 Satz 1 GewStG"
+gegeben = { jahr = 2026, taetigkeit = "Gewerbe (Angabe der Person)", ueberschuss_nach_gebuchten_ausgaben = "58000.00", darin_als_ausgabe_gebuchte_gewerbesteuer = "2000.00" }
+erwartet = { steuerpflichtiger_gewinn = "60000.00", gewerbeertrag = "60000.00" }
+
+[[fall]]
+id = "vw-sch-015"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Gewerbeertrag gleich Gewinn als Annahme“"
+norm = "§ 8 Nr. 1 GewStG"
+gegeben = { jahr = 2026, taetigkeit = "Gewerbe (Angabe der Person)", steuerpflichtiger_gewinn = "90000.00", eingaben = [{ nr = 1, schuldzinsen = "20000.00", mieten_pachten_leasing = "180000.00", lizenzen = "0.00" }, { nr = 2, schuldzinsen = "40000.00", mieten_pachten_leasing = "180000.00", lizenzen = "0.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, obere_grenze = "200000.00", hinzurechnung = "0.00", gewerbeertrag = "90000.00" }, { nr = 2, obere_grenze = "220000.00", rueckfrage = true, gewerbesteuer_geschaetzt = false }] }
+
+[[fall]]
+id = "vw-sch-016"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Andere Einkünfte der Person“"
+norm = "§ 2 Abs. 1 bis 3, § 36 Abs. 2 Nr. 2 Buchst. a EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", gewinn_betrieb = "40000.00", andere_einkuenfte = { arbeitslohn_einkuenfte = "20000.00", lohnsteuer_einbehalten = "2000.00", uebrige_einkuenfte_im_tarif = "0.00" }, abfragen = 2 }
+erwartet = { summe_der_einkuenfte = "60000.00", anzurechnende_lohnsteuer = "2000.00", gespeichert_je_jahr = true, gleiche_grundlage_bei_jeder_abfrage = true }
+
+[[fall]]
+id = "vw-sch-017"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Andere Einkünfte der Person“"
+norm = "§ 2 Abs. 5b, § 32d Abs. 1, § 43 Abs. 5 Satz 1 EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", gewinn_betrieb = "40000.00", kapitalertraege_mit_abgeltungsteuer = { ertraege = "3000.00", kapitalertragsteuer = "750.00" } }
+erwartet = { summe_der_einkuenfte = "40000.00", angerechnete_kapitalertragsteuer = "0.00" }
+
+[[fall]]
+id = "vw-sch-018"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Andere Einkünfte der Person“"
+norm = "§ 2 Abs. 3, § 15a, § 23 Abs. 3, § 32a Abs. 5 EStG"
+erwartet_ablehnung = true
+gegeben = { jahr = 2026, gewinn_betrieb = "40000.00", eingaben = [{ nr = 1, veranlagung = "Einzelveranlagung", uebrige_einkuenfte_im_tarif = "-5000.00", art = "Vermietung" }, { nr = 2, veranlagung = "Zusammenveranlagung", einkuenfte_ehegatte = "nicht angegeben" }] }
+
+[[fall]]
+id = "vw-sch-019"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ und „Rücklage je Monat“"
+norm = "§ 36 Abs. 4 Satz 1, § 37 Abs. 1 Satz 1 EStG; § 19 Abs. 1, § 20 Abs. 2 GewStG"
+gegeben = { jahr = 2026, stichtag = "2026-08-20", geschaetzt = { einkommensteuer_nach_35 = "5580.00", solidaritaetszuschlag = "0.00", kirchensteuer = "0.00", gewerbesteuer = "4968.00" }, steuerabzugsbetraege = "0.00", vorauszahlungsbescheid = { einkommensteuer_je_termin = "1200.00", gewerbesteuer_je_termin = "1050.00" }, gezahlt = ["2026-02-15 Gewerbesteuer 1050.00", "2026-03-10 Einkommensteuer 1200.00", "2026-05-15 Gewerbesteuer 1050.00", "2026-06-10 Einkommensteuer 1200.00", "2026-08-15 Gewerbesteuer 1050.00"] }
+erwartet = { schon_gezahlt = "5550.00", noch_faellige_vorauszahlungen = [{ termin = "2026-09-10", steuer = "Einkommensteuer", betrag = "1200.00" }, { termin = "2026-11-15", steuer = "Gewerbesteuer", betrag = "1050.00" }, { termin = "2026-12-10", steuer = "Einkommensteuer", betrag = "1200.00" }], geschaetzte_abschlusszahlung = "1548.00", faelligkeit_abschlusszahlung = "ein Monat nach Bekanntgabe des Bescheids", monate = 5, ruecklage_je_monat = "309.60" }
+
+[[fall]]
+id = "vw-sch-020"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Rücklage je Monat“"
+norm = "§ 36 Abs. 4 Satz 2, § 37 Abs. 3 EStG; § 164 Abs. 2 Satz 2 AO"
+gegeben = { jahr = 2026, stichtag = "2026-10-05", geschaetzt = { einkommensteuer_nach_35 = "3000.00", solidaritaetszuschlag = "0.00", kirchensteuer = "0.00", gewerbesteuer = "0.00" }, vorauszahlungsbescheid = { einkommensteuer_je_termin = "1500.00" }, gezahlt = ["2026-03-10 Einkommensteuer 1500.00", "2026-06-10 Einkommensteuer 1500.00", "2026-09-10 Einkommensteuer 1500.00"] }
+erwartet = { noch_faellige_vorauszahlungen = [{ termin = "2026-12-10", steuer = "Einkommensteuer", betrag = "1500.00" }], geschaetzte_abschlusszahlung = "-3000.00", ruecklage_je_monat = "0.00", hinweis_herabsetzung = true, antrag_nur_nach_bestaetigung_der_person = true }
+
+[[fall]]
+id = "vw-sch-021"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Rücklage je Monat“ und „Folgen für die Software“"
+norm = "§ 36 Abs. 4 Satz 1 EStG; § 20 Abs. 2 GewStG"
+gegeben = { jahr = 2026, eingaben = [{ nr = 1, stichtag = "2027-02-10", bescheid_2026 = "noch nicht", geschaetzte_abschlusszahlung = "1548.00" }, { nr = 2, stichtag = "2026-08-20", vorauszahlungsbescheid = "nicht erfasst", festgesetzte_vorauszahlungen_angegeben = false }] }
+erwartet = { ergebnisse = [{ nr = 1, bereithalten = "1548.00", ruecklage_je_monat = "keine" }, { nr = 2, rueckfrage = true, ruecklage_je_monat = "keine" }] }
+
+[[fall]]
+id = "vw-sch-022"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ (Rücklage je Monat) und „Rücklage je Monat“"
+norm = "§ 36 Abs. 4 Satz 1 und 2 EStG; § 19 Abs. 1, § 20 Abs. 2 und 3 GewStG; Produktregel"
+gegeben = { jahr = 2026, stichtag = "2026-10-20", geschaetzt = { einkommensteuer_nach_35 = "5580.00", solidaritaetszuschlag = "0.00", kirchensteuer = "0.00", gewerbesteuer = "2000.00" }, steuerabzugsbetraege = "0.00", vorauszahlungsbescheid = { einkommensteuer_je_termin = "1000.00", gewerbesteuer_je_termin = "1000.00" }, gezahlt = ["2026-02-15 Gewerbesteuer 1000.00", "2026-03-10 Einkommensteuer 1000.00", "2026-05-15 Gewerbesteuer 1000.00", "2026-06-10 Einkommensteuer 1000.00", "2026-08-15 Gewerbesteuer 1000.00", "2026-09-10 Einkommensteuer 1000.00"] }
+erwartet = { schon_gezahlt = "6000.00", noch_faellige_vorauszahlungen = [{ termin = "2026-11-15", steuer = "Gewerbesteuer", betrag = "1000.00" }, { termin = "2026-12-10", steuer = "Einkommensteuer", betrag = "1000.00" }], geschaetzte_abschlusszahlung_je_glaeubiger = [{ glaeubiger = "Finanzamt", betrag = "1580.00" }, { glaeubiger = "Gemeinde", betrag = "-2000.00" }], verrechnet = false, monate = 3, ruecklage_je_monat = "526.67" }
+
+[[fall]]
+id = "vw-sch-023"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitt „Kirchensteuer nach dem Land des Wohnsitzes“"
+norm = "§ 51a Abs. 2 Satz 1 und 3 EStG; § 18 KiStG Baden-Württemberg; Bekanntmachung über die Kirchensteuerbeschlüsse in Baden-Württemberg 2026 vom 22.05.2026 (GABl. 2026 S. 242)"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", kinder = 0, tarifliche_einkommensteuer = "10548", wohnsitz_land = "Baden-Württemberg", eingaben = [{ nr = 1, kirchenmitglied = true, religionsgemeinschaft = "römisch-katholisch", postleitzahl = "74206" }, { nr = 2, kirchenmitglied = true, religionsgemeinschaft = "römisch-katholisch", postleitzahl = "74072" }, { nr = 3, kirchenmitglied = true, religionsgemeinschaft = "evangelisch", postleitzahl = "74206" }, { nr = 4, kirchenmitglied = true, religionsgemeinschaft = "römisch-katholisch", postleitzahl = "nicht angegeben" }] }
+erwartet = { ergebnisse = [{ nr = 1, bemessung = "10548", satz_prozent = "9", kirchensteuer = "949.32" }, { nr = 2, bemessung = "10548", satz_prozent = "8", kirchensteuer = "843.84" }, { nr = 3, bemessung = "10548", satz_prozent = "8", kirchensteuer = "843.84" }, { nr = 4, rueckfrage = "Postleitzahl des Wohnsitzes", kirchensteuer_geschaetzt = false }] }
+
+[[fall]]
+id = "vw-sch-024"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ (Vorsorgeaufwendungen) und „Vorsorgeaufwendungen 2026“"
+norm = "§ 10 Abs. 1 Nr. 2 Satz 6, Abs. 3 Satz 1, 3 und 5 EStG"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", arbeitslohn_neben_dem_betrieb = true, kuerzung_nach_10_abs_3_satz_3 = "nein, rentenversicherungspflichtig beschäftigt (Antwort der Person)", rentenversicherung_arbeitnehmeranteil = "9000.00", steuerfreier_arbeitgeberanteil_3_nr_62 = "9000.00", eingaben = [{ nr = 1, basisrente = "15000.00" }, { nr = 2, basisrente = "5000.00" }] }
+erwartet = { ergebnisse = [{ nr = 1, altersvorsorge_vor_kappung = "33000.00", nach_kappung = "30826.00", altersvorsorge_angesetzt = "21826.00" }, { nr = 2, altersvorsorge_vor_kappung = "23000.00", nach_kappung = "23000.00", altersvorsorge_angesetzt = "14000.00" }] }

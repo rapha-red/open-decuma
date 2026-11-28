@@ -3513,3 +3513,54 @@ async fn a_payment_provider_fee_at_7_percent_under_13b_is_refused() {
     );
     assert!(f["next_step"].as_str().is_some_and(|n| n.contains("19 Prozent")), "{f}");
 }
+
+/// Vorsteuer of gifts (catalog est-ba-017; § 15 Abs. 1a UStG, Abschnitt 15.6 Abs. 5 UStAE): the
+/// second gift to Kunde E takes the year's net sum to 75 Euro: its Vorsteuer is not deductible and
+/// the 4.75 deducted in April are reduced in December (Kz 66 -4.75); April stays as it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn gift_vorsteuer_above_the_freigrenze() {
+    let i = start("2026-12-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("geschenk@example.org", "juristische_person", "soll", false)
+        .await;
+    let mut ids = vec![];
+    for (nr, tag, netto) in [("GE-1", "2026-04-10", "25.00"), ("GE-2", "2026-12-15", "50.00")] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let r = i.ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "gift": { "recipient": "Kunde E" },
+            "belegdaten": { "belegart": "kleinbetragsrechnung", "issuer": "Muster Laden", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
+                "leistung": "Präsentkorb", "belegdatum": tag, "leistungsdatum": tag, "rechnung_erhalten_am": tag,
+                "rows": [{ "category": "geschenk", "netto": netto, "steuersatz": "19" }] } }))
+            .await;
+        ids.push(r["buchung_id"].clone());
+    }
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "66").await["exakt"]), b("4.75"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "66").await["exakt"]), b("-4.75"));
+    // The same Buchung moves gift 1 from 6610 to 6620 (est-ba-019): 6620 holds both gifts with the
+    // lost Vorsteuer, 6610 nothing.
+    let bu = i.q(&t, &m, "buchung.get", json!({ "buchung_id": ids[1] })).await;
+    let saldo = |k: &str| -> Betrag {
+        bu["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| z["konto"] == k)
+            .map(|z| {
+                if z["side"] == "debit" {
+                    dec(&z["amount"])
+                } else {
+                    -dec(&z["amount"])
+                }
+            })
+            .sum()
+    };
+    assert_eq!((saldo("6610"), saldo("6620")), (b("-25.00"), b("89.25")), "{bu}");
+    // A Storno of gift 1 brings the sum back to 50 Euro: the counter-entry is only proposed, with the
+    // Voranmeldungen to correct (est-ba-020).
+    let r = i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": ids[0] })).await;
+    let w = r["warnings"].as_array().unwrap();
+    assert!(
+        w.iter()
+            .any(|x| x["code"] == "gift_storno_correction" && x["text"].as_str().unwrap().contains("2026-04, 2026-12")),
+        "{r}"
+    );
+}

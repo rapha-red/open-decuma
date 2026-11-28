@@ -141,3 +141,17 @@ quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Hinweis,
 norm = "§ 141 Abs. 1 Satz 1 Nr. 1 AO; § 19 Abs. 2 Satz 1 UStG; Abschnitt 19.2 Abs. 1 Satz 1 UStAE; AEAO zu § 141 (nicht Freiberufler)"
 gegeben = { jahr = 2026, betriebe = [{ nr = 1, einkunftsart = "Gewerbebetrieb", gewinnermittlung = "EÜR", vereinnahmte_entgelte_netto_19 = "760000.00", vereinnahmte_umsatzsteuer = "144400.00", gewinn_laut_euer = "60000.00" }, { nr = 2, einkunftsart = "selbständige Arbeit (§ 18 EStG)", gewinnermittlung = "EÜR", vereinnahmte_entgelte_netto_19 = "900000.00", gewinn_laut_euer = "250000.00" }] }
 erwartet = { ergebnis = [{ nr = 1, betriebseinnahmen = "904400.00", gesamtumsatz = "760000.00", warnung = false }, { nr = 2, warnung = false }] }
+
+[[fall]]
+id = "ja-euer-021"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Anlage EÜR und Anlage AVEÜR 2025 (Wirtschaftsjahr 2025)“"
+norm = "BMF-Schreiben vom 29.08.2025 (Anlage EÜR 2025 und Anleitung); BMF-Schreiben vom 01.09.2026 (Anlage EÜR 2026)"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Istversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, beschreibung = "Honorar vereinnahmt", netto = "10000.00", umsatzsteuer = "1900.00" }, { nr = 2, beschreibung = "Wareneinkauf bezahlt", netto = "500.00", vorsteuer = "95.00" }, { nr = 3, beschreibung = "Miete Büro bezahlt", betrag = "1200.00" }, { nr = 4, beschreibung = "Telefon bezahlt", netto = "300.00", vorsteuer = "57.00" }, { nr = 5, beschreibung = "Umsatzsteuer an das Finanzamt gezahlt", betrag = "800.00" }, { nr = 6, beschreibung = "AfA Notebook (bewegliches Wirtschaftsgut, Anlage AVEÜR Zeile 63)", betrag = "450.00" }, { nr = 7, beschreibung = "Geschenk an Geschäftspartner, Freigrenze eingehalten", betrag = "40.00" }] }
+erwartet = { jahr_2025 = { zeile_8 = "3", zeile_15 = "10000.00", zeile_17 = "1900.00", zeile_27 = "500.00", zeile_33 = "450.00", zeile_39 = "1200.00", zeile_43 = "300.00", zeile_57 = "152.00", zeile_58 = "800.00", zeile_62_abziehbar = "40.00", zeile_23 = "11900.00", zeile_75 = "3442.00", zeile_97 = "8458.00" }, jahr_2026 = { zeile_8 = "3", zeile_15 = "10000.00", zeile_17 = "1900.00", zeile_29 = "500.00", zeile_34 = "450.00", zeile_40 = "1200.00", zeile_44 = "300.00", zeile_58 = "152.00", zeile_59 = "800.00", zeile_63_abziehbar = "40.00", zeile_23 = "11900.00", zeile_76 = "3442.00", zeile_98 = "8458.00" } }
+
+[[fall]]
+id = "ja-euer-022"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“"
+norm = "§ 4 Abs. 3, § 11 Abs. 2 EStG; BMF-Schreiben vom 29.08.2025 und vom 01.09.2026 (Anlage EÜR, Zeile Waren, Rohstoffe und Hilfsstoffe, Kennzahl 100)"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Istversteuerung", einkunftsart = "Gewerbebetrieb", kontenrahmen = "SKR04" }, vorgaenge = [{ nr = 1, beschreibung = "Waren 19 Prozent, bezahlt", konto = "5400 (3400)", netto = "1000.00", vorsteuer = "190.00" }, { nr = 2, beschreibung = "Waren 7 Prozent, bezahlt", konto = "5300 (3300)", netto = "200.00", vorsteuer = "14.00" }, { nr = 3, beschreibung = "Waren von einem Kleinunternehmer, ohne Vorsteuer, bezahlt", konto = "5200 (3200)", netto = "100.00" }] }
+erwartet = { jahr_2025 = { zeile_27 = "1300.00", zeile_57 = "204.00", zeile_75 = "1504.00" }, jahr_2026 = { zeile_29 = "1300.00", zeile_58 = "204.00", zeile_76 = "1504.00" } }

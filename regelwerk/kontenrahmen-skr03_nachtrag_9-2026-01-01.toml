@@ -1,0 +1,132 @@
+# Nachtrag to kontenrahmen-skr03 2026 (regelwerk/README.md, "Nachtrag"; fix30): the Konten of limited
+# Betriebsausgaben and of the private use of a car the kb names from the publisher's lists for 2026 (kb
+# accounting/konten-je-funktion-skr03-skr04.md, groups Aufwand and Wertabgabe, and "Was die Listen nicht
+# führen"): gifts not deductible, Tagespauschale, the costs of a häusliches Arbeitszimmer (deductible and not
+# deductible share, Abschreibung of the part of the building), other not deductible expenses (Geldbußen,
+# § 4 Abs. 5 Satz 1 Nr. 8 EStG), the Wertabgabe for the use of a car at 19 percent and without Umsatzsteuer.
+# Labels are the project's own.
+art = "kontenrahmen"
+kennung = "skr03_nachtrag_9"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "4635"
+bezeichnung = "Geschenke, nicht abziehbar, ohne Pauschalierung nach § 37b EStG"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG"
+skr04 = "6620"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "4287"
+bezeichnung = "Tagespauschale für die Tätigkeit in der häuslichen Wohnung"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 6c EStG"
+skr04 = "6347"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "4288"
+bezeichnung = "Häusliches Arbeitszimmer, abziehbarer Anteil"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 6b, Abs. 7 EStG"
+skr04 = "6348"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "4289"
+bezeichnung = "Häusliches Arbeitszimmer, nicht abziehbarer Anteil"
+klasse = 4
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 6b, Abs. 7 EStG"
+skr04 = "6349"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "4833"
+bezeichnung = "Abschreibung auf den Gebäudeteil des häuslichen Arbeitszimmers"
+klasse = 4
+art = "aufwand"
+posten = "GuV 7.a"
+position = "guv.7.a"
+norm = "§ 275 Abs. 2 Nr. 7 Buchst. a HGB; § 4 Abs. 5 Satz 1 Nr. 6b EStG"
+skr04 = "6223"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "2308"
+bezeichnung = "Sonstige nicht abziehbare Aufwendungen"
+klasse = 2
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 4 Abs. 5 Satz 1 Nr. 8 EStG"
+skr04 = "6968"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "8921"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung eines Fahrzeugs, 19 Prozent"
+klasse = 8
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 3 Abs. 9a Nr. 1 UStG; § 6 Abs. 1 Nr. 4 Satz 2 EStG"
+steuerschluessel = "UST_19"
+skr04 = "4645"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "8924"
+bezeichnung = "Unentgeltliche Wertabgabe, Verwendung eines Fahrzeugs, ohne Umsatzsteuer"
+klasse = 8
+art = "ertrag"
+posten = "GuV 4."
+position = "guv.4"
+norm = "§ 275 Abs. 2 Nr. 4 HGB; § 4 Abs. 1 Satz 2 EStG; § 6 Abs. 1 Nr. 4 Satz 2 EStG"
+skr04 = "4639"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28

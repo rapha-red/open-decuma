@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 const FR: &str = "FR12345678901"; // leakguard: allow (format pattern of the kb)
 const NL: &str = "NL123456789B01"; // leakguard: allow (format pattern of the kb)
 
-mod common;
+use crate::common;
 use common::PASSWORT;
 
 struct I {

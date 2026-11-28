@@ -23,6 +23,7 @@ IMAGE=eclipse-temurin@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714a
 # C1 only and serial GC: these runs are short, start-up dominates
 JOPTS="-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xmx1g -Dfile.encoding=UTF-8"
 
+skript=$(sha256sum <"$0" | cut -d' ' -f1)
 die() { echo "e-rechnung-pruefen: $*" >&2; exit 2; }
 [ $# -ge 1 ] || die "usage: $0 <file.xml|file.pdf> [...]"
 
@@ -54,11 +55,21 @@ else
     run() { docker run --rm --network none -u "$(id -u):$(id -g)" -v "$CACHE:/c:ro" -v "$WORK:/w" "$IMAGE" "$@"; }
 fi
 
+# Verdict cache (as ebilanz-pruefen.sh): a verdict is reused only while the file, the pinned
+# validators and configuration and this script are byte-equal; DECUMA_ORAKEL_FRISCH=1 validates all.
+# Last line: "cache: N cached, M validated", so a cached run is never silently green.
+VCACHE=$CACHE/e-rechnung-verdicts
+mkdir -p "$VCACHE"
+basis="kosit $KOSIT_SHA conf $CONF_SHA mustang $MUSTANG_SHA script $skript"
+key() { printf '%s file %s' "$basis" "$(sha256sum <"$1" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1; }
+cached() { [ "${DECUMA_ORAKEL_FRISCH:-0}" != 1 ] && [ -s "$VCACHE/$(key "$1")" ]; }
+
 # Copy inputs to neutral names: any path works, also inside the container.
 n=0; xmls=; pdfs=
 for f in "$@"; do
     [ -r "$f" ] || die "cannot read $f"
     n=$((n + 1))
+    cached "$f" && continue
     case $f in
         *.[xX][mM][lL]) cp "$f" "$WORK/in/$n.xml"; xmls="$xmls $W/in/$n.xml" ;;
         *.[pP][dD][fF]) cp "$f" "$WORK/in/$n.pdf"; pdfs="$pdfs $n" ;;
@@ -90,14 +101,20 @@ fi
 [ -z "$pdfs" ] || fetch "$MUSTANG_URL" "$MUSTANG_SHA" "$MUSTANG_JAR"
 
 ids() { sort -u | paste -sd, - | sed 's/,/, /g'; }
-rc=0; n=0
+rc=0; n=0; c=0; v=0
 for f in "$@"; do
     n=$((n + 1))
+    if cached "$f"; then
+        c=$((c + 1)); u=$(cat "$VCACHE/$(key "$f")")
+        if [ "$u" = OK ]; then echo "OK $f"; else echo "ABGELEHNT $f: ${u#ABGELEHNT: }"; rc=1; fi
+        continue
+    fi
+    v=$((v + 1))
     case $f in
         *.[xX][mM][lL])
             r=$WORK/out/$n-report.xml
             # Acceptance is <rep:accept> or <rep:reject> inside <rep:assessment>.
-            if grep -q '<rep:accept>' "$r" 2>/dev/null; then echo "OK $f"; continue; fi
+            if grep -q '<rep:accept>' "$r" 2>/dev/null; then echo OK >"$VCACHE/$(key "$f")"; echo "OK $f"; continue; fi
             if [ ! -f "$r" ]; then
                 cat "$WORK/kosit.log" >&2; why="no report (validator output above)"
             else
@@ -112,7 +129,7 @@ for f in "$@"; do
                 --action validate --source "$W/in/$n.pdf" >"$r" 2>"$WORK/mustang.log" || true
             # The last <summary status="valid|invalid"/> is the overall result.
             s=$(grep -o '<summary status="[a-z]*"' "$r" | tail -n 1)
-            if [ "$s" = '<summary status="valid"' ]; then echo "OK $f"; continue; fi
+            if [ "$s" = '<summary status="valid"' ]; then echo OK >"$VCACHE/$(key "$f")"; echo "OK $f"; continue; fi
             [ -s "$r" ] || cat "$WORK/mustang.log" >&2
             # Rule id in brackets where there is one, else Mustang's message type and text.
             why=$(grep -E '<(error|exception) ' "$r" | sed -n \
@@ -120,6 +137,9 @@ for f in "$@"; do
                 -e 's/.* type="\([0-9]*\)"[^>]*>\([^<]*\)<.*/\1 \2/p' | ids) ;;
     esac
     echo "ABGELEHNT $f: ${why:-no rule id, see the report}"
+    # Only a verdict from a report is kept, never a failed run.
+    [ -s "$r" ] && [ -n "$why" ] && echo "ABGELEHNT: $why" >"$VCACHE/$(key "$f")"
     rc=1
 done
+echo "cache: $c cached, $v validated"
 exit $rc

@@ -43,10 +43,9 @@ fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
 /// read from the file, has not ended before it.
 pub(crate) fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Value>> {
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31)?;
-    let alle = decuma_regelwerk::eingebaut();
     let bis = |ab: NaiveDate| -> Option<NaiveDate> {
-        alle.iter()
-            .map(|d| toml::from_str::<toml::Table>(&d.text).unwrap())
+        crate::tabellen()
+            .iter()
             .find(|t| {
                 t.get("art").and_then(Value::as_str) == Some("abschluss")
                     && t.get("kennung").and_then(Value::as_str) == Some(kennung)
@@ -55,8 +54,8 @@ pub(crate) fn abschluss(kennung: &str, jahr: i32) -> Option<Vec<serde_json::Valu
             .get("gueltig_bis")
             .map(|x| x.to_string().parse().unwrap())
     };
-    decuma_regelwerk::inhalte(&alle)
-        .into_iter()
+    crate::inhalte()
+        .iter()
         .filter(|v| v.0 == Art::Abschluss && v.1 == kennung && v.2 <= ende)
         .max_by_key(|v| v.2)
         .filter(|v| bis(v.2).is_none_or(|b| b >= ende))
@@ -547,19 +546,18 @@ fn steuer_fall(f: &Value) -> Result<(), String> {
 
 /// The yearly form of 2026 from the build.
 fn ust2a() -> Definition {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     let (_, k, ab, inhalt) = alle
-        .clone()
-        .into_iter()
+        .iter()
         .find(|v| v.0 == Art::Formulardefinition && v.1 == "ust2a")
         .expect("ust2a");
-    let mut d = Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap();
+    let mut d = Definition::aus_eintraegen(k, *ab, inhalt.as_array().unwrap()).unwrap();
     // As the Command reads it: the rounding of the Voranmeldung (Definition::rundung_von).
     let (_, k, ab, inhalt) = alle
-        .into_iter()
+        .iter()
         .find(|v| v.0 == Art::Formulardefinition && v.1 == "ustva")
         .expect("ustva");
-    d.rundung_von(&Definition::aus_eintraegen(&k, ab, inhalt.as_array().unwrap()).unwrap());
+    d.rundung_von(&Definition::aus_eintraegen(k, *ab, inhalt.as_array().unwrap()).unwrap());
     d
 }
 
@@ -1138,6 +1136,11 @@ fn zahlung_fa(z: &Value) -> decuma_erklaerung::euer::Posten {
     }
 }
 
+/// The lines of the Anlage EÜR 2026 from the rule data.
+fn f26() -> decuma_erklaerung::euer::Formular {
+    decuma_erklaerung::euer::Formular::aus(&abschluss("euer", 2026).unwrap()).unwrap()
+}
+
 /// The freelancer of ja-euer-001 as payments, the Anlage AVEÜR and the GWG.
 fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Ergebnis {
     use decuma_erklaerung::euer::{self as eu, Anlagegut, Posten};
@@ -1203,7 +1206,7 @@ fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Erg
     }
     let av = eu::aveuer(2026, &anlagen, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
     weitere.push((34, av.zeile_63));
-    eu::berechnen(2026, &p, &weitere)
+    eu::berechnen(2026, &f26(), &p, &weitere)
 }
 
 fn euer_fall(f: &Value) -> Result<(), String> {
@@ -1333,7 +1336,10 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 Some(17),
                 tag(r, "zahlungseingang").unwrap(),
             )];
-            let (a, c) = (eu::berechnen(2026, &p, &[]), eu::berechnen(2027, &p, &[]));
+            let (a, c) = (
+                eu::berechnen(2026, &f26(), &p, &[]),
+                eu::berechnen(2027, &f26(), &p, &[]),
+            );
             gleich(&mut diff, e, "zeile_15_2026", z0(&a, 15));
             gleich(&mut diff, e, "zeile_17_2026", z0(&a, 17));
             gleich(&mut diff, e, "zeile_15_2027", z0(&c, 15));
@@ -1371,6 +1377,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let w = &g["wirtschaftsgut"];
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[einzel(
                     37,
                     b(w, "anschaffungskosten").unwrap(),
@@ -1390,6 +1397,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let a = &g["ausgabe"];
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[einzel(
                     44,
                     b(a, "netto").unwrap(),
@@ -1407,6 +1415,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let t = d("2026-05-05");
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[
                     einzel(12, b(&g["einnahme"], "vereinnahmt").unwrap(), Betrag::ZERO, None, t),
                     einzel(52, b(a, "brutto").unwrap(), Betrag::ZERO, None, t),
@@ -1434,7 +1443,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 })
                 .collect();
             for (j, k) in [(2026, "jahr_2026"), (2027, "jahr_2027")] {
-                let erg = eu::berechnen(j, &p, &[]);
+                let erg = eu::berechnen(j, &f26(), &p, &[]);
                 gleich(&mut diff, &e[k], "zeile_15", z0(&erg, 15));
                 gleich(&mut diff, &e[k], "zeile_17", z0(&erg, 17));
             }
@@ -1452,7 +1461,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                     .iter()
                     .map(|(z, x)| einzel(*z, *x, Betrag::ZERO, None, tag(a, "zufluss").unwrap()))
                     .collect();
-                let erg = eu::berechnen(2026, &p, &[]);
+                let erg = eu::berechnen(2026, &f26(), &p, &[]);
                 gleich(&mut diff, soll, "zeile_19", z0(&erg, 19));
                 let z39 = s(soll, "zeile_39").unwrap();
                 if (z39 == "leer") != zeile(&erg, 39).is_none()
@@ -1467,6 +1476,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             let v = &g["vorgang"];
             let erg = eu::berechnen(
                 2026,
+                &f26(),
                 &[einzel(
                     0,
                     b(v, "betrag").unwrap(),
@@ -1509,11 +1519,112 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The same events in the lines of each year's rule data (kb, "Anlage EÜR und Anlage AVEÜR
+        // 2025"): every line comes from `abschluss euer` of the year, none from this runner; the gift
+        // (nr 7) from the Nachtrag 1 of each year (#213, 2025 twin).
+        "ja-euer-021" => {
+            for (jahr, k) in [(2025, "jahr_2025"), (2026, "jahr_2026")] {
+                let r = abschluss("euer", jahr).ok_or(format!("abschluss euer {jahr}"))?;
+                let f = eu::Formular::aus(&r).ok_or("formular")?;
+                let wert = |typ: &str, konto: &str, feld: &str| {
+                    r.iter()
+                        .find(|x| x["typ"] == typ && (konto.is_empty() || x["konto"] == konto))
+                        .and_then(|x| x[feld].as_u64())
+                        .map(|v| v as u32)
+                };
+                let t = NaiveDate::from_ymd_opt(jahr, 5, 5).unwrap();
+                let (st, vst) = (f.umsatzsteuer[0], f.umsatzsteuer[2]);
+                let mut p = vec![];
+                let mut weitere = vec![];
+                for v in arr(g, "vorgaenge") {
+                    let nr = v["nr"].as_integer().unwrap();
+                    let betrag = b(v, "netto").or(b(v, "betrag")).unwrap();
+                    let zeile = match nr {
+                        1 => wert("konto", "4400", "zeile"),
+                        2 => wert("konto", "5200", "zeile"),
+                        3 => wert("konto", "6310", "zeile"),
+                        4 => wert("konto", "6805", "zeile"),
+                        5 => wert("finanzamt", "3820", "abfluss"),
+                        6 => {
+                            weitere.push((wert("anlage", "", "linear").ok_or("anlage")?, betrag));
+                            continue;
+                        }
+                        _ => wert("konto", "6610", "zeile"),
+                    }
+                    .ok_or(format!("{jahr}: no line for Vorgang {nr}"))?;
+                    let (steuer, steuerzeile) = match (b(v, "umsatzsteuer"), b(v, "vorsteuer")) {
+                        (Some(x), _) => (x, Some(st)),
+                        (_, Some(x)) => (x, Some(vst)),
+                        _ => (Betrag::ZERO, None),
+                    };
+                    p.push(einzel(zeile, betrag, steuer, steuerzeile, t));
+                }
+                let ea = wert("einkunftsart", "", "zeile").ok_or("einkunftsart")?;
+                weitere.push((
+                    ea,
+                    Betrag::from(wert("einkunftsart", "", "freiberuflich").ok_or("freiberuflich")?),
+                ));
+                let erg = eu::berechnen(jahr, &f, &p, &weitere);
+                for (key, soll) in e[k].as_table().ok_or(k)? {
+                    let n: u32 = key
+                        .strip_prefix("zeile_")
+                        .and_then(|x| x.split('_').next()?.parse().ok())
+                        .ok_or(key.clone())?;
+                    if zeile(&erg, n) != soll.as_str().and_then(|x| x.parse().ok()) {
+                        diff.push(format!("{jahr} {key}: engine {:?}, expected {soll}", zeile(&erg, n)));
+                    }
+                }
+                let ausgaben: Betrag = (f.ausgaben.0..=f.ausgaben.1).filter_map(|z| zeile(&erg, z)).sum();
+                if zeile(&erg, f.summe_ausgaben) != Some(ausgaben) || zeile(&erg, f.gewinn).is_none() {
+                    diff.push(format!(
+                        "{jahr}: sums not in lines {} and {}",
+                        f.summe_ausgaben, f.gewinn
+                    ));
+                }
+            }
+        }
+        // The three Wareneingang Konten in the line of the Waren of each year (kb, "Die EÜR als Bericht
+        // über ein doppeltes Journal"): the line of the SKR04 Konto from the year's rule data, the
+        // Vorsteuer in the year's Vorsteuer line, the expenses summed in the year's sum line.
+        "ja-euer-022" => {
+            for (jahr, k) in [(2025, "jahr_2025"), (2026, "jahr_2026")] {
+                let r = abschluss("euer", jahr).ok_or(format!("abschluss euer {jahr}"))?;
+                let f = eu::Formular::aus(&r).ok_or("formular")?;
+                let t = NaiveDate::from_ymd_opt(jahr, 5, 5).unwrap();
+                let mut p = vec![];
+                for v in arr(g, "vorgaenge") {
+                    let konto = v["konto"].as_str().and_then(|x| x.split(' ').next()).ok_or("konto")?;
+                    let zeile = r
+                        .iter()
+                        .find(|x| x["typ"] == "konto" && x["kontenrahmen"] == "skr04" && x["konto"] == konto)
+                        .and_then(|x| x["zeile"].as_u64())
+                        .ok_or(format!("{jahr}: no line for Konto {konto}"))? as u32;
+                    let vst = b(v, "vorsteuer");
+                    p.push(einzel(
+                        zeile,
+                        b(v, "netto").unwrap(),
+                        vst.unwrap_or_default(),
+                        vst.map(|_| f.umsatzsteuer[2]),
+                        t,
+                    ));
+                }
+                let erg = eu::berechnen(jahr, &f, &p, &[]);
+                for (key, soll) in e[k].as_table().ok_or(k)? {
+                    let n: u32 = key
+                        .strip_prefix("zeile_")
+                        .and_then(|x| x.parse().ok())
+                        .ok_or(key.clone())?;
+                    if zeile(&erg, n) != soll.as_str().and_then(|x| x.parse().ok()) {
+                        diff.push(format!("{jahr} {key}: engine {:?}, expected {soll}", zeile(&erg, n)));
+                    }
+                }
+            }
+        }
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {
-            let grenzen = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
-                .into_iter()
+            let grenzen = crate::inhalte()
+                .iter()
                 .find(|v| v.0 == Art::Grenze && v.1 == "buchfuehrungspflicht")
                 .and_then(|v| eu::Grenzen141::aus(v.3.as_array()?))
                 .ok_or("rule data grenze buchfuehrungspflicht")?;
@@ -3012,6 +3123,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 auffang: false,
                 unzulaessig: false,
                 vermerk: None,
+                nur_personenunternehmen: false,
             }];
             let l = eb::lauf(&sa, &z, &flach(&z, &[false]), eb::Vorzeichen::Position).map_err(|x| format!("{x:?}"))?;
             if Some(l.kontennachweis.len() as i64) != e["tupel_fuer_bankkonten"].as_integer() {
@@ -3251,6 +3363,8 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     }
                 }
                 let plan = crate::katalog_jahresabschluss::plan(kr);
+                // A row for a Personenunternehmen only counts as a row (ja-ebilanz-049).
+                let z = eb::regeldaten_alle(&alle, kr).ok_or("rule data")?.zuordnung;
                 for k in plan.konten.values().filter(|k| k.art != "vortrag") {
                     if !z.iter().any(|r| r.konto == k.nummer && r.steuerschluessel.is_none()) {
                         diff.push(format!("{kr} {}: no row", k.nummer));
@@ -3439,6 +3553,89 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // Arbeitszimmer, Tagespauschale and the private use of a car: own positions; the car's for an
+        // Einzelunternehmen only, a GmbH gets "Konto zuordnen".
+        "ja-ebilanz-049" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+            for (k, soll) in arr(g, "eingaben").iter().zip(arr(e, "ergebnis")) {
+                let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
+                    (Some(n), _) => ("skr04", n),
+                    (_, Some(n)) => ("skr03", n),
+                    _ => return Err("konto".into()),
+                };
+                let rd = if s(k, "rechtsform") == Some("GmbH") {
+                    eb::regeldaten(&alle, kr)
+                } else {
+                    eb::regeldaten_alle(&alle, kr)
+                }
+                .ok_or("rule data")?;
+                let flat: Vec<eb::Position> = rd
+                    .positionen
+                    .into_iter()
+                    .map(|p| eb::Position { eltern: None, ..p })
+                    .collect();
+                let betrag = if s(k, "saldo") == Some("Soll") {
+                    Betrag::ONE_HUNDRED
+                } else {
+                    -Betrag::ONE_HUNDRED
+                };
+                match (
+                    eb::lauf(
+                        &[saldo(nr, betrag, None)],
+                        &rd.zuordnung,
+                        &flat,
+                        eb::Vorzeichen::Position,
+                    ),
+                    s(soll, "ablehnung"),
+                ) {
+                    (Err(Fehler::OhneZuordnung(o)), Some("Konto zuordnen")) if o == [nr] => {}
+                    (Ok(l), None)
+                        if l.kontennachweis.first().map(|n| n.position.as_str()) == s(soll, "position")
+                            && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}
+                    (x, _) => diff.push(format!(
+                        "{kr} {nr}: engine {:?}",
+                        x.map(|l| (l.kontennachweis, l.auffang_konten))
+                    )),
+                }
+            }
+        }
+        // Gifts, other not deductible expenses and the steuerliche Nebenleistungen on their own
+        // positions in both Kontenrahmen (Nachtrag 12), the catch-all only where the kb keeps it.
+        "ja-ebilanz-047" | "ja-ebilanz-048" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+            for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
+                    (Some(n), _) => ("skr04", n),
+                    (_, Some(n)) => ("skr03", n),
+                    _ => return Err("konto".into()),
+                };
+                let rd = eb::regeldaten(&alle, kr).ok_or("rule data")?;
+                let flat: Vec<eb::Position> = rd
+                    .positionen
+                    .into_iter()
+                    .map(|p| eb::Position { eltern: None, ..p })
+                    .collect();
+                let betrag = if s(k, "saldo") == Some("Soll") {
+                    Betrag::ONE_HUNDRED
+                } else {
+                    -Betrag::ONE_HUNDRED
+                };
+                match eb::lauf(
+                    &[saldo(nr, betrag, None)],
+                    &rd.zuordnung,
+                    &flat,
+                    eb::Vorzeichen::Position,
+                ) {
+                    Ok(l)
+                        if l.kontennachweis.first().map(|n| n.position.as_str()) == s(soll, "position")
+                            && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}
+                    x => diff.push(format!(
+                        "{kr} {nr}: engine {:?}",
+                        x.map(|l| (l.kontennachweis, l.auffang_konten))
+                    )),
+                }
+            }
+        }
         // The Betriebsvermögensvergleich from the books: the distribution in the year of its
         // resolution, a contribution on the subscribed capital or the capital reserve; a vGA booked as
         // an expense and a hidden contribution booked as income stay in the result.
@@ -3519,15 +3716,15 @@ pub fn frist_fall(r: &Alle, f: &Value) -> Option<Result<(), String>> {
     }
     let e = f.get("erwartet");
     let jahr = g.get("besteuerungszeitraum")?.as_integer()? as i32;
-    let Some(eintraege) = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
-        .into_iter()
-        .find(|v| {
-            v.0 == Art::Frist
-                && v.1 == "jahreserklaerung"
-                && v.2.format("%Y").to_string().parse::<i32>().unwrap() <= jahr
-        })
-        .map(|v| v.3.as_array().unwrap().clone())
-    else {
+    // The rule data as read on the last day of the Besteuerungszeitraum (a Nachtrag of one year only
+    // applies to that year, fristen-rform-017).
+    let Some(eintraege) = decuma_regelwerk::inhalte_am(
+        &decuma_regelwerk::eingebaut(),
+        chrono::NaiveDate::from_ymd_opt(jahr, 12, 31)?,
+    )
+    .into_iter()
+    .find(|v| v.0 == Art::Frist && v.1 == "jahreserklaerung")
+    .map(|v| v.3.as_array().unwrap().clone()) else {
         return Some(Err(format!("no rule data for {jahr}")));
     };
     let beraten = g.get("beraten").and_then(Value::as_bool) == Some(true);
@@ -3752,6 +3949,9 @@ pub fn deckt(id: &str) -> &'static [&'static str] {
         ],
         // Kleinunternehmer revenue in Zeile 12; the row itself: decuma-erklaerung euer_befehle test.
         "ja-euer-012" => &["abschluss.euer.skr04.4184"],
+        // The lines of 2025 and 2026 side by side: the Wareneingang and the sums of each year's form.
+        "ja-euer-021" => &["abschluss.euer.skr04.5200", "abschluss.euer.formular"],
+        "ja-euer-022" => &["abschluss.euer.skr04.5300", "abschluss.euer.skr04.5400"],
         // The limits of § 141 AO: profit above (ja-euer-018), both exactly at the limit (ja-euer-019).
         "ja-euer-019" => &[
             "grenze.buchfuehrungspflicht.gesamtumsatz",

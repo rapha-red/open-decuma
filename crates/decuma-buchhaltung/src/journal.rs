@@ -681,6 +681,10 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
     };
     let erlaubt_ku = |r: &SchluesselRegel| {
         r.schluessel == KLEINUNTERNEHMER
+            // § 19 Abs. 1 UStG frees only turnover at home; a place outside the EU is not taxable
+            // for a Kleinunternehmer too (kb umsatzsteuer/leistungsort-dienstleistungen-ausland.md,
+            // "Kleinunternehmer"; ustva-ort-008).
+            || r.schluessel == "NSTB_AUSLAND"
             || (r.richtung == "eingang" && (r.steuer_schuldet.as_deref() == Some("empfaenger") || !r.vorsteuer()))
     };
     if st.kleinunternehmer && !erlaubt_ku(regel) {
@@ -1803,7 +1807,9 @@ impl Command for Stornieren {
     type Payload = BuchungId;
     type Output = Storniert;
     async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Storniert, Error> {
-        stornieren(ctx, p.buchung_id).await
+        let s = stornieren(ctx, p.buchung_id).await?;
+        crate::erfassung::geschenk_storno_hinweis(ctx, p.buchung_id).await?;
+        Ok(s)
     }
 }
 

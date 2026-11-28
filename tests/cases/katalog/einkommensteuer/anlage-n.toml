@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-n.toml of the knowledge base
-# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0f0203a). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkünfte aus nichtselbständiger Arbeit 2025 und 2026: Werbungskosten, soweit die Beispiele sie brauchen.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -109,3 +109,47 @@ ticketkosten = "900.00"
 [fall.erwartet]
 entfernungspauschale = "600.00"
 angesetzt = "900.00"
+
+[[fall]]
+id = "est-n-009"
+klasse = "2026: Gewerkschaftsbeiträge werden neben dem Arbeitnehmer-Pauschbetrag abgezogen, wenn die übrigen Werbungskosten unter 1.230 Euro liegen."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Werbungskosten, Übersicht“ (Rechenregel 2026)"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 3, § 9a Satz 1 Nr. 1 Buchst. a und Satz 3 EStG (Fassung ab VZ 2026, § 52 Abs. 1 EStG)"
+[fall.gegeben]
+jahr = 2026
+bruttoarbeitslohn = "36000.00"
+entfernungspauschale = "480.00"
+kontofuehrung = "16.00"
+gewerkschaftsbeitraege = "360.00"
+[fall.erwartet]
+werbungskosten = "1590.00"
+einkuenfte_nichtselbstaendige_arbeit = "34410.00"
+
+[[fall]]
+id = "est-n-010"
+klasse = "2025, dieselben Angaben wie est-n-009: Gewerkschaftsbeiträge sind gewöhnliche Werbungskosten und gehen im Arbeitnehmer-Pauschbetrag auf (§ 9a Satz 3 gilt erst ab 2026)."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Werbungskosten, Übersicht“ (Rechenregel 2025)"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 3, § 9a Satz 1 Nr. 1 Buchst. a EStG (Fassung 2025)"
+[fall.gegeben]
+jahr = 2025
+bruttoarbeitslohn = "36000.00"
+entfernungspauschale = "480.00"
+kontofuehrung = "16.00"
+gewerkschaftsbeitraege = "360.00"
+[fall.erwartet]
+werbungskosten = "1230.00"
+einkuenfte_nichtselbstaendige_arbeit = "34770.00"
+
+[[fall]]
+id = "est-n-011"
+klasse = "2026, Arbeitslohn unter 1.230 Euro: der Pauschbetrag ist auf die Einnahmen begrenzt, die Gewerkschaftsbeiträge werden daneben voll abgezogen und ergeben einen Verlust in ihrer Höhe."
+quelle_kb = "kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Werbungskosten, Übersicht“ (Rechenregel 2026)"
+norm = "§ 9a Satz 2 und 3 EStG (Fassung ab VZ 2026)"
+anmerkung = "Die Begrenzung des Satzes 2 gilt nach ihrem Wortlaut nur für die Pauschbeträge; die Gewerkschaftsbeiträge sind nachgewiesene Werbungskosten nach § 9 Abs. 1 Satz 3 Nr. 3 EStG."
+[fall.gegeben]
+jahr = 2026
+bruttoarbeitslohn = "800.00"
+gewerkschaftsbeitraege = "120.00"
+[fall.erwartet]
+werbungskosten = "920.00"
+einkuenfte_nichtselbstaendige_arbeit = "-120.00"

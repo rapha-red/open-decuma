@@ -31,6 +31,44 @@ pub enum Sitz {
 pub enum Kundenart {
     Unternehmer,
     Verbraucher,
+    /// A juristische Person that is no business (a public authority, a Verein with only its ideal
+    /// purpose): the six-month duty of § 14 Abs. 2 Satz 2 Nr. 2 UStG applies; with a USt-IdNr. of
+    /// another EU state the place is that of a business (§ 3a Abs. 2 Satz 3 UStG).
+    JuristischePersonOhneUnternehmen,
+}
+
+impl Kundenart {
+    /// A recipient of § 14 Abs. 2 Satz 2 Nr. 1 or 2 UStG: a business, or a juristische Person that is none.
+    pub fn rechnungspflicht(k: Option<Self>) -> bool {
+        matches!(k, Some(Self::Unternehmer | Self::JuristischePersonOhneUnternehmen))
+    }
+}
+
+fn doppelt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Ok(Some(Option::deserialize(d)?))
+}
+
+/// How a Kunde outside the EU showed that it is a business (Abschnitt 3a.2 Abs. 11 UStAE).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProofKind {
+    /// A certificate of an authority of its state (Unternehmerbescheinigung).
+    AuthorityCertificate,
+    /// Other evidence (a registration number, a commercial register extract).
+    Other,
+}
+
+/// The stored proof of the business status of a Kunde outside the EU: without it a service outside
+/// the catalog of § 3a Abs. 4 UStG is treated as one to a non-business.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BusinessStatusProof {
+    pub kind: ProofKind,
+    /// The day of the proof.
+    pub date: chrono::NaiveDate,
+    /// The Beleg that holds it.
+    #[serde(default)]
+    pub beleg_id: Option<Uuid>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -94,9 +132,15 @@ pub struct GeschaeftspartnerEingabe {
     pub steuernummer: Option<String>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
+    /// `unternehmer`: receives the service for its business. Outside the EU only with its status
+    /// shown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11
+    /// UStAE); without that it counts as no business.
     #[serde(default)]
     #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,
+    /// For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it).
+    #[serde(default, deserialize_with = "doppelt")]
+    pub business_status_proof: Option<Option<BusinessStatusProof>>,
     #[serde(default)]
     pub leitweg_id: Option<String>,
     #[serde(default)]
@@ -162,6 +206,8 @@ pub struct Geschaeftspartner {
     pub zahlungsziel_tage: Option<i32>,
     #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,
+    #[serde(default)]
+    pub business_status_proof: Option<BusinessStatusProof>,
     pub ustid_pruefung: Option<UstIdErgebnis>,
     // Internal: kb e-rechnung-erzeugen, 4.1
     /// BT-10 of an XRechnung for a public buyer.
@@ -205,7 +251,8 @@ pub(crate) fn aus_text<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, Err
 }
 
 const SPALTEN_SQL: &str = "select id, rollen, name, nummer, strasse, plz, ort, land, sitz, email_rechnung, ust_idnr,
-  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, beziehung, erstellt_am, archiviert_am
+  steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, beziehung, erstellt_am, archiviert_am,
+  business_status_proof
   from geschaeftspartner";
 
 fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
@@ -229,6 +276,11 @@ fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
         zahlungsziel_tage: z.try_get("zahlungsziel_tage")?,
         kundenart: kundenart.as_deref().map(aus_text).transpose()?,
         ustid_pruefung: pruefung.map(serde_json::from_value).transpose().map_err(internal)?,
+        business_status_proof: z
+            .try_get::<Option<Value>, _>("business_status_proof")?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(internal)?,
         leitweg_id: z.try_get("leitweg_id")?,
         e_rechnung: z
             .try_get::<Option<String>, _>("e_rechnung")?
@@ -286,6 +338,7 @@ fn zusammen(
         steuernummer: None,
         zahlungsziel_tage: None,
         kundenart: None,
+        business_status_proof: None,
         ustid_pruefung: None,
         leitweg_id: None,
         e_rechnung: None,
@@ -322,6 +375,9 @@ fn zusammen(
     }
     if e.kundenart.is_some() {
         g.kundenart = e.kundenart;
+    }
+    if let Some(n) = e.business_status_proof {
+        g.business_status_proof = n;
     }
     let land_neu = leer(e.land).map(|l| l.to_uppercase());
     if let Some(l) = &land_neu {
@@ -374,11 +430,12 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     sqlx::query(
         "insert into geschaeftspartner (mandant_id, id, rollen, name, nummer, strasse, plz, ort, land, sitz,
            email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am,
-           leitweg_id, e_rechnung, beziehung)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+           leitweg_id, e_rechnung, beziehung, business_status_proof)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
          on conflict (id) do update set rollen = $3, name = $4, nummer = $5, strasse = $6, plz = $7, ort = $8,
            land = $9, sitz = $10, email_rechnung = $11, ust_idnr = $12, steuernummer = $13, zahlungsziel_tage = $14,
-           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20, beziehung = $21",
+           kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20, beziehung = $21,
+           business_status_proof = $22",
     )
     .bind(ctx.target.id())
     .bind(g.geschaeftspartner_id)
@@ -401,6 +458,7 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     .bind(&g.leitweg_id)
     .bind(g.e_rechnung.as_ref().map(text_von))
     .bind(g.beziehung.as_ref().map(text_von))
+    .bind(g.business_status_proof.as_ref().map(json).transpose()?)
     .execute(ctx.db())
     .await?;
     Ok(())

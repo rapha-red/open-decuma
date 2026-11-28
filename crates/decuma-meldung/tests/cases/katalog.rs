@@ -141,6 +141,11 @@ struct Vorgang {
     kategorie: Option<String>,
     #[serde(default)]
     gegenpartei: Option<String>,
+    /// The place of a service on site and the location of a Grundstück (§ 3a Abs. 3 UStG).
+    #[serde(default)]
+    ort_der_taetigkeit: Option<String>,
+    #[serde(default)]
+    grundstueck: Option<String>,
     richtung: String,
     #[serde(default)]
     behandlung: Option<String>,
@@ -501,6 +506,84 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
     }))
 }
 
+/// The key of own revenue whose treatment is the question of the case (the place of a service,
+/// ustva-ort-*): the given Kunde and kind of service as the master data and the position state
+/// them, decided by the rule of the invoice (rechnung::kategorie_ableiten). A Kunde outside the EU
+/// without proof of its status is stated as no business (Abschnitt 3a.2 Abs. 11 UStAE).
+fn ort_schluessel(r: &Regeln, ku: bool, v: &Vorgang) -> Result<Option<String>, String> {
+    use decuma_buchhaltung::partner::{Kundenart, ProduktArt, Sitz};
+    use decuma_buchhaltung::rechnung::{Ableitung, ServiceKind as S, kategorie_ableiten};
+    let (Some(l), Some(gp), None, None, "Ausgang") = (
+        v.leistungsart.as_deref(),
+        v.gegenpartei.as_deref(),
+        &v.behandlung,
+        &v.kategorie,
+        v.richtung.as_str(),
+    ) else {
+        return Ok(None);
+    };
+    let service_kind = match l {
+        "" => None,
+        "sonstige" => Some(S::Other),
+        "Unterricht vor Ort" => Some(S::OnSite),
+        "Unterricht, virtuell verfügbar gemacht" => Some(S::Streamed),
+        "Leistung im Zusammenhang mit einem Grundstück" => Some(S::Property),
+        x if x.contains("(§ 3a Abs. 4 Satz 2 Nr.") => Some(S::Catalog),
+        x => return Err(format!("kind of service {x:?} not mapped")),
+    };
+    let land = |x: &str| match x {
+        "Inland" => Some(Sitz::Inland),
+        "Frankreich" | "Österreich" | "Italien" => Some(Sitz::Eu),
+        "Schweiz" | "USA" | "Kanada" | "Japan" | "Norwegen" => Some(Sitz::Drittland),
+        _ => None,
+    };
+    let sitz = gp
+        .split([',', ' '])
+        .find_map(land)
+        .ok_or(format!("no country in {gp:?}"))?;
+    let kundenart = if gp.starts_with("Privatperson") || gp.contains("kein Unternehmernachweis") {
+        Some(Kundenart::Verbraucher)
+    } else if gp.starts_with("Unternehmer") || gp.contains("als Unternehmer erfasst") {
+        Some(Kundenart::Unternehmer)
+    } else {
+        None
+    };
+    let performed_in = match v.ort_der_taetigkeit.as_deref().or(v.grundstueck.as_deref()) {
+        Some(x) => Some(land(x).ok_or(format!("country {x:?} not mapped"))?),
+        None => None,
+    };
+    let kat = kategorie_ableiten(&Ableitung {
+        kleinunternehmer: ku,
+        sitz,
+        kundenart,
+        ust_idnr: gp.contains("USt-IdNr. verwendet") && !gp.contains("keine USt-IdNr."),
+        art: ProduktArt::Leistung,
+        produkt_kategorie: None,
+        satz: v.steuersatz.clone(),
+        service_kind,
+        performed_in,
+        // The proof of the status of a Kunde outside the EU as stored (ustva-ort-011).
+        nachweis: gp.contains("Nachweis gespeichert") && !gp.contains("kein Nachweis")
+            || gp.contains("Unternehmerbescheinigung liegt vor"),
+    })
+    .map_err(|(en, _)| format!("refused: {en}"))?;
+    let e = r
+        .roh
+        .iter()
+        .filter(|(a, _, _)| *a == decuma_regelwerk::Art::Kategorie)
+        .flat_map(|(_, _, e)| e.as_array().cloned().unwrap_or_default())
+        .find(|e| e["schluessel"] == kat.as_str())
+        .ok_or(format!("no Kategorie {kat}"))?;
+    let keys = e["steuerschluessel"].as_object().ok_or("steuerschluessel")?;
+    let key = match keys.len() {
+        1 => keys.values().next(),
+        _ => keys.get(v.steuersatz.as_deref().unwrap_or_default()),
+    };
+    key.and_then(|k| k.as_str())
+        .map(|k| Some(k.to_string()))
+        .ok_or(format!("{kat}: no key at rate {:?}", v.steuersatz))
+}
+
 fn je_satz_ust(satz: Option<&str>) -> Result<String, String> {
     match satz {
         Some("19") => Ok("UST_19".into()),
@@ -706,7 +789,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             )
             .map_err(|e| format!("refused: {}", e.message))?;
         }
-        let Some(mut key) = schluessel(v)? else { continue };
+        let ort = ort_schluessel(r, g.kleinunternehmer, v)?;
+        let Some(mut key) = (if ort.is_some() { ort } else { schluessel(v)? }) else {
+            continue;
+        };
         let anteilig = v.vorsteuerabzug.as_deref() == Some("anteilig");
         // A share of business use of a running cost (ustva-vst-009): decided by the mixed use of the
         // capture, which refuses a company (verdict 5c).
@@ -1361,7 +1447,7 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
     let am = erster.leistungsdatum.ok_or("leistungsdatum")?;
     if k.id == "ustva-2025-005" {
         // No version of the form is valid in the period: the Meldung refuses (decuma_meldung::definition).
-        let gilt = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut())
+        let gilt = crate::inhalte()
             .iter()
             .any(|v| v.0 == decuma_regelwerk::Art::Formulardefinition && v.1 == "ustva" && v.2 <= am);
         return if gilt || k.erwartet_ablehnung != Some(true) {
@@ -1385,7 +1471,7 @@ fn jahr_2025_fall(k: &KFall) -> Result<Gedeckt, String> {
     };
     if let Some(satz) = &erster.kategorie {
         // The Kategorien valid on the day of the supply (each rule set's newest version up to it).
-        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+        let alle = crate::inhalte();
         let kat = alle
             .iter()
             .filter(|v| v.0 == decuma_regelwerk::Art::Kategorie && v.2 <= am)

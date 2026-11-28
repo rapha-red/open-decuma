@@ -147,16 +147,17 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   page.on('request', (r) => gewechselt && nachher.push(r.headers()['decuma-mandant'] ?? ''))
   // The phone has the switcher on Mehr; the desktop in the sidebar. Both are the select named Mandant.
   if (isMobile) await page.goto('/#/mehr')
-  gewechselt = true
   await page.getByRole('combobox', { name: 'Mandant' }).selectOption({ label: 'Zweite Muster UG' })
   if (isMobile) await page.goto('/#/konto/unternehmen')
   await expect(page.locator('.card-name')).toHaveText('Zweite Muster UG')
   await a11y(page)
-  expect(nachher.length).toBeGreaterThan(0)
-  expect(nachher.filter((h) => h === erster)).toEqual([])
+  // Recorded from here on: requests still in flight from before the switch carried the old id.
+  gewechselt = true
 
   await page.goto('/#/konto/unternehmen/mandanten')
   await expect(page.getByRole('table', { name: 'Mandanten' })).toContainText('Erste Muster GmbH')
+  expect(nachher.length).toBeGreaterThan(0)
+  expect(nachher.filter((h) => h === erster)).toEqual([])
   await a11y(page)
 })
 

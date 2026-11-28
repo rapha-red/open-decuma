@@ -399,6 +399,31 @@ async fn est_vergleich(
         return Ok(None);
     }
     let herkunft = if werte.is_empty() { "eingegeben" } else { "uebermittelt" };
+    // The Vorauszahlungen paid for the year: the paid Termine of the payment plan (10.03., 10.06.,
+    // 10.09., 10.12., § 37 Abs. 1 EStG; #206), Solidaritätszuschlag and Kirchensteuer apart (kb
+    // einkommensteuerbescheid-vergleich.md, "angerechnete Vorauszahlungen ... laut Bank"); a typed
+    // value wins. ponytail: one Person per Mandant, as the plan of a natürliche Person.
+    // A plan that cannot be read (master data missing) leaves the typed values only.
+    let plan = Box::pin(crate::zahlungsplan::plan_lesen(ctx, jahr))
+        .await
+        .map(|p| p.zeilen)
+        .unwrap_or_default();
+    let bezahlt: Vec<_> = plan
+        .iter()
+        .filter(|z| z.steuerart == EST && z.art == "vorauszahlung" && z.jahr == jahr && z.zustand == "bezahlt")
+        .collect();
+    if !bezahlt.is_empty() {
+        let soli: Betrag = bezahlt.iter().filter_map(|z| z.solidaritaetszuschlag).sum();
+        let kist: Betrag = bezahlt.iter().filter_map(|z| z.kirchensteuer).sum();
+        let alle: Betrag = bezahlt.iter().filter_map(|z| z.betrag).sum();
+        for (k, v) in [
+            ("angerechnete_vorauszahlungen_einkommensteuer", alle - soli - kist),
+            ("angerechnete_vorauszahlungen_solidaritaetszuschlag", soli),
+            ("angerechnete_vorauszahlungen_kirchensteuer", kist),
+        ] {
+            werte.insert(k.into(), v);
+        }
+    }
     werte.extend(angaben.erklaert.iter().map(|(k, v)| (k.clone(), *v)));
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
     let est = decuma_regelwerk::gueltig(ctx.db(), EST, "bescheidvergleich", ende)

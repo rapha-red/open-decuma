@@ -1132,7 +1132,7 @@ fn offen_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String> 
 }
 
 pub fn lohn_werte(jahr: i32) -> Option<Werte> {
-    let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+    let alle = crate::inhalte();
     let saetze: Vec<&serde_json::Value> = alle
         .iter()
         .filter(|v| v.0 == decuma_regelwerk::Art::Lohn && v.2.year() == jahr)

@@ -279,11 +279,16 @@ impl DevDatabase {
 
     pub async fn drop(self) -> Result<()> {
         let mut conn = PgConnection::connect_with(&self.admin.clone().database("postgres")).await?;
-        conn.execute(sqlx::AssertSqlSafe(format!(
-            "drop database if exists {} with (force)",
-            self.name
-        )))
-        .await?;
+        // A pool of a server task still running may connect again while (force) ends its sessions
+        // ("is being accessed by other users"): a few tries (a flake of the server tests under load).
+        let sql = format!("drop database if exists {} with (force)", self.name);
+        for i in 1.. {
+            match conn.execute(sqlx::AssertSqlSafe(sql.clone())).await {
+                Ok(_) => break,
+                Err(_) if i < 5 => tokio::time::sleep(std::time::Duration::from_millis(200 * i)).await,
+                Err(e) => return Err(e.into()),
+            }
+        }
         Ok(())
     }
 }
