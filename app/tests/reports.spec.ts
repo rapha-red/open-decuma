@@ -169,6 +169,6 @@ test('Suche: Strg+K öffnet sie auf jedem Bildschirm, bedienbar nur mit der Tast
   // the page #/suche is the same component: an amount in German notation finds Buchungen
   await page.goto('/#/suche/320,00')
   await expect(page.getByText(/^Buchungen \d+$/)).toBeVisible()
-  await page.getByRole('option').first().click()
+  await page.getByRole('listbox', { name: 'Suche' }).getByRole('option').first().click()
   await expect(page).toHaveURL(/#\/(auswertungen\/journal|belege\/alle)\//)
 })
