@@ -952,7 +952,9 @@ impl Command for BankdatenSetzen {
             return Err(Error::new(Code::Conflict, "this Geschäftspartner is archived")
                 .de("Dieser Geschäftspartner ist archiviert."));
         }
-        let iban = leer(p.iban).map(|i| crate::bank::iban_gueltig(&i, "IBAN")).transpose()?;
+        let iban = leer(p.iban)
+            .map(|i| crate::bank::iban_gueltig(&i, "IBAN"))
+            .transpose()?;
         let bic = leer(p.bic).map(|b| b.to_uppercase());
         if let Some(b) = &bic
             && (iban.is_none() || ![8, 11].contains(&b.len()) || !b.bytes().all(|c| c.is_ascii_alphanumeric()))

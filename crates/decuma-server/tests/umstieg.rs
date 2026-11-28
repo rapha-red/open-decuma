@@ -1658,9 +1658,7 @@ async fn a_ledger_write_key_cannot_set_the_iban_of_a_partner() {
     assert!(mit.is_empty(), "{alle}");
 
     // A person: only with a Begründung; the log keeps it with the Actor.
-    let (s, r) = i
-        .cmd(&t, &m, "business_partner.set_bank_details", setzen.clone())
-        .await;
+    let (s, r) = i.cmd(&t, &m, "business_partner.set_bank_details", setzen.clone()).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     let r: Value = i
         .http
