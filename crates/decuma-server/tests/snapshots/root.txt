@@ -243,6 +243,8 @@ Commands:
           Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
   business_partner.mark_as_kuenstler
           Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
+  business_partner.set_bank_details
+          Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale.
   business_partner.update
           Change a Geschäftspartner (geschaeftspartner_id and only the fields sent).
   case.get

@@ -464,7 +464,7 @@ pub struct KontakteEintrag {
     /// created without it.
     #[serde(default)]
     pub questions: Vec<datev::KontaktFrage>,
-    /// Bank accounts of the file per partner number (#224): set by applying, through
+    /// Bank accounts of the file per partner number: set by applying, through
     /// business_partner.set_bank_details as the person who applies, on new partners only. Part of
     /// the analysis and so of the hash the person applies.
     #[serde(default)]
@@ -646,7 +646,8 @@ impl Command for KontakteHinzufuegen {
             let mut banken = vec![];
             for k in &teil {
                 let haupt: Vec<&datev::Bankverbindung> = k.bankverbindungen.iter().filter(|b| b.haupt).collect();
-                match (haupt.as_slice(), k.bankverbindungen.as_slice()) {
+                let alle: Vec<&datev::Bankverbindung> = k.bankverbindungen.iter().collect();
+                match (haupt.as_slice(), alle.as_slice()) {
                     ([b], _) | ([], [b]) => banken.push(PartnerBank {
                         number: k.konto.clone(),
                         iban: b.iban.clone(),

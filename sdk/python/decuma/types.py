@@ -3774,13 +3774,17 @@ class Geschaeftsanteil(TypedDict):
 class Geschaeftspartner(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
+    bic: NotRequired[str | None]
     business_partner_id: str
     business_status_proof: NotRequired[BusinessStatusProof | None]
+    cash_discount_percent: NotRequired[Decimal | str | None]
     city: NotRequired[str | None]
     created_at: str
     customer_kind: NotRequired[Kundenart | None]
+    customer_number: NotRequired[str | None]
     e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
+    iban: NotRequired[str | None]
     land: str
     leitweg_id: NotRequired[str | None]
     name: str
@@ -3799,8 +3803,10 @@ class GeschaeftspartnerEingabe(TypedDict):
     beziehung: NotRequired[Beziehung | None]
     business_partner_id: NotRequired[str | None]
     business_status_proof: NotRequired[BusinessStatusProof | None]
+    cash_discount_percent: NotRequired[Decimal | str | None]
     city: NotRequired[str | None]
     customer_kind: NotRequired[Kundenart | None]
+    customer_number: NotRequired[str | None]
     e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
     land: NotRequired[str | None]
@@ -6158,14 +6164,18 @@ class OrgankreisPayload(TypedDict):
 class PartnerAkte(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
+    bic: NotRequired[str | None]
     buchungen: list[PartnerBuchung]
     business_partner_id: str
     business_status_proof: NotRequired[BusinessStatusProof | None]
+    cash_discount_percent: NotRequired[Decimal | str | None]
     city: NotRequired[str | None]
     created_at: str
     customer_kind: NotRequired[Kundenart | None]
+    customer_number: NotRequired[str | None]
     e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
+    iban: NotRequired[str | None]
     invoices: list[Rechnungszeile]
     land: str
     leitweg_id: NotRequired[str | None]
@@ -6180,6 +6190,12 @@ class PartnerAkte(TypedDict):
     ust_idnr: NotRequired[str | None]
     ustid_pruefung: NotRequired[UstIdErgebnis | None]
     zahlungsziel_tage: NotRequired[int | None]
+
+
+class PartnerBankDetails(TypedDict):
+    bic: NotRequired[str | None]
+    business_partner_id: str
+    iban: NotRequired[str | None]
 
 
 class PartnerBuchung(TypedDict):
@@ -8093,6 +8109,7 @@ class UmstiegContactsAdded(TypedDict):
 class UmstiegContactsFile(TypedDict):
     "A contacts file of an Umstieg: what business_partner.import reads, kept until applying."
     assignment: NotRequired[dict[str, str] | None]
+    bank_details: NotRequired[list[UmstiegPartnerBank]]
     customer_kind: NotRequired[str | None]
     existing: int
     hash: str
@@ -8137,6 +8154,12 @@ class UmstiegMeldungPayload(TypedDict):
     transmitted_on: NotRequired[str | None]
     umstieg_id: str
     werte: NotRequired[dict[str, str]]
+
+
+class UmstiegPartnerBank(TypedDict):
+    bic: str
+    iban: str
+    number: str
 
 
 class UmstiegProblem(TypedDict):
@@ -9476,6 +9499,8 @@ BusinessPartnerImportPayload = ImportPayload
 BusinessPartnerImportOutput = PartnerImport
 BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload
 BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload
+BusinessPartnerSetBankDetailsPayload = PartnerBankDetails
+BusinessPartnerSetBankDetailsOutput = Geschaeftspartner
 BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe
 BusinessPartnerUpdateOutput = Geschaeftspartner
 CaseProposeCategoryPayload = VorgangPayload
@@ -10669,6 +10694,10 @@ class Methods:
     def business_partner_mark_as_kuenstler(self, payload: KuenstlerPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KuenstlerPayload:
         "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties."
         return self.command("business_partner.mark_as_kuenstler", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_set_bank_details(self, payload: PartnerBankDetails, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
+        "Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history."
+        return self.command("business_partner.set_bank_details", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def business_partner_update(self, payload: GeschaeftspartnerEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
         "Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with."

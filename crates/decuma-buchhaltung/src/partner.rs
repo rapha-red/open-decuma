@@ -216,7 +216,7 @@ pub struct Geschaeftspartner {
     #[serde(default, rename = "cash_discount_percent")]
     pub skonto_prozent: Option<Betrag>,
     /// Where a payment to or from the partner goes: set only by business_partner.set_bank_details
-    /// (administration, ADR 0052), never by create, update or import.
+    /// (administration), never by create, update or import.
     #[serde(default)]
     pub iban: Option<String>,
     #[serde(default)]
