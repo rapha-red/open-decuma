@@ -10,7 +10,7 @@
   import { app } from '../lib/app.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import { geld } from '../lib/buch'
+  import { geld, ibanText } from '../lib/buch'
   import type { Partner } from '../lib/einnahmen.svelte'
   import type { Key } from '../lib/strings'
   import Table, { type Col } from '../lib/Table.svelte'
@@ -132,16 +132,18 @@
   }
   // Bank account (ADR 0052): its own administration Command with a reason, never part of the form.
   let bank = $state<{ offen: boolean; iban: string; bic: string; grund: string }>({ offen: false, iban: '', bic: '', grund: '' })
+  // Its refusal (a bad IBAN) stands at its form, not at the bottom of the drawer.
+  let bankError = $state<unknown>(null)
   async function bankSpeichern(e: SubmitEvent) {
     e.preventDefault()
-    error = null
+    bankError = null
     try {
       const r = await command('business_partner.set_bank_details', { business_partner_id: p!.business_partner_id, iban: opt(bank.iban) ?? null, bic: opt(bank.bic) }, { begruendung: bank.grund.trim() })
       p = { ...p!, iban: r.iban, bic: r.bic }
       bank = { offen: false, iban: '', bic: '', grund: '' }
       toast(t('gp.bank.gespeichert'))
     } catch (err) {
-      error = err
+      bankError = err
     }
   }
   async function archivieren() {
@@ -230,7 +232,7 @@
     {#if p}
       <div class="unter" data-testid="gp-bank">
         <h3><span class="term" use:tip={t('gp.bank.tip')}>{t('gp.bank')}</span></h3>
-        {#if p.iban}<p class="mono">{p.iban}{p.bic ? ` · ${p.bic}` : ''}</p>{:else}<p class="quiet">{t('gp.bank.keine')}</p>{/if}
+        {#if p.iban}<p class="mono">{ibanText(p.iban)}{p.bic ? ` · ${p.bic}` : ''}</p>{:else}<p class="quiet">{t('gp.bank.keine')}</p>{/if}
         {#if bank.offen}
           <form onsubmit={bankSpeichern}>
             <div class="paar">
@@ -238,7 +240,9 @@
               <label class="field"><span>BIC</span><input class="mono" bind:value={bank.bic} maxlength="11" autocomplete="off" /></label>
             </div>
             <label class="field"><span>{t('gp.bank.grund')}</span><input bind:value={bank.grund} required placeholder={t('gp.bank.grund.ph')} autocomplete="off" /></label>
-            <p class="actions left"><button type="button" class="btn" onclick={() => (bank.offen = false)}>{t('aktion.abbrechen')}</button><button type="submit" class="btn primary">{t('aktion.speichern')}</button></p>
+            <Refusal error={bankError} />
+            <!-- The drawer's own Abbrechen/Speichern belong to the form above: these name what they do. -->
+            <p class="actions left"><button type="submit" class="btn">{t('gp.bank.speichern')}</button><button type="button" class="link-btn" onclick={() => ((bank.offen = false), (bankError = null))}>{t('gp.bank.verwerfen')}</button></p>
           </form>
         {:else if !p.archived_at}
           <button type="button" class="btn" onclick={() => (bank = { offen: true, iban: p!.iban ?? '', bic: p!.bic ?? '', grund: '' })}>{t('gp.bank.aendern')}</button>

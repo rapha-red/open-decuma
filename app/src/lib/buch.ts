@@ -104,3 +104,6 @@ export function zurueck(liste: string): string {
   if (route.query.von?.startsWith('/')) return '#' + route.query.von
   return href(liste, { ...route.query, von: undefined })
 }
+
+/** An IBAN in groups of four, as printed (DIN 5008). */
+export const ibanText = (iban: string) => iban.replace(/\s/g, '').replace(/(.{4})(?=.)/g, '$1 ')

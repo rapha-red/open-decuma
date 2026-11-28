@@ -5,7 +5,8 @@
   // step above) and Einstellungen (sentences). Any other segment is one Meldung.
   import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
-  import { query, type Warnung } from '../lib/api'
+  import { command, query, type Warnung } from '../lib/api'
+  import { toast } from '../lib/toast.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { route, seg, setQuery } from '../lib/router.svelte'
@@ -110,11 +111,23 @@
   })
 
   const zeile = (f: Frist) => zeilen.find((z) => z.meldung === meldungVon(f))
+  /** tax_payment.confirm_no_bescheid (Freigabeklasse ledger_write): the hint ends for that Steuerart and year. */
+  async function keinBescheid(f: Frist) {
+    const [steuerart, year] = f.period.kennung.split('-')
+    try {
+      await command('tax_payment.confirm_no_bescheid', { steuerart, year: Number(year) })
+      fristen = fristen.filter((x) => x !== f)
+      toast(t('frist.vzb.bestaetigt'))
+    } catch (e) {
+      error = e
+    }
+  }
   /** Upcoming, plus what is passed and still waits on the person; the next twelve unless all are asked for. */
   const kommende = $derived(
     fristen
-      // A Vorauszahlung passed and not paid stays too (#218).
-      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.state ?? '') || (f.meldungsart === 'vorauszahlung' && f.lage === 'abgelaufen'))
+      // A Vorauszahlung passed and not paid stays too (#218), and so does the hint to record a
+      // Vorauszahlungsbescheid (it ends only with the Bescheid or the answer that there is none).
+      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.state ?? '') || (f.meldungsart === 'vorauszahlung' && f.lage === 'abgelaufen') || f.meldungsart === 'vorauszahlungsbescheid')
       .sort((a, b) => a.due_on.localeCompare(b.due_on)),
   )
   /** Passed and still open: the consequence of filing late is said once above the list, not on every row. */
@@ -198,7 +211,7 @@
           {@const z = zeile(f)}
           <li data-testid="frist-{fristKey(f)}">
             <div class="wann"><strong>{datum(f.due_on)}</strong><span class="quiet">{wann(f)}</span></div>
-            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && ((z && z.state !== 'uebermittelt' && z.state !== 'entfaellt') || (!z && f.amount && f.lage !== 'erledigt'))}></div>
+            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && ((z && z.state !== 'uebermittelt' && z.state !== 'entfaellt') || (!z && f.amount && f.lage !== 'erledigt') || f.meldungsart === 'vorauszahlungsbescheid')}></div>
             <div class="was">
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
@@ -209,6 +222,7 @@
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.anlagen.length || f.conditional}<p class="quiet klein" data-testid="frist-zusatz">{[f.anlagen.length ? t('frist.anlagen', { anlagen: f.anlagen.join(', ') }) : '', f.conditional ? t('frist.bedingt') : ''].filter(Boolean).join(' · ')}</p>{/if}
+                {#if f.meldungsart === 'vorauszahlungsbescheid'}<p class="quiet klein" data-testid="frist-hinweis">{f.notice}</p>{/if}
                 {#if f.dauerfristverlaengerung}<p class="quiet klein"><Glosse text={t('frist.dfv')} /></p>{/if}
               </div>
               {#if z && aktion(z.action) && z.action.code !== 'keiner'}
@@ -217,6 +231,7 @@
                 <a class="btn" class:primary={i === 0} href={`#/steuern/${z.meldung}`}>{t('frist.oeffnen')}</a>
               {:else if !meldungVon(f)}
                 <a class="btn" class:primary={i === 0} href={fristZiel(f) ?? '#/steuern/verwaltung'}>{t('frist.oeffnen')}</a>
+                {#if f.meldungsart === 'vorauszahlungsbescheid'}<button type="button" class="btn" use:tip={t('frist.vzb.keiner.tip')} onclick={() => keinBescheid(f)}>{t('frist.vzb.keiner')}</button>{/if}
               {/if}
             </div>
           </li>

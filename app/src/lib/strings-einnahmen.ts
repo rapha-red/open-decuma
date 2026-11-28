@@ -41,6 +41,8 @@ export const EINNAHMEN = {
   'gp.bank.tip': { de: 'Wohin Zahlungen gehen. Eine Änderung braucht das Recht Verwalten und eine Begründung; die bisherige Bankverbindung bleibt im Verlauf.', en: 'Where payments go. A change needs the Verwalten right and a reason; the previous account stays in the history.' },
   'gp.bank.grund': { de: 'Begründung', en: 'Reason' },
   'gp.bank.grund.ph': { de: 'z. B. Schreiben des Partners vom …', en: 'e.g. letter of the partner dated …' },
+  'gp.bank.speichern': { de: 'Bankverbindung speichern', en: 'Save bank account' },
+  'gp.bank.verwerfen': { de: 'Nicht ändern', en: 'Keep as it is' },
   'gp.bank.gespeichert': { de: 'Bankverbindung gespeichert', en: 'Bank account saved' },
   'gp.kundenart': { de: 'Kunde ist', en: 'Kunde is' },
   'gp.kundenart.unternehmer': { de: 'ein Unternehmen', en: 'a business' },

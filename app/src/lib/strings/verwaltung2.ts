@@ -7,6 +7,11 @@ export const VERWALTUNG2 = {
   // A Vorauszahlung of the payment plan in the Fristen (#218).
   'frist.titel.vz': { de: '{steuer}-Vorauszahlung {nr} {jahr}', en: '{steuer}-Vorauszahlung {nr} {jahr}' },
   'vw.st.einkommensteuer': { de: 'Einkommensteuer', en: 'Einkommensteuer' },
+  // The hint without a recorded Vorauszahlungsbescheid, and its answer "there is none".
+  'frist.titel.vzb': { de: 'Vorauszahlungsbescheid {steuer} {jahr}', en: 'Vorauszahlungsbescheid {steuer} {jahr}' },
+  'frist.vzb.keiner': { de: 'Liegt keiner vor', en: 'There is none' },
+  'frist.vzb.keiner.tip': { de: 'Bestätigt, dass für dieses Jahr kein Vorauszahlungsbescheid vorliegt. Kommt später einer, erfasst du ihn wie gewohnt.', en: 'Confirms that there is no Vorauszahlungsbescheid for this year. If one arrives later, record it as usual.' },
+  'frist.vzb.bestaetigt': { de: 'Notiert: kein Vorauszahlungsbescheid.', en: 'Noted: no Vorauszahlungsbescheid.' },
   'vw.v3.gl': { de: 'Geschäftsleitung am neuen Ort seit', en: 'Management at the new place since' },
   'vw.v3.gl.tip': { de: 'Der Tag, an dem die Geschäftsführung tatsächlich am neuen Ort arbeitet. Ab ihm läuft eine Frist von einem Monat.', en: 'The day the management actually works at the new place. A period of one month runs from it.' },
   'vw.v3.sitz': { de: 'Neuer Sitz im Handelsregister eingetragen am', en: 'New seat entered in the Handelsregister on' },

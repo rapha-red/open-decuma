@@ -448,9 +448,12 @@
   let ebDatei = $state<FileList | null>(null)
   let ebKonten = $state<Schemas['Konto'][]>([])
   let ebBelege = $state<Schemas['Belegzeile'][]>([])
-  // The form only where an opening Buchung is due: a Mandant in Gründung or one without Buchungen.
+  // Only where an Eröffnungsbilanz is due: in a Gründung when its checklist has the step (an
+  // Einzelunternehmen with an EÜR has none, vw-gruend-019), else for a Mandant keeping books; the
+  // form where the opening Buchung is still to come (in Gründung, or no Buchungen yet).
   let ebBuchungen = $state<number | null>(null)
-  const ebNeu = $derived(!!gruendung?.in_gruendung || ebBuchungen === 0)
+  const ebPflicht = $derived(gruendung?.in_gruendung ? gruendung.steps.some((x) => x.id === 'eroeffnungsbilanz') : app.info?.bilanz !== false)
+  const ebNeu = $derived(ebPflicht && (!!gruendung?.in_gruendung || ebBuchungen === 0))
   $effect(() => {
     if (teil !== 'gruendung' || eb) return
     liste('journal.list', { filter: { kind: 'buchung' }, seite: 1, pro: 1 }).then((p) => (ebBuchungen = p.gefiltert), () => {})
@@ -904,7 +907,7 @@
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('formation.complete', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
       {/if}
-      <h3 class="titel">{t('vw.eb')}</h3>
+      {#if eb || ebPflicht}<h3 class="titel">{t('vw.eb')}</h3>{/if}
       {#if eb}
         {@const b = eb}
         <p class="quiet" data-testid="eb-weg">{t(uebermittelt ? 'vw.eb.lead.eric' : 'vw.eb.lead', { tag: datum(b.stichtag) })}</p>
@@ -921,8 +924,8 @@
           <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
         </p>
         <Refusal error={ebError} id="eb-fehler" />
-      {:else}
-        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}{#if ebNeu} {t('vw.eb.neu.lead')}{/if}</p>
+      {:else if ebPflicht}
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}{#if ebNeu}{' '}{t('vw.eb.neu.lead')}{/if}</p>
         {#if ebNeu}
         <form onsubmit={ebBuchen} data-testid="eb-form">
           <div class="inline-form">

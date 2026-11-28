@@ -22,6 +22,8 @@
   const id = $derived<Schritt>((SCHRITTE as readonly string[]).includes(seg()[2] ?? '') ? (seg()[2] as Schritt) : (ersterOffen ?? 'personen'))
   const nr = $derived(SCHRITTE.indexOf(id))
   const ihr = $derived(zwei(e))
+  /** Per Person: the home-office days are stored for both sides (HomeOfficeDays). */
+  let hoGesetzt = $state<Record<string, boolean>>({})
   /** "ihr" for two Personen, "du" for one: the `.ihr` variant of a key when there is one. */
   const tz = (k: string, v: Record<string, string | number> = {}) => t((ihr ? k : k + '.du') as Key, v)
   /** the bar of steps scrolls (phone): keep the current one in view */
@@ -218,8 +220,9 @@
                   {@render zahlfeld(`km:${p.id}`, 'km', feld(a, 'entfernung_km'), (x) => setze('arbeit', p.id, { entfernung_km: x }), 'km', p.name)}
                   {@render zahlfeld(`tage:${p.id}`, 'tageBetrieb', feld(a, 'arbeitstage'), (x) => setze('arbeit', p.id, { arbeitstage: x }), t('es.tage'), p.name)}
                   <label class="check"><input type="checkbox" checked={feld(a, 'kraftwagen') !== 'false'} onchange={(ev) => setze('arbeit', p.id, { kraftwagen: ev.currentTarget.checked })} /> <span class="term" use:tip={t('es.f.pkw.tip')}>{t('es.f.pkw')}</span><span class="sr"> {p.name}</span></label>
-                  {@render zahlfeld(`ho:${p.id}`, 'tageHomeoffice', feld(a, 'tage_zu_hause'), (x) => setze('arbeit', p.id, { tage_zu_hause: x }), t('es.tage'), p.name)}
-                  <HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} klappbar />
+                  <!-- Once the days for both sides are stored, they alone count: the older field would disagree. -->
+                  {#if !hoGesetzt[p.id]}{@render zahlfeld(`ho:${p.id}`, 'tageHomeoffice', feld(a, 'tage_zu_hause'), (x) => setze('arbeit', p.id, { tage_zu_hause: x }), t('es.tage'), p.name)}{/if}
+                  <HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} klappbar bind:gesetzt={hoGesetzt[p.id]} />
                 </section>
               {/each}
             </div>

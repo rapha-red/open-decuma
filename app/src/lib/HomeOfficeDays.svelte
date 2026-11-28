@@ -9,7 +9,8 @@
 
   // klappbar: folded under its title, and shown only to a Person with a Betrieb (an employee alone
   // states the home-office days of the Anlage N in its own field).
-  let { person, jahr, onsaved, klappbar = false }: { person: string; jahr: number; onsaved?: () => void; klappbar?: boolean } = $props()
+  // gesetzt: the days are stored; the screen then hides an older field for the same days.
+  let { person, jahr, onsaved, klappbar = false, gesetzt = $bindable(false) }: { person: string; jahr: number; onsaved?: () => void; klappbar?: boolean; gesetzt?: boolean } = $props()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let r = $state<any>(null)
   let f = $state({ only_employment: '', only_business: '', shared: '', business: '', employment: '', cut: '' })
@@ -19,6 +20,7 @@
   function zeigen(x: any) {
     r = x
     const i = x?.input
+    gesetzt = !!i
     if (i) f = { only_employment: String(i.only_employment), only_business: String(i.only_business), shared: String(i.shared), business: i.assigned ? String(i.assigned[0]) : '', employment: i.assigned ? String(i.assigned[1]) : '', cut: i.cut ?? '' }
   }
   $effect(() => {

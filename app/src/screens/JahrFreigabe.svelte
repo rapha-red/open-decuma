@@ -150,7 +150,7 @@
         <p class="quiet">{titel}{#if m.frist}{' · '}{t('frist.faellig', { datum: datum(m.frist) })}{/if}</p>
       </div>
       <section>
-        <h2 class="label"><span>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
+        <h2 class="label"><span>{t(ohneFormular(j.art) ? 'fr.werte.freigabe' : 'fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         <ul class="vals">
           {#each m.zeilen.filter((z) => z.wert !== null) as z (z.schluessel)}<li><span>{z.text}</span><span class="num">{prozent(z) ? t('je.prozent', { wert: (z.wert ?? '').replace('.', ',') }) : einkunftsart(j.art, z) ? t(`je.euer.art.${einkunftsart(j.art, z)}` as Key) : geld(z.wert)}</span></li>{/each}
           {#if ergebnis}<li class="summe"><span>{t(j.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen')}</span><span class="num hero" data-testid="ergebnis">{ergebnis}</span></li>{/if}
