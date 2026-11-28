@@ -3859,3 +3859,67 @@ async fn einkommensteuer_schaetzung() {
     assert_eq!(o["income_tax_question"]["code"], "estimate_married", "{o}");
     i.ende().await;
 }
+
+/// #229 (kb fristen/jahreserklaerungen-nach-rechtsform.md, table): the recipients and SEPA mandates
+/// offered follow the Steuerarten of the Mandantenart; a tax the Mandant does not pay is refused.
+#[tokio::test]
+async fn mandate_je_mandantenart() {
+    let i = start("2026-06-15T09:00:00Z").await;
+    let t = i.account("mandate@example.com").await;
+    for (art, betrieb, taxes) in [
+        (
+            "juristische_person",
+            None,
+            vec!["umsatzsteuer", "koerperschaftsteuer", "gewerbesteuer"],
+        ),
+        ("personengesellschaft", None, vec!["umsatzsteuer", "gewerbesteuer"]),
+        (
+            "natuerliche_person",
+            Some("freiberuflich"),
+            vec!["umsatzsteuer", "einkommensteuer"],
+        ),
+        (
+            "natuerliche_person",
+            Some("gewerbebetrieb"),
+            vec!["umsatzsteuer", "einkommensteuer", "gewerbesteuer"],
+        ),
+    ] {
+        let mut p = json!({ "display_name": "Muster", "mandantenart": art });
+        match art {
+            "natuerliche_person" => {
+                p["haushalt"] = false.into();
+                p["persons"] = json!([{ "first_name": "Max", "last_name": "Muster" }]);
+            }
+            "personengesellschaft" => p["rechtsform"] = "gbr".into(),
+            _ => p["rechtsform"] = "gmbh".into(),
+        }
+        let (_, r) = i.post("/v1/commands/mandant.create", Some(&t), None, p).await;
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        if let Some(a) = betrieb {
+            i.ok(
+                &t,
+                &m,
+                "betrieb.create",
+                json!({ "name": "Praxis", "person_id": r["persons"][0], "taetigkeitsart": a }),
+            )
+            .await;
+        }
+        let plan = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2026 })).await;
+        assert_eq!(plan["taxes"], json!(taxes), "{art} {betrieb:?}");
+        let fremd = if art == "juristische_person" {
+            "einkommensteuer"
+        } else {
+            "koerperschaftsteuer"
+        };
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "tax_payment.set_recipient",
+                json!({ "steuerart": fremd, "stelle": "finanzamt", "sepa_mandat": true, "valid_from": "2026-06-15" }),
+            )
+            .await;
+        assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{art}: {e}");
+    }
+    i.ende().await;
+}

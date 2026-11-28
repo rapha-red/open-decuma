@@ -284,8 +284,8 @@ pub const NOTE_PENSION_REDUCED: Offen = offen(
 pub const NOTE_CHURCH_PLACE: Offen = offen(
     "estimate_church_place",
     OffenArt::Rueckfrage,
-    "In Baden-Württemberg gilt für die römisch-katholische Kirchensteuer in einem Ort ein höherer Satz (9 statt 8 Prozent); als römisch-katholisch ohne deine Postleitzahl zeigt die Schätzung keine Kirchensteuer. Gib an, ob du römisch-katholisch bist, und deine Postleitzahl.",
-    "In Baden-Württemberg one place has a higher rate for the Roman Catholic Kirchensteuer (9 instead of 8 percent); as Roman Catholic without your postcode the estimate shows no Kirchensteuer. State whether you are Roman Catholic, and your postcode.",
+    "In Baden-Württemberg gilt für die römisch-katholische Kirchensteuer in einem Ort ein höherer Satz (9 statt 8 Prozent); ohne deine Postleitzahl, oder dort ohne deine Religionsgemeinschaft, zeigt die Schätzung keine Kirchensteuer. Gib deine Religionsgemeinschaft und deine Postleitzahl an.",
+    "In Baden-Württemberg one place has a higher rate for the Roman Catholic Kirchensteuer (9 instead of 8 percent); without your postcode, or there without your denomination, the estimate shows no Kirchensteuer. State your denomination and your postcode.",
 );
 pub const NOTE_CHURCH_MISSING: Offen = offen(
     "estimate_church_missing",
@@ -478,9 +478,10 @@ pub fn kirchensteuer(p: &Parameter, zve: Decimal, children: u32, land: &str) -> 
 
 /// The local exception of the rule data (`kirchensteuer_ausnahme`): Baden-Württemberg, römisch-
 /// katholisch in the postcode 74206, 9 instead of 8 Prozent. Returns the rate when it applies, and
-/// whether to ask, and whether the Kirchensteuer can be estimated: a member of the Land without the
-/// denomination is asked and computed at the rate of the Land; a Roman Catholic without the
-/// postcode is asked and gets no Kirchensteuer until then (vw-sch-023).
+/// whether to ask, and whether the Kirchensteuer can be estimated: without the denomination a
+/// postcode outside the place gives the rate of the Land; a Roman Catholic without the postcode,
+/// or no denomination in the place or without a postcode, is asked and gets no Kirchensteuer
+/// until then (vw-sch-023).
 pub fn kirchensteuer_ausnahme(
     p: &Parameter,
     land: &str,
@@ -492,19 +493,14 @@ pub fn kirchensteuer_ausnahme(
     }
     let satz = p.d("kirchensteuer_ausnahme", "satz")?;
     let plz = p.wert("kirchensteuer_ausnahme", "postleitzahlen")?;
+    let im_ort = |x: &str| plz.as_array().into_iter().flatten().any(|z| z.as_str() == Some(x));
     Ok(match (roman_catholic, postcode) {
         (Some(false), _) => (None, false, true),
-        (None, _) => (None, true, true),
-        (Some(true), None) => (None, true, false),
-        (Some(true), Some(x)) => (
-            plz.as_array()
-                .into_iter()
-                .flatten()
-                .any(|z| z.as_str() == Some(x))
-                .then_some(satz),
-            false,
-            true,
-        ),
+        // Without the denomination a postcode outside the place gives the rate of the Land for
+        // every church-tax community there; in the place, or without a postcode, it is asked.
+        (None, Some(x)) if !im_ort(x) => (None, false, true),
+        (None, _) | (Some(true), None) => (None, true, false),
+        (Some(true), Some(x)) => (im_ort(x).then_some(satz), false, true),
     })
 }
 

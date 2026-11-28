@@ -35,3 +35,8 @@ herleitung = "Not built: the estimate computes one person alone and asks first f
 id = "vw-sch-014"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible as a pure case: the estimate takes the steuerpflichtiger Gewinn of line 98 of the Anlage EÜR (decuma_erklaerung::euer_befehle::rechnen_bis), which keeps Gewerbesteuer booked as an expense in Zeile 68 nicht abziehbar and so out of the profit; that rule is the case est-ba-001 and est-ba-010 of the Betriebsausgaben catalog."
+
+[[abweichung]]
+id = "vw-sch-010"
+urteil = "rueckfrage"
+herleitung = "Entries 1, 2 and 4 pass. Entry 3 (Baden-Württemberg, denomination and postcode not given) expects 8 Prozent, but the kb section Kirchensteuer nach dem Land des Wohnsitzes (decuma-plugin 5cda531) asks without a postcode and estimates no Kirchensteuer, as vw-sch-023 Nr. 4 and 6 do for the place 74206; the engine follows the kb text (protective, D-262). To be settled at the source: vw-sch-010 Nr. 3 with a postcode outside 74206, or the kb rule for a missing postcode."

@@ -31,6 +31,7 @@ export const VERWALTUNG = {
   'vw.st.koerperschaftsteuer': { de: 'Körperschaftsteuer', en: 'Körperschaftsteuer' },
   'vw.st.gewerbesteuer': { de: 'Gewerbesteuer', en: 'Gewerbesteuer' },
   'vw.st.umsatzsteuer': { de: 'Umsatzsteuer', en: 'Umsatzsteuer' },
+  'vw.st.einkommensteuer': { de: 'Einkommensteuer', en: 'Einkommensteuer' },
   'vw.frist': { de: 'Einspruchsfrist endet am {tag}', en: 'The Einspruchsfrist ends on {tag}' },
   'vw.kette': { de: 'Aufgabe zur Post {a} · gilt als bekannt gegeben am {b} · Einspruchsfrist endet am {c}', en: 'Posted {a} · deemed made known {b} · Einspruchsfrist ends {c}' },
   // Nebenbestimmungen of a Bescheid: Vorbehalt der Nachprüfung (§ 164 AO), Vorläufigkeitsvermerk (§ 165 AO)

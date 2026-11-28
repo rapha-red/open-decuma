@@ -2899,7 +2899,7 @@ fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         "vw-vzp-006" => {
-            let steuern = zp::steuern(true, gewerblich);
+            let steuern = zp::steuern("natuerliche_person", gewerblich);
             if e.get("gewerbesteuer_vorauszahlung").and_then(Value::as_bool) != Some(steuern.contains(&"gewerbesteuer"))
             {
                 diff.push(format!("taxes with Vorauszahlungen {steuern:?}"));
@@ -3365,7 +3365,9 @@ fn schaetzung(f: &Value) -> Result<(), String> {
             let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
             for x in liste(g, "eingaben") {
                 let soll_x = ergebnis(nr(&x));
-                let rk = s(&x, &["religionsgemeinschaft"]).map(|r| r == "römisch-katholisch");
+                let rk = s(&x, &["religionsgemeinschaft"])
+                    .filter(|r| *r != "nicht angegeben")
+                    .map(|r| r == "römisch-katholisch");
                 let plz = s(&x, &["postleitzahl"]).filter(|p| p.chars().all(|c| c.is_ascii_digit()));
                 let r = rechne(&es::EstimateInput {
                     year: 2026,
