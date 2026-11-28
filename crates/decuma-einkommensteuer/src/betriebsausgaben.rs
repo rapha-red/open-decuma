@@ -332,16 +332,19 @@ pub fn days_split(p: &Parameter, x: &DaysSplit) -> Result<DaysSplitResult, Fehlt
         None => {}
     }
     r.total = dec(r.days_anlage_n + r.days_euer) * rate;
-    // Answered: the side the person named loses the days above the cap (BMF Rn. 29: once per day).
+    // Answered: the side the person named loses the days above the cap (BMF Rn. 29: once per day);
+    // where it has fewer, the rest is cut on the other side (est-az-015 Nr. 3).
     if r.total > cap
         && let Some(side) = x.cut
     {
         let ueber = ((r.total - cap) / rate).ceil().to_i64().unwrap_or(0);
-        let tage = match side {
-            CutSide::Employment => &mut r.days_anlage_n,
-            CutSide::Business => &mut r.days_euer,
+        let (genannt, andere) = match side {
+            CutSide::Employment => (&mut r.days_anlage_n, &mut r.days_euer),
+            CutSide::Business => (&mut r.days_euer, &mut r.days_anlage_n),
         };
-        *tage = (*tage - ueber).max(0);
+        let weg = ueber.min(*genannt).max(0);
+        *genannt -= weg;
+        *andere = (*andere - (ueber - weg)).max(0);
     }
     if dec(r.days_anlage_n + r.days_euer) * rate > cap {
         r.questions.push(rueckfrage(
@@ -720,7 +723,7 @@ pub fn car(p: &Parameter, c: &Car) -> Result<CarResult, Refused> {
 /// Buchst. a UStAE; kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Monatsbuchung"): the share
 /// with Vorsteuer at the general rate, the rest without Umsatzsteuer; the Entnahme is their sum with
 /// the tax.
-#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct PrivateUseBooking {
     pub with_vat: Decimal,
     pub vat: Decimal,
@@ -758,6 +761,90 @@ pub fn private_use_booking(
         without_vat: ohne,
         entnahme: mit + vat + ohne,
     }))
+}
+
+/// Zeile 20 when the private use is booked per month (est-kfz-019; kb kfz-nutzung-einzelunternehmer.md,
+/// "Zeile 20 bei Monatsbuchung"): the year's value by the months in the Betriebsvermögen contains the
+/// booked months, the rest is added, nothing twice; months not booked are named with the Umsatzsteuer
+/// they still lack; more booked than the year's value proposes the Storno of the months outside and asks.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct PrivateUseYear {
+    pub year_value: Decimal,
+    pub booked: Decimal,
+    /// Added to Zeile 20 beside the booked amount.
+    pub added: Decimal,
+    pub line_20: Decimal,
+    /// Months (1 to 12) in the Betriebsvermögen without a Buchung: proposed for booking.
+    pub missing: Vec<u32>,
+    pub missing_vat: Decimal,
+    /// Booked months outside the Betriebsvermögen: their Storno is proposed.
+    pub extra: Vec<u32>,
+    pub extra_vat: Decimal,
+    pub question: Option<Offen>,
+}
+
+pub fn private_use_year(
+    year_value: Decimal,
+    booked: Decimal,
+    months: &[u32],
+    booked_months: &[u32],
+    b: &PrivateUseBooking,
+) -> PrivateUseYear {
+    let missing: Vec<u32> = months.iter().copied().filter(|m| !booked_months.contains(m)).collect();
+    let extra: Vec<u32> = booked_months.iter().copied().filter(|m| !months.contains(m)).collect();
+    let n = |v: &[u32]| Decimal::from(v.len() as u32) * b.vat;
+    PrivateUseYear {
+        year_value,
+        booked,
+        added: (year_value - booked).max(Z),
+        line_20: year_value.max(booked),
+        missing_vat: n(&missing),
+        extra_vat: n(&extra),
+        question: (booked > year_value).then(|| rueckfrage(
+            "car_private_use_booked_above_value",
+            "Für das Jahr ist mehr private Nutzung gebucht als ihr Wert nach den Monaten im Betriebsvermögen. Storniere die Monatsbuchungen, die nicht mehr passen; bis dahin ist die Erklärung nicht fertig.",
+            "More private use is booked for the year than its value by the months in the Betriebsvermögen. Cancel the monthly Buchungen that no longer apply; until then the return is not ready.",
+        )),
+        missing,
+        extra,
+    }
+}
+
+const MONATE: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
+/// Months as the catalog names them: runs as "Juni bis Dezember", single months by name, joined by commas.
+pub fn months_de(months: &[u32]) -> String {
+    let name = |m: u32| MONATE[(m.clamp(1, 12) - 1) as usize];
+    let mut runs: Vec<(u32, u32)> = vec![];
+    for &m in months {
+        match runs.last_mut() {
+            Some((_, bis)) if *bis + 1 == m => *bis = m,
+            _ => runs.push((m, m)),
+        }
+    }
+    runs.iter()
+        .map(|&(a, b)| {
+            if a == b {
+                name(a).to_string()
+            } else {
+                format!("{} bis {}", name(a), name(b))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// One trip of a Fahrtenbuch.

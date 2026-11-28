@@ -1980,9 +1980,24 @@ async fn car_private_use_booked_monthly() {
     let (s, r) = buchen().await;
     assert_eq!(s, 422, "{r}");
     setzen("car.acquired_with_vorsteuer", json!(true)).await;
+    // Booked up to May only: Zeile 20 adds the rest, the months not booked are named (est-kfz-019 Nr. 1).
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "car.post_private_use",
+            json!({ "year": 2026, "until": "2026-05-31" }),
+        )
+        .await;
+    assert_eq!((s, r["posted"].as_array().map(Vec::len)), (200, Some(5)), "{r}");
+    let (_, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    assert!(
+        e.to_string().contains("ist für Juni bis Dezember nicht gebucht") && e["rueckfragen"] == json!([]),
+        "{e}"
+    );
     let (s, r) = buchen().await;
     assert_eq!(s, 200, "{r}");
-    assert_eq!(r["posted"].as_array().unwrap().len(), 12, "{r}");
+    assert_eq!(r["posted"].as_array().unwrap().len(), 7, "{r}");
     let zeilen = |id: &Value| {
         let (t, m, id) = (t.clone(), m.clone(), id.clone());
         let i = &i;
@@ -2058,6 +2073,20 @@ async fn car_private_use_booked_monthly() {
         ]
     );
     assert_eq!(euer().await.as_deref(), Some("4920.00"));
+    // Sold at the end of September: more booked than the value of nine months is a question that keeps
+    // the return from the Freigabe, with the Storno of October to December proposed (est-kfz-019 Nr. 2).
+    setzen("car.disposed", json!("2026-09-30")).await;
+    let (_, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    let q = e["rueckfragen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["schluessel"] == "car.private_use_booked")
+        .cloned();
+    assert!(
+        q.is_some_and(|q| q["question"].as_str().unwrap().contains("Storno Oktober bis Dezember")),
+        "{e}"
+    );
     // Kostendeckelung and a fraction of the list price: a question, no Buchung (est-kfz-017 Nr. 2, 3).
     i._clock.set("2027-03-01T11:00:00Z".parse().unwrap());
     setzen("car.total_costs", json!("3000.00")).await;

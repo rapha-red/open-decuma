@@ -2169,6 +2169,26 @@ async fn nacherfassen_tag_des_rechnungsbesitzes() {
             && l[1]["next_step"].is_null(),
         "{best}"
     );
+    // Confirmations at the same instant (the clock stands still): the last one counts, not the one
+    // with the larger random id (fix32, identity column of mig 0109).
+    for n in 1..=8 {
+        i.ok(
+            &t,
+            &m,
+            "invoice_receipt.confirm",
+            json!({ "belege": [{ "beleg_id": juni["beleg_id"], "rechnung_erhalten_am": format!("2026-07-0{n}"), "belegdatum": "2026-06-28" }] }),
+        )
+        .await;
+    }
+    let zuletzt = i
+        .ok(
+            &t,
+            &m,
+            "invoice_receipt.confirm",
+            json!({ "belege": [{ "beleg_id": juni["beleg_id"], "supply_date": "2026-06-28", "belegdatum": "2026-06-28" }] }),
+        )
+        .await;
+    assert_eq!(zuletzt["belege"][0]["vorsteuer_tag"], "2026-07-08", "{zuletzt}");
     let r = i
         .ok(
             &t,

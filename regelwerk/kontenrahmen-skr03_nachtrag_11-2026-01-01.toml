@@ -1,0 +1,31 @@
+# Nachtrag to kontenrahmen-skr03 2026 (regelwerk/README.md, "Nachtrag"; fix32): the Wareneingang Konto without a
+# tax function in the Konto (kb accounting/konten-je-funktion-skr03-skr04.md, group Aufwand: SKR04 5200 / SKR03
+# 3200, GuV 5 a), the counterpart of SKR04 5200. The rate stays in the Steuerschlüssel of the Buchung; no default
+# key. E-Bilanz rows: abschluss ebilanz_nachtrag_15 (case ja-ebilanz-051); EÜR line: abschluss euer_nachtrag_4.
+# Only for 2026: the kb read the 2025 list for other Konten only. Labels are the project's own.
+art = "kontenrahmen"
+kennung = "skr03_nachtrag_11"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "3200"
+bezeichnung = "Aufwendungen für bezogene Waren, Wareneingang"
+klasse = 3
+art = "aufwand"
+posten = "GuV 5.a"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB"
+skr04 = "5200"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf"
+abgerufen_am = 2026-11-28

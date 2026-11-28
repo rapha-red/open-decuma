@@ -3570,8 +3570,9 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         }
         // Arbeitszimmer, Tagespauschale and the private use of a car: own positions; the car's for an
         // Einzelunternehmen only, a GmbH gets "Konto zuordnen". Wareneingang 7 and 19 percent on the
-        // positions of their rate (ja-ebilanz-050).
-        "ja-ebilanz-049" | "ja-ebilanz-050" => {
+        // positions of their rate (ja-ebilanz-050); Wareneingang without a rate in the Konto by the
+        // Steuerschlüssel of the Buchung, the catch-all without one, SKR03 3200 as SKR04 5200 (ja-ebilanz-051).
+        "ja-ebilanz-049" | "ja-ebilanz-050" | "ja-ebilanz-051" => {
             let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
             for (k, soll) in arr(g, "eingaben").iter().zip(arr(e, "ergebnis")) {
                 let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
@@ -3597,7 +3598,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 };
                 match (
                     eb::lauf(
-                        &[saldo(nr, betrag, None)],
+                        &[saldo(nr, betrag, s(k, "steuerschluessel").filter(|x| *x != "ohne"))],
                         &rd.zuordnung,
                         &flat,
                         eb::Vorzeichen::Position,

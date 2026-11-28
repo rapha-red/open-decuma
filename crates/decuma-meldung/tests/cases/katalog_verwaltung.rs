@@ -3245,8 +3245,8 @@ fn schaetzung(f: &Value) -> Result<(), String> {
                         land: land_code(s(&x, &["wohnsitz_land"]).unwrap_or_default())
                             .ok_or("land")?
                             .into(),
-                        roman_catholic: None,
-                        postcode: None,
+                        roman_catholic: s(&x, &["religionsgemeinschaft"]).map(|r| r == "römisch-katholisch"),
+                        postcode: s(&x, &["postleitzahl"]).map(Into::into),
                     }
                 } else {
                     Church::NoMember
