@@ -200,12 +200,15 @@ struct FormatGegeben {
 }
 
 /// Formats checked by a local oracle script of `scripts/orakel/`, with that script.
-const ORAKEL_FORMATE: [(&str, &str); 4] = [
+const ORAKEL_FORMATE: [(&str, &str); 6] = [
     ("xrechnung", "e-rechnung-pruefen.sh"),
     ("zugferd", "e-rechnung-pruefen.sh"),
     ("e-bilanz", "ebilanz-pruefen.sh"),
     // The Fragebogen zur steuerlichen Erfassung (ElsterFSE KapG, EUn): files of its writer (#198).
     ("elsterfse", "elsterfse-pruefen.sh"),
+    // ELSTER data sets of the UStVA and the envelope of the E-Bilanz (#205).
+    ("ustva-xml", "elster-pruefen.sh"),
+    ("e-bilanz-huelle", "elster-pruefen.sh"),
 ];
 
 fn orakel_skript(format: &str) -> Option<&'static str> {
@@ -258,6 +261,8 @@ fn orakel_urteil(datei: &str) -> Option<String> {
             for (skript, d) in &dateien {
                 if let Ok(out) = std::process::Command::new(wurzel().join("scripts/orakel").join(skript))
                     .current_dir(wurzel())
+                    // The day date rules compare with (elster-pruefen.sh: no period in the future).
+                    .env("DECUMA_HEUTE", "2026-11-28")
                     .args(d)
                     .output()
                 {
@@ -265,6 +270,10 @@ fn orakel_urteil(datei: &str) -> Option<String> {
                 }
             }
             oracle_cache_count(&text);
+            // A stage an oracle could not run (ERiC plausibility without a Hersteller-ID): skipped, never green.
+            for l in text.lines().filter(|l| l.contains("skipped (needs Hersteller-ID)")) {
+                println!("{l}");
+            }
             Some(
                 dateien
                     .values()
@@ -345,6 +354,40 @@ fn format_fall(f: &Fall) -> Option<Result<Gedeckt, String>> {
             regel.unwrap_or("accepted".into())
         )),
     })
+}
+
+/// The ELSTER oracle (scripts/orakel/elster-pruefen.sh) on the official samples and their changes
+/// (tests/fixtures/elster/fixtures.toml), so an oracle that accepts or rejects everything fails here.
+/// With DECUMA_ORAKEL=1 only; without its cache it is printed as skipped. Returns the failed fixtures.
+fn elster_fixtures(fehler: &mut Vec<String>) -> usize {
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return 0;
+    }
+    let out = std::process::Command::new(wurzel().join("scripts/orakel/elster-pruefen.sh"))
+        .current_dir(wurzel())
+        .args(["--fixtures", "tests/fixtures/elster/fixtures.toml"])
+        .output();
+    let Some(out) = out.ok().filter(|o| o.status.code() != Some(2)) else {
+        println!("elster fixtures: 1 skipped (oracle not configured)");
+        return 0;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let n = fehler.len();
+    fehler.extend(
+        text.lines()
+            .filter(|l| l.starts_with("FAIL "))
+            .map(|l| format!("elster fixture {l}")),
+    );
+    for l in text
+        .lines()
+        .filter(|l| l.starts_with("elster fixtures:") || l.starts_with("not interpreted"))
+    {
+        println!("{l}");
+    }
+    if !text.contains("elster fixtures:") {
+        fehler.push(format!("elster fixtures: no summary line ({})", text.trim()));
+    }
+    fehler.len() - n
 }
 
 type Runner = fn(&Fall, &regeln::Regeln) -> Result<Gedeckt, String>;
@@ -486,6 +529,7 @@ fn main() {
         fehler.extend(k.fehler.iter().cloned());
         je_domaene.push(format!("{d}: {}", k.n));
     }
+    durchgefallen += elster_fixtures(&mut fehler);
     for e in &fehler {
         println!("FAILED {e}");
     }
@@ -503,7 +547,7 @@ fn main() {
         println!("known deviations: {} ({})", abweichend.len(), abweichend.join("; "));
     }
     println!(
-        "format cases: {} checked (validators: ustva-werte, level 1; e-rechnung and e-bilanz with DECUMA_ORAKEL=1), {} skipped (validator not configured){}",
+        "format cases: {} checked (validators: ustva-werte, level 1; e-rechnung, e-bilanz and elster with DECUMA_ORAKEL=1), {} skipped (validator not configured){}",
         format_geprueft,
         formate.len(),
         if formate.is_empty() {

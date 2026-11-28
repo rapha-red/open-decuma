@@ -176,9 +176,9 @@ def ods_blatt(datei, blatt):
     return zeilen
 
 
-def regeln(datenart):
-    """The current rules: (kontext, code, art, bedingung, text)."""
-    kopf, *zeilen = ods_blatt(pfad(datenart, "ods"), f"{datenart} - Regeln")
+def regeln(ods, blatt):
+    """The current rules of a sheet "<blatt> - Regeln": (kontext, code, art, bedingung, text)."""
+    kopf, *zeilen = ods_blatt(ods, f"{blatt} - Regeln")
     i = {k: kopf.index(k) for k in ("Kontext", "Fehlercode", "Prüfbedingung", "Fehler- /Hinweistext", "Regelart", "Änderungsinformation")}
     aus = []
     for z in zeilen:
@@ -191,11 +191,11 @@ def regeln(datenart):
     return aus
 
 
-def bekannte_pfade(datenart):
-    """Every current Kontext and field as a path below the Datenart element."""
+def bekannte_pfade(ods, datenart):
+    """Every current Kontext and field as a path below the Datenart element (sheets "<datenart> - ...")."""
     aus = set()
     for blatt, felder in (("Kontexte", False), ("Felder", True)):
-        kopf, *zeilen = ods_blatt(pfad(datenart, "ods"), f"{datenart} - {blatt}")
+        kopf, *zeilen = ods_blatt(ods, f"{datenart} - {blatt}")
         k, n, d = kopf.index("Kontext"), kopf.index("Name") if felder else None, kopf.index("Änderungsinformation")
         for z in zeilen:
             z = z + [""] * (len(kopf) - len(z))
@@ -243,7 +243,7 @@ def aufloesen(baum, kontext, pfade, datenart):
 
 
 TOKEN = re.compile(
-    r'\s*(?:(?P<str>"[^"]*")|(?P<num>-?\d+(?:\.\d+)?(?![\w/]))|(?P<op>==|!=|<=|>=|<|>)|(?P<feld>\[[^\]]+\])|(?P<sym>[(),])|(?P<name>[\w./*]+))',
+    r'\s*(?:(?P<str>"[^"]*")|(?P<num>-?\d+(?:\.\d+)?(?![\w/]))|(?P<op>==|!=|<=|>=|<|>)|(?P<ar>[*+-](?=\s))|(?P<feld>\[[^\]]+\])|(?P<sym>[(),{}])|(?P<name>[\w./*:]+))',
     re.UNICODE,
 )
 
@@ -262,7 +262,8 @@ def tokens(s):
 
 
 class Parser:
-    """expr := und ('oder' und)*; und := vgl ('und' vgl)*; vgl := atom (op atom)?"""
+    """expr := und ('oder' und)*; und := vgl ('und' vgl)*; vgl := summe (op summe)?;
+    summe := atom (('*' | '+' | '-') atom)*, evaluated left to right (the rules bracket with {})"""
 
     def __init__(self, s):
         self.t, self.i = tokens(s), 0
@@ -301,17 +302,23 @@ class Parser:
         return e
 
     def vgl(self):
-        e = self.atom()
+        e = self.summe()
         if self.sieh() and self.sieh()[0] == "op":
             op = self.nimm()[1]
-            e = ("vgl", op, e, self.atom())
+            e = ("vgl", op, e, self.summe())
+        return e
+
+    def summe(self):
+        e = self.atom()
+        while self.sieh() and self.sieh()[0] == "ar":
+            e = ("ar", self.nimm()[1], e, self.atom())
         return e
 
     def atom(self):
         a, w = self.nimm()
-        if w == "(":
+        if w in ("(", "{"):
             e = self.expr()
-            self.nimm(")")
+            self.nimm({"(": ")", "{": "}"}[w])
             return e
         if a == "str":
             return ("lit", w[1:-1])
@@ -323,6 +330,8 @@ class Parser:
             return ("lit", w == "Wahr")
         if a == "name" and w == "Heute":
             return ("heute",)
+        if a == "name" and w == "Referenzjahr":
+            return ("referenzjahr",)
         if a == "name" and self.sieh("("):
             if w not in FUNKTIONEN:
                 raise SyntaxError(f"unknown function {w}")
@@ -379,8 +388,8 @@ def wert(e):
 
 
 class Auswertung:
-    def __init__(self, wurzel, heute):
-        self.wurzel, self.heute = wurzel, heute
+    def __init__(self, wurzel, heute, referenzjahr=None):
+        self.wurzel, self.heute, self.referenzjahr = wurzel, heute, referenzjahr
         self.eltern = {k: p for p in wurzel.iter() for k in p}
 
     def hoch(self, k):
@@ -428,6 +437,11 @@ class Auswertung:
             return e[1]
         if art == "heute":
             return self.heute
+        if art == "referenzjahr":
+            return self.referenzjahr
+        if art == "ar":
+            a, b = zahl(self.eval(ctx, e[2])), zahl(self.eval(ctx, e[3]))
+            return None if a is None or b is None else {"*": a * b, "+": a + b, "-": a - b}[e[1]]
         if art == "wert":
             es = [x for x in self.gehe(ctx, e[1]) if angegeben(x)]
             return wert(es[0]) if es else None
@@ -461,7 +475,7 @@ def vergleich(op, a, b):
     if a is None or b is None:
         return False
     if isinstance(a, bool) or isinstance(b, bool):
-        a, b = [x if isinstance(x, bool) else {"true": True, "false": False}.get(x) for x in (a, b)]
+        a, b = [x if isinstance(x, bool) else {"true": True, "false": False, "1": True}.get(x) for x in (a, b)]
         if a is None or b is None:
             return False
     elif isinstance(a, datetime.date) or isinstance(b, datetime.date) or (datum(a) and datum(b)):
@@ -496,10 +510,19 @@ def _bereich(a, ctx, args):
 
 
 def _datumsteil(teil):
+    """Part of a date field, of Heute, or (year) of a field that holds only the year (JJJJ)."""
+
     def f(a, ctx, args):
-        v = _werte(a, ctx, args[0])
-        d = datum(v[0]) if v else None
-        return Decimal(getattr(d, teil)) if d else None
+        if args[0][1] == "Heute":
+            d = a.heute
+        else:
+            v = _werte(a, ctx, args[0])
+            if v and teil == "year" and re.fullmatch(r"\d{4}", v[0]):
+                return Decimal(v[0])
+            d = datum(v[0]) if v else None
+        if not d:
+            return None
+        return Decimal((d.month + 2) // 3 if teil == "quarter" else getattr(d, teil))
 
     return f
 
@@ -531,6 +554,9 @@ FUNKTIONEN = {
     "BereichAlsString": _bereich,
     "TagAusDatum": _datumsteil("day"),
     "MonatAusDatum": _datumsteil("month"),
+    "JahrAusDatum": _datumsteil("year"),
+    "QuartalAusDatum": _datumsteil("quarter"),
+    "Laenge": lambda a, ctx, args: (lambda v: Decimal(len(v[0])) if v else None)(_werte(a, ctx, args[0])),
     "FeldWertInWerteListe": lambda a, ctx, args: any(v in [x[1] for x in args[1:]] for v in _werte(a, ctx, args[0])),
     "FeldWertNichtInWerteListe": lambda a, ctx, args: any(
         v not in [x[1] for x in args[1:]] for v in _werte(a, ctx, args[0])
@@ -543,19 +569,24 @@ FUNKTIONEN = {
 
 
 class Regelwerk:
-    def __init__(self, datenart):
-        self.regeln, self.offen = [], []
-        pfade = bekannte_pfade(datenart)
-        for kontext, code, art, bedingung, text in regeln(datenart):
+    """The rules of the sheets "<datenart> - ..." of a Jahresdokumentation, names resolved by its
+    Kontexte and Felder; or the given rules `liste` with names taken as they are. `referenzjahr` is the
+    year of the Datenartversion (UStVA)."""
+
+    def __init__(self, ods, datenart, liste=None, referenzjahr=None):
+        self.regeln, self.offen, self.referenzjahr = [], [], referenzjahr
+        pfade = bekannte_pfade(ods, datenart) if liste is None else None
+        for kontext, code, art, bedingung, text in regeln(ods, datenart) if liste is None else liste:
             try:
-                self.regeln.append((kontext, code, art, aufloesen(Parser(bedingung).ganz(), kontext, pfade, datenart)))
+                baum = Parser(bedingung).ganz()
+                self.regeln.append((kontext, code, art, baum if pfade is None else aufloesen(baum, kontext, pfade, datenart)))
             except SyntaxError as e:
                 self.offen.append(f"{code} ({e})")
         self.n = len(self.regeln) + len(self.offen)
 
     def pruefen(self, wurzel, heute):
         """(Fehler codes, Hinweis codes) in sheet order, each once."""
-        a = Auswertung(wurzel, heute)
+        a = Auswertung(wurzel, heute, self.referenzjahr)
         fehler, hinweise = {}, {}
         for kontext, code, art, baum in self.regeln:
             for ctx in a.instanzen(kontext):
@@ -580,7 +611,7 @@ class Pruefer:
         if baum_hash() != BAUM_SHA256:
             raise RuntimeError(f"files in {CACHE} differ from the pinned ones: run --setup again")
         self.schema = Schema()
-        self.regelwerke = {d: Regelwerk(d) for d in DATENARTEN}
+        self.regelwerke = {d: Regelwerk(pfad(d, "ods"), d) for d in DATENARTEN}
 
     def urteil(self, xml_bytes):
         """('schema', reason) | ('regeln', fehler, hinweise)"""
