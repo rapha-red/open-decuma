@@ -127,7 +127,7 @@ impl Limits {
 }
 
 /// Per class and caller: the start of the window and the calls inside it.
-type Zaehler = HashMap<(Klasse, String), (DateTime<Utc>, u32)>;
+type Zaehler = HashMap<Klasse, HashMap<String, (DateTime<Utc>, u32)>>;
 
 /// Counters per class and caller: the start of the window and the calls inside it.
 pub struct Begrenzer {
@@ -137,8 +137,17 @@ pub struct Begrenzer {
     hash: RandomState,
 }
 
-/// Entries kept before expired ones are swept, and before the table is dropped.
+/// Callers kept per class: beyond, expired ones go, then the oldest tenth of the class.
 const MAX_EINTRAEGE: usize = 50_000;
+
+/// Whether a bearer has the form of a token of this installation
+/// (`<prefix>.<uuid>.<uuid>.<64 hex>`); only such a token gets a counter of its own.
+fn token_form(t: &str) -> bool {
+    ["ds", "dk", "do", "dr"]
+        .iter()
+        .find_map(|p| decuma_mandant::parse_token(t, p))
+        .is_some_and(|(_, _, s)| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
 
 impl Begrenzer {
     pub fn neu(limits: Limits, clock: Arc<dyn Clock>) -> Arc<Self> {
@@ -155,16 +164,23 @@ impl Begrenzer {
         let Some(l) = self.limits.0.get(&k) else { return Ok(()) };
         let jetzt = self.clock.now();
         let fenster = Duration::minutes(l.minuten);
-        let mut z = self.zaehler.lock().unwrap();
-        if z.len() > MAX_EINTRAEGE {
-            let laengste = Duration::minutes(self.limits.0.values().map(|l| l.minuten).max().unwrap_or(0));
-            z.retain(|_, (a, _)| *a + laengste > jetzt);
-            // Only a flood of made-up callers gets here; forgetting beats locking real ones out.
-            if z.len() > MAX_EINTRAEGE {
-                z.clear();
+        let mut alle = self.zaehler.lock().unwrap();
+        let z = alle.entry(k).or_default();
+        if z.len() >= MAX_EINTRAEGE && !z.contains_key(wer) {
+            z.retain(|_, (a, _)| *a + fenster > jetzt);
+            // Only a flood of new callers in this class gets here: its oldest tenth goes, the
+            // other classes and the newer callers keep their counts.
+            // ponytail: O(n) once per tenth of the table; a time-ordered index if floods are common.
+            if z.len() >= MAX_EINTRAEGE {
+                let mut aelteste: Vec<(DateTime<Utc>, String)> = z.iter().map(|(w, (a, _))| (*a, w.clone())).collect();
+                let n = aelteste.len() / 10;
+                aelteste.select_nth_unstable(n);
+                for (_, w) in &aelteste[..n] {
+                    z.remove(w);
+                }
             }
         }
-        let e = z.entry((k, wer.to_string())).or_insert((jetzt, 0));
+        let e = z.entry(wer.to_string()).or_insert((jetzt, 0));
         if e.0 + fenster <= jetzt {
             *e = (jetzt, 0);
         }
@@ -185,8 +201,11 @@ impl Begrenzer {
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(str::trim);
         // The whole token, not its Mandant or Account part: whoever invents a token counts for
-        // themselves and cannot use up the budget of the real one.
-        let zugang = bearer.map(|t| format!("z:{:x}", self.hash.hash_one(t)));
+        // themselves and cannot use up the budget of the real one. A bearer of another form
+        // counts for its address.
+        let zugang = bearer
+            .filter(|t| token_form(t))
+            .map(|t| format!("z:{:x}", self.hash.hash_one(t)));
         let adresse = || {
             let xff = req
                 .headers()
@@ -221,7 +240,12 @@ impl Begrenzer {
             v.push((Klasse::Oauth, adresse()));
         }
         if let Some(t) = bearer.filter(|t| (t.starts_with("dk.") && pfad.starts_with("/v1/")) || pfad == "/mcp") {
-            v.push((Klasse::Api, format!("z:{:x}", self.hash.hash_one(t))));
+            let wer = if token_form(t) {
+                format!("z:{:x}", self.hash.hash_one(t))
+            } else {
+                adresse()
+            };
+            v.push((Klasse::Api, wer));
         }
         v
     }
@@ -272,4 +296,25 @@ async fn pruefen(State(b): State<Arc<Begrenzer>>, req: Request, next: Next) -> R
 /// Puts the limiter in front of every route of `router`, the ones a build adds included.
 pub fn begrenzen(router: Router, b: Arc<Begrenzer>) -> Router {
     router.layer(middleware::from_fn_with_state(b, pruefen))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A flood of made-up callers in one class never frees a caller refused in another.
+    #[test]
+    fn a_flood_never_frees_a_refused_caller() {
+        let mut l = Limits::default();
+        l.setzen(Klasse::Anmeldung, Limit { max: 1, minuten: 15 });
+        l.setzen(Klasse::Api, Limit { max: 600, minuten: 1 });
+        let clock = Arc::new(decuma_core::SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
+        let b = Begrenzer::neu(l, clock);
+        assert!(b.zaehlen(Klasse::Anmeldung, "a:203.0.113.9").is_ok());
+        assert!(b.zaehlen(Klasse::Anmeldung, "a:203.0.113.9").is_err());
+        for n in 0..=MAX_EINTRAEGE {
+            assert!(b.zaehlen(Klasse::Api, &format!("z:{n}")).is_ok());
+        }
+        assert!(b.zaehlen(Klasse::Anmeldung, "a:203.0.113.9").is_err());
+    }
 }
