@@ -132,6 +132,9 @@ pub(crate) struct Lauf {
     pub tag: NaiveDate,
     /// End of the first Wirtschaftsjahr.
     pub ende: NaiveDate,
+    /// The day of the rule data the run uses (the Stichtag, or the day before the first
+    /// Wirtschaftsjahr for a founding after their last year): the labels are read on it too.
+    pub regel_tag: NaiveDate,
     pub lauf: eb::Lauf,
     pub positionen: Vec<eb::Position>,
 }
@@ -155,11 +158,15 @@ pub(crate) async fn vorbereiten(ctx: &mut Ctx, betrieb_id: Option<Uuid>) -> Resu
     // The rule data of the day, else (a founding after their last year) those of the year
     // before: an Eröffnungsbilanz may use the version before the one of its first
     // Wirtschaftsjahr (Leitfaden B.18); the version check below decides.
-    let r = match regeln::version(ctx, "abschluss", "ebilanz", tag).await {
-        Ok(r) => r,
-        Err(_) => regeln::version(ctx, "abschluss", "ebilanz", beginn - Duration::days(1))
-            .await
-            .map_err(|_| decuma_abschluss::regeln::ohne_regeln(tag.year(), "ebilanz"))?,
+    let (r, regel_tag) = match regeln::version(ctx, "abschluss", "ebilanz", tag).await {
+        Ok(r) => (r, tag),
+        Err(_) => {
+            let vorher = beginn - Duration::days(1);
+            let r = regeln::version(ctx, "abschluss", "ebilanz", vorher)
+                .await
+                .map_err(|_| decuma_abschluss::regeln::ohne_regeln(tag.year(), "ebilanz"))?;
+            (r, vorher)
+        }
     };
     let plan = decuma_buchhaltung::journal::plan(ctx, statement.bilanz.kopf.betrieb_id, tag, false).await?;
     let rd = eb::regeldaten(&r.inhalt, &plan.version.kennung)
@@ -222,6 +229,7 @@ pub(crate) async fn vorbereiten(ctx: &mut Ctx, betrieb_id: Option<Uuid>) -> Resu
     Ok(Ok(Lauf {
         tag,
         ende,
+        regel_tag,
         lauf,
         positionen: rd.positionen,
     }))
@@ -288,7 +296,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
                 .next_de(format!("Meldung des Jahres {} öffnen", l.tag.year())),
         ));
     }
-    let namen = crate::ebilanz_befehle::bezeichnungen(ctx, l.tag).await?;
+    let namen = crate::ebilanz_befehle::bezeichnungen(ctx, l.regel_tag).await?;
     let mut b = Berechnung::default();
     for p in &l.positionen {
         let v = l.lauf.werte.get(&p.name).copied();

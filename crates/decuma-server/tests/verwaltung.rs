@@ -2355,6 +2355,15 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .any(|z| z["schluessel"] == "bs.ass" && z["wert"] == "25000.00"),
         "{g}"
     );
+    // A founding in 2027 shows German labels too (the rule date of the run, not the Stichtag).
+    assert!(
+        g["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|z| z["name"].is_string() && z["name"] != z["schluessel"]),
+        "{g}"
+    );
     assert!(
         g["abgabe"].as_str().unwrap().contains("kein Formular in Mein ELSTER"),
         "{g}"
