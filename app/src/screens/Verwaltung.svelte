@@ -357,8 +357,10 @@
   const gruendungSetzen = (ev: SubmitEvent) => {
     ev.preventDefault()
     const alt = (gruendung?.tage ?? {}) as Record<string, string | null | undefined>
-    const tage = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
-    tun(() => command('formation.start', tage), t('toast.gespeichert')).then(() => (gt = {}))
+    const tage: Record<string, unknown> = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
+    const vorher = gt.already_unternehmer ?? (alt.already_unternehmer == null ? '' : String(alt.already_unternehmer))
+    if (vorher) tage.already_unternehmer = vorher === 'true'
+    tun(() => command('formation.start', tage as never), t('toast.gespeichert')).then(() => (gt = {}))
   }
   const vazText = (v: string) => t(`vw.g2.vaz.${v}` as Key)
   const vazBestaetigen = (v: string) => tun(() => command('master_data.set_from', { valid_from: gruendung!.tage.start!, voranmeldungszeitraum: v as 'monat' }), t('toast.gespeichert'))
@@ -785,8 +787,10 @@
         {#each gruendungTage as k}
           <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={g.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
         {/each}
-        {#if !eun}
-        <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each ['new', 'vorratsgesellschaft', 'firmenmantel'] as const as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
+        <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each eun ? (['new', 'takeover', 'relocation'] as const) : (['new', 'vorratsgesellschaft', 'firmenmantel'] as const) as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
+        {#if eun}
+          <!-- Whether the person was an Unternehmer before decides the founder rule (vw-gruend-019). -->
+          <label class="field"><span>{t('vw.g2.vorher')}</span><select data-testid="gruendung-vorher" value={g.tage.already_unternehmer == null ? '' : String(g.tage.already_unternehmer)} onchange={(e) => (gt.already_unternehmer = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option><option value="false">{t('vw.g2.vorher.nein')}</option><option value="true">{t('vw.g2.vorher.ja')}</option></select></label>
         {/if}
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
