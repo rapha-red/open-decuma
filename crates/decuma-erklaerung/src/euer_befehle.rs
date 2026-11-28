@@ -126,10 +126,23 @@ pub struct Ergebnis {
     /// Home office, car and gifts (Zeilen 20, 63 to 74).
     pub abzug: serde_json::Map<String, Value>,
     pub abzug_warnungen: Vec<(&'static str, String, String)>,
+    /// The depreciation and GWG of the year from the Anlagenverzeichnis (not by payment day).
+    pub abschreibung: Betrag,
 }
 
 /// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Ergebnis, Error> {
+    rechnen_bis(ctx, jahr, betrieb, None).await
+}
+
+/// As `rechnen`, counting only the payments up to `bis` (the tax estimate of the running year,
+/// #207); the Anlagenverzeichnis still gives the depreciation of the whole year.
+pub async fn rechnen_bis(
+    ctx: &mut Ctx,
+    jahr: i32,
+    betrieb: Option<Uuid>,
+    bis_zahlung: Option<NaiveDate>,
+) -> Result<Ergebnis, Error> {
     let sp = ctx.sprache;
     let bis = NaiveDate::from_ymd_opt(jahr, 12, 31)
         .ok_or_else(|| Error::new(Code::Validation, "no such year").de("Dieses Jahr gibt es nicht."))?;
@@ -217,7 +230,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
             _ if geld => vec![(*datum, Betrag::ONE)],
             _ => vec![],
         };
-        for (tag, anteil) in anteile {
+        for (tag, anteil) in anteile.into_iter().filter(|(t, _)| bis_zahlung.is_none_or(|b| *t <= b)) {
             for (k, seite, b, st, r) in l {
                 let soll = seite == "soll";
                 let v = (*b * anteil).round_dp(2);
@@ -331,6 +344,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
     }
     let av = eu::aveuer(jahr, &gueter, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
     weitere.push((rg.anlage.0, av.zeile_63));
+    let abschreibung: Betrag = weitere.iter().map(|w| w.1).sum();
     let ea = match art.as_deref() {
         Some("freiberuflich") => rg.einkunftsart.1,
         _ => rg.einkunftsart.2,
@@ -371,6 +385,7 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
         grenze,
         abzug: abzug.bericht,
         abzug_warnungen: abzug.warnungen,
+        abschreibung,
     })
 }
 

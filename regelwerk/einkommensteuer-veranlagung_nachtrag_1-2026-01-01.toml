@@ -32,3 +32,59 @@ wert = { freibetrag = "24500", messzahl = "0.035", faktor = "4", mindesthebesatz
 [eintrag.quelle]
 url = "https://www.gesetze-im-internet.de/gewstg/__11.html"
 abgerufen_am = 2026-11-23
+
+# § 8 Nr. 1 GewStG: the allowance above which the Finanzierungsanteile are added (the estimate's
+# upper-bound check, kb einkommensteuer/steuerschaetzung-und-ruecklage.md, "Gewerbeertrag gleich
+# Gewinn als Annahme").
+[[eintrag]]
+schluessel = "gewerbe_hinzurechnung"
+norm = "§ 8 Nr. 1 GewStG"
+wert = { freibetrag = "200000" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstg/__8.html"
+abgerufen_am = 2026-11-28
+
+# § 10 Abs. 3 Satz 1 und 2 EStG with § 4 SvBezGrV 2026: Höchstbeitrag zur knappschaftlichen
+# Rentenversicherung, aufgerundet, 30.826 Euro, zusammen 61.652 Euro (kb
+# einkommensteuer/steuerschaetzung-und-ruecklage.md, "Vorsorgeaufwendungen 2026"; DRV of 20.04.2026).
+[[eintrag]]
+schluessel = "altersvorsorge"
+norm = "§ 10 Abs. 3 EStG; § 4 SVBezGrV 2026"
+wert = { hoechstbetrag = "30826" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/svbezgrv_2026/BJNR1160A0025.html"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "vorsorge"
+norm = "§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4, Abs. 4 Satz 1 bis 4 EStG"
+wert = { krankengeld_kuerzung = "0.04", hoechstbetrag = "2800", hoechstbetrag_mit_zuschuss = "1900" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__10.html"
+abgerufen_am = 2026-11-28
+
+# The Land of residence decides (§ 3 Abs. 1 KiStG NRW as the example of the Länder): 8 Prozent in
+# Bayern and Baden-Württemberg, 9 Prozent elsewhere. internal (ADR 0039, not shown): the rates of each
+# Land are not yet read in the Bundessteuerblatt; Kappung, Mindestbeträge, besonderes Kirchgeld are
+# not modelled (kb, "Offene Punkte").
+[[eintrag]]
+schluessel = "kirchensteuer"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuergesetze der Länder"
+verifiziert = false
+wert = { satz_by_bw = "0.08", satz = "0.09" }
+[eintrag.quelle]
+url = "https://verwaltung.bund.de/leistungsverzeichnis/de/rechte-und-pflichten/102835434"
+abgerufen_am = 2026-11-28
+
+# The local exception of Baden-Württemberg 2026: "Für die römisch-katholische Kirchensteuer des in
+# Baden-Württemberg gelegenen Teils der Diözese Mainz (Stadt Bad Wimpfen - Postleitzahlenbereich:
+# 74206 ...) beträgt der Steuersatz ... 9% der Bemessungsgrundlage" (Bekanntmachung vom 22.05.2026,
+# FM3-S2442-3/38, GABl. 2026 S. 242; kb einkommensteuer/steuerschaetzung-und-ruecklage.md). Sachsen 2026:
+# 9 Prozent (Bekanntmachung über die Kirchensteuerbeschlüsse 2026), the general rate above.
+[[eintrag]]
+schluessel = "kirchensteuer_ausnahme"
+norm = "§ 51a Abs. 2 EStG; Kirchensteuerbeschlüsse Baden-Württemberg 2026"
+wert = { land = "BW", konfession = "roemisch_katholisch", postleitzahlen = ["74206"], satz = "0.09" }
+[eintrag.quelle]
+url = "https://im.baden-wuerttemberg.de/fileadmin/redaktion/m-im/intern/dateien/pdf/20260701_GABl._2026__Seite_242_243_IM.pdf"
+abgerufen_am = 2026-11-28

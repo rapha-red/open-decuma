@@ -62,7 +62,7 @@
         for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
           for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
       }, (e) => (error = e))
-    if (teil === 'zahlungen') query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}), ...(weitereGesetzt.einkuenfte ? { other_income: dez(weitereGesetzt.einkuenfte) } : {}), ...(weitereGesetzt.einbehalten ? { tax_withheld: dez(weitereGesetzt.einbehalten) } : {}) }).then((r) => (ausblick = r), () => {})
+    if (teil === 'zahlungen') query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}), _: estStand }).then((r) => (ausblick = r), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
   })
 
@@ -109,10 +109,14 @@
   let ausblick = $state<Schemas['Ausblick'] | null>(null)
   let schwelle = $state('')
   let schwelleGesetzt = $state('')
-  // Income outside the books for the estimate of a person (#207): asked, never assumed.
-  let weitere = $state({ einkuenfte: '', einbehalten: '' })
-  let weitereGesetzt = $state({ einkuenfte: '', einbehalten: '' })
+  // Statements of the estimate of a person (#207), stored per year (tax_payment.set_estimate_input).
+  let prognose = $state('')
+  let weitere = $state('')
+  let estStand = $state(0)
   const dez = (s: string) => s.replace(/\./g, '').replace(',', '.')
+  const estSetzen = (kind: 'forecast' | 'other_income', value: Record<string, string> | null, betrieb_id?: string) =>
+    tun(() => command('tax_payment.set_estimate_input', { year: jahr, kind, value, ...(betrieb_id ? { betrieb_id } : {}) }).then(() => estStand++), t('toast.gespeichert'))
+  const BASIS: Record<string, string> = { projection: 'vw.est.basis.projection', forecast: 'vw.est.basis.forecast', questionnaire: 'vw.est.basis.questionnaire', previous_year: 'vw.est.basis.previous_year', full_year: 'vw.est.basis.full_year' }
   const EMPF: [string, 'finanzamt' | 'gemeinde'][] = [['umsatzsteuer', 'finanzamt'], ['koerperschaftsteuer', 'finanzamt'], ['gewerbesteuer', 'gemeinde']]
   const mandat = (st_: string) => !!plan?.empfaenger.find((e) => e.steuerart === st_)?.sepa_mandat
   const mandatSetzen = (steuerart: string, stelle: 'finanzamt' | 'gemeinde', sepa_mandat: boolean) => tun(() => command('tax_payment.set_recipient', { steuerart, stelle, sepa_mandat, valid_from: heute() }), t('toast.gespeichert'))
@@ -990,28 +994,45 @@
       {/if}
       {#if o.income_tax}
         {@const e = o.income_tax}
-        {@const diff = Number(e.difference)}
+        {@const r = e.reserve}
         <h3 class="titel">{t('vw.est.titel', { jahr: o.year })} <span class="status">{t('vw.est.schaetzung')}</span></h3>
-        <p class="quiet">{e.basis}</p>
+        <p class="quiet" data-testid="est-basis">{e.basis}</p>
+        {#if r?.monthly && Number(r.monthly) > 0}
+          <p class="strong" data-testid="est-monatlich">{t('vw.est.monatlich', { betrag: geld(r.monthly) })}</p>
+        {:else if r?.hold && Number(r.hold) > 0}
+          <p class="strong" data-testid="est-bereithalten">{t('vw.est.bereithalten', { betrag: geld(r.hold) })}</p>
+        {/if}
+        {#if e.reserve_question}<Naechster text={e.reserve_question.text} />{/if}
         <ul class="rows" data-testid="est-schaetzung">
-          {#each e.betriebe as b (b.bezeichnung)}
-            <li><span use:tip={t('vw.z2.hoch.tip')}>{t('vw.est.gewinn', { b: b.bezeichnung })}</span><span class="amount">{geld(b.profit_to_date)} · {geld(b.profit_year)}</span></li>
+          {#each e.betriebe as b (b.betrieb_id)}
+            <li><div class="was"><span>{t('vw.est.gewinn', { b: b.bezeichnung })}</span><p class="quiet">{t(BASIS[b.basis], { k: b.completed_months, m: b.activity_months })}</p></div><span class="amount">{geld(b.profit_year)}</span></li>
           {/each}
           {#each e.steps as s (s.key)}
             <li><div class="was"><span>{s.label}</span><p class="quiet">{s.norm}</p></div><span class="amount">{geld(s.amount)}</span></li>
           {/each}
           <li><span class="strong">{t('vw.est.summe')}</span><span class="amount strong">{geld(e.total)}</span></li>
-          {#if Number(e.tax_withheld)}<li><span>{t('vw.est.einbehalten')}</span><span class="amount">{geld(e.tax_withheld)}</span></li>{/if}
-          <li><span>{t('vw.z2.vz')}</span><span class="amount">{geld(e.prepayments)}</span></li>
-          <li><span class="strong">{t(diff < 0 ? 'vw.est.erstattung' : 'vw.est.nachzahlung')}</span><span class="amount strong">{geld(String(Math.abs(diff)))}</span></li>
-          <li><span use:tip={t('vw.est.ruecklage.tip')}>{t('vw.est.ruecklage')}</span><span class="amount">{geld(e.reserve)}</span></li>
+          {#if r}
+            <li><span>{t('vw.est.gezahlt')}</span><span class="amount">{geld(r.paid)}</span></li>
+            {#each r.due as v (v.due + v.tax)}
+              <li><span>{t('vw.est.faellig', { steuer: v.tax === 'gewerbesteuer' ? 'Gewerbesteuer' : 'Einkommensteuer', tag: datum(v.due) })}</span><span class="amount">{geld(v.amount)}</span></li>
+            {/each}
+            <li><span use:tip={t('vw.est.abschluss.tip')}>{t('vw.est.abschluss.fa')}</span><span class="amount">{geld(r.final_finanzamt)}</span></li>
+            <li><span use:tip={t('vw.est.abschluss.tip')}>{t('vw.est.abschluss.gem')}</span><span class="amount">{geld(r.final_gemeinde)}</span></li>
+          {/if}
         </ul>
-        <ul class="quiet">
-          {#each e.assumptions as a (a)}<li>{a}</li>{/each}
+        <h4>{t('vw.est.annahmen')}</h4>
+        <ul class="quiet" data-testid="est-annahmen">
+          {#each e.notes as n (n.code)}<li>{#if n.question}<span class="status">{t('vw.est.frage')}</span> {/if}{n.text}</li>{/each}
         </ul>
-        <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), (weitereGesetzt = { ...weitere }), (schwelleGesetzt = schwelle))}>
-          <label class="field"><span>{t('vw.est.weitere')}</span><input inputmode="decimal" bind:value={weitere.einkuenfte} data-testid="est-weitere" /></label>
-          <label class="field"><span>{t('vw.est.einbehalten')}</span><input inputmode="decimal" bind:value={weitere.einbehalten} /></label>
+        <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), e.betriebe[0] && estSetzen('forecast', prognose ? { profit: dez(prognose) } : null, e.betriebe[0].betrieb_id))}>
+          <label class="field"><span>{t('vw.est.prognose', { b: e.betriebe[0]?.bezeichnung ?? '' })}</span><input inputmode="decimal" bind:value={prognose} data-testid="est-prognose" /></label>
+          <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+        </form>
+        <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), estSetzen('other_income', weitere ? { amount: dez(weitere) } : null))}>
+          <label class="field"><span>{t('vw.est.weitere')}</span><input inputmode="decimal" bind:value={weitere} data-testid="est-weitere" /></label>
+          <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
+        </form>
+        <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), (schwelleGesetzt = schwelle))}>
           <label class="field"><span>{t('vw.z2.schwelle')}</span><input inputmode="decimal" bind:value={schwelle} /></label>
           <button class="btn" disabled={busy}>{t('vw.est.rechnen')}</button>
         </form>
