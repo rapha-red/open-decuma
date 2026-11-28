@@ -22,7 +22,8 @@ use serde_json::{Value, json};
 use crate::euer::{self as eu, Anlagegut, Posten, Wiederkehrend};
 use crate::jahr_meldung::{Berechnung, Frage, Zeile, zwei};
 
-/// The labels of the lines of the Anlage EÜR 2026 the report fills (kb, "Anlage EÜR 2026").
+/// The labels of the lines of the Anlage EÜR 2026 the report fills (kb, "Anlage EÜR 2026"); another
+/// year reads them through `Formular::zeile_2026` (the labels are the same, the numbers move).
 fn zeilenname(z: u32) -> &'static str {
     match z {
         8 => "Einkunftsart",
@@ -64,6 +65,7 @@ struct Regeln {
     finanzamt: Option<(String, u32, u32)>,
     einkunftsart: (u32, u32, u32),
     anlage: (u32, u32),
+    formular: eu::Formular,
 }
 
 fn regeln_aus(e: &[Value], kr: &str) -> Option<Regeln> {
@@ -91,6 +93,7 @@ fn regeln_aus(e: &[Value], kr: &str) -> Option<Regeln> {
             .and_then(|x| Some((x["konto"].as_str()?.to_string(), n(x, "abfluss")?, n(x, "zufluss")?))),
         einkunftsart: (n(ea, "zeile")?, n(ea, "freiberuflich")?, n(ea, "gewerbebetrieb")?),
         anlage: (n(an, "linear")?, n(an, "gwg")?),
+        formular: eu::Formular::aus(e)?,
     })
 }
 
@@ -123,11 +126,13 @@ pub struct Ergebnis {
     pub rueckfragen: Vec<Frage>,
     /// The limits of § 141 AO the Betrieb exceeds (warning only).
     pub grenze: Vec<eu::Ueberschritten>,
-    /// Home office, car and gifts (Zeilen 20, 63 to 74).
+    /// Home office, car and gifts (Zeilen 20, 63 to 74 of 2026).
     pub abzug: serde_json::Map<String, Value>,
     pub abzug_warnungen: Vec<(&'static str, String, String)>,
     /// The depreciation and GWG of the year from the Anlagenverzeichnis (not by payment day).
     pub abschreibung: Betrag,
+    /// The lines of the year's form (the profit is in `e.zeilen[formular.gewinn]`).
+    pub formular: eu::Formular,
 }
 
 /// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
@@ -284,10 +289,12 @@ pub async fn rechnen_bis(
                 // Ertrag counts on the Haben side, Aufwand on the Soll side.
                 let betrag = if (art == "ertrag") != soll { v } else { -v };
                 // Gifts, room costs and not deductible expenses are split by their rules.
-                if matches!(zeile, 63 | 66 | 68) {
+                // Sonder lines are kept in the numbering of 2026 (euer_abzug works in it).
+                let z26 = rg.formular.zeile_2026(zeile);
+                if matches!(z26, 63 | 66 | 68) {
                     if eu::jahr(tag, None).0 == jahr {
                         sonder.push(crate::euer_abzug::Sonder {
-                            zeile,
+                            zeile: z26,
                             betrag,
                             erfassung: erfassung.clone(),
                         });
@@ -325,7 +332,7 @@ pub async fn rechnen_bis(
                             format!("Which group of the Anlage AVEÜR does {bez} belong to (kfz, bueroausstattung, andere, immateriell)?"),
                             format!("Zu welcher Gruppe der Anlage AVEÜR gehört {bez} (kfz, bueroausstattung, andere, immateriell)?"),
                         ),
-                        norm: "Anleitung zur Anlage AVEÜR 2026".into(),
+                        norm: format!("Anleitung zur Anlage AVEÜR {jahr}"),
                     });
                 }
                 gueter.push(Anlagegut {
@@ -349,10 +356,11 @@ pub async fn rechnen_bis(
         Some("freiberuflich") => rg.einkunftsart.1,
         _ => rg.einkunftsart.2,
     };
-    let basis = eu::berechnen(jahr, &posten, &weitere);
-    let abzug = crate::euer_abzug::rechnen(ctx, jahr, betrieb, &angaben, &sonder, &basis, &av).await?;
+    let f = &rg.formular;
+    let basis = eu::berechnen(jahr, f, &posten, &weitere);
+    let abzug = crate::euer_abzug::rechnen(ctx, jahr, betrieb, &angaben, &sonder, &basis, &av, f).await?;
     weitere.extend(abzug.weitere);
-    let mut e = eu::berechnen(jahr, &posten, &weitere);
+    let mut e = eu::berechnen(jahr, f, &posten, &weitere);
     e.nicht_abziehbar = abzug.nicht_abziehbar;
     rueckfragen.extend(abzug.fragen);
     e.zeilen.insert(rg.einkunftsart.0, Betrag::from(ea));
@@ -364,7 +372,7 @@ pub async fn rechnen_bis(
                 format!("Which line of the Anlage EÜR does Konto {k} {name} belong to?"),
                 format!("Zu welcher Zeile der Anlage EÜR gehört das Konto {k} {name}?"),
             ),
-            norm: "Anleitung zur Anlage EÜR 2026".into(),
+            norm: format!("Anleitung zur Anlage EÜR {jahr}"),
         });
     }
     // ponytail: the EÜR books no erhöhte Absetzungen or Sonderabschreibungen yet, so none is added.
@@ -373,7 +381,7 @@ pub async fn rechnen_bis(
             let g = eu::Grenzen141::aus(&v.inhalt)
                 .ok_or_else(|| Error::new(Code::Internal, "rule data grenze buchfuehrungspflicht"))?;
             let umsatz = decuma_buchhaltung::kleinunternehmer::gesamtumsatz_des_betriebs(ctx, jahr, betrieb).await?;
-            let gewinn = e.zeilen.get(&98).copied().unwrap_or_default();
+            let gewinn = e.zeilen.get(&rg.formular.gewinn).copied().unwrap_or_default();
             eu::buchfuehrungsgrenze(freiberuflich, umsatz, gewinn, Betrag::ZERO, g)
         }
         Err(_) => vec![],
@@ -386,12 +394,14 @@ pub async fn rechnen_bis(
         abzug: abzug.bericht,
         abzug_warnungen: abzug.warnungen,
         abschreibung,
+        formular: rg.formular,
     })
 }
 
 pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Berechnung, Error> {
     let sp = ctx.sprache;
     let x = rechnen(ctx, jahr, betrieb).await?;
+    let f = &x.formular;
     let mut b = Berechnung::leer(Error::new(Code::Conflict, "").de("")); // placeholder, cleared below
     b.wartet = None;
     b.zeilen =
@@ -402,8 +412,8 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
                 nr: Some(*z),
                 formularzeile: None,
                 formular: vec![],
-                bezeichnung: zeilenname(*z).into(),
-                herkunft: if [23, 76, 98].contains(z) {
+                bezeichnung: zeilenname(f.zeile_2026(*z)).into(),
+                herkunft: if [f.summe_einnahmen, f.summe_ausgaben, f.gewinn].contains(z) {
                     "rechenschritt"
                 } else {
                     "berechnet"
@@ -427,7 +437,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
                 nr: Some(*z),
                 formularzeile: None,
                 formular: vec![],
-                bezeichnung: format!("{}, nicht abziehbar", zeilenname(*z)),
+                bezeichnung: format!("{}, nicht abziehbar", zeilenname(f.zeile_2026(*z))),
                 herkunft: "berechnet".into(),
                 wert: Some(zwei(*v)),
             },
@@ -456,9 +466,9 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
         "aveuer": x.aveuer,
         "umsatzsteuer_effekt": x.e.umsatzsteuer_effekt,
         "zehn_tage": x.e.zehn_tage,
-        "einnahmen": x.e.zeilen.get(&23),
-        "ausgaben": x.e.zeilen.get(&76),
-        "gewinn": x.e.zeilen.get(&98),
+        "einnahmen": x.e.zeilen.get(&f.summe_einnahmen),
+        "ausgaben": x.e.zeilen.get(&f.summe_ausgaben),
+        "gewinn": x.e.zeilen.get(&f.gewinn),
         "limited_expenses": x.abzug,
     });
     b.zusatz = json!({ "aveuer": x.aveuer });

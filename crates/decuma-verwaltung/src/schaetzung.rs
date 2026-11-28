@@ -416,7 +416,7 @@ pub async fn schaetzung(
         .await?;
         let vorjahr = if vorjahr_gebucht && beginn.is_none_or(|b| b.year() < jahr) {
             match decuma_erklaerung::euer_befehle::rechnen(ctx, jahr - 1, Some(id)).await {
-                Ok(v) => v.e.zeilen.get(&98).copied(),
+                Ok(v) => v.e.zeilen.get(&v.formular.gewinn).copied(),
                 Err(_) => None,
             }
         } else {
@@ -426,7 +426,7 @@ pub async fn schaetzung(
             year: jahr,
             today: heute,
             start: beginn,
-            profit_completed: zeile(98) + e.abschreibung,
+            profit_completed: zeile(e.formular.gewinn) + e.abschreibung,
             depreciation: e.abschreibung,
             forecast: gewinn_von(angabe(InputKind::Forecast, Some(id))),
             questionnaire: gewinn_von(angabe(InputKind::Questionnaire, Some(id))),
@@ -447,7 +447,7 @@ pub async fn schaetzung(
             // Every Finanzierungsentgelt is a Betriebsausgabe: the expenses of the year bound them.
             // ponytail: before the first completed month the bound is zero; a stated sum replaces it.
             let ausgaben = if x.completed_months > 0 {
-                zeile(76) * Betrag::from(x.activity_months) / Betrag::from(x.completed_months)
+                zeile(e.formular.summe_ausgaben) * Betrag::from(x.activity_months) / Betrag::from(x.completed_months)
             } else {
                 Betrag::ZERO
             };

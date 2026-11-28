@@ -126,7 +126,8 @@ fn fehlt(e: decuma_einkommensteuer::Fehlt) -> Error {
     Error::new(Code::Internal, e.to_string())
 }
 
-/// The lines of Zeilen 63, 66, 67, 68, 20 and 72 to 74 of one Betrieb and year.
+/// The lines of Zeilen 63, 66, 67, 68, 20 and 72 to 74 of one Betrieb and year. The module works in
+/// the numbering of the Anlage EÜR 2026 (`Sonder::zeile` too); the result is in the lines of `f`.
 #[allow(clippy::too_many_arguments)]
 pub async fn rechnen(
     ctx: &mut Ctx,
@@ -136,6 +137,24 @@ pub async fn rechnen(
     sonder: &[Sonder],
     basis: &eu::Ergebnis,
     aveuer: &eu::Aveuer,
+    f: &eu::Formular,
+) -> Result<Abzug, Error> {
+    let mut out = rechnen_2026(ctx, jahr, betrieb, angaben, sonder, basis, aveuer, f).await?;
+    out.weitere.iter_mut().for_each(|(z, _)| *z = f.zeile(*z));
+    out.nicht_abziehbar = out.nicht_abziehbar.into_iter().map(|(z, b)| (f.zeile(z), b)).collect();
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn rechnen_2026(
+    ctx: &mut Ctx,
+    jahr: i32,
+    betrieb: Uuid,
+    angaben: &BTreeMap<String, Value>,
+    sonder: &[Sonder],
+    basis: &eu::Ergebnis,
+    aveuer: &eu::Aveuer,
+    f: &eu::Formular,
 ) -> Result<Abzug, Error> {
     let sp = ctx.sprache;
     let mut out = Abzug::default();
@@ -160,7 +179,8 @@ pub async fn rechnen(
     }
 
     let home = !summe(66).is_zero() || mit("home_office.");
-    let auto = mit("car.") || (69..=71).any(|z| basis.zeilen.contains_key(&z)) || aveuer.gruppen.contains_key("kfz");
+    let auto =
+        mit("car.") || (69..=71).any(|z| basis.zeilen.contains_key(&f.zeile(z))) || aveuer.gruppen.contains_key("kfz");
     let gifts = sonder.iter().any(|s| s.zeile == 63);
     if !(home || auto || gifts) {
         return Ok(out);
@@ -416,7 +436,7 @@ pub async fn rechnen(
     if auto {
         let norm =
             "§ 6 Abs. 1 Nr. 4, § 4 Abs. 5 Satz 1 Nr. 6 EStG; Anleitung zur Anlage EÜR 2026, Zeilen 20 und 69 bis 74";
-        let zeile = |z: u32| basis.zeilen.get(&z).copied().unwrap_or_default();
+        let zeile = |z: u32| basis.zeilen.get(&f.zeile(z)).copied().unwrap_or_default();
         // Total costs: Zeilen 69 to 71 and the AfA of the group Kfz (interest: state the total).
         let gesamt = zahl(a("car.total_costs")).unwrap_or_else(|| {
             zeile(69) + zeile(70) + zeile(71) + aveuer.gruppen.get("kfz").map_or(Betrag::ZERO, |g| g.afa)

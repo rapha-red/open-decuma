@@ -347,7 +347,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         if !x.rueckfragen.is_empty() {
             return Ok(Berechnung::leer(wartet_euer(jahr)));
         }
-        Some(x.e.zeilen.get(&98).copied().unwrap_or_default())
+        Some(x.e.zeilen.get(&x.formular.gewinn).copied().unwrap_or_default())
     };
     let angaben = crate::jahr_meldung::angaben_lesen(ctx, FESTSTELLUNG, jahr).await?;
     let gesellschafter: Vec<(Uuid, String)> =
