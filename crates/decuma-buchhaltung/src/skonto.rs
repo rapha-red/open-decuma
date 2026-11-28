@@ -31,7 +31,7 @@ pub(crate) async fn bedingungen(ctx: &mut Ctx, p: &OffenerPosten) -> Result<Opti
         return Ok(None);
     };
     let f: Option<serde_json::Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+        "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())

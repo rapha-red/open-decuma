@@ -394,6 +394,44 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         zeilen.push(z);
     }
 
+    // An increase of the Vorauszahlungen by a changed Bescheid, due on a day of its own (within a month
+    // of the Bekanntgabe, § 37 Abs. 4 Satz 2 EStG, § 19 Abs. 3 Satz 2 GewStG): recorded as a new
+    // Vorauszahlung on that day; the newest Bescheid naming the day counts (vw-zahl-019).
+    let gesetzlich: Vec<(&str, NaiveDate)> = zahlung::termine(&w, jahr, &mit_vz)
+        .into_iter()
+        .map(|(s, _, d)| (s, d))
+        .collect();
+    let mut erhoehungen: Vec<(String, NaiveDate)> = vec![];
+    for (steuerart, v) in vz.iter().rev() {
+        let Some(tag) = v["termin"].as_str().and_then(|t| t.parse::<NaiveDate>().ok()) else {
+            continue;
+        };
+        if tag.year() != jahr
+            || !mit_vz.contains(&steuerart.as_str())
+            || gesetzlich.contains(&(steuerart.as_str(), tag))
+            || erhoehungen.contains(&(steuerart.clone(), tag))
+        {
+            continue;
+        }
+        erhoehungen.push((steuerart.clone(), tag));
+        let Some(a) = aus_bescheid(Some(v)) else {
+            continue;
+        };
+        let mut z = zeile(
+            format!("vz-{steuerart}-{tag}"),
+            steuerart,
+            "bescheid",
+            format!("Erhöhung der {}-Vorauszahlungen", steuer(steuerart)),
+            None,
+            Some(schieben(steuerart, tag)),
+            Some(a.summe()),
+            &jahr.to_string(),
+        );
+        z.solidaritaetszuschlag = a.solidaritaetszuschlag;
+        z.kirchensteuer = a.kirchensteuer;
+        zeilen.push(z);
+    }
+
     // The Finanzamt sets no Einkommensteuer-Vorauszahlung below the minimums (§ 37 Abs. 5 EStG):
     // a Bescheid that does is checked, never corrected here (vw-vzp-007).
     if zahlung::est_unter_mindestbetrag(&w, &est_termine) {
@@ -544,10 +582,14 @@ pub async fn offen_summe(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
         .sum())
 }
 
-/// The Vorauszahlungen of the plan in `frist.list` (#218): a Frist on the due day after § 108 Abs.
-/// 3 AO, keyed by the row (`tax_payment.record` takes it), only where a confirmed Bescheid sets the
-/// amount; erledigt once paid. The Schonfrist is not shown as a Frist (kb
-/// verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Folgen für die Software"; vw-zahl-005).
+/// The payments of the plan in `frist.list` (#218, vw-zahl-017 to -019): a Frist on the due day after
+/// § 108 Abs. 3 AO for each Vorauszahlung with an amount and each payment of a Bescheid with its own
+/// due day (Abschlusszahlung, increase of the Vorauszahlungen; meldungsart steuerzahlung, kennung its
+/// name); without a SEPA-Lastschriftmandat the reminder goes out no later than the second business day
+/// before. Erledigt once paid; with a mandate after the due day, until the debit comes back. Without a
+/// recorded Vorauszahlungsbescheid of a company one hint per Steuerart and year (meldungsart
+/// vorauszahlungsbescheid), not four Fristen without an amount. The Schonfrist is not shown as a Frist
+/// (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Folgen für die Software"; vw-zahl-005).
 pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
     let Some(jan) = NaiveDate::from_ymd_opt(jahr, 1, 1) else {
         return Ok(vec![]);
@@ -556,72 +598,197 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
     let Ok(w) = crate::kalender::werte(ctx, "zahlungen", jan).await else {
         return Ok(vec![]);
     };
-    let land: bool = sqlx::query_scalar(
-        "select exists(select 1 from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1)",
+    // The holidays at the seat (the Land of the Finanzamt) for the business days of the banks.
+    let land: Option<Land> = sqlx::query_scalar::<_, Value>(
+        "select wert from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
     )
     .bind(jan)
-    .fetch_one(ctx.db())
+    .fetch_optional(ctx.db())
+    .await?
+    .and_then(|v| serde_json::from_value(v).ok());
+    let kalender = fristen::kalender(ctx).await?;
+    let geschaeftstag = |d: NaiveDate| {
+        let k = kalender.iter().find(|k| k.ab <= d && d <= k.bis);
+        fristen::geschaeftstag(d, k.zip(land))
+    };
+    // Credits that bring a collected amount back (a returned direct debit, AEAO zu § 224).
+    // ponytail: matched by amount and Steuernummer in the text after the due day; a typed return
+    // record if banks word it otherwise.
+    let gutschriften: Vec<(NaiveDate, Betrag, String)> =
+        sqlx::query_as("select buchungstag, betrag, verwendungszweck from bankumsatz where betrag > 0")
+            .fetch_all(ctx.db())
+            .await?;
+    let stnr = norm(
+        &sqlx::query_scalar::<_, Option<String>>("select steuernummer from mandant")
+            .fetch_one(ctx.db())
+            .await?
+            .unwrap_or_default(),
+    );
+    let keiner: Vec<String> = sqlx::query_scalar(
+        "select distinct on (schluessel) schluessel from pflicht_angabe where schluessel like 'kein_vorauszahlungsbescheid:%'
+           and wert = 'true'::jsonb order by schluessel, nr desc",
+    )
+    .fetch_all(ctx.db())
     .await?;
+    let gegruendet = crate::gruendung::erster_tag(ctx).await?;
     let satz = w.betrag("saeumniszuschlag_satz");
     let heute = ctx.heute();
     let sp = ctx.sprache;
-    Ok(plan(ctx, jahr)
-        .await?
-        .zeilen
-        .into_iter()
-        .filter(|z| z.art == "vorauszahlung" && z.betrag.is_some())
-        .filter_map(|z| {
-            let bis = z.faellig?;
-            // With a SEPA-Lastschriftmandat the payment counts as made on the due day (§ 224 Abs. 2 AO).
-            let lage = if z.zustand == "bezahlt" || (z.lastschrift && heute > bis) {
-                fristen::Lage::Erledigt
-            } else {
-                fristen::lage_am(heute, bis)
-            };
-            let (norm, quelle_url) = w.norm(match z.steuerart.as_str() {
+    let p = plan(ctx, jahr).await?;
+    let feiertage = if land.is_some() {
+        fristen::Feiertagspruefung::Landesfeiertage
+    } else {
+        fristen::Feiertagspruefung::OhneFeiertagspruefung
+    };
+    let frist = |meldungsart: &str, kennung: String, von: NaiveDate, bis: NaiveDate, steuerart: &str| fristen::Frist {
+        meldungsart: meldungsart.into(),
+        zeitraum: fristen::ZeitraumInfo { von, bis, kennung },
+        dauerfristverlaengerung: false,
+        abgabe_bis: bis,
+        zahlung_bis: None,
+        schonfrist_bis: None,
+        verschoben: vec![],
+        feiertagspruefung: feiertage,
+        hinweis: String::new(),
+        lage: fristen::lage_am(heute, bis),
+        tage: (bis - heute).num_days(),
+        folge: None,
+        folge_ohne_zahllast: None,
+        norm: w
+            .norm(match steuerart {
                 "gewerbesteuer" => "gewst_termine",
                 "koerperschaftsteuer" => "kst_termine",
                 _ => "est_termine",
-            });
-            Some(fristen::Frist {
-                meldungsart: "vorauszahlung".into(),
-                zeitraum: fristen::ZeitraumInfo {
-                    von: z.gesetzlicher_tag.unwrap_or(bis),
-                    bis,
-                    kennung: z.schluessel,
-                },
-                dauerfristverlaengerung: false,
-                abgabe_bis: bis,
-                zahlung_bis: Some(bis),
-                schonfrist_bis: None,
-                verschoben: vec![],
-                feiertagspruefung: if land {
-                    fristen::Feiertagspruefung::Landesfeiertage
-                } else {
-                    fristen::Feiertagspruefung::OhneFeiertagspruefung
-                },
-                hinweis: String::new(),
-                lage,
-                tage: (bis - heute).num_days(),
-                folge: (lage == fristen::Lage::Abgelaufen).then(|| {
-                    sp.pick(
-                        &format!("Not credited by the due day: a Säumniszuschlag of {satz} percent of the rounded amount per month begun (§ 240 AO)."),
-                        &format!("Nicht bis zum Fälligkeitstag gutgeschrieben: Säumniszuschlag von {satz} Prozent des abgerundeten Betrags je angefangenem Monat (§ 240 AO)."),
-                    )
-                    .to_string()
-                }),
-                folge_ohne_zahllast: None,
-                norm,
-                quelle_url,
-                antrag_id: None,
-                bescheid_id: None,
-                anlagen: vec![],
-                conditional: false,
-                amount: z.betrag,
-                voluntary: false,
             })
+            .0,
+        quelle_url: w
+            .norm(match steuerart {
+                "gewerbesteuer" => "gewst_termine",
+                "koerperschaftsteuer" => "kst_termine",
+                _ => "est_termine",
+            })
+            .1,
+        antrag_id: None,
+        bescheid_id: None,
+        anlagen: vec![],
+        conditional: false,
+        amount: None,
+        voluntary: false,
+        remind_on: None,
+    };
+    let mut out = vec![];
+    for z in p.zeilen.iter().filter(|z| zahlung::eigene_zahlungsfrist(&z.art)) {
+        let (Some(bis), Some(betrag)) = (z.faellig, z.betrag) else {
+            continue;
+        };
+        let zurueck = gutschriften
+            .iter()
+            .any(|(tag, b, text)| *tag >= bis && *b == betrag && !stnr.is_empty() && norm(text).contains(&stnr));
+        let (art, kennung) = match z.art.as_str() {
+            "vorauszahlung" => ("vorauszahlung", z.schluessel.clone()),
+            _ => ("steuerzahlung", format!("{} {}", z.bezeichnung, z.jahr)),
+        };
+        let mut f = frist(art, kennung, z.gesetzlicher_tag.unwrap_or(bis), bis, &z.steuerart);
+        if z.zustand == "bezahlt" || zahlung::lastschrift_entrichtet(z.lastschrift, heute, bis, zurueck) {
+            f.lage = fristen::Lage::Erledigt;
+        }
+        f.zahlung_bis = Some(bis);
+        f.amount = Some(betrag);
+        f.remind_on = (!z.lastschrift).then(|| zahlung::zweiter_geschaeftstag_vor(bis, geschaeftstag));
+        f.folge = (f.lage == fristen::Lage::Abgelaufen).then(|| {
+            sp.pick(
+                &format!("Not credited by the due day: a Säumniszuschlag of {satz} percent of the rounded amount per month begun (§ 240 AO)."),
+                &format!("Nicht bis zum Fälligkeitstag gutgeschrieben: Säumniszuschlag von {satz} Prozent des abgerundeten Betrags je angefangenem Monat (§ 240 AO)."),
+            )
+            .to_string()
+        });
+        out.push(f);
+    }
+    // A company without a recorded Vorauszahlungsbescheid: one hint per Steuerart and year (vw-zahl-018);
+    // a natürliche Person has rows only from a Bescheid (kb vorauszahlungen-natuerliche-person.md).
+    if !p.taxes.iter().any(|s| s == "einkommensteuer") {
+        for steuerart in p.taxes.iter().filter(|s| *s != "umsatzsteuer") {
+            let erfasst = p
+                .zeilen
+                .iter()
+                .any(|z| z.art == "vorauszahlung" && &z.steuerart == steuerart && z.betrag.is_some());
+            let bestaetigt = keiner.contains(&format!("kein_vorauszahlungsbescheid:{steuerart}:{jahr}"));
+            let Some(erster) = p
+                .zeilen
+                .iter()
+                .filter(|z| z.art == "vorauszahlung" && &z.steuerart == steuerart)
+                .filter_map(|z| z.faellig.zip(z.gesetzlicher_tag))
+                .find(|(_, g)| gegruendet.is_none_or(|x| *g >= x))
+            else {
+                continue;
+            };
+            if zahlung::bescheid_hinweis_am(erfasst, bestaetigt, erster.0, 0).is_none() {
+                continue;
+            }
+            let mut f = frist(
+                "vorauszahlungsbescheid",
+                format!("{steuerart}-{jahr}"),
+                erster.1,
+                erster.0,
+                steuerart,
+            );
+            f.hinweis = sp
+                .pick(
+                    "Record the Vorauszahlungsbescheid or confirm that there is none.",
+                    "Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt.",
+                )
+                .into();
+            out.push(f);
+        }
+    }
+    Ok(out)
+}
+
+/// Payload of `tax_payment.confirm_no_bescheid`.
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KeinBescheidPayload {
+    pub steuerart: String,
+    pub year: i32,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct KeinBescheid {
+    pub steuerart: String,
+    pub year: i32,
+}
+
+pub struct KeinBescheidBestaetigen;
+
+impl Command for KeinBescheidBestaetigen {
+    const NAME: &'static str = "tax_payment.confirm_no_bescheid";
+    const DESCRIPTION: &'static str = "Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = KeinBescheidPayload;
+    type Output = KeinBescheid;
+    async fn handle(p: KeinBescheidPayload, ctx: &mut Ctx) -> Result<KeinBescheid, Error> {
+        if p.steuerart == "umsatzsteuer" || !steuerarten(ctx).await?.contains(&p.steuerart.as_str()) {
+            return Err(validation(
+                "steuerart: not a tax with Vorauszahlungen this Mandant pays",
+                "Für diese Steuerart zahlt der Mandant keine Vorauszahlungen.",
+            ));
+        }
+        let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+        sqlx::query(
+            "insert into pflicht_angabe (mandant_id, id, schluessel, wert, actor, am) values ($1, $2, $3, 'true'::jsonb, $4, $5)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(format!("kein_vorauszahlungsbescheid:{}:{}", p.steuerart, p.year))
+        .bind(actor)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        Ok(KeinBescheid {
+            steuerart: p.steuerart,
+            year: p.year,
         })
-        .collect())
+    }
 }
 
 pub struct PlanLesen;

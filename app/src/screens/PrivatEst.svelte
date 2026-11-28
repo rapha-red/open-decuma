@@ -112,7 +112,7 @@
   </fieldset>
 {/snippet}
 {#snippet merke(text: string, fall = false)}
-  <p class="merke small">{#if fall}<span class="status attn">{t('es.fall')}</span> {/if}{text}</p>
+  <p class="merke small">{#if fall}<span class="status attn">{t('es.fall')}</span>{/if} {text}</p>
 {/snippet}
 
 <div class="frame">
@@ -219,7 +219,7 @@
                   {@render zahlfeld(`tage:${p.id}`, 'tageBetrieb', feld(a, 'arbeitstage'), (x) => setze('arbeit', p.id, { arbeitstage: x }), t('es.tage'), p.name)}
                   <label class="check"><input type="checkbox" checked={feld(a, 'kraftwagen') !== 'false'} onchange={(ev) => setze('arbeit', p.id, { kraftwagen: ev.currentTarget.checked })} /> <span class="term" use:tip={t('es.f.pkw.tip')}>{t('es.f.pkw')}</span><span class="sr"> {p.name}</span></label>
                   {@render zahlfeld(`ho:${p.id}`, 'tageHomeoffice', feld(a, 'tage_zu_hause'), (x) => setze('arbeit', p.id, { tage_zu_hause: x }), t('es.tage'), p.name)}
-                  <details class="ho-tage"><summary class="small">{t('ho.titel')}</summary><HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} /></details>
+                  <HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} klappbar />
                 </section>
               {/each}
             </div>

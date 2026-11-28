@@ -1896,7 +1896,7 @@ pub(crate) async fn beleg_ist_eigen(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, 
 /// Warns when an amount of the capture differs from what the reading port read.
 async fn abweichung_vom_gelesenen(ctx: &mut Ctx, beleg: Uuid, f: &Felder, brutto_summe: Betrag) -> Result<(), Error> {
     let gelesen: Option<Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 and quelle in ('port', 'struktur') order by erfasst_am desc, id desc limit 1",
+        "select felder from belegdaten where beleg_id = $1 and quelle in ('port', 'struktur') order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())

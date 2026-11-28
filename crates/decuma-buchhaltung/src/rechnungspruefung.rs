@@ -540,7 +540,7 @@ impl Command for BerichtigungEingegangen {
             );
         };
         let (erfassung, felder): (Option<serde_json::Value>, serde_json::Value) = sqlx::query_as(
-            "select x.erfassung, (select felder from belegdaten where beleg_id = $2 order by erfasst_am desc, id desc limit 1)
+            "select x.erfassung, (select felder from belegdaten where beleg_id = $2 order by erfasst_am desc, nr desc limit 1)
                from buchung x where x.id = $1",
         )
         .bind(alt)
@@ -632,7 +632,7 @@ impl Command for Lesen {
     type Output = Ergebnis;
     async fn handle(p: BelegPayload, ctx: &mut Ctx) -> Result<Ergebnis, Error> {
         let f: Option<serde_json::Value> = sqlx::query_scalar(
-            "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+            "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
         )
         .bind(p.beleg_id)
         .fetch_optional(ctx.db())
@@ -910,7 +910,7 @@ impl Command for EingangsrechnungListe {
                exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
              (select w.fehlend from berichtigung_erwartet w where w.beleg_id = b.id and w.zugang is null)
              from vorgang v join beleg b on b.vorgang_id = v.id
-             left join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+             left join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, nr desc limit 1) d on true
              where b.eigenbeleg is null",
         )
         .fetch_all(ctx.db())

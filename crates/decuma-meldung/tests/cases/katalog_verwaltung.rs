@@ -608,6 +608,99 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The reminder without a SEPA-Lastschriftmandat no later than the second business day before the
+        // due day; with one, paid on the due day until the debit is returned (vw-zahl-017).
+        "vw-zahl-017" => {
+            let gt = |x: chrono::NaiveDate| fristen::geschaeftstag(x, Some((&r.kalender, Land::Nw)));
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let faellig = d(x, "faellig").ok_or("faellig")?;
+                let mandat = x["lastschriftmandat"].as_bool() == Some(true);
+                let tage = x["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+                let am = z::erinnerung_am(faellig, mandat, tage, gt);
+                if Some(am) != d(soll_, "erinnerung_am") {
+                    diff.push(format!("nr {}: reminder {am}", x["nr"]));
+                }
+                let danach = faellig + chrono::Days::new(1);
+                let zurueck = x.get("bankumsatz").is_some();
+                let entrichtet = z::lastschrift_entrichtet(mandat, danach, faellig, zurueck);
+                if (s(soll_, &["nach_dem_faelligkeitstag"]).is_some_and(|v| v.starts_with("entrichtet")) && !entrichtet)
+                    || (s(soll_, &["nach_der_rueckgabe"]).is_some_and(|v| v.starts_with("offen")) && entrichtet)
+                {
+                    diff.push(format!("nr {}: entrichtet {entrichtet}", x["nr"]));
+                }
+            }
+        }
+        // Without a recorded Bescheid one hint per Steuerart and year, no Frist with an amount (vw-zahl-018).
+        "vw-zahl-018" => {
+            let tage = g["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+            let termine = z::termine(&w, 2027, &["koerperschaftsteuer"]);
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let h = z::bescheid_hinweis_am(
+                    x["bescheid_erfasst"].as_bool() == Some(true),
+                    x["kein_bescheid_bestaetigt"].as_bool() == Some(true),
+                    termine.first().ok_or("termine")?.2,
+                    tage,
+                );
+                let soll_h = soll_["hinweise"]
+                    .as_array()
+                    .and_then(|a| a.first())
+                    .and_then(|h| d(h, "am"));
+                if h != soll_h {
+                    diff.push(format!("nr {}: hint {h:?}", x["nr"]));
+                }
+                if let Some(plan) = soll_.get("im_zahlungsplan").and_then(Value::as_array) {
+                    let tage_: Vec<Option<chrono::NaiveDate>> =
+                        plan.iter().map(|v| v.as_str().and_then(|v| v.parse().ok())).collect();
+                    if tage_ != termine.iter().map(|t| Some(t.2)).collect::<Vec<_>>() {
+                        diff.push(format!("nr {}: plan days", x["nr"]));
+                    }
+                }
+            }
+        }
+        // Payments of a Bescheid with their own due day are Fristen with a reminder; the Sondervorauszahlung
+        // and the Kapitalertragsteuer keep the Frist of their Anmeldung (vw-zahl-019).
+        "vw-zahl-019" => {
+            let tage = g["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let text = s(x, &["zahlung"]).unwrap_or_default();
+                let art = if text.starts_with("Sondervorauszahlung") {
+                    "sondervorauszahlung"
+                } else if text.starts_with("Kapitalertragsteuer") {
+                    "anmeldung"
+                } else {
+                    "bescheid"
+                };
+                let eigene = z::eigene_zahlungsfrist(art);
+                if soll_
+                    .get("zweite_zahlungsfrist")
+                    .and_then(Value::as_bool)
+                    .is_some_and(|x| x != eigene)
+                {
+                    diff.push(format!("nr {}: own Frist {eigene}", x["nr"]));
+                }
+                if let Some(f) = d(x, "faellig_laut_bescheid") {
+                    let am = z::erinnerung_am(f, false, tage, |t| fristen::geschaeftstag(t, None));
+                    if !eigene || d(soll_, "frist") != Some(f) || d(soll_, "erinnerung_am") != Some(am) {
+                        diff.push(format!("nr {}: Frist {f} reminder {am}", x["nr"]));
+                    }
+                }
+            }
+        }
         // The adjustment is the person's forecast: refused as a proposal.
         "vw-zahl-016" => {
             let _ = z::anpassung_vorschlagen();
@@ -3598,13 +3691,25 @@ fn merkmale(f: &Value) -> Result<(), String> {
                 diff.push("an identifier at the wrong holder".into());
             }
         }
+        // The official procedure of the Identifikationsnummer (vw-idm-007): test numbers in test mode only.
+        "vw-idm-007" => {
+            for (x, soll_) in eingaben.iter().zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?) {
+                let ist = m::idnr_ok(
+                    s(x, &["wert"]).unwrap_or_default(),
+                    s(x, &["betrieb"]) == Some("Testbetrieb"),
+                );
+                if soll_["gueltig"].as_bool() != Some(ist) {
+                    diff.push(format!("nr {}: {ist}", x["nr"]));
+                }
+            }
+        }
         "vw-idm-002" => {
             let ist: Vec<bool> = eingaben
                 .iter()
                 .map(|x| {
                     let w = s(x, &["wert"]).unwrap_or_default();
                     match s(x, &["merkmal"]).unwrap_or_default() {
-                        "Identifikationsnummer" => m::idnr_ok(w),
+                        "Identifikationsnummer" => m::idnr_ok(w, false),
                         "USt-IdNr." => m::ust_idnr_ok(w),
                         _ => m::w_idnr_ok(w),
                     }

@@ -1417,7 +1417,7 @@ pub struct Gebucht {
 /// Eigenbeleg is no invoice, so it has no Rechnung date) and the day of its Eingang.
 pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error> {
     let felder: Option<Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1",
+        "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
@@ -1998,7 +1998,7 @@ pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Bu
     let belege: Vec<(Uuid, Uuid, i64, Option<String>)> = sqlx::query_as(
         "select bb.buchung_id, b.id, b.nummer,
            (select d.felder->'rechnungsnummer'->>'wert' from belegdaten d where d.beleg_id = b.id
-             order by d.erfasst_am desc, d.id desc limit 1)
+             order by d.erfasst_am desc, d.nr desc limit 1)
          from buchung_beleg bb join beleg b on b.id = bb.beleg_id
          where ($1::uuid is null or bb.buchung_id = $1) order by bb.hinzugefuegt_am, b.nummer",
     )

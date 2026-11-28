@@ -2645,9 +2645,9 @@ async fn steuermerkmale_und_rechnung() {
         .await;
     let g = i.q(&t, &m, "mandant.get", json!({})).await;
     let (person, b) = (g["persons"][0]["id"].clone(), g["betriebe"][0]["id"].clone());
-    let idnr = "01234567890"; // leakguard: allow (synthetic, the format pattern of vw-idm-002)
+    let idnr = "12345678911"; // leakguard: allow (invented, check digit by the official procedure)
     let widnr = "DE000000000-00001"; // leakguard: allow (synthetic zeros)
-    let idnr2 = "01234567891"; // leakguard: allow (synthetic)
+    let idnr2 = "98765432198"; // leakguard: allow (invented, valid check digit)
     let (s, r) = i
         .cmd(
             &t,
@@ -2657,6 +2657,19 @@ async fn steuermerkmale_und_rechnung() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    // A wrong check digit (vw-idm-007): refused, nothing stored, the right digit never named.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "person.set_idnr",
+            json!({ "person_id": person, "idnr": format!("{}2", &idnr[..10]), "valid_from": "2026-01-01" }),
+        )
+        .await;
+    assert!(
+        s == 422 && !r.to_string().contains(idnr) && !r.to_string().contains("Prüfziffer 1"),
+        "{r}"
+    );
     i.ok(
         &t,
         &m,

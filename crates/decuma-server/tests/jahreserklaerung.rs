@@ -1992,7 +1992,7 @@ async fn car_private_use_booked_monthly() {
     assert_eq!((s, r["posted"].as_array().map(Vec::len)), (200, Some(5)), "{r}");
     let (_, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     assert!(
-        e.to_string().contains("ist für Juni bis Dezember nicht gebucht") && e["rueckfragen"] == json!([]),
+        e.to_string().contains("ist für Juni bis Dezember nicht gebucht") && e["questions"] == json!([]),
         "{e}"
     );
     let (s, r) = buchen().await;
@@ -2077,7 +2077,7 @@ async fn car_private_use_booked_monthly() {
     // the return from the Freigabe, with the Storno of October to December proposed (est-kfz-019 Nr. 2).
     setzen("car.disposed", json!("2026-09-30")).await;
     let (_, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
-    let q = e["rueckfragen"]
+    let q = e["questions"]
         .as_array()
         .unwrap()
         .iter()

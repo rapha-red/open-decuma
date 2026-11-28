@@ -2042,16 +2042,19 @@ impl Command for IdnrSetzen {
     const NAME: &'static str = "person.set_idnr";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.";
+    const DESCRIPTION: &'static str = "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.";
     type Payload = IdnrPayload;
     type Output = IdnrGesetzt;
     async fn handle(p: IdnrPayload, ctx: &mut Ctx) -> Result<IdnrGesetzt, Error> {
         let idnr = p.idnr.trim().to_string();
-        if !crate::merkmale::idnr_ok(&idnr) {
+        // A test number (leading 0) only where the installation sends test cases (Testmerker). The
+        // refusal never names the correct check digit (ELSTER, Kapitel 2.2).
+        let test = std::env::var("DECUMA_ELSTER_TESTMERKER").is_ok_and(|v| !v.is_empty());
+        if !crate::merkmale::idnr_ok(&idnr, test) {
             return Err(crate::merkmale::format_falsch(
                 "idnr",
-                "an Identifikationsnummer has eleven digits (§ 139a Abs. 1 AO)",
-                "Eine Identifikationsnummer hat elf Ziffern (§ 139a Abs. 1 AO).",
+                "this is not a valid Identifikationsnummer; copy it from the letter of the BZSt or from a Steuerbescheid",
+                "Das ist keine gültige Identifikationsnummer. Schreib sie vom Brief des BZSt oder von einem Steuerbescheid ab.",
             ));
         }
         let Some(previous): Option<Option<String>> = sqlx::query_scalar("select idnr from person where id = $1")

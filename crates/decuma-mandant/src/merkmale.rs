@@ -1,6 +1,6 @@
 //! The tax identifiers of a selbständige Person and her Betriebe (#215; kb
 //! foundation/steuerliche-identifikationsmerkmale.md, "Ergebnis" and "Folgen für die Software"):
-//! format checks only, no check digit (no official procedure is published), and the proposal of a
+//! format checks, the check digit of the Identifikationsnummer (the only one officially published), and the proposal of a
 //! Wirtschafts-Identifikationsnummer from an early USt-IdNr.
 
 use chrono::NaiveDate;
@@ -10,9 +10,35 @@ fn ziffern(s: &str, n: usize) -> bool {
     s.len() == n && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Identifikationsnummer: eleven digits (§ 139a Abs. 1 Satz 2 AO; BZSt "elfstellige Nummer").
-pub fn idnr_ok(s: &str) -> bool {
-    ziffern(s.trim(), 11)
+/// Identifikationsnummer (§ 139a Abs. 1 Satz 2 AO; kb steuerliche-identifikationsmerkmale.md, "Prüfziffer
+/// und Aufbau der Identifikationsnummer", after ELSTER "Prüfung der Steuer- und Steueridentifikationsnummer"
+/// Kapitel 2.2): eleven digits, no leading 0 except a test number in test mode, exactly one digit of
+/// positions 1 to 10 twice or three times, never three equal digits in a row, the check digit of the
+/// official procedure (vw-idm-007).
+pub fn idnr_ok(s: &str, test: bool) -> bool {
+    let s = s.trim();
+    if !ziffern(s, 11) {
+        return false;
+    }
+    let d: Vec<u32> = s.bytes().map(|b| u32::from(b - b'0')).collect();
+    let mut n = [0u8; 10];
+    d[..10].iter().for_each(|&x| n[x as usize] += 1);
+    let mehrfach = n.iter().filter(|&&c| c >= 2).count();
+    if (d[0] == 0 && !test)
+        || mehrfach != 1
+        || n.iter().any(|&c| c > 3)
+        || d[..10].windows(3).any(|w| w[0] == w[1] && w[1] == w[2])
+    {
+        return false;
+    }
+    let produkt = d[..10].iter().fold(10, |p, &x| {
+        let summe = match (x + p) % 10 {
+            0 => 10,
+            v => v,
+        };
+        (2 * summe) % 11
+    });
+    d[10] == (11 - produkt) % 10
 }
 
 /// The USt-IdNr. of a German Unternehmer: "DE" and nine digits (§ 27a UStG; BZSt).
