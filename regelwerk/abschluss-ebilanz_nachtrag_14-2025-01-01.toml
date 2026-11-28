@@ -1,0 +1,294 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 14 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; train31): by kb jahresabschluss/
+# e-bilanz-kontenzuordnung-und-ergebnisverwendung.md (stable, decuma-plugin ab0bad5), "Folgen für die Software":
+# Bürobedarf, Fachliteratur, Kosten des Zahlungsverkehrs and Aufmerksamkeiten (SKR04 6815, 6820, 6855, 6643; SKR03
+# 4930, 4940, 4970, 4653) and the deductible Verspätungszuschläge and Zwangsgelder (6436 / 4396) on "andere
+# ordentliche sonstige betriebliche Aufwendungen" (otherCost.otherOrdinary, a summand of otherCost, "rechnerisch
+# notwendig, soweit vorhanden"), no catch-all (case ja-ebilanz-048 Nr. 11); 6300 / 4900 stays on
+# otherCost.miscellaneous. The Kapitalrücklage Unterkonten (SKR04 2925 to 2928, SKR03 0841 to 0844) stay on
+# bs.eqLiab.equity.capRes and carry the Davon-Vermerk of their kind of § 272 Abs. 2 Nr. 1 to 4 HGB (sharePremium,
+# warrantPremium, contrPremShares, other; positions without calculation relation and without requirement), section
+# "Eingeforderte Einlagen und Nachschüsse (am 27.11.2026 ergänzt)" (case ja-ebilanz-046 Nr. 4). Superseded (ADR 0019,
+# amendment fix26), each row wrong for its whole range: skr04.6815, skr04.6820, skr04.6855, skr04.6643, skr03.4930,
+# skr03.4940, skr03.4970, skr03.4653 (base file), skr04.6436, skr03.4396 (ebilanz_nachtrag_10), skr04.2925 to
+# skr04.2928 (ebilanz_nachtrag_8), skr03.0841 to skr03.0844 (ebilanz_nachtrag_7). Positions from the taxonomy 6.9
+# (calculation-incomeStatement: otherOrdinary under otherCost, weight 1). DEPLOY: supersedes loaded entries, so the
+# Freigaben of an installation must be checked at deploy.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_14"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-ebilanz-046, -048
+golden_tests = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.sharePremium"
+typ = "position"
+seite = "haben"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.warrantPremium"
+typ = "position"
+seite = "haben"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.contrPremShares"
+typ = "position"
+seite = "haben"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.capRes.other"
+typ = "position"
+seite = "haben"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "skr04.6815"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6815"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4930"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4930"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6820"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6820"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4940"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4940"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6855"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6855"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4970"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4970"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6643"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6643"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4653"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4653"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten and Folgen für die Software (otherOrdinary, not miscellaneous)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6436"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6436"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (Regel 2, no catch-all)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4396"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4396"
+soll = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+haben = "is.netIncome.regular.operatingTC.otherCost.otherOrdinary"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen (Regel 2, no catch-all)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.2925"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2925"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.sharePremium"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 1 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.0841"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0841"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.sharePremium"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 1 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.2926"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2926"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.warrantPremium"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 2 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.0842"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0842"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.warrantPremium"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 2 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.2927"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2927"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.contrPremShares"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 3 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.0843"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0843"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.contrPremShares"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 3 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.2928"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "2928"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.other"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 4 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.0844"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0844"
+soll = "bs.eqLiab.equity.capRes"
+haben = "bs.eqLiab.equity.capRes"
+vermerk = "bs.eqLiab.equity.capRes.other"
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Eingeforderte Einlagen und Nachschüsse (Davon-Vermerk, § 272 Abs. 2 Nr. 4 HGB)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }

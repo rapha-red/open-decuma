@@ -198,12 +198,14 @@
           {@const z = zeile(f)}
           <li data-testid="frist-{fristKey(f)}">
             <div class="wann"><strong>{datum(f.due_on)}</strong><span class="quiet">{wann(f)}</span></div>
-            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && z && z.state !== 'uebermittelt' && z.state !== 'entfaellt'}></div>
+            <div class="punkt {klasse(z)}" class:attn={f.lage !== 'offen' && ((z && z.state !== 'uebermittelt' && z.state !== 'entfaellt') || (!z && f.amount && f.lage !== 'erledigt'))}></div>
             <div class="was">
               <div>
                 {#if z}<a class="name" href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a class="name" href={fristZiel(f)}>{fristTitel(f)}</a>{:else}<span class="name">{fristTitel(f)}</span>{/if}
                 <p>
-                  {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
+                  {#if meldungVon(f) || f.amount}{@const st = fristStand(f, z)}<span class="status {st.klasse}">{st.text}</span>{/if}
+                  {#if f.voluntary}<span class="quiet">{t('vw.kal.freiwillig')}</span>{/if}
+                  {#if !z && f.amount}<span class="quiet" data-testid="frist-betrag"> · {t('frist.betrag')} {geld(f.amount)}</span>{/if}
                   {#if z}<span class="quiet"> · {t(f.meldungsart === 'zusammenfassende_meldung' ? 'zm.sum' : Number(z.amount) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')} {geld(f.meldungsart === 'zusammenfassende_meldung' ? z.amount : String(z.amount).replace('-', ''))}</span>{/if}
                 </p>
                 {#if f.anlagen.length || f.conditional}<p class="quiet klein" data-testid="frist-zusatz">{[f.anlagen.length ? t('frist.anlagen', { anlagen: f.anlagen.join(', ') }) : '', f.conditional ? t('frist.bedingt') : ''].filter(Boolean).join(' · ')}</p>{/if}

@@ -617,6 +617,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
                 bescheid_id: None,
                 anlagen: vec![],
                 conditional: false,
+                amount: z.betrag,
+                voluntary: false,
             })
         })
         .collect())
@@ -1335,6 +1337,9 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
         .fetch_one(ctx.db())
         .await?
         == "natuerliche_person";
+    // The projection is one of the Körperschaftsteuer: none for a Mandant that owes none (a
+    // Personengesellschaft; the natürliche Person has her income tax estimate).
+    let kst_pflichtig = steuerarten(ctx).await?.contains(&"koerperschaftsteuer");
     let (income_tax, income_tax_question, estimate_inputs) = if person {
         let inputs = crate::schaetzung::inputs(ctx, p.jahr).await?;
         match crate::schaetzung::schaetzung(ctx, p.jahr, p.schwelle).await? {
@@ -1344,7 +1349,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
     } else {
         (None, None, vec![])
     };
-    let hochrechnung = if !person && heute.year() == p.jahr && heute.month() > 1 {
+    let hochrechnung = if kst_pflichtig && heute.year() == p.jahr && heute.month() > 1 {
         let bis = heute;
         let plan = journal::plan(ctx, b, bis, true).await?;
         let konten: Vec<String> = plan

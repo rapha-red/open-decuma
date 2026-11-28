@@ -153,6 +153,12 @@ pub struct Frist {
     /// Whether the duty to file depends on a fact not recorded yet (the Gewerbeertrag of the year,
     /// § 25 Abs. 1 GewStDV): listed until it is known.
     pub conditional: bool,
+    /// The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount: Option<decuma_core::Betrag>,    /// A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
+    /// an effect, said in `folge`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub voluntary: bool,
 }
 
 /// One entry of the Fristen or holiday rule data (one shape for both files).
@@ -407,6 +413,8 @@ pub async fn zm_frist_der_meldung(ctx: &mut Ctx, zeitraum: Zeitraum, kennung: St
         bescheid_id: None,
         anlagen: vec![],
         conditional: false,
+        amount: None,
+        voluntary: false,
     })
 }
 
@@ -524,6 +532,8 @@ pub fn berechnen(
         bescheid_id: None,
         anlagen: vec![],
         conditional: false,
+        amount: None,
+        voluntary: false,
     })
 }
 
@@ -631,6 +641,8 @@ pub async fn feste_frist(
         bescheid_id: None,
         anlagen: vec![],
         conditional: false,
+        amount: None,
+        voluntary: false,
     })
 }
 

@@ -2083,8 +2083,6 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
         _ if gruppe.starts_with("Nr. 1,") => vec![G::Teaching],
         _ if gruppe.starts_with("Nr. 9,") => vec![G::OneClient],
         _ if s(a, "taetigkeit").is_some_and(|t| t.contains("künstlerisch")) => vec![G::ArtistOrPublicist],
-        // lohn-selbst-008 states no group; the question is the one of Nr. 9 (one client).
-        _ if gruppe.is_empty() && id == "lohn-selbst-008" => vec![G::OneClient],
         _ => vec![],
     };
     let mut angaben = p::Selbststaendig {
@@ -2097,6 +2095,10 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
         beginn: s(g, "beginn_der_taetigkeit").map(tag),
         kuenstlerisch_seit: s(g, "erstmalige_aufnahme").map(tag),
         arbeitseinkommen: None,
+        ksk_versichert: None,
+        ganzes_jahr: true,
+        // lohn-selbst-008 asks whether she is scheinselbständig: the Statusfeststellung is shown.
+        statusfrage: g.get("frage_der_person").is_some(),
     };
     let sv = |a: &p::Selbststaendig, jahr: i32| p::sozialversicherung(&w, jahr, a, decuma_commands::Sprache::De);
     let mut diff = vec![];
@@ -2146,9 +2148,13 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
         if let Some(b) = b.filter(|_| s(e, "befreiung_endet").is_some()) {
             let t = text(&b);
             // "drei Jahre nach dem 2026-04-01"; retroactive only on request within three months.
+            // No computed end day; Satz 2 and 3 and the route after 58 in the same text (-003).
             if !t.contains("also 3 Jahre nach diesem Tag")
                 || !t.contains("01.04.2026")
                 || !t.contains("innerhalb von 3 Monaten")
+                || !t.contains("Satz 2 und 3")
+                || !t.contains("58. Lebensjahres")
+                || !t.contains("Befreiungsbescheid")
                 || b.datum
                     != angaben
                         .beginn
@@ -2166,6 +2172,29 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
                     && text(&x).contains("Deutsche Rentenversicherung Bund")
                     && x.datum == Some(tag("2026-04-30")) => {}
             x => diff.push(format!("Statusfeststellung: {x:?}")),
+        }
+    }
+    // Optional applications: on their day, flagged voluntary, with the consequence instead of "missed".
+    for a in e.get("antragsfristen").and_then(Value::as_array).into_iter().flatten() {
+        let art = s(a, "art").unwrap_or_default();
+        let id = if art.starts_with("Statusfeststellung") {
+            "statusfeststellung"
+        } else {
+            "rentenversicherung_befreiung"
+        };
+        let soll = a.get("freiwillig").and_then(Value::as_bool) == Some(true);
+        match finde(&k, id) {
+            Some(x) if x.datum == s(a, "erinnerung").map(tag) && x.freiwillig == soll && x.folge.is_some() => {}
+            x => diff.push(format!("{art}: {x:?}")),
+        }
+    }
+    if let Some(gruppen) = e.get("hinweis_nennt_nicht_abgefragte_gruppen").and_then(Value::as_array) {
+        let t = finde(&k, "rentenversicherung").map(|x| text(&x)).unwrap_or_default();
+        for g in gruppen.iter().filter_map(Value::as_str) {
+            // "Küstenschiffer und Küstenfischer" is named as one group.
+            if !t.contains(g) {
+                diff.push(format!("not-asked group {g}: {t}"));
+            }
         }
     }
     if id == "lohn-selbst-004" {
@@ -2188,6 +2217,8 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
         .zip(e.get("ergebnisse").and_then(Value::as_array).into_iter().flatten())
     {
         angaben.arbeitseinkommen = dz(eingabe, "voraussichtliches_arbeitseinkommen");
+        angaben.ksk_versichert = eingabe.get("derzeit_ksk_versichert").and_then(Value::as_bool);
+        angaben.ganzes_jahr = eingabe.get("ganzes_jahr_taetig").and_then(Value::as_bool) != Some(false);
         let jahr = eingabe.get("jahr").and_then(Value::as_integer).unwrap_or(2026) as i32;
         let x = finde(&sv(&angaben, jahr), "kuenstlersozialkasse");
         let ksk = s(soll, "versicherungspflicht_ksk").unwrap_or_default();
@@ -2195,13 +2226,22 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
             Some(x) if ksk.starts_with("möglich") => {
                 x.eintrag
                     && text(x).contains("möglicherweise über die Künstlersozialkasse")
-                    && text(x).contains("Berufsanfänger")
+                    && (!ksk.contains("Berufsanfänger") || text(x).contains("Berufsanfänger"))
+                    && (!ksk.contains("bestehende Versicherung") || text(x).contains("§ 3 Abs. 3 KSVG"))
+                    && (!ksk.contains("herabgesetzt") || text(x).contains("herabgesetzt"))
+                    && (s(soll, "entscheidung") != Some("Künstlersozialkasse")
+                        || text(x).contains("entscheidet die Künstlersozialkasse"))
                     && (s(soll, "beitragsanteil_der_person") != Some("Hälfte")
                         || text(x).contains("die Hälfte der Beiträge"))
                     && (s(soll, "faelligkeit").is_none() || text(x).contains("am Fünften des Folgemonats"))
             }
-            Some(x) if ksk.starts_with("versicherungsfrei") => {
-                !x.eintrag && text(x).contains("versicherungsfrei") && text(x).contains("3.900")
+            Some(x) if ksk.starts_with("voraussichtlich versicherungsfrei") => {
+                !x.eintrag
+                    && text(x).contains("voraussichtlich versicherungsfrei")
+                    && text(x).contains("3.900")
+                    && (soll.get("hinweis_verlaengerung_berufsanfaengerzeit").and_then(Value::as_bool) != Some(true)
+                        || text(x).contains("§ 3 Abs. 2 Satz 2 KSVG"))
+                    && text(x).contains("entscheidet die Künstlersozialkasse")
             }
             _ => false,
         };

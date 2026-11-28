@@ -3465,6 +3465,11 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                         diff.push(format!("{kr} Vermerk: engine {:?}", w(s(d, "position").unwrap())));
                     }
                 }
+                // Nr. 4, Unterkonto 1 of the Kapitalrücklage: its Davon-Vermerk of § 272 Abs. 2 Nr. 1 HGB (kb, same
+                // section, table row 2925 / 0841: Vermerk sharePremium).
+                if w("bs.eqLiab.equity.capRes.sharePremium") != Some(Betrag::from(5000)) {
+                    diff.push(format!("{kr} sharePremium: engine {:?}", w("bs.eqLiab.equity.capRes.sharePremium")));
+                }
                 if w("bs.eqLiab.equity.capRes") != b(e, "kapitalruecklage") {
                     diff.push(format!("{kr} capRes: engine {:?}", w("bs.eqLiab.equity.capRes")));
                 }

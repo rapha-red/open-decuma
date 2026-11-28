@@ -12,30 +12,30 @@ erwartet = { regelbeitrag = "735.63", halber_regelbeitrag = "367.82", mindestbei
 [[fall]]
 id = "lohn-selbst-002"
 quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“, „Anwendung“ und „Folgen für die Software“"
-norm = "§ 2 Satz 1 Nr. 1, § 6 Abs. 1a, § 165 Abs. 1 Satz 2, § 190a Abs. 1 SGB VI"
+norm = "§ 2 Satz 1 Nr. 1, § 6 Abs. 1a, § 165 Abs. 1 Satz 2, § 190a Abs. 1 SGB VI; §§ 186 bis 188 BGB"
 gegeben = { beginn_der_taetigkeit = "2026-04-01", angaben_der_person = { gruppe_2_sgb_vi = "Nr. 1, Lehrerin", versicherungspflichtige_arbeitnehmer = 0 } }
 erwartet = { feststellung_durch_das_produkt = false, aufgabe = { art = "Meldung an die Rentenversicherung", erinnerung = "2026-06-30" }, befreiung_existenzgruender_angeboten = false, halber_regelbeitrag_moeglich_bis = "2029-12-31" }
 
 [[fall]]
 id = "lohn-selbst-003"
 quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“, „Anwendung“ (Variante) und „Folgen für die Software“"
-norm = "§ 2 Satz 1 Nr. 9, § 6 Abs. 1a und Abs. 4 SGB VI"
+norm = "§ 2 Satz 1 Nr. 9, § 6 Abs. 1a und Abs. 4 SGB VI; § 7a Abs. 5 SGB IV; §§ 186 bis 188 BGB"
 gegeben = { beginn_der_taetigkeit = "2026-04-01", erstmalige_aufnahme = true, angaben_der_person = { gruppe_2_sgb_vi = "Nr. 9, ein Auftraggeber", versicherungspflichtige_arbeitnehmer = 0 } }
-erwartet = { aufgabe = { art = "Meldung an die Rentenversicherung", erinnerung = "2026-06-30" }, befreiung_existenzgruender_angeboten = true, befreiung_endet = "drei Jahre nach dem 2026-04-01", rueckwirkung_ab_beginn = "nur bei Antrag innerhalb von drei Monaten", hinweis_statusfeststellung = true }
+erwartet = { aufgabe = { art = "Meldung an die Rentenversicherung", erinnerung = "2026-06-30" }, befreiung_existenzgruender_angeboten = true, befreiung_endet = "drei Jahre nach dem 2026-04-01", rueckwirkung_ab_beginn = "nur bei Antrag innerhalb von drei Monaten", hinweis_statusfeststellung = true, antragsfristen = [{ art = "Statusfeststellung (späterer Beginn nach § 7a Abs. 5 SGB IV)", erinnerung = "2026-04-30", freiwillig = true, pflicht = false }, { art = "Befreiung mit Wirkung ab Beginn (§ 6 Abs. 4 SGB VI)", erinnerung = "2026-06-30", freiwillig = true, pflicht = false }], befreiung_endtag_berechnet = false }
 
 [[fall]]
 id = "lohn-selbst-004"
 quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitt „Ergebnis“ (alle anderen Selbständigen)"
 norm = "§ 2, § 4 Abs. 2 SGB VI"
 gegeben = { beginn_der_taetigkeit = "2026-04-01", angaben_der_person = { gruppe_2_sgb_vi = "keine", auftraggeber = "mehrere" } }
-erwartet = { aufgabe = "keine" }
+erwartet = { hinweis_nennt_nicht_abgefragte_gruppen = ["Seelotsen", "Hausgewerbetreibende", "Küstenschiffer und Küstenfischer"], aufgabe = "keine" }
 
 [[fall]]
 id = "lohn-selbst-005"
-quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Ergebnis“ (Künstler und Publizisten) und „Anwendung“ (Variante Künstlerin)"
-norm = "§§ 1, 3 Abs. 1 und 2 KSVG"
-gegeben = { angaben_der_person = { taetigkeit = "Illustration, künstlerisch im Sinne des KSVG", arbeitnehmer = 0 }, erstmalige_aufnahme = "2026-02-01", eingaben = [{ nr = 1, jahr = 2026, voraussichtliches_arbeitseinkommen = "3000.00" }, { nr = 2, jahr = 2030, voraussichtliches_arbeitseinkommen = "3000.00" }] }
-erwartet = { ergebnisse = [{ nr = 1, versicherungspflicht_ksk = "möglich (Berufsanfängerin)", beitragsanteil_der_person = "Hälfte", faelligkeit = "Fünfter des Folgemonats" }, { nr = 2, versicherungspflicht_ksk = "versicherungsfrei (Arbeitseinkommen bis 3.900 Euro)" }] }
+quelle_kb = "kb/lohn/sozialversicherung-selbststaendiger.md, Abschnitte „Künstlersozialversicherung, §§ 1 bis 3 und 14 bis 16a KSVG“, „Anwendung“ (Variante Künstlerin) und „Folgen für die Software“"
+norm = "§§ 1, 3 Abs. 1 bis 3 KSVG"
+gegeben = { angaben_der_person = { taetigkeit = "Illustration, künstlerisch im Sinne des KSVG", arbeitnehmer = 0 }, erstmalige_aufnahme = "2026-02-01", eingaben = [{ nr = 1, jahr = 2026, voraussichtliches_arbeitseinkommen = "3000.00" }, { nr = 2, jahr = 2030, voraussichtliches_arbeitseinkommen = "3000.00", derzeit_ksk_versichert = true, ganzes_jahr_taetig = true }, { nr = 3, jahr = 2030, voraussichtliches_arbeitseinkommen = "3000.00", derzeit_ksk_versichert = false, ganzes_jahr_taetig = true }, { nr = 4, jahr = 2030, voraussichtliches_arbeitseinkommen = "3000.00", derzeit_ksk_versichert = false, ganzes_jahr_taetig = false }] }
+erwartet = { ergebnisse = [{ nr = 1, versicherungspflicht_ksk = "möglich (Berufsanfängerin)", beitragsanteil_der_person = "Hälfte", faelligkeit = "Fünfter des Folgemonats" }, { nr = 2, versicherungspflicht_ksk = "möglich (bestehende Versicherung bleibt bei höchstens zwei Jahren unter der Grenze in sechs Kalenderjahren)", entscheidung = "Künstlersozialkasse" }, { nr = 3, versicherungspflicht_ksk = "voraussichtlich versicherungsfrei (Arbeitseinkommen bis 3.900 Euro)", hinweis_verlaengerung_berufsanfaengerzeit = true, entscheidung = "Künstlersozialkasse" }, { nr = 4, versicherungspflicht_ksk = "möglich (Grenze für einen Teil des Jahres herabgesetzt)", entscheidung = "Künstlersozialkasse" }] }
 
 [[fall]]
 id = "lohn-selbst-006"

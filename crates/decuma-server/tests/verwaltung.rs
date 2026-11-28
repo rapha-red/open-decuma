@@ -938,6 +938,8 @@ async fn vorauszahlungen_in_den_fristen() {
         .find(|f| f["period"]["kennung"] == "vz-gewerbesteuer-2027-2")
         .unwrap();
     assert!(gew["folge"].as_str().unwrap().contains("Säumniszuschlag"), "{gew}");
+    // The Fristen screen shows the overdue Vorauszahlung with its amount.
+    assert_eq!((gew["lage"].as_str(), gew["amount"].as_str()), (Some("abgelaufen"), Some("2103.00")), "{gew}");
     i.ende().await;
 }
 
@@ -4123,6 +4125,13 @@ async fn mandate_je_mandantenart() {
         }
         let plan = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2026 })).await;
         assert_eq!(plan["taxes"], json!(taxes), "{art} {betrieb:?}");
+        // No Körperschaftsteuer projection for a Mandant that owes none (od228 UI check).
+        let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2026 })).await;
+        assert_eq!(
+            o["hochrechnung"].is_object(),
+            taxes.contains(&"koerperschaftsteuer"),
+            "{art}: {o}"
+        );
         let fremd = if art == "juristische_person" {
             "einkommensteuer"
         } else {

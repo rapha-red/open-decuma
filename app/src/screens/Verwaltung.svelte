@@ -61,7 +61,7 @@
         ant = { kuenstlersozialabgabe_grundlage: a.kuenstlersozialabgabe_grundlage ?? '' }
         for (const [j, x] of [[jahr - 1, r.angaben_vorjahr], [jahr, a]] as const)
           for (const k of ['erloese_nichtunternehmer_eu', 'versendungen_eu', 'eingaenge_eu'] as const) ant[`${k}:${j}`] = de(x[k])
-        sv = { gruppen: [...(a.pension_groups ?? [])], an: !!a.employs_insured_staff, seit: a.self_employed_since ?? '', kseit: a.artistic_activity_since ?? '', eink: de(a.expected_artistic_income) }
+        sv = { gruppen: [...(a.pension_groups ?? [])], an: !!a.employs_insured_staff, seit: a.self_employed_since ?? '', kseit: a.artistic_activity_since ?? '', eink: de(a.expected_artistic_income), ksk: a.insured_through_ksk == null ? '' : String(a.insured_through_ksk), status: !!a.asks_about_employment_status }
       }, (e) => (error = e))
     if (teil === 'zahlungen' && estStand >= 0) query('tax_payment.outlook', { year: jahr, ...(schwelleGesetzt ? { schwelle: dez(schwelleGesetzt) } : {}) }).then((r) => ((ausblick = r), estLaden(r.estimate_inputs)), () => {})
     if (teil === 'zahlungen') query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts.filter((k) => !k.closed_on)), (konto ||= konten[0]?.bank_account_id ?? '')), (e) => (error = e))
@@ -211,15 +211,15 @@
 
   // The answers of a self-employed person behind the social insurance entries (#214).
   const GRUPPEN = ['teaching', 'care', 'midwife', 'artist_or_publicist', 'handwerk', 'one_client'] as const
-  let sv = $state({ gruppen: [] as string[], an: false, seit: '', kseit: '', eink: '' })
+  let sv = $state({ gruppen: [] as string[], an: false, seit: '', kseit: '', eink: '', ksk: '', status: false })
   let svAuf = $state('')
   const svAntworten = (id: string) =>
     tun(async () => {
       await command(
         'obligation.set_inputs',
         id === 'kuenstlersozialkasse'
-          ? { year: jahr, ...(sv.kseit ? { artistic_activity_since: sv.kseit } : {}), ...(sv.eink ? { expected_artistic_income: zahl(sv.eink) } : {}) }
-          : { pension_groups: sv.gruppen as (typeof GRUPPEN)[number][], employs_insured_staff: sv.an, ...(sv.seit ? { self_employed_since: sv.seit } : {}) },
+          ? { year: jahr, ...(sv.kseit ? { artistic_activity_since: sv.kseit } : {}), ...(sv.eink ? { expected_artistic_income: zahl(sv.eink) } : {}), ...(sv.ksk ? { insured_through_ksk: sv.ksk === 'true' } : {}) }
+          : { pension_groups: sv.gruppen as (typeof GRUPPEN)[number][], employs_insured_staff: sv.an, asks_about_employment_status: sv.status, ...(sv.seit ? { self_employed_since: sv.seit } : {}) },
       )
       svAuf = ''
     }, t('toast.gespeichert'))
@@ -578,7 +578,7 @@
         {#each kalender.entries as e (e.id)}
           <li data-testid="pflicht-{e.id}" class:aus={!!e.zurueckgelegt}>
             <div class="was">
-              <span class="strong">{e.pflicht}</span>
+              <span class="strong">{e.pflicht}</span>{#if e.voluntary}<span class="quiet"> · {t('vw.kal.freiwillig')}</span>{/if}
               <p class="quiet">{[e.date ? datum(e.date) : '', e.notice, e.zurueckgelegt ? t('vw.kal.zurueck', { grund: e.zurueckgelegt }) : ''].filter(Boolean).join(' · ')}</p>
               {#if e.question}
                 <p class="note" data-testid="frage-{e.id}">{e.question}</p>
@@ -609,9 +609,11 @@
                     </fieldset>
                     <label><input type="checkbox" bind:checked={sv.an} /> <span use:tip={t('vw.sv.an.tip')}>{t('vw.sv.an')}</span></label>
                     <label class="field"><span>{t('vw.sv.seit')}</span><input type="date" bind:value={sv.seit} /></label>
+                    <label><input type="checkbox" bind:checked={sv.status} /> {t('vw.sv.status')}</label>
                   {:else}
                     <label class="field"><span>{t('vw.sv.ksk.seit')}</span><input type="date" bind:value={sv.kseit} /></label>
                     <label class="field"><span>{t('vw.sv.ksk.einkommen', { jahr })}</span><input inputmode="decimal" bind:value={sv.eink} /></label>
+                    <label class="field"><span>{t('vw.sv.ksk.versichert')}</span><select bind:value={sv.ksk}><option value=""></option><option value="true">{t('vw.g2.fb.ja')}</option><option value="false">{t('vw.g2.fb.nein')}</option></select></label>
                   {/if}
                   <button class="btn" disabled={busy}>{t('vw.v3.antworten')}</button>
                 </form>
@@ -818,7 +820,7 @@
         {#if uebermittelt}
           <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead.eric')}</p>
         {:else}
-          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead')} {t('vw.g2.fb.weg')} <a href="https://www.elster.de/eportal/formulare-leistungen/alleformulare/fsekapg" target="_blank" rel="noopener">{t('vw.g2.fb.elster')}</a></p>
+          <p class="quiet" data-testid="fb-weg">{t('vw.g2.fb.lead')} {t(eun ? 'vw.g2.fb.weg.eun' : 'vw.g2.fb.weg')} <a href={`https://www.elster.de/eportal/formulare-leistungen/alleformulare/${eun ? 'fseeun' : 'fsekapg'}`} target="_blank" rel="noopener">{t('vw.g2.fb.elster')}</a></p>
         {/if}
         <form class="inline-form" onsubmit={fragebogen}>
           <label class="field"><span>{t('vw.g2.fb.taetigkeit')}</span><input bind:value={fbf.taetigkeit} /></label>

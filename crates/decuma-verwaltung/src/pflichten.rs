@@ -177,6 +177,14 @@ pub struct Eintrag {
     #[serde(skip)]
     #[schemars(skip)]
     pub grund: Option<String>,
+    /// A voluntary application, not a duty: missing its day costs only an effect.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub freiwillig: bool,
+    /// What missing the day costs, shown once it has passed.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub folge: Option<String>,
 }
 
 fn e(id: &str, pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>, eintrag: bool) -> Eintrag {
@@ -189,6 +197,8 @@ fn e(id: &str, pflicht: String, von: Option<NaiveDate>, datum: Option<NaiveDate>
         eintrag,
         frage: None,
         grund: None,
+        freiwillig: false,
+        folge: None,
     }
 }
 
@@ -378,6 +388,13 @@ pub struct Selbststaendig {
     pub kuenstlerisch_seit: Option<NaiveDate>,
     /// The expected Arbeitseinkommen of the calendar year from that activity.
     pub arbeitseinkommen: Option<Betrag>,
+    /// Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG); none: not answered.
+    pub ksk_versichert: Option<bool>,
+    /// Active the whole calendar year (else the limit of § 3 Abs. 1 Satz 2 KSVG is reduced, which
+    /// Decuma does not compute).
+    pub ganzes_jahr: bool,
+    /// The person asked whether she is self-employed or employed (Scheinselbständigkeit).
+    pub statusfrage: bool,
 }
 
 /// The day before the end of `monate` months after `d`: the exact last day of these periods is not
@@ -502,9 +519,9 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
             }),
             hinweis: (!ksk).then(|| {
                 if de {
-                    format!("Pflichtversicherung auf Antrag innerhalb von {jahre} Jahren nach der Aufnahme möglich (§ 4 Abs. 2 SGB VI){}.", bis.map(|b| format!(", also bis {}", tag(b))).unwrap_or_default())
+                    format!("Pflichtversicherung auf Antrag innerhalb von {jahre} Jahren nach der Aufnahme möglich (§ 4 Abs. 2 SGB VI){}. Nicht abgefragt sind Seelotsen, Hausgewerbetreibende sowie Küstenschiffer und Küstenfischer (§ 2 Satz 1 Nr. 4, 6 und 7 SGB VI): für sie sagt diese Angabe nichts; sie werden in der Regel von ihrer Stelle gemeldet.", bis.map(|b| format!(", also bis {}", tag(b))).unwrap_or_default())
                 } else {
-                    format!("Compulsory insurance on request possible within {jahre} years of taking up the activity (§ 4 Abs. 2 SGB VI){}.", bis.map(|b| format!(", that is until {}", tag(b))).unwrap_or_default())
+                    format!("Compulsory insurance on request possible within {jahre} years of taking up the activity (§ 4 Abs. 2 SGB VI){}. Not asked are Seelotsen, Hausgewerbetreibende and Küstenschiffer und Küstenfischer (§ 2 Satz 1 Nr. 4, 6 and 7 SGB VI): this answer says nothing for them; they are usually registered by their body.", bis.map(|b| format!(", that is until {}", tag(b))).unwrap_or_default())
                 }
             }),
             ..e(
@@ -530,10 +547,15 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
         });
         v.push(Eintrag {
             hinweis: Some(if de {
-                format!("Als Selbständige mit im Wesentlichen einem Auftraggeber (§ 2 Satz 1 Nr. 9 SGB VI) kannst du dich auf Antrag für {jahre} Jahre nach der erstmaligen Aufnahme einer solchen Tätigkeit befreien lassen{} (§ 6 Abs. 1a SGB VI). Ab Beginn wirkt die Befreiung nur bei Antrag innerhalb von {monate} Monaten (§ 6 Abs. 4 SGB VI).", erst.unwrap_or_default())
+                format!("Als Selbständige mit im Wesentlichen einem Auftraggeber (§ 2 Satz 1 Nr. 9 SGB VI) kannst du dich auf Antrag für {jahre} Jahre nach der erstmaligen Aufnahme einer solchen Tätigkeit befreien lassen{} (§ 6 Abs. 1a Satz 1 Nr. 1 SGB VI); ebenso nach Aufnahme einer zweiten selbständigen Tätigkeit, nicht aber, wenn eine bestehende nur umbenannt oder ihr Geschäftszweck nicht wesentlich verändert wurde (Satz 2 und 3). Den Zeitraum legt der Befreiungsbescheid der Rentenversicherung fest. Wer nach einer früheren selbständigen Tätigkeit erst nach Vollendung des 58. Lebensjahres so versicherungspflichtig wird, kann sich ebenfalls befreien lassen (Satz 1 Nr. 2). Der Antrag ist freiwillig; ab Beginn wirkt die Befreiung nur bei Antrag innerhalb von {monate} Monaten (§ 6 Abs. 4 SGB VI).", erst.unwrap_or_default())
             } else {
-                format!("Working essentially for one client (§ 2 Satz 1 Nr. 9 SGB VI), you can be exempted on request for {jahre} years after first taking up such an activity{} (§ 6 Abs. 1a SGB VI). The exemption applies from the start only if requested within {monate} months (§ 6 Abs. 4 SGB VI).", erst.unwrap_or_default())
+                format!("Working essentially for one client (§ 2 Satz 1 Nr. 9 SGB VI), you can be exempted on request for {jahre} years after first taking up such an activity{} (§ 6 Abs. 1a Satz 1 Nr. 1 SGB VI); likewise after taking up a second self-employed activity, but not when an existing one is only renamed or its purpose not changed substantially (Satz 2 and 3). The exemption notice of the Rentenversicherung sets the period. Whoever becomes so insured for the first time after a previous self-employed activity and after turning 58 can be exempted too (Satz 1 Nr. 2). The application is voluntary; the exemption applies from the start only if requested within {monate} months (§ 6 Abs. 4 SGB VI).", erst.unwrap_or_default())
             }),
+            freiwillig: true,
+            folge: Some(sp.pick(
+                "Applied for later, the exemption applies from the day the application is received (§ 6 Abs. 4 SGB VI).",
+                "Später beantragt, wirkt die Befreiung erst vom Eingang des Antrags an (§ 6 Abs. 4 SGB VI).",
+            ).into()),
             ..e(
                 "rentenversicherung_befreiung",
                 sp.pick("Exemption as a founder, on request", "Befreiung als Existenzgründer, auf Antrag").into(),
@@ -543,14 +565,20 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
             )
         });
     }
-    if hat(OneClient) {
+    // Only for Nr. 9 or when the person asks (kb, "Folgen für die Software").
+    if hat(OneClient) || s.statusfrage {
         let monate = w.ganz("statusfeststellung_monate");
         v.push(Eintrag {
             hinweis: Some(if de {
-                format!("Ob du selbständig bist oder beschäftigt (Scheinselbständigkeit), stellt Decuma nicht fest. Auf Antrag klärt es die Deutsche Rentenversicherung Bund im Statusfeststellungsverfahren (§ 7a SGB IV); für den späteren Beginn einer Versicherungspflicht nach § 7a Abs. 5 SGB IV stellst du den Antrag innerhalb von {monate} Monat nach der Aufnahme.")
+                format!("Ob du selbständig bist oder beschäftigt (Scheinselbständigkeit), stellt Decuma nicht fest. Auf Antrag klärt es die Deutsche Rentenversicherung Bund im Statusfeststellungsverfahren (§ 7a SGB IV); für den späteren Beginn einer Versicherungspflicht nach § 7a Abs. 5 SGB IV stellst du den freiwilligen Antrag innerhalb von {monate} Monat nach der Aufnahme.")
             } else {
-                format!("Decuma does not decide whether you are self-employed or employed (Scheinselbständigkeit). On request the Deutsche Rentenversicherung Bund settles it in the Statusfeststellungsverfahren (§ 7a SGB IV); for a later start of compulsory insurance under § 7a Abs. 5 SGB IV, apply within {monate} month of taking up the activity.")
+                format!("Decuma does not decide whether you are self-employed or employed (Scheinselbständigkeit). On request the Deutsche Rentenversicherung Bund settles it in the Statusfeststellungsverfahren (§ 7a SGB IV); for a later start of compulsory insurance under § 7a Abs. 5 SGB IV, make the voluntary application within {monate} month of taking up the activity.")
             }),
+            freiwillig: true,
+            folge: Some(sp.pick(
+                "Applied for later, the application is still possible; a finding of employment then does not start only on the day of the decision (§ 7a Abs. 5 SGB IV).",
+                "Später beantragt, ist der Antrag weiter möglich; eine festgestellte Beschäftigung beginnt dann nicht erst mit der Bekanntgabe der Entscheidung (§ 7a Abs. 5 SGB IV).",
+            ).into()),
             ..e(
                 "statusfeststellung",
                 sp.pick("Statusfeststellung, on request", "Statusfeststellung, auf Antrag").into(),
@@ -566,7 +594,10 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
         // Unknown first start: a beginner (the limit does not apply), never the other way round.
         let anfang_bis = s.kuenstlerisch_seit.map(|d| d + Months::new(12 * jahre));
         let anfaenger = anfang_bis.is_none_or(|b| NaiveDate::from_ymd_opt(jahr, 1, 1).is_some_and(|j| j < b));
-        let frei = !anfaenger && s.arbeitseinkommen.is_some_and(|x| x <= w.betrag("ksk_grenze"));
+        let unter = !anfaenger && s.arbeitseinkommen.is_some_and(|x| x <= w.betrag("ksk_grenze"));
+        // "voraussichtlich versicherungsfrei" only after the beginner years, for the whole year and
+        // without an existing insurance; else "möglich" (§ 3 Abs. 1 to 3 KSVG; lohn-selbst-005).
+        let frei = unter && s.ksk_versichert == Some(false) && s.ganzes_jahr;
         let mut h = sp
             .pick(
                 "By your answer possibly insured for pension, health and long-term care through the Künstlersozialkasse (§ 1 KSVG), if you work as an artist or publicist for gain, not only temporarily, with at most one employee (trainees and geringfügig Beschäftigte do not count). The Künstlersozialkasse decides whether the activity is artistic or publicist.",
@@ -587,12 +618,23 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
                     .unwrap_or_default()
             ),
             (false, true) => format!(
-                " Bei einem voraussichtlichen Arbeitseinkommen bis {grenze} im Jahr besteht keine Versicherungspflicht nach dem KSVG (§ 3 Abs. 1 KSVG)."
+                " Bei einem voraussichtlichen Arbeitseinkommen bis {grenze} im Jahr kann die Versicherungspflicht nach dem KSVG entfallen (§ 3 Abs. 1 KSVG)."
             ),
             (false, false) => format!(
-                " With an expected Arbeitseinkommen up to {grenze} a year there is no compulsory insurance under the KSVG (§ 3 Abs. 1 KSVG)."
+                " With an expected Arbeitseinkommen up to {grenze} a year the compulsory insurance under the KSVG can end (§ 3 Abs. 1 KSVG)."
             ),
         };
+        if unter && s.ksk_versichert == Some(true) {
+            h += sp.pick(
+                " You are insured through the Künstlersozialkasse already: the insurance continues as long as the Arbeitseinkommen stays at or below the limit no more than twice in six calendar years (§ 3 Abs. 3 KSVG). The Künstlersozialkasse counts the years and decides.",
+                " Du bist nach deiner Angabe schon über die Künstlersozialkasse versichert: Die Versicherung bleibt, solange das Arbeitseinkommen nicht mehr als zweimal in sechs Kalenderjahren die Grenze nicht übersteigt (§ 3 Abs. 3 KSVG). Die Jahre zählt und entscheidet die Künstlersozialkasse.",
+            );
+        } else if unter && !s.ganzes_jahr {
+            h += sp.pick(
+                " Working only part of the year, the limit is reduced accordingly (§ 3 Abs. 1 Satz 2 KSVG); the Künstlersozialkasse decides.",
+                " Bist du nur in einem Teil des Jahres tätig, ist die Grenze entsprechend herabgesetzt (§ 3 Abs. 1 Satz 2 KSVG); das entscheidet die Künstlersozialkasse.",
+            );
+        }
         h += sp.pick(
             " You bear half of the contributions; the share of a month is due on the fifth of the month after (§§ 15, 16, 16a KSVG).",
             " Du trägst die Hälfte der Beiträge; der Anteil eines Monats ist am Fünften des Folgemonats fällig (§§ 15, 16, 16a KSVG).",
@@ -612,14 +654,19 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
                     "What Arbeitseinkommen do you expect in {jahr} from the artistic or publicist activity? State expected_artistic_income with obligation.set_inputs."
                 )
             })
+        } else if unter && s.ksk_versichert.is_none() {
+            Some(sp.pick(
+                "Are you currently insured through the Künstlersozialkasse? State insured_through_ksk with obligation.set_inputs.",
+                "Bist du derzeit über die Künstlersozialkasse versichert?",
+            ).to_string())
         } else {
             None
         };
         v.push(Eintrag {
             grund: frei.then(|| if de {
-                format!("Nach deiner Angabe voraussichtliches Arbeitseinkommen {jahr} bis {grenze} nach der Berufsanfängerzeit: dann versicherungsfrei (§ 3 Abs. 1 KSVG), außer eine bestehende Versicherung bleibt, weil die Grenze nicht mehr als zweimal in sechs Kalenderjahren unterschritten wird (§ 3 Abs. 3 KSVG). Das entscheidet die Künstlersozialkasse.")
+                format!("Nach deiner Angabe voraussichtliches Arbeitseinkommen {jahr} bis {grenze} über das ganze Jahr, nach der Berufsanfängerzeit und ohne bestehende Versicherung: voraussichtlich versicherungsfrei (§ 3 Abs. 1 KSVG). Die Berufsanfängerzeit verlängert sich um Zeiten ohne Versicherungspflicht nach dem KSVG (§ 3 Abs. 2 Satz 2 KSVG); ob das bei dir so ist und ob du versicherungsfrei bist, entscheidet die Künstlersozialkasse.")
             } else {
-                format!("By your answer an expected Arbeitseinkommen {jahr} up to {grenze} after the beginner years: then free of compulsory insurance (§ 3 Abs. 1 KSVG), unless an existing insurance continues because the limit is missed no more than twice in six calendar years (§ 3 Abs. 3 KSVG). The Künstlersozialkasse decides.")
+                format!("By your answer an expected Arbeitseinkommen {jahr} up to {grenze} over the whole year, after the beginner years and without an existing insurance: probably free of compulsory insurance (§ 3 Abs. 1 KSVG). The beginner years are extended by times without compulsory insurance under the KSVG (§ 3 Abs. 2 Satz 2 KSVG); whether that applies to you and whether you are free of it, the Künstlersozialkasse decides.")
             }),
             hinweis: (!frei).then_some(h),
             frage: frage.filter(|_| !frei),

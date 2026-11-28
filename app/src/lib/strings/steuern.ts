@@ -4,6 +4,7 @@ export const STEUERN = {
   'steuern.hinweise.tip': { de: 'Was Decuma aus deinen Büchern errechnet und dir zeigt. Ein Hinweis entscheidet nichts.', en: 'A Hinweis is a note computed from your books, with where it comes from. It decides nothing.' },
   'steuern.laedt': { de: 'Wird geladen …', en: 'Loading …' },
   'steuern.schritte': { de: '{n} von {m} Schritten', en: '{n} of {m} steps' },
+  'frist.betrag': { de: 'zu zahlen', en: 'to pay' },
   'frist.ueberfaellig': { de: '{n} {n?Frist ist|Fristen sind} überfällig.', en: '{n} {n?Frist is|Fristen are} overdue.' },
   'meldungen.gruppe.jahr': { de: '{jahr} · Jahresabschluss und Jahreserklärungen', en: '{jahr} · Jahresabschluss and yearly returns' },
   'hw.leer': { de: 'Zurzeit gibt es keine Hinweise.', en: 'There are no Hinweise at the moment.' },

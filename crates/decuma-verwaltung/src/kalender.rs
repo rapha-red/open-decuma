@@ -138,6 +138,14 @@ pub struct KalenderEintrag {
     #[serde(rename = "question")]
     pub frage: Option<String>,
     pub norm: String,
+    /// A voluntary application, not a duty: missing its day costs only an effect, said in `notice`
+    /// once the day has passed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub voluntary: bool,
+    /// What missing the day of a voluntary application costs (its Frist's `folge`).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub folge: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -167,8 +175,10 @@ const JAEHRLICH: [&str; 4] = [
 ];
 
 /// The answers of `AngabenPayload`; the table also holds other keys (zurueckgelegt:*, gruendung).
-const ANGABEN: [&str; 12] = [
+const ANGABEN: [&str; 14] = [
     "pension_groups",
+    "insured_through_ksk",
+    "asks_about_employment_status",
     "employs_insured_staff",
     "self_employed_since",
     "artistic_activity_since",
@@ -319,12 +329,19 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         beginn: datum("self_employed_since"),
         kuenstlerisch_seit: datum("artistic_activity_since"),
         arbeitseinkommen: jahreswert("expected_artistic_income", jahr),
+        ksk_versichert: a.get("insured_through_ksk").and_then(Value::as_bool),
+        // Whole year: active since 1 January at the latest; an unknown start is not taken as one.
+        ganzes_jahr: datum("self_employed_since")
+            .or(datum("artistic_activity_since"))
+            .is_some_and(|d| d <= jan),
+        statusfrage: ja("asks_about_employment_status"),
     };
     let sv_eintraege = if selbststaendig {
         p::sozialversicherung(&w, jahr, &sv_angaben, sp)
     } else {
         vec![]
     };
+    let heute = ctx.heute();
     let (sv, se) = p::intrastat_schwellen(&w);
     let mut eintraege: Vec<KalenderEintrag> = p::kalender(&w, jahr, &f, ctx.sprache)
         .into_iter()
@@ -401,7 +418,13 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                     .frage
                     .or_else(|| p::frage(sp, &e.id).filter(|_| e.eintrag).map(String::from))
                     .filter(|_| zurueck.is_none()),
-                hinweis: gefunden.or(e.hinweis),
+                // A voluntary application after its day: the consequence, never "missed".
+                hinweis: match (gefunden.or(e.hinweis), e.folge.clone().filter(|_| e.datum.is_some_and(|d| d < heute))) {
+                    (Some(h), Some(f)) => Some(format!("{h} {f}")),
+                    (h, f) => h.or(f),
+                },
+                voluntary: e.freiwillig,
+                folge: e.folge,
                 zurueckgelegt: zurueck.or_else(|| {
                     (!e.eintrag).then(|| e.grund.unwrap_or_else(|| nicht_grund(sp, &e.id).to_string()))
                 }),
@@ -472,6 +495,8 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 zurueckgelegt: zurueck,
                 frage,
                 verweis: (!aussen).then(|| format!("#/steuern/jahresabschluss/{}", jahr - 1)),
+                voluntary: false,
+                folge: None,
                 norm: w
                     .norm(if id == "feststellung" {
                         "feststellung_monate_klein"
@@ -815,6 +840,13 @@ pub struct AngabenPayload {
     /// The expected Arbeitseinkommen in `year` from the artistic or publicist activity.
     #[serde(default)]
     pub expected_artistic_income: Option<Betrag>,
+    /// Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).
+    #[serde(default)]
+    pub insured_through_ksk: Option<bool>,
+    /// The person asks whether she is self-employed or employed (Scheinselbständigkeit): the
+    /// Statusfeststellung is listed also without Nr. 9.
+    #[serde(default)]
+    pub asks_about_employment_status: Option<bool>,
 }
 
 pub struct AngabenSetzen;
@@ -843,6 +875,8 @@ impl Command for AngabenSetzen {
             ("employs_insured_staff", p.employs_insured_staff.map(Value::from)),
             ("self_employed_since", p.self_employed_since.map(|d| json!(d))),
             ("artistic_activity_since", p.artistic_activity_since.map(|d| json!(d))),
+            ("insured_through_ksk", p.insured_through_ksk.map(Value::from)),
+            ("asks_about_employment_status", p.asks_about_employment_status.map(Value::from)),
         ] {
             if let Some(v) = v {
                 angabe_schreiben(ctx, k, Some(v)).await?;
@@ -957,6 +991,8 @@ fn frist(
         bescheid_id: None,
         anlagen: vec![],
         conditional: false,
+        amount: None,
+        voluntary: false,
     }
 }
 
@@ -993,17 +1029,20 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         let folge = if e.id == "offenlegung" {
             Some(ordnungsgeld_text(ctx.sprache, &werte(ctx, "offenlegung", jan).await?))
         } else {
-            None
+            e.folge.clone()
         };
-        out.push(frist(
-            ctx,
-            &e.id,
-            e.pflicht.clone(),
-            e.von.unwrap_or(bis),
-            bis,
-            w.norm(regel),
-            folge,
-        ));
+        out.push(fristen::Frist {
+            voluntary: e.voluntary,
+            ..frist(
+                ctx,
+                &e.id,
+                e.pflicht.clone(),
+                e.von.unwrap_or(bis),
+                bis,
+                w.norm(regel),
+                folge,
+            )
+        });
     }
     Ok(out)
 }
