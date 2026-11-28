@@ -31,11 +31,21 @@ pub enum Art {
     Euer,
     Ebilanz,
     Feststellung,
+    /// The E-Bilanz of the Eröffnungsbilanz (§ 5b Abs. 1 Satz 4 EStG), a Meldung of the year of its day.
+    Eroeffnung,
 }
 
-pub const ARTEN: [Art; 5] = [Art::Kst, Art::Gewst, Art::Euer, Art::Ebilanz, Art::Feststellung];
+pub const ARTEN: [Art; 6] = [
+    Art::Kst,
+    Art::Gewst,
+    Art::Euer,
+    Art::Ebilanz,
+    Art::Feststellung,
+    Art::Eroeffnung,
+];
 pub const EUER: &str = "einnahmenueberschussrechnung";
 pub const EBILANZ: &str = "ebilanz";
+pub const EROEFFNUNG: &str = "eroeffnungsbilanz";
 
 impl Art {
     pub const fn meldungsart(self) -> &'static str {
@@ -45,6 +55,7 @@ impl Art {
             Art::Euer => EUER,
             Art::Ebilanz => EBILANZ,
             Art::Feststellung => crate::feststellung_befehle::FESTSTELLUNG,
+            Art::Eroeffnung => EROEFFNUNG,
         }
     }
     pub const fn kurz(self) -> &'static str {
@@ -54,6 +65,7 @@ impl Art {
             Art::Euer => "euer",
             Art::Ebilanz => "ebilanz",
             Art::Feststellung => "feststellung",
+            Art::Eroeffnung => EROEFFNUNG,
         }
     }
     pub fn titel(self) -> &'static str {
@@ -63,6 +75,7 @@ impl Art {
             Art::Euer => "Einnahmenüberschussrechnung",
             Art::Ebilanz => "E-Bilanz",
             Art::Feststellung => "Feststellungserklärung",
+            Art::Eroeffnung => "E-Bilanz der Eröffnungsbilanz",
         }
     }
     /// The Meldung: one per year; an Einnahmenüberschussrechnung of a Betrieb other than the main
@@ -72,6 +85,10 @@ impl Art {
             Some(b) => format!("{}-{jahr}-{b}", self.kurz()),
             None => format!("{}-{jahr}", self.kurz()),
         }
+    }
+    /// The E-Bilanz of a year or of the Eröffnungsbilanz: no portal form, handed in with a program.
+    pub const fn ebilanz(self) -> bool {
+        matches!(self, Art::Ebilanz | Art::Eroeffnung)
     }
     /// The KSt and GewSt input sheets follow the order of the scheme: the line numbers of the
     /// official forms are not part of the definition yet; the Feststellungserklärung has them for
@@ -191,6 +208,7 @@ async fn berechnen(ctx: &mut Ctx, art: Art, jahr: i32, betrieb: Option<Uuid>) ->
         Art::Euer => crate::euer_befehle::als_meldung(ctx, jahr, betrieb).await,
         Art::Ebilanz => crate::ebilanz_befehle::als_meldung(ctx, jahr).await,
         Art::Feststellung => crate::feststellung_befehle::als_meldung(ctx, jahr).await,
+        Art::Eroeffnung => crate::eroeffnung::als_meldung(ctx, jahr).await,
     }
 }
 
@@ -211,6 +229,9 @@ impl Stand {
     fn zustand(&self) -> &'static str {
         if self.f.bereits_uebermittelt() {
             "uebermittelt"
+        } else if self.b.wartet.is_some() && self.art == Art::Eroeffnung {
+            // The file is not made yet (no Steuernummer, master data, the day itself).
+            "nicht_erzeugt"
         } else if self.b.wartet.is_some() {
             "wartet_auf_jahresabschluss"
         } else if self.f.gueltige(&self.hash).is_some() {
@@ -298,7 +319,9 @@ async fn stand(ctx: &mut Ctx, art: Art, jahr: i32, betrieb_id: Option<Uuid>) -> 
     }
     let hash = decuma_meldung::hash(&stand);
     let f = Fakten::laden(ctx, &name, gesendet, version, &hash).await?;
-    let frist = frist(ctx, jahr).await?;
+    // § 242 HGB and § 5b EStG name no Frist for the Eröffnungsbilanz (kb verwaltung/gruendung-steuerliche-erfassung.md,
+    // open point there): none is shown.
+    let frist = if art == Art::Eroeffnung { None } else { frist(ctx, jahr).await? };
     Ok(Stand {
         art,
         jahr,
@@ -404,7 +427,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
             "Nichts zu tun; die Erklärung ist übermittelt.",
         ),
         (_, Some(w), _) => naechster(w, sp),
-        ("freigegeben", _, _) if s.art == Art::Ebilanz => tx(
+        ("freigegeben", _, _) if s.art.ebilanz() => tx(
             sp,
             "Hand in the E-Bilanz with a program that has the official interface and record the Transferticket.",
             "E-Bilanz mit einem Programm mit amtlicher Schnittstelle abgeben und das Transferticket festhalten",
@@ -423,6 +446,11 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
         _ => tx(sp, "Check the values and release.", "Werte prüfen und freigeben"),
     };
     let abgabe = match s.art {
+        Art::Eroeffnung => tx(
+            sp,
+            "The E-Bilanz of the Eröffnungsbilanz has no form in Mein ELSTER; it is handed in with a program that has the official interface.",
+            "Für die E-Bilanz der Eröffnungsbilanz gibt es kein Formular in Mein ELSTER; sie wird mit einem Programm mit amtlicher Schnittstelle abgegeben.",
+        ),
         Art::Ebilanz => tx(
             sp,
             "The E-Bilanz cannot be entered in Mein ELSTER; it is handed in with a program that has the official interface.",
@@ -435,6 +463,7 @@ fn ausgabe(s: &Stand, sp: Sprache) -> Jahresmeldung {
         ),
     };
     let frist_bezeichnung = match s.art {
+        Art::Eroeffnung => String::new(),
         Art::Ebilanz => tx(
             sp,
             "The Frist of the Körperschaftsteuererklärung",
@@ -504,6 +533,7 @@ impl<const A: usize> Command for Lesen<A> {
         "euer.get",
         "ebilanz.get",
         "feststellungserklaerung.get",
+        "opening_ebilanz.get",
     ][A];
     const DESCRIPTION: &'static str = [
         "The Körperschaftsteuererklärung of a year as a Meldung: the scheme from the stored Jahresabschluss to the tax with norm and origin per line, the Angaben, the open Rückfragen and the flags, the final payment or refund, the Frist, the state and the hash to release. Before the Jahresabschluss is aufgestellt: wartet_auf_jahresabschluss.",
@@ -511,6 +541,7 @@ impl<const A: usize> Command for Lesen<A> {
         "The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet.",
         "The E-Bilanz of a year as a Meldung over the stored Jahresabschluss: the positions of the official taxonomy with their values (NIL where a Mussfeld has none), the checks (Aktiva equals Passiva, the result of the GuV equals the Bilanz), the Kontennachweis with the labels that reach the Finanzamt, the share of catch-all positions, the state and the hash to release.",
         "The Feststellungserklärung of a Personengesellschaft (GbR, OHG, KG) of a year as a Meldung: the laufende Einkünfte of the company (Einnahmenüberschussrechnung or stored Jahresabschluss), Vorab first and the rest by the key, the Sonderbereich per Gesellschafter (Sondervergütungen booked as expense come back as Sonderbetriebseinnahme), Zeilen 103 to 106 of the Anlage FE-G or 73 to 76 of the Anlage FE-S per Beteiligter, the sum equal to the company, the share of the Gewerbesteuer-Messbetrag in percent and the Messbetrag and Gewerbesteuer from the recorded Bescheide; the open questions (filing.set_input: gewinnverteilung, zahlung.<buchung_id>, schuldzinsen, ergaenzungsbilanz, gesellschafterwechsel) and every case outside the core path as nicht_unterstuetzt with its next step.",
+        "The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release. nicht_erzeugt while the file cannot be made yet (no Steuernummer: transmit after receiving it; master data; the day itself); a case the file is not made for (fixed assets, Erfolgskonten) as nicht_unterstuetzt with its next step. The file: opening_balance_sheet.export_ebilanz.",
     ][A];
     const KIND: Kind = Kind::Query;
     type Payload = JahrPayload;
@@ -570,6 +601,7 @@ impl<const A: usize> Command for Freigeben<A> {
         "euer.release",
         "ebilanz.release",
         "feststellungserklaerung.release",
+        "opening_ebilanz.release",
     ][A];
     const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -738,6 +770,7 @@ impl<const A: usize> Command for Uebermitteln<A> {
         "euer.transmit",
         "",
         "feststellungserklaerung.transmit",
+        "",
     ][A];
     const DESCRIPTION: &'static str = "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -840,7 +873,7 @@ fn wirkung(s: &Stand, am: NaiveDate, sp: Sprache) -> Vermerkt {
             "The profit goes into the Einkommensteuererklärung.",
             "Der Gewinn geht in die Einkommensteuererklärung ein.",
         ),
-        Art::Ebilanz => tx(
+        Art::Ebilanz | Art::Eroeffnung => tx(
             sp,
             "The E-Bilanz is recorded as handed in.",
             "Die E-Bilanz ist als abgegeben vermerkt.",
@@ -881,6 +914,7 @@ impl<const A: usize> Command for Vermerken<A> {
         "euer.mark_as_transmitted",
         "",
         "feststellungserklaerung.mark_as_transmitted",
+        "",
     ][A];
     const DESCRIPTION: &'static str = "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -942,6 +976,7 @@ impl<const A: usize> Command for ExternErfassen<A> {
         "euer.record_external",
         "ebilanz.record_external",
         "feststellungserklaerung.record_external",
+        "opening_ebilanz.record_external",
     ][A];
     const DESCRIPTION: &'static str = "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
@@ -1033,6 +1068,9 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
         entry::<Uebermitteln<4>>(),
         entry::<Vermerken<4>>(),
         entry::<ExternErfassen<4>>(),
+        entry::<Lesen<5>>(),
+        entry::<Freigeben<5>>(),
+        entry::<ExternErfassen<5>>(),
     ]
 }
 

@@ -312,6 +312,68 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     Ok(x)
 }
 
+/// The sender of the ELSTER data set: the installation's own Hersteller-ID (ERiC needs it, also for a
+/// check without sending) and, for a test case, the Testmerker.
+pub struct Absender<'a> {
+    pub hersteller_id: &'a str,
+    pub testmerker: Option<&'a str>,
+    pub datenlieferant: &'a str,
+}
+
+/// The one writer of the ELSTER envelope of the E-Bilanz (Verfahren ElsterBilanz, Datenart Bilanz;
+/// kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Einbettung für ERiC und Übermittlung"): the
+/// Empfänger `F` is the Finanzamt of the Steuernummer, its first four digits (Regelliste 170205001),
+/// and `stichtag` (YYYYMMTT) is the Bilanzstichtag of the instance (Leitfaden B.2.2); the instance
+/// follows it unchanged. Golden file tests/fixtures/elster/ebilanz-huelle-eroeffnung.xml, checked by
+/// scripts/orakel/elster-pruefen.sh.
+pub fn huelle(a: &Absender, steuernummer: &str, stichtag: NaiveDate, instanz: &str) -> String {
+    let instanz = instanz
+        .strip_prefix(r#"<?xml version="1.0" encoding="UTF-8"?>"#)
+        .unwrap_or(instanz)
+        .trim();
+    let testmerker = a
+        .testmerker
+        .map(|t| format!("\n    <Testmerker>{}</Testmerker>", esc(t)))
+        .unwrap_or_default();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<Elster xmlns="http://www.elster.de/elsterxml/schema/v11">
+  <TransferHeader version="11">
+    <Verfahren>ElsterBilanz</Verfahren>
+    <DatenArt>Bilanz</DatenArt>
+    <Vorgang>send-Auth</Vorgang>{testmerker}
+    <HerstellerID>{}</HerstellerID>
+    <DatenLieferant>{}</DatenLieferant>
+    <Datei>
+      <Verschluesselung>CMSEncryptedData</Verschluesselung>
+      <Kompression>GZIP</Kompression>
+      <TransportSchluessel/>
+    </Datei>
+    <VersionClient>Decuma</VersionClient>
+  </TransferHeader>
+  <DatenTeil>
+    <Nutzdatenblock>
+      <NutzdatenHeader version="11">
+        <NutzdatenTicket>1</NutzdatenTicket>
+        <Empfaenger id="F">{}</Empfaenger>
+      </NutzdatenHeader>
+      <Nutzdaten>
+        <ebilanz:EBilanz xmlns:ebilanz="http://rzf.fin-nrw.de/RMS/EBilanz/2016/XMLSchema" version="000002">
+          <ebilanz:stichtag>{}</ebilanz:stichtag>
+{instanz}
+        </ebilanz:EBilanz>
+      </Nutzdaten>
+    </Nutzdatenblock>
+  </DatenTeil>
+</Elster>
+"#,
+        esc(a.hersteller_id),
+        esc(a.datenlieferant),
+        steuernummer.get(..4).unwrap_or_default(),
+        stichtag.format("%Y%m%d"),
+    )
+}
+
 /// The GCD Mussfelder of a GmbH the pre-check requires (Leitfaden B.14.3.1; ja-ebilanz-014).
 const GCD_MUSS: &[&str] = &[
     "genInfo.report.id.reportStatus",

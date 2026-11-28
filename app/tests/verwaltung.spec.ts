@@ -177,7 +177,7 @@ test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freig
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '5400081508159', street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
   await page.reload()
   await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('25.000,00')
-  await expect(page.getByTestId('eb-weg')).toContainText('das Senden folgt, wenn der Weg über ERiC verfügbar ist')
+  await expect(page.getByTestId('eb-weg')).toContainText('Mein ELSTER hat dafür kein Formular')
   await page.getByLabel('Form').selectOption('kleinst')
   await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('Umlaufvermögen')
   let dl = page.waitForEvent('download')
@@ -188,6 +188,12 @@ test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freig
   expect((await dl).suggestedFilename()).toBe('ebilanz-eroeffnungsbilanz-2027-01-04.xml')
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
   await a11y(page)
+  await keinQuerscrollen(page)
+  // #199: the E-Bilanz of the Eröffnungsbilanz as a Meldung to release (bound to its hash)
+  await page.getByTestId('eb-meldung').click()
+  await expect(page.getByRole('heading', { name: 'E-Bilanz der Eröffnungsbilanz' })).toBeVisible()
+  await expect(page.getByText('25.000,00').first()).toBeVisible()
+  await expect(page.getByTestId('ebilanz-datei')).toBeVisible()
   await keinQuerscrollen(page)
 
   // An Antrag with the Steuernummer now in the master data.

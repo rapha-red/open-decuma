@@ -6,7 +6,7 @@
   // table. The Umsatzsteuererklärung adds the Abstimmung with the Voranmeldungen.
   import { t, datum } from '../lib/i18n.svelte'
   import { geld, typedNumber } from '../lib/buch'
-  import { jahrMeldung, sichtLesen, angabeSetzen, einkunftsart, prozent, JANEIN, auswahl, type Sicht } from '../lib/jahr'
+  import { jahrMeldung, ohneFormular, sichtLesen, angabeSetzen, einkunftsart, prozent, JANEIN, auswahl, type Sicht } from '../lib/jahr'
   import { zustandText, zustandKlasse } from '../lib/steuern'
   import type { Key } from '../lib/strings'
   import Naechster from '../lib/Naechster.svelte'
@@ -38,8 +38,8 @@
   })
 
   const titel = $derived(j ? t(`je.titel.${j.art}` as Key, { jahr: j.jahr }) : id)
-  const wartet = $derived(m?.zustand === 'wartet_auf_jahresabschluss')
-  const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
+  const wartet = $derived(m?.zustand === 'wartet_auf_jahresabschluss' || m?.zustand === 'nicht_erzeugt')
+  const zustand = $derived(wartet ? t(m?.zustand === 'nicht_erzeugt' ? 'je.zustand.nicht_erzeugt' : 'je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
   // A line without a value while the question it depends on is open reads "Noch offen", never "entfällt"
@@ -51,15 +51,15 @@
   const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
   /** The E-Bilanz lists every position of the taxonomy; the ones without a value (NIL) stay behind a switch. */
   let alle = $state(false)
-  const sichtbar = $derived(!m ? [] : j?.art === 'ebilanz' && !alle ? m.zeilen.filter((z) => z.wert !== null) : m.zeilen)
+  const sichtbar = $derived(!m ? [] : !!j && ohneFormular(j.art) && !alle ? m.zeilen.filter((z) => z.wert !== null) : m.zeilen)
   const ohneWert = $derived(m ? m.zeilen.length - m.zeilen.filter((z) => z.wert !== null).length : 0)
   const blockiert = $derived(wartet || !!m?.nichtUnterstuetzt)
   /** The data file of the E-Bilanz for a program with the official interface: once no question is open. */
-  const mitDatei = $derived(j?.art === 'ebilanz' && !!m && !blockiert && !m.rueckfragen.length)
+  const mitDatei = $derived(!!j && ohneFormular(j.art) && !!m && !blockiert && !m.rueckfragen.length)
   async function datei() {
     error = null
     try {
-      const d = await query('ebilanz.file', { year: j!.jahr })
+      const d = j!.art === 'eroeffnungsbilanz' ? await query('opening_balance_sheet.export_ebilanz', {}) : await query('ebilanz.file', { year: j!.jahr })
       speichern(new Blob([d.content], { type: d.media_type }), d.file_name)
     } catch (e) {
       error = e
@@ -352,7 +352,7 @@
         {/if}
       </table>
       {#if !m.zeilen.length}<p class="quiet">{t('je.leer')}</p>{/if}
-      {#if j.art === 'ebilanz' && ohneWert}<p class="small"><button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'je.eb.nil.aus' : 'je.eb.nil.an', { n: ohneWert })}</button></p>{/if}
+      {#if ohneFormular(j.art) && ohneWert}<p class="small"><button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'je.eb.nil.aus' : 'je.eb.nil.an', { n: ohneWert })}</button></p>{/if}
     </div>
 
     <div class="actions left cta">
