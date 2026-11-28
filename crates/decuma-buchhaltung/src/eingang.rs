@@ -238,7 +238,11 @@ impl Command for QualityLimits {
     type Payload = Leer;
     type Output = Limits;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Limits, Error> {
-        Ok(ctx.services.get::<Grenzen>().map(|g| g.quality.clone()).unwrap_or_default())
+        Ok(ctx
+            .services
+            .get::<Grenzen>()
+            .map(|g| g.quality.clone())
+            .unwrap_or_default())
     }
 }
 
@@ -794,7 +798,10 @@ impl Command for Einliefern {
         {
             let (en, de) = problem.why();
             let (en, de) = if seiten.len() == 1 {
-                (format!("Please capture it again: {en}"), format!("Bitte neu aufnehmen: {de}"))
+                (
+                    format!("Please capture it again: {en}"),
+                    format!("Bitte neu aufnehmen: {de}"),
+                )
             } else {
                 (
                     format!("Please capture page {} again: {en}", i + 1),
@@ -948,8 +955,14 @@ pub(crate) async fn mit_port_lesen(
         let (en, de) = problem.why();
         ctx.warn(
             "retake",
-            &format!("Page {} was not read: {en} Capture it again, or enter the data of the Beleg.", i + 1),
-            &format!("Seite {} wurde nicht gelesen: {de} Nimm sie neu auf oder erfasse die Daten des Belegs.", i + 1),
+            &format!(
+                "Page {} was not read: {en} Capture it again, or enter the data of the Beleg.",
+                i + 1
+            ),
+            &format!(
+                "Seite {} wurde nicht gelesen: {de} Nimm sie neu auf oder erfasse die Daten des Belegs.",
+                i + 1
+            ),
         );
         return Ok(None);
     }
@@ -1619,7 +1632,7 @@ pub struct SeiteInfo {
     pub medientyp: String,
     #[serde(rename = "size")]
     pub groesse: i64,
-    /// SHA-256 of the prepared copy the reading port receives (ADR 0053), hex; the page's own
+    /// SHA-256 of the prepared copy the reading port receives, hex; the page's own
     /// hash when nothing was prepared.
     pub content_hash: String,
 }

@@ -3,7 +3,8 @@
 import type { Schemas } from './api'
 
 export type Hinweis = 'naeher' | 'rand' | 'dunkel' | 'blend' | 'ruhig' | 'gut'
-export type Limits = Schemas['Limits']
+// The instance always answers every limit (the schema marks them optional for the input side).
+export type Limits = Required<Schemas['Limits']>
 
 /** The hint for one frame (RGBA pixels, as a canvas gives them). */
 export function hinweis(d: ImageData, l: Limits): Hinweis {

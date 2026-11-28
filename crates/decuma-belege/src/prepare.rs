@@ -48,7 +48,7 @@ pub struct Quality {
 }
 
 /// The limits of the quality gate. Every field has a default; the installation sets them with
-/// `DECUMA_CAPTURE_LIMITS` (docs/self-hosting.md).
+/// `DECUMA_CAPTURE_LIMITS`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
@@ -147,14 +147,19 @@ impl Limits {
 
     /// The first page (0-based) of a document below the limits, with why: one page refuses all.
     pub fn check_pages<'a>(&self, pages: impl IntoIterator<Item = &'a Quality>) -> Option<(usize, Problem)> {
-        pages.into_iter().enumerate().find_map(|(i, q)| Some((i, self.check(q)?)))
+        pages
+            .into_iter()
+            .enumerate()
+            .find_map(|(i, q)| Some((i, self.check(q)?)))
     }
 
     /// From `key=value` pairs separated by commas, over the defaults.
     pub fn parse(s: &str) -> Result<Self, String> {
         let mut l = Self::default();
         for pair in s.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-            let (k, v) = pair.split_once('=').ok_or_else(|| format!("{pair:?} is not key=value"))?;
+            let (k, v) = pair
+                .split_once('=')
+                .ok_or_else(|| format!("{pair:?} is not key=value"))?;
             let f = || v.trim().parse::<f32>().map_err(|_| format!("{k}: {v:?} is no number"));
             match k.trim() {
                 "min_side" => l.min_side = v.trim().parse().map_err(|_| format!("min_side: {v:?} is no number"))?,
@@ -456,7 +461,12 @@ pub fn rotate(src: &RgbImage, degrees: f32) -> RgbImage {
         let (x0, y0) = (sx as u32, sy as u32);
         let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
         let (fx, fy) = (sx - x0 as f32, sy - y0 as f32);
-        let (a, b, cc, d) = (src.get_pixel(x0, y0), src.get_pixel(x1, y0), src.get_pixel(x0, y1), src.get_pixel(x1, y1));
+        let (a, b, cc, d) = (
+            src.get_pixel(x0, y0),
+            src.get_pixel(x1, y0),
+            src.get_pixel(x0, y1),
+            src.get_pixel(x1, y1),
+        );
         *p = Rgb(std::array::from_fn(|i| {
             let top = a.0[i] as f32 * (1.0 - fx) + b.0[i] as f32 * fx;
             let bottom = cc.0[i] as f32 * (1.0 - fx) + d.0[i] as f32 * fx;
@@ -477,9 +487,8 @@ fn stretch(page: &mut RgbImage) {
     if hi <= lo || (lo == 0 && hi == 255) {
         return;
     }
-    let lut: [u8; 256] = std::array::from_fn(|v| {
-        ((v as f32 - lo as f32) * 255.0 / (hi - lo) as f32).clamp(0.0, 255.0) as u8
-    });
+    let lut: [u8; 256] =
+        std::array::from_fn(|v| ((v as f32 - lo as f32) * 255.0 / (hi - lo) as f32).clamp(0.0, 255.0) as u8);
     for p in page.pixels_mut() {
         p.0 = p.0.map(|v| lut[v as usize]);
     }

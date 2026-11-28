@@ -16,6 +16,7 @@
   import { privat } from '../lib/app.svelte'
   import { query } from '../lib/api'
   import { hinweis, type Hinweis, type Limits } from '../lib/aufnahme'
+  import type { Key } from '../lib/strings'
   import { toast } from '../lib/toast.svelte'
   import { ablage } from '../lib/startseite.svelte'
   import { liefern, neueKarte, ARTEN } from '../lib/belege.svelte'
@@ -97,7 +98,7 @@
     const probe = document.createElement('canvas')
     ;(async () => {
       try {
-        grenzen = await query('file.quality_limits', {})
+        grenzen = (await query('file.quality_limits', {})) as Limits
         strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false })
         if (aus) return strom.getTracks().forEach((t) => t.stop())
         video!.srcObject = strom
@@ -179,7 +180,7 @@
       <!-- svelte-ignore a11y_media_has_caption -->
       <video bind:this={video} playsinline muted aria-label={t('k3.sucher')} hidden={!live}></video>
       {#if live}
-        <p class="tipp" class:gut={tipp === 'gut'} role="status">{t(tipp ? `k3.h.${tipp}` : 'scan.hinweis')}</p>
+        <p class="tipp" class:gut={tipp === 'gut'} role="status">{t(tipp ? (`k3.h.${tipp}` as Key) : 'scan.hinweis')}</p>
       {:else}
         <Icon name="kamera" size={40} />
         <p>{t('scan.hinweis')}</p>

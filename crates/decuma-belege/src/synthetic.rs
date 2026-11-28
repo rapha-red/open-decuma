@@ -57,7 +57,11 @@ impl Capture {
     pub fn image(&self) -> RgbImage {
         let (w, h) = (self.width as f32, self.height as f32);
         let long = w.max(h) * self.scale;
-        let (dw, dh) = if self.landscape { (long, long / 1.414) } else { (long / 1.414, long) };
+        let (dw, dh) = if self.landscape {
+            (long, long / 1.414)
+        } else {
+            (long / 1.414, long)
+        };
         let (cx, cy) = (w / 2.0, h / 2.0 + self.shift * h);
         let (s, c) = self.angle.to_radians().sin_cos();
         let mut img = RgbImage::from_pixel(self.width, self.height, Rgb([self.background; 3]));
@@ -94,7 +98,12 @@ impl Capture {
         }
         let line = ((v - 0.08) / 0.04) as u32;
         let within = (v - 0.08) - line as f32 * 0.04 < 0.014;
-        let len = 0.25 + ((line.wrapping_mul(2_654_435_761).wrapping_add(self.seed.wrapping_mul(40_503))) % 60) as f32 / 100.0;
+        let len = 0.25
+            + ((line
+                .wrapping_mul(2_654_435_761)
+                .wrapping_add(self.seed.wrapping_mul(40_503)))
+                % 60) as f32
+                / 100.0;
         within && u < 0.08 + len
     }
 
@@ -102,12 +111,20 @@ impl Capture {
     pub fn bytes(&self) -> Vec<u8> {
         let img = self.image();
         let mut out = std::io::Cursor::new(vec![]);
-        let f = if self.format == "png" { image::ImageFormat::Png } else { image::ImageFormat::Jpeg };
+        let f = if self.format == "png" {
+            image::ImageFormat::Png
+        } else {
+            image::ImageFormat::Jpeg
+        };
         img.write_to(&mut out, f).expect("encode a synthetic capture");
         out.into_inner()
     }
 
     pub fn media_type(&self) -> &'static str {
-        if self.format == "png" { "image/png" } else { "image/jpeg" }
+        if self.format == "png" {
+            "image/png"
+        } else {
+            "image/jpeg"
+        }
     }
 }

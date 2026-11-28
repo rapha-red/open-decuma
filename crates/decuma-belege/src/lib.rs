@@ -103,7 +103,9 @@ impl Ablage {
             }
             Err(q) => (None, q),
         };
-        let hash = self.store(ctx, bytes, medientyp, Some((prepared.as_ref(), &quality))).await?;
+        let hash = self
+            .store(ctx, bytes, medientyp, Some((prepared.as_ref(), &quality)))
+            .await?;
         Ok((hash, Some((prepared, quality))))
     }
 

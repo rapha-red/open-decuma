@@ -71,19 +71,34 @@ fn capture_cases() {
                     })
             }
         };
-        if !ok || std::env::var("CAPTURE_VERBOSE").is_ok() {
-            let q: Vec<_> = prepared.iter().map(|p| (&p.quality, p.width, p.height)).collect();
-            failed.push(format!("{}: verdict {verdict:?}, measured {q:?}", f.id));
+        // CAPTURE_VERBOSE=1 prints every measurement, for tuning the limits.
+        let q: Vec<_> = prepared.iter().map(|p| (&p.quality, p.width, p.height)).collect();
+        let line = format!("{}: verdict {verdict:?}, measured {q:?}", f.id);
+        if std::env::var("CAPTURE_VERBOSE").is_ok() {
+            println!("{line}");
+        }
+        if !ok {
+            failed.push(line);
         }
     }
-    println!("capture cases: {} passed, {} failed", d.fall.len() - failed.len(), failed.len());
+    println!(
+        "capture cases: {} passed, {} failed",
+        d.fall.len() - failed.len(),
+        failed.len()
+    );
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// Acceptance: preparation under two seconds per page, for a 12 megapixel phone photo.
 #[test]
 fn twelve_megapixels_under_two_seconds() {
-    let c = Capture { width: 3000, height: 4000, angle: 5.0, scale: 0.8, ..Default::default() };
+    let c = Capture {
+        width: 3000,
+        height: 4000,
+        angle: 5.0,
+        scale: 0.8,
+        ..Default::default()
+    };
     let bytes = c.bytes();
     let t = std::time::Instant::now();
     let p = prepare(&bytes).unwrap_or_else(|q| panic!("not decoded {q:?}"));
@@ -96,6 +111,10 @@ fn twelve_megapixels_under_two_seconds() {
 /// The same bytes give the same prepared bytes (the content hash is stable).
 #[test]
 fn deterministic() {
-    let b = Capture { angle: 3.0, ..Default::default() }.bytes();
+    let b = Capture {
+        angle: 3.0,
+        ..Default::default()
+    }
+    .bytes();
     assert_eq!(prepare(&b).ok().unwrap().bytes, prepare(&b).ok().unwrap().bytes);
 }
