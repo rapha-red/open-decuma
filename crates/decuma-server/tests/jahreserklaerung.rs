@@ -1372,7 +1372,13 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|x| x["meldungsart"] != "umsatzsteuer_voranmeldung")
+                // The yearly returns; the hint on a missing Vorauszahlungsbescheid is verwaltung.rs's.
+                .filter(|x| {
+                    !matches!(
+                        x["meldungsart"].as_str(),
+                        Some("umsatzsteuer_voranmeldung" | "vorauszahlungsbescheid")
+                    )
+                })
                 .map(|x| {
                     (
                         x["meldungsart"].as_str().unwrap().to_string(),
