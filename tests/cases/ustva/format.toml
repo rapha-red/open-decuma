@@ -254,3 +254,46 @@ format = "ustva-werte"
 werte = [["50", "-100"], ["83", "0.00"]]
 [fall.erwartet]
 regel = "vorzeichen:50"
+
+# The whole ELSTER data set (envelope and Nutzdaten) against the official XSD and the rules of the
+# Jahresdokumentation UStVA 2026 (scripts/orakel/elster-pruefen.sh, ERiC documentation 45.1.5.0).
+# Synthetic files in tests/fixtures/elster/; run with DECUMA_ORAKEL=1, else skipped.
+
+[[fall]]
+id = "ustva.format.xml_gueltig"
+titel = "Datensatz UStVA 2026 mit Kopf, Steuernummer, Kennzahl 09 und 83: Schema und Regeln ohne Fehler"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle; foundation/elster-datenarten-und-uebermittlungswege.md#Weg 3: Schnittstelle ERiC"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-xml"
+datei = "tests/fixtures/elster/ustva-2026.xml"
+[fall.erwartet]
+gueltig = true
+
+[[fall]]
+id = "ustva.format.xml_ohne_kz83"
+titel = "Datensatz ohne Kennzahl 83: Regel UStVA_Kz83_Gesamtsaldo_Pflichtfeld (110085064)"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle (Kennzahl 83 Pflichtfeld; Was das Schema nicht prüft)"
+norm = "§ 18 Abs. 1 Satz 1 UStG; Vordruck USt 1 A 2026, Zeile 50"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-xml"
+datei = "tests/fixtures/elster/ustva-2026-ohne-kz83.xml"
+[fall.erwartet]
+regel = "110085064"
+
+[[fall]]
+id = "ustva.format.xml_kz83_ohne_cent"
+titel = "Kennzahl 83 in ganzen Euro: vom Schema abgewiesen"
+art = "format"
+quelle_kb = "umsatzsteuer/rundung-und-berechnung-voranmeldung.md#Elektronischer Datensatz und Prüfungen der Schnittstelle (Kennzahl 83: 1400 weist das Schema ab)"
+norm = "§ 18 Abs. 1 Satz 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+[fall.gegeben]
+format = "ustva-xml"
+datei = "tests/fixtures/elster/ustva-2026-kz83-ohne-cent.xml"
+[fall.erwartet]
+regel = "schema"

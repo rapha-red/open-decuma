@@ -155,7 +155,7 @@ while todo:
 binaries = {b for b in binaries if b[0] not in tested}
 cases = any(f.startswith("tests/cases/") or rule_data(f) for f in files) or "decuma-meldung" in tested or ("decuma-meldung", "cases") in binaries
 katalog = "decuma-einkommensteuer" in tested or ("decuma-einkommensteuer", "katalog") in binaries
-oracles = any(f.startswith(("tests/cases/golden/", "scripts/orakel/", "tests/fixtures/elsterfse/")) or rule_data(f) for f in files)
+oracles = any(f.startswith(("tests/cases/golden/", "scripts/orakel/", "tests/fixtures/elsterfse/", "tests/fixtures/elster/")) or rule_data(f) for f in files)
 regel = any(rule_data(f) for f in files)
 clippy = sorted(whole | {c for c, _ in binaries})
 filt = [f"package({c})" for c in sorted(tested)] + [f"binary_id({c}::{t})" for c, t in sorted(binaries - NO_NEXTEST)]
