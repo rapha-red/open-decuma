@@ -222,7 +222,7 @@
                   <label class="check"><input type="checkbox" checked={feld(a, 'kraftwagen') !== 'false'} onchange={(ev) => setze('arbeit', p.id, { kraftwagen: ev.currentTarget.checked })} /> <span class="term" use:tip={t('es.f.pkw.tip')}>{t('es.f.pkw')}</span><span class="sr"> {p.name}</span></label>
                   <!-- Once the days for both sides are stored, they alone count: the older field would disagree. -->
                   {#if !hoGesetzt[p.id]}{@render zahlfeld(`ho:${p.id}`, 'tageHomeoffice', feld(a, 'tage_zu_hause'), (x) => setze('arbeit', p.id, { tage_zu_hause: x }), t('es.tage'), p.name)}{/if}
-                  <HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} klappbar bind:gesetzt={hoGesetzt[p.id]} />
+                  <HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} klappbar ongesetzt={(x) => (hoGesetzt[p.id] = x)} />
                 </section>
               {/each}
             </div>

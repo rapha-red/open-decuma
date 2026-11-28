@@ -58,19 +58,19 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('Betrag folgt mit dem Vorauszahlungsbescheid')
   await keinQuerscrollen(page)
 
-  // Without a Vorauszahlungsbescheid one hint per Steuerart in the Fristen, also once passed (the
-  // Gewerbesteuer's first Termin is 15 February): title, text, the payment plan, the answer "none".
+  // Without a Vorauszahlungsbescheid one hint per Steuerart and year in the Fristen, kept once passed
+  // (those of 2026 here): title, text, the payment plan, and the answer that there is none.
   await page.goto('/#/steuern/fristen')
-  const vzb = page.locator('[data-testid^="frist-vorauszahlungsbescheid-gewerbesteuer-2027"]')
-  await expect(vzb).toContainText('Vorauszahlungsbescheid Gewerbesteuer 2027')
+  const vzb = page.locator('[data-testid^="frist-vorauszahlungsbescheid-gewerbesteuer-2026"]')
+  await expect(vzb).toContainText('Vorauszahlungsbescheid Gewerbesteuer 2026')
   await expect(vzb).toContainText('Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt.')
-  await expect(vzb.getByRole('link', { name: 'Vorauszahlungsbescheid Gewerbesteuer 2027' })).toHaveAttribute('href', '#/steuern/verwaltung/zahlungen')
+  await expect(vzb.getByRole('link', { name: 'Vorauszahlungsbescheid Gewerbesteuer 2026' })).toHaveAttribute('href', '#/steuern/verwaltung/zahlungen')
   await vzb.getByRole('button', { name: 'Liegt keiner vor' }).click()
   await expect(page.locator('.toast')).toContainText('Notiert: kein Vorauszahlungsbescheid.')
   await page.reload()
   await expect(page.getByTestId('fristen-laedt')).toHaveCount(0)
   await expect(vzb).toHaveCount(0)
-  await expect(page.locator('[data-testid^="frist-vorauszahlungsbescheid-koerperschaftsteuer-2027"]')).toBeVisible()
+  await expect(page.locator('[data-testid^="frist-vorauszahlungsbescheid-koerperschaftsteuer-2026"]')).toBeVisible()
   await a11y(page)
   await keinQuerscrollen(page)
 
