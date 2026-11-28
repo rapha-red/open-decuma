@@ -2926,10 +2926,11 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let (storno, korrektur, umsatz): (String, String, String) = sqlx::query_as(
+    let (storno, korrektur, umsatz, fall): (String, String, String, String) = sqlx::query_as(
         "select (select s.id::text from buchung s join lohn_zahlung z on z.buchung_id = s.storno_von limit 1),
                 (select k.id::text from buchung k where k.korrektur_von is not null limit 1),
-                (select o.umsatz_id::text from zuordnung o join lohn_zahlung z on z.buchung_id = o.buchung_id limit 1)",
+                (select o.umsatz_id::text from zuordnung o join lohn_zahlung z on z.buchung_id = o.buchung_id limit 1),
+                (select v.vorgang_id::text from bankumsatz_vorgang v limit 1)",
     )
     .fetch_one(&pool)
     .await
@@ -2992,6 +2993,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("bank_transaction.list", liste.clone(), Rows),
         ("bank_transaction.get", json!({ "bank_transaction_id": umsatz }), Rows),
         ("buchung.get", json!({ "buchung_id": storno }), Gone),
+        ("case.get", json!({ "case_id": fall }), Gone),
         ("buchung.get", json!({ "buchung_id": korrektur }), Gone),
         ("event.list", liste.clone(), Clean),
         ("notification.list", liste.clone(), Clean),
@@ -3094,14 +3096,41 @@ async fn payroll_rows_only_with_sieht_lohn() {
     assert!(l.to_string().contains("Lohn 2026-12"), "{l}");
     // A webhook acts within the rights of its creator: the member's webhook gets no Event of a
     // payroll Buchung, and still those of the rest of the books.
-    let w = i
-        .ok(
-            &ohne,
-            &m,
-            "webhook.create",
-            json!({ "url": "https://hook.invalid/h", "events": ["buchung.posted"] }),
-        )
-        .await;
+    // The member creates it through the executor with a resolver that names a local receiver.
+    let sink = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = sink.local_addr().unwrap().port();
+    let empfaenger = axum::Router::new().fallback(|| async { axum::http::StatusCode::OK });
+    tokio::spawn(async move { axum::serve(sink, empfaenger).await.unwrap() });
+    let mut hook = i.app.clone();
+    let netz = decuma_arbeit::webhook::Netz {
+        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").unwrap(),
+        aufloesen: std::sync::Arc::new(|_, port| {
+            Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
+        }),
+    };
+    hook.exec.services = std::sync::Arc::new((*hook.exec.services).clone().with(netz));
+    let mitglied: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'ohne.lohn@example.org'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let w = hook
+        .exec
+        .execute(decuma_commands::Call {
+            actor: decuma_commands::Actor::Human {
+                account_id: decuma_core::AccountId(mitglied),
+            },
+            session: None,
+            address: None,
+            sprache: decuma_commands::Sprache::De,
+            target: decuma_commands::Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
+            name: "webhook.create".into(),
+            payload: json!({ "url": format!("http://hook.test:{port}/h"), "events": ["buchung.posted"] }),
+            idempotency_key: None,
+            begruendung: None,
+        })
+        .await
+        .unwrap();
     i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": lohn_buchung }))
         .await;
     let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Kontoführung" });
@@ -3116,15 +3145,12 @@ async fn payroll_rows_only_with_sieht_lohn() {
         )
         .await;
     let d = decuma_commands::outbox::Dispatcher::new(
-        i.app.exec.pool.clone(),
-        i.app.exec.clock.clone(),
-        decuma_arbeit::consumers(&i.app.exec),
+        hook.exec.pool.clone(),
+        hook.exec.clock.clone(),
+        decuma_arbeit::consumers(&hook.exec),
     );
-    for _ in 0..50 {
-        if d.run_once().await.unwrap() == 0 {
-            break;
-        }
-    }
+    // The seed's Events are still in the outbox: deliver until nothing is due.
+    while d.run_once().await.unwrap() > 0 {}
     let zugestellt: Vec<Option<String>> = sqlx::query_scalar(
         "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
          where z.webhook_id = $1::uuid",

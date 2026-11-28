@@ -2191,38 +2191,39 @@ impl Command for Liquiditaet {
         }
         // Payroll: every item of a settled month not recorded or matched as paid (net wages and
         // contributions as Verbindlichkeiten, the Lohnsteuer with the taxes), overdue ones today.
-        // Without "Sieht Lohn" one neutral line per day and kind with the sum, no recipient.
+        // Without "Sieht Lohn" one neutral line per payroll month and kind with the sum and the
+        // earliest due day of the kind (the forecast keeps when the money goes), no recipient.
         let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
         if let Ok(z) = decuma_lohn::zahlung::offene_posten(ctx, b.betrieb, ende).await {
-            let mut neutral: BTreeMap<(NaiveDate, String), Betrag> = BTreeMap::new();
-            let z = z.into_iter().map(|x| Zahlungsposten {
-                art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer {
-                    "meldung"
-                } else {
-                    "verbindlichkeit"
-                }
-                .into(),
-                datum: x.faellig.unwrap_or(ende).max(start),
-                betrag: x.betrag,
-                text: x.empfaenger,
-                posten_id: None,
-                meldung: None,
-            });
-            if lohn {
-                posten.extend(z);
-            } else {
-                for p in z {
-                    *neutral.entry((p.datum, p.art)).or_default() += p.betrag;
-                }
-                posten.extend(neutral.into_iter().map(|((datum, art), betrag)| Zahlungsposten {
-                    art,
-                    datum,
-                    betrag,
-                    text: "Lohn".into(),
+            let mut neutral: BTreeMap<(NaiveDate, String), Zahlungsposten> = BTreeMap::new();
+            for (monat, x) in z {
+                let p = Zahlungsposten {
+                    art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer {
+                        "meldung"
+                    } else {
+                        "verbindlichkeit"
+                    }
+                    .into(),
+                    datum: x.faellig.unwrap_or(ende).max(start),
+                    betrag: x.betrag,
+                    text: x.empfaenger,
                     posten_id: None,
                     meldung: None,
-                }));
+                };
+                if lohn {
+                    posten.push(p);
+                    continue;
+                }
+                let art = x.schluessel.split('-').next().unwrap_or_default().to_string();
+                let n = neutral.entry((monat, art)).or_insert(Zahlungsposten {
+                    text: format!("Lohn {}", monat.format("%Y-%m")),
+                    betrag: Betrag::ZERO,
+                    ..p
+                });
+                n.betrag += x.betrag;
+                n.datum = n.datum.min(x.faellig.unwrap_or(ende).max(start));
             }
+            posten.extend(neutral.into_values());
         }
         posten.sort_by_key(|p| p.datum);
         let mut stand = bestand.betrag;

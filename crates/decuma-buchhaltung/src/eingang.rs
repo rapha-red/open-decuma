@@ -1577,6 +1577,9 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
             },
         )
         .collect();
+    // The case of a Bankumsatz paying payroll only with "Sieht Lohn" (the filter of every read).
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    zeilen.retain(|z| !verborgen.contains_key(&z.vorgang_id));
     // Stable: within a state the newest Vorgang stays first.
     zeilen.sort_by_key(|z| rang(&z.zustand));
     Ok(zeilen)
@@ -2005,6 +2008,12 @@ impl Command for VorgangLesen {
     type Output = Vorgang;
     async fn handle(p: VorgangId, ctx: &mut Ctx) -> Result<Vorgang, Error> {
         betrieb(ctx, None).await?;
+        if decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .contains_key(&p.vorgang_id)
+        {
+            return Err(not_found("Vorgang", "Diesen Vorgang"));
+        }
         let row: Option<VorgangVoll> = sqlx::query_as(
             "select zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, erledigt_grund, erledigt_notiz
              from vorgang where id = $1",

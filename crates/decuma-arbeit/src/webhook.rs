@@ -716,6 +716,26 @@ impl Zusteller {
         if event.event_type == "webhook.message" && gezielt.is_none() {
             return Ok(());
         }
+        // A webhook acts within the rights of the person who created it: an Event naming a payroll
+        // row reaches the webhook of a team member without "Sieht Lohn" not at all.
+        let mut erlaubt = vec![];
+        for (id, url) in ziele {
+            let ersteller: Option<Value> = sqlx::query_scalar(
+                "select actor from command_log where command = 'webhook.create' and result->>'webhook_id' = $1
+                 order by seq limit 1",
+            )
+            .bind(id.to_string())
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(actor) = ersteller.and_then(|a| serde_json::from_value::<decuma_commands::Actor>(a).ok()) {
+                let v = decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut *tx, &actor, event.target).await?;
+                if decuma_mandant::richtlinie::nennt(&event.payload, &v) {
+                    continue;
+                }
+            }
+            erlaubt.push((id, url));
+        }
+        let ziele = erlaubt;
         let tresor = self.exec.services.get::<decuma_commands::tresor::Tresor>()?;
         let mut mit = vec![];
         for (id, url) in ziele {

@@ -2467,20 +2467,23 @@ impl Command for KontoBlatt {
             None => Betrag::ZERO,
         };
         let alle: Vec<Buchung> = alle_buchungen(ctx, None).await?;
-        // Without "Sieht Lohn" the payroll lines of a day and payroll month are one neutral line
-        // with their sum (no text, Gegenkonto or Beleg), so the balances stay those of the books.
+        // Without "Sieht Lohn" the payroll lines of a payroll month and kind are one neutral line
+        // with their sum on the payment day of the month's run (no text, Gegenkonto or Beleg), so
+        // the balances stay those of the books and no person's amount stands alone.
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-        let mut lohn: BTreeMap<(NaiveDate, NaiveDate), (Betrag, Betrag)> = BTreeMap::new();
+        let mut lohn: BTreeMap<(NaiveDate, String), (NaiveDate, Betrag, Betrag)> = BTreeMap::new();
         let mut zeilen = vec![];
         for b in alle.iter().filter(|b| {
             b.betrieb_id == betrieb && von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
         }) {
             for z in b.zeilen.iter().filter(|z| z.konto == p.konto) {
                 let (soll, haben) = verkehr(z.seite, z.betrag, z.generalumkehr);
-                if let Some(monat) = verborgen.get(&b.buchung_id) {
-                    let s = lohn.entry((b.datum, *monat)).or_default();
-                    s.0 += soll;
-                    s.1 += haben;
+                if let Some(l) = verborgen.get(&b.buchung_id) {
+                    let s = lohn
+                        .entry((l.monat, l.art.clone()))
+                        .or_insert((l.tag, Betrag::ZERO, Betrag::ZERO));
+                    s.1 += soll;
+                    s.2 += haben;
                     continue;
                 }
                 let gegen: BTreeSet<String> = b
@@ -2502,7 +2505,7 @@ impl Command for KontoBlatt {
                 });
             }
         }
-        for ((datum, monat), (soll, haben)) in lohn {
+        for ((monat, _), (datum, soll, haben)) in lohn {
             zeilen.push(BlattZeile {
                 buchung_id: None,
                 nummer: None,

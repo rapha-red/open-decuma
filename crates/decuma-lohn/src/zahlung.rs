@@ -584,7 +584,7 @@ pub(crate) async fn posten(
 /// counts as an outflow until its payment is recorded or matched).
 // ponytail: reads every settled month and the open Bankumsätze per month; a stored item table if
 // Liquidität gets slow for many years of payroll.
-pub async fn offene_posten(ctx: &mut Ctx, b: Uuid, bis: NaiveDate) -> Result<Vec<Posten>, Error> {
+pub async fn offene_posten(ctx: &mut Ctx, b: Uuid, bis: NaiveDate) -> Result<Vec<(NaiveDate, Posten)>, Error> {
     let monate: Vec<NaiveDate> = sqlx::query_scalar(
         "select distinct l.monat from lohnlauf l where l.betrieb_id = $1
            and not exists (select 1 from lohnlauf_korrektur k where k.lohnlauf_id = l.id) order by 1",
@@ -597,7 +597,8 @@ pub async fn offene_posten(ctx: &mut Ctx, b: Uuid, bis: NaiveDate) -> Result<Vec
         if let Some((_, _, p)) = posten(ctx, b, m).await? {
             out.extend(
                 p.into_iter()
-                    .filter(|x| x.bezahlt.is_none() && x.faellig.is_some_and(|f| f <= bis)),
+                    .filter(|x| x.bezahlt.is_none() && x.faellig.is_some_and(|f| f <= bis))
+                    .map(|x| (m, x)),
             );
         }
     }
