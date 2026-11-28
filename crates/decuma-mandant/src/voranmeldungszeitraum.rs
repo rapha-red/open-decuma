@@ -135,20 +135,33 @@ pub enum StartKind {
 /// A period with its reason (en, de).
 pub type Begruendet = (Voranmeldungszeitraum, String, String);
 
+/// The tax figures a proposal reads, each its own input (vw-gruend-020): the founder's expected tax
+/// of the year of the start, and, for an Einzelunternehmer who was an Unternehmer before, the tax of
+/// the previous year of the whole enterprise (all Betriebe, per its Umsatzsteuererklärung) and the day
+/// the earlier activity began.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Steuern {
+    pub voraussichtlich: Option<Betrag>,
+    pub vorjahr: Option<Betrag>,
+    pub fruehere_taetigkeit: Option<NaiveDate>,
+}
+
 /// The proposal of the Voranmeldungszeitraum of a new company for `jahr`, for the person to
 /// confirm: the notice of the Finanzamt first; a Vorratsgesellschaft or Firmenmantel monthly in the
-/// year of the start and the next (Satz 5); a new company by `vorschlag`. Ok(None) while the tax it
-/// depends on is missing; Err with the question (en, de) while the kind of start is not given.
+/// year of the start and the next (Satz 5); a new company by `vorschlag`. Ok(None) while the expected
+/// tax it depends on is missing; Err with the question (en, de) while the kind of start is not given.
 /// `vorher_unternehmer` (an Einzelunternehmen; a company passes Some(false)): a start or takeover by
 /// someone who was no Unternehmer before is a Neugründung (§ 18 Abs. 2 Satz 4 UStG); one who was, or
-/// a relocation, follows the tax of the previous year of the whole enterprise (`steuer`); unanswered,
-/// it is asked and nothing is proposed (vw-gruend-019).
+/// a relocation, follows the tax of the previous year of the whole enterprise (Satz 2, never the
+/// expected tax), or monthly when the earlier activity began in the previous year (Satz 4, the
+/// "folgende Kalenderjahr"); unanswered or without that tax, it is asked and nothing is proposed
+/// (vw-gruend-019, -020).
 pub fn gruendung_vorschlag(
     art: Option<StartKind>,
     vorher_unternehmer: Option<bool>,
     start: NaiveDate,
     jahr: i32,
-    steuer: Option<Betrag>,
+    st: Steuern,
     aussetzung_bis: i32,
     mitteilung: Option<(Voranmeldungszeitraum, NaiveDate)>,
 ) -> Result<Option<Begruendet>, (String, String)> {
@@ -195,9 +208,25 @@ pub fn gruendung_vorschlag(
         )));
     }
     let neu = matches!(art, StartKind::New | StartKind::Takeover) && vorher_unternehmer == Some(false);
+    // A Vorratsgesellschaft or Firmenmantel after its two years follows its own previous year (Ok(None)
+    // below); an Einzelunternehmer who was an Unternehmer before, or relocated, that of his enterprise.
+    if !neu && matches!(art, StartKind::New | StartKind::Takeover | StartKind::Relocation) {
+        // The enterprise began with the earlier activity: in the year after, Satz 4 still holds.
+        let frueher = st.fruehere_taetigkeit.filter(|f| f.year() + 1 >= jahr);
+        return match st.vorjahr {
+            _ if frueher.is_some() && jahr > aussetzung_bis => {
+                Ok(Some(vorschlag(jahr, frueher, Betrag::ZERO, aussetzung_bis)))
+            }
+            Some(t) => Ok(Some(vorschlag(jahr, frueher, t, aussetzung_bis))),
+            None => Err((
+                "How much was the Umsatzsteuer of the previous year for all Betriebe together (per the Umsatzsteuererklärung)?".into(),
+                "Wie hoch war die Umsatzsteuer des Vorjahres für alle Betriebe zusammen (laut Umsatzsteuererklärung)?".into(),
+            )),
+        };
+    }
     let beginn = neu.then_some(start);
     let gruender = neu && (jahr == s || jahr == s + 1);
-    match steuer {
+    match st.voraussichtlich {
         _ if gruender && jahr > aussetzung_bis => Ok(Some(vorschlag(jahr, beginn, Betrag::ZERO, aussetzung_bis))),
         Some(t) => Ok(Some(vorschlag(jahr, beginn, t, aussetzung_bis))),
         None => Ok(None),

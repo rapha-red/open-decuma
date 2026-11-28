@@ -574,13 +574,14 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     let angekuendigt = |k: &str| namen.contains(&format!("genInfo.report.id.reportElement.reportElements.{k}"));
     let werthaltig = |p: &str| werte.iter().any(|(n, v)| n.starts_with(p) && !v.is_empty());
     let eb = angekuendigt_art(&namen, "EB");
-    // An Eröffnungsbilanz announces the Bilanz as "Bilanz" or "Eröffnungsbilanz ohne GuV"; GuV and
-    // Betriebsvermögensvergleich never; the Bilanzgewinn is never shown; the Wirtschaftsjahr begins
-    // on its day (Leitfaden B.14.3.1.6, B.14.3.1.7, B.14.3.1.10). "Eröffnungsbilanz ohne GuV" stands
-    // in no other kind (170205028).
+    // An Eröffnungsbilanz announces the Bilanz as "Bilanz", "Eröffnungsbilanz ohne GuV" or both (rule
+    // 170405021 fails only when neither is given; the official sample of an opening announces both;
+    // ja-ebilanz-053); GuV and Betriebsvermögensvergleich never; the Bilanzgewinn is never shown; the
+    // Wirtschaftsjahr begins on its day (Leitfaden B.14.3.1.6, B.14.3.1.7, B.14.3.1.10). "Eröffnungsbilanz
+    // ohne GuV" stands in no other kind (170205028). The writer announces EB only.
     if eb {
-        if angekuendigt("B") == angekuendigt("EB") {
-            befunde.insert("Eröffnungsbilanz: genau einer der Berichtsbestandteile B oder EB".into());
+        if !angekuendigt("B") && !angekuendigt("EB") {
+            befunde.insert("Eröffnungsbilanz: weder Berichtsbestandteil B noch EB angekündigt (170405021)".into());
         }
         for k in ["GuV", "GuVMicroBilG", "BVV"] {
             if angekuendigt(k) {

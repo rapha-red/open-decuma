@@ -132,7 +132,7 @@ pub fn vorauszahlung_gewst(w: &Werte, jahressteuer: Betrag) -> Betrag {
 
 /// The statutory days of the prepayments of a year: (Steuer, Nr, day). `steuern` names the taxes
 /// of the Mandant: gewerbesteuer, koerperschaftsteuer or einkommensteuer.
-pub fn termine(w: &Werte, jahr: i32, steuern: &[&'static str]) -> Vec<(&'static str, usize, NaiveDate)> {
+pub fn termine<'a>(w: &Werte, jahr: i32, steuern: &[&'a str]) -> Vec<(&'a str, usize, NaiveDate)> {
     let mut out = vec![];
     for steuer in steuern {
         let k = match *steuer {
@@ -177,10 +177,65 @@ pub fn zweiter_geschaeftstag_vor(faellig: NaiveDate, geschaeftstag: impl Fn(Naiv
     d
 }
 
-/// A payment by SEPA-Lastschrift counts as made on the due day (§ 224 Abs. 2 Nr. 3 AO) once that day
-/// passed, until a Bankumsatz shows the debit returned: then it is open again (AEAO zu § 224).
-pub fn lastschrift_entrichtet(lastschrift: bool, heute: NaiveDate, faellig: NaiveDate, zurueckgegeben: bool) -> bool {
-    lastschrift && heute > faellig && !zurueckgegeben
+/// A Bankumsatz as the payment check reads it: day, signed amount, reference text, end-to-end
+/// reference and the return reason the bank delivered (camt `RtrInf`).
+pub struct Umsatz<'a> {
+    pub tag: NaiveDate,
+    pub betrag: Betrag,
+    pub text: &'a str,
+    pub ende_zu_ende: Option<&'a str>,
+    pub rueckgabegrund: Option<&'a str>,
+}
+
+/// Where a payment by SEPA-Lastschrift stands.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Lastschrift {
+    /// No debit found and none confirmed: open, also after the due day (a rejected debit leaves no
+    /// movement on the account).
+    Offen,
+    /// Debited on or after the due day, or confirmed by the person: made on the due day.
+    Erledigt,
+    /// A later credit brought the amount back: open again, with the bank's reason when given.
+    Zurueck(Option<String>),
+}
+
+/// A payment by SEPA-Lastschrift (vw-zahl-017; kb "Folgen für die Software", Zahlungsweg) counts as
+/// made on the due day (§ 224 Abs. 2 Nr. 3 AO) only once it was effectively collected: the debit of
+/// the amount on or after the due day with the Steuernummer in its text, or the person's
+/// confirmation. A later credit of the amount with the Steuernummer, or with a return reason and the
+/// end-to-end reference of that debit, opens it again (AEAO zu § 224). `stnr` is normalized (`norm`).
+pub fn lastschrift(
+    faellig: NaiveDate,
+    betrag: Betrag,
+    stnr: &str,
+    umsaetze: &[Umsatz],
+    bestaetigt: bool,
+) -> Lastschrift {
+    let mit_stnr = |u: &Umsatz| !stnr.is_empty() && norm(u.text).contains(stnr);
+    let abbuchung = umsaetze
+        .iter()
+        .find(|u| u.tag >= faellig && u.betrag == -betrag && mit_stnr(u));
+    let zurueck = umsaetze.iter().find(|u| {
+        u.tag >= abbuchung.map_or(faellig, |a| a.tag)
+            && u.betrag == betrag
+            && (mit_stnr(u)
+                || u.rueckgabegrund.is_some()
+                    && u.ende_zu_ende.is_some()
+                    && u.ende_zu_ende == abbuchung.and_then(|a| a.ende_zu_ende))
+    });
+    match (zurueck, abbuchung.is_some() || bestaetigt) {
+        (Some(u), _) => Lastschrift::Zurueck(u.rueckgabegrund.map(String::from)),
+        (None, true) => Lastschrift::Erledigt,
+        (None, false) => Lastschrift::Offen,
+    }
+}
+
+/// Letters and digits in lower case: how a Steuernummer is found in a reference text.
+pub fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Rows of the payment plan that are Fristen of their own (vw-zahl-019): Vorauszahlungen and the
@@ -194,6 +249,9 @@ pub fn eigene_zahlungsfrist(art: &str) -> bool {
 /// recorded one, one hint per Steuerart and year "record the Vorauszahlungsbescheid or confirm there is
 /// none" instead of four Fristen without an amount, due the lead time before the first statutory day;
 /// none once a Bescheid is recorded or its absence confirmed.
+/// Who gets it (vw-zahl-021): every company for its Steuerarten with Vorauszahlungen; a natürliche
+/// Person only with a Betrieb (Einkommensteuer, the Gewerbesteuer with a Gewerbebetrieb), see
+/// `bescheid_hinweis_steuern`.
 pub fn bescheid_hinweis_am(
     bescheid_erfasst: bool,
     keiner_bestaetigt: bool,
@@ -201,6 +259,17 @@ pub fn bescheid_hinweis_am(
     vorlauf_tage: u64,
 ) -> Option<NaiveDate> {
     (!bescheid_erfasst && !keiner_bestaetigt).then(|| erster_termin - Days::new(vorlauf_tage))
+}
+
+/// The Steuerarten that get the hint of `bescheid_hinweis_am` (vw-zahl-018, -021): of `steuern` (the
+/// Steuerarten of the Mandant) those with Vorauszahlungen; for a natürliche Person (Einkommensteuer
+/// among them) none without a Betrieb: Vorauszahlungen are the exception there (§ 37 Abs. 3 Satz 2
+/// EStG), a yearly hint would have no cause.
+pub fn bescheid_hinweis_steuern<'a>(steuern: &[&'a str], betrieb: bool) -> Vec<&'a str> {
+    if steuern.contains(&"einkommensteuer") && !betrieb {
+        return vec![];
+    }
+    steuern.iter().copied().filter(|s| *s != "umsatzsteuer").collect()
 }
 
 /// The Einkommensteuer per Termin of a natürliche Person from a yearly amount: a quarter, none

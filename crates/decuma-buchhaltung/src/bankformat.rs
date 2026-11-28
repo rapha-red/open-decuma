@@ -41,6 +41,9 @@ pub struct Zeile {
     /// For an item of a batch entry (several `TxDtls`): the entry's total; its bank reference is
     /// `bankreferenz`.
     pub eintrag_betrag: Option<Betrag>,
+    /// The reason of a returned payment as the bank gives it (camt `TxDtls/RtrInf`: the code of
+    /// `Rsn`, else `AddtlInf`).
+    pub return_reason: Option<String>,
     /// MT940: the booking date as the file gives it, month and day without a year.
     pub buchungstag_ohne_jahr: Option<(u32, u32)>,
     /// MT940 without booking date: the date of the closing balance of a one-day statement.
@@ -893,6 +896,12 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                     .filter(|r| *r != "NOTPROVIDED")
                     .map(String::from),
                 eintrag_betrag: (txs.len() > 1).then_some(summe),
+                return_reason: tx.and_then(|t| t.kind("RtrInf")).and_then(|r| {
+                    r.text(&["Rsn", "Cd"])
+                        .or_else(|| r.text(&["Rsn", "Prtry"]))
+                        .or_else(|| r.text(&["AddtlInf"]))
+                        .map(String::from)
+                }),
                 ..Default::default()
             }
         };
@@ -1493,6 +1502,23 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A returned direct debit carries its reason (camt TxDtls/RtrInf; vw-zahl-017): read as the code.
+    #[test]
+    fn camt_return_reason() {
+        let x = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt>
+<GrpHdr><MsgId>M</MsgId><CreDtTm>2027-03-12T20:00:00+01:00</CreDtTm></GrpHdr>
+<Stmt><Id>S</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><Othr><Id>MUSTERKONTO-1</Id></Othr></Id><Ccy>EUR</Ccy></Acct>
+<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">0.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2027-03-11</Dt></Dt></Bal>
+<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2027-03-12</Dt></Dt></Bal>
+<Ntry><Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>2027-03-12</Dt></BookgDt><BkTxCd/>
+<NtryDtls><TxDtls><Refs><EndToEndId>E2E-1</EndToEndId></Refs><Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+<RtrInf><Rsn><Cd>AM04</Cd></Rsn></RtrInf></TxDtls></NtryDtls></Ntry>
+</Stmt></BkToCstmrStmt></Document>"#;
+        let a = camt(x.as_bytes()).unwrap();
+        assert_eq!(a.zeilen[0].return_reason.as_deref(), Some("AM04"));
+    }
 
     /// An account kept in another currency is read in its currency (kb umsatzsteuer/waehrungsumrechnung.md,
     /// "Bankkonto in fremder Währung"; op-waehrung-014): the balance states it.

@@ -125,6 +125,7 @@ impl Command for BankTransactionFetch {
                     verwendungszweck: u.reference_text,
                     bankreferenz: u.bank_reference,
                     ende_zu_ende_referenz: u.end_to_end_reference,
+                    return_reason: u.return_reason,
                 })
                 .collect(),
         };

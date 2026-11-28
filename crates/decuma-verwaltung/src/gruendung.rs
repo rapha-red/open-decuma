@@ -47,6 +47,15 @@ pub struct Tage {
     /// self-employed activity); asked before a Voranmeldungszeitraum is proposed.
     #[serde(default)]
     pub already_unternehmer: Option<bool>,
+    // Internal: catalog vw-gruend-020; kb verwaltung/gruendung-einzelunternehmen.md.
+    /// Einzelunternehmen of someone who was an Unternehmer before: the Umsatzsteuer of the previous
+    /// year for all Betriebe together, per its Umsatzsteuererklärung. The proposal follows it, never
+    /// `voraussichtliche_steuer`; asked while missing.
+    #[serde(default)]
+    pub previous_year_vat: Option<Betrag>,
+    /// The day the earlier activity began: begun in the previous year, this year is still monthly.
+    #[serde(default)]
+    pub earlier_activity_start: Option<NaiveDate>,
     /// The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal.
     #[serde(default)]
     pub finanzamt_notice: Option<FinanzamtNotice>,
@@ -330,7 +339,12 @@ async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, t: &Tage) -> Result<Vaz
         (false, Some(vaz::StartKind::Takeover | vaz::StartKind::Relocation)) => (None, Some(false)),
         (false, k) => (k, Some(false)),
     };
-    match vaz::gruendung_vorschlag(art, vorher, beginn, jahr, t.voraussichtliche_steuer, bis, notiz) {
+    let st = vaz::Steuern {
+        voraussichtlich: t.voraussichtliche_steuer,
+        vorjahr: t.previous_year_vat,
+        fruehere_taetigkeit: t.earlier_activity_start,
+    };
+    match vaz::gruendung_vorschlag(art, vorher, beginn, jahr, st, bis, notiz) {
         Err((en, de)) => {
             v.question = Some(sp.pick(&en, &de).to_string());
             v.grund = v.question.clone().unwrap_or_default();
@@ -349,10 +363,11 @@ async fn vaz_vorschlag(ctx: &mut Ctx, beginn: NaiveDate, t: &Tage) -> Result<Vaz
             // The next year follows from the start alone (Satz 4 from 2027, Satz 5); with a notice it is
             // the Finanzamt's again.
             if notiz.is_none() {
-                v.next_year = vaz::gruendung_vorschlag(art, vorher, beginn, jahr + 1, None, bis, None)
-                    .ok()
-                    .flatten()
-                    .map(|x| x.0);
+                v.next_year =
+                    vaz::gruendung_vorschlag(art, vorher, beginn, jahr + 1, vaz::Steuern::default(), bis, None)
+                        .ok()
+                        .flatten()
+                        .map(|x| x.0);
             }
         }
         Ok(None) => {

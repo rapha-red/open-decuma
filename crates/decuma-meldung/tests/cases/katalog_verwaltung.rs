@@ -609,7 +609,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         // The reminder without a SEPA-Lastschriftmandat no later than the second business day before the
-        // due day; with one, paid on the due day until the debit is returned (vw-zahl-017).
+        // due day; with one, erledigt only with the debit found, open again after a credit (vw-zahl-017).
         "vw-zahl-017" => {
             let gt = |x: chrono::NaiveDate| fristen::geschaeftstag(x, Some((&r.kalender, Land::Nw)));
             for (x, soll_) in g["eingaben"]
@@ -625,13 +625,155 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 if Some(am) != d(soll_, "erinnerung_am") {
                     diff.push(format!("nr {}: reminder {am}", x["nr"]));
                 }
-                let danach = faellig + chrono::Days::new(1);
-                let zurueck = x.get("bankumsatz").is_some();
-                let entrichtet = z::lastschrift_entrichtet(mandat, danach, faellig, zurueck);
-                if (s(soll_, &["nach_dem_faelligkeitstag"]).is_some_and(|v| v.starts_with("entrichtet")) && !entrichtet)
-                    || (s(soll_, &["nach_der_rueckgabe"]).is_some_and(|v| v.starts_with("offen")) && entrichtet)
+                if !mandat {
+                    continue;
+                }
+                // The movements the catalog describes, as Bankumsätze of a synthetic Steuernummer.
+                let text = "Steuernummer STNR-MUSTER-1 KSt VZ I 2027";
+                let betrag = Betrag::from(1000);
+                let um = s(x, &["bankumsatz"]).unwrap_or_default();
+                let tag = |t: &str| um.split(t).nth(1).and_then(|r| r.get(..10)?.parse().ok());
+                let mut umsaetze = vec![];
+                if let Some(t) = tag("Belastung mit dem Betrag am ") {
+                    umsaetze.push(z::Umsatz {
+                        tag: t,
+                        betrag: -betrag,
+                        text,
+                        ende_zu_ende: None,
+                        rueckgabegrund: None,
+                    });
+                }
+                if let Some(t) = um.contains("Gutschrift").then(|| tag("Verwendungszweck am ")).flatten() {
+                    umsaetze.push(z::Umsatz {
+                        tag: t,
+                        betrag,
+                        text,
+                        ende_zu_ende: None,
+                        rueckgabegrund: None,
+                    });
+                }
+                let ist = z::lastschrift(faellig, betrag, &z::norm("STNR-MUSTER-1"), &umsaetze, false);
+                let erledigt = ist == z::Lastschrift::Erledigt;
+                let soll_erledigt =
+                    s(soll_, &["nach_dem_faelligkeitstag"]).is_some_and(|v| v.starts_with("entrichtet"));
+                if erledigt != soll_erledigt
+                    || (s(soll_, &["nach_der_rueckgabe"]).is_some() != matches!(ist, z::Lastschrift::Zurueck(_)))
                 {
-                    diff.push(format!("nr {}: entrichtet {entrichtet}", x["nr"]));
+                    diff.push(format!("nr {}: {ist:?}", x["nr"]));
+                }
+            }
+            // A return reason with the end-to-end reference of the debit reopens without the Steuernummer.
+            let f = chrono::NaiveDate::from_ymd_opt(2027, 3, 10).ok_or("day")?;
+            let b = Betrag::from(1000);
+            let u = [
+                z::Umsatz {
+                    tag: f,
+                    betrag: -b,
+                    text: "Finanzamt STNR-MUSTER-1",
+                    ende_zu_ende: Some("E2E-1"),
+                    rueckgabegrund: None,
+                },
+                z::Umsatz {
+                    tag: f + chrono::Days::new(2),
+                    betrag: b,
+                    text: "Ruecklastschrift",
+                    ende_zu_ende: Some("E2E-1"),
+                    rueckgabegrund: Some("AM04"),
+                },
+            ];
+            if z::lastschrift(f, b, "stnrmuster1", &u, false) != z::Lastschrift::Zurueck(Some("AM04".into())) {
+                diff.push("return reason not read".into());
+            }
+        }
+        // Business days by the holidays of the Land of the Finanzamt (vw-zahl-020); the due day of the
+        // Bescheid is not moved.
+        "vw-zahl-020" => {
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let l = crate::katalog_fristen::land(s(x, &["finanzamt_land"]).ok_or("land")?)?;
+                let f = d(x, "faellig_laut_bescheid").ok_or("faellig")?;
+                let tage = x["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+                let am = z::erinnerung_am(f, false, tage, |t| fristen::geschaeftstag(t, Some((&r.kalender, l))));
+                if d(soll_, "frist") != Some(f) || d(soll_, "erinnerung_am") != Some(am) {
+                    diff.push(format!("nr {}: reminder {am}", x["nr"]));
+                }
+            }
+        }
+        // The due day of an Abschlusszahlung: stated in the Bescheid, else a month after the presumed
+        // Bekanntgabe (vw-zahl-022).
+        "vw-zahl-022" => {
+            use decuma_verwaltung::bescheid as bs;
+            let tage = g["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+            let o = bs::Orte {
+                kalender: &r.kalender,
+                finanzamt: Land::Nw,
+                empfaenger: Land::Nw,
+            };
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let datum = d(x, "bescheid_datum").ok_or("bescheid_datum")?;
+                let bek = bs::einspruchsfrist(datum, true, None, &o)
+                    .map_err(|e| e.message)?
+                    .bekanntgabe;
+                let f = bs::abschluss_faellig(d(x, "faellig_laut_bescheid"), Some(bek), &o).ok_or("faellig")?;
+                let am = z::erinnerung_am(f, false, tage, |t| fristen::geschaeftstag(t, None));
+                if d(soll_, "frist") != Some(f) || d(soll_, "erinnerung_am") != Some(am) {
+                    diff.push(format!("nr {}: Frist {f} reminder {am}", x["nr"]));
+                }
+            }
+        }
+        // The Bescheid hint of a natürliche Person only with a Betrieb: Einkommensteuer, the Gewerbesteuer
+        // with a Gewerbebetrieb (vw-zahl-021).
+        "vw-zahl-021" => {
+            let tage = g["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+            let jahr = g["jahr"].as_integer().ok_or("jahr")? as i32;
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let m = s(x, &["mandant"]).unwrap_or_default();
+                let betrieb = !m.contains("ohne Betrieb");
+                let steuern =
+                    decuma_verwaltung::zahlungsplan::steuern("natuerliche_person", m.contains("Gewerbebetrieb"));
+                let mut ist: Vec<(String, chrono::NaiveDate)> = vec![];
+                for st in z::bescheid_hinweis_steuern(&steuern, betrieb) {
+                    let erster = z::termine(&w, jahr, &[st]).first().ok_or("termine")?.2;
+                    if let Some(am) = z::bescheid_hinweis_am(
+                        x["bescheid_erfasst"].as_bool() == Some(true),
+                        x["kein_bescheid_bestaetigt"].as_bool() == Some(true),
+                        erster,
+                        tage,
+                    ) {
+                        ist.push((
+                            if st == "gewerbesteuer" {
+                                "Gewerbesteuer"
+                            } else {
+                                "Einkommensteuer"
+                            }
+                            .into(),
+                            am,
+                        ));
+                    }
+                }
+                ist.sort_by_key(|x| x.1);
+                let soll_h: Vec<(String, chrono::NaiveDate)> = soll_["hinweise"]
+                    .as_array()
+                    .ok_or("hinweise")?
+                    .iter()
+                    .filter_map(|h| Some((s(h, &["steuerart"])?.to_string(), d(h, "am")?)))
+                    .collect();
+                if ist != soll_h || !soll_["fristen_mit_betrag"].as_array().is_some_and(|a| a.is_empty()) {
+                    diff.push(format!("nr {}: hints {ist:?}", x["nr"]));
                 }
             }
         }
@@ -2464,7 +2606,7 @@ fn gruendung(r: &Regeln, f: &Value) -> Result<(), String> {
 /// The proposal of the Voranmeldungszeitraum by the kind of start (vw-gruend-005):
 /// voranmeldungszeitraum::gruendung_vorschlag.
 fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
-    use decuma_mandant::voranmeldungszeitraum::{StartKind, gruendung_vorschlag};
+    use decuma_mandant::voranmeldungszeitraum::{StartKind, Steuern, gruendung_vorschlag};
     let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
     let name = |v: Voranmeldungszeitraum| match v {
         Voranmeldungszeitraum::Monat => "Kalendermonat",
@@ -2494,14 +2636,15 @@ fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
         });
         let nr = &x["nr"];
         if soll_.get("rueckfrage").is_some() {
-            if gruendung_vorschlag(art, Some(false), start, start.year(), None, bis, None).is_ok() {
+            if gruendung_vorschlag(art, Some(false), start, start.year(), Steuern::default(), bis, None).is_ok() {
                 diff.push(format!("nr {nr}: no question"));
             }
             continue;
         }
         for j in soll_["jahre"].as_array().ok_or("jahre")? {
             let jahr = j["jahr"].as_integer().ok_or("jahr")? as i32;
-            let ist = gruendung_vorschlag(art, Some(false), start, jahr, None, bis, notiz).map_err(|e| e.0)?;
+            let ist =
+                gruendung_vorschlag(art, Some(false), start, jahr, Steuern::default(), bis, notiz).map_err(|e| e.0)?;
             if ist.as_ref().map(|v| name(v.0)) != s(j, &["zeitraum"]) {
                 diff.push(format!("nr {nr} {jahr}: {:?}", ist.map(|v| v.0)));
             }
@@ -2509,13 +2652,14 @@ fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
         // After the year that follows the start: the rule by the tax of the previous year.
         if let Some(k) = soll_.as_table().and_then(|t| t.keys().find(|k| k.starts_with("ab_"))) {
             let jahr: i32 = k[3..].parse().map_err(|_| "ab_")?;
-            if gruendung_vorschlag(art, Some(false), start, jahr, None, bis, None) != Ok(None) {
+            if gruendung_vorschlag(art, Some(false), start, jahr, Steuern::default(), bis, None) != Ok(None) {
                 diff.push(format!("nr {nr} {jahr}: decided without the tax"));
             }
         }
         if s(soll_, &["vorschlag_ohne_mitteilung"]).is_some() {
             for jahr in [start.year(), start.year() + 1] {
-                let ist = gruendung_vorschlag(art, Some(false), start, jahr, None, bis, None).map_err(|e| e.0)?;
+                let ist = gruendung_vorschlag(art, Some(false), start, jahr, Steuern::default(), bis, None)
+                    .map_err(|e| e.0)?;
                 if ist.map(|v| v.0) != Some(Voranmeldungszeitraum::Monat) {
                     diff.push(format!("nr {nr} {jahr} without the notice"));
                 }
@@ -2529,7 +2673,7 @@ fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
 /// before (vw-gruend-019): a Neugründung or takeover without it monthly in the year and the next, else the
 /// tax of the previous year of the whole enterprise; unanswered, asked and nothing proposed.
 fn gruendung_eu(r: &Regeln, f: &Value) -> Result<(), String> {
-    use decuma_mandant::voranmeldungszeitraum::{StartKind, gruendung_vorschlag};
+    use decuma_mandant::voranmeldungszeitraum::{StartKind, Steuern, gruendung_vorschlag};
     let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
     let mut diff = vec![];
     let ps = f["gegeben"]["personen"].as_array().ok_or("personen")?;
@@ -2550,16 +2694,23 @@ fn gruendung_eu(r: &Regeln, f: &Value) -> Result<(), String> {
         };
         let vorher = x["vorher_unternehmer"].as_bool();
         let start = d(x, "beginn").ok_or("beginn")?;
-        let steuer = s(x, &["steuer_vorjahr_2026_des_unternehmens"]).and_then(|v| v.parse().ok());
-        if soll_.get("rueckfrage").is_some() {
-            if gruendung_vorschlag(art, vorher, start, start.year(), steuer, bis, None).is_ok() {
-                diff.push(format!("nr {nr}: no question"));
+        // Each figure its own input (vw-gruend-020): the expected tax never stands in for the previous year.
+        let st = Steuern {
+            voraussichtlich: s(x, &["voraussichtliche_steuer_2027_des_neuen_betriebs"]).and_then(|v| v.parse().ok()),
+            vorjahr: s(x, &["steuer_vorjahr_2026_des_unternehmens"]).and_then(|v| v.parse().ok()),
+            fruehere_taetigkeit: d(x, "beginn_fruehere_taetigkeit"),
+        };
+        if let Some(q) = soll_.get("rueckfrage") {
+            match gruendung_vorschlag(art, vorher, start, start.year(), st, bis, None) {
+                // The question of vw-gruend-020 word for word (vw-gruend-019 words its own in the third person).
+                Err((_, de)) if s(f, &["id"]) != Some("vw-gruend-020") || Some(de.as_str()) == q.as_str() => {}
+                x => diff.push(format!("nr {nr}: {x:?}")),
             }
             continue;
         }
         for j in soll_["jahre"].as_array().ok_or("jahre")? {
             let jahr = j["jahr"].as_integer().ok_or("jahr")? as i32;
-            let ist = gruendung_vorschlag(art, vorher, start, jahr, steuer, bis, None).map_err(|e| e.0)?;
+            let ist = gruendung_vorschlag(art, vorher, start, jahr, st, bis, None).map_err(|e| e.0)?;
             let name = ist.as_ref().map(|v| match v.0 {
                 Voranmeldungszeitraum::Monat => "Kalendermonat",
                 Voranmeldungszeitraum::Quartal => "Kalendervierteljahr",
@@ -3920,7 +4071,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "vw-gruend-002" => gruendung(r, f),
         "vw-gruend-005" => gruendung_art(r, f),
-        "vw-gruend-019" => gruendung_eu(r, f),
+        "vw-gruend-019" | "vw-gruend-020" => gruendung_eu(r, f),
         "vw-gruend-012" => fragebogen_pruefstufen(f),
         "vw-gruend-006" | "vw-gruend-007" | "vw-gruend-008" | "vw-gruend-009" | "vw-gruend-010" | "vw-gruend-011"
         | "vw-gruend-013" | "vw-gruend-015" | "vw-gruend-016" | "vw-gruend-017" | "vw-gruend-018" => fse(r, f),
@@ -4673,10 +4824,18 @@ fn fse_eun_schritte(r: &Regeln, g: &Value, e: &Value, diff: &mut Vec<String>) ->
         let b = beginn.ok_or("beginn")?;
         for (jahr, soll) in v.iter().filter(|(k, _)| k.parse::<i32>().is_ok()) {
             let j: i32 = jahr.parse().unwrap();
-            let ist = gruendung_vorschlag(Some(StartKind::New), Some(false), b, j, None, bis, None)
-                .ok()
-                .flatten()
-                .map(|x| x.0);
+            let ist = gruendung_vorschlag(
+                Some(StartKind::New),
+                Some(false),
+                b,
+                j,
+                decuma_mandant::voranmeldungszeitraum::Steuern::default(),
+                bis,
+                None,
+            )
+            .ok()
+            .flatten()
+            .map(|x| x.0);
             if ist != Some(Voranmeldungszeitraum::Monat) || soll.as_str() != Some("Kalendermonat") {
                 diff.push(format!("voranmeldungszeitraum {jahr}: {ist:?}"));
             }

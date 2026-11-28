@@ -559,12 +559,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     })
 }
 
-fn norm(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
+use zahlung::norm;
 
 /// The payment plan of a year, for other parts of the Verwaltung.
 pub async fn plan_lesen(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
@@ -611,13 +606,23 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         let k = kalender.iter().find(|k| k.ab <= d && d <= k.bis);
         fristen::geschaeftstag(d, k.zip(land))
     };
-    // Credits that bring a collected amount back (a returned direct debit, AEAO zu § 224).
-    // ponytail: matched by amount and Steuernummer in the text after the due day; a typed return
-    // record if banks word it otherwise.
-    let gutschriften: Vec<(NaiveDate, Betrag, String)> =
-        sqlx::query_as("select buchungstag, betrag, verwendungszweck from bankumsatz where betrag > 0")
-            .fetch_all(ctx.db())
-            .await?;
+    // The Bankumsätze a direct debit is checked against: its debit and a credit bringing it back
+    // (vw-zahl-017, zahlung::lastschrift).
+    let umsaetze: Vec<(NaiveDate, Betrag, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "select buchungstag, betrag, verwendungszweck, ende_zu_ende_referenz, return_reason from bankumsatz",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let umsaetze: Vec<zahlung::Umsatz> = umsaetze
+        .iter()
+        .map(|(tag, betrag, text, e2e, grund)| zahlung::Umsatz {
+            tag: *tag,
+            betrag: *betrag,
+            text,
+            ende_zu_ende: e2e.as_deref(),
+            rueckgabegrund: grund.as_deref(),
+        })
+        .collect();
     let stnr = norm(
         &sqlx::query_scalar::<_, Option<String>>("select steuernummer from mandant")
             .fetch_one(ctx.db())
@@ -681,16 +686,36 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         let (Some(bis), Some(betrag)) = (z.faellig, z.betrag) else {
             continue;
         };
-        let zurueck = gutschriften
-            .iter()
-            .any(|(tag, b, text)| *tag >= bis && *b == betrag && !stnr.is_empty() && norm(text).contains(&stnr));
         let (art, kennung) = match z.art.as_str() {
             "vorauszahlung" => ("vorauszahlung", z.schluessel.clone()),
             _ => ("steuerzahlung", format!("{} {}", z.bezeichnung, z.jahr)),
         };
         let mut f = frist(art, kennung, z.gesetzlicher_tag.unwrap_or(bis), bis, &z.steuerart);
-        if z.zustand == "bezahlt" || zahlung::lastschrift_entrichtet(z.lastschrift, heute, bis, zurueck) {
-            f.lage = fristen::Lage::Erledigt;
+        // With a mandate erledigt only once the debit is found or confirmed; a return opens it again.
+        let stand = z
+            .lastschrift
+            .then(|| zahlung::lastschrift(bis, betrag, &stnr, &umsaetze, z.zustand == "bezahlt"));
+        match &stand {
+            None if z.zustand == "bezahlt" => f.lage = fristen::Lage::Erledigt,
+            Some(zahlung::Lastschrift::Erledigt) => f.lage = fristen::Lage::Erledigt,
+            Some(zahlung::Lastschrift::Zurueck(grund)) => {
+                let g = grund.as_deref().map(|g| format!(" ({g})")).unwrap_or_default();
+                f.hinweis = sp
+                    .pick(
+                        &format!("Direct debit returned{g}: the payment is open again; transfer the amount."),
+                        &format!("Lastschrift zurückgegeben{g}: Die Zahlung ist wieder offen; überweise den Betrag."),
+                    )
+                    .into();
+            }
+            Some(zahlung::Lastschrift::Offen) if heute > bis => {
+                f.hinweis = sp
+                    .pick(
+                        "Debit not found: check it or confirm that it was debited.",
+                        "Abbuchung nicht gefunden: prüfen oder bestätigen, dass abgebucht wurde.",
+                    )
+                    .into();
+            }
+            _ => {}
         }
         f.zahlung_bis = Some(bis);
         f.amount = Some(betrag);
@@ -704,42 +729,49 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         });
         out.push(f);
     }
-    // A company without a recorded Vorauszahlungsbescheid: one hint per Steuerart and year (vw-zahl-018);
-    // a natürliche Person has rows only from a Bescheid (kb vorauszahlungen-natuerliche-person.md).
-    if !p.taxes.iter().any(|s| s == "einkommensteuer") {
-        for steuerart in p.taxes.iter().filter(|s| *s != "umsatzsteuer") {
-            let erfasst = p
-                .zeilen
-                .iter()
-                .any(|z| z.art == "vorauszahlung" && &z.steuerart == steuerart && z.betrag.is_some());
-            let bestaetigt = keiner.contains(&format!("kein_vorauszahlungsbescheid:{steuerart}:{jahr}"));
-            let Some(erster) = p
-                .zeilen
-                .iter()
-                .filter(|z| z.art == "vorauszahlung" && &z.steuerart == steuerart)
-                .filter_map(|z| z.faellig.zip(z.gesetzlicher_tag))
-                .find(|(_, g)| gegruendet.is_none_or(|x| *g >= x))
-            else {
-                continue;
-            };
-            if zahlung::bescheid_hinweis_am(erfasst, bestaetigt, erster.0, 0).is_none() {
-                continue;
-            }
-            let mut f = frist(
-                "vorauszahlungsbescheid",
-                format!("{steuerart}-{jahr}"),
-                erster.1,
-                erster.0,
-                steuerart,
-            );
-            f.hinweis = sp
-                .pick(
-                    "Record the Vorauszahlungsbescheid or confirm that there is none.",
-                    "Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt.",
-                )
-                .into();
-            out.push(f);
+    // Without a recorded Vorauszahlungsbescheid one hint per Steuerart and year (vw-zahl-018): a company
+    // for its Steuerarten, a natürliche Person only with a Betrieb (vw-zahl-021). A person has plan rows
+    // only from a Bescheid, so her first day comes from the statutory days.
+    let betrieb: bool = sqlx::query_scalar("select exists(select 1 from betrieb)")
+        .fetch_one(ctx.db())
+        .await?;
+    let taxes: Vec<&str> = p.taxes.iter().map(String::as_str).collect();
+    for steuerart in zahlung::bescheid_hinweis_steuern(&taxes, betrieb) {
+        let erfasst = p
+            .zeilen
+            .iter()
+            .any(|z| z.art == "vorauszahlung" && z.steuerart == steuerart && z.betrag.is_some());
+        let bestaetigt = keiner.contains(&format!("kein_vorauszahlungsbescheid:{steuerart}:{jahr}"));
+        let Some(erster) = p
+            .zeilen
+            .iter()
+            .filter(|z| z.art == "vorauszahlung" && z.steuerart == steuerart)
+            .filter_map(|z| z.faellig.zip(z.gesetzlicher_tag))
+            .chain(zahlung::termine(&w, jahr, &[steuerart]).into_iter().map(|t| {
+                let k = kalender.iter().find(|k| k.ab <= t.2 && t.2 <= k.bis);
+                (fristen::verschieben(t.2, k.zip(land)).0, t.2)
+            }))
+            .find(|(_, g)| gegruendet.is_none_or(|x| *g >= x))
+        else {
+            continue;
+        };
+        if zahlung::bescheid_hinweis_am(erfasst, bestaetigt, erster.0, 0).is_none() {
+            continue;
         }
+        let mut f = frist(
+            "vorauszahlungsbescheid",
+            format!("{steuerart}-{jahr}"),
+            erster.1,
+            erster.0,
+            steuerart,
+        );
+        f.hinweis = sp
+            .pick(
+                "Record the Vorauszahlungsbescheid or confirm that there is none.",
+                "Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt.",
+            )
+            .into();
+        out.push(f);
     }
     Ok(out)
 }
