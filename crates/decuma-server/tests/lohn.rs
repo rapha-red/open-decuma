@@ -596,6 +596,40 @@ async fn minijob_lauf() {
     i.ende().await;
 }
 
+/// Payee accounts set at the same instant (the clock stands still): the last one holds, not the
+/// one with the smaller random id (#233).
+#[tokio::test]
+async fn bank_details_set_at_one_instant_keep_their_order() {
+    let i = start("2026-01-15T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    let (_gf, anna) = muster(&i, &t, &m).await;
+    // Synthetic accounts.
+    let ibans = [
+        "DE66100000000000000004", // leakguard: allow
+        "DE39100000000000000005", // leakguard: allow
+        "DE12100000000000000006", // leakguard: allow
+        "DE82100000000000000007", // leakguard: allow
+        "DE55100000000000000008", // leakguard: allow
+    ];
+    for iban in ibans {
+        i.ok(
+            &t,
+            &m,
+            "employee.set_bank_details",
+            json!({ "employee_id": anna, "iban": iban }),
+        )
+        .await;
+    }
+    let (_, l) = i.q(&t, &m, "employee.list", json!({})).await;
+    let a = l["employee"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["employee_id"] == anna.as_str());
+    assert_eq!(a.unwrap()["iban"], ibans[4], "{l}");
+    i.ende().await;
+}
+
 /// A new state of a person with the master data the documents need (§ 1 EBV, § 4 LStDV).
 async fn stammdaten_ergaenzen(i: &I, t: &str, m: &str, id: &str, geburt: &str) {
     let (_, l) = i.q(t, m, "employee.list", json!({})).await;

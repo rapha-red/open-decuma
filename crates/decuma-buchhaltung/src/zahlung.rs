@@ -257,7 +257,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         ") select b.id, b.nummer, b.datum, b.text, b.vorgang_id, ro.rolle, sum(l.betrag),
            coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
            (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
-             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1),
+             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.nr desc limit 1),
            (b.erfassung->'umstieg'->'open_item'->>'due_date')::date,
            nullif(b.erfassung->'umstieg'->>'belegfeld1', '')
          from buchung b join buchungszeile l on l.buchung_id = b.id
@@ -740,7 +740,7 @@ pub enum Zaehlt {
 async fn rechnungsbesitz(ctx: &mut Ctx, p: &OffenerPosten) -> Result<Option<NaiveDate>, Error> {
     let felder: Option<serde_json::Value> = sqlx::query_scalar(
         "select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = $1
-         order by bb.hinzugefuegt_am, d.erfasst_am desc, d.id desc limit 1",
+         order by bb.hinzugefuegt_am, d.erfasst_am desc, d.nr desc limit 1",
     )
     .bind(p.buchung_id)
     .fetch_optional(ctx.db())

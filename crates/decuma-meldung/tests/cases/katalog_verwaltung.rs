@@ -608,6 +608,99 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The reminder without a SEPA-Lastschriftmandat no later than the second business day before the
+        // due day; with one, paid on the due day until the debit is returned (vw-zahl-017).
+        "vw-zahl-017" => {
+            let gt = |x: chrono::NaiveDate| fristen::geschaeftstag(x, Some((&r.kalender, Land::Nw)));
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let faellig = d(x, "faellig").ok_or("faellig")?;
+                let mandat = x["lastschriftmandat"].as_bool() == Some(true);
+                let tage = x["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+                let am = z::erinnerung_am(faellig, mandat, tage, gt);
+                if Some(am) != d(soll_, "erinnerung_am") {
+                    diff.push(format!("nr {}: reminder {am}", x["nr"]));
+                }
+                let danach = faellig + chrono::Days::new(1);
+                let zurueck = x.get("bankumsatz").is_some();
+                let entrichtet = z::lastschrift_entrichtet(mandat, danach, faellig, zurueck);
+                if (s(soll_, &["nach_dem_faelligkeitstag"]).is_some_and(|v| v.starts_with("entrichtet")) && !entrichtet)
+                    || (s(soll_, &["nach_der_rueckgabe"]).is_some_and(|v| v.starts_with("offen")) && entrichtet)
+                {
+                    diff.push(format!("nr {}: entrichtet {entrichtet}", x["nr"]));
+                }
+            }
+        }
+        // Without a recorded Bescheid one hint per Steuerart and year, no Frist with an amount (vw-zahl-018).
+        "vw-zahl-018" => {
+            let tage = g["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+            let termine = z::termine(&w, 2027, &["koerperschaftsteuer"]);
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let h = z::bescheid_hinweis_am(
+                    x["bescheid_erfasst"].as_bool() == Some(true),
+                    x["kein_bescheid_bestaetigt"].as_bool() == Some(true),
+                    termine.first().ok_or("termine")?.2,
+                    tage,
+                );
+                let soll_h = soll_["hinweise"]
+                    .as_array()
+                    .and_then(|a| a.first())
+                    .and_then(|h| d(h, "am"));
+                if h != soll_h {
+                    diff.push(format!("nr {}: hint {h:?}", x["nr"]));
+                }
+                if let Some(plan) = soll_.get("im_zahlungsplan").and_then(Value::as_array) {
+                    let tage_: Vec<Option<chrono::NaiveDate>> =
+                        plan.iter().map(|v| v.as_str().and_then(|v| v.parse().ok())).collect();
+                    if tage_ != termine.iter().map(|t| Some(t.2)).collect::<Vec<_>>() {
+                        diff.push(format!("nr {}: plan days", x["nr"]));
+                    }
+                }
+            }
+        }
+        // Payments of a Bescheid with their own due day are Fristen with a reminder; the Sondervorauszahlung
+        // and the Kapitalertragsteuer keep the Frist of their Anmeldung (vw-zahl-019).
+        "vw-zahl-019" => {
+            let tage = g["vorlauf_tage"].as_integer().unwrap_or(0) as u64;
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let text = s(x, &["zahlung"]).unwrap_or_default();
+                let art = if text.starts_with("Sondervorauszahlung") {
+                    "sondervorauszahlung"
+                } else if text.starts_with("Kapitalertragsteuer") {
+                    "anmeldung"
+                } else {
+                    "bescheid"
+                };
+                let eigene = z::eigene_zahlungsfrist(art);
+                if soll_
+                    .get("zweite_zahlungsfrist")
+                    .and_then(Value::as_bool)
+                    .is_some_and(|x| x != eigene)
+                {
+                    diff.push(format!("nr {}: own Frist {eigene}", x["nr"]));
+                }
+                if let Some(f) = d(x, "faellig_laut_bescheid") {
+                    let am = z::erinnerung_am(f, false, tage, |t| fristen::geschaeftstag(t, None));
+                    if !eigene || d(soll_, "frist") != Some(f) || d(soll_, "erinnerung_am") != Some(am) {
+                        diff.push(format!("nr {}: Frist {f} reminder {am}", x["nr"]));
+                    }
+                }
+            }
+        }
         // The adjustment is the person's forecast: refused as a proposal.
         "vw-zahl-016" => {
             let _ = z::anpassung_vorschlagen();
@@ -2401,14 +2494,14 @@ fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
         });
         let nr = &x["nr"];
         if soll_.get("rueckfrage").is_some() {
-            if gruendung_vorschlag(art, start, start.year(), None, bis, None).is_ok() {
+            if gruendung_vorschlag(art, Some(false), start, start.year(), None, bis, None).is_ok() {
                 diff.push(format!("nr {nr}: no question"));
             }
             continue;
         }
         for j in soll_["jahre"].as_array().ok_or("jahre")? {
             let jahr = j["jahr"].as_integer().ok_or("jahr")? as i32;
-            let ist = gruendung_vorschlag(art, start, jahr, None, bis, notiz).map_err(|e| e.0)?;
+            let ist = gruendung_vorschlag(art, Some(false), start, jahr, None, bis, notiz).map_err(|e| e.0)?;
             if ist.as_ref().map(|v| name(v.0)) != s(j, &["zeitraum"]) {
                 diff.push(format!("nr {nr} {jahr}: {:?}", ist.map(|v| v.0)));
             }
@@ -2416,16 +2509,64 @@ fn gruendung_art(r: &Regeln, f: &Value) -> Result<(), String> {
         // After the year that follows the start: the rule by the tax of the previous year.
         if let Some(k) = soll_.as_table().and_then(|t| t.keys().find(|k| k.starts_with("ab_"))) {
             let jahr: i32 = k[3..].parse().map_err(|_| "ab_")?;
-            if gruendung_vorschlag(art, start, jahr, None, bis, None) != Ok(None) {
+            if gruendung_vorschlag(art, Some(false), start, jahr, None, bis, None) != Ok(None) {
                 diff.push(format!("nr {nr} {jahr}: decided without the tax"));
             }
         }
         if s(soll_, &["vorschlag_ohne_mitteilung"]).is_some() {
             for jahr in [start.year(), start.year() + 1] {
-                let ist = gruendung_vorschlag(art, start, jahr, None, bis, None).map_err(|e| e.0)?;
+                let ist = gruendung_vorschlag(art, Some(false), start, jahr, None, bis, None).map_err(|e| e.0)?;
                 if ist.map(|v| v.0) != Some(Voranmeldungszeitraum::Monat) {
                     diff.push(format!("nr {nr} {jahr} without the notice"));
                 }
+            }
+        }
+    }
+    if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
+}
+
+/// The proposal of an Einzelunternehmen by the kind of start and whether the person was an Unternehmer
+/// before (vw-gruend-019): a Neugründung or takeover without it monthly in the year and the next, else the
+/// tax of the previous year of the whole enterprise; unanswered, asked and nothing proposed.
+fn gruendung_eu(r: &Regeln, f: &Value) -> Result<(), String> {
+    use decuma_mandant::voranmeldungszeitraum::{StartKind, gruendung_vorschlag};
+    let bis = werte(r, "gruendung").ganz("neugruender_aussetzung_bis") as i32;
+    let mut diff = vec![];
+    let ps = f["gegeben"]["personen"].as_array().ok_or("personen")?;
+    for (x, soll_) in ps.iter().zip(f["erwartet"]["vorschlag"].as_array().ok_or("vorschlag")?) {
+        let nr = &x["nr"];
+        // A Kleinunternehmer files no Voranmeldung (§ 19 Abs. 1 UStG): no period to propose.
+        if s(x, &["kleinunternehmerregelung"]) == Some("angewendet") {
+            if soll_.get("voranmeldung").and_then(Value::as_bool) != Some(false) {
+                diff.push(format!("nr {nr}: Kleinunternehmer"));
+            }
+            continue;
+        }
+        let art = match s(x, &["art_des_beginns"]) {
+            Some("Neugründung") => Some(StartKind::New),
+            Some("Übernahme eines Betriebs") => Some(StartKind::Takeover),
+            Some("Verlegung") => Some(StartKind::Relocation),
+            _ => None,
+        };
+        let vorher = x["vorher_unternehmer"].as_bool();
+        let start = d(x, "beginn").ok_or("beginn")?;
+        let steuer = s(x, &["steuer_vorjahr_2026_des_unternehmens"]).and_then(|v| v.parse().ok());
+        if soll_.get("rueckfrage").is_some() {
+            if gruendung_vorschlag(art, vorher, start, start.year(), steuer, bis, None).is_ok() {
+                diff.push(format!("nr {nr}: no question"));
+            }
+            continue;
+        }
+        for j in soll_["jahre"].as_array().ok_or("jahre")? {
+            let jahr = j["jahr"].as_integer().ok_or("jahr")? as i32;
+            let ist = gruendung_vorschlag(art, vorher, start, jahr, steuer, bis, None).map_err(|e| e.0)?;
+            let name = ist.as_ref().map(|v| match v.0 {
+                Voranmeldungszeitraum::Monat => "Kalendermonat",
+                Voranmeldungszeitraum::Quartal => "Kalendervierteljahr",
+                _ => "anderer",
+            });
+            if name != s(j, &["zeitraum"]) {
+                diff.push(format!("nr {nr} {jahr}: {:?}", ist.map(|v| v.0)));
             }
         }
     }
@@ -3245,8 +3386,8 @@ fn schaetzung(f: &Value) -> Result<(), String> {
                         land: land_code(s(&x, &["wohnsitz_land"]).unwrap_or_default())
                             .ok_or("land")?
                             .into(),
-                        roman_catholic: None,
-                        postcode: None,
+                        roman_catholic: s(&x, &["religionsgemeinschaft"]).map(|r| r == "römisch-katholisch"),
+                        postcode: s(&x, &["postleitzahl"]).map(Into::into),
                     }
                 } else {
                     Church::NoMember
@@ -3598,13 +3739,25 @@ fn merkmale(f: &Value) -> Result<(), String> {
                 diff.push("an identifier at the wrong holder".into());
             }
         }
+        // The official procedure of the Identifikationsnummer (vw-idm-007): test numbers in test mode only.
+        "vw-idm-007" => {
+            for (x, soll_) in eingaben.iter().zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?) {
+                let ist = m::idnr_ok(
+                    s(x, &["wert"]).unwrap_or_default(),
+                    s(x, &["betrieb"]) == Some("Testbetrieb"),
+                );
+                if soll_["gueltig"].as_bool() != Some(ist) {
+                    diff.push(format!("nr {}: {ist}", x["nr"]));
+                }
+            }
+        }
         "vw-idm-002" => {
             let ist: Vec<bool> = eingaben
                 .iter()
                 .map(|x| {
                     let w = s(x, &["wert"]).unwrap_or_default();
                     match s(x, &["merkmal"]).unwrap_or_default() {
-                        "Identifikationsnummer" => m::idnr_ok(w),
+                        "Identifikationsnummer" => m::idnr_ok(w, false),
                         "USt-IdNr." => m::ust_idnr_ok(w),
                         _ => m::w_idnr_ok(w),
                     }
@@ -3767,6 +3920,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "vw-gruend-002" => gruendung(r, f),
         "vw-gruend-005" => gruendung_art(r, f),
+        "vw-gruend-019" => gruendung_eu(r, f),
         "vw-gruend-012" => fragebogen_pruefstufen(f),
         "vw-gruend-006" | "vw-gruend-007" | "vw-gruend-008" | "vw-gruend-009" | "vw-gruend-010" | "vw-gruend-011"
         | "vw-gruend-013" | "vw-gruend-015" | "vw-gruend-016" | "vw-gruend-017" | "vw-gruend-018" => fse(r, f),
@@ -4519,7 +4673,7 @@ fn fse_eun_schritte(r: &Regeln, g: &Value, e: &Value, diff: &mut Vec<String>) ->
         let b = beginn.ok_or("beginn")?;
         for (jahr, soll) in v.iter().filter(|(k, _)| k.parse::<i32>().is_ok()) {
             let j: i32 = jahr.parse().unwrap();
-            let ist = gruendung_vorschlag(Some(StartKind::New), b, j, None, bis, None)
+            let ist = gruendung_vorschlag(Some(StartKind::New), Some(false), b, j, None, bis, None)
                 .ok()
                 .flatten()
                 .map(|x| x.0);

@@ -623,6 +623,29 @@ fn routes(app: App, secure_cookie: bool) -> Router {
         .fallback(web::datei)
 }
 
+/// Puts a panic catcher around every route of `router` (#233): a handler that panics answers the
+/// neutral internal-error problem in the caller's language, the route goes to the log, and the
+/// server keeps serving.
+pub fn panik_abfangen(router: Router) -> Router {
+    router.layer(axum::middleware::from_fn(abfangen))
+}
+
+async fn abfangen(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use futures_util::FutureExt;
+    let route = format!("{} {}", req.method(), req.uri().path());
+    let sprache = decuma_api::accept_language(req.headers()).unwrap_or_default();
+    let web = decuma_api::is_web(req.headers());
+    match std::panic::AssertUnwindSafe(next.run(req)).catch_unwind().await {
+        Ok(r) => r,
+        // texte() logs the message with the route; the caller reads only the neutral text.
+        Err(_) => decuma_api::problem(
+            &decuma_commands::Error::new(decuma_commands::Code::Internal, format!("handler panicked: {route}")),
+            sprache,
+            web,
+        ),
+    }
+}
+
 /// Routes of `decuma dev`: the served routes plus the dev-only ones. The session cookie lacks
 /// `Secure` here, because the instance serves plain http on 127.0.0.1.
 pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {

@@ -1,0 +1,70 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names only, converted to TOML, names unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 15 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; fix32): SKR03 3200, the Wareneingang without a
+# tax function in the Konto (kontenrahmen skr03_nachtrag_11), gets the rows of its SKR04 counterpart 5200 (base file):
+# the position by the Steuerschlüssel of the Buchung, without one the catch-all unknownVAT (kb jahresabschluss/
+# e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, "Zuordnung der Konten der Regeldaten", row 5200 and Regel 7;
+# case ja-ebilanz-051). The Konto row is narrower than the range skr03.3200-3969 (Nachtrag 5) and wins.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_15"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr03.3200"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3200"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.unknownVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.unknownVAT"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (Zeile 5200, SKR03 3200) und Regel 7"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3200.VST_19"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3200"
+steuerschluessel = "VST_19"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (Zeile 5200, SKR03 3200) und Regel 7"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3200.VST_7"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3200"
+steuerschluessel = "VST_7"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (Zeile 5200, SKR03 3200) und Regel 7"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.3200.VST_KEINE"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3200"
+steuerschluessel = "VST_KEINE"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.withoutVAT"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.withoutVAT"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Zuordnung der Konten der Regeldaten (Zeile 5200, SKR03 3200) und Regel 7"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }

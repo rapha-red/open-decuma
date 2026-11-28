@@ -947,6 +947,77 @@ async fn vorauszahlungen_in_den_fristen() {
     i.ende().await;
 }
 
+/// vw-zahl-018, -019: a GmbH without a recorded Vorauszahlungsbescheid gets one hint per Steuerart and
+/// year in frist.list (no Frist with an amount) until it confirms there is none; an Abschlusszahlung of
+/// a confirmed Bescheid is a Frist with its amount on the due day the Bescheid states.
+#[tokio::test]
+async fn vorauszahlungsbescheid_hinweis_und_abschlusszahlung() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let (t, m) = i.gmbh("vzhinweis@example.com", "monat").await;
+    let art = |f: &Value, a: &str| -> Vec<(String, String)> {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["meldungsart"] == a)
+            .map(|f| {
+                (
+                    f["period"]["kennung"].as_str().unwrap().to_string(),
+                    f["amount"].as_str().unwrap_or("-").to_string(),
+                )
+            })
+            .collect()
+    };
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let mut h = art(&f, "vorauszahlungsbescheid");
+    h.sort();
+    assert_eq!((h.len(), art(&f, "vorauszahlung").len()), (2, 0), "{h:?} {f}");
+    i.ok(
+        &t,
+        &m,
+        "tax_payment.confirm_no_bescheid",
+        json!({ "steuerart": "koerperschaftsteuer", "year": 2027 }),
+    )
+    .await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    assert_eq!(
+        art(&f, "vorauszahlungsbescheid"),
+        [("gewerbesteuer-2027".to_string(), "-".to_string())],
+        "{f}"
+    );
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-07-12", "bekanntgabeweg": "post",
+                    "angaben": { "rows": { "abschlusszahlung_koerperschaftsteuer": "1200.00" }, "payment_due": "2027-08-16" } }),
+        )
+        .await;
+    i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    assert_eq!(
+        art(&f, "steuerzahlung"),
+        [(
+            "Abschlusszahlung Körperschaftsteuer 2026".to_string(),
+            "1200.00".to_string()
+        )],
+        "{f}"
+    );
+    let z = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["meldungsart"] == "steuerzahlung")
+        .unwrap();
+    assert_eq!(
+        (z["due_on"].as_str(), z["remind_on"].as_str()),
+        (Some("2027-08-16"), Some("2027-08-12")),
+        "{z}"
+    );
+    i.ende().await;
+}
+
 /// The payment plan of a natürliche Person (#206; kb einkommensteuer/vorauszahlungen-natuerliche-
 /// person.md, "Anwendung", Zahlungskalender 2027): no row and no Körperschaftsteuer before a confirmed
 /// Bescheid; then Einkommensteuer with Kirchensteuer as the Bescheid sets it on 10.03., 10.06., 10.09.,
@@ -2202,6 +2273,26 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
             .starts_with("Nach Erhalt der Steuernummer übermitteln"),
         "{e}"
     );
+    // #199: its Meldung stays "nicht erzeugt" with the same next step, and the Freigabe waits.
+    let jahr = json!({ "year": 2027 });
+    let g = i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await;
+    assert_eq!(g["state"], "nicht_erzeugt", "{g}");
+    assert!(
+        g["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Nach Erhalt der Steuernummer übermitteln"),
+        "{g}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "opening_ebilanz.release",
+            json!({ "year": 2027, "hash": g["stand_hash"], "checked": true }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
     i.ok(
         &t,
         &m,
@@ -2222,6 +2313,89 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         assert!(xml.contains(teil), "{teil}: {xml}");
     }
     assert!(!xml.contains("reportElements.GuV") && !xml.contains("BVV."), "{xml}");
+    // The ELSTER data set: the same instance in its envelope, Empfänger the Finanzamt of the
+    // Steuernummer, stichtag the day of the Eröffnungsbilanz.
+    // SAFETY: the tests that read the variable set the same synthetic value.
+    unsafe { std::env::set_var("DECUMA_ELSTER_HERSTELLER_ID", "12345") };
+    let f = i
+        .q(
+            &t,
+            &m,
+            "opening_balance_sheet.export_ebilanz",
+            json!({ "elster": true }),
+        )
+        .await;
+    let huelle = f["content"].as_str().unwrap();
+    for teil in [
+        r#"<Empfaenger id="F">5400</Empfaenger>"#,
+        "<ebilanz:stichtag>20270104</ebilanz:stichtag>",
+        "<HerstellerID>12345</HerstellerID>",
+    ] {
+        assert!(huelle.contains(teil), "{teil}: {huelle}");
+    }
+    assert!(
+        huelle.contains(
+            xml.trim_start_matches(r#"<?xml version="1.0" encoding="UTF-8"?>"#)
+                .trim()
+        )
+    );
+    // The Meldung of 2027: released exactly as shown (a stale hash is refused), then recorded as
+    // handed in with a program that has the official interface; the version is locked.
+    let g = i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await;
+    assert_eq!(
+        (g["state"].as_str(), g["meldung"].as_str()),
+        (Some("entwurf"), Some("eroeffnungsbilanz-2027")),
+        "{g}"
+    );
+    assert!(
+        g["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["schluessel"] == "bs.ass" && z["wert"] == "25000.00"),
+        "{g}"
+    );
+    // A founding in 2027 shows German labels too (the rule date of the run, not the Stichtag).
+    assert!(
+        g["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|z| z["name"].is_string() && z["name"] != z["schluessel"]),
+        "{g}"
+    );
+    assert!(
+        g["abgabe"].as_str().unwrap().contains("kein Formular in Mein ELSTER"),
+        "{g}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "opening_ebilanz.release",
+            json!({ "year": 2027, "hash": "00", "checked": true }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    i.ok(
+        &t,
+        &m,
+        "opening_ebilanz.release",
+        json!({ "year": 2027, "hash": g["stand_hash"], "checked": true }),
+    )
+    .await;
+    assert_eq!(
+        i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await["state"],
+        "freigegeben"
+    );
+    i.ok(
+        &t,
+        &m,
+        "opening_ebilanz.record_external",
+        json!({ "year": 2027, "transmitted_on": "2027-01-05", "transferticket": "et-eroeffnung" }),
+    )
+    .await;
+    assert_eq!(i.q(&t, &m, "opening_ebilanz.get", jahr).await["state"], "uebermittelt");
     i.ende().await;
 }
 

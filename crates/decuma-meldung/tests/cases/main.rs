@@ -172,7 +172,13 @@ pub fn urteile_pruefen<'a>(eintraege: impl Iterator<Item = (&'a str, &'a str, &'
 
 /// Compares a golden file of a format writer; `UPDATE_SNAPSHOTS=1` rewrites it.
 pub fn golden(name: &str, inhalt: &str) -> Result<(), String> {
-    let p = wurzel().join("tests/cases/golden").join(name);
+    golden_datei(&format!("tests/cases/golden/{name}"), inhalt)
+}
+
+/// A golden file anywhere in the repository (a fixture a format case hands to its oracle).
+pub fn golden_datei(pfad: &str, inhalt: &str) -> Result<(), String> {
+    let name = pfad;
+    let p = wurzel().join(pfad);
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, inhalt).unwrap();
@@ -182,7 +188,7 @@ pub fn golden(name: &str, inhalt: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "golden file tests/cases/golden/{name} differs (UPDATE_SNAPSHOTS=1 rewrites it):\n--- file\n{alt}\n--- now\n{inhalt}"
+            "golden file {name} differs (UPDATE_SNAPSHOTS=1 rewrites it):\n--- file\n{alt}\n--- now\n{inhalt}"
         ))
     }
 }

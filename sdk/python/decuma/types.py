@@ -1614,6 +1614,7 @@ class BescheideAngaben(TypedDict):
     erklaert: NotRequired[dict[str, Decimal | str]]
     erlaeuterungen: NotRequired[str | None]
     neue_vorauszahlungen: NotRequired[list[Vorauszahlung]]
+    payment_due: NotRequired[str | None]
     person: NotRequired[str | None]
     rechtsbehelf: NotRequired[str | None]
     rechtsbehelf_bis: NotRequired[str | None]
@@ -3736,6 +3737,7 @@ class Frist(TypedDict):
     period: ZeitraumInfo
     postponed: list[Verschiebung]
     quelle_url: str
+    remind_on: NotRequired[str | None]
     schonfrist_until: NotRequired[str | None]
     tage: int
     voluntary: bool
@@ -3808,13 +3810,17 @@ class Geschaeftsanteil(TypedDict):
 class Geschaeftspartner(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
+    bic: NotRequired[str | None]
     business_partner_id: str
     business_status_proof: NotRequired[BusinessStatusProof | None]
+    cash_discount_percent: NotRequired[Decimal | str | None]
     city: NotRequired[str | None]
     created_at: str
     customer_kind: NotRequired[Kundenart | None]
+    customer_number: NotRequired[str | None]
     e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
+    iban: NotRequired[str | None]
     land: str
     leitweg_id: NotRequired[str | None]
     name: str
@@ -3833,8 +3839,10 @@ class GeschaeftspartnerEingabe(TypedDict):
     beziehung: NotRequired[Beziehung | None]
     business_partner_id: NotRequired[str | None]
     business_status_proof: NotRequired[BusinessStatusProof | None]
+    cash_discount_percent: NotRequired[Decimal | str | None]
     city: NotRequired[str | None]
     customer_kind: NotRequired[Kundenart | None]
+    customer_number: NotRequired[str | None]
     e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
     land: NotRequired[str | None]
@@ -3998,6 +4006,7 @@ class GruendungSchritt(TypedDict):
 
 
 class GruendungTage(TypedDict):
+    already_unternehmer: NotRequired[bool | None]
     beurkundung: NotRequired[str | None]
     eintragung: NotRequired[str | None]
     erste_einstellung: NotRequired[str | None]
@@ -4150,6 +4159,7 @@ class Hochrechnung(TypedDict):
 
 
 class HomeOfficeDays(TypedDict):
+    has_betrieb: bool
     input: NotRequired[DaysSplit | None]
     person_id: str
     result: NotRequired[DaysSplitResult | None]
@@ -4563,6 +4573,17 @@ class KategorieVorschlagEntschieden(TypedDict):
 class KategorienPayload(TypedDict):
     date: str
     direction: NotRequired[str | None]
+
+
+class KeinBescheid(TypedDict):
+    steuerart: str
+    year: int
+
+
+class KeinBescheidPayload(TypedDict):
+    "Payload of `tax_payment.confirm_no_bescheid`."
+    steuerart: str
+    year: int
 
 
 class Kennzahlen(TypedDict):
@@ -6187,6 +6208,7 @@ class OpeningBalanceSheetPayload(TypedDict):
 
 class OpeningEbilanzPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
+    elster: NotRequired[bool]
 
 
 class OrgankreisAntwort(TypedDict):
@@ -6205,14 +6227,18 @@ class OrgankreisPayload(TypedDict):
 class PartnerAkte(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
+    bic: NotRequired[str | None]
     buchungen: list[PartnerBuchung]
     business_partner_id: str
     business_status_proof: NotRequired[BusinessStatusProof | None]
+    cash_discount_percent: NotRequired[Decimal | str | None]
     city: NotRequired[str | None]
     created_at: str
     customer_kind: NotRequired[Kundenart | None]
+    customer_number: NotRequired[str | None]
     e_invoice: NotRequired[EFormat | None]
     email_invoice: NotRequired[str | None]
+    iban: NotRequired[str | None]
     invoices: list[Rechnungszeile]
     land: str
     leitweg_id: NotRequired[str | None]
@@ -6227,6 +6253,12 @@ class PartnerAkte(TypedDict):
     ust_idnr: NotRequired[str | None]
     ustid_pruefung: NotRequired[UstIdErgebnis | None]
     zahlungsziel_tage: NotRequired[int | None]
+
+
+class PartnerBankDetails(TypedDict):
+    bic: NotRequired[str | None]
+    business_partner_id: str
+    iban: NotRequired[str | None]
 
 
 class PartnerBuchung(TypedDict):
@@ -8163,6 +8195,7 @@ class UmstiegContactsAdded(TypedDict):
 class UmstiegContactsFile(TypedDict):
     "A contacts file of an Umstieg: what business_partner.import reads, kept until applying."
     assignment: NotRequired[dict[str, str] | None]
+    bank_details: NotRequired[list[UmstiegPartnerBank]]
     customer_kind: NotRequired[str | None]
     existing: int
     hash: str
@@ -8171,6 +8204,8 @@ class UmstiegContactsFile(TypedDict):
     numbers: NotRequired[dict[str, str]]
     questions: NotRequired[list[KontaktFrage]]
     role: str
+    source_hash: NotRequired[str]
+    uploaded_by: NotRequired[Any]
 
 
 class UmstiegContactsPayload(TypedDict):
@@ -8207,6 +8242,13 @@ class UmstiegMeldungPayload(TypedDict):
     transmitted_on: NotRequired[str | None]
     umstieg_id: str
     werte: NotRequired[dict[str, str]]
+
+
+class UmstiegPartnerBank(TypedDict):
+    bic: str
+    iban: str
+    name: NotRequired[str]
+    number: str
 
 
 class UmstiegProblem(TypedDict):
@@ -9382,7 +9424,7 @@ Sitz = Literal["inland", "eu", "drittland"]
 SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
-StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel"]
+StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel", "takeover", "relocation"]
 SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
@@ -9548,6 +9590,8 @@ BusinessPartnerImportPayload = ImportPayload
 BusinessPartnerImportOutput = PartnerImport
 BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload
 BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload
+BusinessPartnerSetBankDetailsPayload = PartnerBankDetails
+BusinessPartnerSetBankDetailsOutput = Geschaeftspartner
 BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe
 BusinessPartnerUpdateOutput = Geschaeftspartner
 CarPostPrivateUsePayload = PostPrivateUse
@@ -9861,6 +9905,10 @@ ObligationSetInputsPayload = AngabenPayload
 ObligationSetInputsOutput = Kalender
 OpenItemWriteOffRemainderPayload = ErlassenPayload
 OpenItemWriteOffRemainderOutput = Ausgebucht
+OpeningEbilanzRecordExternalPayload = JahrMeldungExternPayload
+OpeningEbilanzRecordExternalOutput = JahrMeldungExternErfasst
+OpeningEbilanzReleasePayload = JahrMeldungFreigebenPayload
+OpeningEbilanzReleaseOutput = JahrMeldungFreigegeben
 OrgankreisAnswerPayload = OrgankreisPayload
 OrgankreisAnswerOutput = OrgankreisAntwort
 OwnershipTransferPayload = ZugriffId
@@ -9990,6 +10038,8 @@ SvMeldungRecordPayload = SvMeldungVermerkenPayload
 SvMeldungRecordOutput = SvMeldungVermerkt
 SvMeldungRollBackPayload = SvMeldungZuruecknehmenPayload
 SvMeldungRollBackOutput = LohnOk
+TaxPaymentConfirmNoBescheidPayload = KeinBescheidPayload
+TaxPaymentConfirmNoBescheidOutput = KeinBescheid
 TaxPaymentReconcilePayload = AbgleichenPayload
 TaxPaymentReconcileOutput = ZahlungsplanVermerkt
 TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload
@@ -10320,6 +10370,8 @@ OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload
 OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei
 OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload
 OpeningBalanceSheetGetOutput = OpeningBalanceSheet
+OpeningEbilanzGetPayload = JahrMeldungJahrPayload
+OpeningEbilanzGetOutput = Jahresmeldung
 PaymentProviderListPayload = Leer
 PaymentProviderListOutput = ProviderList
 PayrollCalendarPayload = CalendarPayload
@@ -10747,6 +10799,10 @@ class Methods:
     def business_partner_mark_as_kuenstler(self, payload: KuenstlerPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KuenstlerPayload:
         "Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties."
         return self.command("business_partner.mark_as_kuenstler", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def business_partner_set_bank_details(self, payload: PartnerBankDetails, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
+        "Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history."
+        return self.command("business_partner.set_bank_details", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def business_partner_update(self, payload: GeschaeftspartnerEingabe | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geschaeftspartner:
         "Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with."
@@ -11309,7 +11365,7 @@ class Methods:
         return self.command("migration.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_remove_file(self, payload: DateiEntfernenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
-        "Take a file out of an Umstieg that is not applied yet; the stored file itself stays."
+        "Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays."
         return self.command("migration.remove_file", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_roll_back(self, payload: UmstiegZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZurueckgenommen:
@@ -11376,6 +11432,14 @@ class Methods:
         "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (receivable.write_off)."
         return self.command("open_item.write_off_remainder", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def opening_ebilanz_record_external(self, payload: JahrMeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungExternErfasst:
+        "Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year."
+        return self.command("opening_ebilanz.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def opening_ebilanz_release(self, payload: JahrMeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungFreigegeben:
+        "Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support."
+        return self.command("opening_ebilanz.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def organkreis_answer(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> OrgankreisAntwort:
         "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
         return self.command("organkreis.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -11433,7 +11497,7 @@ class Methods:
         return self.command("person.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def person_set_idnr(self, payload: PersonSetIdnrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PersonIdnr:
-        "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung."
+        "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung."
         return self.command("person.set_idnr", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def private_remove_master_record(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
@@ -11639,6 +11703,10 @@ class Methods:
     def sv_meldung_roll_back(self, payload: SvMeldungZuruecknehmenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
         "Take back the record that a report was sent in the SV-Meldeportal; the report is open again."
         return self.command("sv_meldung.roll_back", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def tax_payment_confirm_no_bescheid(self, payload: KeinBescheidPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KeinBescheid:
+        "Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual."
+        return self.command("tax_payment.confirm_no_bescheid", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def tax_payment_reconcile(self, payload: AbgleichenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungsplanVermerkt:
         "Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused."
@@ -12297,12 +12365,16 @@ class Methods:
         return self.query("open_item.list", payload)
 
     def opening_balance_sheet_export_ebilanz(self, payload: OpeningEbilanzPayload | None = None) -> EbilanzDatei:
-        "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data."
+        "The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface; with elster the ELSTER data set around it (needs the installation's Hersteller-ID). Its Meldung with the Freigabe: opening_ebilanz.get. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data."
         return self.query("opening_balance_sheet.export_ebilanz", payload)
 
     def opening_balance_sheet_get(self, payload: OpeningBalanceSheetPayload | None = None) -> OpeningBalanceSheet:
         "The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download."
         return self.query("opening_balance_sheet.get", payload)
+
+    def opening_ebilanz_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
+        "The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release. nicht_erzeugt while the file cannot be made yet (no Steuernummer: transmit after receiving it; master data; the day itself); a case the file is not made for (fixed assets, Erfolgskonten) as nicht_unterstuetzt with its next step. The file: opening_balance_sheet.export_ebilanz."
+        return self.query("opening_ebilanz.get", payload)
 
     def payment_provider_list(self, payload: Leer | None = None) -> ProviderList:
         "The payment providers of the Mandant with seat and receipt method, by name."

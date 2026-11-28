@@ -132,6 +132,13 @@ pub struct GeschaeftspartnerEingabe {
     pub steuernummer: Option<String>,
     #[serde(default)]
     pub zahlungsziel_tage: Option<i32>,
+    /// Kundennummer of the previous program (DATEV field 99); empty removes it.
+    #[serde(default)]
+    pub customer_number: Option<String>,
+    /// Skonto percentage a Kunde may take (DATEV field 111; the format has no Skonto period for
+    /// Debitoren); above 0 and below 100.
+    #[serde(default)]
+    pub cash_discount_percent: Option<Betrag>,
     /// `unternehmer`: receives the service for its business. Outside the EU only with its status
     /// shown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11
     /// UStAE); without that it counts as no business.
@@ -204,6 +211,16 @@ pub struct Geschaeftspartner {
     pub ust_idnr: Option<String>,
     pub steuernummer: Option<String>,
     pub zahlungsziel_tage: Option<i32>,
+    #[serde(default, rename = "customer_number")]
+    pub kundennummer: Option<String>,
+    #[serde(default, rename = "cash_discount_percent")]
+    pub skonto_prozent: Option<Betrag>,
+    /// Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+    /// (administration), never by create, update or import.
+    #[serde(default)]
+    pub iban: Option<String>,
+    #[serde(default)]
+    pub bic: Option<String>,
     #[serde(rename = "customer_kind", alias = "kundenart")]
     pub kundenart: Option<Kundenart>,
     #[serde(default)]
@@ -252,8 +269,9 @@ pub(crate) fn aus_text<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, Err
 
 const SPALTEN_SQL: &str = "select id, rollen, name, nummer, strasse, plz, ort, land, sitz, email_rechnung, ust_idnr,
   steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, beziehung, erstellt_am, archiviert_am,
-  business_status_proof
-  from geschaeftspartner";
+  business_status_proof, kundennummer, skonto_prozent, b.iban, b.bic
+  from geschaeftspartner left join lateral (select iban, bic from geschaeftspartner_bankverbindung b
+    where b.geschaeftspartner_id = geschaeftspartner.id order by nr desc limit 1) b on true";
 
 fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
     use sqlx::Row;
@@ -274,6 +292,10 @@ fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
         ust_idnr: z.try_get("ust_idnr")?,
         steuernummer: z.try_get("steuernummer")?,
         zahlungsziel_tage: z.try_get("zahlungsziel_tage")?,
+        kundennummer: z.try_get("kundennummer")?,
+        skonto_prozent: z.try_get("skonto_prozent")?,
+        iban: z.try_get("iban")?,
+        bic: z.try_get("bic")?,
         kundenart: kundenart.as_deref().map(aus_text).transpose()?,
         ustid_pruefung: pruefung.map(serde_json::from_value).transpose().map_err(internal)?,
         business_status_proof: z
@@ -337,6 +359,10 @@ fn zusammen(
         ust_idnr: None,
         steuernummer: None,
         zahlungsziel_tage: None,
+        kundennummer: None,
+        skonto_prozent: None,
+        iban: None,
+        bic: None,
         kundenart: None,
         business_status_proof: None,
         ustid_pruefung: None,
@@ -372,6 +398,18 @@ fn zusammen(
     }
     if e.zahlungsziel_tage.is_some() {
         g.zahlungsziel_tage = e.zahlungsziel_tage;
+    }
+    if e.customer_number.is_some() {
+        g.kundennummer = leer(e.customer_number);
+    }
+    if let Some(p) = e.cash_discount_percent {
+        if p <= Betrag::ZERO || p >= Betrag::from(100) {
+            return Err(validation(
+                "cash_discount_percent is above 0 and below 100",
+                "Der Skonto-Prozentsatz liegt über 0 und unter 100.",
+            ));
+        }
+        g.skonto_prozent = Some(p);
     }
     if e.kundenart.is_some() {
         g.kundenart = e.kundenart;
@@ -430,12 +468,12 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     sqlx::query(
         "insert into geschaeftspartner (mandant_id, id, rollen, name, nummer, strasse, plz, ort, land, sitz,
            email_rechnung, ust_idnr, steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, erstellt_am, archiviert_am,
-           leitweg_id, e_rechnung, beziehung, business_status_proof)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+           leitweg_id, e_rechnung, beziehung, business_status_proof, kundennummer, skonto_prozent)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
          on conflict (id) do update set rollen = $3, name = $4, nummer = $5, strasse = $6, plz = $7, ort = $8,
            land = $9, sitz = $10, email_rechnung = $11, ust_idnr = $12, steuernummer = $13, zahlungsziel_tage = $14,
            kundenart = $15, ustid_pruefung = $16, archiviert_am = $18, leitweg_id = $19, e_rechnung = $20, beziehung = $21,
-           business_status_proof = $22",
+           business_status_proof = $22, kundennummer = $23, skonto_prozent = $24",
     )
     .bind(ctx.target.id())
     .bind(g.geschaeftspartner_id)
@@ -459,6 +497,8 @@ async fn speichern(ctx: &mut Ctx, g: &Geschaeftspartner) -> Result<(), Error> {
     .bind(g.e_rechnung.as_ref().map(text_von))
     .bind(g.beziehung.as_ref().map(text_von))
     .bind(g.business_status_proof.as_ref().map(json).transpose()?)
+    .bind(&g.kundennummer)
+    .bind(g.skonto_prozent)
     .execute(ctx.db())
     .await?;
     Ok(())
@@ -876,6 +916,66 @@ impl Command for Archivieren {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "PartnerBankDetails")]
+pub struct BankdatenPayload {
+    pub business_partner_id: Uuid,
+    /// The partner's account; null removes it.
+    pub iban: Option<String>,
+    #[serde(default)]
+    pub bic: Option<String>,
+}
+
+/// Where a payment goes (ADR 0052, #224): administration, apart from the master data a bookkeeping
+/// key may change, and only with a Begründung (the call's rationale), which the Command-Log keeps
+/// with the Actor. Insert-only rows: the newest holds.
+pub struct BankdatenSetzen;
+
+impl Command for BankdatenSetzen {
+    const NAME: &'static str = "business_partner.set_bank_details";
+    const DESCRIPTION: &'static str = "Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
+    type Payload = BankdatenPayload;
+    type Output = Geschaeftspartner;
+    async fn handle(p: BankdatenPayload, ctx: &mut Ctx) -> Result<Geschaeftspartner, Error> {
+        if ctx.begruendung().is_none_or(|b| b.trim().is_empty()) {
+            return Err(validation(
+                "a change of the bank account needs a rationale",
+                "Eine Änderung der Bankverbindung braucht eine Begründung.",
+            )
+            .next("Give the reason as the call's rationale, for example the partner's letter with the new account.")
+            .next_de("Gib die Begründung an, etwa das Schreiben des Partners mit der neuen Bankverbindung."));
+        }
+        let g = einer(ctx, p.business_partner_id).await?;
+        if g.archiviert_am.is_some() {
+            return Err(Error::new(Code::Conflict, "this Geschäftspartner is archived")
+                .de("Dieser Geschäftspartner ist archiviert."));
+        }
+        let iban = leer(p.iban)
+            .map(|i| crate::bank::iban_gueltig(&i, "IBAN"))
+            .transpose()?;
+        let bic = leer(p.bic).map(|b| crate::bank::bic_gueltig(&b)).transpose()?;
+        if bic.is_some() && iban.is_none() {
+            return Err(validation("a BIC needs an IBAN", "Eine BIC braucht eine IBAN."));
+        }
+        sqlx::query(
+            "insert into geschaeftspartner_bankverbindung (mandant_id, id, geschaeftspartner_id, iban, bic, actor, angelegt_am)
+             values ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(g.geschaeftspartner_id)
+        .bind(&iban)
+        .bind(&bic)
+        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        einer(ctx, g.geschaeftspartner_id).await
+    }
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PartnerBuchung {
     pub buchung_id: Uuid,
@@ -1019,7 +1119,7 @@ impl Command for UstIdPruefen {
 
 // ---------- CSV import ----------
 
-const FELDER: [&str; 12] = [
+const FELDER: [&str; 14] = [
     "name",
     "number",
     "street",
@@ -1032,6 +1132,8 @@ const FELDER: [&str; 12] = [
     "steuernummer",
     "zahlungsziel_tage",
     "kundenart",
+    "customer_number",
+    "cash_discount_percent",
 ];
 
 /// The field a column name proposes (lower case, letters and digits only).

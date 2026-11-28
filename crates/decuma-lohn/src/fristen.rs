@@ -63,6 +63,7 @@ fn eintrag(
         conditional: false,
         amount: None,
         voluntary: false,
+        remind_on: None,
     }
 }
 

@@ -15,3 +15,8 @@ herleitung = "The Buchung of the crossing gift (Vorsteuer not deductible on 6620
 id = "est-ba-020"
 urteil = "nicht_vergleichbar"
 herleitung = "A Storno is a Command against the database: buchung.storno of an earlier gift after the crossing warns gift_storno_correction with the proposed counter-entry and the Voranmeldungen to correct, and books nothing else; checked by crates/decuma-server/tests/books4.rs gift_vorsteuer_above_the_freigrenze."
+
+[[abweichung]]
+id = "est-kfz-018"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible in the Einkommensteuer runner: the monthly Buchung of car.post_private_use carries the Steuerschlüssel UST_19_WERTABGABE on 4645 and none on 4639; Kennzahl 81 of the Voranmeldung and the lines of the Umsatzsteuererklärung come from that key through the Meldung engine (decuma-meldung, catalog ustva-vst-013 to -015 for the Wertabgabe on 4640). The line of the Jahreserklärung (Zeile 26 / Kz 179) for this key is a follow-up to port as a Meldung case."

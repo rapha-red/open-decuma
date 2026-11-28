@@ -435,7 +435,7 @@ type BelegdatenRow = (
 pub(crate) async fn verlauf(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Belegdaten>, Error> {
     let rows: Vec<BelegdatenRow> = sqlx::query_as(
         "select id, beleg_id, quelle, actor, erfasst_am, begruendung, ersetzt, felder from belegdaten
-         where beleg_id = $1 order by erfasst_am desc, id desc",
+         where beleg_id = $1 order by erfasst_am desc, nr desc",
     )
     .bind(beleg)
     .fetch_all(ctx.db())
@@ -472,7 +472,7 @@ pub(crate) async fn belegdaten_schreiben(
     begruendung: Option<&str>,
 ) -> Result<Uuid, Error> {
     let vorher: Option<Uuid> =
-        sqlx::query_scalar("select id from belegdaten where beleg_id = $1 order by erfasst_am desc, id desc limit 1")
+        sqlx::query_scalar("select id from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1")
             .bind(beleg)
             .fetch_optional(ctx.db())
             .await?;
@@ -512,7 +512,7 @@ pub(crate) async fn inhaltsdublette(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> R
     };
     Ok(sqlx::query_scalar(
         "select b.id from beleg b
-         join lateral (select felder from belegdaten d where d.beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+         join lateral (select felder from belegdaten d where d.beleg_id = b.id order by erfasst_am desc, nr desc limit 1) d on true
          where b.id <> $1 and lower(d.felder->'aussteller'->>'wert') = lower($2)
            and d.felder->'rechnungsnummer'->>'wert' = $3 and d.felder->'belegdatum'->>'wert' = $4
            and (d.felder->'brutto'->>'wert')::numeric = $5
@@ -1359,7 +1359,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
          select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
            (select array_agg(b.id order by b.nummer) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)
-             order by d.erfasst_am desc, d.id desc limit 1),
+             order by d.erfasst_am desc, d.nr desc limit 1),
            (select min(b.eingang_am) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
            (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
@@ -2112,7 +2112,7 @@ impl Command for BelegeListe {
         // A Beleg counts as gebucht while a Buchung cites it that is neither a Storno nor reversed.
         let rows: Vec<BelegListeRow> = sqlx::query_as(
             "select b.id, b.nummer, b.eingang_am, b.vorgang_id, b.eigenbeleg,
-               (select d.felder from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.id desc limit 1),
+               (select d.felder from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.nr desc limit 1),
                v.zustand,
                coalesce((select array_agg(x.id order by x.nummer) from buchung_beleg bb join buchung x on x.id = bb.buchung_id
                  where bb.beleg_id = b.id and x.storno_von is null
@@ -2535,7 +2535,7 @@ pub(crate) async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, 
 async fn ruhezustand(ctx: &mut Ctx, vorgang: Uuid) -> Result<&'static str, Error> {
     let (vorschlag, daten): (bool, Option<Value>) = sqlx::query_as(
         "select vorschlag is not null, (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
-           where b.vorgang_id = v.id order by d.erfasst_am desc, d.id desc limit 1)
+           where b.vorgang_id = v.id order by d.erfasst_am desc, d.nr desc limit 1)
          from vorgang v where id = $1",
     )
     .bind(vorgang)

@@ -1078,6 +1078,7 @@ export const S = {
   'fr.titel.again': { de: 'Berichtigung prüfen und freigeben', en: 'Review and release the Berichtigung' },
   'fr.werte': { de: 'Das wird übermittelt', en: 'What will be transmitted' },
   'fr.werte.tip': { de: 'Die Freigabe gilt genau für diese Werte. Ändert sich einer, gibst du neu frei.', en: 'The Freigabe applies to exactly these values. If one changes, you release again.' },
+  'fr.werte.freigabe': { de: 'Das gibst du frei', en: 'What you release' },
   'fr.werte.entfaellt': { de: 'Die Zahlen dieses Unternehmens', en: 'The figures of this Unternehmen' },
   'fr.hash': { de: 'Prüfsumme {hash}', en: 'Checksum {hash}' },
   'fr.hash.tip': { de: 'Der Fingerabdruck der Werte (SHA-256). Er steht später auch auf dem Eingabeblatt.', en: 'The fingerprint of the values (SHA-256). It also appears on the input sheet later.' },

@@ -2800,6 +2800,10 @@ pub struct BescheideAngaben {
     pub erlaeuterungen: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub neue_vorauszahlungen: Option<Vec<Vorauszahlung>>,
+    /// The due day of the Abschlusszahlung as the Bescheid states it; it wins over the day computed from
+    /// the Bekanntgabe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payment_due: Option<chrono::NaiveDate>,
     /// An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose
     /// Erklärung it is compared with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6413,6 +6417,10 @@ pub struct Frist {
     /// The days the end of the filing Frist moved past.
     pub postponed: Vec<Verschiebung>,
     pub quelle_url: String,
+    /// The day the reminder goes out at the latest, whatever the person's lead time (a payment without
+    /// SEPA-Lastschriftmandat: the second business day before the due day).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remind_on: Option<chrono::NaiveDate>,
     /// The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
     /// Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6557,19 +6565,29 @@ pub struct Geschaeftspartner {
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beziehung: Option<Beziehung>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
     pub business_partner_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_status_proof: Option<BusinessStatusProof>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_discount_percent: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<Kundenart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_number: Option<String>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_invoice: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email_invoice: Option<String>,
+    /// Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+    /// (administration), never by create, update or import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     pub land: String,
     /// BT-10 of an XRechnung for a public buyer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6604,6 +6622,10 @@ pub struct GeschaeftspartnerEingabe {
     /// For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_status_proof: Option<BusinessStatusProof>,
+    /// Skonto percentage a Kunde may take (DATEV field 111; the format has no Skonto period for
+    /// Debitoren); above 0 and below 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_discount_percent: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     /// `unternehmer`: receives the service for its business. Outside the EU only with its status
@@ -6611,6 +6633,9 @@ pub struct GeschaeftspartnerEingabe {
     /// UStAE); without that it counts as no business.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<Kundenart>,
+    /// Kundennummer of the previous program (DATEV field 99); empty removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_invoice: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6887,6 +6912,10 @@ pub struct GruendungSchritt {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GruendungTage {
+    /// Einzelunternehmen: whether the person was an Unternehmer before this start (another
+    /// self-employed activity); asked before a Voranmeldungszeitraum is proposed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub already_unternehmer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beurkundung: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7098,6 +7127,8 @@ pub struct Hochrechnung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HomeOfficeDays {
+    /// The Person has a Betrieb: without one only the days of the employment are asked.
+    pub has_betrieb: bool,
     /// The stored input; None: not stated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<DaysSplit>,
@@ -7806,6 +7837,19 @@ pub struct KategorienPayload {
     /// ausgabe or einnahme; none: both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeinBescheid {
+    pub steuerart: String,
+    pub year: i32,
+}
+
+/// Payload of `tax_payment.confirm_no_bescheid`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeinBescheidPayload {
+    pub steuerart: String,
+    pub year: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10543,6 +10587,11 @@ pub struct OpeningEbilanzPayload {
     /// The Betrieb; default the only one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
+    /// true: the ELSTER data set (the instance in its envelope, Verfahren ElsterBilanz) for a
+    /// transmission through the ELSTER interface with the installation's own Hersteller-ID; default
+    /// the XBRL instance alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elster: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10574,20 +10623,30 @@ pub struct PartnerAkte {
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beziehung: Option<Beziehung>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
     pub buchungen: Vec<PartnerBuchung>,
     pub business_partner_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_status_proof: Option<BusinessStatusProof>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_discount_percent: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<Kundenart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_number: Option<String>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_invoice: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email_invoice: Option<String>,
+    /// Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+    /// (administration), never by create, update or import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     pub invoices: Vec<Rechnungszeile>,
     pub land: String,
     /// BT-10 of an XRechnung for a public buyer.
@@ -10611,6 +10670,16 @@ pub struct PartnerAkte {
     pub ustid_pruefung: Option<UstIdErgebnis>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zahlungsziel_tage: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PartnerBankDetails {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
+    pub business_partner_id: uuid::Uuid,
+    /// The partner's account; null removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12880,6 +12949,10 @@ pub enum StartKind {
     Vorratsgesellschaft,
     #[serde(rename = "firmenmantel")]
     Firmenmantel,
+    #[serde(rename = "takeover")]
+    Takeover,
+    #[serde(rename = "relocation")]
+    Relocation,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13948,6 +14021,11 @@ pub struct UmstiegContactsAdded {
 pub struct UmstiegContactsFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignment: Option<std::collections::BTreeMap<String, String>>,
+    /// Bank accounts of the file per partner number: set by applying, through
+    /// business_partner.set_bank_details as the person who applies, on new partners only. Part of
+    /// the analysis and so of the hash the person applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_details: Option<Vec<UmstiegPartnerBank>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<String>,
     /// Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the
@@ -13965,6 +14043,12 @@ pub struct UmstiegContactsFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<Vec<KontaktFrage>>,
     pub role: String,
+    /// SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_hash: Option<String>,
+    /// The Actor who added the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploaded_by: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14024,6 +14108,16 @@ pub struct UmstiegMeldungPayload {
     pub umstieg_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub werte: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UmstiegPartnerBank {
+    pub bic: String,
+    pub iban: String,
+    /// The partner's name as in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub number: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15937,6 +16031,8 @@ pub type BusinessPartnerImportPayload = ImportPayload;
 pub type BusinessPartnerImportOutput = PartnerImport;
 pub type BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload;
 pub type BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload;
+pub type BusinessPartnerSetBankDetailsPayload = PartnerBankDetails;
+pub type BusinessPartnerSetBankDetailsOutput = Geschaeftspartner;
 pub type BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe;
 pub type BusinessPartnerUpdateOutput = Geschaeftspartner;
 pub type CarPostPrivateUsePayload = PostPrivateUse;
@@ -16250,6 +16346,10 @@ pub type ObligationSetInputsPayload = AngabenPayload;
 pub type ObligationSetInputsOutput = Kalender;
 pub type OpenItemWriteOffRemainderPayload = ErlassenPayload;
 pub type OpenItemWriteOffRemainderOutput = Ausgebucht;
+pub type OpeningEbilanzRecordExternalPayload = JahrMeldungExternPayload;
+pub type OpeningEbilanzRecordExternalOutput = JahrMeldungExternErfasst;
+pub type OpeningEbilanzReleasePayload = JahrMeldungFreigebenPayload;
+pub type OpeningEbilanzReleaseOutput = JahrMeldungFreigegeben;
 pub type OrgankreisAnswerPayload = OrgankreisPayload;
 pub type OrgankreisAnswerOutput = OrgankreisAntwort;
 pub type OwnershipTransferPayload = ZugriffId;
@@ -16379,6 +16479,8 @@ pub type SvMeldungRecordPayload = SvMeldungVermerkenPayload;
 pub type SvMeldungRecordOutput = SvMeldungVermerkt;
 pub type SvMeldungRollBackPayload = SvMeldungZuruecknehmenPayload;
 pub type SvMeldungRollBackOutput = LohnOk;
+pub type TaxPaymentConfirmNoBescheidPayload = KeinBescheidPayload;
+pub type TaxPaymentConfirmNoBescheidOutput = KeinBescheid;
 pub type TaxPaymentReconcilePayload = AbgleichenPayload;
 pub type TaxPaymentReconcileOutput = ZahlungsplanVermerkt;
 pub type TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload;
@@ -16709,6 +16811,8 @@ pub type OpeningBalanceSheetExportEbilanzPayload = OpeningEbilanzPayload;
 pub type OpeningBalanceSheetExportEbilanzOutput = EbilanzDatei;
 pub type OpeningBalanceSheetGetPayload = OpeningBalanceSheetPayload;
 pub type OpeningBalanceSheetGetOutput = OpeningBalanceSheet;
+pub type OpeningEbilanzGetPayload = JahrMeldungJahrPayload;
+pub type OpeningEbilanzGetOutput = Jahresmeldung;
 pub type PaymentProviderListPayload = Leer;
 pub type PaymentProviderListOutput = ProviderList;
 pub type PayrollCalendarPayload = CalendarPayload;
@@ -17432,6 +17536,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<KuenstlerPayload>, crate::Error> {
         self.command("business_partner.mark_as_kuenstler", payload, opts).await
+    }
+    /// Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history.
+    pub async fn business_partner_set_bank_details(
+        &self,
+        payload: &PartnerBankDetails,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Geschaeftspartner>, crate::Error> {
+        self.command("business_partner.set_bank_details", payload, opts).await
     }
     /// Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.
     pub async fn business_partner_update(
@@ -18570,7 +18682,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<UmstiegAngelegt>, crate::Error> {
         self.command("migration.create", payload, opts).await
     }
-    /// Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
+    /// Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.
     pub async fn migration_remove_file(
         &self,
         payload: &DateiEntfernenPayload,
@@ -18706,6 +18818,22 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Ausgebucht>, crate::Error> {
         self.command("open_item.write_off_remainder", payload, opts).await
     }
+    /// Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed. Locks that version as transmitted; nothing is recomputed for such a year.
+    pub async fn opening_ebilanz_record_external(
+        &self,
+        payload: &JahrMeldungExternPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<JahrMeldungExternErfasst>, crate::Error> {
+        self.command("opening_ebilanz.record_external", payload, opts).await
+    }
+    /// Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent. Refused while the Jahresabschluss it rests on is not aufgestellt, while a required Angabe is missing (names the line and its question), while a flag is not confirmed as seen (markierungen_gesehen), and for a case this version does not support.
+    pub async fn opening_ebilanz_release(
+        &self,
+        payload: &JahrMeldungFreigebenPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
+        self.command("opening_ebilanz.release", payload, opts).await
+    }
     /// Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
     pub async fn organkreis_answer(
         &self,
@@ -18818,7 +18946,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Id>, crate::Error> {
         self.command("person.create", payload, opts).await
     }
-    /// Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.
+    /// Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.
     pub async fn person_set_idnr(
         &self,
         payload: &PersonSetIdnrPayload,
@@ -19233,6 +19361,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<LohnOk>, crate::Error> {
         self.command("sv_meldung.roll_back", payload, opts).await
+    }
+    /// Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual.
+    pub async fn tax_payment_confirm_no_bescheid(
+        &self,
+        payload: &KeinBescheidPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<KeinBescheid>, crate::Error> {
+        self.command("tax_payment.confirm_no_bescheid", payload, opts).await
     }
     /// Links an imported Bankumsatz to a row of the payment plan. A row recorded as paid keeps its Buchung and gains the Bankumsatz (nothing is booked again); an open row is recorded as paid with its payment Buchung for the Bankumsatz. A second link is refused.
     pub async fn tax_payment_reconcile(
@@ -20236,7 +20372,7 @@ impl crate::Client {
     pub async fn open_item_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<PostenListe>, crate::Error> {
         self.query("open_item.list", payload).await
     }
-    /// The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.
+    /// The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface; with elster the ELSTER data set around it (needs the installation's Hersteller-ID). Its Meldung with the Freigabe: opening_ebilanz.get. Refused for an opening Buchung with Erfolgskonten or fixed assets, without a Steuernummer (transmit after receiving it), a taxonomy version that does not fit the first Wirtschaftsjahr, before the day after the Eröffnungsbilanz, or with incomplete master data.
     pub async fn opening_balance_sheet_export_ebilanz(
         &self,
         payload: &OpeningEbilanzPayload,
@@ -20249,6 +20385,13 @@ impl crate::Client {
         payload: &OpeningBalanceSheetPayload,
     ) -> Result<crate::Outcome<OpeningBalanceSheet>, crate::Error> {
         self.query("opening_balance_sheet.get", payload).await
+    }
+    /// The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release. nicht_erzeugt while the file cannot be made yet (no Steuernummer: transmit after receiving it; master data; the day itself); a case the file is not made for (fixed assets, Erfolgskonten) as nicht_unterstuetzt with its next step. The file: opening_balance_sheet.export_ebilanz.
+    pub async fn opening_ebilanz_get(
+        &self,
+        payload: &JahrMeldungJahrPayload,
+    ) -> Result<crate::Outcome<Jahresmeldung>, crate::Error> {
+        self.query("opening_ebilanz.get", payload).await
     }
     /// The payment providers of the Mandant with seat and receipt method, by name.
     pub async fn payment_provider_list(&self, payload: &Leer) -> Result<crate::Outcome<ProviderList>, crate::Error> {

@@ -58,6 +58,22 @@ test('Verwaltung: Bescheid prüfen, Zahlungen, Dauerfristverlängerung', async (
   await expect(page.getByTestId('zahlung-vz-gewerbesteuer-2027-2')).toContainText('Betrag folgt mit dem Vorauszahlungsbescheid')
   await keinQuerscrollen(page)
 
+  // Without a Vorauszahlungsbescheid one hint per Steuerart and year in the Fristen, kept once passed
+  // (those of 2026 here): title, text, the payment plan, and the answer that there is none.
+  await page.goto('/#/steuern/fristen')
+  const vzb = page.locator('[data-testid^="frist-vorauszahlungsbescheid-gewerbesteuer-2026"]')
+  await expect(vzb).toContainText('Vorauszahlungsbescheid Gewerbesteuer 2026')
+  await expect(vzb).toContainText('Vorauszahlungsbescheid erfassen oder bestätigen, dass keiner vorliegt.')
+  await expect(vzb.getByRole('link', { name: 'Vorauszahlungsbescheid Gewerbesteuer 2026' })).toHaveAttribute('href', '#/steuern/verwaltung/zahlungen')
+  await vzb.getByRole('button', { name: 'Liegt keiner vor' }).click()
+  await expect(page.locator('.toast')).toContainText('Notiert: kein Vorauszahlungsbescheid.')
+  await page.reload()
+  await expect(page.getByTestId('fristen-laedt')).toHaveCount(0)
+  await expect(vzb).toHaveCount(0)
+  await expect(page.locator('[data-testid^="frist-vorauszahlungsbescheid-koerperschaftsteuer-2026"]')).toBeVisible()
+  await a11y(page)
+  await keinQuerscrollen(page)
+
   // The Sondervorauszahlung and from when the Dauerfristverlängerung holds: verwaltung.rs
   // dauerfristverlaengerung_als_meldung.
   await page.goto('/#/steuern/verwaltung/antraege/dfv')
@@ -177,7 +193,7 @@ test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freig
   ok(await api(page.request, 'commands', 'master_data.set', { steuernummer: '5400081508159', street: 'Musterstraße 1', postal_code: '12345', city: 'Musterstadt' }, h)) // leakguard: allow (amtliches Testfinanzamt)
   await page.reload()
   await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('25.000,00')
-  await expect(page.getByTestId('eb-weg')).toContainText('das Senden folgt, wenn der Weg über ERiC verfügbar ist')
+  await expect(page.getByTestId('eb-weg')).toContainText('Mein ELSTER hat dafür kein Formular')
   await page.getByLabel('Form').selectOption('kleinst')
   await expect(page.getByTestId('eroeffnungsbilanz')).toContainText('Umlaufvermögen')
   let dl = page.waitForEvent('download')
@@ -188,6 +204,14 @@ test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freig
   expect((await dl).suggestedFilename()).toBe('ebilanz-eroeffnungsbilanz-2027-01-04.xml')
   expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
   await a11y(page)
+  await keinQuerscrollen(page)
+  // #199: the E-Bilanz of the Eröffnungsbilanz as a Meldung to release (bound to its hash)
+  await page.getByTestId('eb-meldung').click()
+  await expect(page.getByRole('heading', { name: 'E-Bilanz der Eröffnungsbilanz' })).toBeVisible()
+  await expect(page.getByText('25.000,00').first()).toBeVisible()
+  await expect(page.getByTestId('ebilanz-datei')).toBeVisible()
+  // German labels for a founding in 2027, never the taxonomy keys (UI check train 32).
+  expect(await page.locator('main').innerText()).not.toMatch(/\bbs\.(ass|eqLiab)/)
   await keinQuerscrollen(page)
 
   // An Antrag with the Steuernummer now in the master data.
@@ -225,6 +249,23 @@ test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermitte
   await expect(page.getByTestId('fb-weg')).toContainText('übermittelt den Fragebogen für dich')
   await expect(page.getByTestId('eb-weg')).toContainText('übermittelt die E-Bilanz daraus für dich')
   await keinQuerscrollen(page)
+})
+
+// An Einzelunternehmen with an EÜR draws up no Eröffnungsbilanz (vw-gruend-019): neither the step nor the form.
+test('Verwaltung: Gründung eines Einzelunternehmens mit EÜR ohne Eröffnungsbilanz', async ({ page }) => {
+  await konto(page)
+  const r = page.request
+  const m = (await api(r, 'commands', 'mandant.create', { display_name: 'Erika Muster', mandantenart: 'natuerliche_person', haushalt: false, persons: [{ first_name: 'Erika', last_name: 'Muster' }] })).body
+  const h = { 'Decuma-Mandant': m.mandant_id }
+  const ok = (x: { status: number; body: unknown }) => expect(x.status, JSON.stringify(x.body)).toBe(200)
+  ok(await api(r, 'commands', 'betrieb.create', { name: 'Handel', person_id: m.persons[0], taetigkeitsart: 'gewerbebetrieb' }, h))
+  ok(await api(r, 'commands', 'master_data.set_from', { valid_from: '2027-01-01', finanzamt_land: 'NW', gewinnermittlung: 'einnahmenueberschuss' }, h))
+  ok(await api(r, 'commands', 'formation.start', { start: '2027-02-01' }, h))
+  await page.goto('/#/steuern/verwaltung/gruendung')
+  await expect(page.getByTestId('gruendung-schritte')).toBeVisible()
+  await expect(page.getByTestId('gruendung-schritte')).not.toContainText('Eröffnungsbilanz')
+  await expect(page.getByRole('heading', { name: 'Eröffnungsbilanz' })).toHaveCount(0)
+  await expect(page.getByTestId('eb-form')).toHaveCount(0)
 })
 
 // #228: the statements of the estimate besides the books, typed on the screen; each one changes the

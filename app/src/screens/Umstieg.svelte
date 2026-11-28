@@ -5,7 +5,7 @@
   // and applying needs a person (migration.apply, needs_human for programs).
   import { command, query, type QueryResult, type Schemas, type Warnung } from '../lib/api'
   import { t, datum, monat, lang } from '../lib/i18n.svelte'
-  import { geld, typedNumber } from '../lib/buch'
+  import { geld, ibanText, typedNumber } from '../lib/buch'
   import { canonicalNumber } from '../lib/number'
   import { go } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -117,6 +117,8 @@
     else await tun(() => command('migration.answer_row', { umstieg_id: id!, file: q.file!, zeile: q.zeile!, nettokonto: x.netto || null, steuer: x.steuer ? typedNumber(x.steuer) : null }))
   }
   /** What a contacts file does not settle (a payment term): the partner is created without it. */
+  /** The bank accounts applying sets on the new partners (#224): shown before the person applies. */
+  const banken = $derived((a?.contacts ?? []).flatMap((k) => k.bank_details ?? []))
   const kontaktFragen = $derived((a?.contacts ?? []).flatMap((k) => k.questions ?? []).filter((q) => q.question !== 'rolle'))
   const fertigGeladen = $derived(!!a && a.files.length > 0 && a.questions.length === 0 && a.problems.length === 0)
 
@@ -346,6 +348,7 @@
         <div><dt>{t('um.c.buchungen')}</dt><dd>{a.buchungen}</dd></div>
         <div><dt>{t('um.f.abw')}</dt><dd>{abw.length ? t('um.f.abw.v', { n: abw.length, m: abw.length - offen }) : t('um.d.gleich')}</dd></div>
         {#if a.contacts.length}<div><dt>{t('um.c.kontakte')}</dt><dd>{t('um.c.kontakte.v', { n: a.contacts_new, m: a.contacts_existing })}</dd></div>{/if}
+        {#if banken.length}<div data-testid="um-banken"><dt>{t('um.c.banken')}</dt><dd>{#each banken as b, i (i)}<div>{b.number} {b.name}: <span class="mono">{ibanText(b.iban)}{b.bic ? ` · ${b.bic}` : ''}</span></div>{/each}</dd></div>{/if}
         {#if a.belege.length}<div><dt>{t('um.c.belege')}</dt><dd>{t('um.c.belege.v', { n: a.belege_linked, m: a.belege_to_inbox })}</dd></div>{/if}
           {#if a.open_items}<div><dt>{t('um.c.op')}</dt><dd>{t('um.c.op.v', { n: a.open_items })}</dd></div>{/if}
         <div><dt>{t('um.f.meldungen')}</dt><dd>{a.meldungen.map((m) => `${zeitraum(m.meldung)}: ${m.answer ? t(m.answer === 'nicht_abgegeben' ? 'um.e.nicht' : m.answer === 'bereits_erfasst' ? 'um.e.erfasst' : 'um.e.extern') : '–'}`).join(' · ') || '–'}</dd></div>

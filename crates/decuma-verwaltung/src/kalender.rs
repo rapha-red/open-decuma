@@ -997,6 +997,7 @@ fn frist(
         conditional: false,
         amount: None,
         voluntary: false,
+        remind_on: None,
     }
 }
 
@@ -1037,6 +1038,7 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         };
         out.push(fristen::Frist {
             voluntary: e.voluntary,
+            remind_on: None,
             ..frist(
                 ctx,
                 &e.id,

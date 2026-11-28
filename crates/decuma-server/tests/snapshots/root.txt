@@ -243,6 +243,8 @@ Commands:
           Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.
   business_partner.mark_as_kuenstler
           Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
+  business_partner.set_bank_details
+          Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale.
   business_partner.update
           Change a Geschäftspartner (geschaeftspartner_id and only the fields sent).
   car.post_private_use
@@ -712,7 +714,7 @@ Commands:
   migration.list
           The Umstiege of the Mandant, newest first.
   migration.remove_file
-          Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
+          Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.
   migration.roll_back
           Take back an applied Umstieg as a whole: a Storno of every Buchung it posted, as long as no Meldung of Decuma builds on them.
   migration.set_balances
@@ -762,9 +764,15 @@ Commands:
   open_item.write_off_remainder
           Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs.
   opening_balance_sheet.export_ebilanz
-          The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface.
+          The data file of the E-Bilanz of the Eröffnungsbilanz (XBRL, taxonomy 6.9, Bilanzart Eröffnungsbilanz: Bilanz and Kontennachweis, no GuV) for a program with the official interface; with elster the ELSTER data set around it (needs the installation's Hersteller-ID).
   opening_balance_sheet.get
           The Eröffnungsbilanz of the Betrieb as a statement: the Bilanz of the opening Buchung on its day in the layout of the kleine (klein) or Kleinstkapitalgesellschaft (kleinst), with format pdf as a file to download.
+  opening_ebilanz.get
+          The E-Bilanz of the Eröffnungsbilanz as a Meldung of the year of its day: the positions of the official taxonomy with their values, the Kontennachweis with the labels that reach the Finanzamt, the Stichtag, the state and the hash to release.
+  opening_ebilanz.record_external
+          Records a yearly return filed outside the product (extern abgegeben): day, Transferticket and, for a year without rule data, the values as filed.
+  opening_ebilanz.release
+          Gives the Freigabe for exactly the yearly return the person saw (its hash): a human of the Mandant with the second factor; never an API-Schlüssel, a Regel or the Agent.
   organkreis.answer
           Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein).
   ownership.transfer
@@ -814,7 +822,7 @@ Commands:
   person.create
           Add the second Person to a natürliche Person (Zusammenveranlagung).
   person.set_idnr
-          Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source.
+          Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source.
   private.remove_master_record
           Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
   private.set_master_record
@@ -985,6 +993,8 @@ Commands:
           The settings of Steuern: Voranmeldungszeitraum, Besteuerungsart, Finanzamt and Steuernummer, the Gewinnermittlung with its proposal, the way of transmission, the answer about the Organkreis, the Sondervorauszahlungen, and the transmitted Meldungen whose master data changed since.
   tax_office.list
           The Finanzämter supported by ELSTER: Bundesfinanzamtsnummer and name in the exact wording, test Finanzämter marked; source and data date in the rule data verwaltung finanzaemter.
+  tax_payment.confirm_no_bescheid
+          Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year.
   tax_payment.outlook
           What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives.
   tax_payment.plan

@@ -2109,12 +2109,46 @@ fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<
     })
 }
 
+const EB_INSTANZ: &str = "tests/fixtures/ebilanz/eroeffnung.xml";
+const EB_HUELLE: &str = "tests/fixtures/elster/ebilanz-huelle-eroeffnung.xml";
+const EB_HUELLE_GUV: &str = "tests/fixtures/elster/ebilanz-huelle-eroeffnung-guv.xml";
+
+/// A synthetic 13-digit Steuernummer at the official test Finanzamt 9198: the envelope schema takes
+/// only a real Finanzamt as Empfänger.
+fn st13_eb() -> String {
+    format!("{}0{}", 9198, "11111110")
+}
+
+/// The ELSTER envelope of an instance of the Eröffnungsbilanz (stichtag 2027-01-04).
+fn eb_huelle(xml: &str) -> String {
+    use decuma_erklaerung::ebilanz_xbrl::{Absender, huelle};
+    let a = Absender {
+        hersteller_id: "00000",
+        testmerker: Some("700000004"),
+        datenlieferant: "Muster GmbH",
+    };
+    huelle(&a, &st13_eb(), NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(), xml)
+}
+
+/// A fixture of the repository: each line with the synthetic Steuernummer carries the leakguard marker.
+fn synthetisch(xml: &str) -> String {
+    xml.lines()
+        .map(|l| {
+            if l.contains(&st13_eb()) {
+                format!("{l}<!-- leakguard: allow (synthetic) -->\n")
+            } else {
+                format!("{l}\n")
+            }
+        })
+        .collect()
+}
+
 /// The Eröffnungsbilanz (ja-ebilanz-038 to -041): golden file, GCD, report parts, contexts, values,
 /// Kontennachweis, the taxonomy version, Arelle accepts it and rejects a broken sum; the pre-check
 /// rejects each data set of -039.
 fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
     use decuma_erklaerung::ebilanz_xbrl::vorabpruefung;
-    let xml = eroeffnung_instanz(&st13()).expect("instance");
+    let xml = eroeffnung_instanz(&st13_eb()).expect("instance");
     let mut diff = vec![];
     let basis = vorabpruefung(&xml);
     if !basis.is_empty() {
@@ -2137,10 +2171,10 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
             diff.push("made with fixed assets".into());
         }
     } else if id == "ja-ebilanz-038" {
-        crate::golden(
-            "ebilanz-eroeffnung-muster-gmbh-2027.xml",
-            &xml.replace(&st13(), "STEUERNUMMER"),
-        )?;
+        // The instance and its ELSTER envelope as golden fixtures: the format cases of
+        // tests/cases/jahresabschluss/format.toml hand them to Arelle and to elster-pruefen.sh.
+        crate::golden_datei(EB_INSTANZ, &synthetisch(&xml))?;
+        crate::golden_datei(EB_HUELLE, &synthetisch(&eb_huelle(&xml)))?;
         for x in arr(e, "gcd") {
             let pos = s(x, "position").unwrap();
             let ok = match (s(x, "auspraegung"), s(x, "wert")) {
@@ -2274,6 +2308,9 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 &gcd("statementType.statementType.E"),
             ),
         ];
+        // Nr 1 in its envelope: the fixture the oracle rejects (170205021, format case
+        // jahresabschluss.format.huelle_eroeffnung_guv).
+        crate::golden_datei(EB_HUELLE_GUV, &synthetisch(&eb_huelle(&faelle[0])))?;
         for (i, (m, soll)) in faelle.iter().zip(arr(e, "ergebnis")).enumerate() {
             let neu: Vec<String> = vorabpruefung(m).into_iter().filter(|b| !basis.contains(b)).collect();
             if s(soll, "datensatz") == Some("abgelehnt") && neu.is_empty() {
@@ -3570,8 +3607,9 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         }
         // Arbeitszimmer, Tagespauschale and the private use of a car: own positions; the car's for an
         // Einzelunternehmen only, a GmbH gets "Konto zuordnen". Wareneingang 7 and 19 percent on the
-        // positions of their rate (ja-ebilanz-050).
-        "ja-ebilanz-049" | "ja-ebilanz-050" => {
+        // positions of their rate (ja-ebilanz-050); Wareneingang without a rate in the Konto by the
+        // Steuerschlüssel of the Buchung, the catch-all without one, SKR03 3200 as SKR04 5200 (ja-ebilanz-051).
+        "ja-ebilanz-049" | "ja-ebilanz-050" | "ja-ebilanz-051" | "ja-ebilanz-052" => {
             let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
             for (k, soll) in arr(g, "eingaben").iter().zip(arr(e, "ergebnis")) {
                 let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
@@ -3590,14 +3628,15 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     .into_iter()
                     .map(|p| eb::Position { eltern: None, ..p })
                     .collect();
-                let betrag = if s(k, "saldo") == Some("Soll") {
-                    Betrag::ONE_HUNDRED
-                } else {
-                    -Betrag::ONE_HUNDRED
+                // A Konto without a balance on the day (the Saldenvortrag 9000, ja-ebilanz-052 Nr. 31).
+                let betrag = match s(k, "saldo") {
+                    Some("Soll") => Betrag::ONE_HUNDRED,
+                    Some("Haben") => -Betrag::ONE_HUNDRED,
+                    _ => Betrag::ZERO,
                 };
                 match (
                     eb::lauf(
-                        &[saldo(nr, betrag, None)],
+                        &[saldo(nr, betrag, s(k, "steuerschluessel").filter(|x| *x != "ohne"))],
                         &rd.zuordnung,
                         &flat,
                         eb::Vorzeichen::Position,
@@ -3605,6 +3644,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                     s(soll, "ablehnung"),
                 ) {
                     (Err(Fehler::OhneZuordnung(o)), Some("Konto zuordnen")) if o == [nr] => {}
+                    (Ok(l), None) if s(soll, "position") == Some("keine") && l.kontennachweis.is_empty() => {}
                     (Ok(l), None)
                         if l.kontennachweis.first().map(|n| n.position.as_str()) == s(soll, "position")
                             && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}

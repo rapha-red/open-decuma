@@ -1,0 +1,60 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 16 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; fix32): the Wertpapiere des Anlagevermögens
+# (SKR04 0900, SKR03 0525) carry no kind of security at the Konto; under the Mussfeld bs.ass.fixAss.fin.securities
+# only positions by kind add up, so the Konto goes to "sonstige Wertpapiere des Anlagevermögens" (securities.other,
+# parent fin.securities, weight 1) with the catch-all mark (kb jahresabschluss/e-bilanz-kontenzuordnung-und-
+# ergebnisverwendung.md, "Anlagekonten je Art des Anlageguts (am 28.11.2026 ergänzt)"; case ja-ebilanz-052).
+# Superseded (ADR 0019): skr04.0900 and skr03.0525 (ebilanz_nachtrag_1, on the sum position). DEPLOY: supersedes
+# loaded entries, so the Freigaben of an installation must be checked at deploy.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_16"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # ja-ebilanz-052
+golden_tests = false
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.securities.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.securities"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+
+[[eintrag]]
+schluessel = "skr04.0900"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "0900"
+soll = "bs.ass.fixAss.fin.securities.other"
+haben = "bs.ass.fixAss.fin.securities.other"
+auffang = true
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anlagekonten je Art des Anlageguts (Wertpapiere des Anlagevermögens)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.0525"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "0525"
+soll = "bs.ass.fixAss.fin.securities.other"
+haben = "bs.ass.fixAss.fin.securities.other"
+auffang = true
+supersedes = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Anlagekonten je Art des Anlageguts (Wertpapiere des Anlagevermögens)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }

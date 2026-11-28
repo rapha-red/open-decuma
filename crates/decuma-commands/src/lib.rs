@@ -1103,6 +1103,39 @@ impl Ctx {
         .await?;
         Ok(out)
     }
+    /// Only for a person's own act (owner-only apply).
+    /// `ausfuehren` with a Begründung the inner handler also sees (a Command that requires one).
+    /// Only for a person's own act (the Umstieg applied by its Inhaber): `ausfuehren` keeps the
+    /// outer Begründung for the handler, so a machine origin ("Regel …; bestätigt") never
+    /// satisfies such a check.
+    pub async fn ausfuehren_begruendet(
+        &mut self,
+        name: &str,
+        payload: Value,
+        begruendung: &str,
+    ) -> Result<Value, Error> {
+        let aussen = self.begruendung.replace(begruendung.to_string());
+        let out = self.ausfuehren(name, payload, None).await;
+        self.begruendung = aussen;
+        out
+    }
+    /// Whether this Actor could run `name` here without being asked (the checks of `ausfuehren`;
+    /// nothing runs).
+    pub async fn darf(&mut self, name: &str) -> Result<bool, Error> {
+        let registry = self.registry.clone();
+        let Some(entry) = registry.get(name) else {
+            return Ok(false);
+        };
+        if entry.human_inhaber_only || run_by_pruefen(entry, &self.actor).is_err() {
+            return Ok(false);
+        }
+        let policy = self.policy.clone();
+        let actor = self.actor.clone();
+        let d = policy
+            .decide(&mut self.tx, &actor, self.target, entry, &serde_json::json!({}))
+            .await;
+        Ok(matches!(d, Ok(Decision::Allow)))
+    }
     /// Appends an entry with this Command's Actor, time and Begründung to the chain of another
     /// target (creating a Mandant is entry 1 of its chain). Switches the setting to it.
     pub async fn log_in(

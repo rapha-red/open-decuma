@@ -18,7 +18,7 @@ use crate::{DE, actor_json, validation};
 /// The confirmed day of a Beleg, the newest confirmation counting.
 pub(crate) async fn bestaetigt(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<NaiveDate>, Error> {
     Ok(sqlx::query_scalar(
-        "select erhalten_am from rechnungsbesitz where beleg_id = $1 and erhalten_am is not null order by erfasst_am desc, id desc limit 1",
+        "select erhalten_am from rechnungsbesitz where beleg_id = $1 and erhalten_am is not null order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
@@ -28,7 +28,7 @@ pub(crate) async fn bestaetigt(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Naiv
 /// The confirmed day of the supply of a Beleg that names none, the newest confirmation counting.
 pub(crate) async fn supply_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<NaiveDate>, Error> {
     Ok(sqlx::query_scalar(
-        "select supply_date from rechnungsbesitz where beleg_id = $1 and supply_date is not null order by erfasst_am desc, id desc limit 1",
+        "select supply_date from rechnungsbesitz where beleg_id = $1 and supply_date is not null order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
@@ -149,7 +149,7 @@ impl Command for Offen {
         let rows: Vec<Zeile> = sqlx::query_as(
             "select b.id, d.felder, b.eingang_am from beleg b
                join vorgang v on v.id = b.vorgang_id
-               join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, id desc limit 1) d on true
+               join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, nr desc limit 1) d on true
               where b.eigenbeleg is null and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
                 and not exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)
                 and not exists (select 1 from rechnungsbesitz r where r.beleg_id = b.id)

@@ -42,7 +42,8 @@ fn iban(s: &str) -> Result<String, Error> {
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
         .to_uppercase();
-    let ok = (15..=34).contains(&i.len())
+    let ok = i.is_ascii()
+        && (15..=34).contains(&i.len())
         && i[..2].bytes().all(|c| c.is_ascii_uppercase())
         && i.bytes().all(|c| c.is_ascii_alphanumeric());
     if !ok {
@@ -54,6 +55,51 @@ fn iban(s: &str) -> Result<String, Error> {
         .next_de("Gib die IBAN an, wie die Bank sie nennt (zwei Buchstaben, zwei Prüfziffern, das Konto)."));
     }
     Ok(i)
+}
+
+/// Upper case without spaces, two letters, two check digits, 11 to 30 letters or digits, and the
+/// ISO 7064 check (mod 97 = 1).
+pub fn iban_gueltig(s: &str, wessen: &str) -> Result<String, Error> {
+    let i: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
+    // ASCII first: the slices below are by byte.
+    let form = i.is_ascii()
+        && (15..=34).contains(&i.len())
+        && i[..2].bytes().all(|c| c.is_ascii_uppercase())
+        && i.bytes().all(|c| c.is_ascii_alphanumeric());
+    let pruefung = form
+        && i[4..].bytes().chain(i[..4].bytes()).fold(0u32, |r, c| {
+            let v = if c.is_ascii_digit() {
+                (c - b'0') as u32
+            } else {
+                (c - b'A') as u32 + 10
+            };
+            if v >= 10 { (r * 100 + v) % 97 } else { (r * 10 + v) % 97 }
+        }) == 1;
+    if !pruefung {
+        return Err(
+            Error::new(Code::Validation, format!("{wessen}: {s:?} is no valid IBAN"))
+                .de(format!("{wessen}: {s:?} ist keine gültige IBAN."))
+                .next("Enter the IBAN as the bank states it.")
+                .next_de("IBAN so eintragen, wie die Bank sie nennt"),
+        );
+    }
+    Ok(i)
+}
+
+/// A BIC: 8 or 11 ASCII letters and digits, upper case.
+pub fn bic_gueltig(s: &str) -> Result<String, Error> {
+    let b = s.trim().to_uppercase();
+    if ![8, 11].contains(&b.len()) || !b.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(validation(
+            format!("{s:?} is no BIC of 8 or 11 letters and digits"),
+            format!("{s:?} ist keine BIC aus 8 oder 11 Buchstaben und Ziffern."),
+        ));
+    }
+    Ok(b)
 }
 
 // ---------- Bankkonto ----------
@@ -2235,6 +2281,27 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
 
 #[cfg(test)]
 mod tests {
+    /// Security review od224 (2): a non-ASCII IBAN or BIC is a refusal, never a panic on a byte
+    /// slice; the check digits decide, and a BIC is 8 or 11 letters and digits.
+    #[test]
+    fn iban_and_bic_refuse_without_panic() {
+        // Built at runtime: the synthetic example account of the IBAN standard.
+        let konto = ["3704", "0044", "0532", "0130", "00"].concat();
+        let ok = format!("DE89{konto}");
+        for s in [
+            format!("ＤＥ89{konto}"),
+            format!("DÉ89{konto}"),
+            "ÄÖ".to_string(),
+            format!("DE88{konto}"),
+        ] {
+            assert!(super::iban_gueltig(&s, "IBAN").is_err(), "{s}");
+            assert!(super::iban(&s).is_err() || s.is_ascii(), "{s}");
+        }
+        assert_eq!(super::iban_gueltig(&format!("DE89 {konto}"), "IBAN").unwrap(), ok);
+        assert!(super::bic_gueltig("COBADEFFXXX").is_ok() && super::bic_gueltig("COBADEFF").is_ok());
+        assert!(super::bic_gueltig("COBADE").is_err() && super::bic_gueltig("ＣOBADEFF").is_err());
+    }
+
     use super::*;
 
     fn camt(stmt: &str) -> Auszug {

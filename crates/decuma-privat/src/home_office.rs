@@ -56,6 +56,8 @@ pub struct HomeOfficeDays {
     /// Both sides from it: the days of the Anlage N and the EÜR, the Tagespauschale of each or the
     /// question that holds both back.
     pub result: Option<DaysSplitResult>,
+    /// The Person has a Betrieb: without one only the days of the employment are asked.
+    pub has_betrieb: bool,
 }
 
 /// The newest stored input of a Person for a year.
@@ -76,11 +78,16 @@ async fn lesen(ctx: &mut Ctx, person: Uuid, jahr: i32) -> Result<HomeOfficeDays,
         Some(x) => Some(days_split(&parameter(ctx, jahr).await?, x).map_err(internal)?),
         None => None,
     };
+    let has_betrieb: bool = sqlx::query_scalar("select exists(select 1 from betrieb where person_id = $1)")
+        .bind(person)
+        .fetch_one(ctx.db())
+        .await?;
     Ok(HomeOfficeDays {
         person_id: person,
         year: jahr,
         input,
         result,
+        has_betrieb,
     })
 }
 

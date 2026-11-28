@@ -313,6 +313,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("ebilanz.release", "E-Bilanz released", "E-Bilanz freigegeben"),
     (
+        "opening_ebilanz.record_external",
+        "E-Bilanz of the Eröffnungsbilanz recorded as handed in",
+        "E-Bilanz der Eröffnungsbilanz als abgegeben erfasst",
+    ),
+    (
+        "opening_ebilanz.release",
+        "E-Bilanz of the Eröffnungsbilanz released",
+        "E-Bilanz der Eröffnungsbilanz freigegeben",
+    ),
+    (
         "inbox.set_settings",
         "Eingang settings changed",
         "Einstellungen des Eingangs geändert",
@@ -471,6 +481,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "business_partner.create",
         "Business partner added",
         "Geschäftspartner angelegt",
+    ),
+    (
+        "business_partner.set_bank_details",
+        "Bank account of the partner set",
+        "Bankverbindung des Geschäftspartners festgelegt",
     ),
     (
         "business_partner.archive",
@@ -994,6 +1009,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "tax_payment.set_recipient",
         "Recipient of a tax recorded",
         "Empfänger einer Steuer festgehalten",
+    ),
+    (
+        "tax_payment.confirm_no_bescheid",
+        "No Vorauszahlungsbescheid confirmed",
+        "Kein Vorauszahlungsbescheid bestätigt",
     ),
     (
         "androhung.record",

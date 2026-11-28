@@ -357,8 +357,10 @@
   const gruendungSetzen = (ev: SubmitEvent) => {
     ev.preventDefault()
     const alt = (gruendung?.tage ?? {}) as Record<string, string | null | undefined>
-    const tage = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
-    tun(() => command('formation.start', tage), t('toast.gespeichert')).then(() => (gt = {}))
+    const tage: Record<string, unknown> = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
+    const vorher = gt.already_unternehmer ?? (alt.already_unternehmer == null ? '' : String(alt.already_unternehmer))
+    if (vorher) tage.already_unternehmer = vorher === 'true'
+    tun(() => command('formation.start', tage as never), t('toast.gespeichert')).then(() => (gt = {}))
   }
   const vazText = (v: string) => t(`vw.g2.vaz.${v}` as Key)
   const vazBestaetigen = (v: string) => tun(() => command('master_data.set_from', { valid_from: gruendung!.tage.start!, voranmeldungszeitraum: v as 'monat' }), t('toast.gespeichert'))
@@ -378,6 +380,8 @@
   let fse = $state<Record<string, string>>({ finanzamt: '', profit1: '', profit2: '', kleinunternehmer: '', besteuerung: '', einlage: '', sacheinlage: '', eingezahlt: '', treuhand: '', gewinnermittlung: '', religion: '' })
   let fseKeineStnr = $state(false)
   const eun = $derived(app.info?.mandantenart === 'natuerliche_person')
+  // An Einzelunternehmen starts new, by a takeover or a relocation; a company new or as Vorratsgesellschaft or Firmenmantel.
+  const beginnArten = $derived(eun ? ['new', 'takeover', 'relocation'] : ['new', 'vorratsgesellschaft', 'firmenmantel'])
   const gruendungTage = $derived(eun ? (['start'] as const) : (['beurkundung', 'eintragung', 'start'] as const))
   let fsePersonen = $state<FsePerson[]>([{ first_name: '', last_name: '', date_of_birth: '', street: '', postcode: '', city: '' }])
   let fseErgebnis = $state<Schemas['FragebogenDatei'] | null>(null)
@@ -444,9 +448,12 @@
   let ebDatei = $state<FileList | null>(null)
   let ebKonten = $state<Schemas['Konto'][]>([])
   let ebBelege = $state<Schemas['Belegzeile'][]>([])
-  // The form only where an opening Buchung is due: a Mandant in Gründung or one without Buchungen.
+  // Only where an Eröffnungsbilanz is due: in a Gründung when its checklist has the step (an
+  // Einzelunternehmen with an EÜR has none, vw-gruend-019), else for a Mandant keeping books; the
+  // form where the opening Buchung is still to come (in Gründung, or no Buchungen yet).
   let ebBuchungen = $state<number | null>(null)
-  const ebNeu = $derived(!!gruendung?.in_gruendung || ebBuchungen === 0)
+  const ebPflicht = $derived(gruendung?.in_gruendung ? gruendung.steps.some((x) => x.id === 'eroeffnungsbilanz') : app.info?.bilanz !== false)
+  const ebNeu = $derived(ebPflicht && (!!gruendung?.in_gruendung || ebBuchungen === 0))
   $effect(() => {
     if (teil !== 'gruendung' || eb) return
     liste('journal.list', { filter: { kind: 'buchung' }, seite: 1, pro: 1 }).then((p) => (ebBuchungen = p.gefiltert), () => {})
@@ -785,8 +792,10 @@
         {#each gruendungTage as k}
           <label class="field"><span>{t(`vw.gruendung.${k}` as Key)}</span><input type="date" value={g.tage[k] ?? ''} oninput={(e) => (gt[k] = e.currentTarget.value)} /></label>
         {/each}
-        {#if !eun}
-        <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each ['new', 'vorratsgesellschaft', 'firmenmantel'] as const as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
+        <label class="field"><span>{t('vw.g2.beginn')}</span><select data-testid="gruendung-beginn" value={g.tage.start_kind ?? ''} onchange={(e) => (gt.start_kind = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option>{#each beginnArten as b}<option value={b}>{t(`vw.g2.beginn.${b}` as Key)}</option>{/each}</select></label>
+        {#if eun}
+          <!-- Whether the person was an Unternehmer before decides the founder rule (vw-gruend-019). -->
+          <label class="field"><span>{t('vw.g2.vorher')}</span><select data-testid="gruendung-vorher" value={g.tage.already_unternehmer == null ? '' : String(g.tage.already_unternehmer)} onchange={(e) => (gt.already_unternehmer = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option><option value="false">{t('vw.g2.vorher.nein')}</option><option value="true">{t('vw.g2.vorher.ja')}</option></select></label>
         {/if}
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>
@@ -898,7 +907,7 @@
         {/if}
         <p class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => tun(() => command('formation.complete', {}), t('toast.gespeichert'))}>{t('vw.gruendung.fertig')}</button></p>
       {/if}
-      <h3 class="titel">{t('vw.eb')}</h3>
+      {#if eb || ebPflicht}<h3 class="titel">{t('vw.eb')}</h3>{/if}
       {#if eb}
         {@const b = eb}
         <p class="quiet" data-testid="eb-weg">{t(uebermittelt ? 'vw.eb.lead.eric' : 'vw.eb.lead', { tag: datum(b.stichtag) })}</p>
@@ -910,12 +919,13 @@
           <div><Baum eng knoten={b.passiva.map(ebBaum)} cols={[datum(b.stichtag)]} bind:auf={ebAuf} titel={t('au.passiva')} kontoHref={ebKonto} fuss={{ label: t('au.summe_passiva'), wert: b.summe_passiva, vergleich: b.summe_passiva_vergleich }} /></div>
         </div>
         <p class="actions left">
+          <a class="btn primary" data-testid="eb-meldung" href={`#/steuern/eroeffnungsbilanz-${b.stichtag.slice(0, 4)}`}>{t('vw.eb.meldung')}</a>
           <button type="button" class="btn" disabled={busy} data-testid="eb-pdf" onclick={ebPdf}>{t('vw.eb.pdf')}</button>
           <button type="button" class="btn" disabled={busy} data-testid="eb-xbrl" title={t('vw.eb.xbrl.tip')} onclick={ebXbrl}>{t('vw.eb.xbrl')}</button>
         </p>
         <Refusal error={ebError} id="eb-fehler" />
-      {:else}
-        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}{#if ebNeu} {t('vw.eb.neu.lead')}{/if}</p>
+      {:else if ebPflicht}
+        <p class="quiet" data-testid="eroeffnungsbilanz-keine">{t('vw.eb.keine')}{#if ebNeu}{' '}{t('vw.eb.neu.lead')}{/if}</p>
         {#if ebNeu}
         <form onsubmit={ebBuchen} data-testid="eb-form">
           <div class="inline-form">
