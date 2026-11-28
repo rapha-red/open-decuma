@@ -4712,6 +4712,24 @@
         ],
         "type": "object"
       },
+      "Assigned": {
+        "additionalProperties": false,
+        "properties": {
+          "business": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "employment": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "business",
+          "employment"
+        ],
+        "type": "object"
+      },
       "AttentionItem": {
         "properties": {
           "amount": {
@@ -10435,6 +10453,13 @@
         ],
         "type": "object"
       },
+      "CutSide": {
+        "enum": [
+          "employment",
+          "business"
+        ],
+        "type": "string"
+      },
       "DarlehenNeu": {
         "additionalProperties": false,
         "properties": {
@@ -11044,6 +11069,110 @@
         "required": [
           "year",
           "transferticket"
+        ],
+        "type": "object"
+      },
+      "DaysSplit": {
+        "description": "The home-office days of one person with an employment and a Betrieb, as one input per year (BMF\nvom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them.",
+        "properties": {
+          "assigned": {
+            "description": "(to the Betrieb, to the employment); None: not assigned yet.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "format": "int64",
+                "type": "integer"
+              }
+            ],
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cut": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CutSide"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The answer to the question above the cap: the side whose days are cut."
+          },
+          "only_business": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "only_employment": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shared": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "only_employment",
+          "only_business",
+          "shared"
+        ],
+        "type": "object"
+      },
+      "DaysSplitResult": {
+        "properties": {
+          "anlage_n": {
+            "description": "None while a question is open: no Tagespauschale on either side.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "days_anlage_n": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "days_euer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "euer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Offen"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Both sides before the cap.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "days_anlage_n",
+          "days_euer",
+          "total",
+          "questions"
         ],
         "type": "object"
       },
@@ -19677,6 +19806,24 @@
         ],
         "type": "object"
       },
+      "GetDays": {
+        "additionalProperties": false,
+        "properties": {
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "year"
+        ],
+        "type": "object"
+      },
       "GewErgebnis": {
         "properties": {
           "abschluss": {
@@ -20755,6 +20902,45 @@
           "vorauszahlungen",
           "difference",
           "annahmen"
+        ],
+        "type": "object"
+      },
+      "HomeOfficeDays": {
+        "properties": {
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaysSplit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored input; None: not stated."
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaysSplitResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Both sides from it: the days of the Anlage N and the EÜR, the Tagespauschale of each or the\nquestion that holds both back."
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "year"
         ],
         "type": "object"
       },
@@ -32003,6 +32189,28 @@
         },
         "type": "object"
       },
+      "PostPrivateUse": {
+        "additionalProperties": false,
+        "properties": {
+          "until": {
+            "default": null,
+            "description": "Book every month of the year that ended up to this day (default today).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "type": "object"
+      },
       "Posten": {
         "description": "One paused function.",
         "properties": {
@@ -32493,6 +32701,59 @@
           "label",
           "amount",
           "teile"
+        ],
+        "type": "object"
+      },
+      "PrivateUsePosted": {
+        "properties": {
+          "cancelled": {
+            "description": "Months whose earlier Buchung was cancelled because the amounts changed.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "posted": {
+            "description": "Months booked now (YYYY-MM) with their Buchung.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "unchanged": {
+            "description": "Months already booked with the same amounts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "posted",
+          "cancelled",
+          "unchanged"
         ],
         "type": "object"
       },
@@ -36338,6 +36599,70 @@
             "type": "string"
           }
         ]
+      },
+      "SetDays": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assigned"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the shared days are assigned; they add up to `shared`."
+          },
+          "cut": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CutSide"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Above the cap: the side whose days are cut."
+          },
+          "only_business": {
+            "description": "Days mainly at home for her Betrieb alone.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "only_employment": {
+            "description": "Days mainly at home for the employment alone.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "shared": {
+            "description": "Days mainly at home with both activities.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "year",
+          "only_employment",
+          "only_business",
+          "shared",
+          "reason"
+        ],
+        "type": "object"
       },
       "Side": {
         "description": "The schema of the field: debit or credit.",
@@ -52112,6 +52437,86 @@
         }
       }
     },
+    "/v1/commands/car.post_private_use": {
+      "post": {
+        "operationId": "car.post_private_use",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/PostPrivateUse"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateUsePosted"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent).",
+        "tags": [
+          "car"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/case.propose_category": {
       "post": {
         "operationId": "case.propose_category",
@@ -58210,6 +58615,86 @@
         ],
         "x-decuma": {
           "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/home_office.set_days": {
+      "post": {
+        "operationId": "home_office.set_days",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SetDays"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeOfficeDays"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business). The Anlage N and the Einnahmenüberschussrechnung of her Betrieb both read it; it replaces home_office.days and the Homeoffice days of input.set for that Person and year. The newest statement holds. Returns both sides, or the question that holds the Tagespauschale back on both.",
+        "tags": [
+          "home_office"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -79194,6 +79679,86 @@
         "summary": "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.",
         "tags": [
           "history"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/home_office.get_days": {
+      "post": {
+        "operationId": "home_office.get_days",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/GetDays"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeOfficeDays"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question.",
+        "tags": [
+          "home_office"
         ],
         "x-decuma": {
           "approvalClass": null,

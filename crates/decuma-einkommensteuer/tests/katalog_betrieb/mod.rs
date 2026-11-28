@@ -158,6 +158,7 @@ fn arbeitszimmer(p: &Parameter, g: &Value, jahr: i32, ist: &mut Ist) -> Result<(
                     only_business: i(&x["tage_nur_betrieb"]),
                     shared: i(&x["tage_beide"]),
                     assigned: z.is_object().then(|| (i(&z["betrieb"]), i(&z["anstellung"]))),
+                    cut: None,
                 },
             )
             .map_err(|f| f.to_string())?;

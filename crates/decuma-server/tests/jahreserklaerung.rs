@@ -1917,3 +1917,227 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
     let (_, e) = i.query(&t, &m, "feststellungserklaerung.get", jahr).await;
     assert_eq!(e["state"], "uebermittelt", "{e}");
 }
+
+/// The monthly Buchung of the private use of a car (#230, catalog est-kfz-017): list price 40.000 Euro,
+/// combustion, 70 percent business use, Vorsteuer deducted at acquisition: per month Privatkonto 460,80
+/// against 4645 320,00 with 60,80 Umsatzsteuer and 4639 80,00. A second run books nothing; a changed list
+/// price cancels each month and books it anew. Zeile 20 of the EÜR is the booked amount, never twice;
+/// Kostendeckelung and an electric car are refused with the question.
+#[tokio::test]
+async fn car_private_use_booked_monthly() {
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
+    let m = vars["freib"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "mia.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let setzen = |k: &'static str, w: Value| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": k, "wert": w, "reason": "Angabe der Inhaberin" }))
+                .await
+        }
+    };
+    for (k, w) in [
+        ("car.business_use_percent", json!("70")),
+        ("car.method", json!("one_percent")),
+        ("car.list_price", json!("40000.00")),
+        ("car.drive", json!("combustion")),
+        ("car.acquired", json!("2024-03-15")),
+        ("car.total_costs", json!("8000.00")),
+    ] {
+        setzen(k, w).await;
+    }
+    let buchen = || i.cmd(&t, &m, "car.post_private_use", json!({ "year": 2026 }));
+    // Whether the Vorsteuer was deducted at acquisition decides the simplification: asked first.
+    let (s, r) = buchen().await;
+    assert_eq!(s, 422, "{r}");
+    setzen("car.acquired_with_vorsteuer", json!(true)).await;
+    let (s, r) = buchen().await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(r["posted"].as_array().unwrap().len(), 12, "{r}");
+    let zeilen = |id: &Value| {
+        let (t, m, id) = (t.clone(), m.clone(), id.clone());
+        let i = &i;
+        async move {
+            let (_, b) = i.query(&t, &m, "buchung.get", json!({ "buchung_id": id })).await;
+            let mut v: Vec<(String, String, String)> = b["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|z| {
+                    (
+                        z["konto"].as_str().unwrap().into(),
+                        z["side"].as_str().unwrap().into(),
+                        z["amount"].as_str().unwrap().into(),
+                    )
+                })
+                .collect();
+            v.sort();
+            v
+        }
+    };
+    let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+    assert_eq!(
+        zeilen(&r["posted"][0][1]).await,
+        [
+            s("2131", "debit", "460.80"),
+            s("3806", "credit", "60.80"),
+            s("4639", "credit", "80.00"),
+            s("4645", "credit", "320.00")
+        ]
+    );
+    let euer = || async {
+        let (st, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+        assert_eq!(st, 200, "{e}");
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == "zeile_20")
+            .map(|z| z["wert"].as_str().unwrap().to_string())
+    };
+    assert_eq!(euer().await.as_deref(), Some("4800.00"));
+    // Idempotent: the same months are not booked twice.
+    let (_, r) = buchen().await;
+    assert_eq!(
+        (
+            r["posted"].as_array().unwrap().len(),
+            r["unchanged"].as_array().unwrap().len()
+        ),
+        (0, 12),
+        "{r}"
+    );
+    // A changed basis: Storno and a new Buchung per month, never an edit.
+    // A later statement (the clock stands still in the test; the newest Angabe counts).
+    i._clock.set("2027-03-01T10:00:00Z".parse().unwrap());
+    setzen("car.list_price", json!("41000.00")).await;
+    let (_, r) = buchen().await;
+    assert_eq!(
+        (
+            r["posted"].as_array().unwrap().len(),
+            r["cancelled"].as_array().unwrap().len()
+        ),
+        (12, 12),
+        "{r}"
+    );
+    assert_eq!(
+        zeilen(&r["posted"][11][1]).await,
+        [
+            s("2131", "debit", "472.32"),
+            s("3806", "credit", "62.32"),
+            s("4639", "credit", "82.00"),
+            s("4645", "credit", "328.00")
+        ]
+    );
+    assert_eq!(euer().await.as_deref(), Some("4920.00"));
+    // Kostendeckelung and a fraction of the list price: a question, no Buchung (est-kfz-017 Nr. 2, 3).
+    i._clock.set("2027-03-01T11:00:00Z".parse().unwrap());
+    setzen("car.total_costs", json!("3000.00")).await;
+    let (st, r) = buchen().await;
+    assert_eq!(st, 422, "{r}");
+    i._clock.set("2027-03-01T12:00:00Z".parse().unwrap());
+    setzen("car.total_costs", json!("8000.00")).await;
+    setzen("car.drive", json!("electric")).await;
+    let (st, r) = buchen().await;
+    assert_eq!(st, 422, "{r}");
+}
+
+/// One input of the home-office days per Person and year for the Anlage N and the EÜR (#231, catalog
+/// est-az-014): 60 days for the employment alone, 80 for the Betrieb, 40 with both assigned 30 to the
+/// Betrieb: Zeile 67 660 Euro, Anlage N 70 days (420 Euro). With 100 days for the employment the 220 days
+/// exceed 210: a question on both sides and no Tagespauschale on either until the side to cut is named.
+/// The Anlage N is offered for 2025 only and the seed's EÜR starts in 2026: the same input per year is
+/// read by the EÜR of 2026 and the Anlage N of 2025.
+#[tokio::test]
+async fn home_office_days_one_input_for_both_sides() {
+    let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
+    let (m, mia) = (vars["freib"].clone(), vars["mia"].clone());
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "mia.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": "home_office.room", "wert": "arbeitsecke", "reason": "Angabe der Inhaberin" }))
+        .await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    i.ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": mia, "werte": { "bruttoarbeitslohn": "40000.00" } })).await;
+    // The days of input.set are replaced by the one input.
+    i.ok(&t, &m, "input.set", json!({ "year": 2025, "kind": "arbeit", "bezug": mia, "werte": { "tage_zu_hause": 50, "arbeitsmittel": "2000.00" } })).await;
+    let tage = |nur_anstellung: i64, cut: Option<&'static str>| {
+        let (t, m, mia) = (t.clone(), m.clone(), mia.clone());
+        let i = &i;
+        async move {
+            let mut r = Value::Null;
+            for jahr in [2025, 2026] {
+                r = i.ok(&t, &m, "home_office.set_days", json!({ "person_id": mia, "year": jahr, "only_employment": nur_anstellung, "only_business": 80, "shared": 40,
+                    "assigned": { "business": 30, "employment": 10 }, "cut": cut, "reason": "Kalender der Inhaberin" }))
+                    .await;
+            }
+            r
+        }
+    };
+    let stand = || async {
+        let (s, e) = i.query(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+        assert_eq!(s, 200, "{e}");
+        let z67 = e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["schluessel"] == "zeile_67")
+            .map(|z| z["wert"].as_str().unwrap().to_string());
+        let frage = e["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|q| q["schluessel"] == "home_office_days");
+        let (_, n) = i.query(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+        let wk = n["result"]["einzeln"][0]["einkuenfte"][0]["werbungskosten_n"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let offen = n["offene_punkte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["code"] == "home_office_cap_side");
+        (z67, frage, wk, offen)
+    };
+    let r = tage(60, None).await;
+    assert_eq!(
+        (r["result"]["days_anlage_n"].as_i64(), r["result"]["days_euer"].as_i64()),
+        (Some(70), Some(110)),
+        "{r}"
+    );
+    assert_eq!(stand().await, (Some("660.00".into()), false, "2420.00".into(), false));
+    tage(100, None).await;
+    assert_eq!(stand().await, (None, true, "2000.00".into(), true));
+    // Answered: the employment side is cut by the 10 days above 210.
+    tage(100, Some("employment")).await;
+    assert_eq!(stand().await, (Some("660.00".into()), false, "2600.00".into(), false));
+    // Shared days that do not add up are refused.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "home_office.set_days",
+            json!({ "person_id": mia, "year": 2026, "only_employment": 0, "only_business": 0, "shared": 40,
+            "assigned": { "business": 30, "employment": 5 }, "reason": "x" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+}

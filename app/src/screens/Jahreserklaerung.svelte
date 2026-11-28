@@ -17,6 +17,7 @@
   import { command, query } from '../lib/api'
   import { toast } from '../lib/toast.svelte'
   import { speichern } from '../lib/liste'
+  import HomeOfficeDays from '../lib/HomeOfficeDays.svelte'
 
   let { id }: { id: string } = $props()
   const j = $derived(jahrMeldung(id))
@@ -69,12 +70,14 @@
   let mitteilung = $state('')
   let gespeichert = $state(false)
   let betriebId = $state('')
+  let personId = $state('')
   $effect(() => {
     if (j?.art !== 'euer') return
     query('mandant.get', {}).then(
       (ml) => {
         const b = ml.betriebe[0]
         betriebId = b?.id ?? ''
+        personId = b?.person_id ?? ''
         mitteilung = b?.buchfuehrungspflicht_mitteilung_am ?? ''
         gespeichert = !!mitteilung
       },
@@ -129,6 +132,20 @@
   const HERKUNFT = ['gesellschaftsvertrag', 'beitragswerte', 'gleiche_anteile_bestaetigt']
   const EINORDNUNG = ['sonderverguetung', 'vorabverguetung', 'entnahme']
   const zahlen = (r: Record<string, string>) => Object.fromEntries(Object.entries(r).filter(([, v]) => v?.trim()).map(([k, v]) => [k, typedNumber(v.trim())]))
+  // The private use of the car, booked per month (car.post_private_use, #230).
+  async function kfzBuchen() {
+    busy = true
+    error = null
+    try {
+      const r = await command('car.post_private_use' as never, { year: j!.jahr } as never) as { posted: unknown[]; cancelled: unknown[]; unchanged: unknown[] }
+      toast(t('kfz.gebucht', { n: r.posted.length, s: r.cancelled.length, u: r.unchanged.length }))
+      await laden()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
   function wertVon(k: string, wert: unknown): unknown {
     if (k === 'gewinnverteilung') return { origin: herkunft, shares: zahlen(anteile), vorab: zahlen(vorab) }
     if (k.startsWith('zahlung.')) return { gesellschafter_id: zahlungAn[k], classification: einordnung[k] }
@@ -173,6 +190,12 @@
         <h3 class="label">{t('je.rueckfragen')}</h3>
         <p class="small quiet">{t('je.rueckfragen.text')}</p>
         {#each m.rueckfragen as q (q.schluessel)}
+          {#if q.schluessel === 'home_office_days'}
+            <div class="frage">
+              <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
+              {#if personId}<HomeOfficeDays person={personId} jahr={j.jahr} onsaved={laden} />{/if}
+            </div>
+          {:else}
           <form class="frage" onsubmit={(e) => (e.preventDefault(), setzen(q.schluessel, feld(q.schluessel).wert.trim()))}>
             <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
             {#if q.schluessel === 'gewinnverteilung'}
@@ -232,7 +255,26 @@
               </div>
             {/if}
           </form>
+          {/if}
         {/each}
+      </section>
+    {/if}
+
+    {#if j.art === 'euer' && m.kfzBuchung}
+      <section class="block" data-testid="kfz-buchung">
+        <h3 class="label">{t('kfz.titel')}</h3>
+        <p class="small quiet">{t('kfz.text')}</p>
+        {#if m.kfzBuchung.question}
+          <p><strong>{m.kfzBuchung.question}</strong></p>
+          {#if m.kfzBuchung.key === 'car.acquired_with_vorsteuer'}
+            <div class="actions left">
+              <button type="button" class="btn" disabled={busy} onclick={() => setzen('car.acquired_with_vorsteuer', true)}>{t('je.angabe.ja')}</button>
+              <button type="button" class="btn" disabled={busy} onclick={() => setzen('car.acquired_with_vorsteuer', false)}>{t('je.angabe.nein')}</button>
+            </div>
+          {/if}
+        {:else}
+          <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={kfzBuchen}>{t('kfz.buchen')}</button></div>
+        {/if}
       </section>
     {/if}
 
@@ -249,6 +291,9 @@
           <div class="actions left wrap" role="group" aria-labelledby="raum-frage" data-testid="home-office-room">
             {#each auswahl('home_office.room') ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen('home_office.room', w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
           </div>
+          {#if personId}
+            <details class="ho-tage"><summary>{t('ho.titel')}</summary><HomeOfficeDays person={personId} jahr={j.jahr} onsaved={laden} /></details>
+          {/if}
         {:else if weitere === 'car'}
           <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen('car.business_use_percent', feld('car.business_use_percent').wert.trim()))}>
             <label class="field"><span>{t('je.euer.nutzung')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld('car.business_use_percent').wert} oninput={(e) => eintragen('car.business_use_percent', 'wert', e.currentTarget.value)} required /></label>

@@ -1297,6 +1297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/car.post_private_use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent). */
+        post: operations["car.post_private_use"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/case.propose_category": {
         parameters: {
             query?: never;
@@ -2583,6 +2600,23 @@ export interface paths {
         put?: never;
         /** Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket. */
         post: operations["gewerbesteuererklaerung.transmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/home_office.set_days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business). The Anlage N and the Einnahmenüberschussrechnung of her Betrieb both read it; it replaces home_office.days and the Homeoffice days of input.set for that Person and year. The newest statement holds. Returns both sides, or the question that holds the Tagespauschale back on both. */
+        post: operations["home_office.set_days"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7060,6 +7094,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/home_office.get_days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question. */
+        post: operations["home_office.get_days"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/inbox.count": {
         parameters: {
             query?: never;
@@ -10531,6 +10582,12 @@ export interface components {
             afa: string | number;
             book_value: string | number;
         };
+        Assigned: {
+            /** Format: int64 */
+            business: number;
+            /** Format: int64 */
+            employment: number;
+        };
         AttentionItem: {
             amount?: string | number | null;
             /**
@@ -12432,6 +12489,8 @@ export interface components {
             result: string | number;
             result_comparison: string | number;
         };
+        /** @enum {string} */
+        CutSide: "employment" | "business";
         DarlehenNeu: {
             amount: string | number;
             /** Format: date */
@@ -12678,6 +12737,40 @@ export interface components {
             transferticket: string;
             /** Format: int32 */
             year: number;
+        };
+        /**
+         * @description The home-office days of one person with an employment and a Betrieb, as one input per year (BMF
+         *     vom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them.
+         */
+        DaysSplit: {
+            /** @description (to the Betrieb, to the employment); None: not assigned yet. */
+            assigned?: [
+                number,
+                number
+            ] | null;
+            /**
+             * @description The answer to the question above the cap: the side whose days are cut.
+             * @default null
+             */
+            cut?: components["schemas"]["CutSide"] | null;
+            /** Format: int64 */
+            only_business: number;
+            /** Format: int64 */
+            only_employment: number;
+            /** Format: int64 */
+            shared: number;
+        };
+        DaysSplitResult: {
+            /** @description None while a question is open: no Tagespauschale on either side. */
+            anlage_n?: string | number | null;
+            /** Format: int64 */
+            days_anlage_n: number;
+            /** Format: int64 */
+            days_euer: number;
+            euer?: string | number | null;
+            questions: components["schemas"]["Offen"][];
+            /** @description Both sides before the cap. */
+            total: string | number;
         };
         DeadLetter: {
             /** Format: date-time */
@@ -15654,6 +15747,12 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        GetDays: {
+            /** Format: uuid */
+            person_id: string;
+            /** Format: int32 */
+            year: number;
+        };
         GewErgebnis: {
             abschluss?: string | number | null;
             fehlbetrag: string | number;
@@ -15947,6 +16046,19 @@ export interface components {
             notice?: string | null;
             /** @description The Körperschaftsteuer-Vorauszahlungen fixed for the year (confirmed Vorauszahlungsbescheid). */
             vorauszahlungen: string | number;
+        };
+        HomeOfficeDays: {
+            /** @description The stored input; None: not stated. */
+            input?: components["schemas"]["DaysSplit"] | null;
+            /** Format: uuid */
+            person_id: string;
+            /**
+             * @description Both sides from it: the days of the Anlage N and the EÜR, the Tagespauschale of each or the
+             *     question that holds both back.
+             */
+            result?: components["schemas"]["DaysSplitResult"] | null;
+            /** Format: int32 */
+            year: number;
         };
         Id: {
             /** Format: uuid */
@@ -19636,6 +19748,16 @@ export interface components {
             /** @default null */
             unit?: string | null;
         };
+        PostPrivateUse: {
+            /**
+             * Format: date
+             * @description Book every month of the year that ended up to this day (default today).
+             * @default null
+             */
+            until?: string | null;
+            /** Format: int32 */
+            year: number;
+        };
         /** @description One paused function. */
         Posten: {
             ausgelassen: components["schemas"]["Ausgelassen"][];
@@ -19775,6 +19897,20 @@ export interface components {
             amount: string | number;
             label: string;
             teile: components["schemas"]["EstTeil"][];
+        };
+        PrivateUsePosted: {
+            /** @description Months whose earlier Buchung was cancelled because the amounts changed. */
+            cancelled: [
+                string,
+                string
+            ][];
+            /** @description Months booked now (YYYY-MM) with their Buchung. */
+            posted: [
+                string,
+                string
+            ][];
+            /** @description Months already booked with the same amounts. */
+            unchanged: string[];
         };
         Problem: {
             /** @enum {string} */
@@ -20971,6 +21107,38 @@ export interface components {
          *     from; the product never classifies a service itself.
          */
         ServiceKind: "catalog" | "on_site" | "streamed" | "property" | "electronic" | "other";
+        SetDays: {
+            /**
+             * @description How the shared days are assigned; they add up to `shared`.
+             * @default null
+             */
+            assigned?: components["schemas"]["Assigned"] | null;
+            /**
+             * @description Above the cap: the side whose days are cut.
+             * @default null
+             */
+            cut?: components["schemas"]["CutSide"] | null;
+            /**
+             * Format: int64
+             * @description Days mainly at home for her Betrieb alone.
+             */
+            only_business: number;
+            /**
+             * Format: int64
+             * @description Days mainly at home for the employment alone.
+             */
+            only_employment: number;
+            /** Format: uuid */
+            person_id: string;
+            reason: string;
+            /**
+             * Format: int64
+             * @description Days mainly at home with both activities.
+             */
+            shared: number;
+            /** Format: int32 */
+            year: number;
+        };
         /**
          * @description The schema of the field: debit or credit.
          * @enum {string}
@@ -27365,6 +27533,46 @@ export interface operations {
             };
         };
     };
+    "car.post_private_use": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["PostPrivateUse"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateUsePosted"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "case.propose_category": {
         parameters: {
             query?: never;
@@ -30398,6 +30606,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JahrMeldungBegonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "home_office.set_days": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SetDays"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOfficeDays"];
                 };
             };
             /** @description Problem */
@@ -40880,6 +41128,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListeVerlaufseintrag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "home_office.get_days": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["GetDays"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOfficeDays"];
                 };
             };
             /** @description Problem */

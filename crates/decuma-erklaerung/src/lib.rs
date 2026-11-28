@@ -3,6 +3,7 @@
 //! Freigabe of a person to the hash of exactly what is shown.
 
 pub mod befehle;
+pub mod car_private_use;
 pub mod ebilanz;
 pub mod ebilanz_befehle;
 pub mod ebilanz_teile;
@@ -36,6 +37,7 @@ pub fn commands() -> Vec<decuma_commands::Entry> {
     v.push(entry::<feststellung_befehle::SonderbereichCancel>());
     v.push(entry::<feststellung_befehle::SonderbereichList>());
     v.push(entry::<ebilanz_befehle::DateiLesen>());
+    v.push(entry::<car_private_use::CarPostPrivateUse>());
     v.push(entry::<eroeffnung::OpeningBalanceSheetGet>());
     v.push(entry::<eroeffnung::OpeningBalanceSheetExportEbilanz>());
     v

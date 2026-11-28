@@ -245,6 +245,8 @@ Commands:
           Marks a Geschäftspartner as Künstler or Publizist (or removes the mark): the fees booked to it count for the Künstlersozialabgabe in the calendar of duties.
   business_partner.update
           Change a Geschäftspartner (geschaeftspartner_id and only the fields sent).
+  car.post_private_use
+          Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg.
   case.get
           Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.
   case.propose_category
@@ -507,6 +509,10 @@ Commands:
           One entry of the history with payload, result, warnings and, for a change of master data or Belegdaten, the old and the new value.
   history.list
           The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.
+  home_office.get_days
+          The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question.
+  home_office.set_days
+          Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business).
   inbox.count
           The count of the inbox: open cases and those with an open question.
   inbox.deliver_webhook
