@@ -534,7 +534,6 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
             } else {
                 format!("Working essentially for one client (§ 2 Satz 1 Nr. 9 SGB VI), you can be exempted on request for {jahre} years after first taking up such an activity{} (§ 6 Abs. 1a SGB VI). The exemption applies from the start only if requested within {monate} months (§ 6 Abs. 4 SGB VI).", erst.unwrap_or_default())
             }),
-            frage: frage_beginn.clone(),
             ..e(
                 "rentenversicherung_befreiung",
                 sp.pick("Exemption as a founder, on request", "Befreiung als Existenzgründer, auf Antrag").into(),
@@ -552,7 +551,6 @@ pub fn sozialversicherung(w: &Werte, jahr: i32, s: &Selbststaendig, sp: Sprache)
             } else {
                 format!("Decuma does not decide whether you are self-employed or employed (Scheinselbständigkeit). On request the Deutsche Rentenversicherung Bund settles it in the Statusfeststellungsverfahren (§ 7a SGB IV); for a later start of compulsory insurance under § 7a Abs. 5 SGB IV, apply within {monate} month of taking up the activity.")
             }),
-            frage: frage_beginn.clone(),
             ..e(
                 "statusfeststellung",
                 sp.pick("Statusfeststellung, on request", "Statusfeststellung, auf Antrag").into(),
