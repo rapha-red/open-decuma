@@ -133,6 +133,17 @@ fn a_nachtrag_only_adds() {
         f.iter().any(|x| x.contains("entry z supersedes an entry f has not")),
         "{f:?}"
     );
+    // Nachträge in the order of their number: 10 supersedes what 9 added (not the text order).
+    let e = vec![
+        datei("f", "[[eintrag]]\nschluessel = \"a\"\nwert = 1\n"),
+        datei("f_nachtrag_9", "[[eintrag]]\nschluessel = \"b\"\nwert = 2\n"),
+        datei("f_nachtrag_10", "[[eintrag]]\nschluessel = \"b\"\nsupersedes = true\nwert = 3\n"),
+    ];
+    assert!(pruefen(&e).is_empty(), "{:?}", pruefen(&e));
+    assert_eq!(
+        &decuma_regelwerk::inhalte(&e)[0].3,
+        &json!([{ "schluessel": "a", "wert": 1 }, { "schluessel": "b", "wert": 3 }])
+    );
     let mut base = mit("");
     base[0].text.push_str("supersedes = true\n");
     assert!(pruefen(&base).iter().any(|x| x.contains("only a Nachtrag supersedes")));

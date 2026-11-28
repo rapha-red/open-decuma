@@ -1069,6 +1069,7 @@
     <p class="quiet">{t('vw.z2.empf.lead')}</p>
     {#if ausblick}
       {@const o = ausblick}
+      {#if o.abschlusszahlungen.length || o.hochrechnung}
       <h3 class="titel">{t('vw.z2.ausblick')}</h3>
       <ul class="rows" data-testid="ausblick">
         {#each o.abschlusszahlungen as a (a.steuerart)}
@@ -1082,6 +1083,7 @@
           <li><span class="strong">{t('vw.z2.diff')}</span><span class="amount strong">{geld(h.difference)}</span></li>
         {/if}
       </ul>
+      {/if}
       {#if o.hochrechnung}
         <form class="inline-form" onsubmit={(e) => (e.preventDefault(), (schwelleGesetzt = schwelle))}>
           <label class="field"><span>{t('vw.z2.schwelle')}</span><input inputmode="decimal" bind:value={schwelle} /></label>

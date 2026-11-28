@@ -548,12 +548,14 @@ class Angaben(TypedDict):
 
 class AngabenPayload(TypedDict):
     artistic_activity_since: NotRequired[str | None]
+    asks_about_employment_status: NotRequired[bool | None]
     betriebsstaette: NotRequired[bool | None]
     eingaenge_eu: NotRequired[Decimal | str | None]
     employs_insured_staff: NotRequired[bool | None]
     erloese_nichtunternehmer_eu: NotRequired[Decimal | str | None]
     expected_artistic_income: NotRequired[Decimal | str | None]
     first_fiscal_year_start: NotRequired[str | None]
+    insured_through_ksk: NotRequired[bool | None]
     kuenstler_entgelte_vorjahr: NotRequired[Decimal | str | None]
     kuenstlersozialabgabe_grundlage: NotRequired[KsaGrundlage | None]
     pension_groups: NotRequired[list[PensionGroup] | None]
@@ -3716,6 +3718,7 @@ class Fremd(TypedDict):
 
 
 class Frist(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     anlagen: list[str]
     antrag_id: NotRequired[str | None]
     bescheid_id: NotRequired[str | None]
@@ -3735,6 +3738,7 @@ class Frist(TypedDict):
     quelle_url: str
     schonfrist_until: NotRequired[str | None]
     tage: int
+    voluntary: bool
 
 
 class FristenListe(TypedDict):
@@ -4443,6 +4447,7 @@ class KalenderEintrag(TypedDict):
     question: NotRequired[str | None]
     trifft_zu: bool
     verweis: NotRequired[str | None]
+    voluntary: bool
     von: NotRequired[str | None]
     zurueckgelegt: NotRequired[str | None]
 
@@ -12076,7 +12081,7 @@ class Methods:
         return self.query("formation.fragebogen_file", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:

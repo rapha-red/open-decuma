@@ -299,6 +299,21 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
         ),
     )
     .await;
+    // Angaben recorded at the same instant (the clock stands still): the last one counts, not the
+    // one with the larger random id (od230 #5).
+    for n in 1..=5 {
+        i.ok(
+            &t,
+            &m,
+            "filing.set_input",
+            angabe("verlustvortrag", "koerperschaftsteuererklaerung", json!(format!("{n}.00"))),
+        )
+        .await;
+    }
+    let (s, r) = i
+        .query(&t, &m, "koerperschaftsteuererklaerung.get", json!({ "year": 2026 }))
+        .await;
+    assert_eq!((s, r["angaben"]["verlustvortrag"].as_str()), (200, Some("5.00")), "{r}");
 }
 
 fn golden(name: &str, inhalt: &str) {

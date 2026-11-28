@@ -934,6 +934,10 @@ pub struct AngabenPayload {
     /// The day the artistic or publicist activity was first taken up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artistic_activity_since: Option<chrono::NaiveDate>,
+    /// The person asks whether she is self-employed or employed (Scheinselbständigkeit): the
+    /// Statusfeststellung is listed also without Nr. 9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks_about_employment_status: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betriebsstaette: Option<bool>,
     /// The statistical value of goods received from other member states in `jahr`, as above.
@@ -954,6 +958,9 @@ pub struct AngabenPayload {
     /// it are not listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_fiscal_year_start: Option<chrono::NaiveDate>,
+    /// Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insured_through_ksk: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kuenstler_entgelte_vorjahr: Option<rust_decimal::Decimal>,
     /// Which rule of § 24 KSVG applies: abs1 (publisher, agency, advertising for others; no limit) or
@@ -6368,6 +6375,9 @@ pub struct Fremd {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Frist {
+    /// The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
     /// The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.
     pub anlagen: Vec<String>,
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
@@ -6409,6 +6419,9 @@ pub struct Frist {
     pub schonfrist_until: Option<chrono::NaiveDate>,
     /// Days from today to `abgabe_bis`, negative when passed.
     pub tage: i64,
+    /// A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
+    /// an effect, said in `folge`.
+    pub voluntary: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7583,6 +7596,9 @@ pub struct KalenderEintrag {
     /// Where the duty lives when another page holds it (Feststellung, Offenlegung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verweis: Option<String>,
+    /// A voluntary application, not a duty: missing its day costs only an effect, said in `notice`
+    /// once the day has passed.
+    pub voluntary: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von: Option<chrono::NaiveDate>,
     /// Set aside with this reason ("betrifft mich nicht"), or ruled out by the facts.
@@ -19914,7 +19930,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<FragebogenDatei>, crate::Error> {
         self.query("formation.fragebogen_file", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today.
     pub async fn frist_list(
         &self,
         payload: &FristenListePayload,

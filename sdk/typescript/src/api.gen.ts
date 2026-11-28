@@ -6984,7 +6984,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -9911,6 +9911,12 @@ export interface components {
              * @default null
              */
             artistic_activity_since?: string | null;
+            /**
+             * @description The person asks whether she is self-employed or employed (Scheinselbständigkeit): the
+             *     Statusfeststellung is listed also without Nr. 9.
+             * @default null
+             */
+            asks_about_employment_status?: boolean | null;
             /** @default null */
             betriebsstaette?: boolean | null;
             /**
@@ -9942,6 +9948,11 @@ export interface components {
              * @default null
              */
             first_fiscal_year_start?: string | null;
+            /**
+             * @description Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).
+             * @default null
+             */
+            insured_through_ksk?: boolean | null;
             /** @default null */
             kuenstler_entgelte_vorjahr?: string | number | null;
             /**
@@ -15342,6 +15353,8 @@ export interface components {
             kurstag: string;
         };
         Frist: {
+            /** @description The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung). */
+            amount?: string | number | null;
             /** @description The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own. */
             anlagen: string[];
             /**
@@ -15401,6 +15414,11 @@ export interface components {
              * @description Days from today to `abgabe_bis`, negative when passed.
              */
             tage: number;
+            /**
+             * @description A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
+             *     an effect, said in `folge`.
+             */
+            voluntary: boolean;
         };
         FristenListe: {
             fristen: components["schemas"]["Frist"][];
@@ -16518,6 +16536,11 @@ export interface components {
             trifft_zu: boolean;
             /** @description Where the duty lives when another page holds it (Feststellung, Offenlegung). */
             verweis?: string | null;
+            /**
+             * @description A voluntary application, not a duty: missing its day costs only an effect, said in `notice`
+             *     once the day has passed.
+             */
+            voluntary: boolean;
             /** Format: date */
             von?: string | null;
             /** @description Set aside with this reason ("betrifft mich nicht"), or ruled out by the facts. */

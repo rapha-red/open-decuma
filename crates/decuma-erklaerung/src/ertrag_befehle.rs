@@ -214,15 +214,7 @@ impl Command for AngabeSetzen {
 
 /// The newest Angabe per line of a Meldungsart and year.
 async fn angaben(ctx: &mut Ctx, art: &str, jahr: i32) -> Result<BTreeMap<String, Value>, Error> {
-    let rows: Vec<(String, Value)> = sqlx::query_as(
-        "select distinct on (zeile) zeile, wert from meldung_angabe where meldungsart = $1 and jahr = $2
-          order by zeile, erfasst_am desc, id desc",
-    )
-    .bind(art)
-    .bind(jahr)
-    .fetch_all(ctx.db())
-    .await?;
-    Ok(rows.into_iter().collect())
+    crate::jahr_meldung::angaben_lesen(ctx, art, jahr).await
 }
 
 fn betrag(a: &BTreeMap<String, Value>, k: &str) -> Option<Betrag> {

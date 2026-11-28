@@ -2759,6 +2759,14 @@
               "null"
             ]
           },
+          "asks_about_employment_status": {
+            "default": null,
+            "description": "The person asks whether she is self-employed or employed (Scheinselbständigkeit): the\nStatusfeststellung is listed also without Nr. 9.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "betriebsstaette": {
             "default": null,
             "type": [
@@ -2810,6 +2818,14 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "insured_through_ksk": {
+            "default": null,
+            "description": "Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -18738,6 +18754,15 @@
       },
       "Frist": {
         "properties": {
+          "amount": {
+            "description": "The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "anlagen": {
             "description": "The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.",
             "items": {
@@ -18838,6 +18863,10 @@
             "description": "Days from today to `abgabe_bis`, negative when passed.",
             "format": "int64",
             "type": "integer"
+          },
+          "voluntary": {
+            "description": "A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only\nan effect, said in `folge`.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18853,7 +18882,8 @@
           "norm",
           "quelle_url",
           "anlagen",
-          "conditional"
+          "conditional",
+          "voluntary"
         ],
         "type": "object"
       },
@@ -22390,6 +22420,10 @@
               "null"
             ]
           },
+          "voluntary": {
+            "description": "A voluntary application, not a duty: missing its day costs only an effect, said in `notice`\nonce the day has passed.",
+            "type": "boolean"
+          },
           "von": {
             "format": "date",
             "type": [
@@ -22409,7 +22443,8 @@
           "id",
           "pflicht",
           "trifft_zu",
-          "norm"
+          "norm",
+          "voluntary"
         ],
         "type": "object"
       },
