@@ -56,6 +56,11 @@ pub struct AbPayload {
     /// `kleinunternehmer: false` from that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    /// The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
+    /// Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
+    /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_returns: Option<Vec<String>>,
     /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
     /// activity began in it), valid from 1 January of the year it decides the period of
     /// (§ 18 Abs. 2 UStG).

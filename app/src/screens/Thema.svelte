@@ -83,6 +83,16 @@
   let nachname = $state('')
   let betrieb = $state('')
   let person = $state(a.person)
+  // Identifikationsnummer per Person (person.set_idnr), Steuernummer and W-IdNr. per Betrieb
+  // (betrieb.set_tax_ids), as they are; changed ones are saved.
+  const idnrAnfang = (): Record<string, string> => Object.fromEntries(info.persons.map((p) => [p.id, p.idnr ?? '']))
+  const idnrVorher = idnrAnfang()
+  const idnr = $state({ ...idnrVorher })
+  const nummernAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { tax_number: b.tax_number ?? '', wirtschafts_idnr: b.wirtschafts_idnr ?? '' }]))
+  const nummernVorher = nummernAnfang()
+  const nummern = $state(structuredClone(nummernVorher))
+  // A stored Identifikationsnummer never changes: replacing it is a correction with a reason.
+  const idnrKorrektur = $derived(info.persons.some((p) => !!idnrVorher[p.id] && idnr[p.id].trim() !== idnrVorher[p.id]))
   // Personengesellschaft: the persönlich haftende Gesellschafter with their Privatkonten.
   // Beginn and Ende der Tätigkeit per Betrieb, as they are; changed ones are saved.
   const zeitAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { beginn: b.taetigkeit_beginn ?? '', ende: b.taetigkeit_ende ?? '' }]))
@@ -97,16 +107,8 @@
         nummernVorher[b.id] = { tax_number: b.tax_number ?? '', wirtschafts_idnr: b.wirtschafts_idnr ?? '' }
         nummern[b.id] = { ...nummernVorher[b.id] }
       }
+    for (const p of info.persons) if (idnr[p.id] === undefined) idnr[p.id] = idnrVorher[p.id] = p.idnr ?? ''
   })
-  // Identifikationsnummer per Person (person.set_idnr), Steuernummer and W-IdNr. per Betrieb
-  // (betrieb.set_tax_ids), as they are; changed ones are saved.
-  const idnrVorher: Record<string, string> = Object.fromEntries(info.persons.map((p) => [p.id, p.idnr ?? '']))
-  const idnr = $state({ ...idnrVorher })
-  const nummernAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { tax_number: b.tax_number ?? '', wirtschafts_idnr: b.wirtschafts_idnr ?? '' }]))
-  const nummernVorher = nummernAnfang()
-  const nummern = $state(structuredClone(nummernVorher))
-  // A stored Identifikationsnummer never changes: replacing it is a correction with a reason.
-  const idnrKorrektur = $derived(info.persons.some((p) => !!idnrVorher[p.id] && idnr[p.id].trim() !== idnrVorher[p.id]))
   let gesellschafter = $state<Schemas['Gesellschafter'][]>([])
   let gsName = $state('')
   const gsLaden = () => thema === 'gesellschafter' && query('gesellschafter.list', {}).then((g) => (gesellschafter = g), (e) => (error = e))
