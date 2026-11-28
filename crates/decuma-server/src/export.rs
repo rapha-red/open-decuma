@@ -139,7 +139,7 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
     let Target::Mandant(mandant) = caller.target else {
         return decuma_api::problem(&unbekannt(), sprache, decuma_api::is_web(&headers));
     };
-    let gefunden = match datei(&app.exec.pool, mandant, &r, &caller.actor, caller.session, now).await {
+    let gefunden = match datei(&app, mandant, &r, &caller.actor, caller.session, now).await {
         Ok(g) => g,
         Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
     };
@@ -181,9 +181,11 @@ pub async fn laden(State(app): State<App>, Path(r): Path<String>, headers: Heade
 }
 
 /// The kind of a valid reference of the Mandant for this Actor and session, if `r` is one: the
-/// lookup runs under the Mandant's row-level security, so another Mandant's reference is absent.
+/// lookup runs under the Mandant's row-level security, so another Mandant's reference is absent,
+/// and the policy is asked again in the same transaction, so a Zugriff revoked (or a right taken)
+/// since the reference was made downloads nothing.
 async fn datei(
-    pool: &PgPool,
+    app: &App,
     mandant: MandantId,
     r: &str,
     actor: &Actor,
@@ -193,10 +195,14 @@ async fn datei(
     let Some((id, secret)) = r.split_once('.').and_then(|(i, s)| Some((Uuid::parse_str(i).ok()?, s))) else {
         return Ok(None);
     };
-    let mut db = decuma_store::begin_mandant(pool, mandant)
+    let mut db = decuma_store::begin_mandant(&app.exec.pool, mandant)
         .await
         .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
-    Ok(sqlx::query_scalar(
+    let target = Target::Mandant(mandant);
+    if app.exec.policy.admit(&mut db, actor, target).await.is_err() {
+        return Ok(None);
+    }
+    let inhalt: Option<String> = sqlx::query_scalar(
         "select inhalt from datei_ref where id = $1 and token_hash = $2
            and actor = $3 and sitzung_id is not distinct from $4 and gueltig_bis > $5",
     )
@@ -206,7 +212,25 @@ async fn datei(
     .bind(session)
     .bind(now)
     .fetch_optional(&mut *db)
-    .await?)
+    .await?;
+    let name = match inhalt.as_deref() {
+        Some(EXPORT) => <Exportieren as Command>::NAME,
+        Some(_) => <BelegeZip as Command>::NAME,
+        None => return Ok(None),
+    };
+    match app.exec.registry.get(name) {
+        Some(entry)
+            if app
+                .exec
+                .policy
+                .abfrage_erlaubt(&mut db, actor, target, entry)
+                .await
+                .is_ok() =>
+        {
+            Ok(inhalt)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// A writer the ZIP writes into; drained after each file.

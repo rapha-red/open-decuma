@@ -12,7 +12,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
-use decuma_commands::{Call, Code, Error, Scope, Target};
+use decuma_commands::{Call, Code, Error, Scope};
 use decuma_ports::LesungFake;
 
 use crate::App;
@@ -55,7 +55,9 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
     }
 }
 
-/// `GET /v1/files/{hash}`: a stored file of the Mandant, verified against its hash.
+/// `GET /v1/files/{hash}`: a stored file of the Mandant, verified against its hash. Runs the query
+/// `file.get`, so the policy decides exactly as for every other read (a foreign or revoked caller
+/// and a payroll document without "Sieht Lohn" get `not_found`).
 pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
     let caller = match app.auth.authenticate(headers, Scope::Mandant, false).await {
         Ok(c) => c,
@@ -64,37 +66,27 @@ pub async fn laden(app: &App, hash: &str, headers: &HeaderMap) -> Response {
     let sprache = decuma_api::accept_language(headers)
         .or(caller.sprache)
         .unwrap_or_default();
-    let Target::Mandant(mandant) = caller.target else {
-        return decuma_api::problem(
-            &Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."),
-            sprache,
-            decuma_api::is_web(headers),
-        );
+    let call = Call {
+        actor: caller.actor,
+        session: caller.session,
+        address: caller.address,
+        sprache,
+        target: caller.target,
+        name: "file.get".into(),
+        payload: serde_json::json!({ "hash": hash }),
+        idempotency_key: None,
+        begruendung: None,
     };
-    let Some(h) = hex::decode(hash).ok().and_then(|b| <[u8; 32]>::try_from(b).ok()) else {
-        return decuma_api::problem(
-            &Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."),
-            sprache,
-            decuma_api::is_web(headers),
-        );
-    };
-    let ablage = match app.exec.services.get::<decuma_belege::Ablage>() {
-        Ok(a) => a,
-        Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(headers)),
-    };
-    let gelesen = async {
-        let mut db = decuma_store::begin_mandant(&app.exec.pool, mandant)
-            .await
+    let datei = app.exec.query(call).await.and_then(|v| {
+        let inhalt = base64::engine::general_purpose::STANDARD
+            .decode(v["content"].as_str().unwrap_or_default())
             .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
-        let r = ablage.lesen(&mut db, mandant, &h).await;
-        db.rollback().await?;
-        r
-    }
-    .await;
-    match gelesen {
-        Ok((datei, inhalt)) => (
+        Ok((v["media_type"].as_str().unwrap_or_default().to_string(), inhalt))
+    });
+    match datei {
+        Ok((medientyp, inhalt)) => (
             [
-                (header::CONTENT_TYPE, datei.medientyp),
+                (header::CONTENT_TYPE, medientyp),
                 (header::CONTENT_DISPOSITION, format!("inline; filename=\"{hash}\"")),
                 (header::CACHE_CONTROL, "private, max-age=31536000, immutable".into()),
             ],
