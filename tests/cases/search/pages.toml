@@ -1,0 +1,148 @@
+# Navigation queries of the search (#238): Seiten und Funktionen from the register
+# crates/decuma-auswertung/src/seiten.toml, matched without a database. One case per equivalence
+# class: abbreviation, long form, English, synonym, typing error, prefix, function, a page that
+# depends on the Mandant or the caller, and queries that must find no page. Source of every href:
+# the route table app/src/lib/routes.ts. Runner: crates/decuma-auswertung/tests/search_pages.rs.
+# `hat`: the conditions that hold (default: all); `erste`: the first hit; `keine`: no page hit.
+
+[[fall]]
+id = "search.page.abbreviation"
+klasse = "an abbreviation is a synonym of the page"
+text = "BWA"
+erste = "#/auswertungen/bwa"
+
+[[fall]]
+id = "search.page.long_form"
+klasse = "the written-out name of an abbreviated page"
+text = "Betriebswirtschaftliche Auswertung"
+erste = "#/auswertungen/bwa"
+
+[[fall]]
+id = "search.page.english_synonym"
+klasse = "an English term with punctuation"
+text = "P&L"
+erste = "#/auswertungen/bwa"
+
+[[fall]]
+id = "search.page.english_name"
+klasse = "the English name of the page, in any case"
+text = "approval policy"
+erste = "#/konto/automatisierung/freigaberichtlinie"
+
+[[fall]]
+id = "search.page.english_plural"
+klasse = "an English name beats a longer name containing it"
+text = "invoices"
+erste = "#/einnahmen/rechnungen"
+
+[[fall]]
+id = "search.page.filing_abbreviation"
+klasse = "a filing's abbreviation leads to the Meldungen"
+text = "UStVA"
+erste = "#/steuern/meldungen"
+
+[[fall]]
+id = "search.page.task_phrase"
+klasse = "a hyphenated term with a verb"
+text = "Umsatzsteuer-Voranmeldung abgeben"
+erste = "#/steuern/meldungen"
+
+[[fall]]
+id = "search.page.synonym_words"
+klasse = "a synonym of several words"
+text = "Summen und Salden"
+erste = "#/auswertungen/susa"
+
+[[fall]]
+id = "search.page.synonym_single"
+klasse = "a single-word synonym"
+text = "Kassenbuch"
+erste = "#/ausgaben/kasse"
+
+[[fall]]
+id = "search.page.synonym_settings"
+klasse = "a synonym leading into the settings"
+text = "Bankverbindung"
+erste = "#/konto/unternehmen/bank"
+
+[[fall]]
+id = "search.page.english_key"
+klasse = "an English singular of the page name"
+text = "API key"
+erste = "#/konto/automatisierung/schnittstellen/schluessel"
+
+[[fall]]
+id = "search.page.typo"
+klasse = "a typing error in a long word (trigram similarity)"
+text = "Mahnugen"
+erste = "#/einnahmen/mahnungen"
+
+[[fall]]
+id = "search.page.typo_short"
+klasse = "a typing error in a word of four letters"
+text = "Kase"
+erste = "#/ausgaben/kasse"
+
+[[fall]]
+id = "search.page.prefix"
+klasse = "the first letters of the page name"
+text = "Mahn"
+erste = "#/einnahmen/mahnungen"
+
+[[fall]]
+id = "search.page.function"
+klasse = "a function: the page starts a Command"
+text = "Rechnung schreiben"
+erste = "#/einnahmen/rechnungen/neu"
+command = "invoice.create_draft"
+
+[[fall]]
+id = "search.page.exact_before_prefix"
+klasse = "a whole name ranks before a name it is the prefix of"
+text = "Lieferanten"
+erste = "#/ausgaben/lieferanten"
+zweite = "#/ausgaben/eingangsrechnungen"
+
+[[fall]]
+id = "search.page.bilanz_kept"
+klasse = "a page of a Mandant that keeps a Bilanz"
+text = "Gewinn- und Verlustrechnung"
+erste = "#/auswertungen/guv"
+
+[[fall]]
+id = "search.page.bilanz_not_kept"
+klasse = "the page does not exist for a Mandant without a Bilanz"
+text = "Bilanz"
+hat = ["lohn"]
+keine = true
+
+[[fall]]
+id = "search.page.payroll_seen"
+klasse = "a payroll page for a caller who sees payroll"
+text = "Lohnabrechnung"
+erste = "#/lohn/abrechnungen"
+
+[[fall]]
+id = "search.page.payroll_not_seen"
+klasse = "no payroll page without Sieht Lohn"
+text = "Lohnabrechnung"
+hat = ["bilanz"]
+keine = true
+
+[[fall]]
+id = "search.page.none_unknown"
+klasse = "a function the product does not have"
+text = "Krypto Wallet verbinden"
+keine = true
+
+[[fall]]
+id = "search.page.none_tax"
+klasse = "a tax the product does not handle"
+text = "Hundesteuer"
+keine = true
+
+[[fall]]
+id = "search.page.none_object_words"
+klasse = "a name of an object: one word matches a page, the other none"
+text = "Muster Lieferant"
+keine = true

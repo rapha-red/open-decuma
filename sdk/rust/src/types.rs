@@ -13213,7 +13213,7 @@ pub struct SuchePayload {
     /// Hits per kind, default 5, at most 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub je_art: Option<i64>,
-    /// Only this kind (vorgang, beleg, buchung): "Alle n anzeigen".
+    /// Only this kind (page, beleg, invoice, contact, buchung, knowledge): "Alle n anzeigen".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// At least two characters.
@@ -13707,10 +13707,16 @@ pub struct Transparenz {
 pub struct Treffer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<rust_decimal::Decimal>,
+    /// A function: the Command the page starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<chrono::NaiveDate>,
+    /// The app route; for Wissen the document's address with the section's anchor.
     pub href: String,
-    pub id: uuid::Uuid,
+    /// The object; none for a page or a section of Wissen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<uuid::Uuid>,
     pub kind: String,
     pub zeile: String,
 }
@@ -20633,7 +20639,7 @@ impl crate::Client {
     pub async fn schedule_due(&self, payload: &Leer) -> Result<crate::Outcome<SerieFaellig>, crate::Error> {
         self.query("schedule.due", payload).await
     }
-    /// One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link.
+    /// One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).
     pub async fn search(&self, payload: &SuchePayload) -> Result<crate::Outcome<SucheAusgabe>, crate::Error> {
         self.query("search", payload).await
     }

@@ -16,6 +16,8 @@ mandant_verzeichnis = "ids of the Mandanten for the jobs of the installation (Fr
 oauth_client = "programs that registered themselves for OAuth (RFC 7591): name and redirect addresses, no Mandant or Account data"
 takt = "ids of Mandanten the instance clock visits (series, automatic Mahnungen), no content"
 referenzkurs = "the euro reference rates of the ECB the installation fetched, the same for every Mandant"
+knowledge_section = "sections of the published knowledge base for the search, the same for every Mandant"
+knowledge_document = "documents of the published knowledge base for the search, the same for every Mandant"
 
 # Insert-only tables (trigger decuma_refuse_change); the suite requires exactly these.
 [insert_only]

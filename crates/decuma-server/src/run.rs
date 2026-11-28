@@ -70,6 +70,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 crate::ratenbegrenzung::Begrenzer::neu(limits, Arc::new(SystemClock)),
             );
             let router = crate::panik_abfangen(router);
+            wissen_laden(&app).await?;
             let mut jobs = build.jobs(&app);
             if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), true) {
                 jobs.push(crate::referenzkurse::job(app.clone(), url));
@@ -158,6 +159,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let router =
                     crate::ratenbegrenzung::begrenzen(router, crate::ratenbegrenzung::Begrenzer::neu(limits, clock));
                 let router = crate::panik_abfangen(router);
+                wissen_laden(&app).await?;
                 let mut jobs = build.jobs(&app);
                 if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), false)
                 {
@@ -468,4 +470,18 @@ fn ausgeben(aus: Result<String, String>) -> u8 {
             1
         }
     }
+}
+
+/// Wissen of the search: the published knowledge base in `DECUMA_KNOWLEDGE_DIR` (Markdown), linked
+/// under `DECUMA_KNOWLEDGE_URL`; without the directory the index is empty.
+async fn wissen_laden(app: &crate::App) -> anyhow::Result<()> {
+    let dir = std::env::var("DECUMA_KNOWLEDGE_DIR")
+        .ok()
+        .filter(|d| !d.trim().is_empty());
+    let url = std::env::var("DECUMA_KNOWLEDGE_URL").unwrap_or_default();
+    let n = decuma_auswertung::wissen::laden(&app.exec.pool, dir.as_deref().map(std::path::Path::new), &url)
+        .await
+        .map_err(|e| anyhow::anyhow!("DECUMA_KNOWLEDGE_DIR: {e}"))?;
+    tracing::info!(sections = n, "knowledge index built");
+    Ok(())
 }

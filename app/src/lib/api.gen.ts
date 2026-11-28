@@ -8683,7 +8683,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link. */
+        /** One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts). */
         post: operations["search"];
         delete?: never;
         options?: never;
@@ -22192,7 +22192,7 @@ export interface components {
              */
             je_art?: number | null;
             /**
-             * @description Only this kind (vorgang, beleg, buchung): "Alle n anzeigen".
+             * @description Only this kind (page, beleg, invoice, contact, buchung, knowledge): "Alle n anzeigen".
              * @default null
              */
             kind?: string | null;
@@ -22675,11 +22675,17 @@ export interface components {
         };
         Treffer: {
             amount?: string | number | null;
+            /** @description A function: the Command the page starts. */
+            command?: string | null;
             /** Format: date */
             date?: string | null;
+            /** @description The app route; for Wissen the document's address with the section's anchor. */
             href: string;
-            /** Format: uuid */
-            id: string;
+            /**
+             * Format: uuid
+             * @description The object; none for a page or a section of Wissen.
+             */
+            id?: string | null;
             kind: string;
             zeile: string;
         };

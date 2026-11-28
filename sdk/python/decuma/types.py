@@ -7986,9 +7986,10 @@ class Transparenz(TypedDict):
 
 class Treffer(TypedDict):
     amount: NotRequired[Decimal | str | None]
+    command: NotRequired[str | None]
     date: NotRequired[str | None]
     href: str
-    id: str
+    id: NotRequired[str | None]
     kind: str
     zeile: str
 
@@ -12535,7 +12536,7 @@ class Methods:
         return self.query("schedule.due", payload)
 
     def search(self, payload: SuchePayload) -> SucheAusgabe:
-        "One search over cases, Belege and Buchungen of the Mandant: text, an amount in German notation, a date or a number; results grouped by kind, each with one line and its link."
+        "One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts)."
         return self.query("search", payload)
 
     def session_list(self, payload: Listenabfrage | None = None) -> ListeSitzungInfo:

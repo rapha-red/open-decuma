@@ -1056,10 +1056,10 @@ async fn two_bankkonten_on_one_konto_stand_on_their_own_sides() {
 
 /// Verlauf: a Korrektur of Belegdaten shows old and new value and its Begründung; the filter by
 /// Actor shows only the entries of an API-Schlüssel; "Kette prüfen" reports an intact chain.
-/// Search: a Vorgang by partner name and by an amount in German notation, a Beleg by its
-/// Rechnungsnummer; another Mandant's rows never appear.
+/// Verlauf: a correction with its rationale, the filter by Actor, the intact chain. The search
+/// has its own cases (search_cases, search_stays_in_the_mandant).
 #[tokio::test(flavor = "multi_thread")]
-async fn verlauf_and_search() {
+async fn verlauf() {
     let i = seeded("2026-06-15T09:00:00Z", Some("muster-gmbh")).await;
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
@@ -1110,77 +1110,6 @@ async fn verlauf_and_search() {
     assert!(!z.is_empty() && z.iter().all(|e| e["actor"]["kind"] == "api_schluessel"));
     assert_eq!(z[0]["actor"]["name"], "API-Schlüssel Skript");
     assert_eq!(i.q(&t, &m, "history.check", json!({})).await["fault"], Value::Null);
-
-    // Search on the seed: a partner name of a Beleg, its gross amount in German notation.
-    let belege = i.q(&t, &m, "beleg.list", json!({ "per_page": 500 })).await;
-    let mit = belege["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|z| z["issuer"].is_string() && z["brutto"].is_string() && z["rechnungsnummer"].is_string())
-        .unwrap()
-        .clone();
-    let name = mit["issuer"].as_str().unwrap();
-    let r = i
-        .q(&t, &m, "search", json!({ "text": &name[..name.len().min(8)] }))
-        .await;
-    assert!(
-        r["groups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|g| g["kind"] == "vorgang" && g["hits"].as_array().unwrap().iter().any(|x| x["id"] == mit["case_id"])),
-        "{r}"
-    );
-    let brutto = dec(&mit["brutto"]);
-    let deutsch =
-        decuma_commands::export::anzeige(&decuma_commands::export::Zelle::Betrag(format!("{brutto:.2}")), true);
-    let r = i
-        .q(
-            &t,
-            &m,
-            "search",
-            json!({ "text": deutsch, "kind": "vorgang", "je_art": 100 }),
-        )
-        .await;
-    assert!(
-        r["groups"][0]["hits"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|x| x["id"] == mit["case_id"]),
-        "{deutsch}: {r}"
-    );
-    let r = i
-        .q(
-            &t,
-            &m,
-            "search",
-            json!({ "text": mit["rechnungsnummer"], "kind": "beleg" }),
-        )
-        .await;
-    assert!(
-        r["groups"][0]["hits"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|x| x["id"] == mit["beleg_id"])
-    );
-    let (s, _) = i.qs(&t, &m, "search", json!({ "text": "x" })).await;
-    assert_eq!(s, 422, "two characters at least");
-
-    let t0 = Instant::now();
-    i.q(&t, &m, "search", json!({ "text": "Muster" })).await;
-    assert!(
-        t0.elapsed().as_millis() < 500,
-        "search on the seeded year within 500 ms"
-    );
-
-    let (t2, m2) = i.neu("andere@example.com", "juristische_person").await;
-    let r = i
-        .q(&t2, &m2, "search", json!({ "text": &name[..name.len().min(8)] }))
-        .await;
-    assert_eq!(r["groups"], json!([]), "another Mandant finds nothing of this one");
 }
 
 /// Personenkonten (kb jahresabschluss/gliederung-bilanz-und-guv.md, "Solange eine Buchung keinen
@@ -1252,4 +1181,373 @@ async fn personenkonten_decide_their_side_each() {
     assert_eq!(w.get("passiva.C.8").map(String::as_str), Some("300.00"), "{w:?}");
     assert_eq!(w.get("aktiva.B.II.4").map(String::as_str), Some("150.00"), "{w:?}");
     assert!(bil["checked"].as_bool().unwrap());
+}
+
+/// A matcher of a search case: every given field must hold for the hit.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Passt {
+    kind: Option<String>,
+    /// A substring of the hit's line or href.
+    enthaelt: Option<String>,
+    datum: Option<String>,
+    betrag: Option<String>,
+    command: Option<String>,
+}
+
+impl Passt {
+    fn auf(&self, h: &Value) -> bool {
+        self.kind.as_ref().is_none_or(|k| h["kind"] == k.as_str())
+            && self.enthaelt.as_ref().is_none_or(|s| {
+                format!(
+                    "{} {}",
+                    h["zeile"].as_str().unwrap_or(""),
+                    h["href"].as_str().unwrap_or("")
+                )
+                .contains(s.as_str())
+            })
+            && self.datum.as_ref().is_none_or(|d| h["date"] == d.as_str())
+            && self
+                .betrag
+                .as_ref()
+                .is_none_or(|b| h["amount"].as_str().is_some_and(|a| dec(&json!(a)) == dec(&json!(b))))
+            && self.command.as_ref().is_none_or(|c| h["command"] == c.as_str())
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Suchfall {
+    id: String,
+    klasse: String,
+    text: String,
+    #[serde(default)]
+    erste: Option<Passt>,
+    /// The first hits in this order.
+    #[serde(default)]
+    reihe: Vec<Passt>,
+    /// The first hits in any order.
+    #[serde(default)]
+    menge: Vec<Passt>,
+    /// No hit matches.
+    #[serde(default)]
+    nicht: Vec<Passt>,
+    /// The reported count of a kind.
+    #[serde(default)]
+    anzahl: std::collections::BTreeMap<String, i64>,
+    /// No hit at all.
+    #[serde(default)]
+    keine: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct Suchfaelle {
+    fall: Vec<Suchfall>,
+}
+
+/// The object and Wissen cases of the search (tests/cases/search/objects.toml) on the seeded
+/// Muster GmbH with the synthetic knowledge base of tests/fixtures/knowledge: the hits in the order
+/// of the groups, as a program reads them.
+#[tokio::test(flavor = "multi_thread")]
+async fn search_cases() {
+    let i = seeded("2026-11-28T09:00:00Z", Some("muster-gmbh")).await;
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let n = decuma_auswertung::wissen::laden(
+        &i.app.exec.pool,
+        Some(&wurzel.join("tests/fixtures/knowledge")),
+        "https://kb.example",
+    )
+    .await
+    .unwrap();
+    assert_eq!(n, 4, "drafts and Offene Punkte stay out");
+    let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let d: Suchfaelle =
+        toml::from_str(&std::fs::read_to_string(wurzel.join("tests/cases/search/objects.toml")).unwrap()).unwrap();
+    let mut fehler = vec![];
+    for f in &d.fall {
+        let r = i.q(&t, &m, "search", json!({ "text": f.text, "je_art": 20 })).await;
+        let hits: Vec<&Value> = r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g["hits"].as_array().unwrap())
+            .collect();
+        let mut left: Vec<&Value> = hits.iter().take(f.menge.len()).copied().collect();
+        let ok = (!f.keine || hits.is_empty())
+            && f.erste.as_ref().is_none_or(|p| hits.first().is_some_and(|h| p.auf(h)))
+            && f.reihe.len() <= hits.len()
+            && f.reihe.iter().zip(&hits).all(|(p, h)| p.auf(h))
+            && f.menge
+                .iter()
+                .all(|p| left.iter().position(|h| p.auf(h)).map(|x| left.remove(x)).is_some())
+            && !f.nicht.iter().any(|p| hits.iter().any(|h| p.auf(h)))
+            && f.anzahl.iter().all(|(k, n)| {
+                r["groups"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|g| g["kind"] == k.as_str() && g["count"] == *n)
+            });
+        if !ok {
+            let top: Vec<String> = hits
+                .iter()
+                .take(4)
+                .map(|h| format!("{} {} {} {}", h["kind"], h["zeile"], h["date"], h["amount"]))
+                .collect();
+            fehler.push(format!("{} ({}): {:?} gave {top:?}", f.id, f.klasse, f.text));
+        }
+    }
+    println!(
+        "search object cases: {} passed, {} failed",
+        d.fall.len() - fehler.len(),
+        fehler.len()
+    );
+    assert!(fehler.is_empty(), "{}", fehler.join("\n"));
+
+    // A function names a Command of the catalogue; every Command of the register exists.
+    for s in decuma_auswertung::seiten::REGISTER.iter() {
+        if let Some(c) = &s.command {
+            assert!(i.app.exec.registry.get(c).is_some(), "{} names {c}", s.href);
+        }
+    }
+    // English lines, the same first hit.
+    let r = i.q(&t, &m, "search", json!({ "text": "BWA" })).await;
+    assert_eq!(r["groups"][0]["hits"][0]["href"], "#/auswertungen/bwa", "{r}");
+
+    // 95th percentile under 100 ms on the seed (the server's own time, one round trip each).
+    let mut ms = vec![];
+    for q in [
+        "Muster",
+        "BWA",
+        "AR-2026",
+        "238,00",
+        "19.03.2026",
+        "Papier",
+        "Beispiel AG",
+        "Rechnung",
+        "Mahnugen",
+        "Verzugszinsen",
+    ] {
+        for _ in 0..4 {
+            let t0 = Instant::now();
+            i.q(&t, &m, "search", json!({ "text": q })).await;
+            ms.push(t0.elapsed().as_millis());
+        }
+    }
+    // per query: the slowest of its four runs
+    for (n, c) in ms.chunks(4).enumerate() {
+        println!("search ms {n}: {c:?}");
+    }
+    ms.sort();
+    let p95 = ms[ms.len() * 95 / 100 - 1];
+    println!("search p95 {p95} ms over {} queries", ms.len());
+    assert!(p95 < 100, "p95 {p95} ms: {ms:?}");
+}
+
+/// A query from Mandant A never returns a row of Mandant B (red case): B's contact, Buchung and
+/// amount are found by B and by nobody else, over REST and with A's API-Schlüssel.
+#[tokio::test(flavor = "multi_thread")]
+async fn search_stays_in_the_mandant() {
+    let i = seeded("2026-11-28T09:00:00Z", Some("muster-gmbh")).await;
+    let ta = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    let (_, l) = i.post("/v1/queries/mandant.list", Some(&ta), None, json!({})).await;
+    let ma = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let (tb, mb) = i.neu("andere@example.com", "juristische_person").await;
+    i.ok(
+        &tb,
+        &mb,
+        "business_partner.create",
+        json!({ "roles": ["lieferant"], "name": "Fremdlieferant Beispiel KG" }),
+    )
+    .await;
+    i.buchen(
+        &tb,
+        &mb,
+        "2026-11-02",
+        "Übersetzungshonorare Fremdmandant",
+        &[("1800", "s", "16660.00"), ("4400", "h", "16660.00")],
+    )
+    .await;
+    // B's Beleg (found by its issuer and Rechnungsnummer only) and invoice (by its item only).
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&tb)
+        .header("decuma-mandant", &mb)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Quittung\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg = i.ok(&tb, &mb, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    i.ok(&tb, &mb, "beleg_data.correct", json!({ "beleg_id": beleg["beleg_id"], "belegdaten": {
+        "belegart": "rechnung", "issuer": "Quittungsaussteller Okapi KG", "belegdatum": "2026-11-03", "rechnungsnummer": "OK-4711" } }))
+        .await;
+    let kunde = i
+        .ok(
+            &tb,
+            &mb,
+            "business_partner.create",
+            json!({ "roles": ["kunde"], "name": "Kundin Beispiel AG", "street": "Beispielweg 2",
+            "postal_code": "54321", "city": "Beispielstadt", "customer_kind": "unternehmer" }),
+        )
+        .await;
+    i.ok(&tb, &mb, "invoice.create_draft", json!({ "customer_id": kunde["business_partner_id"], "leistungsdatum": "2026-11-04",
+        "line_items": [{ "name": "Lektoratsleistung Zebra", "quantity": "1", "unit": "Stunde", "net_price": "100.00", "category": "erloes_inland_19" }] }))
+        .await;
+    for (text, art) in [
+        ("Fremdlieferant Beispiel", "contact"),
+        ("Übersetzungshonorare", "buchung"),
+        ("16.660,00", "buchung"),
+        ("Okapi", "beleg"),
+        ("OK-4711", "beleg"),
+        ("Lektoratsleistung Zebra", "invoice"),
+    ] {
+        let b = i.q(&tb, &mb, "search", json!({ "text": text })).await;
+        assert_eq!(b["groups"][0]["kind"], art, "{text}: B finds its own row: {b}");
+        let a = i.q(&ta, &ma, "search", json!({ "text": text })).await;
+        assert_eq!(a["groups"], json!([]), "{text}: A finds nothing of B");
+    }
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ta, "muster-passwort-2026")
+        .await
+        .unwrap();
+    let k = i
+        .ok(
+            &ta,
+            &ma,
+            "api_key.create",
+            json!({ "name": "Suche", "approval_classes": [] }),
+        )
+        .await;
+    let a = i
+        .q(
+            k["token"].as_str().unwrap(),
+            &ma,
+            "search",
+            json!({ "text": "Übersetzungshonorare" }),
+        )
+        .await;
+    assert_eq!(a["groups"], json!([]), "A's API-Schlüssel finds nothing of B");
+}
+
+/// Payroll stays with "Sieht Lohn" (Lohn 1, ADR 0040): a team member without it finds no payroll
+/// page and no payroll Buchung (the run's Buchungen, net-wage and tax payments), the Inhaber finds
+/// both.
+#[tokio::test(flavor = "multi_thread")]
+async fn search_keeps_payroll_to_who_sees_it() {
+    let i = seeded("2026-12-15T09:00:00Z", Some("muster-gmbh-lohn")).await;
+    let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let e = i
+        .ok(&t, &m, "access.invite", json!({ "email": "ohnelohn@example.com" }))
+        .await;
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (s, r) = i
+        .post(
+            "/v1/commands/invitation.register",
+            None,
+            None,
+            json!({ "token": token, "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let ohne = i.anmelden("ohnelohn@example.com", PASSWORT).await;
+
+    let seiten = |r: &Value| -> Vec<String> {
+        r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["kind"] == "page")
+            .flat_map(|g| g["hits"].as_array().unwrap().clone())
+            .map(|h| h["href"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let r = i.q(&t, &m, "search", json!({ "text": "Lohnabrechnung" })).await;
+    assert_eq!(
+        seiten(&r).first().map(String::as_str),
+        Some("#/lohn/abrechnungen"),
+        "{r}"
+    );
+    let r = i.q(&ohne, &m, "search", json!({ "text": "Lohnabrechnung" })).await;
+    assert!(seiten(&r).iter().all(|h| !h.starts_with("#/lohn/")), "{r}");
+
+    // The seed's Buchungen are payroll but for one; their texts name the month or the payment.
+    let alle = |tok: String| {
+        let i = &i;
+        let m = m.clone();
+        async move {
+            let mut n = 0;
+            for text in ["Zahlung", "Lohn", "2026"] {
+                let r = i
+                    .q(
+                        &tok,
+                        &m,
+                        "search",
+                        json!({ "text": text, "kind": "buchung", "je_art": 100 }),
+                    )
+                    .await;
+                n += r["groups"]
+                    .as_array()
+                    .unwrap()
+                    .first()
+                    .map_or(0, |g| g["count"].as_i64().unwrap());
+            }
+            n
+        }
+    };
+    let mit = alle(t.clone()).await;
+    assert!(mit > 12, "the Inhaber finds the payroll Buchungen: {mit}");
+    // Without it only the one Buchung that is no payroll: "Einzahlung Stammkapital".
+    let r = i
+        .q(
+            &ohne,
+            &m,
+            "search",
+            json!({ "text": "Zahlung", "kind": "buchung", "je_art": 100 }),
+        )
+        .await;
+    let z: Vec<&str> = r["groups"][0]["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["zeile"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        z,
+        ["Buchung 1: Einzahlung Stammkapital"],
+        "no payment of wages without Sieht Lohn"
+    );
+    let n = alle(ohne.clone()).await;
+    assert!(n <= 3, "at most the one Buchung that is no payroll, per text: {n}");
+
+    // The Eigenbeleg of a run (the Lohnjournal, its amount the month's gross): found by its number
+    // by the Inhaber, by nobody without Sieht Lohn.
+    let laeufe = i.q(&t, &m, "payroll_run.get", json!({ "month": "2026-12" })).await;
+    let beleg_id = laeufe[0]["beleg_id"].clone();
+    let b = i.q(&t, &m, "beleg.get", json!({ "beleg_id": beleg_id })).await;
+    let nr = b["number"]
+        .as_i64()
+        .or(b["nummer"].as_i64())
+        .unwrap_or_else(|| panic!("{b}"));
+    assert!(nr >= 10, "two digits at least: {nr}");
+    let funde = |r: &Value| {
+        r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["kind"] == "beleg")
+            .flat_map(|g| g["hits"].as_array().unwrap().clone())
+            .any(|h| h["id"] == beleg_id)
+    };
+    let r = i.q(&t, &m, "search", json!({ "text": nr.to_string() })).await;
+    assert!(funde(&r), "the Inhaber finds the Lohnjournal: {r}");
+    let r = i.q(&ohne, &m, "search", json!({ "text": nr.to_string() })).await;
+    assert!(!funde(&r), "no Lohnjournal without Sieht Lohn: {r}");
 }

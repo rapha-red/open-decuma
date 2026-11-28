@@ -1,0 +1,351 @@
+# The register of Seiten und Funktionen of the search (ADR 0021 of the hosted product's decisions,
+# issue #238): one entry per screen or function a person reaches by typing its name. Compiled into
+# the binary; a test checks every `href` against the route table (app/src/lib/routes.ts) and every
+# `command` against the Command catalogue.
+#
+#   href     the app route the hit opens
+#   de, en   the line of the hit in each language; both are searched in every language
+#   terms    synonyms and abbreviations in German and English
+#   needs    "bilanz" (the Mandant keeps a Bilanz today) or "lohn" (the caller sees payroll)
+#   command  the Command the screen starts: the hit is a function
+#   query    the query the screen reads
+# A page or function is a hit only for a caller who may run its `command` and its `query`.
+
+[[page]]
+href = "#/startseite"
+de = "Startseite"
+en = "Home"
+terms = ["Start", "Home page", "Dashboard"]
+
+[[page]]
+href = "#/eingang"
+de = "Eingang"
+en = "Inbox"
+terms = ["Vorgänge", "Cases", "Posteingang"]
+
+[[page]]
+href = "#/startseite/scannen"
+de = "Beleg hochladen"
+en = "Upload a Beleg"
+terms = ["Scannen", "Foto", "Beleg scannen", "Upload", "Scan", "Receipt", "Photo"]
+command = "beleg.deliver"
+
+[[page]]
+href = "#/startseite/erledigen"
+de = "Zu erledigen"
+en = "To do"
+terms = ["Aufgaben", "Rückfragen", "Tasks", "Questions"]
+
+[[page]]
+href = "#/eingang/import"
+de = "Kontoauszug importieren"
+en = "Import a bank statement"
+terms = ["Kontoauszug", "Bankimport", "CSV", "CAMT", "MT940", "Bank statement"]
+command = "bank_file.import"
+
+[[page]]
+href = "#/belege/alle"
+de = "Belege"
+en = "Belege"
+terms = ["Ablage", "Dokumente", "Documents", "Receipts"]
+
+[[page]]
+href = "#/belege/ohne-buchung"
+de = "Belege ohne Buchung"
+en = "Belege without a Buchung"
+terms = ["Ungebuchte Belege", "Unbooked"]
+
+[[page]]
+href = "#/einnahmen/uebersicht"
+de = "Einnahmen"
+en = "Income"
+terms = ["Umsatz", "Erlöse", "Revenue", "Sales"]
+
+[[page]]
+href = "#/einnahmen/rechnungen"
+de = "Rechnungen"
+en = "Invoices"
+terms = ["Ausgangsrechnungen", "Invoice"]
+query = "invoice.list"
+
+[[page]]
+href = "#/einnahmen/rechnungen/neu"
+de = "Rechnung schreiben"
+en = "Write an invoice"
+terms = ["Neue Rechnung", "Rechnung erstellen", "Rechnung stellen", "New invoice", "Create invoice"]
+command = "invoice.create_draft"
+
+[[page]]
+href = "#/einnahmen/angebote"
+de = "Angebote"
+en = "Quotes"
+terms = ["Angebot", "Kostenvoranschlag", "Quote", "Offer"]
+query = "quote.list"
+
+[[page]]
+href = "#/einnahmen/wiederkehrend"
+de = "Wiederkehrende Rechnungen"
+en = "Recurring invoices"
+terms = ["Serienrechnung", "Abo", "Abonnement", "Subscription"]
+query = "recurring_invoice.list"
+
+[[page]]
+href = "#/einnahmen/mahnungen"
+de = "Mahnungen"
+en = "Dunning notices"
+terms = ["Mahnung", "Zahlungserinnerung", "Mahnwesen", "Reminder", "Dunning"]
+query = "dunning_notice.list"
+
+[[page]]
+href = "#/einnahmen/kunden"
+de = "Kunden"
+en = "Customers"
+terms = ["Debitoren", "Kundenliste", "Clients"]
+query = "business_partner.list"
+
+[[page]]
+href = "#/einnahmen/produkte"
+de = "Produkte"
+en = "Products"
+terms = ["Artikel", "Leistungen", "Preise", "Items", "Services"]
+query = "product.list"
+
+[[page]]
+href = "#/ausgaben/uebersicht"
+de = "Ausgaben"
+en = "Expenses"
+terms = ["Kosten", "Costs", "Spending"]
+
+[[page]]
+href = "#/ausgaben/eingangsrechnungen"
+de = "Eingangsrechnungen"
+en = "Incoming invoices"
+terms = ["Lieferantenrechnungen", "Bills", "Supplier invoices"]
+
+[[page]]
+href = "#/ausgaben/zahlungen"
+de = "Zahlungen"
+en = "Payments"
+terms = ["Überweisung", "Bezahlen", "Payment", "Transfer"]
+
+[[page]]
+href = "#/ausgaben/lieferanten"
+de = "Lieferanten"
+en = "Suppliers"
+terms = ["Kreditoren", "Vendors"]
+query = "business_partner.list"
+
+[[page]]
+href = "#/ausgaben/kasse"
+de = "Kasse"
+en = "Cash box"
+terms = ["Kassenbuch", "Bargeld", "Barkasse", "Cash book", "Cash"]
+query = "cash_box.list"
+
+[[page]]
+href = "#/ausgaben/wiederkehrend"
+de = "Wiederkehrende Ausgaben"
+en = "Recurring expenses"
+terms = ["Fixkosten", "Daueraufträge", "Fixed costs"]
+query = "recurring_expense.list"
+
+[[page]]
+href = "#/auswertungen/uebersicht"
+de = "Auswertungen"
+en = "Reports"
+terms = ["Berichte", "Kennzahlen", "Analytics"]
+
+[[page]]
+href = "#/auswertungen/bwa"
+de = "BWA"
+en = "BWA (business assessment)"
+terms = ["Betriebswirtschaftliche Auswertung", "P&L", "Monatsbericht", "Business assessment"]
+
+[[page]]
+href = "#/auswertungen/susa"
+de = "Summen- und Saldenliste"
+en = "Trial balance"
+terms = ["SuSa", "Summen und Salden", "Saldenliste"]
+
+[[page]]
+href = "#/auswertungen/guv"
+de = "Gewinn- und Verlustrechnung"
+en = "Profit and loss statement"
+terms = ["GuV", "Gewinn und Verlust", "Erfolgsrechnung", "Income statement"]
+needs = "bilanz"
+
+[[page]]
+href = "#/auswertungen/bilanz"
+de = "Bilanz"
+en = "Balance sheet"
+terms = ["Vermögen", "Schulden"]
+needs = "bilanz"
+
+[[page]]
+href = "#/auswertungen/anlagen"
+de = "Anlagen"
+en = "Fixed assets"
+terms = ["Anlagenverzeichnis", "Abschreibung", "AfA", "Depreciation", "Assets"]
+needs = "bilanz"
+
+[[page]]
+href = "#/auswertungen/liquiditaet"
+de = "Liquidität"
+en = "Liquidity"
+terms = ["Kontostand", "Cashflow", "Cash flow"]
+
+[[page]]
+href = "#/auswertungen/kostenstellen"
+de = "Kostenstellen"
+en = "Cost centres"
+terms = ["Kostenstelle", "Projekte", "Cost centers", "Cost center"]
+
+[[page]]
+href = "#/auswertungen/offene-posten"
+de = "Offene Posten"
+en = "Open items"
+terms = ["OP", "OPOS", "Forderungen", "Verbindlichkeiten", "Receivables", "Payables"]
+
+[[page]]
+href = "#/auswertungen/kontenplan"
+de = "Kontenplan"
+en = "Chart of accounts"
+terms = ["Konten", "Kontenrahmen", "SKR03", "SKR04", "Accounts"]
+
+[[page]]
+href = "#/auswertungen/journal"
+de = "Journal"
+en = "Journal"
+terms = ["Buchungen", "Buchungsjournal", "Grundbuch", "Ledger", "Bookings"]
+
+[[page]]
+href = "#/steuern/fristen"
+de = "Fristen"
+en = "Deadlines"
+terms = ["Steuertermine", "Termine", "Abgabefristen", "Due dates"]
+
+[[page]]
+href = "#/steuern/meldungen"
+de = "Meldungen"
+en = "Filings"
+terms = ["UStVA", "Umsatzsteuer-Voranmeldung", "Voranmeldung", "Umsatzsteuer-Voranmeldung abgeben", "Steuererklärung", "ZM", "Zusammenfassende Meldung", "ELSTER", "VAT return", "Tax return"]
+
+[[page]]
+href = "#/steuern/einstellungen"
+de = "Steuer-Einstellungen"
+en = "Tax settings"
+terms = ["Besteuerungsart", "Voranmeldungszeitraum", "Dauerfristverlängerung", "Kleinunternehmer", "Ist-Versteuerung", "Soll-Versteuerung"]
+
+[[page]]
+href = "#/steuern/verwaltung"
+de = "Finanzamt"
+en = "Tax office"
+terms = ["Post vom Finanzamt", "Bescheide", "Steuerbescheid", "Einspruch", "Anträge", "Tax assessment"]
+
+[[page]]
+href = "#/steuern/jahresabschluss"
+de = "Jahresabschluss"
+en = "Annual accounts"
+terms = ["Abschluss", "Jahresende", "Year-end closing", "Year end"]
+
+[[page]]
+href = "#/lohn/beschaeftigte"
+de = "Beschäftigte"
+en = "Employees"
+terms = ["Mitarbeiter", "Arbeitnehmer", "Personal", "Staff"]
+needs = "lohn"
+query = "employee.list"
+
+[[page]]
+href = "#/lohn/abrechnungen"
+de = "Lohnabrechnungen"
+en = "Payslips"
+terms = ["Lohnabrechnung", "Gehaltsabrechnung", "Lohn", "Gehalt", "Payroll", "Payslip", "Salary"]
+needs = "lohn"
+query = "employee.list"
+
+[[page]]
+href = "#/lohn/meldungen"
+de = "Meldungen zum Lohn"
+en = "Payroll filings"
+terms = ["Lohnsteuer-Anmeldung", "Beitragsnachweis", "SV-Meldung", "Sozialversicherung"]
+needs = "lohn"
+query = "lohnsteuer_anmeldung.list"
+
+[[page]]
+href = "#/konto/unternehmen"
+de = "Unternehmen"
+en = "Company"
+terms = ["Stammdaten", "Firma", "Firmendaten", "Master data"]
+
+[[page]]
+href = "#/konto/unternehmen/bank"
+de = "Bankkonten"
+en = "Bank accounts"
+terms = ["Bankverbindung", "Bank verbinden", "Bankkonto", "IBAN", "Bank connection"]
+query = "bank_account.list"
+
+[[page]]
+href = "#/konto/unternehmen/email"
+de = "Belege per E-Mail"
+en = "Belege by e-mail"
+terms = ["E-Mail-Adresse", "Mail-Eingang", "Weiterleiten", "Email address", "Forward"]
+
+[[page]]
+href = "#/konto/unternehmen/umstieg"
+de = "Umstieg aus einem anderen Programm"
+en = "Switch from another program"
+terms = ["Umstieg", "Import", "DATEV", "Datenübernahme", "Migration"]
+
+[[page]]
+href = "#/konto/team"
+de = "Team"
+en = "Team"
+terms = ["Zugriff", "Einladen", "Berater", "Kanzlei", "Access", "Invite"]
+
+[[page]]
+href = "#/konto/automatisierung"
+de = "Regeln"
+en = "Rules"
+terms = ["Automatisierung", "Buchungsregeln", "Automation"]
+query = "rule.list"
+
+[[page]]
+href = "#/konto/automatisierung/freigaberichtlinie"
+de = "Freigaberichtlinie"
+en = "Approval policy"
+terms = ["Freigaben", "Freigabe", "Approval", "Approvals"]
+query = "approval_policy.get"
+
+[[page]]
+href = "#/konto/automatisierung/schnittstellen/schluessel"
+de = "API-Schlüssel"
+en = "API keys"
+terms = ["API key", "API", "Schnittstelle", "Token", "MCP"]
+query = "api_key.list"
+
+[[page]]
+href = "#/konto/automatisierung/schnittstellen/webhooks"
+de = "Webhooks"
+en = "Webhooks"
+terms = ["Webhook", "Ereignisse", "Events"]
+query = "webhook.list"
+
+[[page]]
+href = "#/konto/du"
+de = "Dein Profil"
+en = "Your profile"
+terms = ["Profil", "Passwort", "Sprache", "Sicherheit", "Zweiter Faktor", "Password", "Language", "Security", "Profile"]
+
+[[page]]
+href = "#/verlauf"
+de = "Verlauf"
+en = "History"
+terms = ["Protokoll", "Änderungen", "Log", "Audit"]
+query = "history.list"
+
+[[page]]
+href = "#/benachrichtigungen"
+de = "Benachrichtigungen"
+en = "Notifications"
+terms = ["Hinweise", "Glocke", "Alerts"]
