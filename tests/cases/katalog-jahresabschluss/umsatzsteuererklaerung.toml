@@ -106,3 +106,10 @@ quelle_kb = "kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Vor
 norm = "§ 18 Abs. 3 und 4 UStG; Vordruck USt 2 A 2025 (BMF vom 09.12.2024), Zeilen 108 bis 120"
 gegeben = { jahr = 2025, zwischensumme_steuer_zeile_108 = "20000.00", vorsteuer_zeile_109 = "1836.00", vorauszahlungssoll_zeile_119 = "18164.00" }
 erwartet = { zeilen = [{ zeile = 111, wert = "18164.00" }, { zeile = 118, kennzahl = "816", wert = "18164.00" }, { zeile = 120, kennzahl = "820", wert = "0.00" }] }
+
+[[fall]]
+id = "ja-ust-016"
+quelle_kb = "kb/umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Abschnitte „Fahrzeug des Einzelunternehmers mit 1-Prozent-Regel: Monatsbuchung“ (Tatbestand, Steuerschlüssel und Zeilen) und „Laufende Wertabgabe je Voranmeldungszeitraum“ Nr. 3; kb/jahresabschluss/umsatzsteuererklaerung-jahr.md, Abschnitt „Vordruck USt 2 A 2026“ (Abschnitt B, Zeilen 24 bis 41)"
+norm = "§ 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 13 Abs. 1 Nr. 2, § 18 Abs. 3 UStG; Abschnitte 3.4 Abs. 3 und 15.23 Abs. 5 UStAE; Vordruck USt 1 A 2026 und USt 2 A 2026"
+gegeben = { jahr = 2026, mandant = { art = "Einzelunternehmen", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, kontenrahmen = "SKR04" }, buchungen_je_monat = [{ konto = "4400", schluessel = "UST_19", betrag = "5000.00", steuer = "950.00" }, { konto = "4645", schluessel = "Wertabgabe § 3 Abs. 9a Nr. 1 UStG, 19 Prozent", betrag = "320.00", steuer = "60.80" }, { konto = "4639", betrag = "80.00" }], gebuchte_monate = 12 }
+erwartet = { voranmeldung_je_monat = { kz81 = "5320", steuer_kz81 = "1010.80", kz83 = "1010.80" }, voranmeldungen_kz83_summe = "12129.60", zeilen = [{ zeile = 24, kz = "177", bemessungsgrundlage = "60000", steuer = "11400.00" }, { zeile = 26, kz = "179", bemessungsgrundlage = "3840", steuer = "729.60" }, { zeile = 41, steuer = "12129.60" }], leer = ["Zeile 25 / Kennzahl 178", "Zeile 32 / Kennzahl 159"], betrag_4639_in_einer_umsatzsteuerzeile = false }
