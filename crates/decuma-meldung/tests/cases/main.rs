@@ -354,8 +354,15 @@ fn elster_fixtures(fehler: &mut Vec<String>) -> usize {
     };
     let text = String::from_utf8_lossy(&out.stdout);
     let n = fehler.len();
-    fehler.extend(text.lines().filter(|l| l.starts_with("FAIL ")).map(|l| format!("elster fixture {l}")));
-    for l in text.lines().filter(|l| l.starts_with("elster fixtures:") || l.starts_with("not interpreted")) {
+    fehler.extend(
+        text.lines()
+            .filter(|l| l.starts_with("FAIL "))
+            .map(|l| format!("elster fixture {l}")),
+    );
+    for l in text
+        .lines()
+        .filter(|l| l.starts_with("elster fixtures:") || l.starts_with("not interpreted"))
+    {
         println!("{l}");
     }
     if !text.contains("elster fixtures:") {
