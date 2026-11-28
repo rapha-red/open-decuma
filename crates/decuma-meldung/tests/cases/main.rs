@@ -253,7 +253,7 @@ fn orakel_urteil(datei: &str) -> Option<String> {
             oracle_cache_count(&text);
             // A stage an oracle could not run (ERiC plausibility without a Hersteller-ID): skipped, never green.
             for l in text.lines().filter(|l| l.contains("skipped (needs Hersteller-ID)")) {
-                println!("oracle: {l}");
+                println!("{l}");
             }
             Some(
                 dateien
