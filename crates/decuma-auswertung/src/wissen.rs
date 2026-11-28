@@ -1,7 +1,8 @@
 //! Wissen of the search: an index over a published knowledge base, a directory of Markdown
 //! documents (`DECUMA_KNOWLEDGE_DIR`), split at its headings of level 2 and 3. The server builds it
 //! when it starts; without the setting the index is empty. A document marked `status: draft` in its
-//! front matter is not published and stays out, as does a section "Offene Punkte".
+//! front matter is not published and stays out, as does a section headed "Offene Punkte", "Offen"
+//! or "StB-Frage" at any level (internal notes); a symbolic link is not followed.
 
 use std::path::Path;
 
@@ -49,10 +50,12 @@ pub fn zerlegen(pfad: &str, md: &str) -> Vec<Abschnitt> {
     let mut titel = feld("title").unwrap_or_default();
     let mut aus = vec![];
     let mut aktuell: Option<(String, Vec<&str>)> = None;
+    // The level of an internal section being skipped, until a heading of that level or above.
+    let mut intern: Option<usize> = None;
     let fertig = |a: Option<(String, Vec<&str>)>, titel: &str, aus: &mut Vec<Abschnitt>| {
         if let Some((h, z)) = a {
             let text = z.join("\n").trim().to_string();
-            if !text.is_empty() && h != "Offene Punkte" {
+            if !text.is_empty() {
                 aus.push(Abschnitt {
                     pfad: pfad.into(),
                     titel: titel.into(),
@@ -64,16 +67,36 @@ pub fn zerlegen(pfad: &str, md: &str) -> Vec<Abschnitt> {
         }
     };
     for l in rumpf.lines() {
-        if let Some(h) = l.strip_prefix("# ") {
-            if titel.is_empty() {
-                titel = h.trim().into();
-            }
+        let ebene = l.bytes().take_while(|b| *b == b'#').count();
+        let kopf = (1..=6).contains(&ebene) && l[ebene..].starts_with(' ');
+        if kopf && intern.is_some_and(|i| ebene > i) {
             continue;
         }
-        if let Some(h) = l.strip_prefix("## ").or_else(|| l.strip_prefix("### ")) {
-            fertig(aktuell.take(), &titel, &mut aus);
-            aktuell = Some((h.trim().into(), vec![]));
-        } else if let Some((_, z)) = aktuell.as_mut() {
+        if kopf {
+            intern = None;
+            let h = l[ebene..].trim();
+            if ebene == 1 {
+                if titel.is_empty() {
+                    titel = h.into();
+                }
+                continue;
+            }
+            if h == "Offen" || h.starts_with("Offene Punkte") || h.starts_with("StB-Frage") {
+                intern = Some(ebene);
+                if ebene <= 3 {
+                    fertig(aktuell.take(), &titel, &mut aus);
+                }
+                continue;
+            }
+            if ebene <= 3 {
+                fertig(aktuell.take(), &titel, &mut aus);
+                aktuell = Some((h.into(), vec![]));
+                continue;
+            }
+        }
+        if intern.is_none()
+            && let Some((_, z)) = aktuell.as_mut()
+        {
             z.push(l);
         }
     }
@@ -87,8 +110,14 @@ pub fn lesen(dir: &Path) -> std::io::Result<Vec<Abschnitt>> {
     let mut offen = vec![dir.to_path_buf()];
     while let Some(d) = offen.pop() {
         for e in std::fs::read_dir(&d)? {
-            let p = e?.path();
-            if p.is_dir() {
+            let e = e?;
+            // The entry's own type: a symbolic link (to a directory or a file) is not followed.
+            let art = e.file_type()?;
+            let p = e.path();
+            if art.is_symlink() {
+                continue;
+            }
+            if art.is_dir() {
                 offen.push(p);
             } else if p.extension().is_some_and(|x| x == "md")
                 && !matches!(p.file_name().and_then(|n| n.to_str()), Some("index.md" | "log.md"))
@@ -155,7 +184,7 @@ mod tests {
 
     #[test]
     fn split_at_headings_drafts_and_open_points_left_out() {
-        let md = "---\ntitle: Muster-Dokument\nstatus: stable\n---\n\n# Muster-Dokument\n\nVorrede.\n\n## Ergebnis\n\nEins.\n\n### Grenze, § 1\n\nZwei.\n\n## Offene Punkte\n\nIntern.\n";
+        let md = "---\ntitle: Muster-Dokument\nstatus: stable\n---\n\n# Muster-Dokument\n\nVorrede.\n\n## Ergebnis\n\nEins.\n\n#### StB-Frage\n\nIntern.\n\n### Grenze, § 1\n\nZwei.\n\n## Offene Punkte\n\nIntern.\n\n### Unterpunkt\n\nIntern.\n\n## Offen\n\nIntern.\n";
         let a = zerlegen("bereich/muster", md);
         assert_eq!(
             a.iter()
@@ -165,5 +194,24 @@ mod tests {
         );
         assert_eq!(a[0].titel, "Muster-Dokument");
         assert!(zerlegen("x", "---\nstatus: draft\n---\n## A\n\nb\n").is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symbolic_links_are_not_followed() {
+        let d = std::env::temp_dir().join(format!("decuma-wissen-{}", std::process::id()));
+        let fremd = d.with_extension("fremd");
+        for x in [&d, &fremd] {
+            std::fs::create_dir_all(x).unwrap();
+        }
+        std::fs::write(d.join("eigen.md"), "## Eigen\n\nText.\n").unwrap();
+        std::fs::write(fremd.join("fremd.md"), "## Fremd\n\nText.\n").unwrap();
+        let _ = std::os::unix::fs::symlink(&fremd, d.join("link"));
+        let _ = std::os::unix::fs::symlink(fremd.join("fremd.md"), d.join("datei.md"));
+        let a = lesen(&d).unwrap();
+        for x in [&d, &fremd] {
+            std::fs::remove_dir_all(x).unwrap();
+        }
+        assert_eq!(a.iter().map(|x| x.pfad.as_str()).collect::<Vec<_>>(), ["eigen"]);
     }
 }

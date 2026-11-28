@@ -170,11 +170,30 @@ const KONTAKT: &str = "select id, name, array[nummer, ust_idnr, name] as refs, n
         case when 'kunde' = any(rollen) then '#/einnahmen/kunden/' else '#/ausgaben/lieferanten/' end || id as href
       from geschaeftspartner where archiviert_am is null";
 
+// $12: the caller sees payroll; without, the Buchungen of a payroll run, a payroll payment and
+// their Stornos are left out.
 const BUCHUNG: &str = "select b.id, b.text as name, array[]::text[] as refs, b.nummer as nr, b.text as hay,
         'Buchung ' || b.nummer || ': ' || b.text as line, b.datum as tag,
         (select sum(z.betrag) from buchungszeile z where z.buchung_id = b.id and z.seite = 'soll') as betrag,
         b.nummer as ord, '#/journal/' || b.id as href
-      from buchung b";
+      from buchung b
+      where $12::bool or not exists (
+        select 1 from lohnlauf l where b.id = any(l.buchungen) or b.storno_von = any(l.buchungen)
+        union all
+        select 1 from lohn_zahlung z where z.buchung_id = b.id or z.buchung_id = b.storno_von)";
+
+/// A statement past the limit (SQLSTATE 57014) becomes a neutral refusal with a next step.
+fn zu_lange(e: sqlx::Error) -> Error {
+    if let sqlx::Error::Database(d) = &e
+        && d.code().as_deref() == Some("57014")
+    {
+        return Error::new(Code::Validation, "the search took too long")
+            .de("Die Suche hat zu lange gedauert.")
+            .next("Type more of the name, the number or the amount.")
+            .next_de("Gib mehr vom Namen, der Nummer oder dem Betrag ein.");
+    }
+    e.into()
+}
 
 type Row = (Uuid, String, Option<NaiveDate>, Option<Betrag>, i64, i32, String);
 
@@ -209,6 +228,13 @@ impl Command for Suche {
         let de = ctx.sprache == Sprache::De;
         let will = |a: &str| p.art.as_deref().is_none_or(|x| x == a);
         let mut gruppen = vec![];
+        // A search never holds the database long: past the limit it is refused (the transaction of
+        // a query ends with it).
+        sqlx::query("set local statement_timeout = '2s'")
+            .execute(ctx.db())
+            .await?;
+        // Payroll stays with "Sieht Lohn" (ADR 0040): its pages and its Buchungen.
+        let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
 
         if will("page") {
             let betrieb: bool = sqlx::query_scalar("select exists(select 1 from betrieb)")
@@ -217,15 +243,25 @@ impl Command for Suche {
             let bilanz = betrieb
                 && decuma_mandant::mandant::gewinnermittlung(ctx, ctx.heute()).await?
                     == Some(decuma_mandant::mandant::Gewinnermittlung::Bilanz);
-            let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
-            let funde: Vec<_> = seiten::suchen(&text, |n| match n {
+            let funde = seiten::suchen(&text, |n| match n {
                 "bilanz" => bilanz,
                 "lohn" => lohn,
                 _ => false,
-            })
-            .into_iter()
-            .filter(|(_, s)| s.command.as_deref().is_none_or(|c| ctx.registry.get(c).is_some()))
-            .collect();
+            });
+            // A page or function only when the caller may run what it names: the Command it starts
+            // and the query its screen reads (the policy's own list, as for the tools of MCP).
+            let registry = ctx.registry.clone();
+            let entries: Vec<_> = funde
+                .iter()
+                .flat_map(|(_, s)| s.command.iter().chain(&s.query))
+                .filter_map(|n| registry.get(n))
+                .collect();
+            let (policy, actor, target) = (ctx.policy.clone(), ctx.actor.clone(), ctx.target);
+            let darf = policy.visible(ctx.db(), &actor, target, entries).await;
+            let funde: Vec<_> = funde
+                .into_iter()
+                .filter(|(_, s)| s.command.iter().chain(&s.query).all(|n| darf.iter().any(|d| d == n)))
+                .collect();
             gruppen.push(Gruppe {
                 art: "page".into(),
                 anzahl: funde.len() as i64,
@@ -266,8 +302,10 @@ impl Command for Suche {
                 .bind(je)
                 .bind(if de { "Rechnung" } else { "Invoice" })
                 .bind(if de { "Entwurf" } else { "Draft" })
+                .bind(lohn)
                 .fetch_all(ctx.db())
-                .await?;
+                .await
+                .map_err(zu_lange)?;
             gruppen.push(Gruppe {
                 art: art.into(),
                 anzahl: rows.first().map_or(0, |r| r.4),
@@ -305,7 +343,8 @@ impl Command for Suche {
             .bind(format!("{}%", esc(&text)))
             .bind(je)
             .fetch_all(ctx.db())
-            .await?;
+            .await
+            .map_err(zu_lange)?;
             gruppen.push(Gruppe {
                 art: "knowledge".into(),
                 anzahl: rows.first().map_or(0, |r| r.4),

@@ -8,6 +8,8 @@
 #   terms    synonyms and abbreviations in German and English
 #   needs    "bilanz" (the Mandant keeps a Bilanz today) or "lohn" (the caller sees payroll)
 #   command  the Command the screen starts: the hit is a function
+#   query    the query the screen reads
+# A page or function is a hit only for a caller who may run its `command` and its `query`.
 
 [[page]]
 href = "#/startseite"
@@ -64,6 +66,7 @@ href = "#/einnahmen/rechnungen"
 de = "Rechnungen"
 en = "Invoices"
 terms = ["Ausgangsrechnungen", "Invoice"]
+query = "invoice.list"
 
 [[page]]
 href = "#/einnahmen/rechnungen/neu"
@@ -77,30 +80,35 @@ href = "#/einnahmen/angebote"
 de = "Angebote"
 en = "Quotes"
 terms = ["Angebot", "Kostenvoranschlag", "Quote", "Offer"]
+query = "quote.list"
 
 [[page]]
 href = "#/einnahmen/wiederkehrend"
 de = "Wiederkehrende Rechnungen"
 en = "Recurring invoices"
 terms = ["Serienrechnung", "Abo", "Abonnement", "Subscription"]
+query = "recurring_invoice.list"
 
 [[page]]
 href = "#/einnahmen/mahnungen"
 de = "Mahnungen"
 en = "Dunning notices"
 terms = ["Mahnung", "Zahlungserinnerung", "Mahnwesen", "Reminder", "Dunning"]
+query = "dunning_notice.list"
 
 [[page]]
 href = "#/einnahmen/kunden"
 de = "Kunden"
 en = "Customers"
 terms = ["Debitoren", "Kundenliste", "Clients"]
+query = "business_partner.list"
 
 [[page]]
 href = "#/einnahmen/produkte"
 de = "Produkte"
 en = "Products"
 terms = ["Artikel", "Leistungen", "Preise", "Items", "Services"]
+query = "product.list"
 
 [[page]]
 href = "#/ausgaben/uebersicht"
@@ -125,18 +133,21 @@ href = "#/ausgaben/lieferanten"
 de = "Lieferanten"
 en = "Suppliers"
 terms = ["Kreditoren", "Vendors"]
+query = "business_partner.list"
 
 [[page]]
 href = "#/ausgaben/kasse"
 de = "Kasse"
 en = "Cash box"
 terms = ["Kassenbuch", "Bargeld", "Barkasse", "Cash book", "Cash"]
+query = "cash_box.list"
 
 [[page]]
 href = "#/ausgaben/wiederkehrend"
 de = "Wiederkehrende Ausgaben"
 en = "Recurring expenses"
 terms = ["Fixkosten", "Daueraufträge", "Fixed costs"]
+query = "recurring_expense.list"
 
 [[page]]
 href = "#/auswertungen/uebersicht"
@@ -243,6 +254,7 @@ de = "Beschäftigte"
 en = "Employees"
 terms = ["Mitarbeiter", "Arbeitnehmer", "Personal", "Staff"]
 needs = "lohn"
+query = "employee.list"
 
 [[page]]
 href = "#/lohn/abrechnungen"
@@ -250,6 +262,7 @@ de = "Lohnabrechnungen"
 en = "Payslips"
 terms = ["Lohnabrechnung", "Gehaltsabrechnung", "Lohn", "Gehalt", "Payroll", "Payslip", "Salary"]
 needs = "lohn"
+query = "employee.list"
 
 [[page]]
 href = "#/lohn/meldungen"
@@ -257,6 +270,7 @@ de = "Meldungen zum Lohn"
 en = "Payroll filings"
 terms = ["Lohnsteuer-Anmeldung", "Beitragsnachweis", "SV-Meldung", "Sozialversicherung"]
 needs = "lohn"
+query = "lohnsteuer_anmeldung.list"
 
 [[page]]
 href = "#/konto/unternehmen"
@@ -269,6 +283,7 @@ href = "#/konto/unternehmen/bank"
 de = "Bankkonten"
 en = "Bank accounts"
 terms = ["Bankverbindung", "Bank verbinden", "Bankkonto", "IBAN", "Bank connection"]
+query = "bank_account.list"
 
 [[page]]
 href = "#/konto/unternehmen/email"
@@ -293,24 +308,28 @@ href = "#/konto/automatisierung"
 de = "Regeln"
 en = "Rules"
 terms = ["Automatisierung", "Buchungsregeln", "Automation"]
+query = "rule.list"
 
 [[page]]
 href = "#/konto/automatisierung/freigaberichtlinie"
 de = "Freigaberichtlinie"
 en = "Approval policy"
 terms = ["Freigaben", "Freigabe", "Approval", "Approvals"]
+query = "approval_policy.get"
 
 [[page]]
 href = "#/konto/automatisierung/schnittstellen/schluessel"
 de = "API-Schlüssel"
 en = "API keys"
 terms = ["API key", "API", "Schnittstelle", "Token", "MCP"]
+query = "api_key.list"
 
 [[page]]
 href = "#/konto/automatisierung/schnittstellen/webhooks"
 de = "Webhooks"
 en = "Webhooks"
 terms = ["Webhook", "Ereignisse", "Events"]
+query = "webhook.list"
 
 [[page]]
 href = "#/konto/du"
@@ -323,6 +342,7 @@ href = "#/verlauf"
 de = "Verlauf"
 en = "History"
 terms = ["Protokoll", "Änderungen", "Log", "Audit"]
+query = "history.list"
 
 [[page]]
 href = "#/benachrichtigungen"

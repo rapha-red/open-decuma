@@ -20,6 +20,9 @@ pub struct Seite {
     pub needs: Option<String>,
     #[serde(default)]
     pub command: Option<String>,
+    /// The query the screen reads: the page is a hit only for a caller who may run it.
+    #[serde(default)]
+    pub query: Option<String>,
 }
 
 #[derive(Deserialize)]

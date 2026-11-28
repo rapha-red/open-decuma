@@ -1370,12 +1370,46 @@ async fn search_stays_in_the_mandant() {
         &[("1800", "s", "16660.00"), ("4400", "h", "16660.00")],
     )
     .await;
-    for text in ["Fremdlieferant Beispiel", "Übersetzungshonorare", "16.660,00"] {
+    // B's Beleg (found by its issuer and Rechnungsnummer only) and invoice (by its item only).
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&tb)
+        .header("decuma-mandant", &mb)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Quittung\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let beleg = i.ok(&tb, &mb, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    i.ok(&tb, &mb, "beleg_data.correct", json!({ "beleg_id": beleg["beleg_id"], "belegdaten": {
+        "belegart": "rechnung", "issuer": "Quittungsaussteller Okapi KG", "belegdatum": "2026-11-03", "rechnungsnummer": "OK-4711" } }))
+        .await;
+    let kunde = i
+        .ok(
+            &tb,
+            &mb,
+            "business_partner.create",
+            json!({ "roles": ["kunde"], "name": "Kundin Beispiel AG", "street": "Beispielweg 2",
+            "postal_code": "54321", "city": "Beispielstadt", "customer_kind": "unternehmer" }),
+        )
+        .await;
+    i.ok(&tb, &mb, "invoice.create_draft", json!({ "customer_id": kunde["business_partner_id"], "leistungsdatum": "2026-11-04",
+        "line_items": [{ "name": "Lektoratsleistung Zebra", "quantity": "1", "unit": "Stunde", "net_price": "100.00", "category": "erloes_inland_19" }] }))
+        .await;
+    for (text, art) in [
+        ("Fremdlieferant Beispiel", "contact"),
+        ("Übersetzungshonorare", "buchung"),
+        ("16.660,00", "buchung"),
+        ("Okapi", "beleg"),
+        ("OK-4711", "beleg"),
+        ("Lektoratsleistung Zebra", "invoice"),
+    ] {
         let b = i.q(&tb, &mb, "search", json!({ "text": text })).await;
-        assert!(
-            !b["groups"].as_array().unwrap().is_empty(),
-            "{text}: B finds its own row: {b}"
-        );
+        assert_eq!(b["groups"][0]["kind"], art, "{text}: B finds its own row: {b}");
         let a = i.q(&ta, &ma, "search", json!({ "text": text })).await;
         assert_eq!(a["groups"], json!([]), "{text}: A finds nothing of B");
     }
@@ -1399,4 +1433,97 @@ async fn search_stays_in_the_mandant() {
         )
         .await;
     assert_eq!(a["groups"], json!([]), "A's API-Schlüssel finds nothing of B");
+}
+
+/// Payroll stays with "Sieht Lohn" (Lohn 1, ADR 0040): a team member without it finds no payroll
+/// page and no payroll Buchung (the run's Buchungen, net-wage and tax payments), the Inhaber finds
+/// both.
+#[tokio::test(flavor = "multi_thread")]
+async fn search_keeps_payroll_to_who_sees_it() {
+    let i = seeded("2026-12-15T09:00:00Z", Some("muster-gmbh-lohn")).await;
+    let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let e = i
+        .ok(&t, &m, "access.invite", json!({ "email": "ohnelohn@example.com" }))
+        .await;
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (s, r) = i
+        .post(
+            "/v1/commands/invitation.register",
+            None,
+            None,
+            json!({ "token": token, "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let ohne = i.anmelden("ohnelohn@example.com", PASSWORT).await;
+
+    let seiten = |r: &Value| -> Vec<String> {
+        r["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["kind"] == "page")
+            .flat_map(|g| g["hits"].as_array().unwrap().clone())
+            .map(|h| h["href"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let r = i.q(&t, &m, "search", json!({ "text": "Lohnabrechnung" })).await;
+    assert_eq!(
+        seiten(&r).first().map(String::as_str),
+        Some("#/lohn/abrechnungen"),
+        "{r}"
+    );
+    let r = i.q(&ohne, &m, "search", json!({ "text": "Lohnabrechnung" })).await;
+    assert!(seiten(&r).iter().all(|h| !h.starts_with("#/lohn/")), "{r}");
+
+    // The seed's Buchungen are payroll but for one; their texts name the month or the payment.
+    let alle = |tok: String| {
+        let i = &i;
+        let m = m.clone();
+        async move {
+            let mut n = 0;
+            for text in ["Zahlung", "Lohn", "2026"] {
+                let r = i
+                    .q(
+                        &tok,
+                        &m,
+                        "search",
+                        json!({ "text": text, "kind": "buchung", "je_art": 100 }),
+                    )
+                    .await;
+                n += r["groups"]
+                    .as_array()
+                    .unwrap()
+                    .first()
+                    .map_or(0, |g| g["count"].as_i64().unwrap());
+            }
+            n
+        }
+    };
+    let mit = alle(t.clone()).await;
+    assert!(mit > 12, "the Inhaber finds the payroll Buchungen: {mit}");
+    // Without it only the one Buchung that is no payroll: "Einzahlung Stammkapital".
+    let r = i
+        .q(
+            &ohne,
+            &m,
+            "search",
+            json!({ "text": "Zahlung", "kind": "buchung", "je_art": 100 }),
+        )
+        .await;
+    let z: Vec<&str> = r["groups"][0]["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["zeile"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        z,
+        ["Buchung 1: Einzahlung Stammkapital"],
+        "no payment of wages without Sieht Lohn"
+    );
+    let n = alle(ohne).await;
+    assert!(n <= 3, "at most the one Buchung that is no payroll, per text: {n}");
 }
