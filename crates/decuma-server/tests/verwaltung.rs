@@ -102,6 +102,20 @@ impl I {
         self.geheimnisse.lock().unwrap().insert(email.into(), g);
         t
     }
+    /// A new session of a registered Account (after the clock moved past the old one).
+    async fn anmelden(&self, email: &str) -> String {
+        let g = self.geheimnisse.lock().unwrap()[email].clone();
+        let code = decuma_mandant::totp_code(&g, self.clock.now());
+        let (_, r) = self
+            .post(
+                "/v1/commands/session.sign_in",
+                None,
+                None,
+                json!({ "email": email, "password": PASSWORT, "code": code }),
+            )
+            .await;
+        r["token"].as_str().unwrap().into()
+    }
     /// A GmbH under Soll with a Steuernummer, the Land NW and the Organkreis answered "nein".
     async fn gmbh(&self, email: &str, vaz: &str) -> (String, String) {
         self.gmbh_mit(email, vaz, "skr04").await
@@ -813,6 +827,117 @@ async fn steuerzahlungen_plan() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    i.ende().await;
+}
+
+/// #218: the Vorauszahlungen a confirmed Bescheid sets are Fristen of frist.list on their due day
+/// after § 108 Abs. 3 AO (vw-zahl-002: GewSt 15.05.2027 to Tuesday 18.05.), with the payment on that
+/// day and no Schonfrist shown (vw-zahl-005); a day without an amount is none; a paid row is
+/// erledigt; a person is reminded once within the lead time, never of a paid row.
+#[tokio::test]
+async fn vorauszahlungen_in_den_fristen() {
+    let i = start("2027-01-25T09:00:00Z").await;
+    let (t, m) = i.gmbh("vzfrist@example.com", "monat").await;
+    let bk = i
+        .ok(
+            &t,
+            &m,
+            "bank_account.create",
+            json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 4), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
+        )
+        .await["bank_account_id"]
+        .clone();
+    for (steuerart, tage, amount) in [
+        ("koerperschaftsteuer", ["2027-03-10", "2027-06-10"], "2254.00"),
+        ("gewerbesteuer", ["2027-05-15", "2027-08-15"], "2103.00"),
+    ] {
+        let b = i
+            .ok(
+                &t,
+                &m,
+                "bescheid.record",
+                json!({ "steuerart": steuerart, "year": 2027, "kind": "vorauszahlungsbescheid", "date": "2027-01-20", "bekanntgabeweg": "post",
+                        "angaben": { "neue_vorauszahlungen": tage.map(|d| json!({ "termin": d, "amount": amount })) } }),
+            )
+            .await;
+        i.ok(&t, &m, "bescheid.confirm", json!({ "id": b["id"] })).await;
+    }
+    let vz = |f: &Value| -> Vec<(String, String, Value, Value, String)> {
+        f["fristen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["meldungsart"] == "vorauszahlung")
+            .map(|f| {
+                let s = |k: &str| f[k].as_str().unwrap_or_default().to_string();
+                (
+                    f["period"]["kennung"].as_str().unwrap().into(),
+                    s("due_on"),
+                    f["payment_until"].clone(),
+                    f["schonfrist_until"].clone(),
+                    s("lage"),
+                )
+            })
+            .collect()
+    };
+    let z = |k: &str, d: &str, lage: &str| (k.to_string(), d.to_string(), json!(d), Value::Null, lage.to_string());
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    assert_eq!(
+        vz(&f),
+        vec![
+            z("vz-koerperschaftsteuer-2027-1", "2027-03-10", "offen"),
+            z("vz-gewerbesteuer-2027-2", "2027-05-18", "offen"),
+            z("vz-koerperschaftsteuer-2027-2", "2027-06-10", "offen"),
+            z("vz-gewerbesteuer-2027-3", "2027-08-16", "offen"),
+        ],
+        "{f}"
+    );
+    let erinnerungen = || async {
+        let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        sqlx::query_scalar::<_, String>(
+            "select payload ->> 'schluessel' from event where type = 'tax_payment.reminder' order by seq",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap()
+    };
+    // Six days ahead of 10.03. (lead time 7 days): one reminder, however often the job runs.
+    i.clock.set("2027-03-04T08:00:00Z".parse().unwrap());
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    assert_eq!(erinnerungen().await, ["vz-koerperschaftsteuer-2027-1"]);
+    // Paid early: erledigt and no reminder; the passed, unpaid Gewerbesteuer names its consequence.
+    i.clock.set("2027-06-01T08:00:00Z".parse().unwrap());
+    let t = i.anmelden("vzfrist@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "tax_payment.record",
+        json!({ "year": 2027, "schluessel": "vz-koerperschaftsteuer-2027-2", "paid_on": "2027-06-01", "bank_account_id": bk }),
+    )
+    .await;
+    i.clock.set("2027-06-05T08:00:00Z".parse().unwrap());
+    decuma_arbeit::benachrichtigung::fristen_lauf(&i.app.exec)
+        .await
+        .unwrap();
+    assert_eq!(erinnerungen().await, ["vz-koerperschaftsteuer-2027-1"]);
+    let t = i.anmelden("vzfrist@example.com").await;
+    let f = i.q(&t, &m, "frist.list", json!({ "year": 2027 })).await;
+    let l = vz(&f);
+    assert_eq!(l[2].4, "erledigt", "{l:?}");
+    let gew = f["fristen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["period"]["kennung"] == "vz-gewerbesteuer-2027-2")
+        .unwrap();
+    assert!(gew["folge"].as_str().unwrap().contains("Säumniszuschlag"), "{gew}");
     i.ende().await;
 }
 

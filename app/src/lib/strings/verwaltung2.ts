@@ -4,6 +4,9 @@
 // Androhung); round 3: the days of a move of seat or management, the questions of the triggers from the
 // books, the call of the meeting. German and English.
 export const VERWALTUNG2 = {
+  // A Vorauszahlung of the payment plan in the Fristen (#218).
+  'frist.titel.vz': { de: '{steuer}-Vorauszahlung {nr} {jahr}', en: '{steuer}-Vorauszahlung {nr} {jahr}' },
+  'vw.st.einkommensteuer': { de: 'Einkommensteuer', en: 'Einkommensteuer' },
   'vw.v3.gl': { de: 'Geschäftsleitung am neuen Ort seit', en: 'Management at the new place since' },
   'vw.v3.gl.tip': { de: 'Der Tag, an dem die Geschäftsführung tatsächlich am neuen Ort arbeitet. Ab ihm läuft eine Frist von einem Monat.', en: 'The day the management actually works at the new place. A period of one month runs from it.' },
   'vw.v3.sitz': { de: 'Neuer Sitz im Handelsregister eingetragen am', en: 'New seat entered in the Handelsregister on' },

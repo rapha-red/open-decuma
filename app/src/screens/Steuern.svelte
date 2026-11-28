@@ -113,7 +113,8 @@
   /** Upcoming, plus what is passed and still waits on the person; the next twelve unless all are asked for. */
   const kommende = $derived(
     fristen
-      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.state ?? ''))
+      // A Vorauszahlung passed and not paid stays too (#218).
+      .filter((f) => f.tage >= 0 || ['entwurf', 'freigegeben', 'berichtigung_noetig'].includes(zeile(f)?.state ?? '') || (f.meldungsart === 'vorauszahlung' && f.lage === 'abgelaufen'))
       .sort((a, b) => a.due_on.localeCompare(b.due_on)),
   )
   /** Passed and still open: the consequence of filing late is said once above the list, not on every row. */
