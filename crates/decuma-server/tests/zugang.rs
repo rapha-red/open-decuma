@@ -1942,6 +1942,13 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
             .0,
         200
     );
+    assert_eq!(
+        i.cmd("session.sign_in", None, None, anmelden(Some(code(i.clock.now()))))
+            .await
+            .0,
+        401,
+        "a code that signed in once does not sign in again"
+    );
     // A dev instance (clock frozen in March 2026) also takes the code of the real time.
     assert_eq!(
         i.cmd(
@@ -2855,6 +2862,93 @@ async fn a_session_from_before_the_second_factor_cannot_pass_a_marked_command() 
         i.query("account.get", Some(&t), None, json!({})).await.0,
         200,
         "the session that switched it on stays"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// Changing the password ends every other session of the Account; the one that changed it stays.
+#[tokio::test]
+async fn a_password_change_ends_the_other_sessions() {
+    let i = start().await;
+    let (_, t) = i.account("wechsel@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let anmelden = json!({ "email": "wechsel@example.com", "password": PASSWORT, "code": code });
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
+    let andere = r["token"].as_str().unwrap().to_string();
+    let neu = json!({ "password": PASSWORT, "new_password": "Anderes-Passwort-0815" });
+    let (s, r) = i.cmd("account.update_password", Some(&t), None, neu).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(i.query("account.get", Some(&andere), None, json!({})).await.0, 401);
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    i.db.drop().await.unwrap();
+}
+
+/// A new password by reset link or by recovery code also revokes the Account's API-Schlüssel
+/// (and with them its OAuth connections) and every other open reset link.
+#[tokio::test]
+async fn a_password_reset_ends_keys_and_other_reset_links() {
+    let i = start().await;
+    let (_, t) = i.account("reset@example.com").await;
+    let m = i.gmbh(&t, "Reset GmbH").await;
+    let (_, key) = i.key(&t, &m, json!([]), None).await;
+    let lebt = |k: String| {
+        let (i, m) = (&i, m.clone());
+        async move { i.query("mandant.get", Some(&k), Some(&m), json!({})).await.0 }
+    };
+    assert_eq!(lebt(key.clone()).await, 200);
+    let (_, r) = i
+        .cmd(
+            "account.generate_recovery_codes",
+            Some(&t),
+            None,
+            json!({ "password": PASSWORT }),
+        )
+        .await;
+    let codes: Vec<String> = serde_json::from_value(r["codes"].clone()).unwrap();
+    let (s, r) = i
+        .cmd(
+            "account.reset_password_with_recovery_code",
+            None,
+            None,
+            json!({ "email": "reset@example.com", "code": codes[0], "new_password": "Zweites-Passwort-0815" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(lebt(key).await, 401, "recovery code");
+    let anmelden = json!({ "email": "reset@example.com", "password": "Zweites-Passwort-0815", "code": codes[1] });
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (s, r) = i
+        .cmd(
+            "api_key.create",
+            Some(&t),
+            Some(&m),
+            json!({ "name": "Skript", "approval_classes": [] }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let key = r["token"].as_str().unwrap().to_string();
+    for _ in 0..2 {
+        i.cmd(
+            "account.forgot_password",
+            None,
+            None,
+            json!({ "email": "reset@example.com" }),
+        )
+        .await;
+    }
+    let mail = post(&i);
+    let (alt, neu) = (token_of(&mail[mail.len() - 2]), token_of(mail.last().unwrap()));
+    let neues = |token: String| json!({ "token": token, "new_password": "Drittes-Passwort-0815" });
+    assert_eq!(i.cmd("account.reset_password", None, None, neues(neu)).await.0, 200);
+    assert_eq!(lebt(key).await, 401, "reset link");
+    assert_eq!(
+        i.cmd("account.reset_password", None, None, neues(alt)).await.0,
+        409,
+        "the other open link is used up"
     );
     i.db.drop().await.unwrap();
 }

@@ -177,15 +177,28 @@ pub(crate) fn totp_passt_ctx(ctx: &decuma_commands::Ctx, secret_b32: &str, code:
 
 /// Accepts the code of the current step and of one step before or after (clock drift).
 pub(crate) fn totp_passt(secret_b32: &str, code: &str, now: DateTime<Utc>) -> bool {
-    let Ok(secret) = data_encoding::BASE32_NOPAD.decode(secret_b32.as_bytes()) else {
-        return false;
-    };
-    let Ok(code) = code.trim().parse::<u32>() else {
-        return false;
-    };
+    totp_schritt(secret_b32, code, now).is_some()
+}
+
+/// The time step (30 s) whose code `code` is, within one step of `now`.
+pub(crate) fn totp_schritt(secret_b32: &str, code: &str, now: DateTime<Utc>) -> Option<i64> {
+    let secret = data_encoding::BASE32_NOPAD.decode(secret_b32.as_bytes()).ok()?;
+    let code = code.trim().parse::<u32>().ok()?;
     [-30, 0, 30]
         .iter()
-        .any(|d| totp(&secret, now + chrono::Duration::seconds(*d)) == code)
+        .map(|d| now + chrono::Duration::seconds(*d))
+        .find(|t| totp(&secret, *t) == code)
+        .map(|t| t.timestamp().div_euclid(30))
+}
+
+/// [`totp_schritt`] at the instance clock, or (dev) the real time.
+pub(crate) fn totp_schritt_ctx(ctx: &decuma_commands::Ctx, secret_b32: &str, code: &str) -> Option<i64> {
+    totp_schritt(secret_b32, code, ctx.now).or_else(|| {
+        ctx.services
+            .get::<TotpEchtzeit>()
+            .ok()
+            .and_then(|uhr| totp_schritt(secret_b32, code, uhr.0.now()))
+    })
 }
 
 #[cfg(test)]

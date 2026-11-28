@@ -377,7 +377,7 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
             json!({ "token": token, "password": PASSWORT }),
         )
         .await;
-    assert_eq!((s, r["email_bestaetigt"].as_bool()), (200, Some(true)), "{r}");
+    assert_eq!(s, 200, "{r}");
     let (_, info) = i.anon("queries", "invitation.get", json!({ "token": token })).await;
     assert_eq!(info["state"], "angenommen");
     let z = r["access_id"].as_str().unwrap().to_string();
@@ -464,6 +464,97 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
             .iter()
             .any(|z| z["state"] == "widerrufen" && z["email"] == "team@example.com")
     );
+    i.ende().await;
+}
+
+/// A team member who deletes their own Account deletes no Mandant they only have a Zugriff to:
+/// the Zugriff ends as by "Zugriff entziehen" (their API-Schlüssel revoked, logged in the
+/// Mandant's chain) and the Inhaber's Mandant stays whole.
+#[tokio::test]
+async fn a_team_members_account_delete_leaves_the_inhabers_mandant() {
+    let i = start().await;
+    let (t, m) = i.gmbh("inhaber@example.com").await;
+    let (tm, z) = i
+        .mitglied(&t, &m, "team@example.com", json!({ "verwalten": true }))
+        .await;
+    i.faktor("team@example.com", &tm).await;
+    let key = i
+        .ok(
+            &tm,
+            &m,
+            "api_key.create",
+            json!({ "name": "Skript", "approval_classes": [] }),
+        )
+        .await;
+    let key = key["token"].as_str().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "access.set_read_only",
+        json!({ "access_id": z, "nur_lesen": true }),
+    )
+    .await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/account.delete",
+            &tm,
+            None,
+            json!({ "payload": { "password": PASSWORT } }),
+        )
+        .await;
+    assert_eq!((s, &r["mandanten"]), (200, &json!([])), "{r}");
+    assert_eq!(
+        i.q(&t, &m, "mandant.get", json!({})).await["display_name"],
+        "Muster GmbH"
+    );
+    let team = i.q(&t, &m, "team.list", json!({})).await;
+    assert!(
+        team["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["state"] == "widerrufen" && z["email"] == "team@example.com"),
+        "{team}"
+    );
+    assert_eq!(i.cmd(&key, &m, "file.store", json!({})).await.0, 401);
+    assert_eq!(i.q(&t, &m, "history.check", json!({})).await["fault"], Value::Null);
+    i.ende().await;
+}
+
+/// The link of an invitation is shown to the inviter as well, so registering through it does not
+/// confirm the address: the Account gets its own confirmation link by mail.
+#[tokio::test]
+async fn invitation_register_leaves_the_address_unconfirmed() {
+    let i = start().await;
+    let (t, m) = i.gmbh("inhaber@example.com").await;
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "access.invite",
+            json!({ "email": "neu@example.com", "permissions": {} }),
+        )
+        .await;
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (s, r) = i
+        .anon(
+            "commands",
+            "invitation.register",
+            json!({ "token": token, "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!((s, r["email_bestaetigt"].as_bool()), (200, Some(false)), "{r}");
+    let tm = i.anmelden("neu@example.com").await;
+    assert_eq!(i.q(&tm, "", "account.get", json!({})).await["email_bestaetigt"], false);
+    let link = i.post_an("neu@example.com").last().unwrap().link.clone().unwrap();
+    let token = link.split("token=").nth(1).unwrap();
+    assert_eq!(
+        i.anon("commands", "account.confirm_email", json!({ "token": token }))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(i.q(&tm, "", "account.get", json!({})).await["email_bestaetigt"], true);
     i.ende().await;
 }
 
