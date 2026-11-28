@@ -728,7 +728,7 @@ impl Zusteller {
             .fetch_optional(&mut *tx)
             .await?;
             if let Some(actor) = ersteller.and_then(|a| serde_json::from_value::<decuma_commands::Actor>(a).ok()) {
-                let v = decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut *tx, &actor, event.target).await?;
+                let v = decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut tx, &actor, event.target).await?;
                 if decuma_mandant::richtlinie::nennt(&event.payload, &v) {
                     continue;
                 }

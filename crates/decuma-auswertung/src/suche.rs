@@ -233,10 +233,14 @@ impl Command for Suche {
             .await?;
         // Payroll stays with "Sieht Lohn" (ADR 0040): its pages and its Buchungen.
         let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
-        let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
-            .await?
-            .into_keys()
-            .collect();
+        let verborgen: Vec<Uuid> = if lohn {
+            vec![]
+        } else {
+            decuma_mandant::richtlinie::lohn_verborgen(ctx)
+                .await?
+                .into_keys()
+                .collect()
+        };
 
         if will("page") {
             let betrieb: bool = sqlx::query_scalar("select exists(select 1 from betrieb)")
