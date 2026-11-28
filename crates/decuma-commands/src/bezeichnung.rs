@@ -996,6 +996,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Empfänger einer Steuer festgehalten",
     ),
     (
+        "tax_payment.confirm_no_bescheid",
+        "No Vorauszahlungsbescheid confirmed",
+        "Kein Vorauszahlungsbescheid bestätigt",
+    ),
+    (
         "androhung.record",
         "Androhung of an Ordnungsgeld recorded",
         "Androhung eines Ordnungsgelds festgehalten",

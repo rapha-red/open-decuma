@@ -4195,7 +4195,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung. */
+        /** Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung. */
         post: operations["person.set_idnr"];
         delete?: never;
         options?: never;
@@ -5064,6 +5064,23 @@ export interface paths {
         put?: never;
         /** Take back the record that a report was sent in the SV-Meldeportal; the report is open again. */
         post: operations["sv_meldung.roll_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/tax_payment.confirm_no_bescheid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual. */
+        post: operations["tax_payment.confirm_no_bescheid"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11811,6 +11828,13 @@ export interface components {
             /** @default [] */
             neue_vorauszahlungen?: components["schemas"]["Vorauszahlung"][];
             /**
+             * Format: date
+             * @description The due day of the Abschlusszahlung as the Bescheid states it; it wins over the day computed from
+             *     the Bekanntgabe.
+             * @default null
+             */
+            payment_due?: string | null;
+            /**
              * @description An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose
              *     Erklärung it is compared with.
              * @default null
@@ -13717,6 +13741,7 @@ export interface components {
              *       "erklaert": {},
              *       "erlaeuterungen": null,
              *       "neue_vorauszahlungen": [],
+             *       "payment_due": null,
              *       "person": null,
              *       "rechtsbehelf": null,
              *       "rechtsbehelf_bis": null,
@@ -14245,6 +14270,7 @@ export interface components {
              *       "erklaert": {},
              *       "erlaeuterungen": null,
              *       "neue_vorauszahlungen": [],
+             *       "payment_due": null,
              *       "person": null,
              *       "rechtsbehelf": null,
              *       "rechtsbehelf_bis": null,
@@ -15404,6 +15430,12 @@ export interface components {
             quelle_url: string;
             /**
              * Format: date
+             * @description The day the reminder goes out at the latest, whatever the person's lead time (a payment without
+             *     SEPA-Lastschriftmandat: the second business day before the due day).
+             */
+            remind_on?: string | null;
+            /**
+             * Format: date
              * @description The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no
              *     Säumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.
              */
@@ -15862,6 +15894,12 @@ export interface components {
         };
         GruendungTage: {
             /**
+             * @description Einzelunternehmen: whether the person was an Unternehmer before this start (another
+             *     self-employed activity); asked before a Voranmeldungszeitraum is proposed.
+             * @default null
+             */
+            already_unternehmer?: boolean | null;
+            /**
              * Format: date
              * @default null
              */
@@ -16065,6 +16103,8 @@ export interface components {
             vorauszahlungen: string | number;
         };
         HomeOfficeDays: {
+            /** @description The Person has a Betrieb: without one only the days of the employment are asked. */
+            has_betrieb: boolean;
             /** @description The stored input; None: not stated. */
             input?: components["schemas"]["DaysSplit"] | null;
             /** Format: uuid */
@@ -16719,6 +16759,17 @@ export interface components {
              * @default null
              */
             direction?: string | null;
+        };
+        KeinBescheid: {
+            steuerart: string;
+            /** Format: int32 */
+            year: number;
+        };
+        /** @description Payload of `tax_payment.confirm_no_bescheid`. */
+        KeinBescheidPayload: {
+            steuerart: string;
+            /** Format: int32 */
+            year: number;
         };
         Kennzahlen: {
             liquiditaet: components["schemas"]["AuswertungKennzahl"];
@@ -21617,7 +21668,7 @@ export interface components {
             am?: string | null;
         };
         /** @description How the activity of a new company began. */
-        StartKind: "new" | "vorratsgesellschaft" | "firmenmantel";
+        StartKind: "new" | "vorratsgesellschaft" | "firmenmantel" | "takeover" | "relocation";
         StatusPayload: {
             /** Format: uuid */
             quote_id: string;
@@ -36418,6 +36469,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LohnOk"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_payment.confirm_no_bescheid": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["KeinBescheidPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeinBescheid"];
                 };
             };
             /** @description Problem */

@@ -125,7 +125,8 @@ pub enum StartKind {
     Vorratsgesellschaft,
     /// An existing company taken over that was dormant or barely active; the start is the takeover.
     Firmenmantel,
-    /// Einzelunternehmen: a Betrieb taken over from its owner (kb verwaltung/gruendung-einzelunternehmen.md).
+    // Internal: kb verwaltung/gruendung-einzelunternehmen.md.
+    /// Einzelunternehmen: a Betrieb taken over from its owner.
     Takeover,
     /// Einzelunternehmen: the Betrieb moved; the Unternehmer was one before.
     Relocation,

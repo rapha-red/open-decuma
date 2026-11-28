@@ -42,8 +42,9 @@ pub struct Tage {
     /// Vorratsgesellschaft `start` is the day its activity began, for a Firmenmantel the takeover.
     #[serde(default)]
     pub start_kind: Option<vaz::StartKind>,
+    // Internal: catalog vw-gruend-019.
     /// Einzelunternehmen: whether the person was an Unternehmer before this start (another
-    /// self-employed activity); asked before a Voranmeldungszeitraum is proposed (vw-gruend-019).
+    /// self-employed activity); asked before a Voranmeldungszeitraum is proposed.
     #[serde(default)]
     pub already_unternehmer: Option<bool>,
     /// The notice of the Finanzamt on the Voranmeldungszeitraum; it prevails over the proposal.

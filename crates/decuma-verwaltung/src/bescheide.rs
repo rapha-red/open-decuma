@@ -80,8 +80,9 @@ pub struct Angaben {
     /// Erklärung it is compared with.
     #[serde(default)]
     pub person: Option<String>,
+    // Internal: catalog vw-zahl-019.
     /// The due day of the Abschlusszahlung as the Bescheid states it; it wins over the day computed from
-    /// the Bekanntgabe (vw-zahl-019).
+    /// the Bekanntgabe.
     #[serde(default)]
     pub payment_due: Option<NaiveDate>,
 }

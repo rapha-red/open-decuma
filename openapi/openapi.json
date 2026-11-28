@@ -8243,6 +8243,15 @@
             },
             "type": "array"
           },
+          "payment_due": {
+            "default": null,
+            "description": "The due day of the Abschlusszahlung as the Bescheid states it; it wins over the day computed from\nthe Bekanntgabe.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "person": {
             "default": null,
             "description": "An Einkommensteuerbescheid of one spouse under Einzelveranlagung: a or b, the Person whose\nErklärung it is compared with.",
@@ -13810,6 +13819,7 @@
               "erklaert": {},
               "erlaeuterungen": null,
               "neue_vorauszahlungen": [],
+              "payment_due": null,
               "person": null,
               "rechtsbehelf": null,
               "rechtsbehelf_bis": null,
@@ -15286,6 +15296,7 @@
               "erklaert": {},
               "erlaeuterungen": null,
               "neue_vorauszahlungen": [],
+              "payment_due": null,
               "person": null,
               "rechtsbehelf": null,
               "rechtsbehelf_bis": null,
@@ -18851,6 +18862,14 @@
           "quelle_url": {
             "type": "string"
           },
+          "remind_on": {
+            "description": "The day the reminder goes out at the latest, whatever the person's lead time (a payment without\nSEPA-Lastschriftmandat: the second business day before the due day).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "schonfrist_until": {
             "description": "The last day of the Schonfrist of a payment by transfer (§ 240 Abs. 3 AO): paid by then, no\nSäumniszuschlag. Not a Frist of its own; none without a payment or for cash and cheque.",
             "format": "date",
@@ -20253,6 +20272,14 @@
       "GruendungTage": {
         "additionalProperties": false,
         "properties": {
+          "already_unternehmer": {
+            "default": null,
+            "description": "Einzelunternehmen: whether the person was an Unternehmer before this start (another\nself-employed activity); asked before a Voranmeldungszeitraum is proposed.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "beurkundung": {
             "default": null,
             "format": "date",
@@ -20937,6 +20964,10 @@
       },
       "HomeOfficeDays": {
         "properties": {
+          "has_betrieb": {
+            "description": "The Person has a Betrieb: without one only the days of the employment are asked.",
+            "type": "boolean"
+          },
           "input": {
             "anyOf": [
               {
@@ -20970,7 +21001,8 @@
         },
         "required": [
           "person_id",
-          "year"
+          "year",
+          "has_betrieb"
         ],
         "type": "object"
       },
@@ -23048,6 +23080,40 @@
         },
         "required": [
           "date"
+        ],
+        "type": "object"
+      },
+      "KeinBescheid": {
+        "properties": {
+          "steuerart": {
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "steuerart",
+          "year"
+        ],
+        "type": "object"
+      },
+      "KeinBescheidPayload": {
+        "additionalProperties": false,
+        "description": "Payload of `tax_payment.confirm_no_bescheid`.",
+        "properties": {
+          "steuerart": {
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "steuerart",
+          "year"
         ],
         "type": "object"
       },
@@ -37901,6 +37967,16 @@
           {
             "const": "firmenmantel",
             "description": "An existing company taken over that was dormant or barely active; the start is the takeover.",
+            "type": "string"
+          },
+          {
+            "const": "takeover",
+            "description": "Einzelunternehmen: a Betrieb taken over from its owner.",
+            "type": "string"
+          },
+          {
+            "const": "relocation",
+            "description": "Einzelunternehmen: the Betrieb moved; the Unternehmer was one before.",
             "type": "string"
           }
         ]
@@ -66183,7 +66259,7 @@
             "cookie": []
           }
         ],
-        "summary": "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.",
+        "summary": "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung.",
         "tags": [
           "person"
         ],
@@ -70231,6 +70307,86 @@
         ],
         "x-decuma": {
           "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/tax_payment.confirm_no_bescheid": {
+      "post": {
+        "operationId": "tax_payment.confirm_no_bescheid",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/KeinBescheidPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeinBescheid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirms that no Vorauszahlungsbescheid exists for a Steuerart and year: the hint of frist.list (meldungsart vorauszahlungsbescheid) to record it ends for that year. A Bescheid recorded later sets its Vorauszahlungen as usual.",
+        "tags": [
+          "tax_payment"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,

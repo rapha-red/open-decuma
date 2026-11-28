@@ -896,7 +896,7 @@ Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung peri
 | `push.unsubscribe` (Account; flag `web_push`) | `{push_id}` | `{push_id}` |
 
 - E-mail goes through the mail port of App 1. Web push is the browser standard (RFC 8030 with VAPID, RFC 8292, and message encryption, RFC 8291); it needs the browser vendor's push service and is therefore behind the feature flag `web_push`, off by default (`DECUMA_VAPID_PRIVATE_KEY`, base64url of the P-256 private key, and `DECUMA_VAPID_SUBJECT` required when on).
-- Fristen: a job of the installation checks once an hour and emits `frist.reminder` when the Frist of a Meldung lies within the person's `frist_vorlauf_tage`, `tax_payment.reminder` (`schluessel` of the row of `tax_payment.plan`, `due`) the same for an unpaid Vorauszahlung with an amount (occasion `frist_naht`), and `filing.ready` when a period ended.
+- Fristen: a job of the installation checks once an hour and emits `frist.reminder` when the Frist of a Meldung lies within the person's `frist_vorlauf_tage`, `tax_payment.reminder` (`schluessel` of the row of `tax_payment.plan`, `due`) the same for an unpaid Vorauszahlung or payment of a Bescheid with an amount, without a SEPA-Lastschriftmandat no later than the Frist's `remind_on` (second business day before the due day), and for the hint on a missing Vorauszahlungsbescheid (`vzb-<steuerart>-<year>`, until `tax_payment.confirm_no_bescheid`) (occasion `frist_naht`), and `filing.ready` when a period ended.
 
 ### Events
 
