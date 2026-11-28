@@ -132,13 +132,13 @@
     betrag.wgb = w === undefined ? '' : eingabe(typeof w === 'number' ? Math.round(w * 100) : cent(w))
   })
   // A return the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO): due whatever the limits say (#219).
-  const ANGEFORDERT: [string, Key][] = (
-    app.info?.mandantenart === 'natuerliche_person'
-      ? [['umsatzsteuererklaerung', 'je.titel.ust'], ['einkommensteuer', 'einst.je.est'], ['gewerbesteuererklaerung', 'je.titel.gewst']]
+  const ANGEFORDERT = $derived(
+    (app.info?.mandantenart === 'natuerliche_person'
+      ? [['umsatzsteuererklaerung', 'je.titel.ust'], ['einkommensteuer', 'einst.je.est'], ...(app.info.betriebe.some((b) => b.taetigkeitsart !== 'freiberuflich') ? [['gewerbesteuererklaerung', 'je.titel.gewst']] : [])]
       : app.info?.mandantenart === 'personengesellschaft'
         ? [['umsatzsteuererklaerung', 'je.titel.ust'], ['feststellungserklaerung', 'je.titel.feststellung'], ['gewerbesteuererklaerung', 'je.titel.gewst']]
-        : [['umsatzsteuererklaerung', 'je.titel.ust'], ['koerperschaftsteuererklaerung', 'je.titel.kst'], ['gewerbesteuererklaerung', 'je.titel.gewst']]
-  ) as [string, Key][]
+        : [['umsatzsteuererklaerung', 'je.titel.ust'], ['koerperschaftsteuererklaerung', 'je.titel.kst'], ['gewerbesteuererklaerung', 'je.titel.gewst']]) as [string, Key][],
+  )
   const angefordert = $derived(((neueste('requested_returns', (ab) => ab === `${jj}-01-01`) as string[] | undefined) ?? []))
   const anfordern = (art: string, an: boolean) => imJahrSetzen('requested_returns', an ? [...angefordert, art] : angefordert.filter((x) => x !== art))
   const imJahrSetzen = (feld: string, wert: unknown) => setzen({ valid_from: `${jj}-01-01`, [feld]: wert })

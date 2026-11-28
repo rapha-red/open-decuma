@@ -376,7 +376,7 @@
                 <div class="field"><label for={`b-ende-${b.id}`} use:tip={t('feld.taetigkeit_ende.tip')}>{t('feld.taetigkeit_ende')}</label><input id={`b-ende-${b.id}`} type="date" bind:value={zeit[b.id].ende} /></div>
               </div>
               {#if nummern[b.id]}
-                <div class="satz zwei">
+                <div>
                   <div class="field"><label for={`b-stnr-${b.id}`} use:tip={t('feld.betrieb_steuernummer.tip')}>{t('feld.steuernummer')}</label><input id={`b-stnr-${b.id}`} bind:value={nummern[b.id].tax_number} autocomplete="off" /></div>
                   <div class="field"><label for={`b-widnr-${b.id}`} use:tip={t('feld.wirtschafts_idnr.tip')}>{t('feld.wirtschafts_idnr')}</label><input id={`b-widnr-${b.id}`} bind:value={nummern[b.id].wirtschafts_idnr} autocomplete="off" /></div>
                 </div>
