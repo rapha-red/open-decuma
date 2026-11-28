@@ -2906,12 +2906,14 @@ async fn payroll_rows_only_with_sieht_lohn() {
     let t = r["token"].as_str().unwrap().to_string();
     let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
     // What is payroll, read from the database itself: ids of the Buchungen (runs, payments, their
-    // Stornos) and of the Eigenbelege of the runs, and the names of the persons employed.
+    // Stornos and Korrekturen, transitively) and of the Eigenbelege of the runs, and the names of
+    // the persons employed. The seed holds a payment taken back, one recorded against a bank line
+    // and a corrected payment Buchung.
     let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
     let ids: Vec<String> = sqlx::query_scalar(
-        "with l as (select unnest(buchungen) id from lohnlauf union select buchung_id from lohn_zahlung)
-         select id::text from l union select id::text from buchung where storno_von in (select id from l)
-         union select beleg_id::text from lohnlauf",
+        "with recursive l(id) as (select unnest(buchungen) from lohnlauf union select buchung_id from lohn_zahlung
+           union select b.id from buchung b join l on b.storno_von = l.id or b.korrektur_von = l.id)
+         select id::text from l union select beleg_id::text from lohnlauf",
     )
     .fetch_all(&pool)
     .await
@@ -2924,6 +2926,19 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .fetch_one(&pool)
         .await
         .unwrap();
+    let (storno, korrektur, umsatz): (String, String, String) = sqlx::query_as(
+        "select (select s.id::text from buchung s join lohn_zahlung z on z.buchung_id = s.storno_von limit 1),
+                (select k.id::text from buchung k where k.korrektur_von is not null limit 1),
+                (select o.umsatz_id::text from zuordnung o join lohn_zahlung z on z.buchung_id = o.buchung_id limit 1)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(ids.contains(&storno) && ids.contains(&korrektur), "the seed holds both");
+    let laeufe: Vec<String> = sqlx::query_scalar("select lohnzahlung::text from lohnlauf")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
     let mut geheim = ids;
     // The names of the persons and the text of a run's Buchung ("Löhne und Gehälter" alone is
     // also the name of a Konto, which the reports show).
@@ -2934,7 +2949,8 @@ async fn payroll_rows_only_with_sieht_lohn() {
     };
     // Rows: the Inhaber reads payroll rows, the member gets the rest without them. Gone: the
     // member gets not_found. Same: an aggregate, equal for both. Clean: no payroll row for the
-    // member. Refused: a complete export, refused without the right.
+    // member. Refused: a complete export, refused without the right. Write: a Command naming a
+    // payroll row, not_found for the member (run last: on a red run it changes the books).
     #[derive(Debug, PartialEq)]
     enum E {
         Rows,
@@ -2942,6 +2958,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         Same,
         Clean,
         Refused,
+        Write,
     }
     use E::*;
     let liste = json!({ "per_page": 200 });
@@ -2972,7 +2989,10 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("report.liquidity", json!({}), Clean),
         ("inbox.list", liste.clone(), Clean),
         ("open_item.list", liste.clone(), Clean),
-        ("bank_transaction.list", liste.clone(), Clean),
+        ("bank_transaction.list", liste.clone(), Rows),
+        ("bank_transaction.get", json!({ "bank_transaction_id": umsatz }), Rows),
+        ("buchung.get", json!({ "buchung_id": storno }), Gone),
+        ("buchung.get", json!({ "buchung_id": korrektur }), Gone),
         ("event.list", liste.clone(), Clean),
         ("notification.list", liste.clone(), Clean),
         ("confirmation.list", liste.clone(), Clean),
@@ -2988,29 +3008,69 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("datev.export", zeitraum.clone(), Refused),
         ("check.export", zeitraum.clone(), Refused),
         ("beleg.export_zip", json!({}), Refused),
+        ("buchung.storno", json!({ "buchung_id": lohn_buchung }), Write),
+        (
+            "buchung.correct",
+            json!({ "buchung_id": korrektur, "neu": { "buchung": {} } }),
+            Write,
+        ),
+        (
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": umsatz, "posten": [] }),
+            Write,
+        ),
+        ("beleg.assign", json!({ "beleg_id": lohn_beleg }), Write),
     ];
+    // Every case is checked; the failures are listed together.
+    let mut fehler: Vec<String> = vec![];
     for (name, p, e) in &faelle {
-        let route = if *e == Refused { "commands" } else { "queries" };
+        let route = if matches!(e, Refused | Write) {
+            "commands"
+        } else {
+            "queries"
+        };
         let path = format!("/v1/{route}/{name}");
+        let fall = format!("{name} {p} {e:?}");
+        let mut pruefe = |ok: bool, was: String| {
+            if !ok {
+                fehler.push(format!("{fall}: {was}"));
+            }
+        };
+        if *e == Write {
+            let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+            pruefe(
+                (so, vo["code"].as_str()) == (404, Some("not_found")),
+                format!("not_found for the member, got {so} {vo}"),
+            );
+            continue;
+        }
         let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
         let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
-        let fall = format!("{name} {p} {e:?}");
         match e {
             Refused => {
-                assert_ne!(si, 403, "{fall}: {vi}");
-                assert_eq!(so, 403, "{fall}: {vo}");
+                pruefe(
+                    si != 403 && so == 403,
+                    format!("refused for the member only, got {si} {so}"),
+                );
                 continue;
             }
-            Gone => assert_eq!(so, 404, "{fall}: {vo}"),
-            _ => assert_eq!((si, so), (200, 200), "{fall}: {vi} {vo}"),
+            Gone => pruefe(so == 404, format!("not_found for the member, got {so}")),
+            _ => pruefe(
+                (si, so) == (200, 200),
+                format!("200 for both, got {si} {so}: {vi} {vo}"),
+            ),
         }
         match e {
-            Rows | Gone => assert!(leak(&vi).is_some(), "{fall}: the Inhaber reads payroll rows"),
-            Same => assert_eq!(vi, vo, "{fall}: aggregates stay complete"),
+            Rows | Gone => pruefe(leak(&vi).is_some(), "the Inhaber reads payroll rows".into()),
+            Same => pruefe(vi == vo, "aggregates stay complete".into()),
             _ => {}
         }
-        assert_eq!(leak(&vo), None, "{fall}: no payroll row without Sieht Lohn");
+        pruefe(
+            leak(&vo).is_none(),
+            format!("payroll row without Sieht Lohn: {:?}", leak(&vo)),
+        );
     }
+    assert!(fehler.is_empty(), "{}", fehler.join("\n"));
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
         let (i, m) = (&i, m.clone());
@@ -3018,13 +3078,66 @@ async fn payroll_rows_only_with_sieht_lohn() {
     };
     let (bi, bo) = (blatt(t.clone()).await, blatt(ohne.clone()).await);
     assert_eq!(bi["closing_balance"], bo["closing_balance"], "{bo}");
-    assert!(
-        bo["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|z| z["text"] == "Lohn 2026-01" && z["buchung_id"].is_null()),
-        "{bo}"
+    let neutral: Vec<&Value> = bo["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["buchung_id"].is_null())
+        .collect();
+    assert!(neutral.iter().any(|z| z["text"] == "Lohn 2026-01"), "{bo}");
+    // One line per payroll month and kind, on the payment day of the month's run: no person's
+    // payment stands alone on its own day.
+    for z in &neutral {
+        assert!(laeufe.iter().any(|d| z["date"] == d.as_str()), "{z}");
+    }
+    let (_, l) = i.q(&ohne, &m, "report.liquidity", json!({})).await;
+    assert!(l.to_string().contains("Lohn 2026-12"), "{l}");
+    // A webhook acts within the rights of its creator: the member's webhook gets no Event of a
+    // payroll Buchung, and still those of the rest of the books.
+    let w = i
+        .ok(
+            &ohne,
+            &m,
+            "webhook.create",
+            json!({ "url": "https://hook.invalid/h", "events": ["buchung.posted"] }),
+        )
+        .await;
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": lohn_buchung }))
+        .await;
+    let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Kontoführung" });
+    let zeilen = json!([{ "konto": "6855", "side": "debit", "amount": "5.00" },
+                        { "konto": "1800", "side": "credit", "amount": "5.00" }]);
+    let gebucht = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-12-31", "text": "Kontoführung", "rows": zeilen, "eigenbeleg": eigen }),
+        )
+        .await;
+    let d = decuma_commands::outbox::Dispatcher::new(
+        i.app.exec.pool.clone(),
+        i.app.exec.clock.clone(),
+        decuma_arbeit::consumers(&i.app.exec),
     );
+    for _ in 0..50 {
+        if d.run_once().await.unwrap() == 0 {
+            break;
+        }
+    }
+    let zugestellt: Vec<Option<String>> = sqlx::query_scalar(
+        "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
+         where z.webhook_id = $1::uuid",
+    )
+    .bind(w["webhook_id"].as_str().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let zugestellt: Vec<String> = zugestellt.into_iter().flatten().collect();
+    assert!(
+        zugestellt.iter().any(|b| gebucht["buchung_id"] == b.as_str()),
+        "{zugestellt:?}"
+    );
+    assert!(!zugestellt.iter().any(|b| geheim.contains(b)), "{zugestellt:?}");
     i.ende().await;
 }
