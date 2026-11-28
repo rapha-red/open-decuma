@@ -2881,3 +2881,143 @@ async fn file_route_follows_the_policy() {
     assert_eq!(status(ohne, zip).await, 404, "a reference made before the revocation");
     i.ende().await;
 }
+
+/// "Sieht Lohn" in every read (ADR 0040), on the payroll seed: a team member without the right
+/// gets no payroll row (the Buchungen of a run, the payroll payments and their Stornos, the
+/// payroll Eigenbeleg, an employee's name) from any query, while the aggregates (Salden, reports)
+/// stay complete, equal to the Inhaber's; the Inhaber reads the payroll rows. The complete exports
+/// (DATEV, audit, Belege ZIP) hold payroll rows and need the right as `mandant.export` does.
+#[tokio::test]
+async fn payroll_rows_only_with_sieht_lohn() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    // What is payroll, read from the database itself: ids of the Buchungen (runs, payments, their
+    // Stornos) and of the Eigenbelege of the runs, and the names of the persons employed.
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    let ids: Vec<String> = sqlx::query_scalar(
+        "with l as (select unnest(buchungen) id from lohnlauf union select buchung_id from lohn_zahlung)
+         select id::text from l union select id::text from buchung where storno_von in (select id from l)
+         union select beleg_id::text from lohnlauf",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let lohn_buchung: String = sqlx::query_scalar("select unnest(buchungen)::text from lohnlauf limit 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let lohn_beleg: String = sqlx::query_scalar("select beleg_id::text from lohnlauf limit 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut geheim = ids;
+    // The names of the persons and the text of a run's Buchung ("Löhne und Gehälter" alone is
+    // also the name of a Konto, which the reports show).
+    geheim.extend(["Martin Muster", "Anna Beispiel", "Löhne und Gehälter 2026"].map(String::from));
+    let leak = |v: &Value| {
+        let s = v.to_string();
+        geheim.iter().find(|g| s.contains(g.as_str())).cloned()
+    };
+    // Rows: the Inhaber reads payroll rows, the member gets the rest without them. Gone: the
+    // member gets not_found. Same: an aggregate, equal for both. Clean: no payroll row for the
+    // member. Refused: a complete export, refused without the right.
+    #[derive(Debug, PartialEq)]
+    enum E {
+        Rows,
+        Gone,
+        Same,
+        Clean,
+        Refused,
+    }
+    use E::*;
+    let liste = json!({ "per_page": 200 });
+    let jahr = json!({ "year": 2026 });
+    let zeitraum = json!({ "von": "2026-01-01", "bis": "2026-12-31" });
+    let faelle: Vec<(&str, Value, E)> = vec![
+        ("journal.list", liste.clone(), Rows),
+        ("konto.ledger_sheet", json!({ "konto": "1800" }), Rows),
+        ("beleg.list", liste.clone(), Rows),
+        ("history.list", liste.clone(), Rows),
+        ("event.poll", json!({ "count": 500 }), Rows),
+        ("attention.list", json!({}), Rows),
+        ("frist.list", jahr.clone(), Rows),
+        ("search", json!({ "text": "Lohn" }), Rows),
+        ("search", json!({ "text": "Anna" }), Rows),
+        ("buchung.get", json!({ "buchung_id": lohn_buchung }), Gone),
+        ("beleg.get", json!({ "beleg_id": lohn_beleg }), Gone),
+        ("report.trial_balance", json!({}), Same),
+        ("report.bwa", json!({}), Same),
+        ("report.profit_and_loss", json!({}), Same),
+        ("report.balance_sheet", json!({}), Same),
+        ("report.overview", json!({}), Same),
+        ("report.cost_centers", json!({}), Same),
+        ("chart_of_accounts.get", json!({}), Same),
+        ("year.balance_carryforward", jahr.clone(), Same),
+        ("tax_payment.plan", jahr.clone(), Same),
+        ("closing.workbook", jahr.clone(), Same),
+        ("report.liquidity", json!({}), Clean),
+        ("inbox.list", liste.clone(), Clean),
+        ("open_item.list", liste.clone(), Clean),
+        ("bank_transaction.list", liste.clone(), Clean),
+        ("event.list", liste.clone(), Clean),
+        ("notification.list", liste.clone(), Clean),
+        ("confirmation.list", liste.clone(), Clean),
+        ("automation.list", json!({}), Clean),
+        ("closing.proposals", jahr.clone(), Clean),
+        ("tax_payment.outlook", jahr.clone(), Clean),
+        ("obligation.calendar", jahr.clone(), Clean),
+        ("filing.list", liste.clone(), Clean),
+        ("mandant.readiness", json!({}), Clean),
+        ("business_partner.list", liste.clone(), Clean),
+        ("incoming_invoice.list", liste.clone(), Clean),
+        ("recurring_expense.list", liste.clone(), Clean),
+        ("datev.export", zeitraum.clone(), Refused),
+        ("check.export", zeitraum.clone(), Refused),
+        ("beleg.export_zip", json!({}), Refused),
+    ];
+    for (name, p, e) in &faelle {
+        let route = if *e == Refused { "commands" } else { "queries" };
+        let path = format!("/v1/{route}/{name}");
+        let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
+        let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+        let fall = format!("{name} {p} {e:?}");
+        match e {
+            Refused => {
+                assert_ne!(si, 403, "{fall}: {vi}");
+                assert_eq!(so, 403, "{fall}: {vo}");
+                continue;
+            }
+            Gone => assert_eq!(so, 404, "{fall}: {vo}"),
+            _ => assert_eq!((si, so), (200, 200), "{fall}: {vi} {vo}"),
+        }
+        match e {
+            Rows | Gone => assert!(leak(&vi).is_some(), "{fall}: the Inhaber reads payroll rows"),
+            Same => assert_eq!(vi, vo, "{fall}: aggregates stay complete"),
+            _ => {}
+        }
+        assert_eq!(leak(&vo), None, "{fall}: no payroll row without Sieht Lohn");
+    }
+    // The account sheet keeps the balance of the books: payroll as neutral lines.
+    let blatt = |tk: String| {
+        let (i, m) = (&i, m.clone());
+        async move { i.q(&tk, &m, "konto.ledger_sheet", json!({ "konto": "1800" })).await.1 }
+    };
+    let (bi, bo) = (blatt(t.clone()).await, blatt(ohne.clone()).await);
+    assert_eq!(bi["closing_balance"], bo["closing_balance"], "{bo}");
+    assert!(
+        bo["rows"].as_array().unwrap().iter().any(|z| z["text"] == "Lohn 2026-01" && z["buchung_id"].is_null()),
+        "{bo}"
+    );
+    i.ende().await;
+}
