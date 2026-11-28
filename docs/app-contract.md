@@ -219,7 +219,7 @@ Warnings (`warnungen`, never blocking; the app shows each beside its field): `am
 | Route | Use |
 |---|---|
 | `PUT /dev/hinweisquelle/{hash}` | `DECUMA_NOTICE_SOURCE=fake decuma dev`: the Hinweise the fake provider proposes for a Beleg whose first page has this hash, `{hinweise: [{titel, norm, vorschlag: {art, bezug?, werte}}]}` |
-| `PUT /dev/lesung/{hash}` | `DECUMA_READING=fake decuma dev`: the answer of the OCR fake for a Beleg whose first page has this hash, `{felder}` in the shape of `Belegdaten.felder` |
+| `PUT /dev/lesung/{hash}` | `DECUMA_READING=fake decuma dev`: the answer of the OCR fake for a Beleg whose first page has this hash, `{felder, outcome?}`: `felder` in the shape of `Belegdaten.felder`, `outcome` a `ReadingOutcome` of the port (docs/ports.md) |
 | `GET /dev/lesung` | the readings the fake gave, oldest first: `[{hash, felder}]` |
 
 ## Filing 1
