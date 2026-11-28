@@ -4947,7 +4947,7 @@ class Limits(TypedDict):
     min_brightness: NotRequired[float]
     min_fill: NotRequired[float]
     min_sharpness: NotRequired[float]
-    min_side: NotRequired[int]
+    min_text_height: NotRequired[float]
 
 
 class Link(TypedDict):
@@ -6705,6 +6705,7 @@ class Quality(TypedDict):
     height: int
     sharpness: float
     skew_degrees: float
+    text_height: NotRequired[float]
     width: int
 
 

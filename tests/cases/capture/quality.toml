@@ -35,13 +35,25 @@ seite = 1
 [[fall]]
 id = "capture.gate.dark"
 titel = "Foto bei zu wenig Licht"
-klasse = "below the brightness limit"
+klasse = "below the brightness limit even after the contrast step"
 [[fall.gegeben.seiten]]
-light = 0.3
+light = 0.1
 [fall.erwartet]
 angenommen = false
 problem = "too_dark"
 seite = 1
+
+[[fall]]
+id = "capture.prepare.dim"
+titel = "Dunkles Foto, nach dem Kontrastschritt hell genug"
+klasse = "dark as taken, the paper bright enough after the contrast step (D-342: contrast first, then the gate)"
+[[fall.gegeben.seiten]]
+light = 0.22
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
 
 [[fall]]
 id = "capture.gate.glare"
@@ -105,7 +117,7 @@ seite = 1
 [[fall]]
 id = "capture.gate.low_resolution"
 titel = "Zu geringe Auflösung"
-klasse = "the shorter side below the resolution limit"
+klasse = "the lines of text below the height limit"
 [[fall.gegeben.seiten]]
 width = 480
 height = 640
@@ -121,6 +133,22 @@ klasse = "the whole picture is the document; white paper is no glare"
 [[fall.gegeben.seiten]]
 width = 1240
 height = 1754
+scale = 1.0
+paper = 255
+format = "png"
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.prepare.small_scan"
+titel = "Kleiner Scan, Schrift groß genug"
+klasse = "a small picture (a Kassenbon at 200 dpi, under 800 pixels across) whose lines of text are high enough"
+[[fall.gegeben.seiten]]
+width = 640
+height = 905
 scale = 1.0
 paper = 255
 format = "png"

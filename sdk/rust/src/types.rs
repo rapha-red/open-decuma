@@ -8598,9 +8598,9 @@ pub struct Limits {
     pub min_fill: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_sharpness: Option<f32>,
-    /// The shorter side of the picture, at least, in pixels.
+    /// The height of a line of text on the prepared page, at least, in pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_side: Option<u32>,
+    pub min_text_height: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11488,7 +11488,7 @@ pub struct PushSchluessel {
 /// What the analysis of a picture measured.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Quality {
-    /// Mean brightness of the paper, 0 to 255.
+    /// Mean brightness of the paper after the contrast step, 0 to 255.
     pub brightness: f32,
     /// The document runs over one to three edges of the picture.
     pub cut_off: bool,
@@ -11503,6 +11503,10 @@ pub struct Quality {
     pub sharpness: f32,
     /// Deviation of the document from upright, in degrees.
     pub skew_degrees: f32,
+    /// Height of a line of text on the prepared page (the median), in pixels; 0 when no line was
+    /// found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_height: Option<f32>,
     /// Size of the picture as stored, in pixels (after its orientation tag).
     pub width: u32,
 }
