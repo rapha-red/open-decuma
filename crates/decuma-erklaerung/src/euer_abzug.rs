@@ -65,7 +65,7 @@ pub const ANGABEN: &[(&str, &str)] = &[
     ("car.logbook_private_km", "days"),
     ("car.logbook_commute_km", "days"),
     ("car.business_km", "days"),
-    ("car.acquired_with_vorsteuer", "yes|no"),
+    ("car.acquired_with_vorsteuer", "true|false"),
 ];
 
 /// Refuses a value that does not fit its key (filing.set_input). Ok(false): not a key of this module.
@@ -82,6 +82,7 @@ pub fn pruefen(zeile: &str, wert: &Value) -> Result<bool, Error> {
         "amount" => text.parse::<Betrag>().is_ok_and(|b| b >= Betrag::ZERO) || wert.as_f64().is_some_and(|x| x >= 0.0),
         "days" => wert.as_i64().is_some_and(|x| x >= 0) || text.parse::<i64>().is_ok_and(|x| x >= 0),
         "date" => text.parse::<chrono::NaiveDate>().is_ok(),
+        "true|false" => wert.is_boolean(),
         "yes|no|<date from which>" => matches!(text, "yes" | "no") || text.parse::<chrono::NaiveDate>().is_ok(),
         werte => werte.split('|').any(|w| w == text),
     };
@@ -185,14 +186,16 @@ async fn rechnen_2026(
 
     // The home-office days of the Person (home_office.set_days) when this is her only Betrieb.
     let tage_eingabe: Option<Value> = match person {
-        Some(pid) => sqlx::query_scalar(
-            "select werte from home_office_days where person_id = $1 and jahr = $2
+        Some(pid) => {
+            sqlx::query_scalar(
+                "select werte from home_office_days where person_id = $1 and jahr = $2
                 and (select count(*) from betrieb where person_id = $1) = 1 order by nr desc limit 1",
-        )
-        .bind(pid)
-        .bind(jahr)
-        .fetch_optional(ctx.db())
-        .await?,
+            )
+            .bind(pid)
+            .bind(jahr)
+            .fetch_optional(ctx.db())
+            .await?
+        }
         None => None,
     };
     let home = !summe(66).is_zero() || mit("home_office.") || tage_eingabe.is_some();
@@ -335,7 +338,12 @@ async fn rechnen_2026(
                     elsewhere = r.anlage_n.unwrap_or_default();
                     ohne_67 = r.euer.is_none();
                     for o in &r.questions {
-                        out.fragen.push(frage(sp, o, "home_office_days".into(), "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1, § 9 Abs. 5 Satz 1 EStG; BMF vom 15.08.2023 Rn. 29"));
+                        out.fragen.push(frage(
+                            sp,
+                            o,
+                            "home_office_days".into(),
+                            "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 1, § 9 Abs. 5 Satz 1 EStG; BMF vom 15.08.2023 Rn. 29",
+                        ));
                     }
                 } else if elsewhere > Betrag::ZERO && eigen + elsewhere > cap {
                     match zahl(a("home_office.share")) {
@@ -409,7 +417,11 @@ async fn rechnen_2026(
                     days: if ganzjaehrig { 0 } else { days },
                     days_in_center_months: if ganzjaehrig { days } else { 0 },
                     claimed_elsewhere: elsewhere,
-                    days_shared: if ganzjaehrig || eingabe.is_some() { 0 } else { geteilt.unwrap_or(0) },
+                    days_shared: if ganzjaehrig || eingabe.is_some() {
+                        0
+                    } else {
+                        geteilt.unwrap_or(0)
+                    },
                     days_shared_assigned: ganz(a("home_office.shared_days_assigned")),
                     ..Default::default()
                 };
@@ -600,7 +612,16 @@ async fn rechnen_2026(
                     ));
                 }
                 if r.questions.is_empty() {
-                    out.bericht.insert("car_booking".into(), buchung_bericht(sp, &p, &c, &r, text(a("car.acquired_with_vorsteuer")))?);
+                    out.bericht.insert(
+                        "car_booking".into(),
+                        buchung_bericht(
+                            sp,
+                            &p,
+                            &c,
+                            &r,
+                            a("car.acquired_with_vorsteuer").and_then(Value::as_bool),
+                        )?,
+                    );
                 }
                 for (z, x) in [
                     (20, rest),
@@ -627,15 +648,21 @@ async fn rechnen_2026(
 
 /// What car.post_private_use books per month (est-kfz-017): the months of the 1 percent rule in the
 /// year and the Buchung of one month, or the question that keeps it from booking.
-fn buchung_bericht(sp: Sprache, p: &Parameter, c: &ba::Car, r: &ba::CarResult, vorsteuer: Option<&str>) -> Result<Value, Error> {
+fn buchung_bericht(
+    sp: Sprache,
+    p: &Parameter,
+    c: &ba::Car,
+    r: &ba::CarResult,
+    vorsteuer: Option<bool>,
+) -> Result<Value, Error> {
     let Some(v) = vorsteuer else {
         return Ok(json!({ "key": "car.acquired_with_vorsteuer", "question": tx(
             sp,
-            "Did you deduct the Vorsteuer when the car was acquired (yes or no)?",
-            "Hast du beim Kauf des Fahrzeugs die Vorsteuer abgezogen (yes oder no)?",
+            "Did you deduct the Vorsteuer when the car was acquired?",
+            "Hast du beim Kauf des Fahrzeugs die Vorsteuer abgezogen?",
         ) }));
     };
-    match ba::private_use_booking(p, c, r, v == "yes").map_err(fehlt)? {
+    match ba::private_use_booking(p, c, r, v).map_err(fehlt)? {
         Err(o) => Ok(json!({ "key": "car.method", "question": tx(sp, o.text_en, o.text) })),
         Ok(b) => {
             // The last full months of the year in the Betriebsvermögen.

@@ -43,7 +43,9 @@ fn betrag(v: &Value) -> Result<Betrag, Error> {
 }
 
 fn monatsende(m: NaiveDate) -> NaiveDate {
-    m.checked_add_months(Months::new(1)).and_then(|d| d.pred_opt()).unwrap_or(m)
+    m.checked_add_months(Months::new(1))
+        .and_then(|d| d.pred_opt())
+        .unwrap_or(m)
 }
 
 pub struct CarPostPrivateUse;
@@ -69,14 +71,24 @@ impl Command for CarPostPrivateUse {
             .next_de("Die private Nutzung eines Gesellschafters selbst buchen, nachdem ihre Behandlung entschieden ist"));
         }
         let x = crate::euer_befehle::rechnen(ctx, p.year, None).await?;
-        let offen: Vec<&crate::jahr_meldung::Frage> =
-            x.rueckfragen.iter().filter(|f| f.schluessel.starts_with("car.")).collect();
+        let offen: Vec<&crate::jahr_meldung::Frage> = x
+            .rueckfragen
+            .iter()
+            .filter(|f| f.schluessel.starts_with("car."))
+            .collect();
         let bericht = x.abzug.get("car_booking").cloned();
         let frage = |k: &str, q: &str| {
-            Error::new(Code::Validation, format!("the car's private use cannot be booked yet: {q}"))
-                .de(format!("Die private Nutzung des Fahrzeugs kann noch nicht gebucht werden: {q}"))
-                .next(format!("Answer {k} with filing.set_input (einnahmenueberschussrechnung)."))
-                .next_de("Die Frage zum Fahrzeug in der Einnahmenüberschussrechnung beantworten")
+            Error::new(
+                Code::Validation,
+                format!("the car's private use cannot be booked yet: {q}"),
+            )
+            .de(format!(
+                "Die private Nutzung des Fahrzeugs kann noch nicht gebucht werden: {q}"
+            ))
+            .next(format!(
+                "Answer {k} with filing.set_input (einnahmenueberschussrechnung)."
+            ))
+            .next_de("Die Frage zum Fahrzeug in der Einnahmenüberschussrechnung beantworten")
         };
         if let Some(f) = offen.first() {
             return Err(frage(&f.schluessel, &f.frage));
@@ -90,7 +102,10 @@ impl Command for CarPostPrivateUse {
         if let Some(q) = b["question"].as_str() {
             return Err(frage(b["key"].as_str().unwrap_or("car.method"), q));
         }
-        let (mit, ohne) = (betrag(&b["booking"]["with_vat"])?, betrag(&b["booking"]["without_vat"])?);
+        let (mit, ohne) = (
+            betrag(&b["booking"]["with_vat"])?,
+            betrag(&b["booking"]["without_vat"])?,
+        );
         let bis = p.until.unwrap_or_else(|| ctx.heute());
         let betrieb = decuma_buchhaltung::betrieb(ctx, None).await?;
         let mut out = PrivateUsePosted {
@@ -99,7 +114,9 @@ impl Command for CarPostPrivateUse {
             unchanged: vec![],
         };
         for m in b["months"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            let erster: NaiveDate = format!("{m}-01").parse().map_err(|_| Error::new(Code::Internal, "month"))?;
+            let erster: NaiveDate = format!("{m}-01")
+                .parse()
+                .map_err(|_| Error::new(Code::Internal, "month"))?;
             let tag = monatsende(erster);
             if tag > bis {
                 continue;

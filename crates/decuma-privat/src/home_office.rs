@@ -60,12 +60,13 @@ pub struct HomeOfficeDays {
 
 /// The newest stored input of a Person for a year.
 pub async fn stored(ctx: &mut Ctx, person: Uuid, jahr: i32) -> Result<Option<DaysSplit>, Error> {
-    let w: Option<serde_json::Value> =
-        sqlx::query_scalar("select werte from home_office_days where person_id = $1 and jahr = $2 order by nr desc limit 1")
-            .bind(person)
-            .bind(jahr)
-            .fetch_optional(ctx.db())
-            .await?;
+    let w: Option<serde_json::Value> = sqlx::query_scalar(
+        "select werte from home_office_days where person_id = $1 and jahr = $2 order by nr desc limit 1",
+    )
+    .bind(person)
+    .bind(jahr)
+    .fetch_optional(ctx.db())
+    .await?;
     w.map(serde_json::from_value).transpose().map_err(internal)
 }
 
@@ -117,7 +118,11 @@ impl Command for HomeOfficeSetDays {
                 "Diese Person hat mehr als einen Betrieb: Gib die Tagespauschale je Betrieb in der Einnahmenüberschussrechnung an.",
             ));
         }
-        let tage_im_jahr = if NaiveDate::from_ymd_opt(p.year, 2, 29).is_some() { 366 } else { 365 };
+        let tage_im_jahr = if NaiveDate::from_ymd_opt(p.year, 2, 29).is_some() {
+            366
+        } else {
+            365
+        };
         let a = p.assigned.map(|a| (a.business, a.employment));
         if [p.only_employment, p.only_business, p.shared].iter().any(|d| *d < 0)
             || a.is_some_and(|(b, e)| b < 0 || e < 0)

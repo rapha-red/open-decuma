@@ -207,6 +207,17 @@ pub async fn rechnen_bis(
             .fetch_all(ctx.db())
             .await?;
     let zahlbuchungen: BTreeSet<Uuid> = zahlungen.iter().filter(|z| z.0 != z.1).map(|z| z.0).collect();
+    // The private use of a car (car.post_private_use) and its Storno move no money: they count on their day.
+    let kfz: BTreeSet<Uuid> = sqlx::query_scalar(
+        "select b.id from buchung b where b.betrieb_id = $1 and (b.erfassung ? $2
+            or exists(select 1 from buchung o where o.id = b.storno_von and o.erfassung ? $2))",
+    )
+    .bind(betrieb)
+    .bind(crate::car_private_use::MARKER)
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
     let mut je: BTreeMap<Uuid, (NaiveDate, Option<Value>, Vec<_>)> = BTreeMap::new();
     for (id, d, erf, k, s, b, st, rolle) in zeilen {
         je.entry(id).or_insert((d, erf, vec![])).2.push((k, s, b, st, rolle));
@@ -225,11 +236,10 @@ pub async fn rechnen_bis(
             .filter(|x| matches!(rolle(&x.0).as_deref(), Some("forderungen" | "verbindlichkeiten")))
             .map(|x| x.2)
             .reduce(|a, b| a + b);
-        // The private use of a car (car.post_private_use) moves no money: it counts on its day.
         let geld = l
             .iter()
             .any(|x| matches!(rolle(&x.0).as_deref(), Some("bank" | "kasse" | "privateinlage")))
-            || erfassung.as_ref().is_some_and(|e| e.get(crate::car_private_use::MARKER).is_some());
+            || kfz.contains(id);
         // (day, share of the Buchung paid that day).
         let anteile: Vec<(NaiveDate, Betrag)> = match op {
             Some(brutto) if !brutto.is_zero() => zahlungen

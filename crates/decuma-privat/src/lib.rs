@@ -700,7 +700,8 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
         // The one input of both sides replaces the Homeoffice days of the employment (est-az-014);
         // while a question is open the Anlage N gets none.
         if let Some(x) = home_office::stored(ctx, *id, jahr).await? {
-            let r = decuma_einkommensteuer::betriebsausgaben::days_split(&parameter(ctx, jahr).await?, &x).map_err(internal)?;
+            let r = decuma_einkommensteuer::betriebsausgaben::days_split(&parameter(ctx, jahr).await?, &x)
+                .map_err(internal)?;
             p.tage_zu_hause = if r.anlage_n.is_some() { r.days_anlage_n } else { 0 };
             let i = personen.len();
             p.offen.extend(r.questions.into_iter().map(|o| o.fuer(i)));

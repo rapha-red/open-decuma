@@ -843,8 +843,14 @@ fn days_split_cut_on_the_side_named() {
         cut: Some(cut),
     };
     let r = days_split(&p, &x(CutSide::Employment)).unwrap();
-    assert_eq!((r.days_anlage_n, r.anlage_n, r.days_euer, r.euer), (100, Some(Decimal::from(600)), 110, Some(Decimal::from(660))));
+    assert_eq!(
+        (r.days_anlage_n, r.anlage_n, r.days_euer, r.euer),
+        (100, Some(Decimal::from(600)), 110, Some(Decimal::from(660)))
+    );
     assert!(r.questions.is_empty());
     let r = days_split(&p, &x(CutSide::Business)).unwrap();
-    assert_eq!((r.anlage_n, r.euer), (Some(Decimal::from(660)), Some(Decimal::from(600))));
+    assert_eq!(
+        (r.anlage_n, r.euer),
+        (Some(Decimal::from(660)), Some(Decimal::from(600)))
+    );
 }
