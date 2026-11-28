@@ -11448,6 +11448,11 @@ export interface components {
             eigenbeleg?: unknown;
             /** Format: date-time */
             eingang_am: string;
+            /**
+             * @description The Hinweise of a read Beleg: the flags of its reading and the findings of the checks on
+             *     its current Belegdaten.
+             */
+            hints: components["schemas"]["Hint"][];
             /** @description Every record, newest first. */
             history: components["schemas"]["Belegdaten"][];
             /** @description SHA-256 over the ordered page hashes, hex. */
@@ -11460,6 +11465,11 @@ export interface components {
              *     answer then; reading it again may succeed) or `final`.
              */
             reading_failure?: string | null;
+            /**
+             * @description What the last reading of the port told beside the fields (`filled`, `question`,
+             *     `not_a_beleg`, `recapture`, `flagged`); null without a reading.
+             */
+            reading_outcome?: components["schemas"]["ReadingOutcome"] | null;
             replaced: string[];
             /** @description Booked without Vorsteuer, waiting for the corrected invoice: the missing details. */
             wartet_auf_berichtigung?: string | null;
@@ -11511,7 +11521,7 @@ export interface components {
              */
             size: number;
         };
-        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg" | "lohnsteuerbescheinigung") | "kontoauszug" | "versicherungsbescheinigung" | "spendenquittung" | "handwerkerrechnung" | "mietunterlage" | "rentenbescheinigung" | "betriebsunterlage";
+        Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg" | "lohnsteuerbescheinigung") | "kontoauszug" | "versicherungsbescheinigung" | "spendenquittung" | "handwerkerrechnung" | "mietunterlage" | "rentenbescheinigung" | "betriebsunterlage" | "credit_note" | "dunning_notice" | "bewirtung_beleg";
         /** @description One record of Belegdaten. */
         Belegdaten: {
             /** Format: uuid */
@@ -13252,6 +13262,10 @@ export interface components {
              *     exchange_rate.record and this rueckfrage_id.
              */
             currency?: string | null;
+            /** @description reading_question: the Belegdaten field the answer is written to. */
+            field?: string | null;
+            /** @description reading_question: the answer is typed in (`question.answer` with the text as `answer`). */
+            free_text: boolean;
             kind: string;
             month?: string | null;
             /**
@@ -13260,6 +13274,8 @@ export interface components {
              *     answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
              */
             proposal?: components["schemas"]["AntwortVorschlag"] | null;
+            /** @description reading_question: the answer the reading proposes, to preselect. */
+            proposed_answer?: string | null;
             question: string;
             /** Format: uuid */
             question_id: string;
@@ -15176,6 +15192,8 @@ export interface components {
             /** Format: uuid */
             question_id: string;
         };
+        /** @description The closed set of flags; each has its fixed sentence in the open layer. */
+        FlagCode: ("useful_life_choice" | "description_too_vague" | "already_paid" | "handwritten_addition" | "invoice_to_request") | "image_part_differs" | "tax_shown_without_basis";
         FlagState: {
             description: string;
             name: string;
@@ -16219,6 +16237,12 @@ export interface components {
         } | {
             /** @constant */
             quelle: "gewaehlt";
+        };
+        /** @description A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks. */
+        Hint: {
+            code: string;
+            field?: string | null;
+            text: string;
         };
         HinweisNorm: {
             norm: string;
@@ -19355,6 +19379,8 @@ export interface components {
             reason?: string | null;
             rows: string;
         };
+        /** @enum {string} */
+        NotABelegKind: "private_photo" | "advertising" | "empty_page" | "other";
         NurImBescheid: {
             bescheid: string | number;
             name: string;
@@ -20411,6 +20437,17 @@ export interface components {
             abgerufen_am: string;
             url: string;
         };
+        /** @enum {string} */
+        QuestionKind: "supply_date" | "tax_amount" | "category" | "asset_kind" | "hospitality" | "document_kind";
+        /**
+         * @description One answer of a reading question: the key is a value of the field, the texts are what the
+         *     Beleg shows (an amount, a date, a name).
+         */
+        QuestionOption: {
+            key: string;
+            text_de: string;
+            text_en: string;
+        };
         Rahmen: {
             /** Format: date */
             abschlussstichtag: string;
@@ -20473,6 +20510,55 @@ export interface components {
         ReadAgainPayload: {
             /** Format: uuid */
             beleg_id: string;
+        };
+        /** @description A topic of the Beleg the software points out and never decides. */
+        ReadingFlag: {
+            code: components["schemas"]["FlagCode"];
+            field?: string | null;
+        };
+        /** @description The outcome of one reading, beside its fields. */
+        ReadingOutcome: {
+            /** @constant */
+            outcome: "filled";
+        } | components["schemas"]["ReadingQuestion"] | {
+            /** @constant */
+            outcome: "not_a_beleg";
+            reason: components["schemas"]["NotABelegKind"];
+        } | {
+            /** @constant */
+            outcome: "recapture";
+            /**
+             * Format: uint
+             * @description 1-based.
+             */
+            page: number;
+            /** @description A `CaptureProblem` code of the quality gate (`blurred`, `cut_off`, ...). */
+            problem: string;
+        } | {
+            flags: components["schemas"]["ReadingFlag"][];
+            /** @constant */
+            outcome: "flagged";
+        };
+        /** @description A question the reading could not settle, typed. */
+        ReadingQuestion: {
+            /**
+             * @description The Belegdaten field it is about (`leistungsdatum`, `zeilen[0].kategorie`); the answer is
+             *     written there.
+             */
+            field?: string | null;
+            /**
+             * @description The answer is typed in (what the law wants in words).
+             * @default false
+             */
+            free_text?: boolean;
+            kind: components["schemas"]["QuestionKind"];
+            /**
+             * @description The answers to choose from; each key is the value written to `field`.
+             * @default []
+             */
+            options?: components["schemas"]["QuestionOption"][];
+            /** @description The option key to preselect. */
+            proposed?: string | null;
         };
         ReceiptMethod: "customer_payment" | "available_balance" | "bank_credit";
         Rechnung: {
@@ -23587,6 +23673,8 @@ export interface components {
             created_at: string;
             created_by: unknown;
             done?: components["schemas"]["Erledigt"] | null;
+            /** @description The Hinweise of its Belege (`belege[].hints`), each once. */
+            hints: components["schemas"]["Hint"][];
             next_step: components["schemas"]["EingangSchritt"];
             /** Format: date-time */
             posted_at?: string | null;

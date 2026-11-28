@@ -6992,6 +6992,13 @@
             "format": "date-time",
             "type": "string"
           },
+          "hints": {
+            "description": "The Hinweise of a read Beleg: the flags of its reading and the findings of the checks on\nits current Belegdaten.",
+            "items": {
+              "$ref": "#/components/schemas/Hint"
+            },
+            "type": "array"
+          },
           "history": {
             "description": "Every record, newest first.",
             "items": {
@@ -7020,6 +7027,17 @@
               "null"
             ]
           },
+          "reading_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the last reading of the port told beside the fields (`filled`, `question`,\n`not_a_beleg`, `recapture`, `flagged`); null without a reading."
+          },
           "replaced": {
             "items": {
               "format": "uuid",
@@ -7044,7 +7062,8 @@
           "replaced",
           "history",
           "buchungen",
-          "can_read_again"
+          "can_read_again",
+          "hints"
         ],
         "type": "object"
       },
@@ -7207,6 +7226,21 @@
           {
             "const": "betriebsunterlage",
             "description": "The Gewinnermittlung and the Bescheide of a Betrieb.",
+            "type": "string"
+          },
+          {
+            "const": "credit_note",
+            "description": "A credit note that corrects an invoice (not the self-billing Gutschrift of § 14 Abs. 2\nSatz 5 UStG): nothing is proposed to book.",
+            "type": "string"
+          },
+          {
+            "const": "dunning_notice",
+            "description": "A Mahnung: no invoice under § 14 UStG, no new claim; nothing is proposed to book.",
+            "type": "string"
+          },
+          {
+            "const": "bewirtung_beleg",
+            "description": "The receipt of a Bewirtung (a restaurant bill); proposed like an invoice.",
             "type": "string"
           }
         ]
@@ -12167,6 +12201,17 @@
               "null"
             ]
           },
+          "field": {
+            "description": "reading_question: the Belegdaten field the answer is written to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "free_text": {
+            "description": "reading_question: the answer is typed in (`question.answer` with the text as `answer`).",
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -12186,6 +12231,13 @@
               }
             ],
             "description": "bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes\nwith its reason in the reader's language; it takes effect only when the person\nanswers with it (bank_transaction.clarify with the Eigenbeleg, question.answer)."
+          },
+          "proposed_answer": {
+            "description": "reading_question: the answer the reading proposes, to preselect.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "question": {
             "type": "string"
@@ -12212,7 +12264,8 @@
           "question",
           "antworten",
           "state",
-          "rows"
+          "rows",
+          "free_text"
         ],
         "type": "object"
       },
@@ -17810,6 +17863,31 @@
         ],
         "type": "object"
       },
+      "FlagCode": {
+        "description": "The closed set of flags; each has its fixed sentence in the open layer.",
+        "oneOf": [
+          {
+            "enum": [
+              "useful_life_choice",
+              "description_too_vague",
+              "already_paid",
+              "handwritten_addition",
+              "invoice_to_request"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "image_part_differs",
+            "description": "The picture part of a hybrid invoice differs from its data.",
+            "type": "string"
+          },
+          {
+            "const": "tax_shown_without_basis",
+            "description": "A tax amount the issuer may not show.",
+            "type": "string"
+          }
+        ]
+      },
       "FlagState": {
         "properties": {
           "description": {
@@ -20968,6 +21046,28 @@
             "type": "object"
           }
         ]
+      },
+      "Hint": {
+        "description": "A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "type": "object"
       },
       "HinweisNorm": {
         "properties": {
@@ -30406,6 +30506,15 @@
         ],
         "type": "object"
       },
+      "NotABelegKind": {
+        "enum": [
+          "private_photo",
+          "advertising",
+          "empty_page",
+          "other"
+        ],
+        "type": "string"
+      },
       "NurImBescheid": {
         "properties": {
           "bescheid": {
@@ -33773,6 +33882,37 @@
         ],
         "type": "object"
       },
+      "QuestionKind": {
+        "enum": [
+          "supply_date",
+          "tax_amount",
+          "category",
+          "asset_kind",
+          "hospitality",
+          "document_kind"
+        ],
+        "type": "string"
+      },
+      "QuestionOption": {
+        "description": "One answer of a reading question: the key is a value of the field, the texts are what the\nBeleg shows (an amount, a date, a name).",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text_de": {
+            "type": "string"
+          },
+          "text_en": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text_de",
+          "text_en"
+        ],
+        "type": "object"
+      },
       "Rahmen": {
         "properties": {
           "abschlussstichtag": {
@@ -33995,6 +34135,157 @@
         },
         "required": [
           "beleg_id"
+        ],
+        "type": "object"
+      },
+      "ReadingFlag": {
+        "description": "A topic of the Beleg the software points out and never decides.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/FlagCode"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "ReadingOutcome": {
+        "description": "The outcome of one reading, beside its fields.",
+        "oneOf": [
+          {
+            "description": "The fields are all there is.",
+            "properties": {
+              "outcome": {
+                "const": "filled",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/components/schemas/ReadingQuestion",
+            "description": "The one thing the provider could not settle: it becomes a question of the case; answering\nit writes the field and continues the case.",
+            "properties": {
+              "outcome": {
+                "const": "question",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The file is no business document: no Belegdaten are written, nothing is proposed.",
+            "properties": {
+              "outcome": {
+                "const": "not_a_beleg",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NotABelegKind"
+              }
+            },
+            "required": [
+              "outcome",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A page passed the quality gate but cannot be read (a fold over the amount, a cut edge): the\nBeleg stays unread and the person is asked to capture the page again.",
+            "properties": {
+              "outcome": {
+                "const": "recapture",
+                "type": "string"
+              },
+              "page": {
+                "description": "1-based.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "problem": {
+                "description": "A `CaptureProblem` code of the quality gate (`blurred`, `cut_off`, ...).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "page",
+              "problem"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Topics the software must point out and never decide, shown beside the fields.",
+            "properties": {
+              "flags": {
+                "items": {
+                  "$ref": "#/components/schemas/ReadingFlag"
+                },
+                "type": "array"
+              },
+              "outcome": {
+                "const": "flagged",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "flags"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ReadingQuestion": {
+        "description": "A question the reading could not settle, typed.",
+        "properties": {
+          "field": {
+            "description": "The Belegdaten field it is about (`leistungsdatum`, `zeilen[0].kategorie`); the answer is\nwritten there.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "free_text": {
+            "default": false,
+            "description": "The answer is typed in (what the law wants in words).",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QuestionKind"
+          },
+          "options": {
+            "default": [],
+            "description": "The answers to choose from; each key is the value written to `field`.",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOption"
+            },
+            "type": "array"
+          },
+          "proposed": {
+            "description": "The option key to preselect.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -43035,6 +43326,13 @@
               }
             ]
           },
+          "hints": {
+            "description": "The Hinweise of its Belege (`belege[].hints`), each once.",
+            "items": {
+              "$ref": "#/components/schemas/Hint"
+            },
+            "type": "array"
+          },
           "next_step": {
             "$ref": "#/components/schemas/EingangSchritt"
           },
@@ -43084,7 +43382,8 @@
           "belege",
           "questions",
           "buchungen",
-          "next_step"
+          "next_step",
+          "hints"
         ],
         "type": "object"
       },

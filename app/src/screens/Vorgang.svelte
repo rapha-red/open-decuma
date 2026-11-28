@@ -212,6 +212,8 @@
   // The Rückfragen about the Kleinunternehmer limit take a reason; the one of a Bankumsatz
   // without Beleg is answered in its Abgleich (`bank_transaction.clarify`).
   let grund = $state('')
+  /** The typed answer of a reading_question with free_text. */
+  let frei = $state('')
   const mitGrund = $derived(!!offen?.kind.startsWith('kleinunternehmer_'))
   const umsatz = $derived(offen?.kind === 'bankumsatz_ohne_beleg' ? (v?.bank_transaction_id ?? null) : null)
   // "Der Beleg folgt" needs no further data: answered right here; the rest is the Abgleich.
@@ -326,7 +328,7 @@
   const zustand = $derived(v ? (nachRueckfrage ? t('grund.rueckfrage_beantwortet') : t(`zustand.${v.state}` as Key)) : '')
   const beantwortet = $derived(v?.questions.filter((r) => r.state === 'beantwortet') ?? [])
   /** The answer as the person chose it. */
-  const antwortText = (r: Vorgang['questions'][number]) => r.antworten.find((a) => a.code === r.answer)?.text ?? (r.answer === 'datiert' ? t('vorgang.antwort.datiert') : r.answer === 'kurs_erfasst' ? t('vorgang.antwort.kurs') : r.answer === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
+  const antwortText = (r: Vorgang['questions'][number]) => r.antworten.find((a) => a.code === r.answer)?.text ?? (r.free_text ? (r.answer ?? '') : r.answer === 'datiert' ? t('vorgang.antwort.datiert') : r.answer === 'kurs_erfasst' ? t('vorgang.antwort.kurs') : r.answer === 'entschieden' ? t('vorgang.antwort.entschieden') : '')
 </script>
 
   {#snippet kopfFelder(keys: readonly (typeof KOPF)[number][])}
@@ -461,8 +463,14 @@
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
-                {#each offen.antworten as a (a.code)}<button type="button" class={offen.proposal?.answer === a.code ? 'btn primary' : 'btn'} aria-pressed={offen.proposal?.answer === a.code} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
+                {#each offen.antworten as a (a.code)}{@const vor = (offen.proposal?.answer ?? offen.proposed_answer) === a.code}<button type="button" class={vor ? 'btn primary' : 'btn'} aria-pressed={vor} disabled={busy} onclick={() => antworten(a.code)}>{a.text}</button>{/each}
               </div>
+              {#if offen.free_text}
+                <form class="actions left" data-testid="freie-antwort" onsubmit={(e) => (e.preventDefault(), antworten(frei.trim()))}>
+                  <label class="field"><span>{t('lesen.antwort')}</span><input bind:value={frei} required autocomplete="off" /></label>
+                  <button class="btn primary unten" disabled={busy || !frei.trim()}>{t('lesen.antworten')}</button>
+                </form>
+              {/if}
             {/if}
           </div>
         {:else if beleg?.can_read_again && !privat()}
@@ -477,6 +485,12 @@
           <Naechster text={leer ? t('vorgang.neu.schritt') : v.next_step.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.case_id, von: location.hash.slice(1) })} attn />
         {:else if v.next_step.code !== 'keiner'}
           <Naechster text={v.next_step.text} attn={v.next_step.code !== 'korrigieren'} />
+        {/if}
+
+        {#if v.hints.length && !gebucht}
+          <ul class="plain hinweise" aria-label={t('lesen.hinweise')} data-testid="hinweise">
+            {#each v.hints as h (h.code + (h.field ?? ''))}<li class="note">{h.text}</li>{/each}
+          </ul>
         {/if}
 
         {#if v.proposal && !gebucht}

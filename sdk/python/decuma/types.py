@@ -1372,11 +1372,13 @@ class Beleg(TypedDict):
     dublette_von: NotRequired[str | None]
     eigenbeleg: NotRequired[Any]
     eingang_am: str
+    hints: list[Hint]
     history: list[Belegdaten]
     identitaet: str
     number: int
     pages: list[SeiteInfo]
     reading_failure: NotRequired[str | None]
+    reading_outcome: NotRequired[ReadingOutcome | None]
     replaced: list[str]
     wartet_auf_berichtigung: NotRequired[str | None]
 
@@ -2389,9 +2391,12 @@ class EingangRueckfrage(TypedDict):
     answer: NotRequired[str | None]
     antworten: list[EingangSchritt]
     currency: NotRequired[str | None]
+    field: NotRequired[str | None]
+    free_text: bool
     kind: str
     month: NotRequired[str | None]
     proposal: NotRequired[AntwortVorschlag | None]
+    proposed_answer: NotRequired[str | None]
     question: str
     question_id: str
     rows: list[VorgelegteZeile]
@@ -4141,6 +4146,13 @@ class HerkunftEntscheidung(TypedDict):
 class HerkunftGewaehlt(TypedDict):
     "Chosen by the person in the Rückfrage `kategorie_waehlen`."
     quelle: Literal["gewaehlt"]
+
+
+class Hint(TypedDict):
+    "A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks."
+    code: str
+    field: NotRequired[str | None]
+    text: str
 
 
 class HinweisNorm(TypedDict):
@@ -6701,6 +6713,13 @@ class Quelle(TypedDict):
     url: str
 
 
+class QuestionOption(TypedDict):
+    "One answer of a reading question: the key is a value of the field, the texts are what the\nBeleg shows (an amount, a date, a name)."
+    key: str
+    text_de: str
+    text_en: str
+
+
 class Rahmen(TypedDict):
     abschlussstichtag: str
     amount: NotRequired[Decimal | str | None]
@@ -6737,6 +6756,50 @@ class ReadAgain(TypedDict):
 
 class ReadAgainPayload(TypedDict):
     beleg_id: str
+
+
+class ReadingFlag(TypedDict):
+    "A topic of the Beleg the software points out and never decides."
+    code: FlagCode
+    field: NotRequired[str | None]
+
+
+class ReadingOutcomeFilled(TypedDict):
+    "The fields are all there is."
+    outcome: Literal["filled"]
+
+
+class ReadingOutcomeQuestion(TypedDict):
+    "The one thing the provider could not settle: it becomes a question of the case; answering\nit writes the field and continues the case."
+    outcome: Literal["question"]
+
+
+class ReadingOutcomeNotABeleg(TypedDict):
+    "The file is no business document: no Belegdaten are written, nothing is proposed."
+    outcome: Literal["not_a_beleg"]
+    reason: NotABelegKind
+
+
+class ReadingOutcomeRecapture(TypedDict):
+    "A page passed the quality gate but cannot be read (a fold over the amount, a cut edge): the\nBeleg stays unread and the person is asked to capture the page again."
+    outcome: Literal["recapture"]
+    page: int
+    problem: str
+
+
+class ReadingOutcomeFlagged(TypedDict):
+    "Topics the software must point out and never decide, shown beside the fields."
+    flags: list[ReadingFlag]
+    outcome: Literal["flagged"]
+
+
+class ReadingQuestion(TypedDict):
+    "A question the reading could not settle, typed."
+    field: NotRequired[str | None]
+    free_text: NotRequired[bool]
+    kind: QuestionKind
+    options: NotRequired[list[QuestionOption]]
+    proposed: NotRequired[str | None]
 
 
 class Rechnung(TypedDict):
@@ -8574,6 +8637,7 @@ class Vorgang(TypedDict):
     created_at: str
     created_by: Any
     done: NotRequired[Erledigt | None]
+    hints: list[Hint]
     next_step: EingangSchritt
     posted_at: NotRequired[str | None]
     posted_by: NotRequired[Any]
@@ -9381,7 +9445,7 @@ Bedingung = BedingungAll | BedingungEines | BedingungNicht | BedingungFeld
 BefehlPruefenErgebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
 Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug", "kassenfuehrung"]
 Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
-Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage"]
+Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage", "credit_note", "dunning_notice", "bewirtung_beleg"]
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
 Besteuerung = Literal["soll", "ist_umsatz", "ist_befreiung", "ist_freier_beruf"]
 Besteuerungsart = Literal["ist", "soll"]
@@ -9407,6 +9471,7 @@ ErtragsteuerHerkunft = Literal["berechnet", "angabe", "markierung", "rechenschri
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
 Feldtyp = Literal["text", "betrag", "datum", "id"]
+FlagCode = Literal["useful_life_choice", "description_too_vague", "already_paid", "handwritten_addition", "invoice_to_request", "image_part_differs", "tax_shown_without_basis"]
 Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
 Format = Literal["json", "csv", "pdf", "xlsx"]
@@ -9438,6 +9503,7 @@ Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerlich
 Mcp = Literal["aus", "an", "oauth"]
 MitbenutzungZuordnung = Literal["ganz", "anteilig", "keine"]
 MonatArt = Literal["angestellte", "geschaeftsfuehrer", "minijob"]
+NotABelegKind = Literal["private_photo", "advertising", "empty_page", "other"]
 Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 Nutzungsart = Literal["laufend", "gegenstand"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
@@ -9450,6 +9516,8 @@ PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangib
 ProduktArt = Literal["leistung", "lieferung"]
 ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year", "full_year"]
 ProofKind = Literal["authority_certificate", "other"]
+QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind"]
+ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
 ReceiptMethod = Literal["customer_payment", "available_balance", "bank_credit"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]

@@ -1,6 +1,9 @@
 // Texts of the capture round (reading again, the proposed Kategorie). Same shape as strings.ts.
 export const ERFASSUNG = {
   'lesen.erneut': { de: 'Erneut lesen', en: 'Read again' },
+  'lesen.antwort': { de: 'Deine Antwort', en: 'Your answer' },
+  'lesen.antworten': { de: 'Antworten', en: 'Answer' },
+  'lesen.hinweise': { de: 'Hinweise zum Beleg', en: 'Notes on the Beleg' },
   'lesen.fehlgeschlagen': { de: 'Der Beleg konnte gerade nicht gelesen werden. Lies ihn erneut oder erfasse seine Daten.', en: 'The Beleg could not be read just now. Read it again or enter its data.' },
   'lesen.ungelesen': { de: 'Der Beleg ist noch nicht gelesen. Lies ihn erneut oder erfasse seine Daten.', en: 'The Beleg is not read yet. Read it again or enter its data.' },
   'lesen.erneut.ok': { de: 'Beleg gelesen.', en: 'Beleg read.' },
