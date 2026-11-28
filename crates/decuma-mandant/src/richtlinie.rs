@@ -193,6 +193,9 @@ pub fn ist_lohn(name: &str) -> bool {
         || name.starts_with("contribution_estimate.")
 }
 
+/// Exports that hold every row of the books, payroll included.
+const VOLLSTAENDIGE_EXPORTE: &[&str] = &["mandant.export", "datev.export", "check.export", "beleg.export_zip"];
+
 /// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
 /// every payroll entry, Commands and queries alike (Lohn 1, ADR 0040), and for a Command the
 /// right of its class: `freigabe` for the class filing, `verwalten` for administration,
@@ -200,8 +203,10 @@ pub fn ist_lohn(name: &str) -> bool {
 /// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
 pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     let mut r = vec![];
-    // The export of the whole Mandant holds the payroll tables and their Command-Log entries.
-    if ist_lohn(entry.name) || entry.name == "mandant.export" {
+    // The complete exports hold payroll rows: the export of the whole Mandant (the payroll tables
+    // and their Command-Log entries), the DATEV Buchungsstapel, the audit export and the ZIP of
+    // every Beleg. Complete by their purpose, so not filtered but refused without "Sieht Lohn".
+    if ist_lohn(entry.name) || VOLLSTAENDIGE_EXPORTE.contains(&entry.name) {
         r.push("lohn");
     }
     if entry.kind == Kind::Query {
@@ -335,6 +340,26 @@ async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<
 pub async fn sieht_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
     let (actor, target) = (ctx.actor.clone(), ctx.target);
     Ok(grenze(ctx.db(), &actor, target).await?.is_none_or(|r| r.lohn))
+}
+
+/// The payroll rows the Actor of the context may not read one by one (ADR 0040), with the payroll
+/// month of each; empty with "Sieht Lohn". The one filter of every read of Buchungen and Belege:
+/// the Buchungen of a payroll run, the payroll payments, their Stornos, and the Eigenbelege of the
+/// runs. Aggregates (Salden, reports) count them all.
+pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, chrono::NaiveDate>, Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(Default::default());
+    }
+    let rows: Vec<(Uuid, chrono::NaiveDate)> = sqlx::query_as(
+        "with l as (select unnest(buchungen) as id, monat from lohnlauf
+                    union all select buchung_id, monat from lohn_zahlung)
+         select id, monat from l
+         union all select b.id, l.monat from buchung b join l on l.id = b.storno_von
+         union all select beleg_id, monat from lohnlauf",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// Whether the Actor of the context may give a Freigabe: a human of the Mandant who is the

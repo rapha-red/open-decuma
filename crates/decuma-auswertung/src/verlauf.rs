@@ -240,7 +240,14 @@ impl Command for VerlaufListe {
     type Payload = Listenabfrage;
     type Output = Liste<Verlaufseintrag>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Verlaufseintrag>, Error> {
-        let zeilen: Vec<Verlaufseintrag> = eintraege(ctx, None).await?.into_iter().map(|(e, _, _)| e).collect();
+        // A payroll entry only with "Sieht Lohn" (as history.get): it names the payroll Buchungen.
+        let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
+        let zeilen: Vec<Verlaufseintrag> = eintraege(ctx, None)
+            .await?
+            .into_iter()
+            .map(|(e, _, _)| e)
+            .filter(|e| lohn || !decuma_mandant::richtlinie::ist_lohn(&e.command))
+            .collect();
         q.anwenden(zeilen, &VERLAUF)
     }
 }

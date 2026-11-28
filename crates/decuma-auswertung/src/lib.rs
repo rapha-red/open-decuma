@@ -2191,22 +2191,38 @@ impl Command for Liquiditaet {
         }
         // Payroll: every item of a settled month not recorded or matched as paid (net wages and
         // contributions as Verbindlichkeiten, the Lohnsteuer with the taxes), overdue ones today.
+        // Without "Sieht Lohn" one neutral line per day and kind with the sum, no recipient.
+        let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
         if let Ok(z) = decuma_lohn::zahlung::offene_posten(ctx, b.betrieb, ende).await {
-            posten.extend(z.into_iter().map(|x| {
-                Zahlungsposten {
-                    art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer {
-                        "meldung"
-                    } else {
-                        "verbindlichkeit"
-                    }
-                    .into(),
-                    datum: x.faellig.unwrap_or(ende).max(start),
-                    betrag: x.betrag,
-                    text: x.empfaenger,
+            let mut neutral: BTreeMap<(NaiveDate, String), Betrag> = BTreeMap::new();
+            let z = z.into_iter().map(|x| Zahlungsposten {
+                art: if x.gruppe == decuma_lohn::zahlung::Gruppe::Lohnsteuer {
+                    "meldung"
+                } else {
+                    "verbindlichkeit"
+                }
+                .into(),
+                datum: x.faellig.unwrap_or(ende).max(start),
+                betrag: x.betrag,
+                text: x.empfaenger,
+                posten_id: None,
+                meldung: None,
+            });
+            if lohn {
+                posten.extend(z);
+            } else {
+                for p in z {
+                    *neutral.entry((p.datum, p.art)).or_default() += p.betrag;
+                }
+                posten.extend(neutral.into_iter().map(|((datum, art), betrag)| Zahlungsposten {
+                    art,
+                    datum,
+                    betrag,
+                    text: "Lohn".into(),
                     posten_id: None,
                     meldung: None,
-                }
-            }));
+                }));
+            }
         }
         posten.sort_by_key(|p| p.datum);
         let mut stand = bestand.betrag;

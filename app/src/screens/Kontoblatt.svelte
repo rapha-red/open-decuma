@@ -34,9 +34,9 @@
         <tr class="unterzeile"><td colspan="5">{t('kontoblatt.anfang')}</td><td class="betrag">{geld(blatt.opening_balance)}</td></tr>
         {#each blatt.rows as z, i (i)}
           <tr>
-            <td class="mono">{z.number}</td>
+            <td class="mono">{z.number ?? ''}</td>
             <td>{datum(z.date)}</td>
-            <td><a href={dorthin(`/auswertungen/journal/${z.buchung_id}`)}>{z.text}</a></td>
+            <td>{#if z.buchung_id}<a href={dorthin(`/auswertungen/journal/${z.buchung_id}`)}>{z.text}</a>{:else}{z.text}{/if}</td>
             <td class="betrag">{z.soll ? geld(z.soll) : ''}</td>
             <td class="betrag">{z.haben ? geld(z.haben) : ''}</td>
             <td class="betrag">{geld(z.saldo)}</td>

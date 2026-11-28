@@ -2870,15 +2870,18 @@ async fn file_route_follows_the_policy() {
     );
     assert_eq!(i.q(&ohne, &m, "file.get", json!({ "hash": lohn })).await.0, 404);
     assert_eq!(status(fremd, beleg.clone()).await, 404, "foreign Account");
-    let zip = i.ok(&ohne, &m, "beleg.export_zip", json!({})).await;
+    // The ZIP of every Beleg holds payroll: a member with "Sieht Lohn" makes the reference.
+    let (mit, zugriff_mit) = i.mitglied(&t, &m, "mit.lohn@example.org", true).await;
+    let zip = i.ok(&mit, &m, "beleg.export_zip", json!({})).await;
     let zip = zip["download_url"]
         .as_str()
         .unwrap()
         .trim_start_matches("/v1/files/")
         .to_string();
     i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff })).await;
-    assert_eq!(status(ohne.clone(), beleg).await, 404, "revoked member");
-    assert_eq!(status(ohne, zip).await, 404, "a reference made before the revocation");
+    i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff_mit })).await;
+    assert_eq!(status(ohne, beleg).await, 404, "revoked member");
+    assert_eq!(status(mit, zip).await, 404, "a reference made before the revocation");
     i.ende().await;
 }
 
@@ -3016,7 +3019,11 @@ async fn payroll_rows_only_with_sieht_lohn() {
     let (bi, bo) = (blatt(t.clone()).await, blatt(ohne.clone()).await);
     assert_eq!(bi["closing_balance"], bo["closing_balance"], "{bo}");
     assert!(
-        bo["rows"].as_array().unwrap().iter().any(|z| z["text"] == "Lohn 2026-01" && z["buchung_id"].is_null()),
+        bo["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["text"] == "Lohn 2026-01" && z["buchung_id"].is_null()),
         "{bo}"
     );
     i.ende().await;

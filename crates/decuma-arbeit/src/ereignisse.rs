@@ -457,9 +457,17 @@ impl Command for Holen {
         let mehr = rows.len() as i64 > anzahl;
         let rows = &rows[..rows.len().min(anzahl as usize)];
         let cursor = rows.last().map_or(p.nach, |r| r.0);
+        // The Event of a payroll Buchung only with "Sieht Lohn" (the filter of every read).
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         let ereignisse = rows
             .iter()
             .filter(|r| oeffentlich.contains(&r.2.as_str()))
+            .filter(|r| {
+                r.4["buchung_id"]
+                    .as_str()
+                    .and_then(|b| b.parse::<Uuid>().ok())
+                    .is_none_or(|b| !verborgen.contains_key(&b))
+            })
             .filter(|r| p.typen.is_empty() || p.typen.contains(&r.2))
             .map(|(_, id, typ, at, payload)| Ereignis {
                 id: *id,

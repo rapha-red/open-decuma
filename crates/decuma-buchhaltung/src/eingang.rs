@@ -1700,6 +1700,10 @@ async fn reading_offered(ctx: &mut Ctx) -> Result<bool, Error> {
 }
 
 pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error> {
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    if verborgen.contains_key(&id) {
+        return Err(not_found("Beleg", "Diesen Beleg"));
+    }
     let row: Option<BelegRow> = sqlx::query_as(
         "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id from beleg where id = $1",
     )
@@ -1723,11 +1727,12 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         });
     }
     let verlauf = verlauf(ctx, beleg_id).await?;
-    let buchungen: Vec<Uuid> =
+    let mut buchungen: Vec<Uuid> =
         sqlx::query_scalar("select buchung_id from buchung_beleg where beleg_id = $1 order by hinzugefuegt_am")
             .bind(beleg_id)
             .fetch_all(ctx.db())
             .await?;
+    buchungen.retain(|b| !verborgen.contains_key(b));
     let wartet_auf_berichtigung: Option<String> =
         sqlx::query_scalar("select fehlend from berichtigung_erwartet where beleg_id = $1 and zugang is null")
             .bind(beleg_id)
@@ -2245,6 +2250,11 @@ impl Command for BelegeListe {
     type Payload = Listenabfrage;
     type Output = Liste<Belegzeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Belegzeile>, Error> {
+        // Payroll Belege and Buchungen only with "Sieht Lohn" (the filter of every read).
+        let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .into_keys()
+            .collect();
         // A Beleg counts as gebucht while a Buchung cites it that is neither a Storno nor reversed.
         let rows: Vec<BelegListeRow> = sqlx::query_as(
             "select b.id, b.nummer, b.eingang_am, b.vorgang_id, b.eigenbeleg,
@@ -2255,8 +2265,9 @@ impl Command for BelegeListe {
                    and not exists(select 1 from buchung s where s.storno_von = x.id)), '{}'),
                coalesce(v.betrieb_id, (select x.betrieb_id from buchung_beleg bb join buchung x on x.id = bb.buchung_id
                  where bb.beleg_id = b.id order by x.nummer limit 1))
-             from beleg b left join vorgang v on v.id = b.vorgang_id order by b.nummer",
+             from beleg b left join vorgang v on v.id = b.vorgang_id where not b.id = any($1) order by b.nummer",
         )
+        .bind(&verborgen)
         .fetch_all(ctx.db())
         .await?;
         // The money side of the Buchungen: what the Beleg was about; the Posten say whether it is paid.
@@ -2324,7 +2335,7 @@ impl Command for BelegeListe {
                         status: status.into(),
                         warum_offen,
                         vorgang_id,
-                        buchung_ids: buchungen,
+                        buchung_ids: buchungen.into_iter().filter(|b| !verborgen.contains(b)).collect(),
                         betrieb_id,
                     }
                 },
