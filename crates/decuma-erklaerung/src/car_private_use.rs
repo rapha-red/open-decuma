@@ -136,7 +136,8 @@ impl Command for CarPostPrivateUse {
                 continue;
             }
             for (id, _) in frueher {
-                journal::stornieren(ctx, id).await?;
+                // On the day of the month it reverses, so the year of the EÜR and the Voranmeldung see it.
+                journal::stornieren_zum(ctx, id, tag).await?;
                 out.cancelled.push((m.into(), id));
             }
             let plan = journal::plan(ctx, betrieb, tag, false).await?;

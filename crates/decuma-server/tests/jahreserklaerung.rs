@@ -2003,6 +2003,8 @@ async fn car_private_use_booked_monthly() {
         "{r}"
     );
     // A changed basis: Storno and a new Buchung per month, never an edit.
+    // A later statement (the clock stands still in the test; the newest Angabe counts).
+    i._clock.set("2027-03-01T10:00:00Z".parse().unwrap());
     setzen("car.list_price", json!("41000.00")).await;
     let (_, r) = buchen().await;
     assert_eq!(
@@ -2024,9 +2026,11 @@ async fn car_private_use_booked_monthly() {
     );
     assert_eq!(euer().await.as_deref(), Some("4920.00"));
     // Kostendeckelung and a fraction of the list price: a question, no Buchung (est-kfz-017 Nr. 2, 3).
+    i._clock.set("2027-03-01T11:00:00Z".parse().unwrap());
     setzen("car.total_costs", json!("3000.00")).await;
     let (st, r) = buchen().await;
     assert_eq!(st, 422, "{r}");
+    i._clock.set("2027-03-01T12:00:00Z".parse().unwrap());
     setzen("car.total_costs", json!("8000.00")).await;
     setzen("car.drive", json!("electric")).await;
     let (st, r) = buchen().await;
