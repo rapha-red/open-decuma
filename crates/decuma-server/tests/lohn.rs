@@ -2936,6 +2936,14 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .await
     .unwrap();
     assert!(ids.contains(&storno) && ids.contains(&korrektur), "the seed holds both");
+    // A line to the stored account of an employee, not yet assigned: payroll already.
+    let offen: String = sqlx::query_scalar(
+        "select u.id::text from bankumsatz u where u.name = 'Anna Beispiel'
+           and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let laeufe: Vec<String> = sqlx::query_scalar("select lohnzahlung::text from lohnlauf")
         .fetch_all(&pool)
         .await
@@ -2992,6 +3000,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("open_item.list", liste.clone(), Clean),
         ("bank_transaction.list", liste.clone(), Rows),
         ("bank_transaction.get", json!({ "bank_transaction_id": umsatz }), Rows),
+        ("bank_transaction.get", json!({ "bank_transaction_id": offen }), Rows),
         ("buchung.get", json!({ "buchung_id": storno }), Gone),
         ("case.get", json!({ "case_id": fall }), Gone),
         ("buchung.get", json!({ "buchung_id": korrektur }), Gone),
@@ -3131,6 +3140,43 @@ async fn payroll_rows_only_with_sieht_lohn() {
         })
         .await
         .unwrap();
+    // A webhook the Inhaber created and the member changed acts with the lesser rights of both.
+    let inhaberin: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'erika.muster@example.com'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let als = |account: decuma_core::Uuid, name: &str, payload: Value| decuma_commands::Call {
+        actor: decuma_commands::Actor::Human {
+            account_id: decuma_core::AccountId(account),
+        },
+        session: None,
+        address: None,
+        sprache: decuma_commands::Sprache::De,
+        target: decuma_commands::Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    let url = format!("http://hook.test:{port}/h");
+    let geteilt = hook
+        .exec
+        .execute(als(
+            inhaberin,
+            "webhook.create",
+            json!({ "url": url, "events": ["buchung.posted"] }),
+        ))
+        .await
+        .unwrap();
+    hook.exec
+        .execute(als(
+            mitglied,
+            "webhook.update",
+            json!({ "webhook_id": geteilt["webhook_id"], "description": "geändert" }),
+        ))
+        .await
+        .unwrap();
     // A webhook whose creation is not in the Command-Log is filtered as for a caller without
     // "Sieht Lohn" (protective).
     let ohne_log = decuma_core::Uuid::new_v4();
@@ -3164,7 +3210,11 @@ async fn payroll_rows_only_with_sieht_lohn() {
     );
     // The seed's Events are still in the outbox: deliver until nothing is due.
     while d.run_once().await.unwrap() > 0 {}
-    for webhook in [w["webhook_id"].as_str().unwrap().to_string(), ohne_log.to_string()] {
+    for webhook in [
+        w["webhook_id"].as_str().unwrap().to_string(),
+        geteilt["webhook_id"].as_str().unwrap().to_string(),
+        ohne_log.to_string(),
+    ] {
         let zugestellt: Vec<Option<String>> = sqlx::query_scalar(
             "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
              where z.webhook_id = $1::uuid",
@@ -3183,15 +3233,45 @@ async fn payroll_rows_only_with_sieht_lohn() {
             "{webhook}: {zugestellt:?}"
         );
     }
-    // A Regel acts within the rights of the person who created it: the member's Regel may not
-    // name a payroll Buchung in a Command and reads no payroll row; the Inhaber's Regel may.
+    // A Regel acts with the lesser rights of the person who created it and the one who changed it
+    // last; one without a known creator acts as a team member without "Sieht Lohn". Such a Regel
+    // may not name a payroll Buchung in a Command and reads no payroll row; the Inhaber's may.
     let regel = json!({ "rule": { "name": "Lauf", "kind": "automatisierung", "trigger": "case.ready",
         "action": { "command": "webhook.send", "payload": {} } } });
     let von_ohne = i.ok(&ohne, &m, "rule.create", regel.clone()).await;
-    let vom_inhaber = i.ok(&t, &m, "rule.create", regel).await;
+    let vom_inhaber = i.ok(&t, &m, "rule.create", regel.clone()).await;
+    let geaendert = i.ok(&t, &m, "rule.create", regel.clone()).await;
+    let mut aenderung = regel.clone();
+    aenderung["rule_id"] = geaendert["rule_id"].clone();
+    i.ok(&ohne, &m, "rule.update", aenderung).await;
+    let ohne_ersteller = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into regel (mandant_id, id, name, art, ausloeser, aktion, aktiv, erstellt_am, geaendert_am)
+         values ($1::uuid, $2, 'Alt', 'automatisierung', 'case.ready', $3, false, now(), now())",
+    )
+    .bind(&m)
+    .bind(ohne_ersteller)
+    .bind(json!({ "command": "webhook.send", "payload": {} }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ohne_ersteller = json!({ "rule_id": ohne_ersteller.to_string() });
+    // What a team member switches on stays within their rights, the ids it names included.
+    let lohn_regel = json!({ "rule": { "name": "Storno", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "buchung.storno", "payload": { "buchung_id": lohn_buchung } } } });
+    let lohn_regel = i.ok(&t, &m, "rule.create", lohn_regel).await;
+    let (s, r) = i
+        .cmd(&ohne, &m, "rule.activate", json!({ "rule_id": lohn_regel["rule_id"] }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (404, Some("not_found")), "{r}");
     let mandant = decuma_core::MandantId(m.parse().unwrap());
     let storno = i.app.exec.registry.get("buchung.storno").unwrap();
-    for (r, sieht) in [(&von_ohne, false), (&vom_inhaber, true)] {
+    for (r, sieht) in [
+        (&von_ohne, false),
+        (&vom_inhaber, true),
+        (&geaendert, false),
+        (&ohne_ersteller, false),
+    ] {
         let actor = decuma_commands::Actor::Regel {
             id: r["rule_id"].as_str().unwrap().parse().unwrap(),
         };
@@ -3214,5 +3294,87 @@ async fn payroll_rows_only_with_sieht_lohn() {
         assert_eq!(v.is_empty(), sieht, "{r}");
         db.rollback().await.unwrap();
     }
+    i.ende().await;
+}
+
+/// Cost of the payroll filter on a large Mandant (run by hand: `-- --ignored --nocapture`): the
+/// payroll seed with 10,000 more Buchungen, 1,000 of them payroll payments, 2,000 Korrekturen
+/// (half of payroll ones). Prints the median of the hidden set for a team member without
+/// "Sieht Lohn" and of a write of that member, which the policy checks against the set.
+#[tokio::test]
+#[ignore]
+async fn payroll_filter_cost() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    for sql in [
+        "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, erstellt_am, actor)
+         select b.mandant_id, gen_random_uuid(), b.betrieb_id, n.m + g, date '2026-06-01', 'Last ' || g, now(), b.actor
+         from (select * from buchung limit 1) b, (select max(nummer) m from buchung) n, generate_series(1, 10000) g",
+        "insert into lohn_zahlung (mandant_id, id, betrieb_id, monat, schluessel, datum, betrag, buchung_id, angelegt_am)
+         select x.mandant_id, gen_random_uuid(), x.betrieb_id, date '2026-06-01', 'nettolohn-last', x.datum, 1, x.id, now()
+         from (select * from buchung where text like 'Last %' order by nummer limit 1000) x",
+        "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, erstellt_am, actor)
+         select x.mandant_id, gen_random_uuid(), x.betrieb_id, n.m + row_number() over (), x.datum, 'Korrektur', x.id, now(), x.actor
+         from (select * from buchung where text like 'Last %' order by nummer limit 2000) x, (select max(nummer) m from buchung) n",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let mitglied: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'ohne.lohn@example.org'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let frei: Vec<String> =
+        sqlx::query_scalar("select id::text from buchung where text like 'Last %' order by nummer desc limit 21")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mandant = decuma_core::MandantId(m.parse().unwrap());
+    let actor = decuma_commands::Actor::Human {
+        account_id: decuma_core::AccountId(mitglied),
+    };
+    let median = |mut v: Vec<u128>| {
+        v.sort();
+        v[v.len() / 2]
+    };
+    let mut lesen = vec![];
+    let mut versteckt = 0;
+    for _ in 0..21 {
+        let mut db = decuma_store::begin_mandant(&i.app.exec.pool, mandant).await.unwrap();
+        let t0 = std::time::Instant::now();
+        let v =
+            decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut db, &actor, decuma_commands::Target::Mandant(mandant))
+                .await
+                .unwrap();
+        lesen.push(t0.elapsed().as_micros());
+        versteckt = v.len();
+        db.rollback().await.unwrap();
+    }
+    let mut schreiben = vec![];
+    let mut status = vec![];
+    for b in &frei {
+        let t0 = std::time::Instant::now();
+        let (s, _) = i.cmd(&ohne, &m, "buchung.storno", json!({ "buchung_id": b })).await;
+        schreiben.push(t0.elapsed().as_micros());
+        status.push(s);
+    }
+    println!(
+        "COST hidden rows {versteckt}; lohn_verborgen median {} us; member write median {} us (status {:?})",
+        median(lesen),
+        median(schreiben),
+        status.iter().collect::<std::collections::BTreeSet<_>>()
+    );
     i.ende().await;
 }
