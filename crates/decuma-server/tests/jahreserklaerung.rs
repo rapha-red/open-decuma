@@ -1410,6 +1410,19 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
     .await;
     let (l, _) = jahr(m.clone()).await;
     assert!(l.iter().all(|x| x.0 != "gewerbesteuererklaerung"), "{l:?}");
+    // Asked for by the Finanzamt (§ 25 Abs. 1 Nr. 7 GewStDV, vw-vzp-005): due whatever the limit says.
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "requested_returns": ["gewerbesteuererklaerung"] }),
+    )
+    .await;
+    let (l, _) = jahr(m.clone()).await;
+    assert!(
+        l.iter().any(|x| x.0 == "gewerbesteuererklaerung" && x.2 == json!(false)),
+        "{l:?}"
+    );
 
     let (_, r) = i
         .post(

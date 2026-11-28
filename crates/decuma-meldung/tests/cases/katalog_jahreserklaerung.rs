@@ -3812,6 +3812,7 @@ fn rechtsform_fall(
         },
         fehlbetrag: b("fehlbetrag_festgestellt"),
         taetigkeit_ende: tag(m, "taetigkeit_endet"),
+        requested: vec![],
     };
     let (liste, fragen) = fr::erklaerungen(&fakten, eintraege).ok_or("no limits in the rule data")?;
     if f.get("erwartet_ablehnung").is_some() {

@@ -131,6 +131,16 @@
     betrag.gewerbeertrag = g === undefined ? '' : eingabe(typeof g === 'number' ? Math.round(g * 100) : cent(g))
     betrag.wgb = w === undefined ? '' : eingabe(typeof w === 'number' ? Math.round(w * 100) : cent(w))
   })
+  // A return the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO): due whatever the limits say (#219).
+  const ANGEFORDERT: [string, Key][] = (
+    app.info?.mandantenart === 'natuerliche_person'
+      ? [['umsatzsteuererklaerung', 'je.titel.ust'], ['einkommensteuer', 'einst.je.est'], ['gewerbesteuererklaerung', 'je.titel.gewst']]
+      : app.info?.mandantenart === 'personengesellschaft'
+        ? [['umsatzsteuererklaerung', 'je.titel.ust'], ['feststellungserklaerung', 'je.titel.feststellung'], ['gewerbesteuererklaerung', 'je.titel.gewst']]
+        : [['umsatzsteuererklaerung', 'je.titel.ust'], ['koerperschaftsteuererklaerung', 'je.titel.kst'], ['gewerbesteuererklaerung', 'je.titel.gewst']]
+  ) as [string, Key][]
+  const angefordert = $derived(((neueste('requested_returns', (ab) => ab === `${jj}-01-01`) as string[] | undefined) ?? []))
+  const anfordern = (art: string, an: boolean) => imJahrSetzen('requested_returns', an ? [...angefordert, art] : angefordert.filter((x) => x !== art))
   const imJahrSetzen = (feld: string, wert: unknown) => setzen({ valid_from: `${jj}-01-01`, [feld]: wert })
   function betragSpeichern(ev: SubmitEvent, feld: string, wert: string) {
     ev.preventDefault()
@@ -270,7 +280,7 @@
       <a class="link-btn" href="#/steuern/verwaltung/zahlungen">{t('einst.zahlung.zu')}</a>
     </li>
   </ul>
-  {#if mitBetrieb || verein}
+  {#if app.info && !(app.info.mandantenart === 'natuerliche_person' && !app.info.betriebe.length)}
     <h2 class="list-head" id="jahreserklaerungen">{t('einst.je')}</h2>
     <ul class="rows saetze" data-testid="einst-je">
       <li class="row">
@@ -341,6 +351,15 @@
           <span></span>
         </li>
       {/if}
+      <li class="row">
+        <span class="row-label"><span class="term" use:tip={t('einst.je.angefordert.tip')}>{t('einst.je.angefordert', { jahr: jj })}</span></span>
+        <span class="row-value angefordert" data-testid="angefordert">
+          {#each ANGEFORDERT as [art, key] (art)}
+            <label class="check"><input type="checkbox" checked={angefordert.includes(art)} disabled={busy} onchange={(x) => anfordern(art, x.currentTarget.checked)} /><span>{t(key, { jahr: jj })}</span></label>
+          {/each}
+        </span>
+        <span></span>
+      </li>
     </ul>
   {/if}
   {#if e.unter_altem_wert.length}
@@ -356,6 +375,11 @@
 {/if}
 
 <style>
+  .angefordert {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+  }
   .saetze .row {
     display: grid;
     grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto;
