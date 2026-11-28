@@ -1557,6 +1557,8 @@ impl Executor {
     /// Runs a query: admit, validate, handler, in a read-only transaction; nothing is logged.
     pub async fn query(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Query)?;
+        // RUN_BY holds for a query as for a Command, before the policy and the handler.
+        run_by_pruefen(entry, &call.actor)?;
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
         let mut tx = begin(&self.pool, call.target).await?;

@@ -108,6 +108,20 @@ impl Command for BeispielInstallation {
     }
 }
 
+/// A query run by the installation only, with no guard of its own in the handler.
+struct BeispielInstallationAbfrage;
+impl Command for BeispielInstallationAbfrage {
+    const NAME: &'static str = "beispiel.installation_abfrage";
+    const DESCRIPTION: &'static str = "Sample query run by the installation only.";
+    const KIND: Kind = Kind::Query;
+    const RUN_BY: RunBy = RunBy::Installation;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "lief": true }))
+    }
+}
+
 /// Runs `beispiel.installation` inside itself (Ctx::ausfuehren).
 struct BeispielInnen;
 impl Command for BeispielInnen {
@@ -205,6 +219,7 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielVertraulich>(),
         entry::<BeispielKonto>(),
         entry::<BeispielInstallation>(),
+        entry::<BeispielInstallationAbfrage>(),
         entry::<BeispielInnen>(),
     ]);
     let exec = Executor {
@@ -316,6 +331,28 @@ async fn run_by_holds_for_a_command_run_inside_another() {
         .unwrap_err();
     assert_eq!(e.code, Code::NotAllowed, "{e:?}");
     assert!(e.message.contains("run by the installation only"), "{e:?}");
+    h.db.drop().await.unwrap();
+}
+
+/// Review of fix33: RUN_BY holds for a query too, refused by the executor before the handler (which
+/// has no guard here), whatever the policy.
+#[tokio::test]
+async fn run_by_holds_for_a_query() {
+    let h = setup(Arc::new(AllowAll)).await;
+    for actor in [human(), Actor::ApiSchluessel { id: Uuid::new_v4() }] {
+        let e = h
+            .exec
+            .query(call(
+                actor,
+                Target::Mandant(A),
+                "beispiel.installation_abfrage",
+                json!({}),
+            ))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, Code::NotAllowed, "{e:?}");
+        assert!(e.message.contains("run by the installation only"), "{e:?}");
+    }
     h.db.drop().await.unwrap();
 }
 

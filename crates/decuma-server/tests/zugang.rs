@@ -1302,7 +1302,13 @@ fn an_installation_guard_in_the_handler_declares_run_by_installation() {
     }
     let (mut ohne, mut geprueft) = (vec![], 0);
     for f in alle {
-        let text = std::fs::read_to_string(&f).unwrap();
+        // Comments never count as a guard or as a declaration.
+        let text: String = std::fs::read_to_string(&f)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .map(|l| format!("{l}\n"))
+            .collect();
         for block in text.split("\nimpl ").skip(1) {
             if !(block.starts_with("Command for ") || block.starts_with("decuma_commands::Command for ")) {
                 continue;
@@ -1327,7 +1333,8 @@ fn an_installation_guard_in_the_handler_declares_run_by_installation() {
             }
         }
     }
-    assert!(geprueft >= 8, "{geprueft}");
+    // Exactly the guarded handlers known today: a new one is looked at, a lost one noticed.
+    assert_eq!(geprueft, 13, "guarded handlers found");
     assert!(
         ohne.is_empty(),
         "installation guard without RUN_BY = Installation: {ohne:#?}"
