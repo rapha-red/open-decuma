@@ -1037,7 +1037,9 @@ async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
         .unwrap()
         .iter()
         .map(|x| x["meldungsart"].as_str().unwrap())
+        .filter(|a| *a != "vorauszahlungsbescheid")
         .collect();
+    // (A person with a Betrieb also gets the hints to record the Vorauszahlungsbescheide, vw-zahl-021.)
     assert_eq!(arten, ["einkommensteuer", "gewerbesteuererklaerung"], "{f}");
     i.erfassen(
         &t,
