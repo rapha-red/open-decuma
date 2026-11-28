@@ -539,7 +539,7 @@ async fn mandatory_content_per_kind() {
         .kunde(
             &t,
             &m,
-            json!({ "name": "Example Inc.", "land": "US", "sitz": "drittland" }),
+            json!({ "name": "Example Inc.", "land": "US", "sitz": "drittland", "business_status_proof": { "kind": "other", "date": "2026-01-10" } }),
         )
         .await;
     let r = i.rechnung(&t, &m, &dritt, &p, "1").await;
@@ -607,6 +607,42 @@ async fn mandatory_content_per_kind() {
         .await;
     assert_eq!(s, 422);
     assert!(f["next_step"].as_str().unwrap().contains("Art der Leistung"), "{f}");
+    // dom-open20 (ustva-ort-011): a business outside the EU counts as one only with its proof
+    // stored; until then a service outside the catalog is taxed at home and the draft says why.
+    let foto = json!([{ "name": "Fotoproduktion", "unit": "Stück", "net_price": "500.00", "steuersatz": "19", "service_kind": "other" }]);
+    let ca = i
+        .kunde(
+            &t,
+            &m,
+            json!({ "name": "Muster Inc.", "land": "CA", "sitz": "drittland", "customer_kind": "unternehmer" }),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "invoice.create_draft",
+            json!({ "customer_id": ca, "leistungsdatum": "2026-03-02", "line_items": foto }),
+        )
+        .await;
+    assert_eq!(r["line_items"][0]["steuerschluessel"], "UST_19", "{r}");
+    assert!(codes(&r).contains(&"business_status_proof_missing".to_string()), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "business_partner.update",
+        json!({ "business_partner_id": ca, "business_status_proof": { "kind": "authority_certificate", "date": "2026-02-20" } }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "invoice.create_draft",
+            json!({ "customer_id": ca, "leistungsdatum": "2026-03-02", "line_items": foto }),
+        )
+        .await;
+    assert_eq!(r["line_items"][0]["category"], "erloes_drittland_unternehmer", "{r}");
 
     let (t, m) = i.mandant("ku@example.com", true).await;
     let k = i.kunde(&t, &m, json!({})).await;
