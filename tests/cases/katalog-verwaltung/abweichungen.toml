@@ -17,11 +17,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: einspruch.prepare creates the Einreichung with the formal parts; crates/decuma-server/tests/verwaltung.rs, bescheid_vergleich_und_einspruch."
 
 [[abweichung]]
-id = "vw-vzp-005"
-urteil = "nicht_gebaut"
-herleitung = "Entries 1 and 2 pass (Gewerbeertrag over 24.500 Euro, festgestellter Fehlbetrag). Entry 3, a request of the Finanzamt (§ 25 Abs. 1 Nr. 7 GewStDV), is not recorded by any Command yet; the list of yearly returns keeps the Gewerbesteuererklärung conditional only while the Gewerbeertrag is unknown."
-
-[[abweichung]]
 id = "vw-idm-005"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible as a pure case: no writer of a Meldung reads the Wirtschafts-Identifikationsnummer (the Voranmeldung and the yearly returns carry the Steuernummer, crates/decuma-meldung), and no readiness check of a Meldung asks for it, so a missing one is never an error."
@@ -35,3 +30,8 @@ herleitung = "Not built: the estimate computes one person alone and asks first f
 id = "vw-sch-014"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible as a pure case: the estimate takes the steuerpflichtiger Gewinn of line 98 of the Anlage EÜR (decuma_erklaerung::euer_befehle::rechnen_bis), which keeps Gewerbesteuer booked as an expense in Zeile 68 nicht abziehbar and so out of the profit; that rule is the case est-ba-001 and est-ba-010 of the Betriebsausgaben catalog."
+
+[[abweichung]]
+id = "vw-sch-010"
+urteil = "rueckfrage"
+herleitung = "Entries 1, 2 and 4 pass. Entry 3 (member in Baden-Württemberg, neither denomination nor postcode given) gets the Rückfrage estimate_church_place and no Kirchensteuer: kb einkommensteuer/steuerschaetzung-und-ruecklage.md, Kirchensteuer nach dem Land des Wohnsitzes (decuma-plugin 074b222), and vw-sch-023 Nr. 5/6: without a postcode a member whose denomination is not stated is asked and nothing is estimated. The case predates that verdict; the catalog needs a postcode outside 74206 in entry 3 (question fix31 in the orchestrator's list)."

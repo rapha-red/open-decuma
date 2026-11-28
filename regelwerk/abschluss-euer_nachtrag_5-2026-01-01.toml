@@ -1,0 +1,34 @@
+# Nachtrag 5 to `abschluss euer` 2026 (od230, #230): the Konten of the private use of a car under the 1 percent
+# rule (4645 with 19 percent, 4639 without Umsatzsteuer; SKR03 8921, 8924 through the Kontenrahmen) stand in
+# Zeile 20 "Private Kfz-Nutzung": "Die Erträge beider Konten zusammen sind der ertragsteuerliche Nutzungswert
+# (Anlage EÜR Zeile 20)" (kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Fahrzeug des
+# Einzelunternehmers mit 1-Prozent-Regel: Monatsbuchung"; case est-kfz-017).
+art = "abschluss"
+kennung = "euer_nachtrag_5"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true # line 20 of the Anlage EÜR and the Konten through the kb documents named above
+zweite_ableitung = true # est-kfz-017
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr04.4645"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "4645"
+zeile = 20
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 20 (private Kfz-Nutzung); § 6 Abs. 1 Nr. 4 Satz 2 EStG"
+
+[[eintrag]]
+schluessel = "skr04.4639"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "4639"
+zeile = 20
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 20 (private Kfz-Nutzung); § 6 Abs. 1 Nr. 4 Satz 2 EStG"

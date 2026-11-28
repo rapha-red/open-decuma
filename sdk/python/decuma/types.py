@@ -24,6 +24,7 @@ class AbPayload(TypedDict):
     gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
+    requested_returns: NotRequired[list[str] | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
     steuerbeguenstigt: NotRequired[bool | None]
     taetigkeit_beginn: NotRequired[bool | None]
@@ -546,12 +547,19 @@ class Angaben(TypedDict):
 
 
 class AngabenPayload(TypedDict):
+    artistic_activity_since: NotRequired[str | None]
+    asks_about_employment_status: NotRequired[bool | None]
     betriebsstaette: NotRequired[bool | None]
     eingaenge_eu: NotRequired[Decimal | str | None]
+    employs_insured_staff: NotRequired[bool | None]
     erloese_nichtunternehmer_eu: NotRequired[Decimal | str | None]
+    expected_artistic_income: NotRequired[Decimal | str | None]
     first_fiscal_year_start: NotRequired[str | None]
+    insured_through_ksk: NotRequired[bool | None]
     kuenstler_entgelte_vorjahr: NotRequired[Decimal | str | None]
     kuenstlersozialabgabe_grundlage: NotRequired[KsaGrundlage | None]
+    pension_groups: NotRequired[list[PensionGroup] | None]
+    self_employed_since: NotRequired[str | None]
     versendungen_eu: NotRequired[Decimal | str | None]
     versicherte_beschaeftigte_vorjahr: NotRequired[bool | None]
     year: NotRequired[int | None]
@@ -914,6 +922,11 @@ class AssetTotals(TypedDict):
     book_value: Decimal | str
 
 
+class Assigned(TypedDict):
+    business: int
+    employment: int
+
+
 class AttentionItem(TypedDict):
     amount: NotRequired[Decimal | str | None]
     count: NotRequired[int | None]
@@ -967,6 +980,7 @@ class AusBelegPayload(TypedDict):
 
 class Ausblick(TypedDict):
     abschlusszahlungen: list[Erwartet]
+    estimate_inputs: list[StoredInput]
     hochrechnung: NotRequired[Hochrechnung | None]
     income_tax: NotRequired[IncomeTaxEstimate | None]
     income_tax_question: NotRequired[EstimateQuestion | None]
@@ -2159,6 +2173,24 @@ class DauerfristJahrPayload(TypedDict):
 class DauerfristVermerkenPayload(TypedDict):
     transferticket: str
     year: int
+
+
+class DaysSplit(TypedDict):
+    "The home-office days of one person with an employment and a Betrieb, as one input per year (BMF\nvom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them."
+    assigned: NotRequired[tuple[int, int] | None]
+    cut: NotRequired[CutSide | None]
+    only_business: int
+    only_employment: int
+    shared: int
+
+
+class DaysSplitResult(TypedDict):
+    anlage_n: NotRequired[Decimal | str | None]
+    days_anlage_n: int
+    days_euer: int
+    euer: NotRequired[Decimal | str | None]
+    questions: list[Offen]
+    total: Decimal | str
 
 
 class DeadLetter(TypedDict):
@@ -3686,6 +3718,7 @@ class Fremd(TypedDict):
 
 
 class Frist(TypedDict):
+    amount: NotRequired[Decimal | str | None]
     anlagen: list[str]
     antrag_id: NotRequired[str | None]
     bescheid_id: NotRequired[str | None]
@@ -3705,6 +3738,7 @@ class Frist(TypedDict):
     quelle_url: str
     schonfrist_until: NotRequired[str | None]
     tage: int
+    voluntary: bool
 
 
 class FristenListe(TypedDict):
@@ -3885,6 +3919,11 @@ class Gesperrt(TypedDict):
     offene_pruefungen: list[AbschlussPruefung]
     reason: NotRequired[str | None]
     saldenvortrag_buchung: NotRequired[str | None]
+    year: int
+
+
+class GetDays(TypedDict):
+    person_id: str
     year: int
 
 
@@ -4108,6 +4147,13 @@ class Hochrechnung(TypedDict):
     months: int
     notice: NotRequired[str | None]
     vorauszahlungen: Decimal | str
+
+
+class HomeOfficeDays(TypedDict):
+    input: NotRequired[DaysSplit | None]
+    person_id: str
+    result: NotRequired[DaysSplitResult | None]
+    year: int
 
 
 class Id(TypedDict):
@@ -4401,6 +4447,7 @@ class KalenderEintrag(TypedDict):
     question: NotRequired[str | None]
     trifft_zu: bool
     verweis: NotRequired[str | None]
+    voluntary: bool
     von: NotRequired[str | None]
     zurueckgelegt: NotRequired[str | None]
 
@@ -6329,6 +6376,7 @@ class Pflicht(TypedDict):
 class Plan(TypedDict):
     empfaenger: list[Empfaenger]
     rows: list[ZahlungsplanZeile]
+    taxes: list[str]
     without_amount: int
     year: int
 
@@ -6366,6 +6414,11 @@ class PositionEingabe(TypedDict):
     service_kind: NotRequired[ServiceKind | None]
     steuersatz: NotRequired[Decimal | str | None]
     unit: NotRequired[str | None]
+
+
+class PostPrivateUse(TypedDict):
+    until: NotRequired[str | None]
+    year: int
 
 
 class Posten(TypedDict):
@@ -6457,6 +6510,12 @@ class PrivatZeile4(TypedDict):
     amount: Decimal | str
     label: str
     teile: list[EstTeil]
+
+
+class PrivateUsePosted(TypedDict):
+    cancelled: list[tuple[str, str]]
+    posted: list[tuple[str, str]]
+    unchanged: list[str]
 
 
 class Produkt(TypedDict):
@@ -7216,6 +7275,17 @@ class SerieLauf(TypedDict):
     date: str
     invoice_id: NotRequired[str | None]
     question_id: NotRequired[str | None]
+
+
+class SetDays(TypedDict):
+    assigned: NotRequired[Assigned | None]
+    cut: NotRequired[CutSide | None]
+    only_business: int
+    only_employment: int
+    person_id: str
+    reason: str
+    shared: int
+    year: int
 
 
 class SitzungId(TypedDict):
@@ -9237,6 +9307,7 @@ Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person"
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
+CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
@@ -9287,6 +9358,7 @@ Nutzungsart = Literal["laufend", "gegenstand"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
+PensionGroup = Literal["teaching", "care", "midwife", "artist_or_publicist", "handwerk", "one_client"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 PrepaidPeriod = Literal["payment", "supply"]
 PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
@@ -9478,6 +9550,8 @@ BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload
 BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload
 BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe
 BusinessPartnerUpdateOutput = Geschaeftspartner
+CarPostPrivateUsePayload = PostPrivateUse
+CarPostPrivateUseOutput = PrivateUsePosted
 CaseProposeCategoryPayload = VorgangPayload
 CaseProposeCategoryOutput = KategorieVorschlagEntschieden
 CaseResolveWithoutBuchungPayload = ErledigenPayload
@@ -9629,6 +9703,8 @@ GewerbesteuererklaerungReleasePayload = JahrMeldungFreigebenPayload
 GewerbesteuererklaerungReleaseOutput = JahrMeldungFreigegeben
 GewerbesteuererklaerungTransmitPayload = JahrMeldungJahrPayload
 GewerbesteuererklaerungTransmitOutput = JahrMeldungBegonnen
+HomeOfficeSetDaysPayload = SetDays
+HomeOfficeSetDaysOutput = HomeOfficeDays
 InboxDeliverWebhookPayload = WebhookPayload
 InboxDeliverWebhookOutput = WebhookEingeliefert
 InboxSetSettingsPayload = EingangEinstellungen
@@ -10146,6 +10222,8 @@ HistoryGetPayload = SeqPayload
 HistoryGetOutput = VerlaufDetail
 HistoryListPayload = Listenabfrage
 HistoryListOutput = ListeVerlaufseintrag
+HomeOfficeGetDaysPayload = GetDays
+HomeOfficeGetDaysOutput = HomeOfficeDays
 InboxCountPayload = Leer
 InboxCountOutput = Zahlen
 InboxListPayload = Listenabfrage
@@ -10674,6 +10752,10 @@ class Methods:
         "Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with."
         return self.command("business_partner.update", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def car_post_private_use(self, payload: PostPrivateUse, *, idempotency_key: str | None = None, rationale: str | None = None) -> PrivateUsePosted:
+        "Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent)."
+        return self.command("car.post_private_use", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def case_propose_category(self, payload: VorgangPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
         "Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln)."
         return self.command("case.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -10977,6 +11059,10 @@ class Methods:
     def gewerbesteuererklaerung_transmit(self, payload: JahrMeldungJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungBegonnen:
         "Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket."
         return self.command("gewerbesteuererklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def home_office_set_days(self, payload: SetDays, *, idempotency_key: str | None = None, rationale: str | None = None) -> HomeOfficeDays:
+        "Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business). The Anlage N and the Einnahmenüberschussrechnung of her Betrieb both read it; it replaces home_office.days and the Homeoffice days of input.set for that Person and year. The newest statement holds. Returns both sides, or the question that holds the Tagespauschale back on both."
+        return self.command("home_office.set_days", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def inbox_deliver_webhook(self, payload: WebhookPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> WebhookEingeliefert:
         "A request of the inbound webhook becomes a delivery (the route of the installation only)."
@@ -11283,7 +11369,7 @@ class Methods:
         return self.command("obligation.set_aside", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def obligation_set_inputs(self, payload: AngabenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Kalender:
-        "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed."
+        "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed."
         return self.command("obligation.set_inputs", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def open_item_write_off_remainder(self, payload: ErlassenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Ausgebucht:
@@ -11995,7 +12081,7 @@ class Methods:
         return self.query("formation.fragebogen_file", payload)
 
     def frist_list(self, payload: FristenListePayload | None = None) -> FristenListe:
-        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today."
+        "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today."
         return self.query("frist.list", payload)
 
     def gesellschafter_list(self, payload: Leer | None = None) -> list[Gesellschafter]:
@@ -12021,6 +12107,10 @@ class Methods:
     def history_list(self, payload: Listenabfrage | None = None) -> ListeVerlaufseintrag:
         "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object."
         return self.query("history.list", payload)
+
+    def home_office_get_days(self, payload: GetDays) -> HomeOfficeDays:
+        "The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question."
+        return self.query("home_office.get_days", payload)
 
     def inbox_count(self, payload: Leer | None = None) -> Zahlen:
         "The count of the inbox: open cases and those with an open question."
@@ -12195,7 +12285,7 @@ class Methods:
         return self.query("oauth.request", payload)
 
     def obligation_calendar(self, payload: KalenderPayload) -> Kalender:
-        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
+        "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason."
         return self.query("obligation.calendar", payload)
 
     def open_item_get(self, payload: PostenId) -> OffenerPosten:

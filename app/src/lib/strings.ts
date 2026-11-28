@@ -32,6 +32,7 @@ import { BOOKS7 } from './strings/books7.ts'
 import { GRUENDER } from './strings/gruender.ts'
 import { ESTBESCHEID } from './strings/estbescheid.ts'
 import { LEISTUNGSORT } from './strings/leistungsort.ts'
+import { PRIVATNUTZUNG } from './strings/privatnutzung.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -389,6 +390,14 @@ export const S = {
   'ob.vorschlag.aktion': { de: 'Vorschlag ansehen', en: 'See the proposal' },
   'ob.vorschlag.ergebnis': { de: 'Vorschlag: {wert}', en: 'Proposal: {wert}' },
   'ob.vorschlag.uebernehmen': { de: 'Übernehmen', en: 'Take it' },
+  'ob.finanzamt.frage': { de: 'Welches Finanzamt ist für deinen Betrieb zuständig?', en: 'Which Finanzamt is responsible for your business?' },
+  'ob.finanzamt.warum': { de: 'Bei einem freien Beruf ist es das Finanzamt deines Wohnsitzes, bei einem Gewerbe das Finanzamt des Orts, von dem aus du den Betrieb führst. Du bestätigst es oder trägst ein anderes ein.', en: 'For a freier Beruf it is the Finanzamt of your home, for a Gewerbe the Finanzamt of the place you run the business from. You confirm it or enter another one.' },
+  'ob.finanzamt.wohnsitz': { de: 'Finanzamt an deinem Wohnsitz', en: 'Finanzamt where you live' },
+  'ob.finanzamt.betrieb': { de: 'Finanzamt am Ort, von dem aus du den Betrieb führst', en: 'Finanzamt where you run the business from' },
+  'ob.finanzamt.aktion': { de: 'Vorschlag ansehen', en: 'See the proposal' },
+  'ob.finanzamt.ergebnis': { de: 'Vorschlag: {fa}', en: 'Proposal: {fa}' },
+  'ob.finanzamt.uebernehmen': { de: 'Übernehmen', en: 'Take it' },
+  'ob.finanzamt.spaeter': { de: 'Später eintragen', en: 'Enter it later' },
   'ob.beginn.frage': { de: 'Seit wann bist du unternehmerisch tätig?', en: 'Since when have you been in business?' },
   'ob.beginn.warum': { de: 'Im Jahr, in dem du beginnst, gilt für Kleinunternehmer eine niedrigere Umsatzgrenze.', en: 'In the year you start, a lower revenue limit applies to a Kleinunternehmer.' },
   'feld.gilt_ab': { de: 'Gilt ab', en: 'Applies from' },
@@ -408,6 +417,11 @@ export const S = {
   'feld.ort.tip': { de: 'Ort der Anschrift.', en: 'Town of the address.' },
   'feld.steuernummer': { de: 'Steuernummer', en: 'Steuernummer (tax number)' },
   'feld.steuernummer.tip': { de: 'Vom Finanzamt vergeben. Wird gespeichert, wie du sie eingibst.', en: 'Given by the Finanzamt. Stored as you enter it.' },
+  'feld.idnr': { de: 'Identifikationsnummer von {name}', en: 'Identifikationsnummer (tax ID) of {name}' },
+  'feld.idnr.tip': { de: 'Elf Ziffern, vom Bundeszentralamt für Steuern per Brief mitgeteilt. Sie ändert sich nie.', en: 'Eleven digits, sent by letter by the Bundeszentralamt für Steuern. It never changes.' },
+  'feld.betrieb_steuernummer.tip': { de: 'Die Steuernummer, die das Finanzamt diesem Betrieb gegeben hat.', en: 'The Steuernummer the Finanzamt gave this Betrieb.' },
+  'feld.wirtschafts_idnr': { de: 'Wirtschafts-Identifikationsnummer', en: 'Wirtschafts-Identifikationsnummer (business ID)' },
+  'feld.wirtschafts_idnr.tip': { de: 'DE, neun Ziffern, Bindestrich und fünf Ziffern für diesen Betrieb. Steht nie auf einer Rechnung.', en: 'DE, nine digits, a hyphen and five digits for this Betrieb. Never printed on an invoice.' },
   'feld.ust_idnr': { de: 'USt-IdNr.', en: 'USt-IdNr. (VAT ID)' },
   'feld.ust_idnr.tip': { de: 'Vom Bundeszentralamt für Steuern vergeben. Wird gespeichert, wie du sie eingibst.', en: 'Given by the Bundeszentralamt für Steuern. Stored as you enter it.' },
   'feld.finanzamt': { de: 'Finanzamt', en: 'Finanzamt (tax office)' },
@@ -1992,6 +2006,7 @@ export const S = {
   ...GRUENDER,
   ...ESTBESCHEID,
   ...LEISTUNGSORT,
+  ...PRIVATNUTZUNG,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

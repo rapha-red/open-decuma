@@ -208,6 +208,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
             bescheid_id: None,
             anlagen: vec![],
             conditional: false,
+            amount: None,
+            voluntary: false,
         });
     }
     Ok(out)

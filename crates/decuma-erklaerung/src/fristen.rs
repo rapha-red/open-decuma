@@ -85,6 +85,7 @@ async fn fakten(ctx: &mut Ctx, v: &Verlauf, von: NaiveDate, bis: NaiveDate) -> R
             Some(true)
         },
         fehlbetrag: v.am("fehlbetrag_festgestellt", von),
+        requested: im_jahr(ctx, "requested_returns", von).await?.unwrap_or_default(),
         // The activity ends when its last Betrieb ends.
         taetigkeit_ende: betriebe
             .iter()
@@ -202,9 +203,13 @@ pub struct Fakten {
     pub fehlbetrag: Option<bool>,
     /// The activity ended on this day of the year (§ 149 Abs. 5 AO, § 16 Abs. 3 UStG).
     pub taetigkeit_ende: Option<NaiveDate>,
+    /// The returns of the year the Finanzamt asked for (Meldungsarten): due whatever the limits say
+    /// (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1 Nr. 7 GewStDV).
+    pub requested: Vec<String>,
 }
 
 pub const FESTSTELLUNG: &str = "feststellungserklaerung";
+
 pub const EINKOMMENSTEUER: &str = "einkommensteuer";
 
 /// One yearly return of the list.
@@ -251,7 +256,7 @@ pub fn erklaerungen(f: &Fakten, eintraege: &[Value]) -> Option<(Vec<Erklaerung>,
     let mut fragen = vec![];
     // The Gewerbesteuer under a limit of § 25 Abs. 1 GewStDV: listed above it or with a Fehlbetrag;
     // while the Gewerbeertrag (or the Fehlbetrag) is unknown, listed as conditional. A request of the
-    // Finanzamt (Nr. 7, § 149 Abs. 1 Satz 2 AO) is not recorded yet.
+    // Finanzamt (Nr. 7, § 149 Abs. 1 Satz 2 AO) is applied below for every kind of return.
     let gewst = |grenze: Betrag, fehlbetrag: Option<bool>, norm| match f.gewerbeertrag {
         _ if fehlbetrag == Some(true) => Some(e(crate::ertrag_befehle::GEWST, norm)),
         Some(g) if g > grenze => Some(e(crate::ertrag_befehle::GEWST, norm)),
@@ -334,6 +339,20 @@ pub fn erklaerungen(f: &Fakten, eintraege: &[Value]) -> Option<(Vec<Erklaerung>,
     }
     if f.unternehmer != Some(false) && !f.kleinunternehmer {
         out.insert(0, e(decuma_meldung::JAHRESERKLAERUNG, "§ 18 Abs. 3 UStG"));
+    }
+    // Requested by the Finanzamt: due, whatever the limits say (kb fristen/jahreserklaerungen-nach-
+    // rechtsform.md; umsatzsteuer/kleinunternehmer-19-ustg.md for the Kleinunternehmer).
+    for r in &f.requested {
+        let Some(art) = decuma_mandant::mandant::REQUESTABLE_RETURNS
+            .iter()
+            .find(|a| **a == r.as_str())
+        else {
+            continue;
+        };
+        match out.iter_mut().find(|x| x.meldungsart == *art) {
+            Some(x) => x.conditional = false,
+            None => out.push(e(*art, "§ 149 Abs. 1 Satz 2 AO")),
+        }
     }
     Some((out, fragen))
 }
@@ -418,5 +437,20 @@ mod tests {
             abgabe(&r, 2025, true, None).unwrap().0,
             NaiveDate::from_ymd_opt(2027, 3, 1).unwrap()
         );
+    }
+
+    #[test]
+    fn requestable_returns_are_the_kinds_of_the_list() {
+        let mut a = decuma_mandant::mandant::REQUESTABLE_RETURNS.to_vec();
+        let mut b = vec![
+            decuma_meldung::JAHRESERKLAERUNG,
+            crate::ertrag_befehle::KST,
+            crate::ertrag_befehle::GEWST,
+            FESTSTELLUNG,
+            EINKOMMENSTEUER,
+        ];
+        a.sort();
+        b.sort();
+        assert_eq!(a, b);
     }
 }

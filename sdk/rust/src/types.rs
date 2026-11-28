@@ -56,6 +56,11 @@ pub struct AbPayload {
     /// `kleinunternehmer: false` from that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    /// The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
+    /// Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
+    /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_returns: Option<Vec<String>>,
     /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
     /// activity began in it), valid from 1 January of the year it decides the period of
     /// (§ 18 Abs. 2 UStG).
@@ -926,25 +931,49 @@ pub struct Angaben {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AngabenPayload {
+    /// The day the artistic or publicist activity was first taken up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artistic_activity_since: Option<chrono::NaiveDate>,
+    /// The person asks whether she is self-employed or employed (Scheinselbständigkeit): the
+    /// Statusfeststellung is listed also without Nr. 9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks_about_employment_status: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betriebsstaette: Option<bool>,
     /// The statistical value of goods received from other member states in `jahr`, as above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eingaenge_eu: Option<rust_decimal::Decimal>,
+    /// Regularly employs an insured employee in connection with the activity (trainees count,
+    /// geringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employs_insured_staff: Option<bool>,
     /// Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
     /// member states, net, in `jahr`. Given, it replaces the value from the books for that year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erloese_nichtunternehmer_eu: Option<rust_decimal::Decimal>,
+    /// The expected Arbeitseinkommen in `year` from the artistic or publicist activity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_artistic_income: Option<rust_decimal::Decimal>,
     /// The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before
     /// it are not listed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_fiscal_year_start: Option<chrono::NaiveDate>,
+    /// Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insured_through_ksk: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kuenstler_entgelte_vorjahr: Option<rust_decimal::Decimal>,
     /// Which rule of § 24 KSVG applies: abs1 (publisher, agency, advertising for others; no limit) or
     /// abs2 (own advertising or use; only above the limit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kuenstlersozialabgabe_grundlage: Option<KsaGrundlage>,
+    /// A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her
+    /// activity as she sees it; empty: none of them. Decuma never decides the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pension_groups: Option<Vec<PensionGroup>>,
+    /// The day the self-employed activity was taken up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_employed_since: Option<chrono::NaiveDate>,
     /// The statistical value of goods sent to other member states in `jahr`, sales or not; the
     /// larger of it and the books counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1536,6 +1565,12 @@ pub struct AssetTotals {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Assigned {
+    pub business: i64,
+    pub employment: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttentionItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<rust_decimal::Decimal>,
@@ -1651,6 +1686,9 @@ pub struct AusBelegPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ausblick {
     pub abschlusszahlungen: Vec<Erwartet>,
+    /// A natürliche Person: her statements for the year, also while a question withholds the
+    /// estimate (so they can be changed or taken back).
+    pub estimate_inputs: Vec<StoredInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hochrechnung: Option<Hochrechnung>,
     /// A natürliche Person: the estimate of the year from her books and her statements
@@ -3506,6 +3544,14 @@ pub struct CostCenterTotals {
     pub result_comparison: rust_decimal::Decimal,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CutSide {
+    #[serde(rename = "employment")]
+    Employment,
+    #[serde(rename = "business")]
+    Business,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DarlehenNeu {
     pub amount: rust_decimal::Decimal,
@@ -3735,6 +3781,35 @@ pub struct DauerfristJahrPayload {
 pub struct DauerfristVermerkenPayload {
     pub transferticket: String,
     pub year: i32,
+}
+
+/// The home-office days of one person with an employment and a Betrieb, as one input per year (BMF
+/// vom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DaysSplit {
+    /// (to the Betrieb, to the employment); None: not assigned yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assigned: Option<(i64, i64)>,
+    /// The answer to the question above the cap: the side whose days are cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<CutSide>,
+    pub only_business: i64,
+    pub only_employment: i64,
+    pub shared: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DaysSplitResult {
+    /// None while a question is open: no Tagespauschale on either side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anlage_n: Option<rust_decimal::Decimal>,
+    pub days_anlage_n: i64,
+    pub days_euer: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub euer: Option<rust_decimal::Decimal>,
+    pub questions: Vec<Offen>,
+    /// Both sides before the cap.
+    pub total: rust_decimal::Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6300,6 +6375,9 @@ pub struct Fremd {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Frist {
+    /// The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
     /// The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.
     pub anlagen: Vec<String>,
     /// The granted Antrag auf Fristverlängerung this day comes from (§ 109 Abs. 1 AO).
@@ -6341,6 +6419,9 @@ pub struct Frist {
     pub schonfrist_until: Option<chrono::NaiveDate>,
     /// Days from today to `abgabe_bis`, negative when passed.
     pub tage: i64,
+    /// A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
+    /// an effect, said in `folge`.
+    pub voluntary: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6677,6 +6758,12 @@ pub struct Gesperrt {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GetDays {
+    pub person_id: uuid::Uuid,
+    pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GewErgebnis {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abschluss: Option<rust_decimal::Decimal>,
@@ -7007,6 +7094,19 @@ pub struct Hochrechnung {
     pub notice: Option<String>,
     /// The Körperschaftsteuer-Vorauszahlungen fixed for the year (confirmed Vorauszahlungsbescheid).
     pub vorauszahlungen: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HomeOfficeDays {
+    /// The stored input; None: not stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<DaysSplit>,
+    pub person_id: uuid::Uuid,
+    /// Both sides from it: the days of the Anlage N and the EÜR, the Tagespauschale of each or the
+    /// question that holds both back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<DaysSplitResult>,
+    pub year: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7496,6 +7596,9 @@ pub struct KalenderEintrag {
     /// Where the duty lives when another page holds it (Feststellung, Offenlegung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verweis: Option<String>,
+    /// A voluntary application, not a duty: missing its day costs only an effect, said in `notice`
+    /// once the day has passed.
+    pub voluntary: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub von: Option<chrono::NaiveDate>,
     /// Set aside with this reason ("betrifft mich nicht"), or ruled out by the facts.
@@ -10650,6 +10753,23 @@ pub struct PayrollTotals {
     pub total_costs: rust_decimal::Decimal,
 }
 
+/// A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PensionGroup {
+    #[serde(rename = "teaching")]
+    Teaching,
+    #[serde(rename = "care")]
+    Care,
+    #[serde(rename = "midwife")]
+    Midwife,
+    #[serde(rename = "artist_or_publicist")]
+    ArtistOrPublicist,
+    #[serde(rename = "handwerk")]
+    Handwerk,
+    #[serde(rename = "one_client")]
+    OneClient,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PersonIdnr {
     pub idnr: String,
@@ -10734,6 +10854,9 @@ pub struct Plan {
     /// The recipient per Steuerart recorded in the master data, valid today.
     pub empfaenger: Vec<Empfaenger>,
     pub rows: Vec<ZahlungsplanZeile>,
+    /// The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a
+    /// SEPA-Lastschriftmandat can be recorded for.
+    pub taxes: Vec<String>,
     /// Statutory days without amounts: the Vorauszahlungsbescheid is missing.
     pub without_amount: u64,
     pub year: i32,
@@ -10790,6 +10913,14 @@ pub struct PositionEingabe {
     pub steuersatz: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PostPrivateUse {
+    /// Book every month of the year that ended up to this day (default today).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<chrono::NaiveDate>,
+    pub year: i32,
 }
 
 /// One paused function.
@@ -10949,6 +11080,16 @@ pub struct PrivatZeile4 {
     pub amount: rust_decimal::Decimal,
     pub label: String,
     pub teile: Vec<EstTeil>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrivateUsePosted {
+    /// Months whose earlier Buchung was cancelled because the amounts changed.
+    pub cancelled: Vec<(String, uuid::Uuid)>,
+    /// Months booked now (YYYY-MM) with their Buchung.
+    pub posted: Vec<(String, uuid::Uuid)>,
+    /// Months already booked with the same amounts.
+    pub unchanged: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12292,6 +12433,25 @@ pub enum ServiceKind {
     Electronic,
     #[serde(rename = "other")]
     Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetDays {
+    /// How the shared days are assigned; they add up to `shared`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assigned: Option<Assigned>,
+    /// Above the cap: the side whose days are cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<CutSide>,
+    /// Days mainly at home for her Betrieb alone.
+    pub only_business: i64,
+    /// Days mainly at home for the employment alone.
+    pub only_employment: i64,
+    pub person_id: uuid::Uuid,
+    pub reason: String,
+    /// Days mainly at home with both activities.
+    pub shared: i64,
+    pub year: i32,
 }
 
 /// The schema of the field: debit or credit.
@@ -15779,6 +15939,8 @@ pub type BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload;
 pub type BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload;
 pub type BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe;
 pub type BusinessPartnerUpdateOutput = Geschaeftspartner;
+pub type CarPostPrivateUsePayload = PostPrivateUse;
+pub type CarPostPrivateUseOutput = PrivateUsePosted;
 pub type CaseProposeCategoryPayload = VorgangPayload;
 pub type CaseProposeCategoryOutput = KategorieVorschlagEntschieden;
 pub type CaseResolveWithoutBuchungPayload = ErledigenPayload;
@@ -15930,6 +16092,8 @@ pub type GewerbesteuererklaerungReleasePayload = JahrMeldungFreigebenPayload;
 pub type GewerbesteuererklaerungReleaseOutput = JahrMeldungFreigegeben;
 pub type GewerbesteuererklaerungTransmitPayload = JahrMeldungJahrPayload;
 pub type GewerbesteuererklaerungTransmitOutput = JahrMeldungBegonnen;
+pub type HomeOfficeSetDaysPayload = SetDays;
+pub type HomeOfficeSetDaysOutput = HomeOfficeDays;
 pub type InboxDeliverWebhookPayload = WebhookPayload;
 pub type InboxDeliverWebhookOutput = WebhookEingeliefert;
 pub type InboxSetSettingsPayload = EingangEinstellungen;
@@ -16447,6 +16611,8 @@ pub type HistoryGetPayload = SeqPayload;
 pub type HistoryGetOutput = VerlaufDetail;
 pub type HistoryListPayload = Listenabfrage;
 pub type HistoryListOutput = ListeVerlaufseintrag;
+pub type HomeOfficeGetDaysPayload = GetDays;
+pub type HomeOfficeGetDaysOutput = HomeOfficeDays;
 pub type InboxCountPayload = Leer;
 pub type InboxCountOutput = Zahlen;
 pub type InboxListPayload = Listenabfrage;
@@ -17275,6 +17441,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Geschaeftspartner>, crate::Error> {
         self.command("business_partner.update", payload, opts).await
     }
+    /// Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent).
+    pub async fn car_post_private_use(
+        &self,
+        payload: &PostPrivateUse,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PrivateUsePosted>, crate::Error> {
+        self.command("car.post_private_use", payload, opts).await
+    }
     /// Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln).
     pub async fn case_propose_category(
         &self,
@@ -17888,6 +18062,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("gewerbesteuererklaerung.transmit", payload, opts).await
+    }
+    /// Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business). The Anlage N and the Einnahmenüberschussrechnung of her Betrieb both read it; it replaces home_office.days and the Homeoffice days of input.set for that Person and year. The newest statement holds. Returns both sides, or the question that holds the Tagespauschale back on both.
+    pub async fn home_office_set_days(
+        &self,
+        payload: &SetDays,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<HomeOfficeDays>, crate::Error> {
+        self.command("home_office.set_days", payload, opts).await
     }
     /// A request of the inbound webhook becomes a delivery (the route of the installation only).
     pub async fn inbox_deliver_webhook(
@@ -18508,7 +18690,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Kalender>, crate::Error> {
         self.command("obligation.set_aside", payload, opts).await
     }
-    /// Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.
+    /// Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed.
     pub async fn obligation_set_inputs(
         &self,
         payload: &AngabenPayload,
@@ -19748,7 +19930,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<FragebogenDatei>, crate::Error> {
         self.query("formation.fragebogen_file", payload).await
     }
-    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.
+    /// The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today.
     pub async fn frist_list(
         &self,
         payload: &FristenListePayload,
@@ -19790,6 +19972,13 @@ impl crate::Client {
         payload: &Listenabfrage,
     ) -> Result<crate::Outcome<ListeVerlaufseintrag>, crate::Error> {
         self.query("history.list", payload).await
+    }
+    /// The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question.
+    pub async fn home_office_get_days(
+        &self,
+        payload: &GetDays,
+    ) -> Result<crate::Outcome<HomeOfficeDays>, crate::Error> {
+        self.query("home_office.get_days", payload).await
     }
     /// The count of the inbox: open cases and those with an open question.
     pub async fn inbox_count(&self, payload: &Leer) -> Result<crate::Outcome<Zahlen>, crate::Error> {
@@ -20032,7 +20221,7 @@ impl crate::Client {
     pub async fn oauth_request(&self, payload: &Anfrage) -> Result<crate::Outcome<AnfrageInfo>, crate::Error> {
         self.query("oauth.request", payload).await
     }
-    /// The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
+    /// The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.
     pub async fn obligation_calendar(
         &self,
         payload: &KalenderPayload,

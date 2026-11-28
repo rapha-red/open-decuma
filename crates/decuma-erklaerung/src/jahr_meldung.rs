@@ -257,7 +257,7 @@ pub(crate) async fn frist(ctx: &mut Ctx, jahr: i32) -> Result<Option<NaiveDate>,
 pub(crate) async fn angaben_lesen(ctx: &mut Ctx, art: &str, jahr: i32) -> Result<BTreeMap<String, Value>, Error> {
     let rows: Vec<(String, Value)> = sqlx::query_as(
         "select distinct on (zeile) zeile, wert from meldung_angabe where meldungsart = $1 and jahr = $2
-          order by zeile, erfasst_am desc, id desc",
+          order by zeile, nr desc",
     )
     .bind(art)
     .bind(jahr)

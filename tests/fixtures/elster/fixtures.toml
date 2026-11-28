@@ -1,0 +1,171 @@
+# Fixtures of scripts/orakel/elster-pruefen.py --fixtures: official samples of the ERiC documentation
+# package 45.1.5.0 (read from the oracle's cache, never committed) and synthetic changes to them, built
+# at run time. `sample` is the path in the package below Dokumentation/. `expect`: "ok" (accepted),
+# "schema" (stage 1 rejects) or the error code of the Jahresdokumentation (Fehler or Hinweis) the
+# change must raise (stage 2; the file may raise more). An oracle that accepts or rejects everything
+# fails here.
+# `path`: local names from the root element Elster; "//Name/..." starts at the first element Name
+# anywhere; a last step "@attr" names an attribute. `change`: remove, set (`value`) or insert_after
+# (`element`, `value`).
+# `heute`: the day the date rules compare with (rules UStVA_Zeitraum_Zukunft, _nicht_beendet).
+heute = "2026-11-28"
+
+# ---------- UStVA (ElsterAnmeldung), kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md,
+# "Elektronischer Datensatz und Prüfungen der Schnittstelle"
+
+[[fixture]]
+id = "ustva-2026"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+expect = "ok"
+
+[[fixture]]
+id = "ustva-2025"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2025.xml"
+expect = "ok"
+
+[[fixture]]
+id = "ustva-df-2026"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_Df_2026.xml"
+expect = "ok"
+
+[[fixture]]
+id = "ustva-sovz-2026"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_SoVZ_2026.xml"
+expect = "ok"
+
+# Zeitraum 01/2027 has not begun on `heute`.
+[[fixture]]
+id = "ustva-2027-period-in-future"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2027.xml"
+expect = "11085134"
+
+[[fixture]]
+id = "ustva-kz83-missing"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "remove"
+path = "//Umsatzsteuervoranmeldung/Kz83"
+expect = "110085064"
+
+[[fixture]]
+id = "ustva-kz83-without-cent"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "set"
+path = "//Umsatzsteuervoranmeldung/Kz83"
+value = "17050"
+expect = "schema"
+
+[[fixture]]
+id = "ustva-kennzahl-order"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "insert_after"
+path = "//Umsatzsteuervoranmeldung/Kz86"
+element = "Kz21"
+value = "100"
+expect = "schema"
+
+[[fixture]]
+id = "ustva-kz35-without-kz36"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "remove"
+path = "//Umsatzsteuervoranmeldung/Kz36"
+expect = "110085065"
+
+[[fixture]]
+id = "ustva-kz36-out-of-ratio"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "set"
+path = "//Umsatzsteuervoranmeldung/Kz36"
+value = "1911.00"
+expect = "11085142"
+
+[[fixture]]
+id = "ustva-year-not-of-version"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "set"
+path = "//Umsatzsteuervoranmeldung/Jahr"
+value = "2025"
+expect = "110085047"
+
+[[fixture]]
+id = "ustva-steuernummer-missing"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "remove"
+path = "//Umsatzsteuervoranmeldung/Steuernummer"
+expect = "110085044"
+
+[[fixture]]
+id = "ustva-period-not-ended"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "set"
+path = "//Umsatzsteuervoranmeldung/Zeitraum"
+value = "11"
+expect = "11085136"
+
+# ---------- Zusammenfassende Meldung (ElsterExtern ZMDO 5), schema only
+
+[[fixture]]
+id = "zmdo-5"
+sample = "Datenarten/ElsterExtern/ZMDO/Beispiele/ZMDO_5_send-Auth.xml"
+expect = "ok"
+
+[[fixture]]
+id = "zmdo-betrag-with-cent"
+sample = "Datenarten/ElsterExtern/ZMDO/Beispiele/ZMDO_5_send-Auth.xml"
+change = "set"
+path = "//zeile/betrag"
+value = "100.50"
+expect = "schema"
+
+# ---------- E-Bilanz envelope (ElsterBilanz Bilanz, taxonomy 6.9), kb jahresabschluss/e-bilanz-xbrl-instanz.md,
+# "Einbettung für ERiC und Übermittlung". The XBRL instance itself is Arelle's (ebilanz-pruefen.sh).
+
+[[fixture]]
+id = "ebilanz-autoverkaeufer"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer_PersG.xml"
+expect = "ok"
+
+[[fixture]]
+id = "ebilanz-eroeffnung"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer-Eroeffnung_PersG.xml"
+expect = "ok"
+
+[[fixture]]
+id = "ebilanz-ergaenzungsbilanz"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/Ergaenzungsbilanz.xml"
+expect = "ok"
+
+# The official sample with a deliberate error: Finanzamtsnummer of the envelope does not match the Steuernummer.
+[[fixture]]
+id = "ebilanz-fachlicher-detailfehler"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer-FachlicherDetailfehler.xml"
+expect = "170205001"
+
+[[fixture]]
+id = "ebilanz-stichtag-not-bilanzstichtag"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer_PersG.xml"
+change = "set"
+path = "//EBilanz/stichtag"
+value = "20251230"
+expect = "170205022"
+
+[[fixture]]
+id = "ebilanz-empfaenger-not-finanzamt"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer_PersG.xml"
+change = "set"
+path = "//NutzdatenHeader/Empfaenger/@id"
+value = "L"
+expect = "170205015"
+
+[[fixture]]
+id = "ebilanz-stichtag-missing"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer_PersG.xml"
+change = "remove"
+path = "//EBilanz/stichtag"
+expect = "schema"
+
+[[fixture]]
+id = "ebilanz-without-version"
+sample = "Datenarten/ElsterBilanz/Bilanz/Beispiele/Taxonomie_6_9/SteuerbilanzAutoverkaeufer_PersG.xml"
+change = "remove"
+path = "//EBilanz/@version"
+expect = "schema"

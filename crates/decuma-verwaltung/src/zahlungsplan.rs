@@ -86,6 +86,40 @@ pub struct Plan {
     pub ohne_betrag: usize,
     /// The recipient per Steuerart recorded in the master data, valid today.
     pub empfaenger: Vec<Empfaenger>,
+    /// The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a
+    /// SEPA-Lastschriftmandat can be recorded for.
+    pub taxes: Vec<String>,
+}
+
+/// The Steuerarten a Mandant pays (kb fristen/jahreserklaerungen-nach-rechtsform.md, table): a
+/// Körperschaft Körperschaftsteuer, a natürliche Person Einkommensteuer, a Personengesellschaft
+/// neither (§ 1 KStG); Gewerbesteuer when gewerblich (vw-vzp-006: never for a freier Beruf);
+/// Umsatzsteuer always.
+pub fn steuern(mandantenart: &str, gewerblich: bool) -> Vec<&'static str> {
+    let ertrag = match mandantenart {
+        "natuerliche_person" => Some("einkommensteuer"),
+        "personengesellschaft" => None,
+        _ => Some("koerperschaftsteuer"),
+    };
+    let gewerblich = gewerblich || !matches!(mandantenart, "natuerliche_person" | "personengesellschaft");
+    std::iter::once("umsatzsteuer")
+        .chain(ertrag)
+        .chain(gewerblich.then_some("gewerbesteuer"))
+        .collect()
+}
+
+/// The Steuerarten of the Mandant: a natürliche Person is gewerblich with a Gewerbebetrieb, a
+/// Personengesellschaft unless every Betrieb is stated freiberuflich.
+pub async fn steuerarten(ctx: &mut Ctx) -> Result<Vec<&'static str>, Error> {
+    let (art, gewerbe, frei): (String, bool, bool) = sqlx::query_as(
+        "select mandantenart, exists(select 1 from betrieb where taetigkeitsart = 'gewerbebetrieb'),
+                exists(select 1 from betrieb) and not exists(select 1 from betrieb where taetigkeitsart is distinct from 'freiberuflich')
+           from mandant",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    let gewerblich = if art == "personengesellschaft" { !frei } else { gewerbe };
+    Ok(steuern(&art, gewerblich))
 }
 
 /// Who receives a Steuerart: the Finanzamt, for the Gewerbesteuer the Gemeinde, which the person
@@ -149,17 +183,6 @@ const MONATE: [&str; 12] = [
     "November",
     "Dezember",
 ];
-
-/// The taxes with Vorauszahlungen: a natürliche Person the Einkommensteuer, the Gewerbesteuer only
-/// with a Gewerbebetrieb (never for a freier Beruf, vw-vzp-006); other Mandanten Gewerbesteuer and
-/// Körperschaftsteuer.
-pub fn steuern(natuerliche_person: bool, gewerblich: bool) -> &'static [&'static str] {
-    match (natuerliche_person, gewerblich) {
-        (true, true) => &["gewerbesteuer", "einkommensteuer"],
-        (true, false) => &["einkommensteuer"],
-        _ => &["gewerbesteuer", "koerperschaftsteuer"],
-    }
-}
 
 /// One Termin as a confirmed Bescheid sets it: the tax with Solidaritätszuschlag and Kirchensteuer
 /// taken as they stand, never computed or raised to a minimum (vw-vzp-012, -015).
@@ -326,14 +349,12 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     // Einkommensteuer with Solidaritätszuschlag and Kirchensteuer, the Gewerbesteuer only with a
     // Gewerbebetrieb, and a row only where a confirmed Bescheid sets it: the product never estimates
     // a prepayment of a person.
-    let (art, gewerblich): (String, bool) = sqlx::query_as(
-        "select mandantenart, exists(select 1 from betrieb where taetigkeitsart = 'gewerbebetrieb') from mandant",
-    )
-    .fetch_one(ctx.db())
-    .await?;
-    let person = art == "natuerliche_person";
+    // The taxes with Vorauszahlungen (vw-vzp-006: no Gewerbesteuer for a freier Beruf).
+    let taxes = steuerarten(ctx).await?;
+    let person = taxes.contains(&"einkommensteuer");
+    let mit_vz: Vec<_> = taxes.iter().copied().filter(|s| *s != "umsatzsteuer").collect();
     let mut est_termine = vec![];
-    for (steuerart, n, tag) in zahlung::termine(&w, jahr, steuern(person, gewerblich)) {
+    for (steuerart, n, tag) in zahlung::termine(&w, jahr, &mit_vz) {
         let v = vz
             .iter()
             .rev()
@@ -496,6 +517,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         zeilen,
         ohne_betrag,
         empfaenger,
+        taxes: taxes.into_iter().map(Into::into).collect(),
     })
 }
 
@@ -520,6 +542,86 @@ pub async fn offen_summe(ctx: &mut Ctx, jahr: i32) -> Result<Betrag, Error> {
         .filter(|z| z.zustand == "offen")
         .filter_map(|z| z.betrag)
         .sum())
+}
+
+/// The Vorauszahlungen of the plan in `frist.list` (#218): a Frist on the due day after § 108 Abs.
+/// 3 AO, keyed by the row (`tax_payment.record` takes it), only where a confirmed Bescheid sets the
+/// amount; erledigt once paid. The Schonfrist is not shown as a Frist (kb
+/// verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Folgen für die Software"; vw-zahl-005).
+pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Error> {
+    let Some(jan) = NaiveDate::from_ymd_opt(jahr, 1, 1) else {
+        return Ok(vec![]);
+    };
+    // A year before the rule data has no plan.
+    let Ok(w) = crate::kalender::werte(ctx, "zahlungen", jan).await else {
+        return Ok(vec![]);
+    };
+    let land: bool = sqlx::query_scalar(
+        "select exists(select 1 from stammdaten_stand where feld = 'finanzamt_land' and gueltig_ab <= $1)",
+    )
+    .bind(jan)
+    .fetch_one(ctx.db())
+    .await?;
+    let satz = w.betrag("saeumniszuschlag_satz");
+    let heute = ctx.heute();
+    let sp = ctx.sprache;
+    Ok(plan(ctx, jahr)
+        .await?
+        .zeilen
+        .into_iter()
+        .filter(|z| z.art == "vorauszahlung" && z.betrag.is_some())
+        .filter_map(|z| {
+            let bis = z.faellig?;
+            // With a SEPA-Lastschriftmandat the payment counts as made on the due day (§ 224 Abs. 2 AO).
+            let lage = if z.zustand == "bezahlt" || (z.lastschrift && heute > bis) {
+                fristen::Lage::Erledigt
+            } else {
+                fristen::lage_am(heute, bis)
+            };
+            let (norm, quelle_url) = w.norm(match z.steuerart.as_str() {
+                "gewerbesteuer" => "gewst_termine",
+                "koerperschaftsteuer" => "kst_termine",
+                _ => "est_termine",
+            });
+            Some(fristen::Frist {
+                meldungsart: "vorauszahlung".into(),
+                zeitraum: fristen::ZeitraumInfo {
+                    von: z.gesetzlicher_tag.unwrap_or(bis),
+                    bis,
+                    kennung: z.schluessel,
+                },
+                dauerfristverlaengerung: false,
+                abgabe_bis: bis,
+                zahlung_bis: Some(bis),
+                schonfrist_bis: None,
+                verschoben: vec![],
+                feiertagspruefung: if land {
+                    fristen::Feiertagspruefung::Landesfeiertage
+                } else {
+                    fristen::Feiertagspruefung::OhneFeiertagspruefung
+                },
+                hinweis: String::new(),
+                lage,
+                tage: (bis - heute).num_days(),
+                folge: (lage == fristen::Lage::Abgelaufen).then(|| {
+                    sp.pick(
+                        &format!("Not credited by the due day: a Säumniszuschlag of {satz} percent of the rounded amount per month begun (§ 240 AO)."),
+                        &format!("Nicht bis zum Fälligkeitstag gutgeschrieben: Säumniszuschlag von {satz} Prozent des abgerundeten Betrags je angefangenem Monat (§ 240 AO)."),
+                    )
+                    .to_string()
+                }),
+                folge_ohne_zahllast: None,
+                norm,
+                quelle_url,
+                antrag_id: None,
+                bescheid_id: None,
+                anlagen: vec![],
+                conditional: false,
+                amount: z.betrag,
+                voluntary: false,
+            })
+        })
+        .collect())
 }
 
 pub struct PlanLesen;
@@ -1069,8 +1171,11 @@ impl Command for EmpfaengerSetzen {
                 "Die Stelle ist Finanzamt oder Gemeinde.",
             ));
         }
-        if e.steuerart.trim().is_empty() {
-            return Err(validation("give the Steuerart", "Gib die Steuerart an."));
+        if !steuerarten(ctx).await?.contains(&e.steuerart.as_str()) {
+            return Err(validation(
+                "steuerart: not a tax this Mandant pays (tax_payment.plan lists them under taxes)",
+                "Diese Steuerart zahlt der Mandant nicht.",
+            ));
         }
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
@@ -1161,6 +1266,9 @@ pub struct Ausblick {
     pub income_tax: Option<crate::schaetzung::IncomeTaxEstimate>,
     /// Why the income tax estimate is withheld, with the next step.
     pub income_tax_question: Option<crate::schaetzung::EstimateQuestion>,
+    /// A natürliche Person: her statements for the year, also while a question withholds the
+    /// estimate (so they can be changed or taken back).
+    pub estimate_inputs: Vec<crate::schaetzung::StoredInput>,
 }
 
 async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> {
@@ -1229,15 +1337,19 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
         .fetch_one(ctx.db())
         .await?
         == "natuerliche_person";
-    let (income_tax, income_tax_question) = if person {
+    // The projection is one of the Körperschaftsteuer: none for a Mandant that owes none (a
+    // Personengesellschaft; the natürliche Person has her income tax estimate).
+    let kst_pflichtig = steuerarten(ctx).await?.contains(&"koerperschaftsteuer");
+    let (income_tax, income_tax_question, estimate_inputs) = if person {
+        let inputs = crate::schaetzung::inputs(ctx, p.jahr).await?;
         match crate::schaetzung::schaetzung(ctx, p.jahr, p.schwelle).await? {
-            Ok(x) => (x, None),
-            Err(q) => (None, Some(q)),
+            Ok(x) => (x, None, inputs),
+            Err(q) => (None, Some(q), inputs),
         }
     } else {
-        (None, None)
+        (None, None, vec![])
     };
-    let hochrechnung = if !person && heute.year() == p.jahr && heute.month() > 1 {
+    let hochrechnung = if kst_pflichtig && heute.year() == p.jahr && heute.month() > 1 {
         let bis = heute;
         let plan = journal::plan(ctx, b, bis, true).await?;
         let konten: Vec<String> = plan
@@ -1313,6 +1425,7 @@ async fn ausblick(ctx: &mut Ctx, p: AusblickPayload) -> Result<Ausblick, Error> 
         hochrechnung,
         income_tax,
         income_tax_question,
+        estimate_inputs,
     })
 }
 

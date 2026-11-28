@@ -1367,6 +1367,7 @@ fn weitere_fristen(
         v.extend(decuma_verwaltung::kalender::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::antrag::fristen(ctx, jahr).await?);
         v.extend(decuma_verwaltung::androhung::fristen(ctx, jahr).await?);
+        v.extend(decuma_verwaltung::zahlungsplan::fristen(ctx, jahr).await?);
         // No returns for a year that ended before the first Geschäftsjahr began.
         if let Some(st) = chrono::NaiveDate::from_ymd_opt(jahr, 12, 31)
             && decuma_verwaltung::kalender::jahrespflichten(ctx, st).await?

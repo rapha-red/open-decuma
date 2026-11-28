@@ -17,6 +17,7 @@
   import { command, query } from '../lib/api'
   import { toast } from '../lib/toast.svelte'
   import { speichern } from '../lib/liste'
+  import HomeOfficeDays from '../lib/HomeOfficeDays.svelte'
 
   let { id }: { id: string } = $props()
   const j = $derived(jahrMeldung(id))
@@ -41,7 +42,10 @@
   const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
-  const zahl = (z: { schluessel: string; nr: number | null; wert: string | null }) => (z.wert === null ? t('je.ohne_wert') : prozent(z) ? t('je.prozent', { wert: z.wert.replace('.', ',') }) : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
+  // A line without a value while the question it depends on is open reads "Noch offen", never "entfällt"
+  // (the Feststellung: the Messbetrag and the Gewerbesteuer wait for the question messbetrag).
+  const offen = (k: string) => !!m?.rueckfragen.some((q) => k === q.schluessel || k.endsWith(`.${q.schluessel}`) || (q.schluessel === 'messbetrag' && k.endsWith('.gewerbesteuer')))
+  const zahl = (z: { schluessel: string; nr: number | null; wert: string | null }) => (z.wert === null ? t(offen(z.schluessel) ? 'wert.offen' : 'je.ohne_wert') : prozent(z) ? t('je.prozent', { wert: z.wert.replace('.', ',') }) : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
   const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
   const ergebnis = $derived(m && m.abschluss !== null ? geld(m.art === 'euer' ? m.abschluss : m.abschluss.replace('-', '')) : '')
   const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
@@ -66,12 +70,14 @@
   let mitteilung = $state('')
   let gespeichert = $state(false)
   let betriebId = $state('')
+  let personId = $state('')
   $effect(() => {
     if (j?.art !== 'euer') return
     query('mandant.get', {}).then(
       (ml) => {
         const b = ml.betriebe[0]
         betriebId = b?.id ?? ''
+        personId = b?.person_id ?? ''
         mitteilung = b?.buchfuehrungspflicht_mitteilung_am ?? ''
         gespeichert = !!mitteilung
       },
@@ -126,6 +132,20 @@
   const HERKUNFT = ['gesellschaftsvertrag', 'beitragswerte', 'gleiche_anteile_bestaetigt']
   const EINORDNUNG = ['sonderverguetung', 'vorabverguetung', 'entnahme']
   const zahlen = (r: Record<string, string>) => Object.fromEntries(Object.entries(r).filter(([, v]) => v?.trim()).map(([k, v]) => [k, typedNumber(v.trim())]))
+  // The private use of the car, booked per month (car.post_private_use, #230).
+  async function kfzBuchen() {
+    busy = true
+    error = null
+    try {
+      const r = await command('car.post_private_use' as never, { year: j!.jahr } as never) as { posted: unknown[]; cancelled: unknown[]; unchanged: unknown[] }
+      toast(t('kfz.gebucht', { n: r.posted.length, s: r.cancelled.length, u: r.unchanged.length }))
+      await laden()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
   function wertVon(k: string, wert: unknown): unknown {
     if (k === 'gewinnverteilung') return { origin: herkunft, shares: zahlen(anteile), vorab: zahlen(vorab) }
     if (k.startsWith('zahlung.')) return { gesellschafter_id: zahlungAn[k], classification: einordnung[k] }
@@ -170,6 +190,12 @@
         <h3 class="label">{t('je.rueckfragen')}</h3>
         <p class="small quiet">{t('je.rueckfragen.text')}</p>
         {#each m.rueckfragen as q (q.schluessel)}
+          {#if q.schluessel === 'home_office_days'}
+            <div class="frage">
+              <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
+              {#if personId}<HomeOfficeDays person={personId} jahr={j.jahr} onsaved={laden} />{/if}
+            </div>
+          {:else}
           <form class="frage" onsubmit={(e) => (e.preventDefault(), setzen(q.schluessel, feld(q.schluessel).wert.trim()))}>
             <p><strong>{q.frage}</strong> <span class="quiet small">{q.norm}</span></p>
             {#if q.schluessel === 'gewinnverteilung'}
@@ -187,6 +213,15 @@
                 <label class="field"><span>{t('je.fe.einordnung')}</span><select bind:value={einordnung[q.schluessel]} required><option value=""></option>{#each EINORDNUNG as x (x)}<option value={x}>{t(`je.fe.einordnung.${x}` as Key)}</option>{/each}</select></label>
                 <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
               </div>
+            {:else if q.schluessel === 'messbetrag'}
+              <!-- Three answers to one question: the Bescheid, the Messbetrag, or a Gewerbeertrag up to the Freibetrag. -->
+              <div class="actions left"><a class="btn" href="#/steuern/verwaltung/post">{t('je.fe.bescheid')}</a></div>
+              {#each ['messbetrag', 'gewerbeertrag'] as k (k)}
+                <div class="felder" data-testid={'antwort-' + k}>
+                  <label class="field"><span>{t(`je.fe.${k}` as Key)}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k).wert} oninput={(e) => eintragen(k, 'wert', e.currentTarget.value)} /></label>
+                  <button type="button" class="btn" disabled={busy || !feld(k).wert.trim()} onclick={() => setzen(k, feld(k).wert.trim())}>{t('je.angabe.setzen')}</button>
+                </div>
+              {/each}
             {:else if q.schluessel === 'messbescheid' || q.schluessel === 'gewerbesteuerbescheid'}
               <div class="actions left"><a class="btn" href="#/steuern/verwaltung/post">{t('je.fe.bescheid')}</a></div>
             {:else if JANEIN.includes(q.schluessel)}
@@ -214,13 +249,32 @@
               <p class="small quiet">{t('je.angabe.liste')}</p>
             {:else}
               <div class="felder">
-                <label class="field"><span>{t('je.angabe.wert')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
+                <label class="field"><span>{t(q.schluessel.endsWith('.days') ? 'je.angabe.tage' : 'je.angabe.wert')}</span><input class="mono" inputmode={q.schluessel.endsWith('.days') ? 'numeric' : 'decimal'} autocomplete="off" value={feld(q.schluessel).wert} oninput={(e) => eintragen(q.schluessel, 'wert', e.currentTarget.value)} required /></label>
                 <label class="field"><span>{t('je.angabe.grund')}</span><input autocomplete="off" placeholder={t('je.angabe.grund.ph')} value={feld(q.schluessel).grund} oninput={(e) => eintragen(q.schluessel, 'grund', e.currentTarget.value)} required /></label>
                 <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
               </div>
             {/if}
           </form>
+          {/if}
         {/each}
+      </section>
+    {/if}
+
+    {#if j.art === 'euer' && m.kfzBuchung}
+      <section class="block" data-testid="kfz-buchung">
+        <h3 class="label">{t('kfz.titel')}</h3>
+        <p class="small quiet">{t('kfz.text')}</p>
+        {#if m.kfzBuchung.question}
+          <p><strong>{m.kfzBuchung.question}</strong></p>
+          {#if m.kfzBuchung.key === 'car.acquired_with_vorsteuer'}
+            <div class="actions left">
+              <button type="button" class="btn" disabled={busy} onclick={() => setzen('car.acquired_with_vorsteuer', true)}>{t('je.angabe.ja')}</button>
+              <button type="button" class="btn" disabled={busy} onclick={() => setzen('car.acquired_with_vorsteuer', false)}>{t('je.angabe.nein')}</button>
+            </div>
+          {/if}
+        {:else}
+          <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={kfzBuchen}>{t('kfz.buchen')}</button></div>
+        {/if}
       </section>
     {/if}
 
@@ -237,6 +291,9 @@
           <div class="actions left wrap" role="group" aria-labelledby="raum-frage" data-testid="home-office-room">
             {#each auswahl('home_office.room') ?? [] as w (w)}<button type="button" class="btn" disabled={busy} onclick={() => setzen('home_office.room', w)}>{t(`je.wahl.${w}` as Key)}</button>{/each}
           </div>
+          {#if personId}
+            <details class="ho-tage"><summary>{t('ho.titel')}</summary><HomeOfficeDays person={personId} jahr={j.jahr} onsaved={laden} /></details>
+          {/if}
         {:else if weitere === 'car'}
           <form class="felder" onsubmit={(e) => (e.preventDefault(), setzen('car.business_use_percent', feld('car.business_use_percent').wert.trim()))}>
             <label class="field"><span>{t('je.euer.nutzung')}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld('car.business_use_percent').wert} oninput={(e) => eintragen('car.business_use_percent', 'wert', e.currentTarget.value)} required /></label>

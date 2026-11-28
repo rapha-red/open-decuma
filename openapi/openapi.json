@@ -115,6 +115,17 @@
               "null"
             ]
           },
+          "requested_returns": {
+            "default": null,
+            "description": "The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1\nNr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the\nlimits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "steuer_vorjahr": {
             "default": null,
             "description": "The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the\nactivity began in it), valid from 1 January of the year it decides the period of\n(§ 18 Abs. 2 UStG).",
@@ -2739,6 +2750,23 @@
       "AngabenPayload": {
         "additionalProperties": false,
         "properties": {
+          "artistic_activity_since": {
+            "default": null,
+            "description": "The day the artistic or publicist activity was first taken up.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asks_about_employment_status": {
+            "default": null,
+            "description": "The person asks whether she is self-employed or employed (Scheinselbständigkeit): the\nStatusfeststellung is listed also without Nr. 9.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "betriebsstaette": {
             "default": null,
             "type": [
@@ -2756,9 +2784,27 @@
               "null"
             ]
           },
+          "employs_insured_staff": {
+            "default": null,
+            "description": "Regularly employs an insured employee in connection with the activity (trainees count,\ngeringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "erloese_nichtunternehmer_eu": {
             "default": null,
             "description": "Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other\nmember states, net, in `jahr`. Given, it replaces the value from the books for that year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "expected_artistic_income": {
+            "default": null,
+            "description": "The expected Arbeitseinkommen in `year` from the artistic or publicist activity.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -2772,6 +2818,14 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "insured_through_ksk": {
+            "default": null,
+            "description": "Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -2795,6 +2849,26 @@
             ],
             "default": null,
             "description": "Which rule of § 24 KSVG applies: abs1 (publisher, agency, advertising for others; no limit) or\nabs2 (own advertising or use; only above the limit)."
+          },
+          "pension_groups": {
+            "default": null,
+            "description": "A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her\nactivity as she sees it; empty: none of them. Decuma never decides the group.",
+            "items": {
+              "$ref": "#/components/schemas/PensionGroup"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "self_employed_since": {
+            "default": null,
+            "description": "The day the self-employed activity was taken up.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "versendungen_eu": {
             "default": null,
@@ -4654,6 +4728,24 @@
         ],
         "type": "object"
       },
+      "Assigned": {
+        "additionalProperties": false,
+        "properties": {
+          "business": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "employment": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "business",
+          "employment"
+        ],
+        "type": "object"
+      },
       "AttentionItem": {
         "properties": {
           "amount": {
@@ -4940,6 +5032,13 @@
             },
             "type": "array"
           },
+          "estimate_inputs": {
+            "description": "A natürliche Person: her statements for the year, also while a question withholds the\nestimate (so they can be changed or taken back).",
+            "items": {
+              "$ref": "#/components/schemas/StoredInput"
+            },
+            "type": "array"
+          },
           "hochrechnung": {
             "anyOf": [
               {
@@ -4979,7 +5078,8 @@
         },
         "required": [
           "year",
-          "abschlusszahlungen"
+          "abschlusszahlungen",
+          "estimate_inputs"
         ],
         "type": "object"
       },
@@ -10369,6 +10469,13 @@
         ],
         "type": "object"
       },
+      "CutSide": {
+        "enum": [
+          "employment",
+          "business"
+        ],
+        "type": "string"
+      },
       "DarlehenNeu": {
         "additionalProperties": false,
         "properties": {
@@ -10978,6 +11085,110 @@
         "required": [
           "year",
           "transferticket"
+        ],
+        "type": "object"
+      },
+      "DaysSplit": {
+        "description": "The home-office days of one person with an employment and a Betrieb, as one input per year (BMF\nvom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them.",
+        "properties": {
+          "assigned": {
+            "description": "(to the Betrieb, to the employment); None: not assigned yet.",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "format": "int64",
+                "type": "integer"
+              }
+            ],
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cut": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CutSide"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The answer to the question above the cap: the side whose days are cut."
+          },
+          "only_business": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "only_employment": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shared": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "only_employment",
+          "only_business",
+          "shared"
+        ],
+        "type": "object"
+      },
+      "DaysSplitResult": {
+        "properties": {
+          "anlage_n": {
+            "description": "None while a question is open: no Tagespauschale on either side.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "days_anlage_n": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "days_euer": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "euer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Offen"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Both sides before the cap.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "days_anlage_n",
+          "days_euer",
+          "total",
+          "questions"
         ],
         "type": "object"
       },
@@ -18543,6 +18754,15 @@
       },
       "Frist": {
         "properties": {
+          "amount": {
+            "description": "The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "anlagen": {
             "description": "The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own.",
             "items": {
@@ -18643,6 +18863,10 @@
             "description": "Days from today to `abgabe_bis`, negative when passed.",
             "format": "int64",
             "type": "integer"
+          },
+          "voluntary": {
+            "description": "A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only\nan effect, said in `folge`.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18658,7 +18882,8 @@
           "norm",
           "quelle_url",
           "anlagen",
-          "conditional"
+          "conditional",
+          "voluntary"
         ],
         "type": "object"
       },
@@ -19608,6 +19833,24 @@
           "meldungen",
           "berichtigung_noetig",
           "offene_pruefungen"
+        ],
+        "type": "object"
+      },
+      "GetDays": {
+        "additionalProperties": false,
+        "properties": {
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "year"
         ],
         "type": "object"
       },
@@ -20689,6 +20932,45 @@
           "vorauszahlungen",
           "difference",
           "annahmen"
+        ],
+        "type": "object"
+      },
+      "HomeOfficeDays": {
+        "properties": {
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaysSplit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored input; None: not stated."
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaysSplitResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Both sides from it: the days of the Anlage N and the EÜR, the Tagespauschale of each or the\nquestion that holds both back."
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "year"
         ],
         "type": "object"
       },
@@ -22138,6 +22420,10 @@
               "null"
             ]
           },
+          "voluntary": {
+            "description": "A voluntary application, not a duty: missing its day costs only an effect, said in `notice`\nonce the day has passed.",
+            "type": "boolean"
+          },
           "von": {
             "format": "date",
             "type": [
@@ -22157,7 +22443,8 @@
           "id",
           "pflicht",
           "trifft_zu",
-          "norm"
+          "norm",
+          "voluntary"
         ],
         "type": "object"
       },
@@ -31465,6 +31752,41 @@
         ],
         "type": "object"
       },
+      "PensionGroup": {
+        "description": "A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it.",
+        "oneOf": [
+          {
+            "const": "teaching",
+            "description": "Nr. 1, Lehrer und Erzieher.",
+            "type": "string"
+          },
+          {
+            "const": "care",
+            "description": "Nr. 2, Pflegepersonen in der Kranken-, Wochen-, Säuglings- oder Kinderpflege.",
+            "type": "string"
+          },
+          {
+            "const": "midwife",
+            "description": "Nr. 3, Hebammen und Entbindungspfleger.",
+            "type": "string"
+          },
+          {
+            "const": "artist_or_publicist",
+            "description": "Nr. 5, Künstler und Publizisten nach dem KSVG (insured through the Künstlersozialkasse).",
+            "type": "string"
+          },
+          {
+            "const": "handwerk",
+            "description": "Nr. 8, Gewerbetreibende in der Handwerksrolle.",
+            "type": "string"
+          },
+          {
+            "const": "one_client",
+            "description": "Nr. 9, auf Dauer und im Wesentlichen nur für einen Auftraggeber.",
+            "type": "string"
+          }
+        ]
+      },
       "PersonIdnr": {
         "properties": {
           "idnr": {
@@ -31668,6 +31990,13 @@
             },
             "type": "array"
           },
+          "taxes": {
+            "description": "The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a\nSEPA-Lastschriftmandat can be recorded for.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "without_amount": {
             "description": "Statutory days without amounts: the Vorauszahlungsbescheid is missing.",
             "format": "uint",
@@ -31683,7 +32012,8 @@
           "year",
           "rows",
           "without_amount",
-          "empfaenger"
+          "empfaenger",
+          "taxes"
         ],
         "type": "object"
       },
@@ -31892,6 +32222,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "PostPrivateUse": {
+        "additionalProperties": false,
+        "properties": {
+          "until": {
+            "default": null,
+            "description": "Book every month of the year that ended up to this day (default today).",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
         "type": "object"
       },
       "Posten": {
@@ -32384,6 +32736,59 @@
           "label",
           "amount",
           "teile"
+        ],
+        "type": "object"
+      },
+      "PrivateUsePosted": {
+        "properties": {
+          "cancelled": {
+            "description": "Months whose earlier Buchung was cancelled because the amounts changed.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "posted": {
+            "description": "Months booked now (YYYY-MM) with their Buchung.",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "unchanged": {
+            "description": "Months already booked with the same amounts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "posted",
+          "cancelled",
+          "unchanged"
         ],
         "type": "object"
       },
@@ -36229,6 +36634,70 @@
             "type": "string"
           }
         ]
+      },
+      "SetDays": {
+        "additionalProperties": false,
+        "properties": {
+          "assigned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assigned"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How the shared days are assigned; they add up to `shared`."
+          },
+          "cut": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CutSide"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Above the cap: the side whose days are cut."
+          },
+          "only_business": {
+            "description": "Days mainly at home for her Betrieb alone.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "only_employment": {
+            "description": "Days mainly at home for the employment alone.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "person_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "shared": {
+            "description": "Days mainly at home with both activities.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "year",
+          "only_employment",
+          "only_business",
+          "shared",
+          "reason"
+        ],
+        "type": "object"
       },
       "Side": {
         "description": "The schema of the field: debit or credit.",
@@ -52003,6 +52472,86 @@
         }
       }
     },
+    "/v1/commands/car.post_private_use": {
+      "post": {
+        "operationId": "car.post_private_use",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/PostPrivateUse"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateUsePosted"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent).",
+        "tags": [
+          "car"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/case.propose_category": {
       "post": {
         "operationId": "case.propose_category",
@@ -58101,6 +58650,86 @@
         ],
         "x-decuma": {
           "approvalClass": "filing",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/home_office.set_days": {
+      "post": {
+        "operationId": "home_office.set_days",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/SetDays"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeOfficeDays"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business). The Anlage N and the Einnahmenüberschussrechnung of her Betrieb both read it; it replaces home_office.days and the Homeoffice days of input.set for that Person and year. The newest statement holds. Returns both sides, or the question that holds the Tagespauschale back on both.",
+        "tags": [
+          "home_office"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -64247,7 +64876,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.",
+        "summary": "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed.",
         "tags": [
           "obligation"
         ],
@@ -78599,7 +79228,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today.",
+        "summary": "The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today.",
         "tags": [
           "frist"
         ],
@@ -79085,6 +79714,86 @@
         "summary": "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.",
         "tags": [
           "history"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/home_office.get_days": {
+      "post": {
+        "operationId": "home_office.get_days",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/GetDays"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeOfficeDays"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question.",
+        "tags": [
+          "home_office"
         ],
         "x-decuma": {
           "approvalClass": null,
@@ -82548,7 +83257,7 @@
             "cookie": []
           }
         ],
-        "summary": "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.",
+        "summary": "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.",
         "tags": [
           "obligation"
         ],

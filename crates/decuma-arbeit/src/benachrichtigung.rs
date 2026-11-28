@@ -93,6 +93,25 @@ fn meldung_name(id: &str, sp: Sprache) -> String {
     format!("{art} {zeit}")
 }
 
+/// The name of a Vorauszahlung of the plan by its key (`vz-koerperschaftsteuer-2027-2` is
+/// "Körperschaftsteuer-Vorauszahlung II 2027"); the key itself otherwise.
+fn zahlung_name(k: &str) -> String {
+    let teile: Vec<&str> = k.split('-').collect();
+    let ["vz", steuer, jahr, n] = teile[..] else {
+        return k.into();
+    };
+    let Some(n) = n.parse::<usize>().ok().filter(|n| (1..=4).contains(n)) else {
+        return k.into();
+    };
+    let steuer = match steuer {
+        "koerperschaftsteuer" => "Körperschaftsteuer",
+        "gewerbesteuer" => "Gewerbesteuer",
+        "einkommensteuer" => "Einkommensteuer",
+        _ => return k.into(),
+    };
+    format!("{steuer}-Vorauszahlung {} {jahr}", ["I", "II", "III", "IV"][n - 1])
+}
+
 /// The text of a notification in a language, from its occasion and its data.
 fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
     let de = sp == Sprache::De;
@@ -106,6 +125,17 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
                 format!("{} bittet um die Freigabe: {m}.", name.unwrap_or("Ein Teammitglied"))
             } else {
                 format!("{} asks for the Freigabe: {m}.", name.unwrap_or("A team member"))
+            }
+        }
+        // A payment of the plan (`tax_payment.reminder`), under the same occasion and lead time.
+        "frist_naht" if d.get("zahlung").is_some() => {
+            let bis = s(d, "due");
+            let tag = bis.parse().map_or(bis, |t| sp.tag(t));
+            let name = zahlung_name(&s(d, "schluessel"));
+            if de {
+                format!("{name}: fällig am {tag}.")
+            } else {
+                format!("{name}: due on {tag}.")
             }
         }
         "frist_naht" => {
@@ -158,6 +188,13 @@ fn anlass(e: &Event) -> Option<Anlass> {
             schluessel: format!("{}:{}", s(p, "meldung"), s(p, "abgabe_bis")),
             daten: json!({ "meldung": s(p, "meldung"), "abgabe_bis": s(p, "abgabe_bis") }),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
+            an: An::Einer(p.get("account_id")?.as_str()?.parse().ok()?),
+        },
+        "tax_payment.reminder" => Anlass {
+            anlass: "frist_naht",
+            schluessel: format!("{}:{}", s(p, "schluessel"), s(p, "due")),
+            daten: json!({ "zahlung": true, "schluessel": s(p, "schluessel"), "due": s(p, "due") }),
+            link: Some("#/steuern/verwaltung/zahlungen".into()),
             an: An::Einer(p.get("account_id")?.as_str()?.parse().ok()?),
         },
         "filing.ready" => Anlass {
@@ -774,6 +811,20 @@ async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
     }
     let mut out = vec![];
     for f in fristen {
+        // A Vorauszahlung of the plan (#218): reminded until paid; it has no Meldung.
+        if f.meldungsart == "vorauszahlung" {
+            if f.lage != decuma_mandant::fristen::Lage::Erledigt {
+                for (a, tage) in &vorlauf {
+                    if heute >= f.abgabe_bis - Duration::days(*tage) && heute <= f.abgabe_bis {
+                        out.push((
+                            "tax_payment.reminder",
+                            json!({ "schluessel": f.zeitraum.kennung, "due": f.abgabe_bis, "account_id": a }),
+                        ));
+                    }
+                }
+            }
+            continue;
+        }
         let Some(meldung) = meldung_der_frist(&f.meldungsart, &f.zeitraum.kennung) else {
             continue;
         };
@@ -932,6 +983,11 @@ fn text_follows_the_language_of_the_reader() {
     assert_eq!(
         text("frist_naht", &d, Sprache::En),
         "Voranmeldung Q3 2026: the Frist ends on 12 Oct 2026."
+    );
+    let z = json!({ "zahlung": true, "schluessel": "vz-koerperschaftsteuer-2027-2", "due": "2027-06-10" });
+    assert_eq!(
+        text("frist_naht", &z, Sprache::En),
+        "Körperschaftsteuer-Vorauszahlung II 2027: due on 10 Jun 2027."
     );
     let m = json!({ "meldung": "zm-2026-02" });
     assert_eq!(

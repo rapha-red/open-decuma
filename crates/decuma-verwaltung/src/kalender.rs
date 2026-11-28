@@ -138,6 +138,14 @@ pub struct KalenderEintrag {
     #[serde(rename = "question")]
     pub frage: Option<String>,
     pub norm: String,
+    /// A voluntary application, not a duty: missing its day costs only an effect, said in `notice`
+    /// once the day has passed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub voluntary: bool,
+    /// What missing the day of a voluntary application costs (its Frist's `folge`).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub folge: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -159,10 +167,22 @@ pub struct Kalender {
 }
 
 /// The answers kept per calendar year.
-const JAEHRLICH: [&str; 3] = ["erloese_nichtunternehmer_eu", "versendungen_eu", "eingaenge_eu"];
+const JAEHRLICH: [&str; 4] = [
+    "erloese_nichtunternehmer_eu",
+    "versendungen_eu",
+    "eingaenge_eu",
+    "expected_artistic_income",
+];
 
 /// The answers of `AngabenPayload`; the table also holds other keys (zurueckgelegt:*, gruendung).
-const ANGABEN: [&str; 7] = [
+const ANGABEN: [&str; 14] = [
+    "pension_groups",
+    "insured_through_ksk",
+    "asks_about_employment_status",
+    "employs_insured_staff",
+    "self_employed_since",
+    "artistic_activity_since",
+    "expected_artistic_income",
     "kuenstlersozialabgabe_grundlage",
     "betriebsstaette",
     "versicherte_beschaeftigte_vorjahr",
@@ -172,7 +192,11 @@ const ANGABEN: [&str; 7] = [
     "eingaenge_eu",
 ];
 
-const NORM: [(&str, &str); 7] = [
+const NORM: [(&str, &str); 11] = [
+    ("rentenversicherung", "rv_meldung_monate"),
+    ("rentenversicherung_befreiung", "rv_befreiung_jahre"),
+    ("statusfeststellung", "statusfeststellung_monate"),
+    ("kuenstlersozialkasse", "ksk_grenze"),
     ("rundfunkbeitrag", "rundfunkbeitrag_meldefenster"),
     ("lohnnachweis", "lohnnachweis"),
     ("kuenstlersozialabgabe", "kuenstlersozialabgabe_meldung"),
@@ -285,9 +309,44 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
         betriebsstaette: ja("betriebsstaette"),
         beginn_erstes_geschaeftsjahr: beginn,
     };
+    // The social insurance of a self-employed natürliche Person (#214): asked once she has a
+    // Betrieb or answered.
+    let datum = |k: &str| {
+        a.get(k)
+            .and_then(|v| serde_json::from_value::<NaiveDate>(v.clone()).ok())
+    };
+    let gruppen: Option<Vec<p::PensionGroup>> = a
+        .get("pension_groups")
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    let selbststaendig = !kg
+        && (gruppen.is_some()
+            || sqlx::query_scalar::<_, bool>("select exists(select 1 from betrieb)")
+                .fetch_one(ctx.db())
+                .await?);
+    let sv_angaben = p::Selbststaendig {
+        gruppen,
+        versicherte_arbeitnehmer: ja("employs_insured_staff"),
+        beginn: datum("self_employed_since"),
+        kuenstlerisch_seit: datum("artistic_activity_since"),
+        arbeitseinkommen: jahreswert("expected_artistic_income", jahr),
+        ksk_versichert: a.get("insured_through_ksk").and_then(Value::as_bool),
+        // Whole year: the artistic activity (else the self-employment) since 1 January at the latest;
+        // an unknown start is not taken as one.
+        ganzes_jahr: datum("artistic_activity_since")
+            .or(datum("self_employed_since"))
+            .is_some_and(|d| d <= jan),
+        statusfrage: ja("asks_about_employment_status"),
+    };
+    let sv_eintraege = if selbststaendig {
+        p::sozialversicherung(&w, jahr, &sv_angaben, sp)
+    } else {
+        vec![]
+    };
+    let heute = ctx.heute();
     let (sv, se) = p::intrastat_schwellen(&w);
     let mut eintraege: Vec<KalenderEintrag> = p::kalender(&w, jahr, &f, ctx.sprache)
         .into_iter()
+        .chain(sv_eintraege)
         // Feststellung and Offenlegung live on their own page, with the Stichtag of the Mandant.
         .filter(|e| e.id != "feststellung" && e.id != "offenlegung")
         .map(|e| {
@@ -356,9 +415,20 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
             }
             .filter(|_| e.eintrag);
             KalenderEintrag {
-                frage: p::frage(sp, &e.id).filter(|_| e.eintrag && zurueck.is_none()).map(String::from),
-                hinweis: gefunden.or(e.hinweis),
-                zurueckgelegt: zurueck.or_else(|| (!e.eintrag).then(|| nicht_grund(sp, &e.id).to_string())),
+                frage: e
+                    .frage
+                    .or_else(|| p::frage(sp, &e.id).filter(|_| e.eintrag).map(String::from))
+                    .filter(|_| zurueck.is_none()),
+                // A voluntary application after its day: the consequence, never "missed".
+                hinweis: match (gefunden.or(e.hinweis), e.folge.clone().filter(|_| e.datum.is_some_and(|d| d < heute))) {
+                    (Some(h), Some(f)) => Some(format!("{h} {f}")),
+                    (h, f) => h.or(f),
+                },
+                voluntary: e.freiwillig,
+                folge: e.folge,
+                zurueckgelegt: zurueck.or_else(|| {
+                    (!e.eintrag).then(|| e.grund.unwrap_or_else(|| nicht_grund(sp, &e.id).to_string()))
+                }),
                 trifft_zu: e.eintrag,
                 norm: w.norm(regel).0,
                 id: e.id,
@@ -426,6 +496,8 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 zurueckgelegt: zurueck,
                 frage,
                 verweis: (!aussen).then(|| format!("#/steuern/jahresabschluss/{}", jahr - 1)),
+                voluntary: false,
+                folge: None,
                 norm: w
                     .norm(if id == "feststellung" {
                         "feststellung_monate_klein"
@@ -704,7 +776,7 @@ pub struct KalenderLesen;
 
 impl Command for KalenderLesen {
     const NAME: &'static str = "obligation.calendar";
-    const DESCRIPTION: &'static str = "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.";
+    const DESCRIPTION: &'static str = "The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason.";
     const KIND: Kind = Kind::Query;
     type Payload = KalenderPayload;
     type Output = Kalender;
@@ -752,13 +824,37 @@ pub struct AngabenPayload {
     /// it are not listed.
     #[serde(default)]
     pub first_fiscal_year_start: Option<NaiveDate>,
+    /// A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her
+    /// activity as she sees it; empty: none of them. Decuma never decides the group.
+    #[serde(default)]
+    pub pension_groups: Option<Vec<p::PensionGroup>>,
+    /// Regularly employs an insured employee in connection with the activity (trainees count,
+    /// geringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).
+    #[serde(default)]
+    pub employs_insured_staff: Option<bool>,
+    /// The day the self-employed activity was taken up.
+    #[serde(default)]
+    pub self_employed_since: Option<NaiveDate>,
+    /// The day the artistic or publicist activity was first taken up.
+    #[serde(default)]
+    pub artistic_activity_since: Option<NaiveDate>,
+    /// The expected Arbeitseinkommen in `year` from the artistic or publicist activity.
+    #[serde(default)]
+    pub expected_artistic_income: Option<Betrag>,
+    /// Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).
+    #[serde(default)]
+    pub insured_through_ksk: Option<bool>,
+    /// The person asks whether she is self-employed or employed (Scheinselbständigkeit): the
+    /// Statusfeststellung is listed also without Nr. 9.
+    #[serde(default)]
+    pub asks_about_employment_status: Option<bool>,
 }
 
 pub struct AngabenSetzen;
 
 impl Command for AngabenSetzen {
     const NAME: &'static str = "obligation.set_inputs";
-    const DESCRIPTION: &'static str = "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed.";
+    const DESCRIPTION: &'static str = "Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AngabenPayload;
     type Output = Kalender;
@@ -776,6 +872,15 @@ impl Command for AngabenSetzen {
             ),
             ("kuenstler_entgelte_vorjahr", b(p.kuenstler_entgelte_vorjahr)),
             (BEGINN, p.first_fiscal_year_start.map(|d| json!(d))),
+            ("pension_groups", p.pension_groups.map(|g| json!(g))),
+            ("employs_insured_staff", p.employs_insured_staff.map(Value::from)),
+            ("self_employed_since", p.self_employed_since.map(|d| json!(d))),
+            ("artistic_activity_since", p.artistic_activity_since.map(|d| json!(d))),
+            ("insured_through_ksk", p.insured_through_ksk.map(Value::from)),
+            (
+                "asks_about_employment_status",
+                p.asks_about_employment_status.map(Value::from),
+            ),
         ] {
             if let Some(v) = v {
                 angabe_schreiben(ctx, k, Some(v)).await?;
@@ -786,6 +891,7 @@ impl Command for AngabenSetzen {
             ("erloese_nichtunternehmer_eu", b(p.erloese_nichtunternehmer_eu)),
             ("versendungen_eu", b(p.versendungen_eu)),
             ("eingaenge_eu", b(p.eingaenge_eu)),
+            ("expected_artistic_income", b(p.expected_artistic_income)),
         ] {
             if let Some(v) = v {
                 angabe_schreiben(ctx, &format!("{k}:{j}"), Some(v)).await?;
@@ -889,6 +995,8 @@ fn frist(
         bescheid_id: None,
         anlagen: vec![],
         conditional: false,
+        amount: None,
+        voluntary: false,
     }
 }
 
@@ -925,17 +1033,20 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
         let folge = if e.id == "offenlegung" {
             Some(ordnungsgeld_text(ctx.sprache, &werte(ctx, "offenlegung", jan).await?))
         } else {
-            None
+            e.folge.clone()
         };
-        out.push(frist(
-            ctx,
-            &e.id,
-            e.pflicht.clone(),
-            e.von.unwrap_or(bis),
-            bis,
-            w.norm(regel),
-            folge,
-        ));
+        out.push(fristen::Frist {
+            voluntary: e.voluntary,
+            ..frist(
+                ctx,
+                &e.id,
+                e.pflicht.clone(),
+                e.von.unwrap_or(bis),
+                bis,
+                w.norm(regel),
+                folge,
+            )
+        });
     }
     Ok(out)
 }

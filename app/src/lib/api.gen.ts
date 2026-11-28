@@ -1296,6 +1296,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/car.post_private_use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent). */
+        post: operations["car.post_private_use"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/case.propose_category": {
         parameters: {
             query?: never;
@@ -2582,6 +2599,23 @@ export interface paths {
         put?: never;
         /** Starts the Übermittlung of the released yearly return by hand in Mein ELSTER: returns the input sheet in the order of the scheme; it waits for the Transferticket. */
         post: operations["gewerbesteuererklaerung.transmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/home_office.set_days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores the home-office days of one Person and year for both sides of the Tagespauschale: days mainly at home for the employment alone, for her Betrieb alone and with both activities, how the shared days are assigned (business, employment) and, above the cap per person, the side to cut (employment or business). The Anlage N and the Einnahmenüberschussrechnung of her Betrieb both read it; it replaces home_office.days and the Homeoffice days of input.set for that Person and year. The newest statement holds. Returns both sides, or the question that holds the Tagespauschale back on both. */
+        post: operations["home_office.set_days"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3889,7 +3923,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states); each answer can be changed. */
+        /** Answers the questions behind the calendar of further duties (Betriebsstätte, insured employees, fees to artists, sales and trade in goods with other member states; for a self-employed person the groups of § 2 SGB VI, the start, the artistic activity); each answer can be changed. */
         post: operations["obligation.set_inputs"];
         delete?: never;
         options?: never;
@@ -6949,7 +6983,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), computed from rule data, master data and today. */
+        /** The Fristen of the Umsatzsteuer-Voranmeldung for the periods of a year (with the Schonfrist of the payment), of the Zusammenfassende Meldungen with a reportable turnover, of the Einkommensteuererklärung of that Veranlagungsjahr, and the yearly returns of that year by Rechtsform (Körperschaftsteuer-, Gewerbesteuer-, Feststellungs-, Einkommensteuer- and Umsatzsteuererklärung, with their Anlagen; a missing fact is a warning annual_return_question naming the Command to state it), the Vorauszahlungen of tax_payment.plan with an amount (meldungsart vorauszahlung, kennung the key of the row), computed from rule data, master data and today. */
         post: operations["frist.list"];
         delete?: never;
         options?: never;
@@ -7053,6 +7087,23 @@ export interface paths {
         put?: never;
         /** The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object. */
         post: operations["history.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/home_office.get_days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The stored home-office days of one Person and year with both sides of the Tagespauschale: the days for the Anlage N and the Einnahmenüberschussrechnung, the amount of each, or the open question. */
+        post: operations["home_office.get_days"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7799,7 +7850,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason. */
+        /** The further duties of a year (Rundfunkbeitrag, Lohnnachweis, Künstlersozialabgabe, One-Stop-Shop, Intrastat, IHK-Beitrag; Feststellung and Offenlegung linked to their page; for a self-employed person the Hinweise on Rentenversicherung, Künstlersozialkasse and Statusfeststellung) with their days, whether the answers of the Mandant call for each, and what is set aside with its reason. */
         post: operations["obligation.calendar"];
         delete?: never;
         options?: never;
@@ -8988,6 +9039,13 @@ export interface components {
              */
             kleinunternehmer_verzicht?: boolean | null;
             /**
+             * @description The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
+             *     Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
+             *     limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
+             * @default null
+             */
+            requested_returns?: string[] | null;
+            /**
              * @description The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
              *     activity began in it), valid from 1 January of the year it decides the period of
              *     (§ 18 Abs. 2 UStG).
@@ -9846,6 +9904,18 @@ export interface components {
             wohnort?: string | null;
         };
         AngabenPayload: {
+            /**
+             * Format: date
+             * @description The day the artistic or publicist activity was first taken up.
+             * @default null
+             */
+            artistic_activity_since?: string | null;
+            /**
+             * @description The person asks whether she is self-employed or employed (Scheinselbständigkeit): the
+             *     Statusfeststellung is listed also without Nr. 9.
+             * @default null
+             */
+            asks_about_employment_status?: boolean | null;
             /** @default null */
             betriebsstaette?: boolean | null;
             /**
@@ -9854,11 +9924,22 @@ export interface components {
              */
             eingaenge_eu?: string | number | null;
             /**
+             * @description Regularly employs an insured employee in connection with the activity (trainees count,
+             *     geringfügig Beschäftigte do not; § 2 Satz 2 SGB VI).
+             * @default null
+             */
+            employs_insured_staff?: boolean | null;
+            /**
              * @description Distance sales and services under § 3a Abs. 5 Satz 2 UStG to non-business customers in other
              *     member states, net, in `jahr`. Given, it replaces the value from the books for that year.
              * @default null
              */
             erloese_nichtunternehmer_eu?: string | number | null;
+            /**
+             * @description The expected Arbeitseinkommen in `year` from the artistic or publicist activity.
+             * @default null
+             */
+            expected_artistic_income?: string | number | null;
             /**
              * Format: date
              * @description The day the first Geschäftsjahr of the company began: duties of Geschäftsjahre ending before
@@ -9866,6 +9947,11 @@ export interface components {
              * @default null
              */
             first_fiscal_year_start?: string | null;
+            /**
+             * @description Currently insured through the Künstlersozialkasse (§ 3 Abs. 3 KSVG).
+             * @default null
+             */
+            insured_through_ksk?: boolean | null;
             /** @default null */
             kuenstler_entgelte_vorjahr?: string | number | null;
             /**
@@ -9874,6 +9960,18 @@ export interface components {
              * @default null
              */
             kuenstlersozialabgabe_grundlage?: components["schemas"]["KsaGrundlage"] | null;
+            /**
+             * @description A self-employed natürliche Person: the groups of § 2 Satz 1 SGB VI that describe her
+             *     activity as she sees it; empty: none of them. Decuma never decides the group.
+             * @default null
+             */
+            pension_groups?: components["schemas"]["PensionGroup"][] | null;
+            /**
+             * Format: date
+             * @description The day the self-employed activity was taken up.
+             * @default null
+             */
+            self_employed_since?: string | null;
             /**
              * @description The statistical value of goods sent to other member states in `jahr`, sales or not; the
              *     larger of it and the books counts.
@@ -10494,6 +10592,12 @@ export interface components {
             afa: string | number;
             book_value: string | number;
         };
+        Assigned: {
+            /** Format: int64 */
+            business: number;
+            /** Format: int64 */
+            employment: number;
+        };
         AttentionItem: {
             amount?: string | number | null;
             /**
@@ -10590,6 +10694,11 @@ export interface components {
         };
         Ausblick: {
             abschlusszahlungen: components["schemas"]["Erwartet"][];
+            /**
+             * @description A natürliche Person: her statements for the year, also while a question withholds the
+             *     estimate (so they can be changed or taken back).
+             */
+            estimate_inputs: components["schemas"]["StoredInput"][];
             hochrechnung?: components["schemas"]["Hochrechnung"] | null;
             /**
              * @description A natürliche Person: the estimate of the year from her books and her statements
@@ -12390,6 +12499,8 @@ export interface components {
             result: string | number;
             result_comparison: string | number;
         };
+        /** @enum {string} */
+        CutSide: "employment" | "business";
         DarlehenNeu: {
             amount: string | number;
             /** Format: date */
@@ -12636,6 +12747,40 @@ export interface components {
             transferticket: string;
             /** Format: int32 */
             year: number;
+        };
+        /**
+         * @description The home-office days of one person with an employment and a Betrieb, as one input per year (BMF
+         *     vom 15.08.2023 Rn. 29): days of one activity alone, shared days and how the person assigns them.
+         */
+        DaysSplit: {
+            /** @description (to the Betrieb, to the employment); None: not assigned yet. */
+            assigned?: [
+                number,
+                number
+            ] | null;
+            /**
+             * @description The answer to the question above the cap: the side whose days are cut.
+             * @default null
+             */
+            cut?: components["schemas"]["CutSide"] | null;
+            /** Format: int64 */
+            only_business: number;
+            /** Format: int64 */
+            only_employment: number;
+            /** Format: int64 */
+            shared: number;
+        };
+        DaysSplitResult: {
+            /** @description None while a question is open: no Tagespauschale on either side. */
+            anlage_n?: string | number | null;
+            /** Format: int64 */
+            days_anlage_n: number;
+            /** Format: int64 */
+            days_euer: number;
+            euer?: string | number | null;
+            questions: components["schemas"]["Offen"][];
+            /** @description Both sides before the cap. */
+            total: string | number;
         };
         DeadLetter: {
             /** Format: date-time */
@@ -15207,6 +15352,8 @@ export interface components {
             kurstag: string;
         };
         Frist: {
+            /** @description The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung). */
+            amount?: string | number | null;
             /** @description The Anlagen filed with a yearly return (Anlage G, S, EÜR); they have no Frist of their own. */
             anlagen: string[];
             /**
@@ -15266,6 +15413,11 @@ export interface components {
              * @description Days from today to `abgabe_bis`, negative when passed.
              */
             tage: number;
+            /**
+             * @description A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
+             *     an effect, said in `folge`.
+             */
+            voluntary: boolean;
         };
         FristenListe: {
             fristen: components["schemas"]["Frist"][];
@@ -15612,6 +15764,12 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        GetDays: {
+            /** Format: uuid */
+            person_id: string;
+            /** Format: int32 */
+            year: number;
+        };
         GewErgebnis: {
             abschluss?: string | number | null;
             fehlbetrag: string | number;
@@ -15905,6 +16063,19 @@ export interface components {
             notice?: string | null;
             /** @description The Körperschaftsteuer-Vorauszahlungen fixed for the year (confirmed Vorauszahlungsbescheid). */
             vorauszahlungen: string | number;
+        };
+        HomeOfficeDays: {
+            /** @description The stored input; None: not stated. */
+            input?: components["schemas"]["DaysSplit"] | null;
+            /** Format: uuid */
+            person_id: string;
+            /**
+             * @description Both sides from it: the days of the Anlage N and the EÜR, the Tagespauschale of each or the
+             *     question that holds both back.
+             */
+            result?: components["schemas"]["DaysSplitResult"] | null;
+            /** Format: int32 */
+            year: number;
         };
         Id: {
             /** Format: uuid */
@@ -16364,6 +16535,11 @@ export interface components {
             trifft_zu: boolean;
             /** @description Where the duty lives when another page holds it (Feststellung, Offenlegung). */
             verweis?: string | null;
+            /**
+             * @description A voluntary application, not a duty: missing its day costs only an effect, said in `notice`
+             *     once the day has passed.
+             */
+            voluntary: boolean;
             /** Format: date */
             von?: string | null;
             /** @description Set aside with this reason ("betrifft mich nicht"), or ruled out by the facts. */
@@ -19453,6 +19629,8 @@ export interface components {
             solidaritaetszuschlag: string | number;
             total_costs: string | number;
         };
+        /** @description A group of § 2 Satz 1 SGB VI as the self-employed person names it; Decuma never decides it. */
+        PensionGroup: "teaching" | "care" | "midwife" | "artist_or_publicist" | "handwerk" | "one_client";
         PersonIdnr: {
             idnr: string;
             /** Format: uuid */
@@ -19530,6 +19708,11 @@ export interface components {
             empfaenger: components["schemas"]["Empfaenger"][];
             rows: components["schemas"]["ZahlungsplanZeile"][];
             /**
+             * @description The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a
+             *     SEPA-Lastschriftmandat can be recorded for.
+             */
+            taxes: string[];
+            /**
              * Format: uint
              * @description Statutory days without amounts: the Vorauszahlungsbescheid is missing.
              */
@@ -19586,6 +19769,16 @@ export interface components {
             steuersatz?: string | number | null;
             /** @default null */
             unit?: string | null;
+        };
+        PostPrivateUse: {
+            /**
+             * Format: date
+             * @description Book every month of the year that ended up to this day (default today).
+             * @default null
+             */
+            until?: string | null;
+            /** Format: int32 */
+            year: number;
         };
         /** @description One paused function. */
         Posten: {
@@ -19726,6 +19919,20 @@ export interface components {
             amount: string | number;
             label: string;
             teile: components["schemas"]["EstTeil"][];
+        };
+        PrivateUsePosted: {
+            /** @description Months whose earlier Buchung was cancelled because the amounts changed. */
+            cancelled: [
+                string,
+                string
+            ][];
+            /** @description Months booked now (YYYY-MM) with their Buchung. */
+            posted: [
+                string,
+                string
+            ][];
+            /** @description Months already booked with the same amounts. */
+            unchanged: string[];
         };
         Problem: {
             /** @enum {string} */
@@ -20922,6 +21129,38 @@ export interface components {
          *     from; the product never classifies a service itself.
          */
         ServiceKind: "catalog" | "on_site" | "streamed" | "property" | "electronic" | "other";
+        SetDays: {
+            /**
+             * @description How the shared days are assigned; they add up to `shared`.
+             * @default null
+             */
+            assigned?: components["schemas"]["Assigned"] | null;
+            /**
+             * @description Above the cap: the side whose days are cut.
+             * @default null
+             */
+            cut?: components["schemas"]["CutSide"] | null;
+            /**
+             * Format: int64
+             * @description Days mainly at home for her Betrieb alone.
+             */
+            only_business: number;
+            /**
+             * Format: int64
+             * @description Days mainly at home for the employment alone.
+             */
+            only_employment: number;
+            /** Format: uuid */
+            person_id: string;
+            reason: string;
+            /**
+             * Format: int64
+             * @description Days mainly at home with both activities.
+             */
+            shared: number;
+            /** Format: int32 */
+            year: number;
+        };
         /**
          * @description The schema of the field: debit or credit.
          * @enum {string}
@@ -27316,6 +27555,46 @@ export interface operations {
             };
         };
     };
+    "car.post_private_use": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["PostPrivateUse"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateUsePosted"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "case.propose_category": {
         parameters: {
             query?: never;
@@ -30349,6 +30628,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JahrMeldungBegonnen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "home_office.set_days": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["SetDays"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOfficeDays"];
                 };
             };
             /** @description Problem */
@@ -40831,6 +41150,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListeVerlaufseintrag"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "home_office.get_days": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["GetDays"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOfficeDays"];
                 };
             };
             /** @description Problem */

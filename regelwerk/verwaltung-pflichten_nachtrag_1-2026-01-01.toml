@@ -1,0 +1,82 @@
+# Nachtrag to verwaltung-pflichten 2026 (regelwerk/README.md, "Nachtrag"): the social insurance duties
+# of a self-employed natürliche Person as calendar entries (#214; kb
+# lohn/sozialversicherung-selbststaendiger.md). Read by decuma-verwaltung::pflichten::sozialversicherung,
+# checked by the cases lohn-selbst-002 to -005 and -008. Periods are whole months or years from the
+# start the person states; the exact last day is not computed (kb, open point), each reminder lies on
+# the day before (lohn-selbst-002).
+art = "verwaltung"
+kennung = "pflichten_nachtrag_1"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__190a.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true # read through the kb (status stable)
+zweite_ableitung = false
+golden_tests = true
+
+[[eintrag]]
+schluessel = "rv_meldung_monate"
+wert = "3"
+norm = "§ 2 Satz 1 Nr. 1 bis 3 und 9, § 190a Abs. 1 SGB VI: Meldung beim Rentenversicherungsträger innerhalb von drei Monaten nach der Aufnahme, mit dessen Vordruck; Handwerker nicht, soweit in der Handwerksrolle eingetragen"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__190a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "rv_halber_regelbeitrag_jahre"
+wert = "3"
+norm = "§ 165 Abs. 1 Satz 2 SGB VI: halbe Bezugsgröße bis zum Ablauf von drei Kalenderjahren nach dem Jahr der Aufnahme"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__165.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "rv_befreiung_jahre"
+wert = "3"
+norm = "§ 6 Abs. 1a Satz 1 Nr. 1, Abs. 4 SGB VI: nur nach § 2 Satz 1 Nr. 9 Versicherungspflichtige, auf Antrag, drei Jahre nach erstmaliger Aufnahme; ab Beginn bei Antrag innerhalb von drei Monaten"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "rv_befreiung_rueckwirkung_monate"
+wert = "3"
+norm = "§ 6 Abs. 4 SGB VI: Befreiung ab Beginn, wenn innerhalb von drei Monaten beantragt"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__6.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "rv_antrag_jahre"
+wert = "5"
+norm = "§ 4 Abs. 2 SGB VI: Pflichtversicherung auf Antrag innerhalb von fünf Jahren nach der Aufnahme"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_6/__4.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "statusfeststellung_monate"
+wert = "1"
+norm = "§ 7a Abs. 1 und 5 SGB IV: Statusfeststellung durch die Deutsche Rentenversicherung Bund auf Antrag; späterer Beginn der Versicherungspflicht bei Antrag innerhalb eines Monats nach Aufnahme"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/sgb_4/__7a.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "ksk_grenze"
+wert = "3900"
+norm = "§§ 1, 3 Abs. 1 KSVG: versicherungsfrei bei voraussichtlichem Arbeitseinkommen im Kalenderjahr bis 3.900 Euro; §§ 15, 16, 16a KSVG: Hälfte der Beiträge, Anteil eines Monats fällig am Fünften des Folgemonats"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ksvg/__3.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "ksk_berufsanfaenger_jahre"
+wert = "3"
+norm = "§ 3 Abs. 2 KSVG: Abs. 1 gilt nicht bis zum Ablauf von drei Jahren nach erstmaliger Aufnahme; verlängert um Zeiten ohne Versicherungspflicht nach dem KSVG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ksvg/__3.html"
+abgerufen_am = 2026-11-27

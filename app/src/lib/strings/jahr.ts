@@ -15,6 +15,7 @@ export const JE = {
   // blocks
   'je.rueckfragen': { de: 'Das brauchen wir von dir', en: 'What we need from you' },
   'je.rueckfragen.text': { de: 'Das sind Angaben, die nur du kennst. Ohne sie gibt es keine Freigabe.', en: 'These are facts only you know. Without them there is no release.' },
+  'je.angabe.tage': { de: 'Anzahl der Tage', en: 'Number of days' },
   'je.angabe.wert': { de: 'Betrag in Euro oder Wert', en: 'Amount in euros or value' },
   'je.angabe.grund': { de: 'Woher weißt du das?', en: 'Where does it come from?' },
   'je.angabe.grund.ph': { de: 'z. B. Bescheid vom 15.03.', en: 'e.g. notice of 15 March' },
@@ -52,6 +53,8 @@ export const JE = {
   'je.fe.einordnung.vorabverguetung': { de: 'Vorabvergütung laut Gesellschaftsvertrag', en: 'Vorabvergütung per the partnership agreement' },
   'je.fe.einordnung.entnahme': { de: 'Entnahme', en: 'Entnahme (withdrawal)' },
   'je.fe.bescheid': { de: 'Bescheid erfassen', en: 'Record the notice' },
+  'je.fe.messbetrag': { de: 'Oder: Messbetrag aus der Gewerbesteuererklärung', en: 'Or: Messbetrag from the Gewerbesteuererklärung' },
+  'je.fe.gewerbeertrag': { de: 'Oder: Gewerbeertrag, wenn er den Freibetrag nicht übersteigt', en: 'Or: Gewerbeertrag, if it does not exceed the Freibetrag' },
   'je.euer.art.2': { de: 'Gewerbebetrieb', en: 'Gewerbebetrieb (trade)' },
   'je.euer.art.3': { de: 'Selbständige Arbeit', en: 'Self-employment' },
   'je.ohne_wert': { de: 'entfällt', en: 'n/a' },
