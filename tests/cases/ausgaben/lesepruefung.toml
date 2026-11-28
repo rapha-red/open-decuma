@@ -1,0 +1,221 @@
+# The checks without a provider that every reading passes (decuma_buchhaltung::reading): the
+# Belegdaten a reading returned, checked against the rule data of 2026 and the Mandant; the
+# finding codes expected (sorted), the kind of the Beleg after `kind_by_total`, and whether a
+# Vorschlag may be derived. The Mandant is "Muster GmbH", its only Geschäftspartner "Papier Muster
+# KG", today 2026-04-02. One case per equivalence class.
+#
+# gegeben: felder (a Belegdaten record as the port returns it, every field `gelesen`).
+# erwartet: codes, and belegart / vorschlag where the class is about them.
+
+[[fall]]
+id = "ausgaben.reading.stimmig"
+titel = "Rechnung, deren Beträge aufgehen, vom bekannten Lieferanten"
+klasse = "no finding"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 7 und 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "1190.00", zeilen = [{ kategorie = "buerobedarf", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }] }
+[fall.erwartet]
+codes = []
+vorschlag = true
+
+[[fall]]
+id = "ausgaben.reading.summe_der_zeile"
+titel = "Netto und Steuer ergeben nicht das Brutto der Zeile"
+klasse = "net + tax != gross on a line"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 7 und 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+herleitung = "Entgelt plus Steuerbetrag ist der Bruttobetrag; 1000.00 + 190.00 ist nicht 1290.00."
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", zeilen = [{ netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1290.00" }] }
+[fall.erwartet]
+codes = ["sum_mismatch"]
+
+[[fall]]
+id = "ausgaben.reading.summe_der_zeilen"
+titel = "Die Zeilen ergeben nicht den Gesamtbetrag des Belegs"
+klasse = "lines do not add up to the Beleg's gross"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 7 und 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "500.00", zeilen = [{ netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }, { netto = "100.00", steuersatz = "7", steuer = "7.00", brutto = "107.00" }] }
+[fall.erwartet]
+codes = ["sum_mismatch"]
+
+[[fall]]
+id = "ausgaben.reading.steuer_gerundet"
+titel = "Steuer kaufmännisch auf den Cent gerundet"
+klasse = "tax = net x rate rounded half up: no finding"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "Abschnitt 14.5 Abs. 20 Satz 3 UStAE"
+norm_url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf"
+herleitung = "10.05 x 19 % = 1.9095, aufgerundet 1.91, weil die folgende Ziffer größer als 4 ist."
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", zeilen = [{ netto = "10.05", steuersatz = "19", steuer = "1.91", brutto = "11.96" }] }
+[fall.erwartet]
+codes = []
+
+[[fall]]
+id = "ausgaben.reading.steuer_falsch"
+titel = "Steuer passt nicht zu Netto und Steuersatz"
+klasse = "tax != net x rate"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "Abschnitt 14.5 Abs. 20 Satz 3 UStAE; § 14 Abs. 4 Satz 1 Nr. 8 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+herleitung = "100.00 x 19 % = 19.00, nicht 17.00."
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", zeilen = [{ netto = "100.00", steuersatz = "19", steuer = "17.00", brutto = "117.00" }] }
+[fall.erwartet]
+codes = ["tax_mismatch"]
+
+[[fall]]
+id = "ausgaben.reading.steuer_aus_brutto"
+titel = "Kassenbon: Steuer aus dem Bruttobetrag herausgerechnet"
+klasse = "tax from gross (no net on the Beleg): no finding"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 35 Abs. 1 UStDV; Abschnitt 15.4 Abs. 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__35.html"
+herleitung = "59.50 x 19 / 119 = 9.50 (Beispiel des kb-Dokuments)."
+[fall.gegeben]
+felder = { belegart = "kleinbetragsrechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", zeilen = [{ steuersatz = "19", steuer = "9.50", brutto = "59.50" }] }
+[fall.erwartet]
+codes = []
+
+[[fall]]
+id = "ausgaben.reading.satz_unbekannt"
+titel = "Steuersatz, den es am Tag der Leistung nicht gibt"
+klasse = "rate not in the rule data on the day"
+quelle_kb = "umsatzsteuer/ustva-2026-kennzahlen.md"
+norm = "§ 12 Abs. 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+herleitung = "Die Steuerschlüssel von 2026 kennen 19 und 7 Prozent; 16 Prozent ist keiner davon."
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", zeilen = [{ netto = "100.00", steuersatz = "16", steuer = "16.00", brutto = "116.00" }] }
+[fall.erwartet]
+codes = ["rate_unknown"]
+
+[[fall]]
+id = "ausgaben.reading.datum_in_der_zukunft"
+titel = "Belegdatum nach dem heutigen Tag"
+klasse = "date after today"
+quelle_kb = "buchfuehrung/belegfunktion-und-aufbewahrung.md"
+norm = "§ 146 Abs. 1 AO (zeitgerechte Erfassung)"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__146.html"
+herleitung = "Plausibilität: ein Beleg, der erfasst wird, kann nicht nach heute ausgestellt sein; der Tag entscheidet über den Zeitraum."
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-05-10", zeilen = [{ netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }] }
+[fall.erwartet]
+codes = ["date_out_of_range"]
+
+[[fall]]
+id = "ausgaben.reading.aussteller_unbekannt"
+titel = "Aussteller, der kein Geschäftspartner ist"
+klasse = "issuer unknown (informational)"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Rechtsgrundlagen"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Druckerei Beispiel", belegdatum = "2026-03-10", zeilen = [{ kategorie = "buerobedarf", netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }] }
+[fall.erwartet]
+codes = ["issuer_unknown"]
+vorschlag = true
+
+[[fall]]
+id = "ausgaben.reading.eigene_rechnung"
+titel = "Rechnung, die der Mandant selbst ausgestellt hat"
+klasse = "issuer is the Mandant: an outgoing invoice, no expense"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Falscher oder ungenauer Rechnungsempfänger"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Vorsteuer gibt es nur für Leistungen, die andere Unternehmer an das Unternehmen ausgeführt haben; die eigene Rechnung ist ein Umsatz, keine Ausgabe."
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Muster GmbH", belegdatum = "2026-03-10", zeilen = [{ netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }] }
+[fall.erwartet]
+codes = ["issuer_is_mandant"]
+
+[[fall]]
+id = "ausgaben.reading.art_bis_zur_grenze"
+titel = "Rechnung über 250,00 brutto mit Steuersatz wird Kleinbetragsrechnung"
+klasse = "rechnung up to the limit, every line with a rate"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+deckt = ["grenze.kleinbetragsrechnung.gesamtbetrag"]
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "250.00", zeilen = [{ steuersatz = "19", steuer = "39.92", brutto = "250.00" }] }
+[fall.erwartet]
+codes = []
+belegart = "kleinbetragsrechnung"
+
+[[fall]]
+id = "ausgaben.reading.art_ueber_der_grenze"
+titel = "Kleinbetragsrechnung über 250,01 brutto wird Rechnung"
+klasse = "kleinbetragsrechnung above the limit"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+deckt = ["grenze.kleinbetragsrechnung.gesamtbetrag"]
+[fall.gegeben]
+felder = { belegart = "kleinbetragsrechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "250.01", zeilen = [{ steuersatz = "19", steuer = "39.92", brutto = "250.01" }] }
+[fall.erwartet]
+codes = []
+belegart = "rechnung"
+
+[[fall]]
+id = "ausgaben.reading.art_ohne_steuersatz"
+titel = "Rechnung bis zur Grenze ohne Steuersatz bleibt Rechnung"
+klasse = "a line without a rate (for example § 13b): stays rechnung"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 Nr. 4 und Satz 3 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+[fall.gegeben]
+felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "100.00", zeilen = [{ netto = "100.00", brutto = "100.00" }] }
+[fall.erwartet]
+codes = []
+belegart = "rechnung"
+
+[[fall]]
+id = "ausgaben.reading.mahnung"
+titel = "Mahnung: keine Rechnung, nichts zu buchen vorgeschlagen"
+klasse = "dunning_notice"
+quelle_kb = "buchfuehrung/mahnung-und-verzug.md#Inhalt einer Mahnung"
+norm = "§ 14 Abs. 1 UStG; § 286 Abs. 1 BGB"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14.html"
+herleitung = "Eine Mahnung ist keine Rechnung im Sinne des § 14 UStG; sie begründet keine neue Forderung."
+[fall.gegeben]
+felder = { belegart = "dunning_notice", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "119.00", zeilen = [{ kategorie = "buerobedarf", netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }] }
+[fall.erwartet]
+codes = ["dunning_notice"]
+vorschlag = false
+
+[[fall]]
+id = "ausgaben.reading.gutschrift"
+titel = "Gutschrift, die eine Rechnung korrigiert: nichts zu buchen vorgeschlagen"
+klasse = "credit_note"
+quelle_kb = "accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md"
+norm = "§ 17 Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+herleitung = "Die Gutschrift mindert die Bemessungsgrundlage einer früheren Rechnung; als neue Ausgabe gebucht hätte sie das falsche Vorzeichen. Schutzvorgabe: kein Vorschlag, die Person erfasst sie zur Rechnung."
+[fall.gegeben]
+felder = { belegart = "credit_note", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "119.00", zeilen = [{ kategorie = "buerobedarf", netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }] }
+[fall.erwartet]
+codes = ["credit_note"]
+vorschlag = false
+
+[[fall]]
+id = "ausgaben.reading.bewirtungsbeleg"
+titel = "Bewirtungsbeleg wird wie eine Rechnung vorgeschlagen"
+klasse = "bewirtung_beleg"
+quelle_kb = "umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md#Ergebnis"
+norm = "§ 15 Abs. 1a Satz 2 UStG; § 33 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Bis 250 Euro ist der Kassenbeleg einer Bewirtung eine Kleinbetragsrechnung; die Vorsteuer ist voll abziehbar."
+[fall.gegeben]
+felder = { belegart = "bewirtung_beleg", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "109.40", zeilen = [{ kategorie = "bewirtung", netto = "80.00", steuersatz = "7", steuer = "5.60", brutto = "85.60" }, { kategorie = "bewirtung", netto = "20.00", steuersatz = "19", steuer = "3.80", brutto = "23.80" }] }
+[fall.erwartet]
+codes = []
+belegart = "bewirtung_beleg"
+vorschlag = true

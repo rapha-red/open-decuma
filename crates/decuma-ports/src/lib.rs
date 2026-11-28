@@ -406,7 +406,12 @@ impl Lesen for LesungFake {
             let r = self.retryable.lock().expect("fake lock");
             [&s.hash, &s.stored_hash]
                 .into_iter()
-                .find(|h| a.contains_key(*h) || f.contains(h) || r.contains(h) || self.outcomes.lock().expect("fake lock").contains_key(*h))
+                .find(|h| {
+                    a.contains_key(*h)
+                        || f.contains(h)
+                        || r.contains(h)
+                        || self.outcomes.lock().expect("fake lock").contains_key(*h)
+                })
                 .cloned()
         };
         let hash = seiten
@@ -431,7 +436,13 @@ impl Lesen for LesungFake {
                 .push(serde_json::json!({ "hash": hash, "felder": felder }));
         }
         let verbrauch = self.verbrauch.lock().expect("fake lock").clone();
-        let outcome = self.outcomes.lock().expect("fake lock").get(&hash).cloned().unwrap_or_default();
+        let outcome = self
+            .outcomes
+            .lock()
+            .expect("fake lock")
+            .get(&hash)
+            .cloned()
+            .unwrap_or_default();
         Box::pin(async move {
             Ok(Lesergebnis {
                 felder: antwort,

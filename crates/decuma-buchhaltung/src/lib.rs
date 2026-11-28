@@ -31,6 +31,7 @@ pub mod mahnung;
 pub mod nicht_faellig;
 pub mod partner;
 pub mod pdf;
+pub mod reading;
 pub mod rechnung;
 pub mod rechnungsbesitz;
 pub mod rechnungspruefung;

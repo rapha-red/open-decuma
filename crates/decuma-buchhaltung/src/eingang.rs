@@ -289,6 +289,13 @@ pub enum Belegart {
     Rentenbescheinigung,
     /// The Gewinnermittlung and the Bescheide of a Betrieb.
     Betriebsunterlage,
+    /// A credit note that corrects an invoice (not the self-billing Gutschrift of § 14 Abs. 2
+    /// Satz 5 UStG): nothing is proposed to book.
+    CreditNote,
+    /// A Mahnung: no invoice under § 14 UStG, no new claim; nothing is proposed to book.
+    DunningNotice,
+    /// The receipt of a Bewirtung (a restaurant bill); proposed like an invoice.
+    BewirtungBeleg,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -889,13 +896,12 @@ impl Command for Einliefern {
         let mut belegdaten = None;
         // A structured E-Rechnung is read from its data, without any model (Books 4).
         if let Some(mut felder) = strukturiert_lesen(ctx, &seiten).await? {
+            // The same decision step as a read Beleg: checks, Vorschlag, `case.ready`.
             ust_idnr_trennen(ctx, &mut felder).await?;
+            let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
             belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
             if let Some(v) = vorgang {
-                zustand_setzen(ctx, v, "gelesen").await?;
-                if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
-                    rueckfrage_dublette(ctx, v, andere).await?;
-                }
+                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?;
             }
             belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
         } else if let Ok(port) = ctx.services.get::<Lesung>() {
@@ -978,6 +984,7 @@ pub(crate) async fn mit_port_lesen(
     }
     // ponytail: the port is asked inside the Command's transaction (an HTTP provider holds it up
     // to its timeout); read after the commit and append by a Command if that hurts.
+    let mut outcome = None;
     let gelesen = match port.0.lesen(&s).await {
         Ok(r) => {
             if let Some(v) = &r.verbrauch {
@@ -987,6 +994,7 @@ pub(crate) async fn mit_port_lesen(
                     json!({ "beleg_id": beleg, "einheiten": v.einheiten, "kosten": v.kosten, "modell": v.modell }),
                 );
             }
+            outcome = Some(r.outcome);
             r.felder
                 .map(serde_json::from_value::<Felder>)
                 .transpose()
@@ -1019,32 +1027,99 @@ pub(crate) async fn mit_port_lesen(
             None
         }
     };
+    // The Beleg row is insert-only: the outcome is an Event, read back by `beleg.get`.
+    if let Some(o) = &outcome {
+        ctx.emit(
+            "beleg.reading_outcome",
+            json!({ "beleg_id": beleg, "vorgang_id": vorgang, "outcome": o }),
+        );
+    }
+    use crate::reading::ReadingOutcome as O;
+    let outcome = outcome.unwrap_or_default();
+    match &outcome {
+        O::NotABeleg { reason } => {
+            ctx.warn(
+                "not_a_beleg",
+                "The file does not look like a business document; nothing was read or proposed. Enter its data if it is a Beleg.",
+                "Die Datei sieht nicht nach einem Geschäftsbeleg aus; nichts wurde gelesen oder vorgeschlagen. Erfasse die Daten, wenn es doch ein Beleg ist.",
+            );
+            if let Some(v) = vorgang {
+                crate::reading::open_not_a_beleg(ctx, v, *reason).await?;
+            }
+            return Ok(None);
+        }
+        O::Recapture { page, problem } => {
+            let (en, de) = serde_json::from_value::<Problem>(json!(problem))
+                .map(Problem::why)
+                .unwrap_or(("The page cannot be read.", "Die Seite lässt sich nicht lesen."));
+            ctx.warn(
+                "retake",
+                &format!("Page {page} could not be read: {en} Capture it again, or enter the data of the Beleg."),
+                &format!(
+                    "Seite {page} ließ sich nicht lesen: {de} Nimm sie neu auf oder erfasse die Daten des Belegs."
+                ),
+            );
+            return Ok(None);
+        }
+        _ => {}
+    }
     let Some(mut felder) = felder else {
         return Ok(None);
     };
     ust_idnr_trennen(ctx, &mut felder).await?;
     crate::supply_date::from_reading(&mut felder, false);
+    let grenze =
+        crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
+            .await?;
+    if crate::reading::kind_by_total(&mut felder, grenze) {
+        let (en, de) = crate::reading::FindingCode::KindByTotal.text();
+        ctx.warn("kind_by_total", en, de);
+    }
+    let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
-        let zustand = match vorschlag_aus(beleg, &felder) {
-            Some(vs) => {
-                sqlx::query("update vorgang set vorschlag = $2 where id = $1")
-                    .bind(v)
-                    .bind(json(&vs)?)
-                    .execute(ctx.db())
-                    .await?;
-                zustand_mit_vorschlag(&felder)
+        match &outcome {
+            O::Question(q) => {
+                // The case waits for the answer; it continues from there (reading::answer).
+                zustand_setzen(ctx, v, "gelesen").await?;
+                crate::reading::open_question(ctx, v, beleg, q).await?;
             }
-            None => "gelesen",
-        };
-        zustand_setzen(ctx, v, zustand).await?;
-        if let Some(andere) = inhaltsdublette(ctx, beleg, &felder).await? {
-            rueckfrage_dublette(ctx, v, andere).await?;
-        } else {
-            ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
+            _ => abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?,
         }
     }
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
+}
+
+/// After the Belegdaten of a reading (port, structured E-Rechnung, or a person's answer to a
+/// reading question) were written: the Vorschlag (none when `kein_vorschlag`: an own invoice, a
+/// Mahnung, a credit note), the state, the duplicate by content, and `case.ready` unless a check
+/// holds the case for the person (`gesperrt`, ADR 0039) or a duplicate opened its Rückfrage.
+pub(crate) async fn abschliessen(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    v: Uuid,
+    felder: &Felder,
+    gesperrt: bool,
+    kein_vorschlag: bool,
+) -> Result<(), Error> {
+    let zustand = match vorschlag_aus(beleg, felder).filter(|_| !kein_vorschlag) {
+        Some(vs) => {
+            sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                .bind(v)
+                .bind(json(&vs)?)
+                .execute(ctx.db())
+                .await?;
+            zustand_mit_vorschlag(felder)
+        }
+        None => "gelesen",
+    };
+    zustand_setzen(ctx, v, zustand).await?;
+    if let Some(andere) = inhaltsdublette(ctx, beleg, felder).await? {
+        rueckfrage_dublette(ctx, v, andere).await?;
+    } else if !gesperrt {
+        ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
+    }
+    Ok(())
 }
 
 /// A read Steuernummer that has the format of a USt-IdNr. (rule data `ustid/format`, kb
@@ -1160,8 +1235,8 @@ pub async fn vorgang_anlegen(ctx: &mut Ctx, betrieb: Uuid) -> Result<Uuid, Error
 /// The Vorschlag a reading allows: a Belegdatum and a Kategorie per line. "Wie bezahlt?" stays
 /// open (the person answers it, or it is booked as noch offen). A field still "bitte prüfen" keeps
 /// the Vorgang `gelesen` (`zustand_mit_vorschlag`): the Vorschlag preselects, the person checks.
-pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
-    if f.zeilen.is_empty() || f.belegdatum.is_none() {
+pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
+    if f.zeilen.is_empty() || f.belegdatum.is_none() || keine_buchung(f.belegart.as_ref().map(|b| b.wert)) {
         return None;
     }
     let zeilen = f
@@ -1234,6 +1309,13 @@ pub(crate) fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             prepaid_period: None,
         },
     })
+}
+
+/// A kind of Beleg the reading proposes no Buchung for: a Mahnung is no invoice and no new
+/// claim (kb buchfuehrung/mahnung-und-verzug.md, "Umsatzsteuer"), a credit note corrects an
+/// invoice and is recorded with it.
+pub fn keine_buchung(b: Option<Belegart>) -> bool {
+    matches!(b, Some(Belegart::DunningNotice | Belegart::CreditNote))
 }
 
 /// The state of a Vorgang with a Vorschlag: `vorgeschlagen` once no field needs a look, else
@@ -1666,6 +1748,12 @@ pub struct Beleg {
     /// How the last reading failed, while the Beleg is unread: `retryable` (the provider could not
     /// answer then; reading it again may succeed) or `final`.
     pub reading_failure: Option<String>,
+    /// What the last reading of the port told beside the fields (`filled`, `question`,
+    /// `not_a_beleg`, `recapture`, `flagged`); null without a reading.
+    pub reading_outcome: Option<crate::reading::ReadingOutcome>,
+    /// The Hinweise of a read Beleg: the flags of its reading and the findings of the checks on
+    /// its current Belegdaten.
+    pub hints: Vec<crate::reading::Hint>,
 }
 
 type BelegRow = (
@@ -1678,6 +1766,7 @@ type BelegRow = (
     Option<Uuid>,
     Vec<Uuid>,
     Option<Uuid>,
+    Option<Value>,
 );
 
 /// Extension point: whether `beleg.read_again` would read for this caller now. A build that
@@ -1701,13 +1790,17 @@ async fn reading_offered(ctx: &mut Ctx) -> Result<bool, Error> {
 
 pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error> {
     let row: Option<BelegRow> = sqlx::query_as(
-        "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id from beleg where id = $1",
+        "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id,
+           (select payload->'outcome' from event where type = 'beleg.reading_outcome' and payload->>'beleg_id' = $1::text
+            order by seq desc limit 1)
+         from beleg where id = $1",
     )
     .bind(id)
     .fetch_optional(ctx.db())
     .await?;
-    let (beleg_id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id) =
+    let (beleg_id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id, outcome) =
         row.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+    let reading_outcome: Option<crate::reading::ReadingOutcome> = outcome.and_then(|o| serde_json::from_value(o).ok());
     let mut info = vec![];
     for h in &seiten {
         let (medientyp, groesse, prepared): (String, i64, Option<Vec<u8>>) =
@@ -1745,7 +1838,15 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
     } else {
         None
     };
+    let gelesen = verlauf.iter().any(|d| d.quelle != "person");
+    let findings = match verlauf.first() {
+        Some(d) if gelesen => crate::reading::findings(ctx, &d.felder).await?,
+        _ => vec![],
+    };
+    let hints = crate::reading::hints(reading_outcome.as_ref(), &findings, ctx.sprache);
     Ok(Beleg {
+        reading_outcome,
+        hints,
         can_read_again: unread && reading_offered(ctx).await?,
         reading_failure: reading_failure.map(|r| if r { "retryable" } else { "final" }.into()),
         wartet_auf_berichtigung,
@@ -1817,6 +1918,15 @@ pub struct Rueckfrage {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(rename = "proposal")]
     pub vorschlag: Option<AntwortVorschlag>,
+    /// reading_question: the Belegdaten field the answer is written to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// reading_question: the answer is typed in (`question.answer` with the text as `answer`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free_text: bool,
+    /// reading_question: the answer the reading proposes, to preselect.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposed_answer: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1963,6 +2073,8 @@ pub struct Vorgang {
     /// Its amount: the gross amount of the Beleg, or the Bankumsatz.
     #[serde(rename = "amount")]
     pub betrag: Option<Betrag>,
+    /// The Hinweise of its Belege (`belege[].hints`), each once.
+    pub hints: Vec<crate::reading::Hint>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -2068,7 +2180,11 @@ impl Command for VorgangLesen {
                             code: c.into(),
                             text: bezug
                                 .as_ref()
-                                .and_then(|b| b["antwort_texte"][c].as_str())
+                                .and_then(|b| {
+                                    b[s.pick("antwort_texte_en", "antwort_texte_de")][c]
+                                        .as_str()
+                                        .or(b["antwort_texte"][c].as_str())
+                                })
                                 .map_or_else(|| antwort_text(c, s), String::from),
                         })
                         .collect(),
@@ -2079,6 +2195,9 @@ impl Command for VorgangLesen {
                         .as_ref()
                         .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
                         .unwrap_or_default(),
+                    field: bezug.as_ref().and_then(|b| b["field"].as_str()).map(String::from),
+                    free_text: bezug.as_ref().is_some_and(|b| b["free_text"] == true),
+                    proposed_answer: bezug.as_ref().and_then(|b| b["proposed"].as_str()).map(String::from),
                     waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
                     monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
                     vorschlag: bezug.as_ref().and_then(|b| {
@@ -2133,7 +2252,14 @@ impl Command for VorgangLesen {
         let betrag = kopf
             .and_then(|f| f.brutto_gesamt())
             .or_else(|| um.as_ref().map(|u| u.1));
+        let mut hints: Vec<crate::reading::Hint> = vec![];
+        for h in belege.iter().flat_map(|b| &b.hints) {
+            if !hints.contains(h) {
+                hints.push(h.clone());
+            }
+        }
         Ok(Vorgang {
+            hints,
             titel,
             betrag,
             umrechnung,
@@ -2709,6 +2835,19 @@ impl Command for RueckfrageBeantworten {
                     .next_de("Trag den Kurs der amtlichen Veröffentlichung in dieser Rückfrage ein."),
             );
         }
+        if art == crate::reading::QUESTION {
+            crate::reading::answer(ctx, p.rueckfrage_id, vorgang, &p.antwort).await?;
+            let zustand = sqlx::query_scalar("select zustand from vorgang where id = $1")
+                .bind(vorgang)
+                .fetch_one(ctx.db())
+                .await?;
+            return Ok(Beantwortet {
+                rueckfrage_id: p.rueckfrage_id,
+                vorgang_id: vorgang,
+                zustand,
+                buchung_id: None,
+            });
+        }
         if let Some(c) = match art.as_str() {
             "buchungstag_fehlt" => Some((
                 "a booking day per line (bank_transaction.set_posting_date)",
@@ -2845,6 +2984,13 @@ impl Command for RueckfrageBeantworten {
             || art == "anfangssaldo"
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+        } else if art == crate::reading::NOT_A_BELEG && p.antwort == "not_a_beleg" {
+            // The file stays filed; nothing is booked.
+            erledigen(ctx, vorgang, "kein_beleg", None).await?;
+        } else if art == crate::reading::NOT_A_BELEG {
+            // A Beleg after all: the person enters its data.
+            let z = ruhezustand(ctx, vorgang).await?;
+            zustand_setzen(ctx, vorgang, z).await?;
         } else if art == "dublette_inhalt" && p.antwort == "derselbe" {
             // The file stays filed; the reason names the Beleg it repeats.
             let nr: Option<i64> = sqlx::query_scalar(

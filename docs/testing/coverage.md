@@ -225,7 +225,7 @@ coverage: 1368/1406 items, allowlist 16, no rule yet 22
 | `abschluss.jahresabschluss.rundung_zwoelftel` | § 7 Abs. 1 Satz 1 und 4 EStG (no rounding rule) | ja-anlage-016 |
 | `abschluss.jahresabschluss.ug_ruecklage` | § 5a Abs. 3 Satz 1 GmbHG; § 266 Abs. 3 A.III.1, § 268 Abs. 1 Satz 2, § 270 Abs. 2, § 275 Abs. 4 HGB | ja-abschluss-024 |
 | `abschluss.jahresabschluss.rundung_viertel` | § 5a Abs. 3 Satz 1 GmbHG (no rounding rule) | ja-abschluss-025 |
-| `grenze.kleinbetragsrechnung.gesamtbetrag` | § 33 Satz 1 UStDV | ausgaben.kleinbetragsrechnung.an_der_grenze, ausgaben.kleinbetragsrechnung.ueber_der_grenze |
+| `grenze.kleinbetragsrechnung.gesamtbetrag` | § 33 Satz 1 UStDV | ausgaben.kleinbetragsrechnung.an_der_grenze, ausgaben.kleinbetragsrechnung.ueber_der_grenze, ausgaben.reading.art_bis_zur_grenze, ausgaben.reading.art_ueber_der_grenze |
 | `grenze.kleinunternehmer.vorjahr` | § 19 Abs. 1 Satz 1 UStG | kleinunternehmer.grenze.muster_ek_ueberschritten, kleinunternehmer.grenze.muster_ek_vorher_nah, kleinunternehmer.vorjahr.genau_25000, kleinunternehmer.vorjahr.darueber |
 | `grenze.kleinunternehmer.laufendes_jahr` | § 19 Abs. 1 Satz 1 UStG; Abschnitt 19.1 Abs. 2 Satz 3 und 4 UStAE | kleinunternehmer.grenze.muster_ek_ueberschritten, kleinunternehmer.grenze.muster_ek_vorher_nah, kleinunternehmer.grenze.genau_auf_der_grenze, kleinunternehmer.grenze.ein_cent_darueber, kleinunternehmer.vorjahr.genau_25000, kleinunternehmer.vorjahr.darueber |
 | `grenze.kleinunternehmer.gruendungsjahr` | Abschnitt 19.1 Abs. 3 UStAE | kleinunternehmer.gruendungsjahr.darueber, kleinunternehmer.gruendungsjahr.nah |
