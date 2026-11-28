@@ -75,7 +75,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 jobs.push(crate::referenzkurse::job(app.clone(), url));
             }
             let links = app.clone();
-            serve(app, router, jobs, listen, move |a| {
+            let consumers = build.consumers(&app);
+            serve(app, router, jobs, consumers, listen, move |a| {
                 tracing::info!("listening on http://{a}");
                 links.listening_on(a);
             })
@@ -163,7 +164,8 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                     jobs.push(crate::referenzkurse::job(app.clone(), url));
                 }
                 let links = app.clone();
-                serve(app, router, jobs, listen, move |a| {
+                let consumers = build.consumers(&app);
+                serve(app, router, jobs, consumers, listen, move |a| {
                     links.listening_on(a);
                     // Before "database": a reader that stops at that line must not break the pipe.
                     if let Some(key) = &api_key {

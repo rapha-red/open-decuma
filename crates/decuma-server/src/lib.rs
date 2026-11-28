@@ -100,6 +100,12 @@ pub trait Build: Send + Sync {
     fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
         vec![takt_job(app.clone())]
     }
+    /// Outbox consumers of the build besides the built-in ones (docs/ports.md): run by the same
+    /// dispatcher, so each receives every Event at least once and in order per Mandant, with its
+    /// own delivery state under its name. None in the open build.
+    fn consumers(&self, _app: &App) -> Vec<Arc<dyn decuma_commands::outbox::Consumer>> {
+        Vec::new()
+    }
 }
 
 /// The open build.
@@ -1255,23 +1261,29 @@ impl Abspielen {
     }
 }
 
-/// Serves the router and runs the outbox dispatcher until SIGINT or SIGTERM.
+/// Serves the router and runs the outbox dispatcher, with the built-in consumers and then
+/// `consumers` (`Build::consumers`), until SIGINT or SIGTERM.
 pub async fn serve(
     app: App,
     router: Router,
     jobs: Vec<decuma_commands::BoxFuture<'static, ()>>,
+    consumers: Vec<Arc<dyn decuma_commands::outbox::Consumer>>,
     listen: SocketAddr,
     ready: impl FnOnce(SocketAddr),
 ) -> Result<()> {
+    let mut all = decuma_arbeit::consumers(&app.exec);
+    all.extend(consumers);
+    // The delivery state is kept per name: two consumers under one name would skip each other's Events.
+    let mut names: Vec<_> = all.iter().map(|c| c.name()).collect();
+    names.sort_unstable();
+    if let Some(w) = names.windows(2).find(|w| w[0] == w[1]) {
+        bail!("two outbox consumers are named {}", w[0]);
+    }
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .with_context(|| format!("cannot listen on {listen}"))?;
     ready(listener.local_addr()?);
-    let dispatcher = decuma_commands::outbox::Dispatcher::new(
-        app.exec.pool.clone(),
-        app.exec.clock.clone(),
-        decuma_arbeit::consumers(&app.exec),
-    );
+    let dispatcher = decuma_commands::outbox::Dispatcher::new(app.exec.pool.clone(), app.exec.clock.clone(), all);
     let worker = tokio::spawn(dispatcher.run(std::time::Duration::from_millis(500)));
     let mut jobs: Vec<_> = jobs.into_iter().map(tokio::spawn).collect();
     jobs.push(tokio::spawn(decuma_arbeit::benachrichtigung::fristen_job(

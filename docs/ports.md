@@ -52,7 +52,7 @@ impl Entscheiden for MyDecider {
     }
 }
 
-// After decuma_server::App::open(..), before decuma_server::serve(..):
+// In your build's Build::open (below), after decuma_server::App::open(..):
 let services = (*app.exec.services)
     .clone()
     .with(Lesung(Arc::new(MyReader)))
@@ -134,15 +134,70 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 
 `ToolCall` = `{command, payload, rationale, idempotency_key?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
-Register it as an outbox consumer:
+Register it as an outbox consumer of your build, as below.
 
-```rust
-use decuma_commands::runtime::RuntimeConsumer;
-
-let consumer = RuntimeConsumer { name: "my_runtime", exec: app.exec.clone(), runtime: Arc::new(MyRuntime), agent: MY_AGENT_ID };
-// pass Arc::new(consumer) with the other consumers to decuma_commands::outbox::Dispatcher::new(..)
-```
 
 What the runtime does with an Event (which Events it acts on, how it plans, which model it asks, how it avoids reacting to the Events its own Commands cause) is yours; the open build ships no runtime. Test against `AgentRuntimeFake`, which dry-runs and executes a scripted list of calls on the first Event of a type and keeps every verdict and outcome.
 
 Out of process a runtime needs no port: the same tools are reachable over the wire with an API-Schlüssel, Events by webhook or `event.poll` (docs/sdk.md, "The agent loop").
+
+## Registering consumers and services at start-up
+
+A build that compiles the open crates with its own implements `decuma_server::Build` and calls `decuma_server::run(&MyBuild { .. })` from its `main`; `serve` and `dev` then start it without a fork of `serve()`:
+
+- `consumers(&app)`: outbox consumers (`decuma_commands::outbox::Consumer`) run by the same dispatcher after the built-in ones (Regeln, decision, webhooks, notifications). Each receives every Event of every Mandant and Account at least once and in order per Mandant, with its own delivery state and dead letters under its `name()`, so a new consumer starts with the Events already held. Deduplicate by event id. Two consumers under one name stop the start.
+- `jobs(&app)`: background services that run while the server runs (the open build's: the instance clock, once a minute).
+- `open(..)`: the App with the services of the build (ports such as `Lesung`, `Entscheidung`, `Bank`) and its extra routes.
+
+The open build registers no consumer of its own: without one, nothing changes. With the agent-runtime port above:
+
+```rust
+use std::sync::Arc;
+
+use decuma_commands::outbox::Consumer;
+use decuma_commands::runtime::RuntimeConsumer;
+use decuma_ports::runtime::AgentRuntime;
+use decuma_server::{App, Build, Open};
+
+/// The open build plus a runtime of your own.
+struct MyBuild {
+    runtime: Arc<dyn AgentRuntime>,
+    agent: decuma_core::Uuid,
+}
+
+impl Build for MyBuild {
+    fn consumers(&self, app: &App) -> Vec<Arc<dyn Consumer>> {
+        vec![Arc::new(RuntimeConsumer {
+            name: "my_runtime",
+            exec: app.exec.clone(),
+            runtime: self.runtime.clone(),
+            agent: self.agent,
+        })]
+    }
+    // Everything else as the open build has it.
+    fn entries(&self) -> Vec<decuma_commands::Entry> {
+        Open.entries()
+    }
+    fn flags(&self) -> Vec<decuma_commands::Flag> {
+        Open.flags()
+    }
+    fn migrator(&self) -> decuma_store::Migrator {
+        Open.migrator()
+    }
+    fn registrierung(&self) -> decuma_mandant::Registrierung {
+        Open.registrierung()
+    }
+    fn open(
+        &self,
+        db: sqlx::PgPool,
+        clock: Arc<dyn decuma_core::Clock>,
+        registry: decuma_commands::Registry,
+        ablage: decuma_belege::Ablage,
+        dev: bool,
+    ) -> anyhow::Result<(App, axum::Router)> {
+        Open.open(db, clock, registry, ablage, dev)
+    }
+}
+```
+
+This example is compiled and run by `crates/decuma-server/tests/startup.rs`.
