@@ -15,7 +15,7 @@
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
   type Nutzung = NonNullable<NonNullable<typeof app.account>['usage']>
-  type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'gewinn' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'fertig'
+  type Schritt = 'nutzung' | 'art' | 'form' | 'taetigkeit' | 'person' | 'name' | 'gewinn' | 'ust' | 'beginn' | 'vaz' | 'vorschlag' | 'finanzamt' | 'fertig'
   // A Gründung chooses GmbH or UG, like a company (D-154).
   // Profi part: the Kontenrahmen, fixed at creation (SKR04 unless chosen otherwise).
   let rahmen = $state('skr04')
@@ -40,6 +40,10 @@
     /** "Weiß ich noch nicht": the tax that decides, and the proposal taken (D-274). */
     unbekannt: false,
     steuer: '',
+    /** Selbstständig: the Finanzamt of the home and of the place of management, and the one confirmed (#219). */
+    faWohnsitz: '',
+    faBetrieb: '',
+    finanzamt: '',
   })
   let vorschlag = $state<{ voranmeldungszeitraum: 'monat' | 'quartal' | 'befreit'; reason: string } | null>(null)
   const jahr = Number(heute().slice(0, 4))
@@ -65,6 +69,7 @@
     if (a.art !== 'privat' && a.ust === 'klein') s.push('beginn')
     if (a.art !== 'privat' && a.ust !== 'klein') s.push('vaz')
     if (a.art !== 'privat' && a.ust !== 'klein' && a.unbekannt) s.push('vorschlag')
+    if (a.art === 'selbst') s.push('finanzamt')
     return [...s, 'fertig']
   })
   const index = $derived(folge.indexOf(schritt))
@@ -80,7 +85,7 @@
 
   // Gewerbe or freier Beruf (#208): the sources on the named activity and the consequences of both
   // answers, refreshed while typing; nothing is preselected.
-  const leitfaden = (activity: string) => query('betrieb.activity_guide', { activity })
+  const leitfaden = (activity: string, fa: { home_tax_office?: string; management_tax_office?: string } = {}) => query('betrieb.activity_guide', { activity, ...fa })
   let guide = $state<Awaited<ReturnType<typeof leitfaden>> | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   $effect(() => {
@@ -90,6 +95,19 @@
     timer = setTimeout(() => leitfaden(was).then((g) => (guide = g), () => (guide = null)), 250)
   })
   const folgen = (k: string) => guide?.answers.find((x) => x.activity_kind === k)?.consequences ?? []
+  // The Finanzamt (#219): the guide proposes the Wohnsitz- or the Betriebsfinanzamt by the answer;
+  // the person confirms it or types another, nothing is taken without that.
+  let faVorschlag = $state<{ tax_office: string; reason: string } | null>(null)
+  async function finanzamtVorschlagen(e: SubmitEvent) {
+    e.preventDefault()
+    error = null
+    try {
+      const g = await leitfaden(a.was || a.name, { home_tax_office: a.faWohnsitz.trim() || undefined, management_tax_office: a.faBetrieb.trim() || undefined })
+      faVorschlag = g.answers.find((x) => x.activity_kind === a.taetigkeit)?.tax_office_proposal ?? null
+    } catch (err) {
+      error = err
+    }
+  }
   /** An answer to the first question: stored as the Account setting, and "haushalt" settles the art. */
   async function nutzen(k: Nutzung | null) {
     error = null
@@ -125,6 +143,7 @@
     if (s === 'beginn') return datum(a.beginn)
     if (s === 'vaz') return t(a.unbekannt ? 'wert.vaz.unbekannt' : (`wert.vaz.${a.vaz}` as Key))
     if (s === 'vorschlag') return t(`wert.vaz.${a.vaz}` as Key)
+    if (s === 'finanzamt') return a.finanzamt || t('wert.offen')
     return ''
   }
 
@@ -152,6 +171,7 @@
       )
       mandantHeader.id = r.mandant_id
       if (a.art === 'selbst') await command('betrieb.create', { name: a.name.trim(), person_id: r.persons[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
+      if (a.finanzamt) await command('master_data.set', { finanzamt: a.finanzamt })
       if (a.gewinn) await command('master_data.set_from', { valid_from: heute(), gewinnermittlung: a.gewinn })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
       if (a.beginn) await command('master_data.set_from', { valid_from: a.beginn, taetigkeit_beginn: true })
@@ -327,6 +347,21 @@
           <p>{vorschlag.reason}</p>
           <button type="button" class="btn primary" onclick={() => ((a.vaz = vorschlag!.voranmeldungszeitraum), weiter())}>{t('ob.vorschlag.uebernehmen')}</button>
         {/if}
+      {:else if schritt === 'finanzamt'}
+        <form onsubmit={finanzamtVorschlagen}>
+          <div class="field"><label for="ob-fa-wohnsitz">{t('ob.finanzamt.wohnsitz')}</label><input id="ob-fa-wohnsitz" bind:value={a.faWohnsitz} required={a.taetigkeit === 'freiberuflich'} autocomplete="off" /></div>
+          {#if a.taetigkeit === 'gewerbebetrieb'}
+            <div class="field"><label for="ob-fa-betrieb">{t('ob.finanzamt.betrieb')}</label><input id="ob-fa-betrieb" bind:value={a.faBetrieb} required autocomplete="off" /></div>
+          {/if}
+          <Refusal {error} />
+          <button class="btn">{t('ob.finanzamt.aktion')}</button>
+        </form>
+        {#if faVorschlag}
+          <p role="status" data-testid="fa-vorschlag"><strong>{t('ob.finanzamt.ergebnis', { fa: faVorschlag.tax_office })}</strong></p>
+          <p class="quiet small">{faVorschlag.reason}</p>
+          <button type="button" class="btn primary" onclick={() => ((a.finanzamt = faVorschlag!.tax_office), weiter())}>{t('ob.finanzamt.uebernehmen')}</button>
+        {/if}
+        <p><button type="button" class="link-btn" onclick={() => ((a.finanzamt = ''), weiter())}>{t('ob.finanzamt.spaeter')}</button></p>
       {:else if schritt === 'fertig'}
         <p>{t('ob.abschluss.text')}</p>
         {#if app.profi && a.art !== 'privat'}

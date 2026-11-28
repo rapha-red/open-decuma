@@ -24,6 +24,7 @@ class AbPayload(TypedDict):
     gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
+    requested_returns: NotRequired[list[str] | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
     steuerbeguenstigt: NotRequired[bool | None]
     taetigkeit_beginn: NotRequired[bool | None]

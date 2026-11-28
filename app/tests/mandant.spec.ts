@@ -83,6 +83,13 @@ for (const [pfad, art, form, desktop, phone] of [
       if (selbst) await page.getByRole('button', { name: /^Einnahmenüberschussrechnung · Vorschlag/ }).click()
       await page.getByRole('button', { name: 'Ja', exact: true }).click()
       await page.getByRole('button', { name: /^Jedes Quartal/ }).click()
+      if (selbst) {
+        // A freier Beruf: the Wohnsitzfinanzamt is proposed and confirmed (#219).
+        await page.getByLabel('Finanzamt an deinem Wohnsitz').fill('Finanzamt Musterstadt')
+        await page.getByRole('button', { name: 'Vorschlag ansehen' }).click()
+        await expect(page.getByTestId('fa-vorschlag')).toContainText('Finanzamt Musterstadt')
+        await page.getByRole('button', { name: 'Übernehmen' }).click()
+      }
     }
     await page.getByRole('button', { name: art ? 'Unternehmen anlegen' : 'Haushalt anlegen' }).click()
     await page.getByRole('link', { name: 'In die App' }).click()

@@ -8989,6 +8989,13 @@ export interface components {
              */
             kleinunternehmer_verzicht?: boolean | null;
             /**
+             * @description The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
+             *     Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
+             *     limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
+             * @default null
+             */
+            requested_returns?: string[] | null;
+            /**
              * @description The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
              *     activity began in it), valid from 1 January of the year it decides the period of
              *     (§ 18 Abs. 2 UStG).

@@ -41,7 +41,10 @@
   const zustand = $derived(wartet ? t('je.zustand.wartet') : zustandText(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const klasse = $derived(wartet ? 'attn' : zustandKlasse(m?.zustand as never, m && !m.rueckfragen.length && !m.offen.length && !m.nichtUnterstuetzt ? 'freigeben' : undefined))
   const cta = $derived(m?.zustand === 'uebermittelt' ? 'je.cta.protokoll' : m?.zustand === 'freigegeben' ? 'je.cta.ticket' : m?.zustand === 'berichtigung_noetig' ? 'je.cta.again' : 'je.cta')
-  const zahl = (z: { schluessel: string; nr: number | null; wert: string | null }) => (z.wert === null ? t('je.ohne_wert') : prozent(z) ? t('je.prozent', { wert: z.wert.replace('.', ',') }) : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
+  // A line without a value while the question it depends on is open reads "Noch offen", never "entfällt"
+  // (the Feststellung: the Messbetrag and the Gewerbesteuer wait for the question messbetrag).
+  const offen = (k: string) => !!m?.rueckfragen.some((q) => k === q.schluessel || k.endsWith(`.${q.schluessel}`) || (q.schluessel === 'messbetrag' && k.endsWith('.gewerbesteuer')))
+  const zahl = (z: { schluessel: string; nr: number | null; wert: string | null }) => (z.wert === null ? t(offen(z.schluessel) ? 'wert.offen' : 'je.ohne_wert') : prozent(z) ? t('je.prozent', { wert: z.wert.replace('.', ',') }) : einkunftsart(j!.art, z) ? t(`je.euer.art.${einkunftsart(j!.art, z)}` as Key) : geld(z.wert))
   const ergebnisText = $derived(!m || m.abschluss === null ? '' : t(m.art === 'euer' ? 'je.abschluss.gewinn' : Number(m.abschluss) < 0 ? 'je.abschluss.erstattung' : 'je.abschluss.zahlen'))
   const ergebnis = $derived(m && m.abschluss !== null ? geld(m.art === 'euer' ? m.abschluss : m.abschluss.replace('-', '')) : '')
   const frist = $derived(m?.frist ? t('je.frist', { name: m.fristName || t('je.frist.ust'), datum: datum(m.frist) }) : '')
@@ -187,6 +190,15 @@
                 <label class="field"><span>{t('je.fe.einordnung')}</span><select bind:value={einordnung[q.schluessel]} required><option value=""></option>{#each EINORDNUNG as x (x)}<option value={x}>{t(`je.fe.einordnung.${x}` as Key)}</option>{/each}</select></label>
                 <button class="btn" disabled={busy}>{t('je.angabe.setzen')}</button>
               </div>
+            {:else if q.schluessel === 'messbetrag'}
+              <!-- Three answers to one question: the Bescheid, the Messbetrag, or a Gewerbeertrag up to the Freibetrag. -->
+              <div class="actions left"><a class="btn" href="#/steuern/verwaltung/post">{t('je.fe.bescheid')}</a></div>
+              {#each ['messbetrag', 'gewerbeertrag'] as k (k)}
+                <div class="felder" data-testid={'antwort-' + k}>
+                  <label class="field"><span>{t(`je.fe.${k}` as Key)}</span><input class="mono" inputmode="decimal" autocomplete="off" value={feld(k).wert} oninput={(e) => eintragen(k, 'wert', e.currentTarget.value)} /></label>
+                  <button type="button" class="btn" disabled={busy || !feld(k).wert.trim()} onclick={() => setzen(k, feld(k).wert.trim())}>{t('je.angabe.setzen')}</button>
+                </div>
+              {/each}
             {:else if q.schluessel === 'messbescheid' || q.schluessel === 'gewerbesteuerbescheid'}
               <div class="actions left"><a class="btn" href="#/steuern/verwaltung/post">{t('je.fe.bescheid')}</a></div>
             {:else if JANEIN.includes(q.schluessel)}

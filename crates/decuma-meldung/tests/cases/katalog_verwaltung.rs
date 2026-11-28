@@ -2796,6 +2796,7 @@ fn gewst_erklaerung(
     gewerblich: bool,
     ertrag: Option<Betrag>,
     fehlbetrag: Option<bool>,
+    aufforderung: bool,
 ) -> Result<bool, String> {
     use decuma_erklaerung::fristen as fr;
     let e = r
@@ -2816,6 +2817,11 @@ fn gewst_erklaerung(
         unternehmer: Some(true),
         fehlbetrag,
         taetigkeit_ende: None,
+        requested: if aufforderung {
+            vec![decuma_erklaerung::ertrag_befehle::GEWST.into()]
+        } else {
+            vec![]
+        },
     };
     let (liste, _) = fr::erklaerungen(&f, e).ok_or("no limits in the rule data")?;
     Ok(liste
@@ -2873,12 +2879,11 @@ fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             if let Some(soll_e) = e.get("gewerbesteuererklaerung").and_then(Value::as_bool) {
                 let fehlbetrag = g.get("festgestellter_fehlbetrag_vorjahr").and_then(Value::as_bool);
-                if gewst_erklaerung(r, true, Some(ertrag), fehlbetrag)? != soll_e {
+                if gewst_erklaerung(r, true, Some(ertrag), fehlbetrag, false)? != soll_e {
                     diff.push(format!("gewerbesteuererklaerung expected {soll_e}"));
                 }
             }
         }
-        // A request of the Finanzamt (§ 25 Abs. 1 Nr. 7 GewStDV) is not recorded: abweichungen.toml.
         "vw-vzp-005" => {
             for x in eingaben(g, "eingaben") {
                 let ertrag = bt(&x, "gewerbeertrag").ok_or("gewerbeertrag")?;
@@ -2892,7 +2897,8 @@ fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
                 );
                 soll(&soll_x, "messbetrag", p.messbetrag, &mut diff);
                 let fehlbetrag = x.get("festgestellter_fehlbetrag_vorjahr").and_then(Value::as_bool);
-                let ist = gewst_erklaerung(r, true, Some(ertrag), fehlbetrag)?;
+                let aufforderung = x.get("aufforderung_des_finanzamts").and_then(Value::as_bool) == Some(true);
+                let ist = gewst_erklaerung(r, true, Some(ertrag), fehlbetrag, aufforderung)?;
                 if soll_x.get("gewerbesteuererklaerung").and_then(Value::as_bool) != Some(ist) {
                     diff.push(format!("nr {:?}: gewerbesteuererklaerung {ist}", nr(&x)));
                 }
@@ -2905,7 +2911,7 @@ fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("taxes with Vorauszahlungen {steuern:?}"));
             }
             if e.get("gewerbesteuererklaerung").and_then(Value::as_bool)
-                != Some(gewst_erklaerung(r, gewerblich, None, None)?)
+                != Some(gewst_erklaerung(r, gewerblich, None, None, false)?)
             {
                 diff.push("gewerbesteuererklaerung".into());
             }

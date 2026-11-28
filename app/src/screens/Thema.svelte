@@ -83,6 +83,16 @@
   let nachname = $state('')
   let betrieb = $state('')
   let person = $state(a.person)
+  // Identifikationsnummer per Person (person.set_idnr), Steuernummer and W-IdNr. per Betrieb
+  // (betrieb.set_tax_ids), as they are; changed ones are saved.
+  const idnrAnfang = (): Record<string, string> => Object.fromEntries(info.persons.map((p) => [p.id, p.idnr ?? '']))
+  const idnrVorher = idnrAnfang()
+  const idnr = $state({ ...idnrVorher })
+  const nummernAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { tax_number: b.tax_number ?? '', wirtschafts_idnr: b.wirtschafts_idnr ?? '' }]))
+  const nummernVorher = nummernAnfang()
+  const nummern = $state(structuredClone(nummernVorher))
+  // A stored Identifikationsnummer never changes: replacing it is a correction with a reason.
+  const idnrKorrektur = $derived(info.persons.some((p) => !!idnrVorher[p.id] && idnr[p.id].trim() !== idnrVorher[p.id]))
   // Personengesellschaft: the persönlich haftende Gesellschafter with their Privatkonten.
   // Beginn and Ende der Tätigkeit per Betrieb, as they are; changed ones are saved.
   const zeitAnfang = () => Object.fromEntries(info.betriebe.map((b) => [b.id, { beginn: b.taetigkeit_beginn ?? '', ende: b.taetigkeit_ende ?? '' }]))
@@ -94,7 +104,10 @@
       if (!zeit[b.id]) {
         zeitVorher[b.id] = { beginn: b.taetigkeit_beginn ?? '', ende: b.taetigkeit_ende ?? '' }
         zeit[b.id] = { ...zeitVorher[b.id] }
+        nummernVorher[b.id] = { tax_number: b.tax_number ?? '', wirtschafts_idnr: b.wirtschafts_idnr ?? '' }
+        nummern[b.id] = { ...nummernVorher[b.id] }
       }
+    for (const p of info.persons) if (idnr[p.id] === undefined) idnr[p.id] = idnrVorher[p.id] = p.idnr ?? ''
   })
   let gesellschafter = $state<Schemas['Gesellschafter'][]>([])
   let gsName = $state('')
@@ -187,6 +200,14 @@
           zeitVorher[b.id] = { ...z }
           if (r.notice) hinweise.push({ code: 'taetigkeit', text: r.notice })
         }
+        for (const b of info.betriebe) {
+          const n = nummern[b.id]
+          const v = nummernVorher[b.id]
+          const geaendert = (k: 'tax_number' | 'wirtschafts_idnr') => (n[k].trim() !== v[k] ? n[k].trim() : undefined)
+          if (geaendert('tax_number') === undefined && geaendert('wirtschafts_idnr') === undefined) continue
+          await command('betrieb.set_tax_ids', { betrieb_id: b.id, tax_number: geaendert('tax_number'), wirtschafts_idnr: geaendert('wirtschafts_idnr'), valid_from: heute() })
+          nummernVorher[b.id] = { tax_number: n.tax_number.trim(), wirtschafts_idnr: n.wirtschafts_idnr.trim() }
+        }
         if (betrieb.trim()) await command('betrieb.create', { name: betrieb.trim(), person_id: person, taetigkeitsart: taetigkeit as 'gewerbebetrieb' | 'freiberuflich' })
         betrieb = ''
         taetigkeit = ''
@@ -194,6 +215,13 @@
         geaendert()
         toast(t('toast.gespeichert'))
       } else {
+        if (thema === 'personen')
+          for (const p of info.persons) {
+            const x = idnr[p.id].trim()
+            if (!x || x === idnrVorher[p.id]) continue
+            await command('person.set_idnr', { person_id: p.id, idnr: x, valid_from: heute() }, { begruendung: idnrVorher[p.id] ? idGrund.trim() : undefined })
+            idnrVorher[p.id] = x
+          }
         if (thema === 'personen' && vorname.trim()) {
           await command('person.create', { first_name: vorname.trim(), last_name: nachname.trim() })
           vorname = nachname = ''
@@ -287,7 +315,16 @@
     {:else if thema === 'firma' || thema === 'register' || thema === 'personen'}
       {#if thema === 'personen'}
         <h3>{t('fakt.personen')}</h3>
-        <ul class="plain">{#each info.persons as p (p.id)}<li>{p.first_name} {p.last_name}</li>{/each}</ul>
+        <ul class="plain">
+          {#each info.persons as p (p.id)}
+            <li>
+              <div class="field">
+                <label for={`p-idnr-${p.id}`} use:tip={t('feld.idnr.tip')}>{t('feld.idnr', { name: `${p.first_name} ${p.last_name}` })}</label>
+                <input id={`p-idnr-${p.id}`} bind:value={idnr[p.id]} inputmode="numeric" maxlength="11" autocomplete="off" />
+              </div>
+            </li>
+          {/each}
+        </ul>
         {#if gruppe === 'privat' && info.persons.length === 1}
           <fieldset>
             <legend use:tip={t('personen.zweite.tip')}>{t('personen.zweite')}</legend>
@@ -302,7 +339,7 @@
           <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
         </div>
       {/each}
-      {#if identitaetGeaendert}
+      {#if identitaetGeaendert || idnrKorrektur}
         <div class="field">
           <label for="id-grund" use:tip={t('id.grund.tip')}>{t('id.grund')}</label>
           <textarea id="id-grund" bind:value={idGrund} required rows="2"></textarea>
@@ -338,6 +375,12 @@
                 <div class="field"><label for={`b-beginn-${b.id}`} use:tip={t('feld.taetigkeit_beginn.tip')}>{t('feld.taetigkeit_beginn')}</label><input id={`b-beginn-${b.id}`} type="date" bind:value={zeit[b.id].beginn} /></div>
                 <div class="field"><label for={`b-ende-${b.id}`} use:tip={t('feld.taetigkeit_ende.tip')}>{t('feld.taetigkeit_ende')}</label><input id={`b-ende-${b.id}`} type="date" bind:value={zeit[b.id].ende} /></div>
               </div>
+              {#if nummern[b.id]}
+                <div>
+                  <div class="field"><label for={`b-stnr-${b.id}`} use:tip={t('feld.betrieb_steuernummer.tip')}>{t('feld.steuernummer')}</label><input id={`b-stnr-${b.id}`} bind:value={nummern[b.id].tax_number} autocomplete="off" /></div>
+                  <div class="field"><label for={`b-widnr-${b.id}`} use:tip={t('feld.wirtschafts_idnr.tip')}>{t('feld.wirtschafts_idnr')}</label><input id={`b-widnr-${b.id}`} bind:value={nummern[b.id].wirtschafts_idnr} autocomplete="off" /></div>
+                </div>
+              {/if}
               {#if !b.taetigkeitsart}
                 <label class="inline missing"><span>{t('ta.fehlt')}</span>
                   <select onchange={(e) => artSetzen(b, (e.currentTarget as HTMLSelectElement).value as 'gewerbebetrieb' | 'freiberuflich')}>

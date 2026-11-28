@@ -13,7 +13,7 @@
   import { toast } from '../lib/toast.svelte'
   import { cent, dezimal, geld, typedNumber } from '../lib/buch'
   import { heute } from '../lib/mandant'
-  import { flag } from '../lib/app.svelte'
+  import { app, flag } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -323,6 +323,7 @@
   type FsePerson = { first_name: string; last_name: string; date_of_birth: string; street: string; postcode: string; city: string }
   let fse = $state<Record<string, string>>({ finanzamt: '', profit1: '', profit2: '', kleinunternehmer: '', besteuerung: '', einlage: '', sacheinlage: '', eingezahlt: '', treuhand: '', gewinnermittlung: '', religion: '' })
   let fseKeineStnr = $state(false)
+  const eun = $derived(app.info?.mandantenart === 'natuerliche_person')
   let fsePersonen = $state<FsePerson[]>([{ first_name: '', last_name: '', date_of_birth: '', street: '', postcode: '', city: '' }])
   let fseErgebnis = $state<Schemas['FragebogenDatei'] | null>(null)
   let fseError = $state<unknown>(null)
@@ -801,12 +802,15 @@
           <label class="field"><span use:tip={t('vw.wege.fall')}>{t('vw.fse.gewinn2', { jahr: Number((g.tage.start ?? heute()).slice(0, 4)) + 1 })}</span><input inputmode="decimal" bind:value={fse.profit2} /></label>
           <label class="field"><span>{t('vw.fse.ku')}</span><select bind:value={fse.kleinunternehmer}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['applies', 'waived'] as k (k)}<option value={k}>{t(`vw.fse.ku.${k}` as Key)}</option>{/each}</select></label>
           <label class="field"><span>{t('vw.fse.best')}</span><select bind:value={fse.besteuerung}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['soll', 'ist_umsatz', 'ist_befreiung', 'ist_freier_beruf'] as k (k)}<option value={k}>{t(`vw.fse.best.${k}` as Key)}</option>{/each}</select></label>
-          <label class="field"><span>{t('vw.fse.einlage')}</span><select bind:value={fse.einlage}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['bar', 'sach'] as k (k)}<option value={k}>{t(`vw.fse.einlage.${k}` as Key)}</option>{/each}</select></label>
-          {#if fse.einlage === 'sach'}<label class="field"><span>{t('vw.fse.sacheinlage')}</span><input bind:value={fse.sacheinlage} /></label>{/if}
-          <label class="field"><span>{t('vw.fse.eingezahlt')}</span><input inputmode="decimal" bind:value={fse.eingezahlt} /></label>
-          <label class="field"><span>{t('vw.fse.treuhand')}</span><select bind:value={fse.treuhand}><option value="">{t('vw.g2.fb.offen')}</option><option value="ja">{t('vw.g2.fb.ja')}</option><option value="nein">{t('vw.g2.fb.nein')}</option></select></label>
+          <!-- The data set of a Kapitalgesellschaft asks for its Einlage, that of an Einzelunternehmen for the owner's Religion (elsterfse). -->
+          {#if !eun}
+            <label class="field"><span>{t('vw.fse.einlage')}</span><select bind:value={fse.einlage}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['bar', 'sach'] as k (k)}<option value={k}>{t(`vw.fse.einlage.${k}` as Key)}</option>{/each}</select></label>
+            {#if fse.einlage === 'sach'}<label class="field"><span>{t('vw.fse.sacheinlage')}</span><input bind:value={fse.sacheinlage} /></label>{/if}
+            <label class="field"><span>{t('vw.fse.eingezahlt')}</span><input inputmode="decimal" bind:value={fse.eingezahlt} /></label>
+            <label class="field"><span>{t('vw.fse.treuhand')}</span><select bind:value={fse.treuhand}><option value="">{t('vw.g2.fb.offen')}</option><option value="ja">{t('vw.g2.fb.ja')}</option><option value="nein">{t('vw.g2.fb.nein')}</option></select></label>
+          {/if}
           <label class="field"><span>{t('vw.fse.gew')}</span><select bind:value={fse.gewinnermittlung}><option value="">{t('vw.g2.fb.offen')}</option>{#each ['einnahmenueberschussrechnung', 'betriebsvermoegensvergleich'] as k (k)}<option value={k}>{t(`vw.fse.gew.${k}` as Key)}</option>{/each}</select></label>
-          <label class="field"><span>{t('vw.fse.religion')}</span><input inputmode="numeric" maxlength="2" bind:value={fse.religion} /></label>
+          {#if eun}<label class="field"><span>{t('vw.fse.religion')}</span><input inputmode="numeric" maxlength="2" bind:value={fse.religion} /></label>{/if}
         </div>
         <h4 class="titel">{t('vw.fse.personen')}</h4>
         {#each fsePersonen as pe, i (i)}
