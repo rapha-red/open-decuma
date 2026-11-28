@@ -595,13 +595,14 @@ A Buchungszeile gains `kostenstelle_id` (optional): `ManuelleBuchung.zeilen[]` a
 
 | Name | Payload | Result |
 |---|---|---|
-| `search` (query) | `{text, art?, je_art?}` | `{text, gruppen: [{art, anzahl, treffer: [Treffer]}], durchsucht: [{art, felder}]}`; `art`: `vorgang`, `beleg`, `buchung` (groups without hits are left out; `rechnung` and `geschaeftspartner` join when Books 3 brings their tables) |
+| `search` (query) | `{text, kind?, je_art?}` | `{text, groups: [{kind, count, hits: [Treffer]}], searched: [{kind, felder}]}`; `kind`: `page`, `beleg`, `invoice`, `contact`, `buchung`, `knowledge` (groups without hits are left out) |
 
-- One query per submitted search: the app sends it on Enter only, never per keystroke. `text` 2 to 200 characters (`validation`). `je_art` hits per kind, default 5, at most 100; `anzahl` all hits of the kind ("Alle n anzeigen" sends `art` and a larger `je_art`). PostgreSQL only: plain indexes and the limits; no search server, no model.
-- Matched: Vorgang by Aussteller, Kategorien, Belegdatum and gross of its current Belegdaten; Beleg by number, Aussteller, Rechnungsnummer, kind, Belegdatum, gross; Buchung by text, number, date and sum. An amount in German notation: with a comma to the cent (`1.428,00`, `1428,5`), without one every amount of that many whole euros (`1428` and `1.428` find 1.428,00 to 1.428,99). A date `TT.MM.JJJJ`.
-- `Treffer` = `{art, id, zeile, datum, betrag, href}`; `href` the app route (`#/eingang/<vorgang_id>`, `#/belege/<beleg_id>`, `#/journal/<buchung_id>`).
-- `durchsucht` names what is searched, for the line shown without a result.
-- Only the Mandant's own rows (row-level security). A Mandant "Privat" finds its Belege.
+- The one search (#238) of the top line (overlay on Ctrl/Cmd+K), `#/suche/<text>` and the Startseite field, live while typing (one query per pause); the same query for programs over REST, MCP and the CLI. `text` 2 to 200 characters (`validation`); `je_art` hits per kind, default 5, at most 100; `count` all hits of the kind ("Alle n anzeigen" sends `kind` and a larger `je_art`). PostgreSQL only; no search server, no model.
+- Matched: a page or function by its name and synonyms in German and English (register `crates/decuma-auswertung/src/seiten.toml`, typing errors by trigram similarity); a Beleg by number, Aussteller, Rechnungsnummer, kind, Belegdatum, gross; an invoice by number, customer, text, items, date and gross; a Kontakt by number, name, place and USt-IdNr.; a Buchung by text, number, date and sum; Wissen by the words of a section of the published knowledge base (all words in one document). An amount in German notation: with a comma to the cent (`1.428,00`, `1428,5`), without one every amount of that many whole euros. A date `TT.MM.JJJJ`.
+- Ranking, fixed: (0) an exact ref (Rechnungsnummer, invoice number, Kontakt number or name), number, amount or date, or a whole page name; (1) a prefix of the name or ref; (2) every word found (full-text, German configuration, or inside a word); (3) a page with typing errors. Within a tier the full-text rank, then newest first. Groups follow the tier of their first hit, then the order page, beleg, invoice, contact, buchung, knowledge.
+- `Treffer` = `{kind, id, zeile, date, amount, href, command?}`; `id` is null for a page and for Wissen; `href` the app route (`#/belege/<id>`, `#/einnahmen/rechnungen/<id>`, `#/einnahmen/kunden/<id>`, `#/journal/<id>`, a page route) or, for Wissen, the document's published address with the section's anchor; `command` the Command a function starts (`invoice.create_draft`).
+- A page the caller cannot open is no hit: payroll without "Sieht Lohn", Bilanz, GuV and Anlagen for a Mandant without a Bilanz. Objects only of the caller's Mandant (row-level security).
+- Wissen: `DECUMA_KNOWLEDGE_DIR` names a directory of Markdown documents (the published knowledge base), split at its headings of level 2 and 3 when the server starts; `DECUMA_KNOWLEDGE_URL` the address they are published under. A document with `status: draft` and a section "Offene Punkte" stay out; without the directory Wissen is empty.
 
 ### Profi-Ansicht and navigation
 

@@ -567,25 +567,69 @@ dialog::backdrop {
   font-weight: var(--fw-bold);
   border-left-color: var(--accent);
 }
-/* the search field of the shell, below the Mandant switcher */
-.such {
+/* the top line of the main column (#238): the search field, Ctrl/Cmd+K */
+.top {
+  display: flex;
+  padding: var(--s3) var(--s7) 0;
+}
+.suchknopf {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: 0 var(--s2);
+  width: min(100%, 380px);
+  min-height: 36px;
+  padding: 0 var(--s2) 0 var(--s3);
   border: var(--hairline);
-  border-radius: var(--radius, 6px);
+  border-radius: var(--r);
   background: var(--bg);
   color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
 }
-/* [type] lifts it over the base rule of every input (border and padding) */
-.such input[type='search'] {
+.suchknopf:hover {
+  border-color: var(--ink-2);
+}
+.suchknopf span {
   flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  border: 0;
-  padding: 0;
-  background: none;
+  text-align: left;
+}
+.suchknopf kbd {
+  padding: 0 5px;
+  border: var(--hairline);
+  border-radius: 4px;
+  background: var(--chrome);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+.such-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding: 12vh var(--s4) var(--s4);
+  background: rgb(20 23 26 / 0.28);
+}
+.such-dialog {
+  width: min(640px, 100%);
+  padding: var(--s3);
+  border-radius: var(--r);
+  background: var(--bg);
+  box-shadow: 0 16px 48px rgb(20 23 26 / 0.18);
+  animation: such-auf 120ms ease-out;
+}
+@keyframes such-auf {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .such-dialog {
+    animation: none;
+  }
 }
 /* a file field: its button looks like the other buttons */
 input[type='file'] {
@@ -602,12 +646,6 @@ input[type='file']::file-selector-button {
   background: var(--bg);
   color: var(--ink);
   cursor: pointer;
-}
-.such:focus-within {
-  outline: var(--focus-ring);
-}
-.such input:focus {
-  outline: none;
 }
 .side .bottom {
   margin-top: auto;
@@ -1632,6 +1670,9 @@ td.betrag {
   .page {
     padding: var(--s5) var(--s5) var(--s8);
   }
+  .top {
+    padding: var(--s3) var(--s5) 0;
+  }
   .konto-grid {
     grid-template-columns: 1fr;
   }
@@ -1678,8 +1719,22 @@ td.betrag {
   .shell.rail {
     display: block;
   }
-  .side {
+  .side,
+  .top {
     display: none;
+  }
+  /* phone: the search fills the screen */
+  .such-overlay {
+    padding: 0;
+    background: var(--bg);
+  }
+  .such-dialog {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    padding: calc(var(--s3) + env(safe-area-inset-top)) var(--s4) var(--s3);
+    border-radius: 0;
+    box-shadow: none;
   }
   .mtop {
     display: flex;

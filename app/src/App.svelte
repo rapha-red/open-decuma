@@ -46,6 +46,8 @@
   import Kanzlei from './screens/Kanzlei.svelte'
   import KeinMandant from './lib/KeinMandant.svelte'
   import Verbinden from './screens/Verbinden.svelte'
+  import Suchliste from './lib/Suchliste.svelte'
+  import { such } from './lib/suche.svelte'
 
   const s = $derived(seg())
   // A public page of an extension is shown bare and needs no session.
@@ -134,12 +136,24 @@
       }
     }
   }
-  // The search field of the shell: it only searches, on Enter, from two characters, at #/suche/<text>.
-  let suchtext = $state('')
-  function suchen(e: SubmitEvent) {
-    e.preventDefault()
-    if (suchtext.trim()) go('/suche/' + encodeURIComponent(suchtext.trim()))
+  // The search (#238): the field of the top line, the phone's icon and Ctrl/Cmd+K on every screen
+  // of the shell open the overlay; a new route closes it, closing gives the focus back.
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+  function kuerzel(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && bereit && !bare) {
+      e.preventDefault()
+      such.offen = !such.offen
+    }
   }
+  $effect(() => {
+    void route.path
+    such.offen = false
+  })
+  $effect(() => {
+    if (!such.offen) return
+    const vorher = document.activeElement as HTMLElement | null
+    return () => vorher?.focus?.()
+  })
   let main = $state<HTMLElement>()
   $effect(() => {
     void route.path
@@ -186,14 +200,6 @@
         <button type="button" class="icon-btn toggle" onclick={toggleRail} aria-expanded={!rail} aria-label={t(rail ? 'nav.aufklappen' : 'nav.einklappen')} use:tip={t(rail ? 'nav.aufklappen' : 'nav.einklappen')}><Icon name="sidebar" /></button>
       </div>
       {#if !rail}<Mandantwahl id="mandant-side" />{/if}
-      {#if rail}
-        <a class="such-icon" href="#/suche" aria-label={t('su.title')} aria-current={isActive('/suche') ? 'page' : undefined} use:tip={t('su.title')}><Icon name="suche" /></a>
-      {:else}
-        <form class="such" role="search" onsubmit={suchen}>
-          <Icon name="suche" size={16} />
-          <input type="search" bind:value={suchtext} placeholder={t('su.title')} aria-label={t('su.title')} autocomplete="off" minlength="2" use:tip={t('su.ph')} />
-        </form>
-      {/if}
       <ul>
         {#each nav as [h, icon, label, hint] (h)}
           <li>
@@ -218,10 +224,15 @@
       {@render wordmark()}
       <a class="who" href="#/mehr"><span class="sr">{t('mandant.label')}: </span><span class="name">{app.mandant?.display_name ?? t('mandant.keiner')}{#if app.betrieb && app.info}<span class="sr">, {t('bt.label')}:</span><span class="betrieb">&nbsp;· {app.info.betriebe.find((b) => b.id === app.betrieb)?.name}</span>{/if}</span><Icon name="down" size={14} /></a>
       {@render bell()}
-      <a class="icon-btn such-top" href="#/suche" aria-label={t('su.title')}><Icon name="suche" /></a>
+      <button type="button" class="icon-btn such-top" onclick={() => (such.offen = true)} aria-haspopup="dialog" aria-label={t('su.title')}><Icon name="suche" /></button>
     </header>
 
     <main class="main" bind:this={main} id="main">
+      <header class="top">
+        <button type="button" class="suchknopf" onclick={() => (such.offen = true)} aria-haspopup="dialog" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}>
+          <Icon name="suche" size={16} /><span>{t('su.knopf')}</span><kbd>{mac ? '⌘' : t('su.strg')} K</kbd>
+        </button>
+      </header>
       {#if berater() && s[0] !== 'kanzlei'}
         <p class="als-team"><strong>{t('shell.als_berater', { mandant: app.meiner?.mandant_anzeigename ?? '' })}</strong> · <span use:tip={t('shell.berater.tip')}>{app.meiner?.permissions.verwalten ? t('recht.verwalten') : t('recht.buecher')}</span> · <a href="#/kanzlei">{t('shell.zur_kanzlei')}</a></p>
       {:else if app.meiner?.kind === 'teammitglied'}
@@ -275,5 +286,12 @@
   </div>
 {/if}
 
+{#if such.offen}
+  <div class="such-overlay" role="presentation" onpointerdown={(e) => e.target === e.currentTarget && (such.offen = false)}>
+    <div class="such-dialog" role="dialog" aria-modal="true" aria-label={t('su.title')}><Suchliste overlay /></div>
+  </div>
+{/if}
+
+<svelte:window onkeydown={kuerzel} />
 <Toast />
 <StepUp />

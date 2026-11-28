@@ -9,7 +9,7 @@ async function muster(page: Page) {
   expect(r.status).toBe(200)
 }
 
-test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; Büroklammer und Kamera führen zum Scannen', async ({ page }) => {
+test('Startseite: das eine Feld sucht wie die Suche der Shell und öffnet Seiten; Büroklammer und Kamera führen zum Scannen', async ({ page }) => {
   await muster(page)
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
@@ -17,9 +17,9 @@ test('Startseite: das eine Feld sucht Vorgänge und öffnet Seiten per Befehl; B
   await expect(page.getByText(/gehosteten Tarifen/)).toHaveCount(0) // no AI promise in the open edition (ADR 0049)
   await a11y(page)
   await keinQuerscrollen(page)
-  // a command
+  // a page of the register
   await feld.fill('Fristen')
-  await expect(page.getByTestId('befehl-treffer').getByRole('link', { name: /Fristen ansehen/ })).toBeVisible()
+  await expect(page.getByTestId('befehl-treffer').getByRole('link', { name: /^Fristen/ }).first()).toBeVisible()
   await feld.press('Enter')
   await expect(page).toHaveURL(/#\/steuern\/fristen$/)
   // a search hit from the data of the Mandant, opened with Enter or the link

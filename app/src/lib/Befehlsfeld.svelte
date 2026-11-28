@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The one field of the Startseite: search in Vorgänge, Belege and Buchungen, open a
-  // screen by its command, drop Belege on it. Paperclip and camera lead to the scanning view. The
+  // The one field of the Startseite: the search of the shell (#238: pages and functions, Belege,
+  // invoices, contacts, Buchungen, Wissen), drop Belege on it. Paperclip and camera lead to the scanning view. The
   // open edition promises no model feature (ADR 0049); a hosted build may say what its Tarif includes
   // (`ErweiterungEinschub`, place `startseite.befehlsfeld`).
   import { MediaQuery } from 'svelte/reactivity'
@@ -15,16 +15,6 @@
 
   const phone = new MediaQuery('max-width: 760px')
   type Treffer = { label: string; hinweis: string; href: string }
-  const BEFEHLE = [
-    ['eingang', '#/eingang'],
-    ['scannen', '#/startseite/scannen'],
-    ['erledigen', '#/startseite/erledigen'],
-    ['rechnungen', '#/einnahmen/rechnungen'],
-    ['fristen', '#/steuern/fristen'],
-    ['meldungen', '#/steuern/meldungen'],
-    ['auswertungen', '#/auswertungen/uebersicht'],
-    ['verlauf', '#/verlauf'],
-  ] as const
 
   let text = $state('')
   let ueber = $state(false)
@@ -36,21 +26,27 @@
     const f = frage
     gefunden = null
     if (f.length < 2) return
-    const warte = setTimeout(() => query('search', { text: f, je_art: 2 }).then((x) => frage === f && (gefunden = x), () => {}), 250)
+    const warte = setTimeout(() => query('search', { text: f, je_art: 3 }).then((x) => frage === f && (gefunden = x), () => {}), 250)
     return () => clearTimeout(warte)
   })
 
-  const treffer = $derived.by<Treffer[]>(() => {
-    const n = frage.toLowerCase()
-    if (n.length < 1) return []
-    const befehle = BEFEHLE.map(([k, href]) => ({ label: t(`cmd.c.${k}` as never), hinweis: t('cmd.befehl'), href })).filter((c) => c.label.toLowerCase().includes(n))
-    const funde = (gefunden?.groups ?? []).flatMap((g) => g.hits.map((x) => ({ label: x.zeile, hinweis: t(`su.g.${g.kind}` as never), href: sucheZiel(x.href) })))
-    return [...befehle, ...funde].slice(0, 6)
-  })
+  // The same query as the overlay; a section of Wissen only with a published address.
+  const treffer = $derived.by<Treffer[]>(() =>
+    (gefunden?.groups ?? [])
+      .flatMap((g) =>
+        g.hits.map((x) => ({
+          label: x.zeile,
+          hinweis: x.command ? t('su.funktion') : t(`su.g.${g.kind}` as never),
+          href: x.kind === 'knowledge' ? (/^https?:\/\//.test(x.href) ? x.href : '') : sucheZiel(x.href),
+        })),
+      )
+      .filter((x) => x.href)
+      .slice(0, 6),
+  )
 
   function absenden(e: Event) {
     e.preventDefault()
-    if (treffer.length) return go(treffer[0].href.slice(1))
+    if (treffer.length && treffer[0].href.startsWith('#')) return go(treffer[0].href.slice(1))
     if (frage.length >= 2) go('/suche/' + encodeURIComponent(frage))
   }
   function ablegen(e: DragEvent) {

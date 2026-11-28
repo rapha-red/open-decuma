@@ -133,21 +133,42 @@ test('Verlauf: Korrektur der Belegdaten mit alt, neu und Begründung; Filter API
   await keinQuerscrollen(page)
 })
 
-// Nothing from another Mandant: reports.rs verlauf_and_search.
-test('Suche: Enter im Feld der Shell führt zu #/suche/<text>; Vorgang nach Name und Buchung nach Betrag', async ({ page, isMobile }) => {
+// The search (#238). Ranking and Mandant boundary: reports.rs search_cases, search_stays_in_the_mandant.
+test('Suche: Strg+K öffnet sie auf jedem Bildschirm, bedienbar nur mit der Tastatur; BWA führt zur BWA', async ({ page, isMobile }) => {
   await muster(page)
-  await page.goto('/#/startseite')
-  if (isMobile) await page.getByRole('link', { name: 'Suche', exact: true }).click()
-  const feld = isMobile ? page.locator('#su-q') : page.locator('nav.side').getByRole('searchbox')
-  await feld.fill('Versicherung Muster')
-  await feld.press('Enter')
-  await expect(page).toHaveURL(/#\/suche\/Versicherung%20Muster$/)
-  await expect(page.getByRole('heading', { name: /Vorgänge/ })).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: 'Suche' })
+  for (const pfad of ['/#/startseite', '/#/eingang', '/#/belege/alle', '/#/einnahmen/rechnungen', '/#/ausgaben/uebersicht', '/#/auswertungen/susa', '/#/steuern/fristen', '/#/konto/team', '/#/verlauf']) {
+    await page.goto(pfad)
+    await page.locator('main h1').first().waitFor()
+    await page.keyboard.press('Control+k')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('combobox')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+  // keyboard alone: type, the first hit is selected, arrows move, Enter opens
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('BWA')
+  const erste = dialog.getByRole('option').first()
+  await expect(erste).toHaveText(/BWA/)
+  await expect(erste).toHaveAttribute('aria-selected', 'true')
   await a11y(page)
   await keinQuerscrollen(page)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/auswertungen\/bwa/)
+  await expect(dialog).toHaveCount(0)
+  // the trigger of the top line (the icon on the phone); an empty result says what is searched
+  await page.getByRole('button', { name: isMobile ? 'Suche' : /Suchen/ }).first().click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.type('Krypto Wallet verbinden')
+  await expect(dialog.getByTestId('such-leer')).toContainText('Kein Treffer')
+  await page.keyboard.press('Escape')
 
+  // the page #/suche is the same component: an amount in German notation finds Buchungen
   await page.goto('/#/suche/320,00')
-  await expect(page.getByRole('heading', { name: /Buchungen/ })).toBeVisible()
-  await page.locator('.treffer a').first().click()
-  await expect(page).toHaveURL(/#\/(auswertungen\/journal|eingang|belege\/alle)\//)
+  await expect(page.getByText(/^Buchungen \d+$/)).toBeVisible()
+  await page.getByRole('option').first().click()
+  await expect(page).toHaveURL(/#\/(auswertungen\/journal|belege\/alle)\//)
 })

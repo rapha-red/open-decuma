@@ -1,0 +1,159 @@
+# Object and Wissen queries of the search (#238) on the seed tests/fixtures/seeds/muster-gmbh.json
+# (values named by the seed: number, issuer, date, amount) and the synthetic knowledge base
+# tests/fixtures/knowledge. Hits are read in the order of their groups, as a program reads them.
+# Ranking under test: exact ref, number, amount or date; then a prefix of the name; then every word
+# found (full-text rank); newest first within a tie. Runner: crates/decuma-server/tests/reports.rs
+# (search_cases). Matchers: kind, enthaelt (substring of line or href), datum, betrag, command.
+
+[[fall]]
+id = "search.object.exact_ref"
+klasse = "a Rechnungsnummer typed in full"
+text = "AR-2026-003"
+erste = { kind = "beleg", enthaelt = "AR-2026-003", datum = "2026-02-05" }
+
+[[fall]]
+id = "search.object.ref_prefix_newest_first"
+klasse = "a prefix shared by many refs: the count, newest first"
+text = "AR-2026"
+anzahl = { beleg = 11 }
+reihe = [
+  { kind = "beleg", enthaelt = "AR-2026-011", datum = "2026-06-12" },
+  { kind = "beleg", enthaelt = "AR-2026-010", datum = "2026-05-12" },
+  { kind = "beleg", enthaelt = "AR-2026-009", datum = "2026-04-10" },
+]
+
+[[fall]]
+id = "search.object.name_prefix_before_inside"
+klasse = "a name starting with the word ranks before a name containing it"
+text = "Papier"
+reihe = [
+  { kind = "beleg", enthaelt = "Papier Muster KG", datum = "2026-04-20" },
+  { kind = "beleg", enthaelt = "Papier Muster KG", datum = "2026-01-22" },
+  { kind = "beleg", enthaelt = "Muster Papier GmbH", datum = "2026-09-08" },
+]
+
+[[fall]]
+id = "search.object.name_prefix_two_words"
+klasse = "a prefix of two words"
+text = "Telefon Muster"
+reihe = [
+  { kind = "beleg", datum = "2026-05-18" },
+  { kind = "beleg", datum = "2026-03-10" },
+]
+
+[[fall]]
+id = "search.object.prefix_then_words"
+klasse = "prefix hits first, then a name holding both words in another order"
+text = "Muster Cloud"
+reihe = [
+  { kind = "beleg", enthaelt = "Muster Cloud Inc.", datum = "2026-09-07" },
+  { kind = "beleg", enthaelt = "Muster Cloud Ltd.", datum = "2026-09-03" },
+  { kind = "beleg", enthaelt = "Cloud Muster SARL", datum = "2026-02-14" },
+]
+
+[[fall]]
+id = "search.object.amount_cent"
+klasse = "an amount in German notation to the cent"
+text = "172,50"
+erste = { kind = "beleg", enthaelt = "Papier Muster KG", betrag = "172.50" }
+
+[[fall]]
+id = "search.object.amount_two_belege_then_buchungen"
+klasse = "the same amount in two Belege and in Buchungen: Belege first"
+text = "238,00"
+menge = [
+  { kind = "beleg", datum = "2026-03-20", betrag = "238.00" },
+  { kind = "beleg", datum = "2026-03-20", betrag = "238.00" },
+]
+nicht = [{ kind = "beleg", betrag = "1238.00" }]
+
+[[fall]]
+id = "search.object.date"
+klasse = "a date: the Buchungen of the day"
+text = "19.03.2026"
+erste = { kind = "buchung", datum = "2026-03-19" }
+nicht = [{ kind = "buchung", datum = "2026-03-18" }]
+
+[[fall]]
+id = "search.object.buchung_text"
+klasse = "a word of a Buchungstext"
+text = "Stammkapital"
+erste = { kind = "buchung", enthaelt = "Einzahlung Stammkapital", datum = "2026-01-05" }
+
+[[fall]]
+id = "search.object.buchung_text_newest"
+klasse = "a word in two Buchungstexte: newest first"
+text = "Lagerfläche"
+reihe = [
+  { kind = "buchung", enthaelt = "Kauf einer Lagerfläche", datum = "2026-03-16" },
+  { kind = "buchung", enthaelt = "Bauleistung an der Lagerfläche", datum = "2026-03-14" },
+]
+
+[[fall]]
+id = "search.object.contact_number"
+klasse = "a Kontakt by its number"
+text = "K-002"
+erste = { kind = "contact", enthaelt = "Exemple SARL" }
+
+[[fall]]
+id = "search.object.contact_name"
+klasse = "a Kontakt by its whole name ranks before what carries the name"
+text = "Beispiel AG"
+erste = { kind = "contact", enthaelt = "K-001 Beispiel AG" }
+
+[[fall]]
+id = "search.object.invoice_customer"
+klasse = "the first letters of a customer: its invoice (before the Kontakt of the same tier)"
+text = "Muster Pleite"
+erste = { kind = "invoice", enthaelt = "Muster Pleite KG" }
+
+[[fall]]
+id = "search.object.page_first"
+klasse = "a page name ranks before objects holding the word"
+text = "Mahnungen"
+erste = { kind = "page", enthaelt = "#/einnahmen/mahnungen" }
+
+[[fall]]
+id = "search.object.function"
+klasse = "a function names the Command it starts"
+text = "Rechnung schreiben"
+erste = { kind = "page", enthaelt = "#/einnahmen/rechnungen/neu", command = "invoice.create_draft" }
+
+[[fall]]
+id = "search.object.none"
+klasse = "words the Mandant has nowhere"
+text = "Krypto Wallet verbinden"
+keine = true
+
+[[fall]]
+id = "search.object.none_partial"
+klasse = "one word found, the other nowhere: no hit"
+text = "Muster Lieferant"
+keine = true
+
+[[fall]]
+id = "search.knowledge.section"
+klasse = "a section of Wissen whose words are in its document"
+text = "Grenze kleine Rechnung"
+erste = { kind = "knowledge", enthaelt = "https://kb.example/umsatzsteuer/kleine-rechnungen#betragsgrenze-der-kleinen-rechnung" }
+
+[[fall]]
+id = "search.knowledge.near_miss"
+klasse = "two sections hold a word; the one holding both ranks first"
+text = "Verzugszinsen Basiszinssatz"
+reihe = [
+  { kind = "knowledge", enthaelt = "Mahnwesen: Zinsen bei Verzug" },
+  { kind = "knowledge", enthaelt = "Mahnwesen: Mahnung schreiben" },
+]
+
+[[fall]]
+id = "search.knowledge.draft"
+klasse = "a draft is not published"
+text = "Tabaksteuer"
+keine = true
+
+[[fall]]
+id = "search.knowledge.open_points"
+klasse = "a section Offene Punkte is not published"
+text = "Musterfrage"
+keine = true

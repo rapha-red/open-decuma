@@ -16,8 +16,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub mod pruefung;
+pub mod seiten;
 pub mod suche;
 pub mod verlauf;
+pub mod wissen;
 
 pub fn commands() -> Vec<Entry> {
     vec![
