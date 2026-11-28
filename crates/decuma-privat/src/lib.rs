@@ -16,11 +16,14 @@ use serde_json::Value;
 
 pub mod befehle;
 pub mod bescheid;
+pub mod home_office;
 pub mod meldung;
 
 pub fn commands() -> Vec<Entry> {
     vec![
         entry::<befehle::ErklaerungAnlegen>(),
+        entry::<home_office::HomeOfficeSetDays>(),
+        entry::<home_office::HomeOfficeGetDays>(),
         entry::<befehle::ErklaerungEinstellen>(),
         entry::<befehle::Abschnitt>(),
         entry::<befehle::StammSetzen>(),
@@ -693,6 +696,14 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
             p.weitere_werbungskosten += w.weitere_werbungskosten;
             p.union_dues += w.union_dues;
             p.zeitgleich_mehrere_arbeitgeber = p.zeitgleich_mehrere_arbeitgeber.or(w.zeitgleich_mehrere_arbeitgeber);
+        }
+        // The one input of both sides replaces the Homeoffice days of the employment (est-az-014);
+        // while a question is open the Anlage N gets none.
+        if let Some(x) = home_office::stored(ctx, *id, jahr).await? {
+            let r = decuma_einkommensteuer::betriebsausgaben::days_split(&parameter(ctx, jahr).await?, &x).map_err(internal)?;
+            p.tage_zu_hause = if r.anlage_n.is_some() { r.days_anlage_n } else { 0 };
+            let i = personen.len();
+            p.offen.extend(r.questions.into_iter().map(|o| o.fuer(i)));
         }
         for a in angaben_von("vorsorge", Some(*id)) {
             let w: VorsorgeAngabe = parse(&a.art, &a.werte)?;

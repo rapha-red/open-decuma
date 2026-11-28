@@ -225,9 +225,11 @@ pub async fn rechnen_bis(
             .filter(|x| matches!(rolle(&x.0).as_deref(), Some("forderungen" | "verbindlichkeiten")))
             .map(|x| x.2)
             .reduce(|a, b| a + b);
+        // The private use of a car (car.post_private_use) moves no money: it counts on its day.
         let geld = l
             .iter()
-            .any(|x| matches!(rolle(&x.0).as_deref(), Some("bank" | "kasse" | "privateinlage")));
+            .any(|x| matches!(rolle(&x.0).as_deref(), Some("bank" | "kasse" | "privateinlage")))
+            || erfassung.as_ref().is_some_and(|e| e.get(crate::car_private_use::MARKER).is_some());
         // (day, share of the Buchung paid that day).
         let anteile: Vec<(NaiveDate, Betrag)> = match op {
             Some(brutto) if !brutto.is_zero() => zahlungen

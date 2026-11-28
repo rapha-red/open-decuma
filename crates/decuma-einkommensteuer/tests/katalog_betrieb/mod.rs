@@ -158,6 +158,7 @@ fn arbeitszimmer(p: &Parameter, g: &Value, jahr: i32, ist: &mut Ist) -> Result<(
                     only_business: i(&x["tage_nur_betrieb"]),
                     shared: i(&x["tage_beide"]),
                     assigned: z.is_object().then(|| (i(&z["betrieb"]), i(&z["anstellung"]))),
+                    cut: None,
                 },
             )
             .map_err(|f| f.to_string())?;
@@ -826,4 +827,24 @@ pub fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
         _ => betriebsausgaben(&p, &g, &mut ist)?,
     }
     Ok(ist)
+}
+
+/// The answer to the question of est-az-014 Nr. 2 (kb arbeitszimmer-und-tagespauschale.md, "Folgen für die
+/// Software": the person names the side on which the cap is cut; § 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG):
+/// 110 + 110 days are 10 days above 210, cut on the side named.
+#[test]
+fn days_split_cut_on_the_side_named() {
+    let p = parameter(2026);
+    let x = |cut| DaysSplit {
+        only_employment: 100,
+        only_business: 80,
+        shared: 40,
+        assigned: Some((30, 10)),
+        cut: Some(cut),
+    };
+    let r = days_split(&p, &x(CutSide::Employment)).unwrap();
+    assert_eq!((r.days_anlage_n, r.anlage_n, r.days_euer, r.euer), (100, Some(Decimal::from(600)), 110, Some(Decimal::from(660))));
+    assert!(r.questions.is_empty());
+    let r = days_split(&p, &x(CutSide::Business)).unwrap();
+    assert_eq!((r.anlage_n, r.euer), (Some(Decimal::from(660)), Some(Decimal::from(600))));
 }

@@ -12,6 +12,7 @@
 
 use chrono::{Datelike, Months, NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 
 use crate::abzuege::entfernungspauschale;
@@ -277,6 +278,16 @@ pub struct DaysSplit {
     pub shared: i64,
     /// (to the Betrieb, to the employment); None: not assigned yet.
     pub assigned: Option<(i64, i64)>,
+    /// The answer to the question above the cap: the side whose days are cut.
+    #[serde(default)]
+    pub cut: Option<CutSide>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CutSide {
+    Employment,
+    Business,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -320,7 +331,18 @@ pub fn days_split(p: &Parameter, x: &DaysSplit) -> Result<DaysSplitResult, Fehlt
         None => {}
     }
     r.total = dec(r.days_anlage_n + r.days_euer) * rate;
-    if r.total > cap {
+    // Answered: the side the person named loses the days above the cap (BMF Rn. 29: once per day).
+    if r.total > cap
+        && let Some(side) = x.cut
+    {
+        let ueber = ((r.total - cap) / rate).ceil().to_i64().unwrap_or(0);
+        let tage = match side {
+            CutSide::Employment => &mut r.days_anlage_n,
+            CutSide::Business => &mut r.days_euer,
+        };
+        *tage = (*tage - ueber).max(0);
+    }
+    if dec(r.days_anlage_n + r.days_euer) * rate > cap {
         r.questions.push(rueckfrage(
             "home_office_cap_side",
             "Zusammen liegen die Tagespauschalen über dem Höchstbetrag je Person. Gib an, auf welcher Seite (Anstellung oder Betrieb) gekürzt wird; bis dahin wird auf keiner Seite eine Tagespauschale angesetzt.",
