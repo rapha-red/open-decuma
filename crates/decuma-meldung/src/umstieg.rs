@@ -464,6 +464,19 @@ pub struct KontakteEintrag {
     /// created without it.
     #[serde(default)]
     pub questions: Vec<datev::KontaktFrage>,
+    /// Bank accounts of the file per partner number (#224): set by applying, through
+    /// business_partner.set_bank_details as the person who applies, on new partners only. Part of
+    /// the analysis and so of the hash the person applies.
+    #[serde(default)]
+    pub bank_details: Vec<PartnerBank>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegPartnerBank")]
+pub struct PartnerBank {
+    pub number: String,
+    pub iban: String,
+    pub bic: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -538,6 +551,7 @@ impl Command for KontakteHinzufuegen {
                 p.assignment,
                 p.kundenart,
                 vec![],
+                vec![],
             )
             .await?;
             (out.new, out.existing) = (e.new, e.existing);
@@ -584,10 +598,11 @@ impl Command for KontakteHinzufuegen {
             }
             let q = |x: &str| format!("\"{}\"", x.replace('"', "\"\""));
             let mut csv = String::from(
-                "\u{feff}name;number;street;postal_code;city;land;email_invoice;ust_idnr;steuernummer;zahlungsziel_tage\r\n",
+                "\u{feff}name;number;street;postal_code;city;land;email_invoice;ust_idnr;steuernummer;zahlungsziel_tage;customer_number;cash_discount_percent\r\n",
             );
             for k in &teil {
                 let ziel = k.zahlungsziel_tage.map(|z| z.to_string()).unwrap_or_default();
+                let skonto = k.skonto_prozent.map(|z| z.to_string()).unwrap_or_default();
                 let felder = [
                     &k.name,
                     &k.konto,
@@ -599,6 +614,8 @@ impl Command for KontakteHinzufuegen {
                     &k.ust_idnr,
                     &k.steuernummer,
                     &ziel,
+                    &k.kundennummer,
+                    &skonto,
                 ];
                 csv += &(felder.map(|x| q(x)).join(";") + "\r\n");
             }
@@ -613,15 +630,37 @@ impl Command for KontakteHinzufuegen {
                 "ust_idnr",
                 "steuernummer",
                 "zahlungsziel_tage",
+                "customer_number",
+                "cash_discount_percent",
             ]
             .map(|f| (f.to_string(), f.to_string()))
             .into();
             let konten: BTreeSet<&str> = teil.iter().map(|k| k.konto.as_str()).collect();
-            let eigene = fragen
+            let mut eigene: Vec<datev::KontaktFrage> = fragen
                 .iter()
                 .filter(|f| f.frage != "rolle" && konten.contains(f.konto.as_str()))
                 .cloned()
                 .collect();
+            // The main account (field 49 and its blocks), or the only one; several without a main
+            // one are not guessed: asked, the partner is created without an account.
+            let mut banken = vec![];
+            for k in &teil {
+                let haupt: Vec<&datev::Bankverbindung> = k.bankverbindungen.iter().filter(|b| b.haupt).collect();
+                match (haupt.as_slice(), k.bankverbindungen.as_slice()) {
+                    ([b], _) | ([], [b]) => banken.push(PartnerBank {
+                        number: k.konto.clone(),
+                        iban: b.iban.clone(),
+                        bic: b.bic.clone(),
+                    }),
+                    (_, []) => {}
+                    _ => eigene.push(datev::KontaktFrage {
+                        konto: k.konto.clone(),
+                        frage: "bankverbindung".into(),
+                        en: format!("Konto {}: the file gives several bank accounts without one main account; set the account on the partner", k.konto),
+                        de: format!("Konto {}: Die Datei nennt mehrere Bankverbindungen ohne eine Hauptbankverbindung; trage die Bankverbindung beim Geschäftspartner ein.", k.konto),
+                    }),
+                }
+            }
             let name = format!(
                 "{} ({})",
                 p.name,
@@ -637,6 +676,7 @@ impl Command for KontakteHinzufuegen {
                 Some(zuordnung),
                 p.kundenart.clone(),
                 eigene,
+                banken,
             )
             .await?;
             out.new += e.new;
@@ -662,6 +702,7 @@ async fn kontakte_aufnehmen(
     assignment: Option<BTreeMap<String, String>>,
     kundenart: Option<String>,
     questions: Vec<datev::KontaktFrage>,
+    bank_details: Vec<PartnerBank>,
 ) -> Result<KontakteEintrag, Error> {
     let hash = hex::encode(Sha256::digest(&bytes));
     if let Some(k) = kontakte.iter().find(|k| k.hash == hash) {
@@ -716,6 +757,7 @@ async fn kontakte_aufnehmen(
         existing: zahl("schon_vorhanden"),
         numbers,
         questions,
+        bank_details,
     };
     kontakte.push(e.clone());
     Ok(e)
@@ -2426,14 +2468,33 @@ impl Command for Anwenden {
                     None,
                 )
                 .await?;
-            partner.extend(
-                v["rows"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|z| z["status"] == "neu")
-                    .map(|z| z["business_partner_id"].clone()),
-            );
+            let neu: Vec<Value> = v["rows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|z| z["status"] == "neu")
+                .map(|z| z["business_partner_id"].clone())
+                .collect();
+            // Bank accounts only on the partners this file creates, through the administration
+            // Command as the person who applies (an existing partner keeps its account).
+            let ids: Vec<Uuid> = von(&json!(neu));
+            for b in &k.bank_details {
+                let id: Option<Uuid> =
+                    sqlx::query_scalar("select id from geschaeftspartner where nummer = $1 and id = any($2)")
+                        .bind(&b.number)
+                        .bind(&ids)
+                        .fetch_optional(ctx.db())
+                        .await?;
+                if let Some(id) = id {
+                    ctx.ausfuehren(
+                        "business_partner.set_bank_details",
+                        json!({ "business_partner_id": id, "iban": b.iban, "bic": b.bic }),
+                        Some(&format!("Umstieg: Bankverbindung aus der Datei {}", k.name)),
+                    )
+                    .await?;
+                }
+            }
+            partner.extend(neu);
         }
         for (k, art, bez) in &s.konten_neu {
             ctx.ausfuehren(
@@ -2699,7 +2760,8 @@ impl Command for Zuruecknehmen {
                and not exists (select 1 from serie x where x.kunde_id = g.id)
                and not exists (select 1 from buchung_partner x where x.geschaeftspartner_id = g.id)
                and not exists (select 1 from fixkosten x where x.lieferant_id = g.id)
-               and not exists (select 1 from ustid_abfrage x where x.geschaeftspartner_id = g.id)",
+               and not exists (select 1 from ustid_abfrage x where x.geschaeftspartner_id = g.id)
+               and not exists (select 1 from geschaeftspartner_bankverbindung x where x.geschaeftspartner_id = g.id)",
         )
         .bind(&partner)
         .execute(ctx.db())

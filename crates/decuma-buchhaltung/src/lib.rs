@@ -137,6 +137,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<partner::Anlegen>(),
         entry::<partner::Aendern>(),
         entry::<partner::Archivieren>(),
+        entry::<partner::BankdatenSetzen>(),
         entry::<partner::Lesen>(),
         entry::<partner::ListeAbfrage>(),
         entry::<partner::Importieren>(),

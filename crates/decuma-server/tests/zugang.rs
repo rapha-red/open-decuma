@@ -1231,6 +1231,7 @@ fn bank_details_and_register_numbers_need_administration_and_verwalten() {
     for n in [
         "invoice_details.set_sender_identity",
         "employee.set_bank_details",
+        "business_partner.set_bank_details",
         "krankenkasse.create",
         "payroll.set_settings",
         "payroll.record_checklist_step",

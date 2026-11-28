@@ -1368,7 +1368,17 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         "\"EXTF\";700;16;\"Debitoren/Kreditoren\";5;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;;;\"\";\"\";;;;\"\";;\"\";;;\"\";;;\"\";\"\"",
         254,
         &[
-            &[(1, "10001"), (2, "\"Muster Handel GmbH\""), (110, "14")],
+            // #224: bank account, Kundennummer and Skonto of the file (case datev-stamm-001).
+            &[
+                (1, "10001"),
+                (2, "\"Muster Handel GmbH\""),
+                (45, "\"DE89370400440532013000\""), // leakguard: allow (synthetic example IBAN)
+                (47, "\"COBADEFFXXX\""),
+                (49, "\"1\""),
+                (99, "\"K-100\""),
+                (110, "14"),
+                (111, "2,00"),
+            ],
             &[(1, "10002"), (2, "\"Beispiel Werkstatt KG\"")],
             &[
                 (1, "70001"),
@@ -1461,6 +1471,12 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
     .await;
     let a = i.analyse(&t, &m, &id).await;
     assert_eq!(a["ready"], true, "{a}");
+    // The person applying sees the account the hash binds (#224).
+    assert_eq!(
+        a["contacts"][0]["bank_details"],
+        json!([{ "number": "10001", "iban": "DE89370400440532013000", "bic": "COBADEFFXXX" }]), // leakguard: allow
+        "{a}"
+    );
     i.ok(
         &t,
         &m,
@@ -1468,6 +1484,30 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         json!({ "umstieg_id": id, "analyse_hash": a["analyse_hash"] }),
     )
     .await;
+    let gp = i.q(&t, &m, "business_partner.list", json!({})).await;
+    let kunde = gp["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["number"] == "10001")
+        .unwrap();
+    assert_eq!(
+        (
+            &kunde["iban"],
+            &kunde["bic"],
+            &kunde["customer_number"],
+            &kunde["cash_discount_percent"],
+            &kunde["zahlungsziel_tage"]
+        ),
+        (
+            &json!("DE89370400440532013000"), // leakguard: allow
+            &json!("COBADEFFXXX"),
+            &json!("K-100"),
+            &json!("2.00"),
+            &json!(14)
+        ),
+        "{kunde}"
+    );
 
     let op = i.q(&t, &m, "open_item.list", json!({})).await;
     let offen: Vec<(&str, &str, &str, &str)> = op["rows"]
@@ -1512,5 +1552,141 @@ async fn umstieg_offene_posten_kontakte_belegpaket() {
         .unwrap();
         assert_eq!(namen, ["Muster Handel GmbH", "Beispiel Werkstatt KG"]);
     }
+    i.ende().await;
+}
+
+/// Security guard (#224, ADR 0052): the bank account of a partner is where a payment goes. A key
+/// with ledger_write cannot set it: not by the administration Command, not by create, update or
+/// the CSV import, and not by the Umstieg (it may add the DATEV file, applying needs a person, who
+/// sees the accounts in the analysis). The Command itself needs a Begründung and keeps the Actor.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ledger_write_key_cannot_set_the_iban_of_a_partner() {
+    let i = start("2026-04-10T09:00:00Z").await;
+    let (t, m) = i.gmbh("iban@example.com").await;
+    let iban = "DE89370400440532013000"; // leakguard: allow (synthetic example IBAN)
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Buchhaltung", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let gp = i
+        .ok(
+            &key,
+            &m,
+            "business_partner.create",
+            json!({ "roles": ["lieferant"], "name": "Muster Papier GmbH" }),
+        )
+        .await;
+    let id = gp["business_partner_id"].as_str().unwrap().to_string();
+    let setzen = json!({ "business_partner_id": id, "iban": iban });
+    let (s, r) = i
+        .cmd(&key, &m, "business_partner.set_bank_details", setzen.clone())
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, r) = i
+        .cmd(
+            &key,
+            &m,
+            "business_partner.update",
+            json!({ "business_partner_id": id, "iban": iban }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let csv = b64(format!("name;IBAN\r\nMuster Bau GmbH;{iban}\r\n").as_bytes());
+    let (s, r) = i
+        .cmd(
+            &key,
+            &m,
+            "business_partner.import",
+            json!({ "content": csv, "role": "lieferant", "preview": false, "assignment": { "name": "name", "IBAN": "iban" } }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let r = i
+        .ok(
+            &key,
+            &m,
+            "business_partner.import",
+            json!({ "content": csv, "role": "lieferant", "preview": false }),
+        )
+        .await;
+    assert_eq!(r["neu"], 1, "{r}");
+
+    let u = i
+        .ok(
+            &key,
+            &m,
+            "migration.create",
+            json!({ "kind": "laufendes_jahr", "start": "2026-04-01" }),
+        )
+        .await;
+    let uid = u["umstieg_id"].as_str().unwrap().to_string();
+    let feld = format!("\"{iban}\"");
+    let stamm = extf(
+        "\"EXTF\";700;16;\"Debitoren/Kreditoren\";5;20260405100000000;;\"\";\"\";\"\";1001;1;20260101;4;;;\"\";\"\";;;;\"\";;\"\";;;\"\";;;\"\";\"\"",
+        254,
+        &[&[(1, "70001"), (2, "\"Muster Druck GmbH\""), (45, &feld)]],
+    );
+    i.ok(
+        &key,
+        &m,
+        "migration.add_contacts",
+        json!({ "umstieg_id": uid, "name": "EXTF_Stamm.csv", "content": b64(&stamm) }),
+    )
+    .await;
+    let a = i.analyse(&t, &m, &uid).await;
+    let (s, r) = i
+        .cmd(
+            &key,
+            &m,
+            "migration.apply",
+            json!({ "umstieg_id": uid, "analyse_hash": a["analyse_hash"] }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let alle = i.q(&t, &m, "business_partner.list", json!({})).await;
+    let mit: Vec<&Value> = alle["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| !g["iban"].is_null())
+        .collect();
+    assert!(mit.is_empty(), "{alle}");
+
+    // A person: only with a Begründung; the log keeps it with the Actor.
+    let (s, r) = i
+        .cmd(&t, &m, "business_partner.set_bank_details", setzen.clone())
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let r: Value = i
+        .http
+        .post(format!("{}/v1/commands/business_partner.set_bank_details", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&json!({ "payload": setzen, "rationale": "Schreiben des Lieferanten vom 2026-04-09" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r["iban"], iban, "{r}");
+    let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let (actor, grund): (Value, Option<String>) = sqlx::query_as(
+        "select actor, begruendung from command_log where command = 'business_partner.set_bank_details'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (actor["kind"].as_str(), grund.as_deref()),
+        (Some("human"), Some("Schreiben des Lieferanten vom 2026-04-09")),
+        "{actor}"
+    );
+    drop(db);
     i.ende().await;
 }

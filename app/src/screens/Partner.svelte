@@ -39,7 +39,7 @@
   })
 
   // ---- the form: empty for "neu", filled for a record ----
-  const leer = () => ({ name: '', number: '', street: '', postal_code: '', city: '', land: 'DE', sitz: 'inland', email_invoice: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '', beziehung: '' })
+  const leer = () => ({ name: '', number: '', street: '', postal_code: '', city: '', land: 'DE', sitz: 'inland', email_invoice: '', ust_idnr: '', steuernummer: '', zahlungsziel_tage: '', customer_number: '', cash_discount_percent: '', kundenart: 'unternehmer', leitweg_id: '', e_rechnung: '', beziehung: '' })
   let f = $state(leer())
   // Proof of the business status of a Kunde outside the EU (§ 3a UStG, Abschnitt 3a.2 Abs. 11 UStAE).
   let nachweis = $state({ kind: '', date: '' })
@@ -97,6 +97,8 @@
       ust_idnr: opt(f.ust_idnr),
       steuernummer: opt(f.steuernummer),
       zahlungsziel_tage: f.zahlungsziel_tage === '' ? undefined : Number(f.zahlungsziel_tage),
+      customer_number: p || f.customer_number.trim() ? f.customer_number.trim() : undefined,
+      cash_discount_percent: opt(f.cash_discount_percent.replace(',', '.')),
       kundenart: rolle === 'kunde' ? (f.kundenart as 'unternehmer' | 'verbraucher' | 'juristische_person_ohne_unternehmen') : undefined,
       // "kein Nachweis" removes a stored proof; a kind without its date is not sent.
       ...(drittlandUnternehmer && nachweis.kind && nachweis.date ? { business_status_proof: { kind: nachweis.kind as 'authority_certificate' | 'other', date: nachweis.date } } : drittlandUnternehmer && !nachweis.kind ? { business_status_proof: null } : {}),
@@ -124,6 +126,20 @@
     error = null
     try {
       pruefung = await command('ust_idnr.check', { ust_idnr: f.ust_idnr.trim(), business_partner_id: p?.business_partner_id })
+    } catch (err) {
+      error = err
+    }
+  }
+  // Bank account (ADR 0052): its own administration Command with a reason, never part of the form.
+  let bank = $state<{ offen: boolean; iban: string; bic: string; grund: string }>({ offen: false, iban: '', bic: '', grund: '' })
+  async function bankSpeichern(e: SubmitEvent) {
+    e.preventDefault()
+    error = null
+    try {
+      const r = await command('business_partner.set_bank_details', { business_partner_id: p!.business_partner_id, iban: opt(bank.iban) ?? null, bic: opt(bank.bic) }, { begruendung: bank.grund.trim() })
+      p = { ...p!, iban: r.iban, bic: r.bic }
+      bank = { offen: false, iban: '', bic: '', grund: '' }
+      toast(t('gp.bank.gespeichert'))
     } catch (err) {
       error = err
     }
@@ -193,6 +209,10 @@
         <label class="field"><span>{t('gp.email')}</span><input type="email" bind:value={f.email_invoice} autocomplete="off" /></label>
         <label class="field"><span>{t('gp.ziel')}</span><input type="number" min="0" bind:value={f.zahlungsziel_tage} /></label>
       </div>
+      <div class="paar">
+        <label class="field"><span>{t('gp.kundennummer')}</span><input bind:value={f.customer_number} maxlength="15" autocomplete="off" /></label>
+        <label class="field"><span>{t('gp.skonto')}</span><input inputmode="decimal" bind:value={f.cash_discount_percent} autocomplete="off" /></label>
+      </div>
       {#if app.info?.mandantenart === 'juristische_person'}
         <label class="field"><span><span class="term" use:tip={t('je.beziehung.tip')}>{t('je.beziehung')}</span></span>
           <select bind:value={f.beziehung}>{#each ['', 'gesellschafter', 'geschaeftsfuehrer', 'nahestehende_person'] as x (x)}<option value={x}>{t(x ? (`je.beziehung.${x}` as Key) : 'je.beziehung.keine')}</option>{/each}</select>
@@ -207,6 +227,24 @@
         </div>
       {/if}
     </form>
+    {#if p}
+      <div class="unter" data-testid="gp-bank">
+        <h3><span class="term" use:tip={t('gp.bank.tip')}>{t('gp.bank')}</span></h3>
+        {#if p.iban}<p class="mono">{p.iban}{p.bic ? ` · ${p.bic}` : ''}</p>{:else}<p class="quiet">{t('gp.bank.keine')}</p>{/if}
+        {#if bank.offen}
+          <form onsubmit={bankSpeichern}>
+            <div class="paar">
+              <label class="field"><span>IBAN</span><input class="mono" bind:value={bank.iban} autocomplete="off" /></label>
+              <label class="field"><span>BIC</span><input class="mono" bind:value={bank.bic} maxlength="11" autocomplete="off" /></label>
+            </div>
+            <label class="field"><span>{t('gp.bank.grund')}</span><input bind:value={bank.grund} required placeholder={t('gp.bank.grund.ph')} autocomplete="off" /></label>
+            <p class="actions left"><button type="button" class="btn" onclick={() => (bank.offen = false)}>{t('aktion.abbrechen')}</button><button type="submit" class="btn primary">{t('aktion.speichern')}</button></p>
+          </form>
+        {:else if !p.archived_at}
+          <button type="button" class="btn" onclick={() => (bank = { offen: true, iban: p!.iban ?? '', bic: p!.bic ?? '', grund: '' })}>{t('gp.bank.aendern')}</button>
+        {/if}
+      </div>
+    {/if}
     {#if p && rolle === 'lieferant'}
       <div class="unter" data-testid="kuenstler">
         <label class="check"><input type="checkbox" bind:checked={kue.kuenstler} onchange={kuenstlerSetzen} /> <span class="term" use:tip={t('vw.v3.gp.kuenstler.tip')}>{t('vw.v3.gp.kuenstler')}</span></label>
