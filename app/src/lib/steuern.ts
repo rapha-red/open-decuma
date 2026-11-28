@@ -51,6 +51,8 @@ export const fristZiel = (f: Frist) =>
     ? undefined
     : JAHRESERKLAERUNG[f.meldungsart]
       ? `#/steuern/${JAHRESERKLAERUNG[f.meldungsart][0]}-${f.period.kennung}`
+      : f.meldungsart === 'vorauszahlung'
+      ? '#/steuern/verwaltung/zahlungen'
       : f.meldungsart === 'einspruchsfrist'
       ? `#/steuern/verwaltung/post${f.bescheid_id ? '/' + f.bescheid_id : ''}`
       : f.meldungsart === 'feststellung' || f.meldungsart === 'offenlegung'
@@ -71,6 +73,11 @@ export function fristTitel(f: Frist) {
   if (f.meldungsart === 'einkommensteuer') return t('frist.titel.est', { jahr: k })
   if (f.meldungsart === 'zusammenfassende_meldung') return t('frist.titel.zm', { zeitraum: k })
   if (f.meldungsart === 'einspruchsfrist') return t('frist.titel.einspruch', { bescheid: k })
+  if (f.meldungsart === 'vorauszahlung') {
+    // The row of tax_payment.plan: `vz-<steuerart>-<year>-<n>`.
+    const [, st, jahr, n] = k.split('-')
+    return t('frist.titel.vz', { steuer: hat(`vw.st.${st}`) ? t(`vw.st.${st}` as Key) : st, nr: ['I', 'II', 'III', 'IV'][Number(n) - 1] ?? n, jahr })
+  }
   if (JAHRESERKLAERUNG[f.meldungsart]) return t(JAHRESERKLAERUNG[f.meldungsart][1], { jahr: k })
   if (f.meldungsart === 'lohnsteuer_anmeldung') return t('lohn.lsta.titel', { zeitraum: zeitraumName(k) })
   const [j, p] = k.split('-')
