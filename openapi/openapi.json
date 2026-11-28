@@ -24903,12 +24903,11 @@
             "format": "float",
             "type": "number"
           },
-          "min_side": {
-            "default": 800,
-            "description": "The shorter side of the picture, at least, in pixels.",
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
+          "min_text_height": {
+            "default": 10.0,
+            "description": "The height of a line of text on the prepared page, at least, in pixels.",
+            "format": "float",
+            "type": "number"
           }
         },
         "type": "object"
@@ -33699,7 +33698,7 @@
         "description": "What the analysis of a picture measured.",
         "properties": {
           "brightness": {
-            "description": "Mean brightness of the paper, 0 to 255.",
+            "description": "Mean brightness of the paper after the contrast step, 0 to 255.",
             "format": "float",
             "type": "number"
           },
@@ -33733,6 +33732,12 @@
           },
           "skew_degrees": {
             "description": "Deviation of the document from upright, in degrees.",
+            "format": "float",
+            "type": "number"
+          },
+          "text_height": {
+            "default": 0.0,
+            "description": "Height of a line of text on the prepared page (the median), in pixels; 0 when no line was\nfound.",
             "format": "float",
             "type": "number"
           },

@@ -17464,11 +17464,11 @@ export interface components {
              */
             min_sharpness?: number;
             /**
-             * Format: uint32
-             * @description The shorter side of the picture, at least, in pixels.
-             * @default 800
+             * Format: float
+             * @description The height of a line of text on the prepared page, at least, in pixels.
+             * @default 10
              */
-            min_side?: number;
+            min_text_height?: number;
         };
         Link: {
             /** Format: uuid */
@@ -20371,7 +20371,7 @@ export interface components {
         Quality: {
             /**
              * Format: float
-             * @description Mean brightness of the paper, 0 to 255.
+             * @description Mean brightness of the paper after the contrast step, 0 to 255.
              */
             brightness: number;
             /** @description The document runs over one to three edges of the picture. */
@@ -20400,6 +20400,13 @@ export interface components {
              * @description Deviation of the document from upright, in degrees.
              */
             skew_degrees: number;
+            /**
+             * Format: float
+             * @description Height of a line of text on the prepared page (the median), in pixels; 0 when no line was
+             *     found.
+             * @default 0
+             */
+            text_height?: number;
             /**
              * Format: uint32
              * @description Size of the picture as stored, in pixels (after its orientation tag).
