@@ -77,6 +77,7 @@ impl Default for Limits {
 /// Why a picture is below the limits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "CaptureProblem")] // the name Problem is the refusal schema of every route
 pub enum Problem {
     Unreadable,
     LowResolution,

@@ -2343,7 +2343,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64. */
+        /** Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64. */
         post: operations["file.store"];
         delete?: never;
         options?: never;
@@ -6907,6 +6907,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/file.quality_limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS. */
+        post: operations["file.quality_limits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/filing.file": {
         parameters: {
             query?: never;
@@ -9209,9 +9226,16 @@ export interface components {
             weg: string;
         };
         Abgelegt: {
+            /**
+             * @description SHA-256 of the prepared copy of a picture (deskewed, cropped, contrast), hex: what the
+             *     reading port receives. The hash of the file itself when nothing is prepared.
+             */
+            content_hash: string;
             /** @description SHA-256 of the content, hex: the page reference of `beleg.deliver`. */
             hash: string;
             media_type: string;
+            /** @description The quality gate of a picture (JPEG, PNG, WebP); none for other files. */
+            quality?: components["schemas"]["Assessment"] | null;
             /** Format: uint */
             size: number;
         };
@@ -10673,6 +10697,18 @@ export interface components {
         /** @enum {string} */
         Art: "natuerliche_person" | "kapitalgesellschaft";
         ArtenPayload: Record<string, never>;
+        /**
+         * @description The verdict of the quality gate on a picture, under the installation's limits
+         *     (`file.quality_limits`).
+         */
+        Assessment: {
+            accepted: boolean;
+            measured: components["schemas"]["Quality"];
+            /** @description Why not, as a code. */
+            problem?: components["schemas"]["CaptureProblem"] | null;
+            /** @description Why not, one sentence. */
+            reason?: string | null;
+        };
         AssetTotals: {
             acquisition_cost: string | number;
             afa: string | number;
@@ -12527,6 +12563,11 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /**
+         * @description Why a picture is below the limits.
+         * @enum {string}
+         */
+        CaptureProblem: "unreadable" | "low_resolution" | "too_dark" | "glare" | "blurred" | "too_far" | "cut_off";
         Checklist: {
             steps: components["schemas"]["Step"][];
         };
@@ -13178,6 +13219,8 @@ export interface components {
             delivery_id: string;
             /** Format: uuid */
             dublette_von?: string | null;
+            /** @description The same files (the same bytes, in the same order) were delivered before. */
+            known: boolean;
             state?: string | null;
         };
         EingangEinstellungen: {
@@ -13403,6 +13446,12 @@ export interface components {
             channel?: components["schemas"]["Kanal"];
             /** @description The SHA-256 of the stored files (`file.store`), in page order. */
             pages: string[];
+            /**
+             * @description Deliver pictures below the quality limits anyway: the Beleg is stored unread (the reading
+             *     port is not asked) and its data is entered by hand.
+             * @default false
+             */
+            skip_quality_check?: boolean;
         };
         Einmallink: {
             /** @description The code inside the link, in groups of four (Einrichtungscode only). */
@@ -17389,6 +17438,38 @@ export interface components {
             opening_balance: components["schemas"]["Saldo"];
             umsaetze: components["schemas"]["UmsatzEingabe"][];
         };
+        /**
+         * @description The limits of the quality gate. Every field has a default; the installation sets them with
+         *     `DECUMA_CAPTURE_LIMITS`.
+         */
+        Limits: {
+            /**
+             * Format: float
+             * @default 0.019999999552965164
+             */
+            max_glare?: number;
+            /**
+             * Format: float
+             * @default 90
+             */
+            min_brightness?: number;
+            /**
+             * Format: float
+             * @default 0.30000001192092896
+             */
+            min_fill?: number;
+            /**
+             * Format: float
+             * @default 0.20000000298023224
+             */
+            min_sharpness?: number;
+            /**
+             * Format: uint32
+             * @description The shorter side of the picture, at least, in pixels.
+             * @default 800
+             */
+            min_side?: number;
+        };
         Link: {
             /** Format: uuid */
             invitation_id: string;
@@ -20286,6 +20367,45 @@ export interface components {
         PushSchluessel: {
             vapid_public_key: string;
         };
+        /** @description What the analysis of a picture measured. */
+        Quality: {
+            /**
+             * Format: float
+             * @description Mean brightness of the paper, 0 to 255.
+             */
+            brightness: number;
+            /** @description The document runs over one to three edges of the picture. */
+            cut_off: boolean;
+            /** @description False when the file could not be decoded as a picture; every other value is then 0. */
+            decoded: boolean;
+            /**
+             * Format: float
+             * @description Share of the picture the document takes, 0 to 1.
+             */
+            fill: number;
+            /**
+             * Format: float
+             * @description Share of the document covered by burnt-out highlights, 0 to 1.
+             */
+            glare: number;
+            /** Format: uint32 */
+            height: number;
+            /**
+             * Format: float
+             * @description Edge sharpness, 0 to 1: the steepest brightness steps relative to the contrast.
+             */
+            sharpness: number;
+            /**
+             * Format: float
+             * @description Deviation of the document from upright, in degrees.
+             */
+            skew_degrees: number;
+            /**
+             * Format: uint32
+             * @description Size of the picture as stored, in pixels (after its orientation tag).
+             */
+            width: number;
+        };
         Quelle: {
             /** Format: date */
             abgerufen_am: string;
@@ -21197,6 +21317,11 @@ export interface components {
         Seat: ("inland" | "drittland") | "eu";
         Seite: "debit" | "credit";
         SeiteInfo: {
+            /**
+             * @description SHA-256 of the prepared copy the reading port receives, hex; the page's own
+             *     hash when nothing was prepared.
+             */
+            content_hash: string;
             hash: string;
             media_type: string;
             /** Format: int64 */
@@ -40943,6 +41068,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BelegMitInhalt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "file.quality_limits": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Limits"];
                 };
             };
             /** @description Problem */

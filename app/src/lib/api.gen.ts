@@ -10704,7 +10704,7 @@ export interface components {
             accepted: boolean;
             measured: components["schemas"]["Quality"];
             /** @description Why not, as a code. */
-            problem?: components["schemas"]["Problem"] | null;
+            problem?: components["schemas"]["CaptureProblem"] | null;
             /** @description Why not, one sentence. */
             reason?: string | null;
         };
@@ -12562,6 +12562,11 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /**
+         * @description Why a picture is below the limits.
+         * @enum {string}
+         */
+        CaptureProblem: "unreadable" | "low_resolution" | "too_dark" | "glare" | "blurred" | "too_far" | "cut_off";
         Checklist: {
             steps: components["schemas"]["Step"][];
         };

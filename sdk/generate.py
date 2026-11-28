@@ -70,6 +70,8 @@ def classify(s, where):
         return ("string", s.get("format"))
     if ts == ["integer"]:
         return ("int", s.get("format"))
+    if ts == ["number"]:
+        return ("float", s.get("format"))
     if ts == ["boolean"]:
         return ("bool",)
     if ts == ["array"] and "prefixItems" in s and "items" not in s:
@@ -220,6 +222,8 @@ class Rust:
                 "uint32": "u32",
                 "uint64": "u64",
             }.get(c[1]) or fail(where, f"integer format {c[1]}")
+        if k == "float":
+            return {None: "f64", "double": "f64", "float": "f32"}.get(c[1]) or fail(where, f"number format {c[1]}")
         if k == "bool":
             return "bool"
         if k == "tuple":
@@ -383,6 +387,8 @@ class Python:
             return "str"
         if k == "int":
             return "int"
+        if k == "float":
+            return "float"
         if k == "bool":
             return "bool"
         if k == "tuple":

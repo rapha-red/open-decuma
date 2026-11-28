@@ -129,9 +129,15 @@ pub struct Abgegeben {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Abgelegt {
+    /// SHA-256 of the prepared copy of a picture (deskewed, cropped, contrast), hex: what the
+    /// reading port receives. The hash of the file itself when nothing is prepared.
+    pub content_hash: String,
     /// SHA-256 of the content, hex: the page reference of `beleg.deliver`.
     pub hash: String,
     pub media_type: String,
+    /// The quality gate of a picture (JPEG, PNG, WebP); none for other files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<Assessment>,
     pub size: u64,
 }
 
@@ -1556,6 +1562,20 @@ pub enum Art {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ArtenPayload {}
+
+/// The verdict of the quality gate on a picture, under the installation's limits
+/// (`file.quality_limits`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Assessment {
+    pub accepted: bool,
+    pub measured: Quality,
+    /// Why not, as a code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<CaptureProblem>,
+    /// Why not, one sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AssetTotals {
@@ -3460,6 +3480,25 @@ pub struct CalendarPayload {
     pub year: i32,
 }
 
+/// Why a picture is below the limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CaptureProblem {
+    #[serde(rename = "unreadable")]
+    Unreadable,
+    #[serde(rename = "low_resolution")]
+    LowResolution,
+    #[serde(rename = "too_dark")]
+    TooDark,
+    #[serde(rename = "glare")]
+    Glare,
+    #[serde(rename = "blurred")]
+    Blurred,
+    #[serde(rename = "too_far")]
+    TooFar,
+    #[serde(rename = "cut_off")]
+    CutOff,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Checklist {
     pub steps: Vec<Step>,
@@ -4094,6 +4133,8 @@ pub struct EingangEingeliefert {
     pub delivery_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dublette_von: Option<uuid::Uuid>,
+    /// The same files (the same bytes, in the same order) were delivered before.
+    pub known: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
 }
@@ -4361,6 +4402,10 @@ pub struct EinliefernPayload {
     pub channel: Option<Kanal>,
     /// The SHA-256 of the stored files (`file.store`), in page order.
     pub pages: Vec<String>,
+    /// Deliver pictures below the quality limits anyway: the Beleg is stored unread (the reading
+    /// port is not asked) and its data is entered by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_quality_check: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8492,6 +8537,23 @@ pub struct Lieferung {
     pub umsaetze: Vec<UmsatzEingabe>,
 }
 
+/// The limits of the quality gate. Every field has a default; the installation sets them with
+/// `DECUMA_CAPTURE_LIMITS`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Limits {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_glare: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_brightness: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_fill: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_sharpness: Option<f32>,
+    /// The shorter side of the picture, at least, in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_side: Option<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Link {
     pub invitation_id: uuid::Uuid,
@@ -11362,6 +11424,28 @@ pub struct PushSchluessel {
     pub vapid_public_key: String,
 }
 
+/// What the analysis of a picture measured.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Quality {
+    /// Mean brightness of the paper, 0 to 255.
+    pub brightness: f32,
+    /// The document runs over one to three edges of the picture.
+    pub cut_off: bool,
+    /// False when the file could not be decoded as a picture; every other value is then 0.
+    pub decoded: bool,
+    /// Share of the picture the document takes, 0 to 1.
+    pub fill: f32,
+    /// Share of the document covered by burnt-out highlights, 0 to 1.
+    pub glare: f32,
+    pub height: u32,
+    /// Edge sharpness, 0 to 1: the steepest brightness steps relative to the contrast.
+    pub sharpness: f32,
+    /// Deviation of the document from upright, in degrees.
+    pub skew_degrees: f32,
+    /// Size of the picture as stored, in pixels (after its orientation tag).
+    pub width: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Quelle {
     pub abgerufen_am: chrono::NaiveDate,
@@ -12396,6 +12480,9 @@ pub enum Seite {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeiteInfo {
+    /// SHA-256 of the prepared copy the reading port receives, hex; the page's own
+    /// hash when nothing was prepared.
+    pub content_hash: String,
     pub hash: String,
     pub media_type: String,
     pub size: i64,
@@ -16709,6 +16796,8 @@ pub type FeststellungserklaerungGetPayload = JahrMeldungJahrPayload;
 pub type FeststellungserklaerungGetOutput = Jahresmeldung;
 pub type FileGetPayload = HashPayload;
 pub type FileGetOutput = BelegMitInhalt;
+pub type FileQualityLimitsPayload = Leer;
+pub type FileQualityLimitsOutput = Limits;
 pub type FilingFilePayload = MeldungPayload;
 pub type FilingFileOutput = Upload;
 pub type FilingGetOutput = Meldung;
@@ -18062,7 +18151,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("feststellungserklaerung.transmit", payload, opts).await
     }
-    /// Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64.
+    /// Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64.
     pub async fn file_store(
         &self,
         payload: &EingangDateiPayload,
@@ -20046,6 +20135,10 @@ impl crate::Client {
     /// Read a stored file of this Mandant by its SHA-256, with its content (base64).
     pub async fn file_get(&self, payload: &HashPayload) -> Result<crate::Outcome<BelegMitInhalt>, crate::Error> {
         self.query("file.get", payload).await
+    }
+    /// The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.
+    pub async fn file_quality_limits(&self, payload: &Leer) -> Result<crate::Outcome<Limits>, crate::Error> {
+        self.query("file.quality_limits", payload).await
     }
     /// The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.
     pub async fn filing_file(&self, payload: &MeldungPayload) -> Result<crate::Outcome<Upload>, crate::Error> {

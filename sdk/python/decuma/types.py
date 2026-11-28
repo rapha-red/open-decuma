@@ -60,8 +60,10 @@ class Abgegeben(TypedDict):
 
 
 class Abgelegt(TypedDict):
+    content_hash: str
     hash: str
     media_type: str
+    quality: NotRequired[Assessment | None]
     size: int
 
 
@@ -914,6 +916,14 @@ class Arbeitsmappe(TypedDict):
 
 class ArtenPayload(TypedDict):
     pass
+
+
+class Assessment(TypedDict):
+    "The verdict of the quality gate on a picture, under the installation's limits\n(`file.quality_limits`)."
+    accepted: bool
+    measured: Quality
+    problem: NotRequired[CaptureProblem | None]
+    reason: NotRequired[str | None]
 
 
 class AssetTotals(TypedDict):
@@ -2354,6 +2364,7 @@ class EingangEingeliefert(TypedDict):
     case_id: NotRequired[str | None]
     delivery_id: str
     dublette_von: NotRequired[str | None]
+    known: bool
     state: NotRequired[str | None]
 
 
@@ -2505,6 +2516,7 @@ class EinliefernPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
     channel: NotRequired[Kanal]
     pages: list[str]
+    skip_quality_check: NotRequired[bool]
 
 
 class Einmallink(TypedDict):
@@ -4917,6 +4929,15 @@ class Lieferung(TypedDict):
     umsaetze: list[UmsatzEingabe]
 
 
+class Limits(TypedDict):
+    "The limits of the quality gate. Every field has a default; the installation sets them with\n`DECUMA_CAPTURE_LIMITS`."
+    max_glare: NotRequired[float]
+    min_brightness: NotRequired[float]
+    min_fill: NotRequired[float]
+    min_sharpness: NotRequired[float]
+    min_side: NotRequired[int]
+
+
 class Link(TypedDict):
     invitation_id: str
     link: str
@@ -6662,6 +6683,19 @@ class PushSchluessel(TypedDict):
     vapid_public_key: str
 
 
+class Quality(TypedDict):
+    "What the analysis of a picture measured."
+    brightness: float
+    cut_off: bool
+    decoded: bool
+    fill: float
+    glare: float
+    height: int
+    sharpness: float
+    skew_degrees: float
+    width: int
+
+
 class Quelle(TypedDict):
     abgerufen_am: str
     url: str
@@ -7242,6 +7276,7 @@ class SchluesselIdPayload(TypedDict):
 
 
 class SeiteInfo(TypedDict):
+    content_hash: str
     hash: str
     media_type: str
     size: int
@@ -9355,6 +9390,7 @@ Bezahlt = Literal["bank", "bar", "noch_offen", "card", "credit_card", "privat_au
 Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person", "keine"]
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
+CaptureProblem = Literal["unreadable", "low_resolution", "too_dark", "glare", "blurred", "too_far", "cut_off"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
@@ -10250,6 +10286,8 @@ FeststellungserklaerungGetPayload = JahrMeldungJahrPayload
 FeststellungserklaerungGetOutput = Jahresmeldung
 FileGetPayload = HashPayload
 FileGetOutput = BelegMitInhalt
+FileQualityLimitsPayload = Leer
+FileQualityLimitsOutput = Limits
 FilingFilePayload = MeldungPayload
 FilingFileOutput = Upload
 FilingGetOutput = Meldung
@@ -11056,7 +11094,7 @@ class Methods:
         return self.command("feststellungserklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def file_store(self, payload: EingangDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Abgelegt:
-        "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. Content base64."
+        "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64."
         return self.command("file.store", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_mark_as_transmitted(self, payload: MeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungVermerkt:
@@ -12122,6 +12160,10 @@ class Methods:
     def file_get(self, payload: HashPayload) -> BelegMitInhalt:
         "Read a stored file of this Mandant by its SHA-256, with its content (base64)."
         return self.query("file.get", payload)
+
+    def file_quality_limits(self, payload: Leer | None = None) -> Limits:
+        "The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS."
+        return self.query("file.quality_limits", payload)
 
     def filing_file(self, payload: MeldungPayload) -> Upload:
         "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format."
