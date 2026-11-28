@@ -19199,6 +19199,13 @@
             "default": null,
             "description": "Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant."
           },
+          "bic": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "business_partner_id": {
             "format": "uuid",
             "type": "string"
@@ -19213,6 +19220,15 @@
               }
             ],
             "default": null
+          },
+          "cash_discount_percent": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           },
           "city": {
             "type": [
@@ -19234,6 +19250,13 @@
               }
             ]
           },
+          "customer_number": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "e_invoice": {
             "anyOf": [
               {
@@ -19247,6 +19270,14 @@
             "description": "The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract)."
           },
           "email_invoice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "default": null,
+            "description": "Where a payment to or from the partner goes: set only by business_partner.set_bank_details\n(administration), never by create, update or import.",
             "type": [
               "string",
               "null"
@@ -19369,6 +19400,16 @@
             "default": null,
             "description": "For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it)."
           },
+          "cash_discount_percent": {
+            "default": null,
+            "description": "Skonto percentage a Kunde may take (DATEV field 111; the format has no Skonto period for\nDebitoren); above 0 and below 100.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "city": {
             "default": null,
             "type": [
@@ -19387,6 +19428,14 @@
             ],
             "default": null,
             "description": "`unternehmer`: receives the service for its business. Outside the EU only with its status\nshown (a certificate of an authority of its state, or other evidence; Abschnitt 3a.2 Abs. 11\nUStAE); without that it counts as no business."
+          },
+          "customer_number": {
+            "default": null,
+            "description": "Kundennummer of the previous program (DATEV field 99); empty removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "e_invoice": {
             "anyOf": [
@@ -31171,6 +31220,13 @@
             "default": null,
             "description": "Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant."
           },
+          "bic": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "buchungen": {
             "items": {
               "$ref": "#/components/schemas/PartnerBuchung"
@@ -31192,6 +31248,15 @@
             ],
             "default": null
           },
+          "cash_discount_percent": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "city": {
             "type": [
               "string",
@@ -31212,6 +31277,13 @@
               }
             ]
           },
+          "customer_number": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "e_invoice": {
             "anyOf": [
               {
@@ -31225,6 +31297,14 @@
             "description": "The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract)."
           },
           "email_invoice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "default": null,
+            "description": "Where a payment to or from the partner goes: set only by business_partner.set_bank_details\n(administration), never by create, update or import.",
             "type": [
               "string",
               "null"
@@ -31323,6 +31403,33 @@
           "invoices",
           "offene_posten",
           "buchungen"
+        ],
+        "type": "object"
+      },
+      "PartnerBankDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "bic": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "business_partner_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "iban": {
+            "description": "The partner's account; null removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "business_partner_id"
         ],
         "type": "object"
       },
@@ -41025,6 +41132,14 @@
               "null"
             ]
           },
+          "bank_details": {
+            "default": [],
+            "description": "Bank accounts of the file per partner number: set by applying, through\nbusiness_partner.set_bank_details as the person who applies, on new partners only. Part of\nthe analysis and so of the hash the person applies.",
+            "items": {
+              "$ref": "#/components/schemas/UmstiegPartnerBank"
+            },
+            "type": "array"
+          },
           "customer_kind": {
             "default": null,
             "type": [
@@ -41068,6 +41183,15 @@
           },
           "role": {
             "type": "string"
+          },
+          "source_hash": {
+            "default": "",
+            "description": "SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "default": null,
+            "description": "The Actor who added the file."
           }
         },
         "required": [
@@ -41240,6 +41364,30 @@
           "umstieg_id",
           "meldung",
           "answer"
+        ],
+        "type": "object"
+      },
+      "UmstiegPartnerBank": {
+        "properties": {
+          "bic": {
+            "type": "string"
+          },
+          "iban": {
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "The partner's name as in the file.",
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "iban",
+          "bic"
         ],
         "type": "object"
       },
@@ -52383,6 +52531,86 @@
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/business_partner.set_bank_details": {
+      "post": {
+        "operationId": "business_partner.set_bank_details",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "payload": {
+                    "$ref": "#/components/schemas/PartnerBankDetails"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Geschaeftspartner"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history.",
+        "tags": [
+          "business_partner"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": false,
@@ -63687,7 +63915,7 @@
             "cookie": []
           }
         ],
-        "summary": "Take a file out of an Umstieg that is not applied yet; the stored file itself stays.",
+        "summary": "Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.",
         "tags": [
           "migration"
         ],

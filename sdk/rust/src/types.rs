@@ -6557,19 +6557,29 @@ pub struct Geschaeftspartner {
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beziehung: Option<Beziehung>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
     pub business_partner_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_status_proof: Option<BusinessStatusProof>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_discount_percent: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<Kundenart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_number: Option<String>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_invoice: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email_invoice: Option<String>,
+    /// Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+    /// (administration), never by create, update or import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     pub land: String,
     /// BT-10 of an XRechnung for a public buyer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6604,6 +6614,10 @@ pub struct GeschaeftspartnerEingabe {
     /// For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_status_proof: Option<BusinessStatusProof>,
+    /// Skonto percentage a Kunde may take (DATEV field 111; the format has no Skonto period for
+    /// Debitoren); above 0 and below 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_discount_percent: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     /// `unternehmer`: receives the service for its business. Outside the EU only with its status
@@ -6611,6 +6625,9 @@ pub struct GeschaeftspartnerEingabe {
     /// UStAE); without that it counts as no business.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<Kundenart>,
+    /// Kundennummer of the previous program (DATEV field 99); empty removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_invoice: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10574,20 +10591,30 @@ pub struct PartnerAkte {
     /// Gesellschafter, Geschäftsführer or nahestehende Person of the Mandant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beziehung: Option<Beziehung>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
     pub buchungen: Vec<PartnerBuchung>,
     pub business_partner_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_status_proof: Option<BusinessStatusProof>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_discount_percent: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<Kundenart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_number: Option<String>,
     /// The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_invoice: Option<EFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email_invoice: Option<String>,
+    /// Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+    /// (administration), never by create, update or import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     pub invoices: Vec<Rechnungszeile>,
     pub land: String,
     /// BT-10 of an XRechnung for a public buyer.
@@ -10611,6 +10638,16 @@ pub struct PartnerAkte {
     pub ustid_pruefung: Option<UstIdErgebnis>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zahlungsziel_tage: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PartnerBankDetails {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
+    pub business_partner_id: uuid::Uuid,
+    /// The partner's account; null removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13948,6 +13985,11 @@ pub struct UmstiegContactsAdded {
 pub struct UmstiegContactsFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignment: Option<std::collections::BTreeMap<String, String>>,
+    /// Bank accounts of the file per partner number: set by applying, through
+    /// business_partner.set_bank_details as the person who applies, on new partners only. Part of
+    /// the analysis and so of the hash the person applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_details: Option<Vec<UmstiegPartnerBank>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customer_kind: Option<String>,
     /// Rows that match a partner (by USt-IdNr., number or name) already there or earlier in the
@@ -13965,6 +14007,12 @@ pub struct UmstiegContactsFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub questions: Option<Vec<KontaktFrage>>,
     pub role: String,
+    /// SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_hash: Option<String>,
+    /// The Actor who added the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploaded_by: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14024,6 +14072,16 @@ pub struct UmstiegMeldungPayload {
     pub umstieg_id: uuid::Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub werte: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UmstiegPartnerBank {
+    pub bic: String,
+    pub iban: String,
+    /// The partner's name as in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub number: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15937,6 +15995,8 @@ pub type BusinessPartnerImportPayload = ImportPayload;
 pub type BusinessPartnerImportOutput = PartnerImport;
 pub type BusinessPartnerMarkAsKuenstlerPayload = KuenstlerPayload;
 pub type BusinessPartnerMarkAsKuenstlerOutput = KuenstlerPayload;
+pub type BusinessPartnerSetBankDetailsPayload = PartnerBankDetails;
+pub type BusinessPartnerSetBankDetailsOutput = Geschaeftspartner;
 pub type BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe;
 pub type BusinessPartnerUpdateOutput = Geschaeftspartner;
 pub type CarPostPrivateUsePayload = PostPrivateUse;
@@ -17433,6 +17493,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<KuenstlerPayload>, crate::Error> {
         self.command("business_partner.mark_as_kuenstler", payload, opts).await
     }
+    /// Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history.
+    pub async fn business_partner_set_bank_details(
+        &self,
+        payload: &PartnerBankDetails,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Geschaeftspartner>, crate::Error> {
+        self.command("business_partner.set_bank_details", payload, opts).await
+    }
     /// Change a Geschäftspartner (geschaeftspartner_id and only the fields sent). An issued Rechnung keeps the data it was issued with.
     pub async fn business_partner_update(
         &self,
@@ -18570,7 +18638,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<UmstiegAngelegt>, crate::Error> {
         self.command("migration.create", payload, opts).await
     }
-    /// Take a file out of an Umstieg that is not applied yet; the stored file itself stays.
+    /// Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.
     pub async fn migration_remove_file(
         &self,
         payload: &DateiEntfernenPayload,

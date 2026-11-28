@@ -1280,6 +1280,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/business_partner.set_bank_details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set or remove the bank account (IBAN, BIC) of a Geschäftspartner; needs a rationale. The previous account stays in the history. */
+        post: operations["business_partner.set_bank_details"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/business_partner.update": {
         parameters: {
             query?: never;
@@ -3669,7 +3686,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take a file out of an Umstieg that is not applied yet; the stored file itself stays. */
+        /** Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays. */
         post: operations["migration.remove_file"];
         delete?: never;
         options?: never;
@@ -15535,20 +15552,32 @@ export interface components {
              * @default null
              */
             beziehung?: components["schemas"]["Beziehung"] | null;
+            /** @default null */
+            bic?: string | null;
             /** Format: uuid */
             business_partner_id: string;
             /** @default null */
             business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
+            /** @default null */
+            cash_discount_percent?: string | number | null;
             city?: string | null;
             /** Format: date-time */
             created_at: string;
             customer_kind?: components["schemas"]["Kundenart"] | null;
+            /** @default null */
+            customer_number?: string | null;
             /**
              * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
              * @default null
              */
             e_invoice?: components["schemas"]["EFormat"] | null;
             email_invoice?: string | null;
+            /**
+             * @description Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+             *     (administration), never by create, update or import.
+             * @default null
+             */
+            iban?: string | null;
             land: string;
             /**
              * @description BT-10 of an XRechnung for a public buyer.
@@ -15584,6 +15613,12 @@ export interface components {
              * @default null
              */
             business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
+            /**
+             * @description Skonto percentage a Kunde may take (DATEV field 111; the format has no Skonto period for
+             *     Debitoren); above 0 and below 100.
+             * @default null
+             */
+            cash_discount_percent?: string | number | null;
             /** @default null */
             city?: string | null;
             /**
@@ -15593,6 +15628,11 @@ export interface components {
              * @default null
              */
             customer_kind?: components["schemas"]["Kundenart"] | null;
+            /**
+             * @description Kundennummer of the previous program (DATEV field 99); empty removes it.
+             * @default null
+             */
+            customer_number?: string | null;
             /** @default null */
             e_invoice?: components["schemas"]["EFormat"] | null;
             /** @default null */
@@ -19468,21 +19508,33 @@ export interface components {
              * @default null
              */
             beziehung?: components["schemas"]["Beziehung"] | null;
+            /** @default null */
+            bic?: string | null;
             buchungen: components["schemas"]["PartnerBuchung"][];
             /** Format: uuid */
             business_partner_id: string;
             /** @default null */
             business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
+            /** @default null */
+            cash_discount_percent?: string | number | null;
             city?: string | null;
             /** Format: date-time */
             created_at: string;
             customer_kind?: components["schemas"]["Kundenart"] | null;
+            /** @default null */
+            customer_number?: string | null;
             /**
              * @description The e-invoice format the Kunde gets: zugferd, xrechnung or pdf; absent: derived (contract).
              * @default null
              */
             e_invoice?: components["schemas"]["EFormat"] | null;
             email_invoice?: string | null;
+            /**
+             * @description Where a payment to or from the partner goes: set only by business_partner.set_bank_details
+             *     (administration), never by create, update or import.
+             * @default null
+             */
+            iban?: string | null;
             invoices: components["schemas"]["Rechnungszeile"][];
             land: string;
             /**
@@ -19502,6 +19554,14 @@ export interface components {
             ustid_pruefung?: components["schemas"]["UstIdErgebnis"] | null;
             /** Format: int32 */
             zahlungsziel_tage?: number | null;
+        };
+        PartnerBankDetails: {
+            /** @default null */
+            bic?: string | null;
+            /** Format: uuid */
+            business_partner_id: string;
+            /** @description The partner's account; null removes it. */
+            iban?: string | null;
         };
         PartnerBuchung: {
             amount: string | number;
@@ -22683,6 +22743,13 @@ export interface components {
             assignment?: {
                 [key: string]: string;
             } | null;
+            /**
+             * @description Bank accounts of the file per partner number: set by applying, through
+             *     business_partner.set_bank_details as the person who applies, on new partners only. Part of
+             *     the analysis and so of the hash the person applies.
+             * @default []
+             */
+            bank_details?: components["schemas"]["UmstiegPartnerBank"][];
             /** @default null */
             customer_kind?: string | null;
             /**
@@ -22712,6 +22779,16 @@ export interface components {
              */
             questions?: components["schemas"]["KontaktFrage"][];
             role: string;
+            /**
+             * @description SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).
+             * @default
+             */
+            source_hash?: string;
+            /**
+             * @description The Actor who added the file.
+             * @default null
+             */
+            uploaded_by?: unknown;
         };
         UmstiegContactsPayload: {
             /**
@@ -22785,6 +22862,16 @@ export interface components {
             werte?: {
                 [key: string]: string;
             };
+        };
+        UmstiegPartnerBank: {
+            bic: string;
+            iban: string;
+            /**
+             * @description The partner's name as in the file.
+             * @default
+             */
+            name?: string;
+            number: string;
         };
         UmstiegProblem: {
             file: string;
@@ -27503,6 +27590,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KuenstlerPayload"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "business_partner.set_bank_details": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    payload?: components["schemas"]["PartnerBankDetails"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Geschaeftspartner"];
                 };
             };
             /** @description Problem */

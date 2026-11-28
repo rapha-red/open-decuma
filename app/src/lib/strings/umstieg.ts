@@ -52,6 +52,7 @@ export const UMSTIEG = {
   'um.c.faellig': { de: 'Fällig am', en: 'Due on' },
   'um.c.kontakte': { de: 'Kontakte', en: 'Contacts' },
   'um.c.kontakte.v': { de: '{n} neu, {m} schon vorhanden', en: '{n} new, {m} already there' },
+  'um.c.banken': { de: 'Bankverbindungen aus der Datei', en: 'Bank accounts from the file' },
   'um.c.kontakte.fragen': { de: 'Offen bei den Kontakten', en: 'Open for the contacts' },
   'um.c.kontakte.fragen.wo': { de: 'Der Kontakt wird ohne diese Angabe angelegt; trag sie danach beim Kontakt ein.', en: 'The contact is created without it; enter it at the contact afterwards.' },
   'um.c.belege': { de: 'Belege', en: 'Belege' },

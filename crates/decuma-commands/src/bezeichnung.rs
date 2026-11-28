@@ -473,6 +473,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Geschäftspartner angelegt",
     ),
     (
+        "business_partner.set_bank_details",
+        "Bank account of the partner set",
+        "Bankverbindung des Geschäftspartners festgelegt",
+    ),
+    (
         "business_partner.archive",
         "Business partner archived",
         "Geschäftspartner archiviert",

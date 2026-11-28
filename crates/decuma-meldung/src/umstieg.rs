@@ -383,23 +383,27 @@ pub struct DateiEntfernen;
 
 impl Command for DateiEntfernen {
     const NAME: &'static str = "migration.remove_file";
-    const DESCRIPTION: &'static str =
-        "Take a file out of an Umstieg that is not applied yet; the stored file itself stays.";
+    const DESCRIPTION: &'static str = "Take a file (Buchungen or contacts, by its hash) out of an Umstieg that is not applied yet; the stored file itself stays.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = DateiEntfernenPayload;
     type Output = Zugeordnet;
     async fn handle(p: DateiEntfernenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
         let r = offen(ctx, p.umstieg_id).await?;
         let mut d: Vec<DateiEintrag> = von(&r.dateien);
-        let n = d.len();
+        let mut k: Vec<KontakteEintrag> = von(&r.kontakte);
+        let (n, m) = (d.len(), k.len());
         d.retain(|x| x.hash != p.hash);
-        if d.len() == n {
+        // A contacts file by its own hash or that of the file it came from (both parts of a
+        // DATEV file).
+        k.retain(|x| x.hash != p.hash && x.source_hash != p.hash);
+        if d.len() == n && k.len() == m {
             return Err(validation(
                 "no file of this Umstieg has this hash",
                 "Keine Datei dieses Umstiegs hat diesen Hash.",
             ));
         }
         setzen(ctx, r.id, "dateien", json!(d)).await?;
+        setzen(ctx, r.id, "kontakte", json!(k)).await?;
         Ok(Zugeordnet { umstieg_id: r.id })
     }
 }
@@ -464,6 +468,28 @@ pub struct KontakteEintrag {
     /// created without it.
     #[serde(default)]
     pub questions: Vec<datev::KontaktFrage>,
+    /// Bank accounts of the file per partner number: set by applying, through
+    /// business_partner.set_bank_details as the person who applies, on new partners only. Part of
+    /// the analysis and so of the hash the person applies.
+    #[serde(default)]
+    pub bank_details: Vec<PartnerBank>,
+    /// SHA-256 of the file as added (a DATEV file: the original, not the CSV made from it).
+    #[serde(default)]
+    pub source_hash: String,
+    /// The Actor who added the file.
+    #[serde(default)]
+    pub uploaded_by: Value,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "UmstiegPartnerBank")]
+pub struct PartnerBank {
+    pub number: String,
+    /// The partner's name as in the file.
+    #[serde(default)]
+    pub name: String,
+    pub iban: String,
+    pub bic: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -538,6 +564,8 @@ impl Command for KontakteHinzufuegen {
                 p.assignment,
                 p.kundenart,
                 vec![],
+                vec![],
+                &out.hash,
             )
             .await?;
             (out.new, out.existing) = (e.new, e.existing);
@@ -574,6 +602,7 @@ impl Command for KontakteHinzufuegen {
             .next_de("Füge die Datei erneut hinzu und gib dabei an, ob es Kunden oder Lieferanten sind."));
         }
         ablegen(ctx, r.id, bytes, "text/csv").await?;
+        let verwalten = ctx.darf("business_partner.set_bank_details").await?;
         for (art, role) in [
             (datev::Partnerart::Debitor, "kunde"),
             (datev::Partnerart::Kreditor, "lieferant"),
@@ -584,10 +613,11 @@ impl Command for KontakteHinzufuegen {
             }
             let q = |x: &str| format!("\"{}\"", x.replace('"', "\"\""));
             let mut csv = String::from(
-                "\u{feff}name;number;street;postal_code;city;land;email_invoice;ust_idnr;steuernummer;zahlungsziel_tage\r\n",
+                "\u{feff}name;number;street;postal_code;city;land;email_invoice;ust_idnr;steuernummer;zahlungsziel_tage;customer_number;cash_discount_percent\r\n",
             );
             for k in &teil {
                 let ziel = k.zahlungsziel_tage.map(|z| z.to_string()).unwrap_or_default();
+                let skonto = k.skonto_prozent.map(|z| z.to_string()).unwrap_or_default();
                 let felder = [
                     &k.name,
                     &k.konto,
@@ -599,6 +629,8 @@ impl Command for KontakteHinzufuegen {
                     &k.ust_idnr,
                     &k.steuernummer,
                     &ziel,
+                    &k.kundennummer,
+                    &skonto,
                 ];
                 csv += &(felder.map(|x| q(x)).join(";") + "\r\n");
             }
@@ -613,15 +645,114 @@ impl Command for KontakteHinzufuegen {
                 "ust_idnr",
                 "steuernummer",
                 "zahlungsziel_tage",
+                "customer_number",
+                "cash_discount_percent",
             ]
             .map(|f| (f.to_string(), f.to_string()))
             .into();
             let konten: BTreeSet<&str> = teil.iter().map(|k| k.konto.as_str()).collect();
-            let eigene = fragen
+            let mut eigene: Vec<datev::KontaktFrage> = fragen
                 .iter()
                 .filter(|f| f.frage != "rolle" && konten.contains(f.konto.as_str()))
                 .cloned()
                 .collect();
+            // The main account (field 49 and its blocks), or the only one; several without a main
+            // one, a Konto twice in the file, or an account that is no valid IBAN/BIC are not
+            // guessed: asked, the partner is created without an account. Only an Actor who may set
+            // bank details carries them over (a bookkeeping key cannot plant a payee for the
+            // Inhaber to apply).
+            let mut banken: Vec<PartnerBank> = vec![];
+            let mut frage = |k: &datev::Kontakt, en: String, de: String| {
+                eigene.push(datev::KontaktFrage {
+                    konto: k.konto.clone(),
+                    frage: "bankverbindung".into(),
+                    en,
+                    de,
+                })
+            };
+            for k in &teil {
+                let haupt: Vec<&datev::Bankverbindung> = k.bankverbindungen.iter().filter(|b| b.haupt).collect();
+                let alle: Vec<&datev::Bankverbindung> = k.bankverbindungen.iter().collect();
+                let b = match (haupt.as_slice(), alle.as_slice()) {
+                    (_, []) => continue,
+                    ([b], _) | ([], [b]) => *b,
+                    _ => {
+                        frage(
+                            k,
+                            format!(
+                                "Konto {}: the file gives several bank accounts without one main account; set the account on the partner",
+                                k.konto
+                            ),
+                            format!(
+                                "Konto {}: Die Datei nennt mehrere Bankverbindungen ohne eine Hauptbankverbindung; trage die Bankverbindung beim Geschäftspartner ein.",
+                                k.konto
+                            ),
+                        );
+                        continue;
+                    }
+                };
+                if !verwalten {
+                    frage(
+                        k,
+                        format!(
+                            "Konto {}: the bank account of the file is taken over only by someone who may change bank details; set it on the partner",
+                            k.konto
+                        ),
+                        format!(
+                            "Konto {}: Die Bankverbindung aus der Datei übernimmt nur, wer Bankverbindungen ändern darf; trage sie beim Geschäftspartner ein.",
+                            k.konto
+                        ),
+                    );
+                    continue;
+                }
+                let gueltig = decuma_buchhaltung::bank::iban_gueltig(&b.iban, "IBAN").and_then(|i| {
+                    let bic = if b.bic.is_empty() {
+                        String::new()
+                    } else {
+                        decuma_buchhaltung::bank::bic_gueltig(&b.bic)?
+                    };
+                    Ok((i, bic))
+                });
+                let Ok((iban, bic)) = gueltig else {
+                    frage(
+                        k,
+                        format!(
+                            "Konto {}: the bank account of the file is no valid IBAN or BIC; set it on the partner",
+                            k.konto
+                        ),
+                        format!(
+                            "Konto {}: Die Bankverbindung aus der Datei ist keine gültige IBAN oder BIC; trage sie beim Geschäftspartner ein.",
+                            k.konto
+                        ),
+                    );
+                    continue;
+                };
+                if teil.iter().filter(|x| x.konto == k.konto).count() > 1
+                    || kontakte
+                        .iter()
+                        .filter(|e| e.source_hash != out.hash)
+                        .any(|e| e.bank_details.iter().any(|x| x.number == k.konto))
+                {
+                    frage(
+                        k,
+                        format!(
+                            "Konto {}: the number appears more than once in the contacts; set the bank account on the partner",
+                            k.konto
+                        ),
+                        format!(
+                            "Konto {}: Die Nummer kommt in den Kontakten mehrfach vor; trage die Bankverbindung beim Geschäftspartner ein.",
+                            k.konto
+                        ),
+                    );
+                    continue;
+                }
+                banken.push(PartnerBank {
+                    number: k.konto.clone(),
+                    name: k.name.clone(),
+                    iban,
+                    bic,
+                });
+            }
             let name = format!(
                 "{} ({})",
                 p.name,
@@ -637,6 +768,8 @@ impl Command for KontakteHinzufuegen {
                 Some(zuordnung),
                 p.kundenart.clone(),
                 eigene,
+                banken,
+                &out.hash,
             )
             .await?;
             out.new += e.new;
@@ -662,11 +795,20 @@ async fn kontakte_aufnehmen(
     assignment: Option<BTreeMap<String, String>>,
     kundenart: Option<String>,
     questions: Vec<datev::KontaktFrage>,
+    bank_details: Vec<PartnerBank>,
+    source_hash: &str,
 ) -> Result<KontakteEintrag, Error> {
     let hash = hex::encode(Sha256::digest(&bytes));
-    if let Some(k) = kontakte.iter().find(|k| k.hash == hash) {
+    // The same CSV from another source file (another IBAN of a DATEV file) is an entry of its own;
+    // the same file again replaces its entry when what it carries over changed (an account no
+    // longer asked after the other file was taken out).
+    if let Some(k) = kontakte
+        .iter()
+        .find(|k| k.hash == hash && k.source_hash == source_hash && k.bank_details == bank_details)
+    {
         return Ok(k.clone());
     }
+    kontakte.retain(|k| !(k.hash == hash && k.source_hash == source_hash));
     let content = base64::engine::general_purpose::STANDARD.encode(&bytes);
     let v = ctx
         .ausfuehren(
@@ -716,6 +858,9 @@ async fn kontakte_aufnehmen(
         existing: zahl("schon_vorhanden"),
         numbers,
         questions,
+        bank_details,
+        source_hash: source_hash.into(),
+        uploaded_by: serde_json::to_value(&ctx.actor).map_err(internal)?,
     };
     kontakte.push(e.clone());
     Ok(e)
@@ -2416,6 +2561,7 @@ impl Command for Anwenden {
             return Err(internal("an Umstieg belongs to a Mandant"));
         };
         let mut partner: Vec<Value> = vec![];
+        let mut bank_rows: Vec<i64> = vec![];
         for k in &a.contacts {
             let (_, bytes) = ablage.lesen(ctx.db(), mandant, &hash_von(&k.hash)?).await?;
             let v = ctx
@@ -2426,14 +2572,44 @@ impl Command for Anwenden {
                     None,
                 )
                 .await?;
-            partner.extend(
-                v["rows"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|z| z["status"] == "neu")
-                    .map(|z| z["business_partner_id"].clone()),
-            );
+            let neu: Vec<Value> = v["rows"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|z| z["status"] == "neu")
+                .map(|z| z["business_partner_id"].clone())
+                .collect();
+            // Bank accounts only on the partners this file creates, through the administration
+            // Command as the person who applies (an existing partner keeps its account).
+            let ids: Vec<Uuid> = von(&json!(neu));
+            for b in &k.bank_details {
+                let id: Option<Uuid> =
+                    sqlx::query_scalar("select id from geschaeftspartner where nummer = $1 and id = any($2)")
+                        .bind(&b.number)
+                        .bind(&ids)
+                        .fetch_optional(ctx.db())
+                        .await?;
+                if let Some(id) = id {
+                    ctx.ausfuehren_begruendet(
+                        "business_partner.set_bank_details",
+                        json!({ "business_partner_id": id, "iban": b.iban, "bic": b.bic }),
+                        &format!(
+                            "Umstieg: Bankverbindung aus der Datei {} (SHA-256 {}), hinzugefügt von {}",
+                            k.name, k.source_hash, k.uploaded_by
+                        ),
+                    )
+                    .await?;
+                    // The row this apply wrote: take back removes an account only while it holds.
+                    let nr: i64 = sqlx::query_scalar(
+                        "select max(nr) from geschaeftspartner_bankverbindung where geschaeftspartner_id = $1",
+                    )
+                    .bind(id)
+                    .fetch_one(ctx.db())
+                    .await?;
+                    bank_rows.push(nr);
+                }
+            }
+            partner.extend(neu);
         }
         for (k, art, bez) in &s.konten_neu {
             ctx.ausfuehren(
@@ -2601,7 +2777,7 @@ impl Command for Anwenden {
             .bind(&ids)
             .bind(&p.analyse_hash)
             .bind(ctx.now)
-            .bind(json!({ "partner": partner, "vorgaenge": vorgaenge }))
+            .bind(json!({ "partner": partner, "vorgaenge": vorgaenge, "bank_rows": bank_rows }))
             .execute(ctx.db())
             .await?;
         ctx.emit(
@@ -2692,6 +2868,23 @@ impl Command for Zuruecknehmen {
         // refers to them meanwhile), its Vorgänge in the Eingang are closed. The stored files stay
         // as evidence (GoBD), at reversed Buchungen only.
         let partner: Vec<Uuid> = von(&r.angelegt["partner"]);
+        // An account set by applying is removed with a row of its own while it is still the one
+        // that holds (an account an administrator set since stays; this Command is no
+        // administration). The rows are insert-only, so such a partner is archived, not deleted.
+        let bank_rows: Vec<i64> = von(&r.angelegt["bank_rows"]);
+        sqlx::query(
+            "insert into geschaeftspartner_bankverbindung (mandant_id, id, geschaeftspartner_id, iban, bic, actor, angelegt_am)
+             select $2, gen_random_uuid(), g.id, null, null, $3, $4 from geschaeftspartner g
+             where g.id = any($1) and (select max(nr) from geschaeftspartner_bankverbindung x
+               where x.geschaeftspartner_id = g.id) = any($5)",
+        )
+        .bind(&partner)
+        .bind(ctx.target.id())
+        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+        .bind(ctx.now)
+        .bind(&bank_rows)
+        .execute(ctx.db())
+        .await?;
         sqlx::query(
             "delete from geschaeftspartner g where id = any($1)
                and not exists (select 1 from rechnung x where x.kunde_id = g.id)
@@ -2699,7 +2892,8 @@ impl Command for Zuruecknehmen {
                and not exists (select 1 from serie x where x.kunde_id = g.id)
                and not exists (select 1 from buchung_partner x where x.geschaeftspartner_id = g.id)
                and not exists (select 1 from fixkosten x where x.lieferant_id = g.id)
-               and not exists (select 1 from ustid_abfrage x where x.geschaeftspartner_id = g.id)",
+               and not exists (select 1 from ustid_abfrage x where x.geschaeftspartner_id = g.id)
+               and not exists (select 1 from geschaeftspartner_bankverbindung x where x.geschaeftspartner_id = g.id)",
         )
         .bind(&partner)
         .execute(ctx.db())

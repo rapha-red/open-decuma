@@ -44,36 +44,7 @@ fn abgelehnt(feld: &str, en: impl Into<String>, de: impl Into<String>) -> Error 
         .next_de("Stammdaten ändern und die Datei neu erzeugen")
 }
 
-/// Upper case without spaces, two letters, two check digits, 11 to 30 letters or digits, and the
-/// ISO 7064 check (mod 97 = 1).
-pub fn iban(s: &str, wessen: &str) -> Result<String, Error> {
-    let i: String = s
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .to_uppercase();
-    let form = (15..=34).contains(&i.len())
-        && i[..2].bytes().all(|c| c.is_ascii_uppercase())
-        && i.bytes().all(|c| c.is_ascii_alphanumeric());
-    let pruefung = form
-        && i[4..].bytes().chain(i[..4].bytes()).fold(0u32, |r, c| {
-            let v = if c.is_ascii_digit() {
-                (c - b'0') as u32
-            } else {
-                (c - b'A') as u32 + 10
-            };
-            if v >= 10 { (r * 100 + v) % 97 } else { (r * 10 + v) % 97 }
-        }) == 1;
-    if !pruefung {
-        return Err(
-            Error::new(Code::Validation, format!("{wessen}: {s:?} is no valid IBAN"))
-                .de(format!("{wessen}: {s:?} ist keine gültige IBAN."))
-                .next("Enter the IBAN as the bank states it.")
-                .next_de("IBAN so eintragen, wie die Bank sie nennt"),
-        );
-    }
-    Ok(i)
-}
+pub use decuma_buchhaltung::bank::iban_gueltig as iban;
 
 /// Characters the banks accept in names and remittance text: the basic set and the extended set
 /// they must accept (Anlage 3, chapter 2.1 "Zeichensatz").
