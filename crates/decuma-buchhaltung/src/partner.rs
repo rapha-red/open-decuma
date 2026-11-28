@@ -271,7 +271,7 @@ const SPALTEN_SQL: &str = "select id, rollen, name, nummer, strasse, plz, ort, l
   steuernummer, zahlungsziel_tage, kundenart, ustid_pruefung, leitweg_id, e_rechnung, beziehung, erstellt_am, archiviert_am,
   business_status_proof, kundennummer, skonto_prozent, b.iban, b.bic
   from geschaeftspartner left join lateral (select iban, bic from geschaeftspartner_bankverbindung b
-    where b.geschaeftspartner_id = geschaeftspartner.id order by angelegt_am desc, id limit 1) b on true";
+    where b.geschaeftspartner_id = geschaeftspartner.id order by angelegt_am desc, nr desc limit 1) b on true";
 
 fn aus_zeile(z: sqlx::postgres::PgRow) -> Result<Geschaeftspartner, Error> {
     use sqlx::Row;
