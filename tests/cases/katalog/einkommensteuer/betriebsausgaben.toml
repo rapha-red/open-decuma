@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/betriebsausgaben.toml of the knowledge base
-# (decuma-plugin 0f0203a). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 55251ce). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Betriebsausgaben des Einzelunternehmers und ihre Abzugsbeschränkungen 2026 (Anlage EÜR Zeilen 24, 45, 57, 61, 63 bis 68).
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -329,3 +329,52 @@ angaben_der_person = { typische_berufskleidung = true }
 jahr_2026 = { zeile_52 = "100.00", zeile_58 = "19.00" }
 jahr_2025 = { zeile_51 = "100.00", zeile_57 = "19.00" }
 rueckfrage_zeile = false
+
+[[fall]]
+id = "est-ba-019"
+klasse = "Überschreitendes Geschenk bei Bilanzierung: die Nettobeträge der früheren Geschenke an denselben Empfänger werden in derselben Buchung auf das Konto der nicht abziehbaren Geschenke umgebucht; am Jahresende zeigt das Konto der abziehbaren Geschenke für ihn nichts."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Folgen für die Software“ (Geschenke auf Konten); kb/jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Abschnitt „Geschenke, sonstige nicht abziehbare Aufwendungen und steuerliche Nebenleistungen“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG; § 8 Abs. 1 KStG; R 9b Abs. 2 Satz 3 EStR; § 15 Abs. 1a, § 17 Abs. 2 Nr. 5 UStG; Abschnitt 15.6 Abs. 5 UStAE"
+anmerkung = "Umbuchung und Zuordnung der nicht abziehbaren Vorsteuer zum Konto sind Folgerungen der kb. Ohne Umbuchung stünden 30,00 auf gifts.deductible, obwohl kein Geschenk an Kunde F abziehbar ist."
+[fall.gegeben]
+jahr = 2026
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04", wirtschaftsjahr = "Kalenderjahr" }
+geschenke = [
+  { nr = 1, empfaenger = "Kunde F", hingabe = "2026-04-10", netto = "30.00", umsatzsteuer = "5.70", gebucht = "6610 30.00, Vorsteuer 5.70" },
+  { nr = 2, empfaenger = "Kunde F", hingabe = "2026-12-15", netto = "30.00", umsatzsteuer = "5.70" },
+]
+[fall.erwartet]
+summe_je_empfaenger = "60.00"
+buchung_geschenk_2 = [
+  { soll = "6620", haben = "Verbindlichkeit", betrag = "35.70", text = "Geschenk Nr. 2 mit nicht abziehbarer Vorsteuer" },
+  { soll = "6620", haben = "Vorsteuer", betrag = "5.70", text = "Minderung der Vorsteuer des Geschenks Nr. 1" },
+  { soll = "6620", haben = "6610", betrag = "30.00", text = "Umbuchung Geschenk Nr. 1" },
+]
+konten_31_12 = { konto_6610 = "0.00", konto_6620 = "71.40" }
+e_bilanz = { gifts_deductible = "0.00", gifts_nondeductible = "71.40" }
+voranmeldung = [{ zeitraum = "2026-12", kz_66 = "-5.70" }]
+
+[[fall]]
+id = "est-ba-020"
+klasse = "Storno eines früheren Geschenks nach der Überschreitung, Summe fällt auf höchstens 50 Euro: Gegenbuchung nur als Vorschlag mit dem Hinweis auf die zu berichtigende Voranmeldung, nicht still."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitt „Folgen für die Software“ (Storno eines früheren Geschenks)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 1 EStG; § 17 Abs. 2 Nr. 5 UStG; Produktregel"
+[fall.gegeben]
+jahr = 2026
+mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04" }
+ausgangslage = "Buchungen wie est-ba-019; die Voranmeldung 2026-12 ist übermittelt"
+storno = "Geschenk Nr. 1 (nie hingegeben), erfasst am 2027-01-20"
+[fall.erwartet]
+summe_je_empfaenger = "30.00"
+storno_gebucht = { soll = "Verbindlichkeit", haben = "6610 30.00, Vorsteuer 5.70", betrag = "35.70" }
+vorschlag_gegenbuchung = [
+  { soll = "6610", haben = "6620", betrag = "30.00", text = "Umbuchung des Geschenks Nr. 1 zurück" },
+  { soll = "Vorsteuer", haben = "6620", betrag = "5.70", text = "Minderung der Vorsteuer des Geschenks Nr. 1 zurück" },
+  { soll = "6610", haben = "6620", betrag = "30.00", text = "Geschenk Nr. 2 abziehbar" },
+  { soll = "Vorsteuer", haben = "6620", betrag = "5.70", text = "Vorsteuer des Geschenks Nr. 2 abziehbar" },
+]
+konten_nach_bestaetigung = { konto_6610 = "30.00", konto_6620 = "0.00" }
+storno_geschenk_1_im_zeitraum = "2026-04"
+minderung_dezember_entfaellt = true
+still_gebucht = false
+berichtigung_voranmeldung = ["2026-04", "2026-12"]

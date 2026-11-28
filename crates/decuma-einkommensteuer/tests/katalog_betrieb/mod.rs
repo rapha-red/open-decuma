@@ -23,6 +23,7 @@ pub fn parameter(jahr: i32) -> Parameter {
         format!("einkommensteuer-veranlagung-{jahr}-01-01.toml"),
         format!("einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"),
         "einkommensteuer-betriebsausgaben-2025-01-01.toml".into(),
+        "einkommensteuer-betriebsausgaben_nachtrag_1-2025-01-01.toml".into(),
     ] {
         let t: toml::Table = std::fs::read_to_string(wurzel.join(f)).unwrap().parse().unwrap();
         alle.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
@@ -142,6 +143,49 @@ fn home_office_aus(g: &Value, jahr: i32) -> HomeOffice {
 }
 
 fn arbeitszimmer(p: &Parameter, g: &Value, jahr: i32, ist: &mut Ist) -> Result<(), String> {
+    // One input per person splits both sides (est-az-014).
+    if let Some(e) = g["eingaben"]
+        .as_array()
+        .filter(|e| e.iter().any(|x| x.get("tage_beide").is_some()))
+    {
+        let mut erg = vec![];
+        for x in e {
+            let z = &x["gemeinsame_tage_zugeordnet"];
+            let r = days_split(
+                p,
+                &DaysSplit {
+                    only_employment: i(&x["tage_nur_anstellung"]),
+                    only_business: i(&x["tage_nur_betrieb"]),
+                    shared: i(&x["tage_beide"]),
+                    assigned: z.is_object().then(|| (i(&z["betrieb"]), i(&z["anstellung"]))),
+                },
+            )
+            .map_err(|f| f.to_string())?;
+            let cap = p
+                .d("arbeitnehmer", "tagespauschale_hoechstens")
+                .map_err(|f| f.to_string())?;
+            let mut v = json!({"nr": x["nr"], "tage_anlage_n": r.days_anlage_n, "tage_euer": r.days_euer});
+            match (r.anlage_n, r.euer) {
+                (Some(n), Some(eu)) => {
+                    v["tagespauschale_anlage_n"] = json!(n.to_string());
+                    v["euer_zeile_67"] = json!(eu.to_string());
+                    v["summe"] = json!((n + eu).to_string());
+                }
+                _ => {
+                    v["summe_ungekuerzt"] = json!(r.total.to_string());
+                    v["hoechstbetrag"] = json!(cap.to_string());
+                    if r.questions.iter().any(|o| o.code == "home_office_cap_side") {
+                        v["rueckfrage"] = json!(format!("Seite der Kürzung um {:.2}", r.total - cap));
+                    }
+                    v["tagespauschale_bis_zur_antwort"] = json!("auf keiner Seite angesetzt");
+                }
+            }
+            ist.offen.extend(r.questions);
+            erg.push(v);
+        }
+        ist.set("ergebnisse", erg);
+        return Ok(());
+    }
     if let Some(e) = g["eingaben"].as_array() {
         let mut erg = vec![];
         for x in e {
@@ -321,6 +365,48 @@ fn kfz(p: &Parameter, g: &Value, jahr: i32, soll: &Value, ist: &mut Ist) -> Resu
             .collect();
         ist.set("maengel", m)
             .set("urteil_ordnungsmaessigkeit_durch_das_produkt", false);
+        return Ok(());
+    }
+    // The monthly Buchung of the private use (est-kfz-017); Konten SKR04 as the kb names them.
+    if g["fahrzeug"]["vorsteuerabzug_bei_anschaffung"].is_boolean() {
+        let f = &g["fahrzeug"];
+        let mut erg = vec![];
+        for x in g["eingaben"].as_array().into_iter().flatten() {
+            let c = Car {
+                year: jahr,
+                business_use_percent: (f["betriebliche_nutzung_ueber_50_prozent"] == json!(true))
+                    .then(|| Decimal::from(51)),
+                method: Some(CarMethod::OnePercent),
+                drive: antrieb(s(&x["antrieb"])),
+                acquired: NaiveDate::from_ymd_opt(jahr - 1, 1, 1),
+                list_price: d(&x["bruttolistenpreis"]),
+                months: Some(12),
+                // A Kostendeckelung: total costs below the 1 percent value.
+                total_costs: if x["kostendeckelung"] == json!(true) {
+                    Decimal::ONE
+                } else {
+                    Z
+                },
+                ..Default::default()
+            };
+            let r = car(p, &c).map_err(refused)?;
+            let v = match private_use_booking(p, &c, &r, f["vorsteuerabzug_bei_anschaffung"] == json!(true))
+                .map_err(|f| f.to_string())?
+            {
+                Ok(b) => json!({ "nr": x["nr"], "buchung_je_monat": [
+                    { "soll": "2131", "haben": "4645", "betrag": b.with_vat.to_string() },
+                    { "soll": "2131", "haben": "3806", "betrag": b.vat.to_string() },
+                    { "soll": "2131", "haben": "4639", "betrag": b.without_vat.to_string() },
+                ], "entnahme_je_monat": b.entnahme.to_string(),
+                    "euer_zeile_20_je_monat": r.private_use_month.unwrap_or(Z).to_string() }),
+                Err(o) => {
+                    ist.offen.push(o);
+                    json!({ "nr": x["nr"], "rueckfrage": true, "gebucht": false })
+                }
+            };
+            erg.push(v);
+        }
+        ist.set("ergebnisse", erg);
         return Ok(());
     }
     let eins = |f: &Value, ist: &mut Ist| -> Result<Value, String> {

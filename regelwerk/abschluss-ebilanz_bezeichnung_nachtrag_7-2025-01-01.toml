@@ -93,3 +93,9 @@ schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other
 typ = "bezeichnung"
 bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, sonstige steuerlich beschränkt abziehbare Betriebsausgaben, übrige sonstige steuerlich beschränkt abziehbare Betriebsausgaben, steuerlich nicht abziehbar"
 
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, sonstige steuerlich beschränkt abziehbare Betriebsausgaben, übrige sonstige steuerlich beschränkt abziehbare Betriebsausgaben, steuerlich abziehbar"
+

@@ -267,6 +267,72 @@ pub fn home_office(p: &Parameter, h: &HomeOffice) -> Result<HomeOfficeResult, Re
     Ok(r)
 }
 
+/// The home-office days of one person with an employment and a Betrieb, as one input per year (kb
+/// arbeitszimmer-und-tagespauschale.md, "Folgen für die Software", Tagespauschale bei Anstellung und
+/// Betrieb; BMF Rn. 29): days of one activity alone, shared days and how the person assigns them.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct DaysSplit {
+    pub only_employment: i64,
+    pub only_business: i64,
+    pub shared: i64,
+    /// (to the Betrieb, to the employment); None: not assigned yet.
+    pub assigned: Option<(i64, i64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct DaysSplitResult {
+    pub days_anlage_n: i64,
+    pub days_euer: i64,
+    /// Both sides before the cap.
+    pub total: Decimal,
+    /// None while a question is open: no Tagespauschale on either side.
+    pub anlage_n: Option<Decimal>,
+    pub euer: Option<Decimal>,
+    pub questions: Vec<Offen>,
+}
+
+/// Both sides of the Tagespauschale from the one input: the Anlage N days follow from it; above the
+/// cap for the person the side to cut is asked, and neither side is set until the answer.
+pub fn days_split(p: &Parameter, x: &DaysSplit) -> Result<DaysSplitResult, Fehlt> {
+    let rate = p.d("arbeitnehmer", "tagespauschale")?;
+    let cap = p.d("arbeitnehmer", "tagespauschale_hoechstens")?;
+    let mut r = DaysSplitResult {
+        days_anlage_n: x.only_employment,
+        days_euer: x.only_business,
+        total: Z,
+        anlage_n: None,
+        euer: None,
+        questions: vec![],
+    };
+    match x.assigned.filter(|(b, a)| b + a == x.shared && *b >= 0 && *a >= 0) {
+        Some((b, a)) => {
+            r.days_euer += b;
+            r.days_anlage_n += a;
+        }
+        None if x.shared > 0 => {
+            r.questions.push(rueckfrage(
+                "home_office_shared_days",
+                "Die Tagespauschale gibt es je Tag nur einmal: Gib an, wie viele der Tage mit beiden Tätigkeiten du dem Betrieb und wie viele der Anstellung zuordnest.",
+                "The Tagespauschale exists once per day: state how many of the days with both activities you assign to the Betrieb and how many to the employment.",
+            ));
+            return Ok(r);
+        }
+        None => {}
+    }
+    r.total = dec(r.days_anlage_n + r.days_euer) * rate;
+    if r.total > cap {
+        r.questions.push(rueckfrage(
+            "home_office_cap_side",
+            "Zusammen liegen die Tagespauschalen über dem Höchstbetrag je Person. Gib an, auf welcher Seite (Anstellung oder Betrieb) gekürzt wird; bis dahin wird auf keiner Seite eine Tagespauschale angesetzt.",
+            "Together the Tagespauschalen exceed the cap per person. State on which side (employment or Betrieb) they are cut; until then no Tagespauschale is set on either side.",
+        ));
+        return Ok(r);
+    }
+    r.anlage_n = Some(dec(r.days_anlage_n) * rate);
+    r.euer = Some(dec(r.days_euer) * rate);
+    Ok(r)
+}
+
 // --- Car ----------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -625,6 +691,50 @@ pub fn car(p: &Parameter, c: &Car) -> Result<CarResult, Refused> {
         r.commute_not_deductible = Some((w - r.entfernungspauschale.unwrap_or(Z)).max(Z));
     }
     Ok(r)
+}
+
+/// The monthly Buchung of the private use under the 1 percent rule (Abschnitt 15.23 Abs. 5 Satz 4 Nr. 1
+/// Buchst. a UStAE; kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Monatsbuchung"): the share
+/// with Vorsteuer at the general rate, the rest without Umsatzsteuer; the Entnahme is their sum with
+/// the tax.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct PrivateUseBooking {
+    pub with_vat: Decimal,
+    pub vat: Decimal,
+    pub without_vat: Decimal,
+    pub entnahme: Decimal,
+}
+
+/// The monthly Buchung of a computed car, or the question where the simplification does not hold
+/// (electric or hybrid fraction, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business
+/// use of 50 percent or less).
+pub fn private_use_booking(
+    p: &Parameter,
+    c: &Car,
+    r: &CarResult,
+    vorsteuer_bei_anschaffung: bool,
+) -> Result<Result<PrivateUseBooking, Offen>, Fehlt> {
+    let geht = c.method == Some(CarMethod::OnePercent)
+        && r.asset_class == AssetClass::NotwendigesBetriebsvermoegen
+        && r.fraction == Some("keiner")
+        && !r.cost_cap
+        && vorsteuer_bei_anschaffung;
+    let Some(monat) = r.private_use_month.filter(|_| geht) else {
+        return Ok(Err(rueckfrage(
+            "car_private_use_booking",
+            "Für dieses Fahrzeug bucht Decuma die private Nutzung nicht monatlich: der 1-Prozent-Wert ist hier nicht die Bemessungsgrundlage der Umsatzsteuer (Bruchteil des Listenpreises, Kostendeckelung, Anschaffung ohne Vorsteuer, Fahrtenbuch oder Nutzung bis 50 Prozent). Gib die Bemessungsgrundlage der unentgeltlichen Wertabgabe an.",
+            "Decuma does not book the private use of this car monthly: the 1 percent value is not the base of the Umsatzsteuer here (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch or use up to 50 percent). State the base of the unentgeltliche Wertabgabe.",
+        )));
+    };
+    let ohne = cent(monat * p.d("kfz_wertabgabe", "ohne_vorsteuer_abschlag")?);
+    let mit = monat - ohne;
+    let vat = cent(mit * p.d("kfz_wertabgabe", "umsatzsteuer_satz")?);
+    Ok(Ok(PrivateUseBooking {
+        with_vat: mit,
+        vat,
+        without_vat: ohne,
+        entnahme: mit + vat + ohne,
+    }))
 }
 
 /// One trip of a Fahrtenbuch.

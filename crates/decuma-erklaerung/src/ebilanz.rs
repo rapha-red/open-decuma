@@ -103,7 +103,19 @@ pub struct Regeldaten {
     pub sofortart: crate::ebilanz_teile::Sofortart,
 }
 
+/// The rule data of a Körperschaft (the E-Bilanz of the product).
 pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
+    let mut r = regeldaten_alle(e, kontenrahmen)?;
+    // The exact row stays (it wins over a range) but names no position: "Konto zuordnen".
+    for z in r.zuordnung.iter_mut().filter(|z| z.nur_personenunternehmen) {
+        z.soll.clear();
+        z.haben.clear();
+    }
+    Some(r)
+}
+
+/// Every row, also those for Einzelunternehmen and Personengesellschaften only.
+pub fn regeldaten_alle(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regeldaten> {
     let d = |v: &serde_json::Value, k: &str| v[k].as_str()?.parse::<NaiveDate>().ok();
     let typ = |t: &'static str| e.iter().filter(move |x| x["typ"] == t);
     let mut versionen = vec![];
@@ -126,6 +138,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             auffang: x["auffang"].as_bool() == Some(true),
             unzulaessig: false,
             vermerk: x["vermerk"].as_str().map(Into::into),
+            nur_personenunternehmen: x["nur_personenunternehmen"].as_bool() == Some(true),
         });
     }
     // Posten not permitted for tax (kb, Regel 3): a balance in their range is refused.
@@ -139,6 +152,7 @@ pub fn regeldaten(e: &[serde_json::Value], kontenrahmen: &str) -> Option<Regelda
             auffang: false,
             unzulaessig: true,
             vermerk: None,
+            nur_personenunternehmen: false,
         });
     }
     let mut positionen = vec![];
@@ -200,6 +214,10 @@ pub struct Zuordnung {
     /// A Davon-Vermerk without calculation relation (cashRequGmbh): the value the Konto adds to its
     /// position is added to this position as well, never upward.
     pub vermerk: Option<String>,
+    /// The position is permitted for Einzelunternehmen and Personengesellschaften only
+    /// (privateUseVehicles): [`regeldaten`] for a Körperschaft keeps the row without a position, so its
+    /// balance refuses with "Konto zuordnen".
+    pub nur_personenunternehmen: bool,
 }
 
 fn trifft(z: &Zuordnung, s: &Saldo) -> bool {

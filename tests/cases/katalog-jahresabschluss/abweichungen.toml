@@ -227,3 +227,8 @@ herleitung = "Not expressible without the database runner: ebilanz.get with the 
 id = "ja-euer-021"
 urteil = "nicht_gebaut"
 herleitung = "The Anlage EÜR 2025 lines need the rule data abschluss euer 2025 (issue #222, built on branch od222, which ports this case with its runner); the 2026 lines of the same Vorgänge are the existing cases ja-euer-001 to -020. Ported here unchanged at decuma-plugin 0f0203a."
+
+[[abweichung]]
+id = "ja-euer-022"
+urteil = "nicht_gebaut"
+herleitung = "The three Wareneingang Konten (SKR04 5200, 5300, 5400) in the line of the Waren, 2025 and 2026: rule data abschluss euer of issue #222 (branch od222, which ports this case with its runner). Ported here unchanged at decuma-plugin 55251ce."

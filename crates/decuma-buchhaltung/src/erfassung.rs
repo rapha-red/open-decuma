@@ -2658,12 +2658,15 @@ async fn geschenk_vorsteuer(
     let regeln = crate::regeln::version(ctx, "einkommensteuer", "betriebsausgaben", tag).await?;
     let p = decuma_einkommensteuer::Parameter::aus_inhalt(tag.year(), &serde_json::Value::Array(regeln.inhalt));
     // The earlier gifts to the recipient in the year: their net, the Vorsteuer still deducted (an
-    // earlier reduction already counted), the first day. ponytail: by the day of the Buchung; the
-    // reclass of the earlier nets to the Konto of gifts not deductible is left to a Buchung by hand.
-    let (netto, vorsteuer, erster): (Option<Betrag>, Option<Betrag>, Option<NaiveDate>) = sqlx::query_as(
+    // earlier reduction already counted), the first day, and what still stands on the Konto of
+    // deductible gifts (moved to the Konto of gifts not deductible, est-ba-019). ponytail: by the day
+    // of the Buchung.
+    let abziehbar_konto = plan.konto_der_regel("6610")?;
+    let (netto, vorsteuer, erster, auf_abziehbar): (Option<Betrag>, Option<Betrag>, Option<NaiveDate>, Option<Betrag>) = sqlx::query_as(
         "select sum(case when l.rolle = 'basis' then (case when l.seite = 'soll' then l.betrag else -l.betrag end) end),
                 sum(case when l.rolle = 'vorsteuer' then (case when l.seite = 'soll' then l.betrag else -l.betrag end) end),
-                min(b.datum)
+                min(b.datum),
+                sum(case when l.konto = $4 then (case when l.seite = 'soll' then l.betrag else -l.betrag end) end)
            from buchung b join buchungszeile l on l.buchung_id = b.id
           where b.betrieb_id = $1 and b.datum between make_date($2, 1, 1) and make_date($2, 12, 31)
             and lower(trim(b.erfassung->'gift'->>'recipient')) = lower($3)
@@ -2672,6 +2675,7 @@ async fn geschenk_vorsteuer(
     .bind(betrieb)
     .bind(tag.year())
     .bind(empfaenger)
+    .bind(&abziehbar_konto)
     .fetch_one(ctx.db())
     .await?;
     let vorsteuer_frueher = vorsteuer.unwrap_or_default();
@@ -2711,7 +2715,7 @@ async fn geschenk_vorsteuer(
         haben.betrag = korrektur;
         haben.kostenstelle_id = None;
         let mut soll = haben.clone();
-        soll.konto = nicht;
+        soll.konto = nicht.clone();
         soll.seite = journal::Seite::Soll;
         soll.rolle = None;
         soll.steuerschluessel = None;
@@ -2720,6 +2724,77 @@ async fn geschenk_vorsteuer(
         zeilen.push(soll);
         zeilen.push(haben);
     }
+    let umbuchen = auf_abziehbar.unwrap_or_default();
+    if umbuchen > Betrag::ZERO {
+        let mut soll = zeilen[bi].clone();
+        soll.rolle = None;
+        soll.steuerschluessel = None;
+        soll.steuerschluessel_ab = None;
+        soll.meldedatum = None;
+        soll.kostenstelle_id = None;
+        soll.konto = nicht;
+        soll.seite = journal::Seite::Soll;
+        soll.betrag = umbuchen;
+        let mut haben = soll.clone();
+        haben.konto = abziehbar_konto;
+        haben.seite = journal::Seite::Haben;
+        zeilen.push(soll);
+        zeilen.push(haben);
+    }
+    Ok(())
+}
+
+/// After the Storno of a gift (est-ba-020): when the recipient's gifts of the year had crossed the
+/// Freigrenze and the remaining ones no longer do, the counter-entries are proposed, never booked
+/// silently, and the Voranmeldungen to correct are named.
+pub(crate) async fn geschenk_storno_hinweis(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
+    let row: Option<(Uuid, NaiveDate, Option<String>)> =
+        sqlx::query_as("select betrieb_id, datum, erfassung->'gift'->>'recipient' from buchung where id = $1")
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?;
+    let Some((betrieb, datum, Some(empfaenger))) = row.filter(|r| r.2.as_deref().is_some_and(|e| !e.trim().is_empty()))
+    else {
+        return Ok(());
+    };
+    // The gifts left: their net, and whether a crossing booked a reduction or a reclass (a line
+    // without a role) among them; the periods of their Vorsteuer lines.
+    let (netto, gekreuzt, perioden): (Option<Betrag>, bool, Vec<String>) = sqlx::query_as(
+        "select sum(case when l.rolle = 'basis' then (case when l.seite = 'soll' then l.betrag else -l.betrag end) end),
+                coalesce(bool_or(l.rolle is null and l.seite = 'haben' or l.rolle = 'vorsteuer' and l.seite = 'haben'), false),
+                coalesce(array_agg(distinct to_char(l.meldedatum, 'YYYY-MM')) filter (where l.meldedatum is not null), '{}')
+           from buchung b join buchungszeile l on l.buchung_id = b.id
+          where b.betrieb_id = $1 and b.datum between make_date($2, 1, 1) and make_date($2, 12, 31)
+            and lower(trim(b.erfassung->'gift'->>'recipient')) = lower(trim($3))
+            and b.storno_von is null and not exists(select 1 from buchung s where s.storno_von = b.id)",
+    )
+    .bind(betrieb)
+    .bind(datum.year())
+    .bind(&empfaenger)
+    .fetch_one(ctx.db())
+    .await?;
+    let regeln = crate::regeln::version(ctx, "einkommensteuer", "betriebsausgaben", datum).await?;
+    let p = decuma_einkommensteuer::Parameter::aus_inhalt(datum.year(), &serde_json::Value::Array(regeln.inhalt));
+    let grenze = p.d("geschenke", "freigrenze").map_err(|f| internal(f.to_string()))?;
+    if !gekreuzt || netto.unwrap_or_default() > grenze {
+        return Ok(());
+    }
+    let mut perioden = perioden;
+    perioden.push(format!("{:04}-{:02}", datum.year(), datum.month()));
+    perioden.sort();
+    perioden.dedup();
+    let liste = perioden.join(", ");
+    ctx.warn(
+        "gift_storno_correction",
+        &format!(
+            "The gifts to {e} left in the year no longer exceed the Freigrenze: their Vorsteuer is deductible again and they belong on the Konto of deductible gifts. Proposed counter-entry: move them back from the Konto of gifts not deductible and book back the reduced Vorsteuer (buchung.post). Correct the Voranmeldungen of {liste} where already filed.",
+            e = empfaenger.trim()
+        ),
+        &format!(
+            "Die verbliebenen Geschenke an {e} im Jahr liegen nicht mehr über der Freigrenze: ihre Vorsteuer ist wieder abziehbar und sie gehören auf das Konto der abziehbaren Geschenke. Vorschlag für die Gegenbuchung: vom Konto der nicht abziehbaren Geschenke zurückbuchen und die geminderte Vorsteuer zurückbuchen. Berichtige die Voranmeldungen {liste}, soweit schon übermittelt.",
+            e = empfaenger.trim()
+        ),
+    );
     Ok(())
 }
 

@@ -1,0 +1,27 @@
+# Nachtrag 1 to einkommensteuer betriebsausgaben (regelwerk/README.md, "Nachtrag"; fix30): the monthly
+# Buchung of the private use of a car under the 1 percent rule for the Umsatzsteuer (kb
+# umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md, "Fahrzeug des Einzelunternehmers mit
+# 1-Prozent-Regel: Monatsbuchung"; case est-kfz-017): the pauschaler Abschlag of 20 percent for the costs
+# without Vorsteuer and the general rate added to the rest (Abschnitt 15.23 Abs. 5 Satz 4 Nr. 1 Buchst. a
+# UStAE; § 12 Abs. 1 UStG). Read by decuma_einkommensteuer::betriebsausgaben::private_use_booking.
+art = "einkommensteuer"
+kennung = "betriebsausgaben_nachtrag_1"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # est-kfz-017
+golden_tests = false
+
+[[eintrag]]
+schluessel = "kfz_wertabgabe"
+norm = "Abschnitt 15.23 Abs. 5 Satz 4 Nr. 1 Buchst. a UStAE; § 3 Abs. 9a Nr. 1, § 10 Abs. 4 Satz 1 Nr. 2, § 12 Abs. 1 UStG"
+wert = { ohne_vorsteuer_abschlag = "0.20", umsatzsteuer_satz = "0.19" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-28

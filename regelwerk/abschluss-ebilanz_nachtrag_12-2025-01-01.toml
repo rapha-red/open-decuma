@@ -14,10 +14,13 @@
 # (ebilanz_nachtrag_10 and _11). New: the positions with their parents and the Mussfelder beside them
 # (scripts/ebilanz-taxonomie.py regeldaten, identifiers and structure only) and the rows of the Konten 6620 / 4635
 # and 6968 / 2308 (kontenrahmen skr04_nachtrag_8, skr03_nachtrag_9). 6436 / 4396 (Verspätungszuschläge,
-# abziehbar) keep the catch-all of GuV 8 (kb, same section). The other Konten of those Nachträge (Tagespauschale
-# 6347 / 4287, Arbeitszimmer 6348, 6349 / 4288, 4289, its Abschreibung 6223 / 4833, the Wertabgabe of a car 4645,
-# 4639 / 8921, 8924) have no row in the kb table and take the catch-all of their Posten by Regel 6 (GuV 8, GuV 7. a),
-# GuV 4; kb "Auffangposition je Posten der Gliederung (Regel 6)"), marked as catch-all.
+# abziehbar) keep the catch-all of GuV 8 (kb, same section). The other Konten of those Nachträge by the kb section
+# "Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)" (case
+# ja-ebilanz-049): Tagespauschale 6347 / 4287 and Arbeitszimmer deductible 6348 / 4288 on miscellaneous.deductible,
+# not deductible 6349 / 4289 on miscellaneous.nonDeductible, its Abschreibung 6223 / 4833 on tan.buildings; the
+# private use of a car 4645, 4639 / 8921, 8924 on ownConsumption.privateUseVehicles, permitted for Einzelunternehmen
+# and Personengesellschaften only (nur_personenunternehmen: a Körperschaft gets "Konto zuordnen"). The optional
+# Davon homeOfficeExpenses is not reported.
 art = "abschluss"
 kennung = "ebilanz_nachtrag_12"
 gueltig_ab = 2025-01-01
@@ -500,111 +503,24 @@ norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, G
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
 
 [[eintrag]]
-schluessel = "skr04.6347"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "6347"
-soll = "is.netIncome.regular.operatingTC.otherCost.misc"
-haben = "is.netIncome.regular.operatingTC.otherCost.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr03.4287"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "4287"
-soll = "is.netIncome.regular.operatingTC.otherCost.misc"
-haben = "is.netIncome.regular.operatingTC.otherCost.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr04.6348"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "6348"
-soll = "is.netIncome.regular.operatingTC.otherCost.misc"
-haben = "is.netIncome.regular.operatingTC.otherCost.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr03.4288"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "4288"
-soll = "is.netIncome.regular.operatingTC.otherCost.misc"
-haben = "is.netIncome.regular.operatingTC.otherCost.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr04.6349"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "6349"
-soll = "is.netIncome.regular.operatingTC.otherCost.misc"
-haben = "is.netIncome.regular.operatingTC.otherCost.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr03.4289"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "4289"
-soll = "is.netIncome.regular.operatingTC.otherCost.misc"
-haben = "is.netIncome.regular.operatingTC.otherCost.misc"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.8)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr04.6223"
-typ = "zuordnung"
-kontenrahmen = "skr04"
-konto = "6223"
-soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
-haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.a)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
-
-[[eintrag]]
-schluessel = "skr03.4833"
-typ = "zuordnung"
-kontenrahmen = "skr03"
-konto = "4833"
-soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
-haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.other"
-auffang = true
-taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.7.a)"
-quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
 
 [[eintrag]]
 schluessel = "skr04.4645"
 typ = "zuordnung"
 kontenrahmen = "skr04"
 konto = "4645"
-soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-auffang = true
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
 taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
 
 [[eintrag]]
@@ -612,11 +528,11 @@ schluessel = "skr03.8921"
 typ = "zuordnung"
 kontenrahmen = "skr03"
 konto = "8921"
-soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-auffang = true
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
 taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
 
 [[eintrag]]
@@ -624,11 +540,11 @@ schluessel = "skr04.4639"
 typ = "zuordnung"
 kontenrahmen = "skr04"
 konto = "4639"
-soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-auffang = true
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
 taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
 
 [[eintrag]]
@@ -636,9 +552,97 @@ schluessel = "skr03.8924"
 typ = "zuordnung"
 kontenrahmen = "skr03"
 konto = "8924"
-soll = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-haben = "is.netIncome.regular.operatingTC.otherOpRevenue.nonAllocable"
-auffang = true
+soll = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+haben = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+nur_personenunternehmen = true
 taxonomie = "6.9"
-norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung (Regel 6: Auffangposition des Postens guv.4)"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6347"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6347"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4287"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4287"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6348"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6348"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4288"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4288"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.deductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6349"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6349"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4289"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4289"
+soll = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+haben = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr04.6223"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6223"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
+
+[[eintrag]]
+schluessel = "skr03.4833"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4833"
+soll = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+haben = "is.netIncome.regular.operatingTC.deprAmort.fixAss.tan.buildings"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Arbeitszimmer, Tagespauschale und private Kfz-Nutzung des Einzelunternehmens (am 28.11.2026 ergänzt)"
 quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-28 }
