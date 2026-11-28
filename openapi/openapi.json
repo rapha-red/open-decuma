@@ -6425,6 +6425,13 @@
           "remittance_info": {
             "type": "string"
           },
+          "return_reason": {
+            "description": "A returned payment: the reason the bank gives (camt RtrInf).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "value_date": {
             "format": "date",
             "type": [
@@ -20337,6 +20344,15 @@
               "null"
             ]
           },
+          "earlier_activity_start": {
+            "default": null,
+            "description": "The day the earlier activity began: begun in the previous year, this year is still monthly.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "eintragung": {
             "default": null,
             "format": "date",
@@ -20372,6 +20388,16 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "previous_year_vat": {
+            "default": null,
+            "description": "Einzelunternehmen of someone who was an Unternehmer before: the Umsatzsteuer of the previous\nyear for all Betriebe together, per its Umsatzsteuererklärung. The proposal follows it, never\n`voraussichtliche_steuer`; asked while missing.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
               "null"
             ]
           },
@@ -40702,6 +40728,14 @@
               "null"
             ]
           },
+          "return_reason": {
+            "default": null,
+            "description": "A returned payment: the reason the bank gives (such as a SEPA reason code).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "value_date": {
             "default": null,
             "format": "date",
@@ -40967,6 +41001,13 @@
           },
           "remittance_info": {
             "type": "string"
+          },
+          "return_reason": {
+            "description": "A returned payment: the reason the bank gives (camt RtrInf).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "state": {
             "description": "offen, zugeordnet, rueckfrage.",
@@ -43079,6 +43120,13 @@
           },
           "remittance_info": {
             "type": "string"
+          },
+          "return_reason": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "uebernommen": {
             "default": null,

@@ -357,7 +357,7 @@
   const gruendungSetzen = (ev: SubmitEvent) => {
     ev.preventDefault()
     const alt = (gruendung?.tage ?? {}) as Record<string, string | null | undefined>
-    const tage: Record<string, unknown> = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
+    const tage: Record<string, unknown> = Object.fromEntries(['beurkundung', 'eintragung', 'start', 'erste_einstellung', 'gewerbeanzeige_am', 'voraussichtliche_steuer', 'start_kind', 'previous_year_vat', 'earlier_activity_start'].map((k) => [k, gt[k] ?? alt[k] ?? '']).filter(([, v]) => v))
     const vorher = gt.already_unternehmer ?? (alt.already_unternehmer == null ? '' : String(alt.already_unternehmer))
     if (vorher) tage.already_unternehmer = vorher === 'true'
     tun(() => command('formation.start', tage as never), t('toast.gespeichert')).then(() => (gt = {}))
@@ -796,6 +796,11 @@
         {#if eun}
           <!-- Whether the person was an Unternehmer before decides the founder rule (vw-gruend-019). -->
           <label class="field"><span>{t('vw.g2.vorher')}</span><select data-testid="gruendung-vorher" value={g.tage.already_unternehmer == null ? '' : String(g.tage.already_unternehmer)} onchange={(e) => (gt.already_unternehmer = e.currentTarget.value)}><option value="">{t('vw.g2.beginn.offen')}</option><option value="false">{t('vw.g2.vorher.nein')}</option><option value="true">{t('vw.g2.vorher.ja')}</option></select></label>
+          {#if (gt.already_unternehmer ?? String(g.tage.already_unternehmer)) === 'true' || (gt.start_kind ?? g.tage.start_kind) === 'relocation'}
+            <!-- Without a Neugründungsfall the previous year of the whole enterprise decides, its own input (vw-gruend-020). -->
+            <label class="field"><span use:tip={t('vw.g2.vorjahr.tip')}>{t('vw.g2.vorjahr')}</span><input inputmode="decimal" data-testid="gruendung-vorjahr" value={g.tage.previous_year_vat ?? ''} oninput={(e) => (gt.previous_year_vat = e.currentTarget.value.replace(/\./g, '').replace(',', '.'))} /></label>
+            <label class="field"><span>{t('vw.g2.frueher')}</span><input type="date" data-testid="gruendung-frueher" value={g.tage.earlier_activity_start ?? ''} oninput={(e) => (gt.earlier_activity_start = e.currentTarget.value)} /></label>
+          {/if}
         {/if}
         {#if g.in_gruendung}
           <label class="field"><span>{t('vw.g2.gewerbe')}</span><input type="date" value={g.tage.gewerbeanzeige_am ?? ''} oninput={(e) => (gt.gewerbeanzeige_am = e.currentTarget.value)} /></label>

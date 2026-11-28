@@ -11272,6 +11272,8 @@ export interface components {
             /** Format: date */
             posting_date: string;
             remittance_info: string;
+            /** @description A returned payment: the reason the bank gives (camt RtrInf). */
+            return_reason?: string | null;
             /** Format: date */
             value_date?: string | null;
         };
@@ -15997,6 +15999,12 @@ export interface components {
             beurkundung?: string | null;
             /**
              * Format: date
+             * @description The day the earlier activity began: begun in the previous year, this year is still monthly.
+             * @default null
+             */
+            earlier_activity_start?: string | null;
+            /**
+             * Format: date
              * @default null
              */
             eintragung?: string | null;
@@ -16017,6 +16025,13 @@ export interface components {
              * @default null
              */
             gewerbeanzeige_am?: string | null;
+            /**
+             * @description Einzelunternehmen of someone who was an Unternehmer before: the Umsatzsteuer of the previous
+             *     year for all Betriebe together, per its Umsatzsteuererklärung. The proposal follows it, never
+             *     `voraussichtliche_steuer`; asked while missing.
+             * @default null
+             */
+            previous_year_vat?: string | number | null;
             /**
              * Format: date
              * @default null
@@ -22675,6 +22690,11 @@ export interface components {
             /** @default null */
             remittance_info?: string | null;
             /**
+             * @description A returned payment: the reason the bank gives (such as a SEPA reason code).
+             * @default null
+             */
+            return_reason?: string | null;
+            /**
              * Format: date
              * @default null
              */
@@ -22761,6 +22781,8 @@ export interface components {
             /** Format: date */
             posting_date: string;
             remittance_info: string;
+            /** @description A returned payment: the reason the bank gives (camt RtrInf). */
+            return_reason?: string | null;
             /** @description offen, zugeordnet, rueckfrage. */
             state: string;
             /** Format: date */
@@ -23528,6 +23550,8 @@ export interface components {
              */
             posting_date?: string | null;
             remittance_info: string;
+            /** @default null */
+            return_reason?: string | null;
             /**
              * @description After the answer of bankumsaetze_vorgelegt: true taken as a new payment, false dropped as
              *     read already; None while open.
