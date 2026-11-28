@@ -324,7 +324,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Regel, Error> {
 async fn im_rahmen(ctx: &mut Ctx, r: &RegelDaten) -> Result<(), Error> {
     let registry = ctx.registry.clone();
     match registry.get(&r.aktion.command) {
-        Some(e) => decuma_mandant::richtlinie::im_rahmen(ctx, e).await,
+        Some(e) => decuma_mandant::richtlinie::im_rahmen(ctx, e, &r.aktion.payload).await,
         None => Ok(()),
     }
 }
@@ -350,10 +350,12 @@ impl Command for Anlegen {
         p.regel.pruefen(&ctx.registry.clone())?;
         crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
         im_rahmen(ctx, &p.regel).await?;
+        // It acts later within the rights of who created it (and who changes it).
+        let ersteller = decuma_mandant::richtlinie::handelnder(ctx).await?;
         let id = Uuid::new_v4();
         sqlx::query(
-            "insert into regel (mandant_id, id, name, art, ausloeser, bedingung, aktion, aktiv, erstellt_am, geaendert_am)
-             values ($1, $2, $3, $4, $5, $6, $7, false, $8, $8)",
+            "insert into regel (mandant_id, id, name, art, ausloeser, bedingung, aktion, aktiv, erstellt_am, geaendert_am, erstellt_von)
+             values ($1, $2, $3, $4, $5, $6, $7, false, $8, $8, $9)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -363,6 +365,7 @@ impl Command for Anlegen {
         .bind(p.regel.bedingung.as_ref().map(|b| json!(b)))
         .bind(json!(p.regel.aktion))
         .bind(ctx.now)
+        .bind(ersteller)
         .execute(ctx.db())
         .await?;
         lesen(ctx, id).await
@@ -394,8 +397,11 @@ impl Command for Aendern {
         p.regel.pruefen(&ctx.registry.clone())?;
         crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
         im_rahmen(ctx, &p.regel).await?;
+        // Whoever changes it becomes a co-owner: it acts with the lesser rights.
+        let geaendert_von = decuma_mandant::richtlinie::handelnder(ctx).await?;
         sqlx::query(
             "update regel set name = $2, art = $3, ausloeser = $4, bedingung = $5, aktion = $6, geaendert_am = $7,
+               geaendert_von = $8,
                pausiert_grund = case when pausiert_grund = 'schleife' then 'von_hand' else pausiert_grund end
              where id = $1",
         )
@@ -406,6 +412,7 @@ impl Command for Aendern {
         .bind(p.regel.bedingung.as_ref().map(|b| json!(b)))
         .bind(json!(p.regel.aktion))
         .bind(ctx.now)
+        .bind(geaendert_von)
         .execute(ctx.db())
         .await?;
         lesen(ctx, p.regel_id).await

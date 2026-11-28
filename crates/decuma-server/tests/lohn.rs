@@ -3328,6 +3328,9 @@ async fn payroll_filter_cost() {
         "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, erstellt_am, actor)
          select x.mandant_id, gen_random_uuid(), x.betrieb_id, n.m + row_number() over (), x.datum, 'Korrektur', x.id, now(), x.actor
          from (select * from buchung where text like 'Last %' order by nummer limit 2000) x, (select max(nummer) m from buchung) n",
+        // As autovacuum would after such an insert: statistics for the planner.
+        "analyze buchung",
+        "analyze lohn_zahlung",
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }

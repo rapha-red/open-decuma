@@ -325,31 +325,64 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 }
 
 /// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
-/// created the API-Schlüssel or the Regel (none when revoked). None when nothing limits it: the
-/// Inhaber, his keys and Regeln, the Agent, the installation.
+/// created the API-Schlüssel (none when revoked), or those a Regel acts for
+/// ([`eigentuemer_rechte`]). None when nothing limits it: the Inhaber, his keys and Regeln, the
+/// Agent, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
-        Actor::Regel { id } if matches!(target, Target::Mandant(_)) => regel_ersteller(db, *id).await?,
+        Actor::Regel { id } if matches!(target, Target::Mandant(_)) => return regel_rechte(db, *id, target).await,
         _ => None,
     };
     rechte_von(db, account, target).await
 }
 
-/// The Account a Regel acts for: whoever created it (`rule.create` in the Command-Log), through
-/// the creator of an API-Schlüssel that created it.
-async fn regel_ersteller(db: &mut PgConnection, regel: Uuid) -> Result<Option<Uuid>, Error> {
-    let actor: Option<serde_json::Value> = sqlx::query_scalar(
-        "select actor from command_log where command = 'rule.create' and result->>'rule_id' = $1
-         order by seq limit 1",
-    )
-    .bind(regel.to_string())
-    .fetch_optional(&mut *db)
-    .await?;
-    Ok(match actor.and_then(|a| serde_json::from_value::<Actor>(a).ok()) {
-        Some(Actor::Human { account_id }) => Some(account_id.0),
-        Some(Actor::ApiSchluessel { id }) => schluessel(db, id).await?.2,
+/// The rights of the people a Regel or a webhook acts for: the lesser of those who created it and
+/// who changed it last (each a co-owner). None for the Inhaber alone; without a known creator a
+/// team member's standard rights without "Sieht Lohn" (fails closed).
+pub async fn eigentuemer_rechte(
+    db: &mut PgConnection,
+    erstellt_von: Option<Uuid>,
+    geaendert_von: Option<Uuid>,
+    target: Target,
+) -> Result<Option<Rechte>, Error> {
+    let Some(ersteller) = erstellt_von else {
+        return Ok(Some(Rechte::STANDARD));
+    };
+    let a = rechte_von(db, Some(ersteller), target).await?;
+    let b = match geaendert_von {
+        Some(g) => rechte_von(db, Some(g), target).await?,
+        None => None,
+    };
+    Ok(match (a, b) {
+        (Some(a), Some(b)) => Some(Rechte {
+            verwalten: a.verwalten && b.verwalten,
+            freigabe: a.freigabe && b.freigabe,
+            lohn: a.lohn && b.lohn,
+            nur_lesen: a.nur_lesen || b.nur_lesen,
+            berater: a.berater && b.berater,
+        }),
+        (a, b) => a.or(b),
+    })
+}
+
+async fn regel_rechte(db: &mut PgConnection, regel: Uuid, target: Target) -> Result<Option<Rechte>, Error> {
+    let (e, g): (Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("select erstellt_von, geaendert_von from regel where id = $1")
+            .bind(regel)
+            .fetch_optional(&mut *db)
+            .await?
+            .unwrap_or_default();
+    eigentuemer_rechte(db, e, g, target).await
+}
+
+/// The Account the Actor of the context acts for, stored with what it creates or changes for
+/// later (a Regel, a webhook): a person, or the creator of an API-Schlüssel; none otherwise.
+pub async fn handelnder(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
+    Ok(match ctx.actor.clone() {
+        Actor::Human { account_id } => Some(account_id.0),
+        Actor::ApiSchluessel { id } => schluessel(ctx.db(), id).await?.2,
         _ => None,
     })
 }
@@ -377,8 +410,15 @@ pub struct Lohnzeile {
 /// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
 /// these Buchungen with the case of such a Bankumsatz. Aggregates (Salden, reports) count them all.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
+    // Once per query (its transaction reads one state); a Command changes the books, so reads again.
+    type Verborgen = std::collections::BTreeMap<Uuid, Lohnzeile>;
+    if let Some(v) = ctx.memo::<Verborgen>("lohn_verborgen") {
+        return Ok((*v).clone());
+    }
     let (actor, target) = (ctx.actor.clone(), ctx.target);
-    lohn_verborgen_fuer(ctx.db(), &actor, target).await
+    let v = lohn_verborgen_fuer(ctx.db(), &actor, target).await?;
+    ctx.memo_put("lohn_verborgen".into(), v.clone());
+    Ok(v)
 }
 
 /// [`lohn_verborgen`] for an Actor outside a Command (the webhook of a team member).
@@ -393,24 +433,35 @@ pub async fn lohn_verborgen_fuer(
     lohn_zeilen(db).await
 }
 
-/// Every payroll row of the Mandant, whatever the Actor may see: the filter for a recipient whose
-/// rights are unknown (a webhook without its creation in the Command-Log).
+/// Every payroll row of the Mandant, whatever the Actor may see: the filter for a recipient
+/// without "Sieht Lohn" whose rows are not read through a context (a webhook). Bank lines count
+/// when linked to a payroll Buchung or when their other side is the account an employee's net
+/// wages go to (also before they are linked).
 pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
+    // The recursive part is estimated far too large; compiling it (JIT) cost 100 times the run.
+    sqlx::query("set local jit = off").execute(&mut *db).await?;
     let rows: Vec<(Uuid, chrono::NaiveDate, String, chrono::NaiveDate)> = sqlx::query_as(
         "with recursive l(id, monat, art) as (
            select unnest(buchungen), monat, 'lauf' from lohnlauf
            union all select buchung_id, monat, split_part(schluessel, '-', 1) from lohn_zahlung
          ), h(id, monat, art) as (
            select id, monat, art from l
-           union select b.id, h.monat, h.art from buchung b join h on b.storno_von = h.id or b.korrektur_von = h.id
+           union
+           select x.id, h.monat, h.art from h cross join lateral (
+             select b.id from buchung b where b.storno_von = h.id
+             union all select b.id from buchung b where b.korrektur_von = h.id) x
+         ), u(id, monat) as (
+           select z.umsatz_id, h.monat from zuordnung z join h on h.id = z.buchung_id
+             where not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = z.id)
+           union
+           select b.id, date_trunc('month', b.buchungstag)::date from bankumsatz b
+             where b.iban in (select distinct on (k.arbeitnehmer_id) k.iban from arbeitnehmer_bankverbindung k
+                              order by k.arbeitnehmer_id, k.angelegt_am desc)
          ), alle(id, monat, art) as (
            select id, monat, art from h
            union all select beleg_id, monat, 'lauf' from lohnlauf
-           union all select z.umsatz_id, h.monat, 'bank' from zuordnung z join h on h.id = z.buchung_id
-             where not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = z.id)
-           union all select u.vorgang_id, h.monat, 'bank' from bankumsatz_vorgang u
-             join zuordnung z on z.umsatz_id = u.umsatz_id join h on h.id = z.buchung_id
-             where not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = z.id)
+           union all select id, monat, 'bank' from u
+           union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
          )
          select a.id, a.monat, a.art,
                 coalesce((select max(r.lohnzahlung) from lohnlauf r where r.monat = a.monat), a.monat)
@@ -475,10 +526,17 @@ pub async fn darf_freigeben(ctx: &mut Ctx) -> Result<bool, Error> {
 
 /// Whether the Actor of the context could run the entry itself (`not_allowed` naming the
 /// capability): what a team member sets up to run later (a Regel) stays within their rights.
-pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry) -> Result<(), Error> {
+pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry, payload: &serde_json::Value) -> Result<(), Error> {
     let (actor, target) = (ctx.actor.clone(), ctx.target);
     match grenze(ctx.db(), &actor, target).await? {
-        Some(rechte) => recht_pruefen(entry, &rechte),
+        Some(rechte) => {
+            recht_pruefen(entry, &rechte)?;
+            // Nor a payroll row it names, without "Sieht Lohn" (as its own Command).
+            if !rechte.lohn {
+                lohn_ids_pruefen(ctx.db(), &actor, target, payload).await?;
+            }
+            Ok(())
+        }
         None => Ok(()),
     }
 }
@@ -672,13 +730,13 @@ impl Policy for Richtlinie {
                     }
                 }
             }
-            // A Regel acts within the rights of the person who created it, as a key does.
-            let ersteller = if kind == "regel" {
-                regel_ersteller(db, id).await?
+            // A Regel acts within the rights of those it acts for, as a key does.
+            let rechte = if kind == "regel" {
+                regel_rechte(db, id, target).await?
             } else {
                 None
             };
-            if let Some(rechte) = rechte_von(db, ersteller, target).await? {
+            if let Some(rechte) = rechte {
                 recht_pruefen(entry, &rechte)?;
                 if !rechte.lohn {
                     lohn_ids_pruefen(db, actor, target, payload).await?;
