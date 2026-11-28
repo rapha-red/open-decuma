@@ -225,3 +225,81 @@ test('Verwaltung: Gründung mit Übermittlungsweg (Flag eric): Decuma übermitte
   await expect(page.getByTestId('eb-weg')).toContainText('übermittelt die E-Bilanz daraus für dich')
   await keinQuerscrollen(page)
 })
+
+// #228: the statements of the estimate besides the books, typed on the screen; each one changes the
+// figure (the rules: verwaltung.rs einkommensteuer_schaetzung and the case catalog vw-sch-*). Its own
+// instance in a year the rule data of the Einkommensteuer cover.
+const UHR26 = '2026-10-15T09:00:00Z'
+const test26 = basis.extend<object, { instanz: string }>({
+  instanz: [
+    async ({}, use) => {
+      const i = await starte(['--clock', UHR26])
+      await use(i.url)
+      await i.stop()
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instanz }, use) => use(instanz),
+})
+test26('Verwaltung: Angaben zur Schätzung einer Person ändern die Schätzung', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(UHR26))
+  await konto(page)
+  const r = page.request
+  const m = (await api(r, 'commands', 'mandant.create', { display_name: 'Erika Muster', mandantenart: 'natuerliche_person', haushalt: false, persons: [{ first_name: 'Erika', last_name: 'Muster' }] })).body
+  const h = { 'Decuma-Mandant': m.mandant_id }
+  const ok = (x: { status: number; body: unknown }) => expect(x.status, JSON.stringify(x.body)).toBe(200)
+  const b = await api(r, 'commands', 'betrieb.create', { name: 'Handel', person_id: m.persons[0], taetigkeitsart: 'gewerbebetrieb' }, h)
+  ok(b)
+  ok(await api(r, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', finanzamt_land: 'NW', gewinnermittlung: 'einnahmenueberschuss' }, h))
+  ok(await api(r, 'commands', 'closing.set_input', { year: 2026, schluessel: 'hebesatz', wert: { prozent: '400' } }, h))
+  ok(await api(r, 'commands', 'tax_payment.set_estimate_input', { year: 2026, kind: 'forecast', betrieb_id: b.body.id, value: { profit: '60000' } }, h))
+  ok(await api(r, 'commands', 'tax_payment.set_estimate_input', { year: 2026, kind: 'prepayments', value: { fixed: false } }, h))
+
+  await page.goto('/#/steuern/verwaltung/zahlungen')
+  const summe = page.getByTestId('est-summe')
+  await expect(summe).toBeVisible()
+  // The mandate list of a person: Einkommensteuer, never Körperschaftsteuer (#229).
+  await expect(page.getByTestId('mandate')).toContainText('Einkommensteuer')
+  await expect(page.getByTestId('mandate')).not.toContainText('Körperschaftsteuer')
+  let vorher = await summe.innerText()
+  const geaendert = async () => {
+    await expect(summe).not.toHaveText(vorher)
+    vorher = await summe.innerText()
+  }
+  const teil = async (id: string, f: (d: ReturnType<typeof page.getByTestId>) => Promise<void>) => {
+    const d = page.getByTestId(id)
+    if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+    await f(d)
+    await d.getByRole('button', { name: 'Speichern' }).click()
+  }
+
+  await teil('est-lohn', async (d) => {
+    await d.getByLabel('Einkünfte aus dem Lohn nach Werbungskosten im Jahr').fill('20000')
+    await d.getByLabel('Einbehaltene Lohnsteuer').fill('2500')
+  })
+  await geaendert()
+  await teil('est-vorsorge', async (d) => {
+    await d.getByLabel('Basis-Krankenversicherung').fill('6000')
+  })
+  await geaendert()
+  await teil('est-kirche', async (d) => {
+    await d.getByLabel('Mitglied einer Kirche, die Kirchensteuer erhebt').selectOption('true')
+    await d.getByLabel('Land, in dem du wohnst').selectOption('BW')
+    await d.getByLabel('Postleitzahl deines Wohnsitzes').fill('70173')
+  })
+  await geaendert()
+  // Holdings in the Betriebsvermögen: the estimate asks instead of computing; taken back, it is there again.
+  await teil('est-gewerbe', async (d) => {
+    await d.getByLabel('Der Betrieb hält Beteiligungen an Kapital- oder Personengesellschaften').check()
+  })
+  await expect(summe).toHaveCount(0)
+  await expect(page.getByText(/hält Beteiligungen an Kapital- oder Personengesellschaften: Dividenden/)).toBeVisible()
+  await expect(page.getByTestId('est-gewerbe').getByLabel('Der Betrieb hält Beteiligungen an Kapital- oder Personengesellschaften')).toBeChecked()
+  await teil('est-gewerbe', async (d) => {
+    await d.getByLabel('Der Betrieb hält Beteiligungen an Kapital- oder Personengesellschaften').uncheck()
+  })
+  await expect(summe).toHaveText(vorher)
+  await a11y(page)
+  await keinQuerscrollen(page)
+  expect(await page.locator('body').innerText()).not.toMatch(/nicht verifiziert|Steuerberater|Beratung|vorläufig/)
+})

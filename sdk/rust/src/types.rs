@@ -1673,6 +1673,9 @@ pub struct AusBelegPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ausblick {
     pub abschlusszahlungen: Vec<Erwartet>,
+    /// A natürliche Person: her statements for the year, also while a question withholds the
+    /// estimate (so they can be changed or taken back).
+    pub estimate_inputs: Vec<StoredInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hochrechnung: Option<Hochrechnung>,
     /// A natürliche Person: the estimate of the year from her books and her statements
@@ -10773,6 +10776,9 @@ pub struct Plan {
     /// The recipient per Steuerart recorded in the master data, valid today.
     pub empfaenger: Vec<Empfaenger>,
     pub rows: Vec<ZahlungsplanZeile>,
+    /// The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a
+    /// SEPA-Lastschriftmandat can be recorded for.
+    pub taxes: Vec<String>,
     /// Statutory days without amounts: the Vorauszahlungsbescheid is missing.
     pub without_amount: u64,
     pub year: i32,

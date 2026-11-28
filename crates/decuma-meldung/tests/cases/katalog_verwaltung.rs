@@ -2905,7 +2905,7 @@ fn vorauszahlung_person(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         "vw-vzp-006" => {
-            let steuern = zp::steuern(true, gewerblich);
+            let steuern = zp::steuern("natuerliche_person", gewerblich);
             if e.get("gewerbesteuer_vorauszahlung").and_then(Value::as_bool) != Some(steuern.contains(&"gewerbesteuer"))
             {
                 diff.push(format!("taxes with Vorauszahlungen {steuern:?}"));

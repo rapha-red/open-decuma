@@ -10626,6 +10626,11 @@ export interface components {
         };
         Ausblick: {
             abschlusszahlungen: components["schemas"]["Erwartet"][];
+            /**
+             * @description A natürliche Person: her statements for the year, also while a question withholds the
+             *     estimate (so they can be changed or taken back).
+             */
+            estimate_inputs: components["schemas"]["StoredInput"][];
             hochrechnung?: components["schemas"]["Hochrechnung"] | null;
             /**
              * @description A natürliche Person: the estimate of the year from her books and her statements
@@ -19567,6 +19572,11 @@ export interface components {
             /** @description The recipient per Steuerart recorded in the master data, valid today. */
             empfaenger: components["schemas"]["Empfaenger"][];
             rows: components["schemas"]["ZahlungsplanZeile"][];
+            /**
+             * @description The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a
+             *     SEPA-Lastschriftmandat can be recorded for.
+             */
+            taxes: string[];
             /**
              * Format: uint
              * @description Statutory days without amounts: the Vorauszahlungsbescheid is missing.

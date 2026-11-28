@@ -4998,6 +4998,13 @@
             },
             "type": "array"
           },
+          "estimate_inputs": {
+            "description": "A natürliche Person: her statements for the year, also while a question withholds the\nestimate (so they can be changed or taken back).",
+            "items": {
+              "$ref": "#/components/schemas/StoredInput"
+            },
+            "type": "array"
+          },
           "hochrechnung": {
             "anyOf": [
               {
@@ -5037,7 +5044,8 @@
         },
         "required": [
           "year",
-          "abschlusszahlungen"
+          "abschlusszahlungen",
+          "estimate_inputs"
         ],
         "type": "object"
       },
@@ -31761,6 +31769,13 @@
             },
             "type": "array"
           },
+          "taxes": {
+            "description": "The Steuerarten the Mandant pays, by Mandantenart and activity: those a recipient and a\nSEPA-Lastschriftmandat can be recorded for.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "without_amount": {
             "description": "Statutory days without amounts: the Vorauszahlungsbescheid is missing.",
             "format": "uint",
@@ -31776,7 +31791,8 @@
           "year",
           "rows",
           "without_amount",
-          "empfaenger"
+          "empfaenger",
+          "taxes"
         ],
         "type": "object"
       },
