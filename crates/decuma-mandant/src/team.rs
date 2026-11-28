@@ -483,6 +483,60 @@ pub struct Entzogen {
     pub schluessel_widerrufen: u64,
 }
 
+/// Ends a Zugriff of the Mandant the transaction is set to: revoked, the person's API-Schlüssel of
+/// the Mandant revoked, the link to the Mandant removed. Returns the number of keys revoked.
+async fn entziehen(ctx: &mut Ctx, zugriff_id: Uuid, account: AccountId) -> Result<u64, Error> {
+    sqlx::query("update zugriff set zustand = 'widerrufen', widerrufen_am = $2 where id = $1")
+        .bind(zugriff_id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    let n =
+        sqlx::query("update api_schluessel set widerrufen_am = $2 where erstellt_von = $1 and widerrufen_am is null")
+            .bind(account.0)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?
+            .rows_affected();
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(account.to_string())
+        .execute(ctx.db())
+        .await?;
+    sqlx::query("delete from account_mandant where account_id = $1 and mandant = $2")
+        .bind(account.0)
+        .bind(ctx.target.id())
+        .execute(ctx.db())
+        .await?;
+    Ok(n)
+}
+
+/// The person leaves a Mandant they hold a Zugriff to (their Account is deleted): the Zugriff ends
+/// as by `access.revoke`, logged in the Mandant's chain. The target stays the Account.
+pub(crate) async fn zugriff_beenden(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> Result<(), Error> {
+    let zurueck = ctx.target;
+    ctx.set_target(Target::Mandant(mandant)).await?;
+    let id: Option<Uuid> = sqlx::query_scalar("select id from zugriff where mitglied = $1 and zustand = 'erteilt'")
+        .bind(account.0)
+        .fetch_optional(ctx.db())
+        .await?;
+    let n = match id {
+        Some(id) => entziehen(ctx, id, account).await?,
+        None => 0,
+    };
+    ctx.set_target(zurueck).await?;
+    if let Some(id) = id {
+        let ergebnis = json!({ "access_id": id, "state": "widerrufen", "keys_revoked": n });
+        ctx.log_in(
+            Target::Mandant(mandant),
+            "access.revoke",
+            &json!({ "access_id": id }),
+            &ergebnis,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 pub struct Entziehen;
 
 impl Command for Entziehen {
@@ -495,28 +549,7 @@ impl Command for Entziehen {
     type Output = Entzogen;
     async fn handle(p: ZugriffId, ctx: &mut Ctx) -> Result<Entzogen, Error> {
         let z = erteilter(ctx, p.zugriff_id).await?;
-        sqlx::query("update zugriff set zustand = 'widerrufen', widerrufen_am = $2 where id = $1")
-            .bind(p.zugriff_id)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
-        let n = sqlx::query(
-            "update api_schluessel set widerrufen_am = $2 where erstellt_von = $1 and widerrufen_am is null",
-        )
-        .bind(z.account_id)
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?
-        .rows_affected();
-        sqlx::query("select set_config('decuma.account_id', $1, true)")
-            .bind(z.account_id.to_string())
-            .execute(ctx.db())
-            .await?;
-        sqlx::query("delete from account_mandant where account_id = $1 and mandant = $2")
-            .bind(z.account_id)
-            .bind(ctx.target.id())
-            .execute(ctx.db())
-            .await?;
+        let n = entziehen(ctx, p.zugriff_id, AccountId(z.account_id)).await?;
         Ok(Entzogen {
             zugriff_id: p.zugriff_id,
             zustand: "widerrufen".into(),
@@ -1421,8 +1454,7 @@ pub struct Registriert {
     pub mandant_id: MandantId,
     #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
-    // Internal: D-257
-    /// Always true: the invitation link proved the address.
+    /// Always false: the address is confirmed with the link mailed to it.
     pub email_bestaetigt: bool,
 }
 
@@ -1471,12 +1503,10 @@ impl Command for EinladungRegistrieren {
             .execute(ctx.db())
             .await?;
         crate::rechtstexte::bei_registrierung(ctx, account, p.rechtstexte_angenommen).await?;
-        // The invitation link reached the address: it counts as confirmed (D-257).
-        sqlx::query("update account set email_bestaetigt_am = $2 where account_id = $1")
-            .bind(account.0)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        // The inviter holds the invitation link as well, so it proves nothing about the address:
+        // the Account confirms it with a link of its own, as after account.register.
+        let sprache = ctx.sprache;
+        crate::email::senden(ctx, account, &email, crate::email::Art::Bestaetigung, sprache).await?;
         ctx.emit("account.registered", json!({ "account_id": account }));
         // The Mandant's log entry names the new person.
         ctx.actor = Actor::Human { account_id: account };
@@ -1485,7 +1515,7 @@ impl Command for EinladungRegistrieren {
             account_id: account,
             mandant_id: a.mandant_id,
             zugriff_id: a.zugriff_id,
-            email_bestaetigt: true,
+            email_bestaetigt: false,
         })
     }
 }

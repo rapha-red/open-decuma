@@ -1346,7 +1346,9 @@ pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) 
         ))
         .await?;
     let geheimnis = f["secret"].as_str().context("no secret")?.to_string();
-    let code = decuma_mandant::totp_code(&geheimnis, app.exec.clock.now()).context("secret")?;
+    // The step before: a code is used once, so a sign-in at the instance time stays possible.
+    let code = decuma_mandant::totp_code(&geheimnis, app.exec.clock.now() - chrono::Duration::seconds(30))
+        .context("secret")?;
     app.exec
         .execute(call(
             "account.second_factor.confirm",

@@ -11,6 +11,14 @@ use decuma_core::{Clock, SettableClock};
 use decuma_server::ratenbegrenzung::{Begrenzer, Limits, begrenzen};
 use serde_json::Value;
 
+/// Tokens of the installation's form (`<prefix>.<uuid>.<uuid>.<64 hex>`): a session, a key, an
+/// app's access token, a key of another Mandant, and a made-up one with the key's ids.
+const SITZUNG: &str = "ds.00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000002.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const SCHLUESSEL: &str = "dk.00000000-0000-4000-8000-000000000003.00000000-0000-4000-8000-000000000004.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const OAUTH: &str = "do.00000000-0000-4000-8000-000000000003.00000000-0000-4000-8000-000000000005.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+const ANDERER: &str = "dk.00000000-0000-4000-8000-000000000006.00000000-0000-4000-8000-000000000007.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+const ERFUNDEN: &str = "dk.00000000-0000-4000-8000-000000000003.00000000-0000-4000-8000-000000000004.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+
 struct S {
     url: String,
     clock: Arc<SettableClock>,
@@ -31,7 +39,14 @@ async fn start(env: &[(&str, &str)]) -> S {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
     S {
         url,
         clock,
@@ -75,12 +90,12 @@ async fn every_class_is_limited_in_the_hosted_edition() {
         ("session.sign_in", 10, None),
         ("account.register", 5, None),
         ("account.forgot_password", 5, None),
-        ("access.invite", 10, Some("ds.a.b.c")),
-        ("kontakt.senden", 5, Some("ds.a.b.c")),
-        ("rechnung.abrufen", 600, Some("dk.m.k.geheim")),
+        ("access.invite", 10, Some(SITZUNG)),
+        ("kontakt.senden", 5, Some(SITZUNG)),
+        ("rechnung.abrufen", 600, Some(SCHLUESSEL)),
         // The remote MCP endpoint per token (an app's access token too), the OAuth pages a
         // stranger can call per address; the token endpoint has no limit of its own.
-        ("/mcp", 600, Some("do.m.t.geheim")),
+        ("/mcp", 600, Some(OAUTH)),
         ("/oauth/register", 20, None),
     ];
     for (name, n, token) in faelle {
@@ -124,7 +139,7 @@ async fn the_open_edition_is_unlimited_by_default() {
         }
     }
     for _ in 0..700 {
-        assert_eq!(s.call("beleg.get", "198.51.100.1", Some("dk.m.k.geheim")).await.0, 200);
+        assert_eq!(s.call("beleg.get", "198.51.100.1", Some(SCHLUESSEL)).await.0, 200);
     }
 }
 
@@ -163,20 +178,11 @@ async fn a_stranger_cannot_lock_anyone_out() {
     assert_eq!(s.call("session.sign_in", "198.51.100.1", None).await.0, 200);
     // Two Mandanten, two keys, two counters; a made-up token with the same ids has its own.
     for _ in 0..600 {
-        s.call("beleg.get", "198.51.100.1", Some("dk.m1.k1.geheim")).await;
+        s.call("beleg.get", "198.51.100.1", Some(SCHLUESSEL)).await;
     }
-    assert_eq!(
-        s.call("beleg.get", "198.51.100.1", Some("dk.m1.k1.geheim")).await.0,
-        429
-    );
-    assert_eq!(
-        s.call("beleg.get", "198.51.100.1", Some("dk.m2.k2.anders")).await.0,
-        200
-    );
-    assert_eq!(
-        s.call("beleg.get", "203.0.113.9", Some("dk.m1.k1.erfunden")).await.0,
-        200
-    );
+    assert_eq!(s.call("beleg.get", "198.51.100.1", Some(SCHLUESSEL)).await.0, 429);
+    assert_eq!(s.call("beleg.get", "198.51.100.1", Some(ANDERER)).await.0, 200);
+    assert_eq!(s.call("beleg.get", "203.0.113.9", Some(ERFUNDEN)).await.0, 200);
 }
 
 /// Authorizing and registering share the address counter of class OAuth; the token endpoint,
@@ -191,4 +197,47 @@ async fn oauth_pages_count_per_address_the_token_endpoint_never() {
     for _ in 0..10 {
         assert_eq!(s.call("/oauth/token", "198.51.100.1", None).await.0, 200);
     }
+}
+
+/// A bearer that is not of the installation's token form counts for its address: made-up
+/// strings neither get a counter each nor escape the limit.
+#[tokio::test]
+async fn a_malformed_token_counts_for_its_address() {
+    let s = start(&[("DECUMA_RATE_API", "2/60")]).await;
+    assert_eq!(s.call("/mcp", "203.0.113.9", Some("erfunden-1")).await.0, 200);
+    assert_eq!(s.call("/mcp", "203.0.113.9", Some("erfunden-2")).await.0, 200);
+    assert_eq!(s.call("/mcp", "203.0.113.9", Some("erfunden-3")).await.0, 429);
+    assert_eq!(s.call("/mcp", "203.0.113.9", Some(OAUTH)).await.0, 200);
+}
+
+/// A public Command counts for its address whatever token comes with it: a well-formed but
+/// unchecked token gets no budget of its own. A signed-in Command counts per token.
+#[tokio::test]
+async fn public_commands_count_by_address_whatever_the_token() {
+    let limits = [("DECUMA_RATE_MAIL", "1/60"), ("DECUMA_RATE_CONTACT", "1/60")];
+    for name in [
+        "account.request_email_confirmation",
+        "kontakt.senden",
+        "done_for_you.request",
+    ] {
+        let s = start(&limits).await;
+        assert_eq!(s.call(name, "203.0.113.9", Some(SITZUNG)).await.0, 200, "{name}");
+        assert_eq!(s.call(name, "203.0.113.9", Some(ANDERER)).await.0, 429, "{name}");
+    }
+    let s = start(&limits).await;
+    assert_eq!(s.call("access.invite", "203.0.113.9", Some(SITZUNG)).await.0, 200);
+    assert_eq!(s.call("access.invite", "203.0.113.9", Some(ANDERER)).await.0, 200);
+}
+
+/// The address is the last hop the proxy in front (here on this machine) added, never an
+/// earlier entry the caller wrote itself.
+#[tokio::test]
+async fn the_address_is_the_last_hop_of_the_proxy() {
+    let s = start(&[("DECUMA_RATE_SIGN_IN", "1/15")]).await;
+    assert_eq!(s.call("session.sign_in", "6.6.6.6, 198.51.100.1", None).await.0, 200);
+    assert_eq!(s.call("session.sign_in", "7.7.7.7, 198.51.100.1", None).await.0, 429);
+    assert_eq!(
+        s.call("session.sign_in", "198.51.100.1, 203.0.113.9", None).await.0,
+        200
+    );
 }

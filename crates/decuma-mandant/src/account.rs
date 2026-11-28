@@ -7,7 +7,7 @@ use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token, totp_passt_ctx};
+use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token};
 
 /// Lifetime of a session.
 pub const SITZUNG_DAUER: Duration = Duration::days(14);
@@ -323,8 +323,21 @@ impl Command for Anmelden {
                     .next("Repeat the sign-in with the code of your authenticator app or a recovery code in code.")
                     .next_de("Gib den Code deiner Authenticator-App oder einen Wiederherstellungscode ein."));
             };
-            let ok =
-                totp.as_deref().is_some_and(|s| totp_passt_ctx(ctx, s, code)) || code_einloesen(ctx, id, code).await?;
+            // A code signs in once (RFC 6238 section 5.2): its step must lie after the last used.
+            let schritt = totp.as_deref().and_then(|s| crate::totp_schritt_ctx(ctx, s, code));
+            let frisch = match schritt {
+                Some(s) => sqlx::query(
+                    "update account set totp_schritt = $2 where account_id = $1 and coalesce(totp_schritt, -1) < $2",
+                )
+                .bind(id.0)
+                .bind(s)
+                .execute(ctx.db())
+                .await?
+                .rows_affected()
+                    == 1,
+                None => false,
+            };
+            let ok = frisch || code_einloesen(ctx, id, code).await?;
             if !ok {
                 fehler_merken(ctx, Some(id)).await;
                 return Err(code_wrong());
@@ -367,6 +380,50 @@ pub struct MitCodePayload {
 /// mail a reset link. The code is used up; every session ends; the second factor stays. Unknown
 /// address and wrong code read alike and count as failed sign-ins.
 pub struct PasswortMitCode;
+
+/// After a reset of the password (link or recovery code), whoever held the Account before holds
+/// nothing of it: every session ends, every API-Schlüssel the Account created (and with it every
+/// OAuth connection) is revoked, every open reset link expires. The target stays the Account.
+pub(crate) async fn zugaenge_beenden(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
+    sqlx::query("update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null")
+        .bind(account.0)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    sqlx::query(
+        "update email_link set gueltig_bis = $2 where account_id = $1 and art = 'passwort' and eingeloest_am is null and gueltig_bis > $2",
+    )
+    .bind(account.0)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    let mandanten: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant where account_id = $1")
+        .bind(account.0)
+        .fetch_all(ctx.db())
+        .await?;
+    // Each revocation stands in the Mandant's Command-Log as one by hand would, by the person.
+    let zurueck = std::mem::replace(&mut ctx.actor, Actor::Human { account_id: account });
+    for m in mandanten {
+        sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+            .bind(m.to_string())
+            .execute(ctx.db())
+            .await?;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "update api_schluessel set widerrufen_am = $2 where erstellt_von = $1 and widerrufen_am is null returning id",
+        )
+        .bind(account.0)
+        .bind(ctx.now)
+        .fetch_all(ctx.db())
+        .await?;
+        for id in ids {
+            let id = serde_json::json!({ "id": id });
+            ctx.log_in(Target::Mandant(MandantId(m)), "api_key.revoke", &id, &id)
+                .await?;
+        }
+    }
+    ctx.actor = zurueck;
+    Ok(())
+}
 
 impl Command for PasswortMitCode {
     const NAME: &'static str = "account.reset_password_with_recovery_code";
@@ -417,10 +474,7 @@ impl Command for PasswortMitCode {
             .bind(passwort_hash(&p.neues_passwort)?)
             .execute(ctx.db())
             .await?;
-        sqlx::query("update sitzung set beendet_am = $1 where beendet_am is null")
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        zugaenge_beenden(ctx, id).await?;
         Ok(Ok_ { ok: true })
     }
 }
@@ -575,6 +629,15 @@ impl Command for PasswortAendern {
             .bind(passwort_hash(&p.neues_passwort)?)
             .execute(ctx.db())
             .await?;
+        // Whoever knew the old password keeps no session; this one stays.
+        sqlx::query(
+            "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
+        )
+        .bind(account.0)
+        .bind(ctx.now)
+        .bind(ctx.session)
+        .execute(ctx.db())
+        .await?;
         Ok(Ok_ { ok: true })
     }
 }
@@ -660,11 +723,13 @@ impl Command for ZweiterFaktorBestaetigen {
             .bind(account.0)
             .fetch_one(ctx.db())
             .await?;
-        if !geheimnis.is_some_and(|g| totp_passt_ctx(ctx, &g, &p.code)) {
+        // The code is used up as at sign-in: its step is the last used of the new secret.
+        let Some(schritt) = geheimnis.and_then(|g| crate::totp_schritt_ctx(ctx, &g, &p.code)) else {
             return Err(Error::new(Code::Validation, "the code does not match").de("Der Code stimmt nicht."));
-        }
-        sqlx::query("update account set totp_aktiv = true where account_id = $1")
+        };
+        sqlx::query("update account set totp_aktiv = true, totp_schritt = $2 where account_id = $1")
             .bind(account.0)
+            .bind(schritt)
             .execute(ctx.db())
             .await?;
         // A session that never presented the factor must not pass a marked Command: every other
@@ -687,8 +752,8 @@ pub struct Geloescht {
     pub mandanten: Vec<Uuid>,
 }
 
-/// Deletes the Account with every Mandant it owns. Its own chain goes with it; the tombstone
-/// keeps the last hash.
+/// Deletes the Account with every Mandant it owns; a Zugriff to another's Mandant ends as by
+/// `access.revoke`. Its own chain goes with it; the tombstone keeps the last hash.
 pub struct AccountLoeschen;
 
 impl Command for AccountLoeschen {
@@ -704,12 +769,20 @@ impl Command for AccountLoeschen {
     async fn handle(p: NurPasswort, ctx: &mut Ctx) -> Result<Geloescht, Error> {
         let account = account_of(&ctx.actor)?;
         passwort_bestaetigen(ctx, account, &p.passwort).await?;
-        let mandanten: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant where account_id = $1")
-            .bind(account.0)
-            .fetch_all(ctx.db())
-            .await?;
-        for m in &mandanten {
-            let m = MandantId(*m);
+        let zeilen: Vec<(Uuid, String)> =
+            sqlx::query_as("select mandant, art from account_mandant where account_id = $1")
+                .bind(account.0)
+                .fetch_all(ctx.db())
+                .await?;
+        let mut mandanten = vec![];
+        for (m, art) in zeilen {
+            // A Mandant the Account only has a Zugriff to stays; the Zugriff ends.
+            if art != "inhaber" {
+                crate::team::zugriff_beenden(ctx, MandantId(m), account).await?;
+                continue;
+            }
+            mandanten.push(m);
+            let m = MandantId(m);
             if !crate::mandant::export_heute(ctx, m).await? {
                 let name = crate::mandant::anzeigename(ctx, m).await?;
                 crate::mandant::kein_export(ctx, &name);

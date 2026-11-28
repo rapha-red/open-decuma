@@ -63,7 +63,24 @@ impl I {
         self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p).await
     }
     async fn mandant(&self) -> (String, String) {
-        let email = "lohn@example.org";
+        let t = self.konto("lohn@example.org").await;
+        // The Freigabe needs the second factor (ADR 0036).
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        let (s, r) = self
+            .post(
+                "/v1/commands/mandant.create",
+                Some(&t),
+                None,
+                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        (t, r["mandant_id"].as_str().unwrap().to_string())
+    }
+    /// A registered, confirmed and signed-in Account: its session token.
+    async fn konto(&self, email: &str) -> String {
         self.post(
             "/v1/commands/account.register",
             None,
@@ -88,21 +105,34 @@ impl I {
                 json!({ "email": email, "password": PASSWORT }),
             )
             .await;
-        let t = r["token"].as_str().unwrap().to_string();
-        // The Freigabe needs the second factor (ADR 0036).
-        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
-            .await
-            .unwrap();
-        let (s, r) = self
-            .post(
-                "/v1/commands/mandant.create",
-                Some(&t),
-                None,
-                json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+        r["token"].as_str().unwrap().to_string()
+    }
+    /// A team member invited with Verwalten and, if `lohn`, "Sieht Lohn", signed in: (token, access_id).
+    async fn mitglied(&self, t: &str, m: &str, email: &str, lohn: bool) -> (String, String) {
+        let e = self
+            .ok(
+                t,
+                m,
+                "access.invite",
+                json!({ "email": email, "permissions": { "verwalten": true, "lohn": lohn } }),
             )
             .await;
-        assert_eq!(s, 200, "{r}");
-        (t, r["mandant_id"].as_str().unwrap().to_string())
+        let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+        let reg = json!({ "token": token, "password": PASSWORT });
+        let (s, reg) = self.post("/v1/commands/invitation.register", None, None, reg).await;
+        assert_eq!(s, 200, "{reg}");
+        let (_, r) = self
+            .post(
+                "/v1/commands/session.sign_in",
+                None,
+                None,
+                json!({ "email": email, "password": PASSWORT }),
+            )
+            .await;
+        (
+            r["token"].as_str().unwrap().to_string(),
+            reg["access_id"].as_str().unwrap().to_string(),
+        )
     }
     async fn ende(self) {
         let _ = std::fs::remove_dir_all(&self.ablage_dir);
@@ -2750,34 +2780,9 @@ async fn attention_shows_payroll_only_to_who_sees_it() {
         json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
     )
     .await;
-    let mitglied = |email: &'static str, lohn: bool| {
-        let (i, t, m) = (&i, t.clone(), m.clone());
-        async move {
-            let e = i
-                .ok(
-                    &t,
-                    &m,
-                    "access.invite",
-                    json!({ "email": email, "permissions": { "verwalten": true, "lohn": lohn } }),
-                )
-                .await;
-            let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
-            let reg = json!({ "token": token, "password": PASSWORT });
-            assert_eq!(i.post("/v1/commands/invitation.register", None, None, reg).await.0, 200);
-            let (_, r) = i
-                .post(
-                    "/v1/commands/session.sign_in",
-                    None,
-                    None,
-                    json!({ "email": email, "password": PASSWORT }),
-                )
-                .await;
-            r["token"].as_str().unwrap().to_string()
-        }
-    };
     let (ohne, mit) = (
-        mitglied("ohne.lohn@example.org", false).await,
-        mitglied("mit.lohn@example.org", true).await,
+        i.mitglied(&t, &m, "ohne.lohn@example.org", false).await.0,
+        i.mitglied(&t, &m, "mit.lohn@example.org", true).await.0,
     );
     let lsta = |tk: String| {
         let (i, m) = (&i, m.clone());
@@ -2802,5 +2807,77 @@ async fn attention_shows_payroll_only_to_who_sees_it() {
     assert_eq!(lsta(t.clone()).await, erwartet);
     assert_eq!(lsta(mit).await, erwartet);
     assert!(lsta(ohne).await.is_empty());
+    i.ende().await;
+}
+
+/// The raw file route `GET /v1/files/{hash}` follows the same policy as every query: a foreign
+/// Account and a revoked team member get 404, and a payroll document (Entgeltbescheinigung,
+/// Lohnkonto) is absent for a member without "Sieht Lohn", by the route as by `file.get`.
+#[tokio::test]
+async fn file_route_follows_the_policy() {
+    let i = start("2026-02-03T10:00:00Z").await;
+    let (t, m) = i.mandant().await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    muster(&i, &t, &m).await;
+    i.ok(
+        &t,
+        &m,
+        "payroll_run.finalize",
+        json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
+    )
+    .await;
+    let (_, d) = i.q(&t, &m, "payroll_document.list", json!({ "year": 2026 })).await;
+    let lohn = d["documents"][0]["file"]["hash"].as_str().unwrap().to_string();
+    let r = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Rechnung\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap();
+    let beleg = r.json::<Value>().await.unwrap()["hash"].as_str().unwrap().to_string();
+    let status = |tk: String, hash: String| {
+        let (i, m) = (&i, m.clone());
+        async move {
+            i.http
+                .get(format!("{}/v1/files/{hash}", i.url))
+                .bearer_auth(tk)
+                .header("decuma-mandant", m)
+                .send()
+                .await
+                .unwrap()
+                .status()
+                .as_u16()
+        }
+    };
+    let (ohne, zugriff) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let fremd = i.konto("fremd@example.org").await;
+    assert_eq!(status(t.clone(), lohn.clone()).await, 200);
+    assert_eq!(status(ohne.clone(), beleg.clone()).await, 200);
+    assert_eq!(
+        status(ohne.clone(), lohn.clone()).await,
+        404,
+        "payroll without Sieht Lohn"
+    );
+    assert_eq!(i.q(&ohne, &m, "file.get", json!({ "hash": lohn })).await.0, 404);
+    assert_eq!(status(fremd, beleg.clone()).await, 404, "foreign Account");
+    let zip = i.ok(&ohne, &m, "beleg.export_zip", json!({})).await;
+    let zip = zip["download_url"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("/v1/files/")
+        .to_string();
+    i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff })).await;
+    assert_eq!(status(ohne.clone(), beleg).await, 404, "revoked member");
+    assert_eq!(status(ohne, zip).await, 404, "a reference made before the revocation");
     i.ende().await;
 }

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -29,9 +29,10 @@ pub enum Klasse {
     Registrierung,
     /// Password reset (link request and new password): per source address.
     Reset,
-    /// Commands that send e-mail: per signed-in caller, else per source address.
+    /// Commands that send e-mail: per signed-in caller, else per source address; a public one
+    /// (`account.request_email_confirmation`) always per source address.
     Mail,
-    /// Contact requests: per signed-in caller, else per source address.
+    /// Contact requests (public Commands): per source address.
     Kontakt,
     /// Calls with an API-Schlüssel, and the remote MCP endpoint: per key or token.
     Api,
@@ -78,7 +79,7 @@ impl Klasse {
 
     /// Whether a signed-in caller has a counter of their own (session or key), apart from the address.
     fn je_zugang(self) -> bool {
-        matches!(self, Klasse::Mail | Klasse::Kontakt | Klasse::Api)
+        matches!(self, Klasse::Mail | Klasse::Api)
     }
 }
 
@@ -88,9 +89,10 @@ pub struct Limit {
     pub minuten: i64,
 }
 
-/// The limits in force; a class without an entry is unlimited.
+/// The limits in force (a class without an entry is unlimited), and the proxies whose
+/// `X-Forwarded-For` names the caller (`DECUMA_TRUSTED_PROXIES`, CIDRs; loopback always).
 #[derive(Clone, Debug, Default)]
-pub struct Limits(HashMap<Klasse, Limit>);
+pub struct Limits(HashMap<Klasse, Limit>, Vec<(IpAddr, u8)>);
 
 impl Limits {
     pub fn aus_umgebung() -> Result<Self, String> {
@@ -118,7 +120,9 @@ impl Limits {
             };
             m.extend(limit.map(|l| (k, l)));
         }
-        Ok(Self(m))
+        let proxies = decuma_arbeit::webhook::netze_lesen(&get("DECUMA_TRUSTED_PROXIES").unwrap_or_default())
+            .map_err(|e| e.replace("DECUMA_WEBHOOK_ALLOWED_NETWORKS", "DECUMA_TRUSTED_PROXIES"))?;
+        Ok(Self(m, proxies))
     }
 
     pub fn setzen(&mut self, k: Klasse, l: Limit) {
@@ -126,8 +130,21 @@ impl Limits {
     }
 }
 
+/// The caller's address: the peer, or, when the peer is loopback or a trusted proxy, the last
+/// entry of `X-Forwarded-For` (the one that proxy added; earlier entries are the caller's own
+/// words). None without connection information.
+/// ponytail: one proxy hop; a chain of proxies would walk back while the hop is trusted.
+pub fn adresse(peer: Option<IpAddr>, xff: Option<&str>, proxies: &[(IpAddr, u8)]) -> Option<IpAddr> {
+    let peer = peer?;
+    let vertraut = peer.is_loopback() || proxies.iter().any(|n| decuma_arbeit::webhook::im_netz(peer, *n));
+    let letzter = xff
+        .and_then(|v| v.rsplit(',').next())
+        .and_then(|v| v.trim().parse().ok());
+    Some(if vertraut { letzter.unwrap_or(peer) } else { peer })
+}
+
 /// Per class and caller: the start of the window and the calls inside it.
-type Zaehler = HashMap<(Klasse, String), (DateTime<Utc>, u32)>;
+type Zaehler = HashMap<Klasse, HashMap<String, (DateTime<Utc>, u32)>>;
 
 /// Counters per class and caller: the start of the window and the calls inside it.
 pub struct Begrenzer {
@@ -137,8 +154,17 @@ pub struct Begrenzer {
     hash: RandomState,
 }
 
-/// Entries kept before expired ones are swept, and before the table is dropped.
+/// Callers kept per class: beyond, expired ones go, then the oldest tenth of the class.
 const MAX_EINTRAEGE: usize = 50_000;
+
+/// Whether a bearer has the form of a token of this installation
+/// (`<prefix>.<uuid>.<uuid>.<64 hex>`); only such a token gets a counter of its own.
+fn token_form(t: &str) -> bool {
+    ["ds", "dk", "do", "dr"]
+        .iter()
+        .find_map(|p| decuma_mandant::parse_token(t, p))
+        .is_some_and(|(_, _, s)| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
 
 impl Begrenzer {
     pub fn neu(limits: Limits, clock: Arc<dyn Clock>) -> Arc<Self> {
@@ -155,16 +181,23 @@ impl Begrenzer {
         let Some(l) = self.limits.0.get(&k) else { return Ok(()) };
         let jetzt = self.clock.now();
         let fenster = Duration::minutes(l.minuten);
-        let mut z = self.zaehler.lock().unwrap();
-        if z.len() > MAX_EINTRAEGE {
-            let laengste = Duration::minutes(self.limits.0.values().map(|l| l.minuten).max().unwrap_or(0));
-            z.retain(|_, (a, _)| *a + laengste > jetzt);
-            // Only a flood of made-up callers gets here; forgetting beats locking real ones out.
-            if z.len() > MAX_EINTRAEGE {
-                z.clear();
+        let mut alle = self.zaehler.lock().unwrap();
+        let z = alle.entry(k).or_default();
+        if z.len() >= MAX_EINTRAEGE && !z.contains_key(wer) {
+            z.retain(|_, (a, _)| *a + fenster > jetzt);
+            // Only a flood of new callers in this class gets here: its oldest tenth goes, the
+            // other classes and the newer callers keep their counts.
+            // ponytail: O(n) once per tenth of the table; a time-ordered index if floods are common.
+            if z.len() >= MAX_EINTRAEGE {
+                let mut aelteste: Vec<(DateTime<Utc>, String)> = z.iter().map(|(w, (a, _))| (*a, w.clone())).collect();
+                let n = aelteste.len() / 10;
+                aelteste.select_nth_unstable(n);
+                for (_, w) in &aelteste[..n] {
+                    z.remove(w);
+                }
             }
         }
-        let e = z.entry((k, wer.to_string())).or_insert((jetzt, 0));
+        let e = z.entry(wer.to_string()).or_insert((jetzt, 0));
         if e.0 + fenster <= jetzt {
             *e = (jetzt, 0);
         }
@@ -185,20 +218,15 @@ impl Begrenzer {
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(str::trim);
         // The whole token, not its Mandant or Account part: whoever invents a token counts for
-        // themselves and cannot use up the budget of the real one.
-        let zugang = bearer.map(|t| format!("z:{:x}", self.hash.hash_one(t)));
+        // themselves and cannot use up the budget of the real one. A bearer of another form
+        // counts for its address.
+        let zugang = bearer
+            .filter(|t| token_form(t))
+            .map(|t| format!("z:{:x}", self.hash.hash_one(t)));
+        // `pruefen` has put the resolved address there.
         let adresse = || {
-            let xff = req
-                .headers()
-                .get("x-forwarded-for")
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| v.split(',').next())
-                .map(|v| v.trim().to_string());
-            let peer = req
-                .extensions()
-                .get::<ConnectInfo<SocketAddr>>()
-                .map(|c| c.0.ip().to_string());
-            format!("a:{}", xff.or(peer).unwrap_or_default())
+            let a = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok());
+            format!("a:{}", a.unwrap_or_default())
         };
         let mut v = vec![];
         if let Some(name) = pfad.strip_prefix("/v1/commands/") {
@@ -213,7 +241,12 @@ impl Begrenzer {
                 _ => None,
             };
             if let Some(k) = k {
-                let wer = if k.je_zugang() { zugang.clone() } else { None };
+                let oeffentlich = name == "account.request_email_confirmation";
+                let wer = if k.je_zugang() && !oeffentlich {
+                    zugang.clone()
+                } else {
+                    None
+                };
                 v.push((k, wer.unwrap_or_else(adresse)));
             }
         }
@@ -221,7 +254,12 @@ impl Begrenzer {
             v.push((Klasse::Oauth, adresse()));
         }
         if let Some(t) = bearer.filter(|t| (t.starts_with("dk.") && pfad.starts_with("/v1/")) || pfad == "/mcp") {
-            v.push((Klasse::Api, format!("z:{:x}", self.hash.hash_one(t))));
+            let wer = if token_form(t) {
+                format!("z:{:x}", self.hash.hash_one(t))
+            } else {
+                adresse()
+            };
+            v.push((Klasse::Api, wer));
         }
         v
     }
@@ -259,7 +297,15 @@ fn verweigert(sekunden: i64, sprache: Sprache) -> Response {
         .into_response()
 }
 
-async fn pruefen(State(b): State<Arc<Begrenzer>>, req: Request, next: Next) -> Response {
+async fn pruefen(State(b): State<Arc<Begrenzer>>, mut req: Request, next: Next) -> Response {
+    // Every later reader (the limiter, the sign-in throttle of auth) sees only the resolved address.
+    let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+    let xff = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    let a = adresse(peer, xff, &b.limits.1);
+    req.headers_mut().remove("x-forwarded-for");
+    if let Some(v) = a.and_then(|a| HeaderValue::from_str(&a.to_string()).ok()) {
+        req.headers_mut().insert("x-forwarded-for", v);
+    }
     for (k, wer) in b.zuordnen(&req) {
         if let Err(s) = b.zaehlen(k, &wer) {
             let sprache = decuma_api::accept_language(req.headers()).unwrap_or_default();
@@ -272,4 +318,39 @@ async fn pruefen(State(b): State<Arc<Begrenzer>>, req: Request, next: Next) -> R
 /// Puts the limiter in front of every route of `router`, the ones a build adds included.
 pub fn begrenzen(router: Router, b: Arc<Begrenzer>) -> Router {
     router.layer(middleware::from_fn_with_state(b, pruefen))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// X-Forwarded-For counts only from loopback or a configured proxy, and then its last hop.
+    #[test]
+    fn forwarded_for_only_from_a_trusted_proxy() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let proxy = [(ip("10.0.0.2"), 32)];
+        let von = |peer: &str, xff: &str| adresse(Some(ip(peer)), Some(xff), &proxy).unwrap().to_string();
+        assert_eq!(von("203.0.113.5", "198.51.100.1"), "203.0.113.5");
+        assert_eq!(von("127.0.0.1", "6.6.6.6, 198.51.100.1"), "198.51.100.1");
+        assert_eq!(von("10.0.0.2", "6.6.6.6, 198.51.100.1"), "198.51.100.1");
+        assert_eq!(von("10.0.0.3", "198.51.100.1"), "10.0.0.3");
+        assert_eq!(von("127.0.0.1", "kein-ip"), "127.0.0.1");
+        assert_eq!(adresse(None, Some("198.51.100.1"), &proxy), None);
+    }
+
+    /// A flood of made-up callers in one class never frees a caller refused in another.
+    #[test]
+    fn a_flood_never_frees_a_refused_caller() {
+        let mut l = Limits::default();
+        l.setzen(Klasse::Anmeldung, Limit { max: 1, minuten: 15 });
+        l.setzen(Klasse::Api, Limit { max: 600, minuten: 1 });
+        let clock = Arc::new(decuma_core::SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap()));
+        let b = Begrenzer::neu(l, clock);
+        assert!(b.zaehlen(Klasse::Anmeldung, "a:203.0.113.9").is_ok());
+        assert!(b.zaehlen(Klasse::Anmeldung, "a:203.0.113.9").is_err());
+        for n in 0..=MAX_EINTRAEGE {
+            assert!(b.zaehlen(Klasse::Api, &format!("z:{n}")).is_ok());
+        }
+        assert!(b.zaehlen(Klasse::Anmeldung, "a:203.0.113.9").is_err());
+    }
 }

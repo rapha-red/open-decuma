@@ -403,10 +403,7 @@ impl Command for PasswortZuruecksetzen {
             .await?;
         // The link reached the address, so it is confirmed.
         bestaetigt_setzen(ctx, account).await?;
-        sqlx::query("update sitzung set beendet_am = $1 where beendet_am is null")
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        crate::account::zugaenge_beenden(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
 }
