@@ -1292,6 +1292,10 @@ async fn search_cases() {
             ms.push(t0.elapsed().as_millis());
         }
     }
+    // per query: the slowest of its four runs
+    for (n, c) in ms.chunks(4).enumerate() {
+        println!("search ms {n}: {c:?}");
+    }
     ms.sort();
     let p95 = ms[ms.len() * 95 / 100 - 1];
     println!("search p95 {p95} ms over {} queries", ms.len());

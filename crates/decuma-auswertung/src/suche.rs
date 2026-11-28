@@ -123,21 +123,21 @@ fn datum(t: &str) -> Option<NaiveDate> {
 fn objekte(basis: &str) -> String {
     format!(
         "with e as ({basis}),
+         q as (select plainto_tsquery('german', $1) as q),
+         v as (select e.*, to_tsvector('german', hay) as v from e),
          m as (
-           select e.*, case
+           select v.*, case
              when exists (select 1 from unnest(refs) r where lower(r) = $2)
                or ($8::bigint is not null and nr = $8)
                or ($5::numeric is not null and betrag >= $5 and betrag < $6)
                or ($7::date is not null and tag = $7) then 0
              when name ilike $3 or exists (select 1 from unnest(refs) r where r ilike $3) then 1
-             when not exists (select 1 from unnest($4::text[]) w where hay not ilike w)
-               or to_tsvector('german', hay) @@ plainto_tsquery('german', $1) then 2
-           end as stufe
-           from e)
+             when not exists (select 1 from unnest($4::text[]) w where hay not ilike w) or v @@ q.q then 2
+           end as stufe, ts_rank(v, q.q) as rang
+           from v, q)
          select id, line, tag, betrag, count(*) over (), stufe, href
          from m where stufe is not null
-         order by stufe, ts_rank(to_tsvector('german', hay), plainto_tsquery('german', $1)) desc,
-                  tag desc nulls last, ord desc nulls last
+         order by stufe, rang desc, tag desc nulls last, ord desc nulls last
          limit $9"
     )
 }
