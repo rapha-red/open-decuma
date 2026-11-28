@@ -1,6 +1,6 @@
-# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/format-orakel.toml` of the knowledge base (commit in
-# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
-# not ported, read it in the catalog by id.
+# Ported by scripts/katalog-port.py from `testfaelle/rechnungen/format-orakel.toml` of the knowledge base at commit
+# 0f0203a (leakguard: allow), this file only; the other files of the folder stay at QUELLE. Ids, given facts and expected
+# values unchanged; the prose is not ported, read it in the catalog by id.
 
 [[fall]]
 id = "re-format-001"
@@ -21,10 +21,10 @@ erwartet = { ergebnis = [{ nr = 1, ergebnis = "angenommen" }, { nr = 2, ergebnis
 [[fall]]
 id = "re-format-003"
 quelle_kb = "kb/accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, Abschnitt „7.3 UBL-Datei der Standardrechnung“ (Gegenprobe)"
-norm = "EN 16931: BR-CO-17, BR-S-09"
+norm = "EN 16931: BR-CO-14, BR-CO-17, BR-S-09"
 orakel = "KoSIT Validator 1.6.3, Konfiguration XRechnung 2026-08-31"
-gegeben = { beispiel = "Standardrechnung nach Abschnitt 7.2 der kb", mutation = { feld = "Steuerbetrag", statt = "209.00", geschrieben = "210.50" } }
-erwartet = { ergebnis = "zurückgewiesen", regeln = ["BR-CO-17", "BR-S-09"] }
+gegeben = { beispiel = "Standardrechnung nach Abschnitt 7.2 der kb", mutation = { feld = "BT-117 Steuerbetrag der Aufschlüsselung (BT-110 unverändert)", statt = "209.00", geschrieben = "210.50" } }
+erwartet = { ergebnis = "zurückgewiesen", regeln = ["BR-CO-14", "BR-CO-17", "BR-S-09"] }
 
 [[fall]]
 id = "re-format-004"

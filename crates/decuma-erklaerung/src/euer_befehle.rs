@@ -64,6 +64,8 @@ struct Regeln {
     finanzamt: Option<(String, u32, u32)>,
     einkunftsart: (u32, u32, u32),
     anlage: (u32, u32),
+    /// The line of Arbeitsmittel, where typical work clothing stands (euer_nachtrag_2).
+    arbeitsmittel: Option<u32>,
 }
 
 fn regeln_aus(e: &[Value], kr: &str) -> Option<Regeln> {
@@ -91,6 +93,7 @@ fn regeln_aus(e: &[Value], kr: &str) -> Option<Regeln> {
             .and_then(|x| Some((x["konto"].as_str()?.to_string(), n(x, "abfluss")?, n(x, "zufluss")?))),
         einkunftsart: (n(ea, "zeile")?, n(ea, "freiberuflich")?, n(ea, "gewerbebetrieb")?),
         anlage: (n(an, "linear")?, n(an, "gwg")?),
+        arbeitsmittel: typ("arbeitsmittel").next().and_then(|x| n(x, "zeile")),
     })
 }
 
@@ -253,11 +256,20 @@ pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<
                 if art != "ertrag" && art != "aufwand" {
                     continue;
                 }
-                let zeile = rg
-                    .konten
-                    .get(&(k.clone(), st.clone()))
-                    .or(rg.konten.get(&(k.clone(), None)))
-                    .copied()
+                // Typical work clothing (the person's answer at capture) is an Arbeitsmittel; only a
+                // capture whose rows are all clothing, so no other expense moves with it.
+                let kleidung = (art == "aufwand"
+                    && erfassung.as_ref().is_some_and(|e| {
+                        e["typical_work_clothing"] == Value::Bool(true)
+                            && e["belegdaten"]["rows"]
+                                .as_array()
+                                .is_some_and(|r| r.iter().all(|x| x["category"] == "kleidung"))
+                    }))
+                .then_some(rg.arbeitsmittel)
+                .flatten();
+                let zeile = kleidung
+                    .or_else(|| rg.konten.get(&(k.clone(), st.clone())).copied())
+                    .or(rg.konten.get(&(k.clone(), None)).copied())
                     .or_else(|| {
                         angaben
                             .get(&format!("zeile.{k}"))

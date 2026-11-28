@@ -754,7 +754,8 @@ fn eigene_werbungskosten(p: &Parameter, h: &v::Person) -> Result<Decimal, decuma
         + h.arbeitsmittel
         + h.fortbildung
         + h.kontofuehrung
-        + h.weitere_werbungskosten)
+        + h.weitere_werbungskosten
+        + h.union_dues)
 }
 
 pub struct AngabeEntfernen;

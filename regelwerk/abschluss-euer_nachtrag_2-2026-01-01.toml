@@ -1,0 +1,67 @@
+# Nachtrag 2 to `abschluss euer` 2026 (fix30): typical work clothing (Kategorie kleidung, answered as
+# typical work clothing) stands in the line "Arbeitsmittel", Zeile 52, without asking for the line (kb
+# einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, "Typische Berufskleidung" and "Folgen für die
+# Software"; case est-ba-018); the Konten of kontenrahmen skr04_nachtrag_8 with a fixed line: the costs of a
+# häusliches Arbeitszimmer (6348, 6349 and the Abschreibung 6223) are room costs of Zeile 66, split by the
+# rules of the home office; other not deductible expenses (6968, Geldbußen) stand in Zeile 68 "nicht
+# abziehbar"; gifts not deductible (6620) in Zeile 63 with the other gifts, split per recipient (kb
+# accounting/konten-je-funktion-skr03-skr04.md; kb einkommensteuer/arbeitszimmer-und-tagespauschale.md).
+art = "abschluss"
+kennung = "euer_nachtrag_2"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true # line numbers of the Anlage EÜR 2026 and the Konten through the kb documents named above
+zweite_ableitung = true # est-ba-018
+golden_tests = false
+
+[[eintrag]]
+schluessel = "arbeitsmittel"
+typ = "arbeitsmittel"
+zeile = 52
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 52 (Arbeitsmittel); § 9 Abs. 1 Satz 3 Nr. 6 EStG; H 4.7 EStH (Berufskleidung)"
+
+[[eintrag]]
+schluessel = "skr04.6348"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6348"
+zeile = 66
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 66 (häusliches Arbeitszimmer); § 4 Abs. 5 Satz 1 Nr. 6b, Abs. 7 EStG"
+
+[[eintrag]]
+schluessel = "skr04.6349"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6349"
+zeile = 66
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 66 (häusliches Arbeitszimmer); § 4 Abs. 5 Satz 1 Nr. 6b, Abs. 7 EStG"
+
+[[eintrag]]
+schluessel = "skr04.6223"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6223"
+zeile = 66
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 66 (Abschreibung des Arbeitszimmers); § 4 Abs. 5 Satz 1 Nr. 6b EStG"
+
+[[eintrag]]
+schluessel = "skr04.6968"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6968"
+zeile = 68
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 68 (sonstige beschränkt abziehbare Betriebsausgaben, Spalte nicht abziehbar); § 4 Abs. 5 Satz 1 Nr. 8 EStG"
+
+[[eintrag]]
+schluessel = "skr04.6620"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "6620"
+zeile = 63
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 63 (Geschenke); § 4 Abs. 5 Satz 1 Nr. 1, Abs. 7 EStG"

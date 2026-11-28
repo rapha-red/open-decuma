@@ -1,0 +1,38 @@
+# Nachtrag 1 to einkommensteuer veranlagung 2026 (regelwerk/README.md, "Nachtrag"; fix30). (1) The limit of
+# § 25 Abs. 1 Nr. 1 GewStDV above which a Gewerbesteuererklärung is due, compared with the Gewerbeertrag
+# of § 7 GewStG before the rounding of § 11 GewStG (kb jahresabschluss/feststellung-gewinnverteilung-
+# personengesellschaft.md, "Ergebnis", Regel 12; cases ja-fest-018, -020, -021). Read by the
+# Feststellungserklärung (decuma_erklaerung::feststellung_befehle) together with gewerbe.freibetrag.
+# (2) Whether union dues are deducted besides the Arbeitnehmer-Pauschbetrag: § 9a Satz 3 EStG in the
+# version from VZ 2026 (§ 52 Abs. 1 EStG); before, they are ordinary Werbungskosten inside the
+# Pauschbetrag (kb einkommensteuer/anlage-n-arbeitnehmer.md, "Werbungskosten, Übersicht"; cases
+# est-n-009 to -011). Read by decuma_einkommensteuer::abzuege::werbungskosten_n.
+art = "einkommensteuer"
+kennung = "veranlagung_nachtrag_1"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html"
+abgerufen_am = 2026-11-27
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # testfaelle/jahresabschluss/feststellung.toml, testfaelle/einkommensteuer/anlage-n.toml
+golden_tests = false
+
+[[eintrag]]
+schluessel = "gewerbesteuererklaerung"
+norm = "§ 25 Abs. 1 Nr. 1 GewStDV"
+wert = { gewerbeertrag_ueber = "24500" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/gewstdv_1955/__25.html"
+abgerufen_am = 2026-11-27
+
+[[eintrag]]
+schluessel = "werbungskosten_9a"
+norm = "§ 9a Satz 3 EStG (Fassung ab VZ 2026); § 9 Abs. 1 Satz 3 Nr. 3 EStG"
+wert = { gewerkschaft_neben_pauschbetrag = true }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__9a.html"
+abgerufen_am = 2026-11-27

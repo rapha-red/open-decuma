@@ -5,3 +5,8 @@
 id = "est-offen-021"
 urteil = "nicht_vergleichbar"
 herleitung = "The Einnahmenüberschussrechnung is produced as lines of the Anlage EÜR 2026 with both columns of Zeilen 63 to 68; no Kennzahl of the electronic record is emitted, so there is no column-to-Kennzahl assignment the engine could withhold. It becomes a case once the record of the Anlage EÜR is written."
+
+[[abweichung]]
+id = "est-ba-018"
+urteil = "nicht_gebaut"
+herleitung = "The 2026 lines (Zeile 52 Arbeitsmittel, Zeile 58 Vorsteuer) pass; the Anlage EÜR 2025 lines (Zeile 51, 57) need the rule data abschluss euer 2025 (issue #222, branch od222)."

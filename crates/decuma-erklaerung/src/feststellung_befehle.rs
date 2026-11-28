@@ -18,7 +18,7 @@ use decuma_meldung::tx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::feststellung::{self as fe, Anlage, Beteiligter, Eingabe, Einordnung, Herkunft, Zahlung};
+use crate::feststellung::{self as fe, Anlage, Beteiligter, Eingabe, Einordnung, Gewerbe, Herkunft, Zahlung};
 use crate::jahr_meldung::{Berechnung, Frage, Zeile, zwei};
 
 pub const FESTSTELLUNG: &str = "feststellungserklaerung";
@@ -31,6 +31,13 @@ pub const ANGABEN: &[&str] = &[
     "schuldzinsen",
     "schuldzinsen_anlagevermoegen",
     "ergaenzungsbilanz",
+    // § 35 EStG without a recorded Bescheid (kb, Regel 12).
+    "messbetrag",
+    "gewerbesteuer",
+    "gewerbeertrag",
+    "fehlbetraege_vorjahr",
+    "gewerbesteuererklaerung_verlangt",
+    "gewerbesteuererklaerung",
 ];
 
 /// Angabe `gewinnverteilung`: the general key per Gesellschafter with its origin and the
@@ -66,7 +73,13 @@ pub fn angabe_pruefen(zeile: &str, wert: &Value) -> Result<(), Error> {
                 "Gib den Schlüssel je Gesellschafter mit seiner Herkunft an.",
             ),
         },
-        "gesellschafterwechsel" | "ergaenzungsbilanz" if !wert.is_boolean() => {
+        "gesellschafterwechsel"
+        | "ergaenzungsbilanz"
+        | "fehlbetraege_vorjahr"
+        | "gewerbesteuererklaerung_verlangt"
+        | "gewerbesteuererklaerung"
+            if !wert.is_boolean() =>
+        {
             falsch("answer with true or false", "Antworte mit ja oder nein.")
         }
         z if z.starts_with("zahlung.") => match serde_json::from_value::<ZahlungEinordnung>(wert.clone()) {
@@ -76,10 +89,12 @@ pub fn angabe_pruefen(zeile: &str, wert: &Value) -> Result<(), Error> {
                 "Gib an, an welchen Gesellschafter die Zahlung ging und wie sie einzuordnen ist.",
             ),
         },
-        "schuldzinsen" | "schuldzinsen_anlagevermoegen" => match wert.as_str().map(str::parse::<Betrag>) {
-            Some(Ok(b)) if b >= Betrag::ZERO => Ok(()),
-            _ => falsch("state an amount", "Gib einen Betrag an."),
-        },
+        "schuldzinsen" | "schuldzinsen_anlagevermoegen" | "messbetrag" | "gewerbesteuer" | "gewerbeertrag" => {
+            match wert.as_str().map(str::parse::<Betrag>) {
+                Some(Ok(b)) if b >= Betrag::ZERO => Ok(()),
+                _ => falsch("state an amount", "Gib einen Betrag an."),
+            }
+        }
         z if z.starts_with("ergaenzung.") && wert.as_str().map(str::parse::<Betrag>).is_none_or(|b| b.is_err()) => {
             falsch("state an amount", "Gib einen Betrag an.")
         }
@@ -120,14 +135,39 @@ fn frage(k: &str, namen: &BTreeMap<String, String>, sp: Sprache) -> (String, Str
             "Gibt es für einen Gesellschafter eine Ergänzungsbilanz (oder Anlage ER)?".into(),
             "Anlage FE-G, Zeile 104",
         ),
-        "messbescheid" => (
-            "Record the Gewerbesteuermessbescheid of the year (bescheid.record, steuerart gewerbesteuer): the Messbetrag comes from it. The shares in percent are shown already.".into(),
-            "Erfasse den Gewerbesteuermessbescheid des Jahres: der Messbetrag stammt aus ihm. Die Anteile in Prozent stehen schon fest.".into(),
-            "§ 35 Abs. 2 und 3 EStG",
+        "messbetrag" => (
+            "Record the Gewerbesteuermessbescheid of the year (bescheid.record, steuerart gewerbesteuer), or state the Messbetrag of the Gewerbesteuererklärung of the same year (messbetrag). If the Gewerbeertrag rounded down to full 100 Euro does not exceed the Freibetrag of 24,500 Euro, state the Gewerbeertrag instead (gewerbeertrag): the Messbetrag is then zero. The shares in percent are shown already.".into(),
+            "Erfasse den Gewerbesteuermessbescheid des Jahres oder gib den Messbetrag aus der Gewerbesteuererklärung desselben Jahres an. Liegt der auf volle 100 Euro abgerundete Gewerbeertrag nicht über dem Freibetrag von 24.500 Euro, gib stattdessen den Gewerbeertrag an: dann ist der Messbetrag null. Die Anteile in Prozent stehen schon fest.".into(),
+            "§ 35 Abs. 2 und 3 EStG; § 11 Abs. 1 Satz 3 Nr. 1 GewStG",
+        ),
+        "fehlbetraege_vorjahr" => (
+            "Were vortragsfähige Fehlbeträge of the Gewerbesteuer gesondert festgestellt at the end of the prior year?".into(),
+            "Sind zum Schluss des Vorjahrs vortragsfähige Fehlbeträge der Gewerbesteuer gesondert festgestellt worden?".into(),
+            "§ 25 Abs. 1 Nr. 6 GewStDV",
+        ),
+        "gewerbesteuererklaerung_verlangt" => (
+            "Did the Finanzamt ask for a Gewerbesteuererklärung of the year?".into(),
+            "Hat das Finanzamt eine Gewerbesteuererklärung für das Jahr verlangt?".into(),
+            "§ 25 Abs. 1 Nr. 7 GewStDV",
+        ),
+        "gewerbesteuererklaerung.gewerbeertrag" => (
+            "The Gewerbeertrag exceeds 24,500 Euro; then a Gewerbesteuererklärung is due, even though the Messbetrag is zero. If it is filed, record it (true); otherwise it still has to be prepared.".into(),
+            "Der Gewerbeertrag liegt über 24.500 Euro; dann ist eine Gewerbesteuererklärung abzugeben, auch wenn der Messbetrag null ist. Ist sie abgegeben, erfasse sie; sonst ist sie noch zu erstellen.".into(),
+            "§ 25 Abs. 1 Nr. 1 GewStDV",
+        ),
+        "gewerbesteuererklaerung.fehlbetraege" => (
+            "Vortragsfähige Fehlbeträge were festgestellt at the end of the prior year; then a Gewerbesteuererklärung is due, even though the Gewerbeertrag does not exceed 24,500 Euro and the Messbetrag is zero. If it is filed, record it (true); otherwise it still has to be prepared.".into(),
+            "Zum Schluss des Vorjahrs sind vortragsfähige Fehlbeträge festgestellt; dann ist eine Gewerbesteuererklärung abzugeben, auch wenn der Gewerbeertrag 24.500 Euro nicht übersteigt und der Messbetrag null ist. Ist sie abgegeben, erfasse sie; sonst ist sie noch zu erstellen.".into(),
+            "§ 25 Abs. 1 Nr. 6 GewStDV",
+        ),
+        "gewerbesteuererklaerung.verlangt" => (
+            "The Finanzamt asked for a Gewerbesteuererklärung; it is due even though the Messbetrag is zero. If it is filed, record it (true); otherwise it still has to be prepared.".into(),
+            "Das Finanzamt hat eine Gewerbesteuererklärung verlangt; sie ist abzugeben, auch wenn der Messbetrag null ist. Ist sie abgegeben, erfasse sie; sonst ist sie noch zu erstellen.".into(),
+            "§ 25 Abs. 1 Nr. 7 GewStDV",
         ),
         "gewerbesteuerbescheid" => (
-            "Record the Gewerbesteuerbescheid of the Gemeinde for the year (bescheid.record, kind gemeinde): the Gewerbesteuer actually to pay comes from it.".into(),
-            "Erfasse den Gewerbesteuerbescheid der Gemeinde für das Jahr: die tatsächlich zu zahlende Gewerbesteuer stammt aus ihm.".into(),
+            "Record the Gewerbesteuerbescheid of the Gemeinde for the year (bescheid.record, kind gemeinde), or state the Gewerbesteuer of the Gewerbesteuererklärung of the same year (gewerbesteuer): the Gewerbesteuer actually to pay comes from it.".into(),
+            "Erfasse den Gewerbesteuerbescheid der Gemeinde für das Jahr oder gib die Gewerbesteuer aus der Gewerbesteuererklärung desselben Jahres an: die tatsächlich zu zahlende Gewerbesteuer stammt daraus.".into(),
             "§ 35 Abs. 4 EStG",
         ),
         z if z.starts_with("ergaenzung.") => (
@@ -152,8 +192,8 @@ fn grenze(k: &str, namen: &BTreeMap<String, String>, rf: Rechtsform) -> Error {
     let e = |en: String, de: String| Error::new(Code::NotAllowed, en).de(de);
     match k {
         "rechtsform" => e(
-            format!("the Feststellungserklärung is computed for a GbR, OHG or KG, not for a {}", rf.bezeichnung()),
-            format!("Die Feststellungserklärung wird für eine GbR, OHG oder KG berechnet, nicht für eine {}.", rf.bezeichnung()),
+            format!("the Feststellungserklärung is computed for a GbR, PartG, OHG or KG, not for a {}", rf.bezeichnung()),
+            format!("Die Feststellungserklärung wird für eine GbR, PartG, OHG oder KG berechnet, nicht für eine {}.", rf.bezeichnung()),
         )
         .next(anders)
         .next_de(anders_de),
@@ -199,8 +239,8 @@ fn grenze(k: &str, namen: &BTreeMap<String, String>, rf: Rechtsform) -> Error {
         z if z.starts_with("zahlung.") => {
             let n = namen.get(&z["zahlung.".len()..]).cloned().unwrap_or_default();
             e(
-                format!("{n} is booked as expense of the company but classified as Vorabvergütung or Entnahme; that is not part of the core path"),
-                format!("{n} ist als Aufwand der Gesellschaft gebucht, aber als Vorabvergütung oder Entnahme eingeordnet; das rechnet Decuma nicht."),
+                format!("{n} is booked as expense of the company but classified as Entnahme; that is not part of the core path"),
+                format!("{n} ist als Aufwand der Gesellschaft gebucht, aber als Entnahme eingeordnet; das rechnet Decuma nicht."),
             )
             .next("Correct the Buchung (Storno, then book the Entnahme on the Privatkonto of the Gesellschafter).")
             .next_de("Buchung korrigieren (Storno, dann die Entnahme auf dem Privatkonto des Gesellschafters buchen)")
@@ -410,8 +450,26 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     }
     let schuldzinsen = betrag(angaben.get("schuldzinsen"));
     let av = betrag(angaben.get("schuldzinsen_anlagevermoegen")).or(schuldzinsen.filter(|s| s.is_zero()));
-    let messbetrag = messbescheid(ctx, jahr, false, "steuermessbetrag").await?;
-    let gewerbesteuer = messbescheid(ctx, jahr, true, "gewerbesteuer").await?;
+    // § 35 EStG (kb, Regel 12): the Bescheide first, else the Gewerbesteuererklärung of the year.
+    let erklaerung_mb = betrag(angaben.get("messbetrag"));
+    let messbetrag = messbescheid(ctx, jahr, false, "steuermessbetrag")
+        .await?
+        .or(erklaerung_mb);
+    let gewerbesteuer = messbescheid(ctx, jahr, true, "gewerbesteuer")
+        .await?
+        .or(betrag(angaben.get("gewerbesteuer")));
+    // Freibetrag and the limit of § 25 Abs. 1 Nr. 1 GewStDV from the rule data of the year; without
+    // them the zero Messbetrag is not derived and the Messbetrag is asked for.
+    let grenzen = match decuma_buchhaltung::regeln::version(ctx, "einkommensteuer", "veranlagung", bis).await {
+        Ok(v) => {
+            let p = decuma_einkommensteuer::Parameter::aus_inhalt(jahr, &Value::Array(v.inhalt));
+            p.d("gewerbe", "freibetrag")
+                .ok()
+                .zip(p.d("gewerbesteuererklaerung", "gewerbeertrag_ueber").ok())
+        }
+        Err(_) => None,
+    };
+    let bool_angabe = |k: &str| angaben.get(k).and_then(Value::as_bool);
     let eingabe = Eingabe {
         rechtsform: rf,
         gewerblich: taetigkeit.as_deref().map(|t| t != "freiberuflich"),
@@ -422,8 +480,16 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         zahlungen: liste,
         schuldzinsen: schuldzinsen.zip(av),
         wechsel: angaben.get("gesellschafterwechsel").and_then(Value::as_bool),
-        messbetrag,
-        gewerbesteuer,
+        gewerbe: Gewerbe {
+            messbetrag,
+            gewerbesteuer,
+            gewerbeertrag: betrag(angaben.get("gewerbeertrag")).filter(|_| grenzen.is_some()),
+            erklaerung_erfasst: erklaerung_mb.is_some() || bool_angabe("gewerbesteuererklaerung") == Some(true),
+            fehlbetraege_vorjahr: bool_angabe("fehlbetraege_vorjahr"),
+            erklaerung_verlangt: bool_angabe("gewerbesteuererklaerung_verlangt"),
+            freibetrag: grenzen.map(|g| g.0).unwrap_or_default(),
+            erklaerung_grenze: grenzen.map(|g| g.1).unwrap_or_default(),
+        },
     };
     let (r, offen) = fe::rechnen(&eingabe);
     if let Some(o) = offen.iter().find(|o| o.grenze) {
@@ -449,7 +515,13 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         };
         let (f, norm) = frage(k, &namen, sp);
         b.rueckfragen.push(Frage {
-            schluessel: k.into(),
+            // The reasons of § 25 GewStDV are answered by the one Angabe.
+            schluessel: k
+                .split('.')
+                .next()
+                .filter(|x| *x == "gewerbesteuererklaerung")
+                .unwrap_or(k)
+                .into(),
             frage: f,
             norm,
         });
@@ -545,6 +617,8 @@ fn zeilen(
         Some(r.summe),
         vec![],
     ));
+    // A zero Messbetrag (Gewerbeertrag up to the Freibetrag) leaves the lines of § 35 empty.
+    let null = r.messbetrag.is_some_and(|m| m.is_zero());
     if anlage == Anlage::FeG {
         v.push(zeile(
             "gesellschaft.messbetrag".into(),
@@ -553,7 +627,10 @@ fn zeilen(
             "Gewerbesteuer-Messbetrag".into(),
             "bescheid",
             r.messbetrag,
-            r.messbetrag.map(|w| linie(27, None, w)).unwrap_or_default(),
+            r.messbetrag
+                .filter(|_| !null)
+                .map(|w| linie(27, None, w))
+                .unwrap_or_default(),
         ));
         v.push(zeile(
             "gesellschaft.gewerbesteuer".into(),
@@ -619,7 +696,7 @@ fn zeilen(
             Some(a.einkuenfte),
             vec![],
         ));
-        if let Some(p) = a.prozent {
+        if let Some(p) = a.prozent.filter(|_| !null) {
             v.push(zeile(
                 k("prozent"),
                 Some(124),
@@ -628,6 +705,17 @@ fn zeilen(
                 "berechnet",
                 Some(p),
                 linie(124, Some(n), p),
+            ));
+        }
+        if let Some(w) = a.messbetrag_anteil {
+            v.push(zeile(
+                k("messbetrag"),
+                Some(124),
+                format!("{name}: share of the Messbetrag"),
+                format!("{name}: Anteil am Messbetrag"),
+                "berechnet",
+                Some(w),
+                linie(124, Some(n), w),
             ));
         }
     }

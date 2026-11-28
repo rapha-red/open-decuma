@@ -70,7 +70,7 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "einkommensteuer-bescheidvergleich-2025-01-01/rundung_anrechnung_zuschlaege",
-        "rounding: the credited Solidaritätszuschlag and Kirchensteuer rounded up to full euro (aufgerundet, default) or to the cent; below one euro per amount; both variants run against est-bescheid-010",
+        "rounding, settled: the credited Solidaritätszuschlag and Kirchensteuer rounded up to full euro (aufgerundet), confirmed by the kb on 27.11.2026 (§ 1 Abs. 2 SolzG with § 36 Abs. 3 EStG); the loaded entry keeps its mark; est-bescheid-010",
     ),
     (
         "einkommensteuer-veranlagung-2025-01-01/rundung",

@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
+decuma-einkommensteuer = { version = "0.1.0", path = "../decuma-einkommensteuer" }
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 decuma-belege = { version = "0.1.0", path = "../decuma-belege" }

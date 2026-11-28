@@ -3513,3 +3513,24 @@ async fn a_payment_provider_fee_at_7_percent_under_13b_is_refused() {
     );
     assert!(f["next_step"].as_str().is_some_and(|n| n.contains("19 Prozent")), "{f}");
 }
+
+/// Vorsteuer of gifts (catalog est-ba-017; § 15 Abs. 1a UStG, Abschnitt 15.6 Abs. 5 UStAE): the
+/// second gift to Kunde E takes the year's net sum to 75 Euro: its Vorsteuer is not deductible and
+/// the 4.75 deducted in April are reduced in December (Kz 66 -4.75); April stays as it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn gift_vorsteuer_above_the_freigrenze() {
+    let i = start("2026-12-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("geschenk@example.org", "juristische_person", "soll", false)
+        .await;
+    for (nr, tag, netto) in [("GE-1", "2026-04-10", "25.00"), ("GE-2", "2026-12-15", "50.00")] {
+        let bel = i.beleg(&t, &m, nr).await;
+        i.ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "bank", "gift": { "recipient": "Kunde E" },
+            "belegdaten": { "belegart": "kleinbetragsrechnung", "issuer": "Muster Laden", "issuer_postal_address": "Marktplatz 1, 12345 Musterstadt",
+                "leistung": "Präsentkorb", "belegdatum": tag, "leistungsdatum": tag, "rechnung_erhalten_am": tag,
+                "rows": [{ "category": "geschenk", "netto": netto, "steuersatz": "19" }] } }))
+            .await;
+    }
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "66").await["exakt"]), b("4.75"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-12", "66").await["exakt"]), b("-4.75"));
+}

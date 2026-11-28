@@ -90,6 +90,9 @@ pub struct Person {
     pub kontofuehrung: Decimal,
     #[serde(default)]
     pub weitere_werbungskosten: Decimal,
+    /// Gewerkschaftsbeiträge (§ 9 Abs. 1 Satz 3 Nr. 3 EStG).
+    #[serde(default)]
+    pub union_dues: Decimal,
     /// Own contributions besides the Lohnsteuerbescheinigung.
     #[serde(default)]
     pub vorsorge: Vorsorge,
@@ -1152,7 +1155,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
                 + person.fortbildung
                 + person.kontofuehrung
                 + person.weitere_werbungskosten;
-            e.werbungskosten_n = ab::werbungskosten_n(p, lohn, nachgewiesen)?;
+            e.werbungskosten_n = ab::werbungskosten_n(p, lohn, nachgewiesen, person.union_dues)?;
             e.nichtselbstaendig = lohn - e.werbungskosten_n;
         }
         for b in betriebe.iter().filter(|b| b.person == pi) {

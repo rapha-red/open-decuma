@@ -1,0 +1,95 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (role labels only, converted to TOML, labels unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 7 to abschluss-ebilanz_bezeichnung (regelwerk/README.md, "Nachtrag"; fix30): the German labels of the
+# positions abschluss-ebilanz_nachtrag_12 adds (taxonomy 6.9, role label, scripts/ebilanz-taxonomie.py bezeichnungen).
+art = "abschluss"
+kennung = "ebilanz_bezeichnung_nachtrag_7"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.deductible"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen nach § 233a AO, abziehbare Zinsen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a.nondeductible"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen nach § 233a AO, nicht abziehbare Zinsen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen nach §§ 234 bis 237 AO"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.deductible"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen nach §§ 234 bis 237 AO, abziehbare Zinsen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO234to237.nonDeductible"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, Zinsen nach §§ 234 bis 237 AO, nicht abziehbare Zinsen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, andere Nebenleistungen zu Steuern"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.deduct"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, andere Nebenleistungen zu Steuern, abziehbare andere Nebenleistungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.relatedPayments.nondeduct"
+typ = "bezeichnung"
+bezeichnung = "Zinsen und ähnliche Aufwendungen, Zinsen, andere Nebenleistungen zu Steuern, nicht abziehbare andere Nebenleistungen"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.deposits"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge, Zinsen auf Einlagen bei Kreditinstituten und auf Forderungen an Dritte"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.deposits.AO233a"
+typ = "bezeichnung"
+bezeichnung = "sonstige Zinsen und ähnliche Erträge, Zinsen auf Einlagen bei Kreditinstituten und auf Forderungen an Dritte, Zinsen nach § 233a AO"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, Aufwendungen für Geschenke"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, Aufwendungen für Geschenke, steuerlich abziehbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, Aufwendungen für Geschenke, steuerlich nicht abziehbar"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, sonstige steuerlich beschränkt abziehbare Betriebsausgaben, übrige sonstige steuerlich beschränkt abziehbare Betriebsausgaben"
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other.miscellaneous.nonDeductible"
+typ = "bezeichnung"
+bezeichnung = "sonstige betriebliche Aufwendungen (GKV), steuerlich beschränkt abziehbare Betriebsausgaben, sonstige steuerlich beschränkt abziehbare Betriebsausgaben, übrige sonstige steuerlich beschränkt abziehbare Betriebsausgaben, steuerlich nicht abziehbar"
+

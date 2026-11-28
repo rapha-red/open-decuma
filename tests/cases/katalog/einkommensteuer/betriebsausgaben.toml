@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/betriebsausgaben.toml of the knowledge base
-# (decuma-plugin 553cfc2). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 0f0203a). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Betriebsausgaben des Einzelunternehmers und ihre Abzugsbeschränkungen 2026 (Anlage EÜR Zeilen 24, 45, 57, 61, 63 bis 68).
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -294,3 +294,38 @@ ergebnisse = [
   { nr = 5, zeile_24 = "9600.00" },
 ]
 weitere_betriebsausgaben_vor_zeile_76 = false
+
+[[fall]]
+id = "est-ba-017"
+klasse = "Vorsteuer aus Geschenken: zweites Geschenk an denselben Empfänger hebt die Summe des Kalenderjahrs über 50 Euro; die Vorsteuer des ersten wird in der Voranmeldung der Hingabe des zweiten gemindert, die des zweiten nicht abgezogen; der frühere Zeitraum bleibt unberührt."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Vorsteuer aus Geschenken (UStAE, Stand 13.11.2026)“ und „Folgen für die Software“"
+norm = "§ 15 Abs. 1a, § 17 Abs. 1 Satz 8, Abs. 2 Nr. 5 UStG; Abschnitt 15.6 Abs. 4 und 5 UStAE; § 4 Abs. 5 Satz 1 Nr. 1 EStG"
+[fall.gegeben]
+jahr = 2026
+mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }
+geschenke = [
+  { nr = 1, empfaenger = "Kunde E", hingabe = "2026-04-10", netto = "25.00", umsatzsteuer = "4.75", gesondert_gebucht = true },
+  { nr = 2, empfaenger = "Kunde E", hingabe = "2026-12-15", netto = "50.00", umsatzsteuer = "9.50", gesondert_gebucht = true },
+]
+[fall.erwartet]
+summe_je_empfaenger_kalenderjahr = "75.00"
+voranmeldung = [
+  { zeitraum = "2026-04", kz_66 = "4.75" },
+  { zeitraum = "2026-12", kz_66 = "-4.75", hinweis = "Vorsteuer des Geschenks Nr. 2 nicht abziehbar, Vorsteuer des Geschenks Nr. 1 nach § 17 Abs. 2 Nr. 5 UStG gemindert" },
+]
+anmerkung = "Beispiel von Abschnitt 15.6 Abs. 5 UStAE mit synthetischen Daten; die Zeile der Anlage EÜR prüft est-ba-001 bis -003."
+
+[[fall]]
+id = "est-ba-018"
+klasse = "Typische Berufskleidung (Angabe der Person): Zeile „Arbeitsmittel“ der Anlage EÜR, 2026 Zeile 52, 2025 Zeile 51, ohne Rückfrage nach der Zeile; Vorsteuer abziehbar."
+quelle_kb = "kb/einkommensteuer/betriebsausgaben-abzugsbeschraenkungen.md, Abschnitte „Typische Berufskleidung“ und „Folgen für die Software“; kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Anlage EÜR und Anlage AVEÜR 2025 (Wirtschaftsjahr 2025)“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 6 EStG; H 4.7 „Berufskleidung“ EStH; § 15 Abs. 1a UStG, Abschnitt 15.6 Abs. 9 UStAE"
+anmerkung = "Die Zeile ist eine Folgerung der kb; Arbeitsmittel und übrige Betriebsausgaben sind beide unbeschränkt abziehbar."
+[fall.gegeben]
+mandant = { besteuerung = "Regelbesteuerung, Istversteuerung" }
+belege = [{ nr = 1, art = "Schutzkleidung mit Firmenlogo", netto = "100.00", umsatzsteuer = "19.00" }]
+angaben_der_person = { typische_berufskleidung = true }
+[fall.erwartet]
+jahr_2026 = { zeile_52 = "100.00", zeile_58 = "19.00" }
+jahr_2025 = { zeile_51 = "100.00", zeile_57 = "19.00" }
+rueckfrage_zeile = false

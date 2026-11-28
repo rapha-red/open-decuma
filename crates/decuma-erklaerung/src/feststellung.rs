@@ -1,10 +1,10 @@
 //! The Feststellungserklärung of a Personengesellschaft, core path of the profit distribution (kb
-//! jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md): GbR, OHG or KG with a few
-//! natural persons as Gesellschafter, unchanged all year. Vorab first, the rest by the key; the
+//! jahresabschluss/feststellung-gewinnverteilung-personengesellschaft.md): GbR, PartG, OHG or KG with a
+//! few natural persons as Gesellschafter, unchanged all year. Vorab first, the rest by the key; the
 //! Sonderbereich (Sondervergütungen booked as expense of the Gesamthand come back as
 //! Sonderbetriebseinnahme) per Beteiligter; Zeilen 103 to 106 (Anlage FE-G) or 73 to 76 (Anlage
 //! FE-S); the sum of the Beteiligten equals the company to the cent; § 35 EStG percentages from the
-//! general key. Everything outside the core path is a question (answerable by an Angabe) or a
+//! general key and the amounts of the Messbetrag (Regel 12). Everything outside the core path is a question (answerable by an Angabe) or a
 //! limit (`grenze`: neutral refusal with a next step), never a silent value.
 
 use decuma_core::{Betrag, Rechtsform};
@@ -63,6 +63,26 @@ pub struct Zahlung {
     pub einordnung: Option<Einordnung>,
 }
 
+/// The facts of § 35 EStG (kb, Regel 12): Messbetrag and Gewerbesteuer from the recorded Bescheide
+/// or the Gewerbesteuererklärung of the year, else the Gewerbeertrag the person states.
+#[derive(Clone, Debug, Default)]
+pub struct Gewerbe {
+    /// From the recorded Messbescheid, else from the Gewerbesteuererklärung (confirmed by the person).
+    pub messbetrag: Option<Betrag>,
+    pub gewerbesteuer: Option<Betrag>,
+    /// Gewerbeertrag of § 7 GewStG, before the rounding of § 11 GewStG.
+    pub gewerbeertrag: Option<Betrag>,
+    /// The Gewerbesteuererklärung of the year is recorded or filed.
+    pub erklaerung_erfasst: bool,
+    /// § 25 Abs. 1 Nr. 6 GewStDV: vortragsfähige Fehlbeträge festgestellt at the end of the prior year.
+    pub fehlbetraege_vorjahr: Option<bool>,
+    /// § 25 Abs. 1 Nr. 7 GewStDV: the Finanzamt asked for the Erklärung.
+    pub erklaerung_verlangt: Option<bool>,
+    /// Rule data: Freibetrag of § 11 Abs. 1 Satz 3 Nr. 1 GewStG, limit of § 25 Abs. 1 Nr. 1 GewStDV.
+    pub freibetrag: Betrag,
+    pub erklaerung_grenze: Betrag,
+}
+
 #[derive(Clone, Debug)]
 pub struct Eingabe {
     pub rechtsform: Rechtsform,
@@ -79,9 +99,7 @@ pub struct Eingabe {
     pub schuldzinsen: Option<(Betrag, Betrag)>,
     /// A Gesellschafter joined or left in the year; None: not stated.
     pub wechsel: Option<bool>,
-    /// From the recorded Gewerbesteuermessbescheid and Gewerbesteuerbescheid.
-    pub messbetrag: Option<Betrag>,
-    pub gewerbesteuer: Option<Betrag>,
+    pub gewerbe: Gewerbe,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -120,6 +138,9 @@ pub struct Anteil {
     /// § 35 Abs. 2 EStG: share of the Messbetrag in percent, two decimals; none for FE-S.
     #[serde(rename = "percent")]
     pub prozent: Option<Betrag>,
+    /// The share as amount: Messbetrag times the percentage, to the cent (Zeile 124); none while the
+    /// Messbetrag is not known or is zero.
+    pub messbetrag_anteil: Option<Betrag>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -140,8 +161,12 @@ pub struct Rechnung {
     pub hinzurechnung_4_abs_4a: Option<Betrag>,
     /// Zeilen 75 to 88 of the Anlage FE-G need entries (only above the Sockel).
     pub angaben_schuldzinsen: bool,
+    /// Zero when the rounded Gewerbeertrag does not exceed the Freibetrag; the lines of § 35 then stay
+    /// empty.
     pub messbetrag: Option<Betrag>,
     pub gewerbesteuer: Option<Betrag>,
+    /// The Gewerbeertrag rounded down to full 100 Euro, where the person stated it.
+    pub gewerbeertrag_abgerundet: Option<Betrag>,
 }
 
 /// An open point: a question the person answers with an Angabe, or a limit of the core path.
@@ -175,7 +200,11 @@ fn cent(b: Betrag) -> Betrag {
 pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
     let mut offen = vec![];
     // Kernpfad: GbR, OHG, KG (kb, first paragraph).
-    if !matches!(e.rechtsform, Rechtsform::Gbr | Rechtsform::Ohg | Rechtsform::Kg) {
+    // Regel 10: a PartG follows the GbR (no Handelsgesellschaft, EÜR allowed).
+    if !matches!(
+        e.rechtsform,
+        Rechtsform::Gbr | Rechtsform::Partg | Rechtsform::PartgMbb | Rechtsform::Ohg | Rechtsform::Kg
+    ) {
         return (None, vec![grenze("rechtsform")]);
     }
     // Regel 1: OHG and KG keep books; no Feststellung from an Einnahmenüberschussrechnung.
@@ -200,14 +229,17 @@ pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
         Some(m) if m > SCHULDZINSEN_SOCKEL => offen.push(grenze("schuldzinsen")),
         _ => {}
     }
-    // Regel 4: Sondervergütungen come back with the recipient; any other payment booked as
-    // expense of the Gesamthand is not a case of the core path.
+    // Regel 4: Sondervergütungen come back with the recipient. Regel 11: a Vorabvergütung booked as
+    // expense has already left the booked result (Zeile 3) and only enters Zeile 6/105; an Entnahme
+    // booked as expense is not a case of the core path.
     let mut sonder: Vec<Betrag> = e.beteiligte.iter().map(|b| b.sonder).collect();
+    let mut vorab_aufwand = vec![Betrag::ZERO; e.beteiligte.len()];
     for z in &e.zahlungen {
         match z.einordnung {
             None => offen.push(frage(format!("zahlung.{}", z.id))),
             Some(Einordnung::Sonderverguetung) => sonder[z.an] += z.betrag,
-            Some(_) => offen.push(grenze(format!("zahlung.{}", z.id))),
+            Some(Einordnung::Vorabverguetung) => vorab_aufwand[z.an] += z.betrag,
+            Some(Einordnung::Entnahme) => offen.push(grenze(format!("zahlung.{}", z.id))),
         }
     }
     for b in &e.beteiligte {
@@ -220,8 +252,9 @@ pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
         offen.push(frage("gewinnverteilung"));
         return (None, offen);
     }
-    // Regeln 5 and 6: Vorab first, the rest by the key; the last Beteiligter takes the cent rest
-    // so the sum equals the company to the cent.
+    // Regeln 5, 6, 11 and 13: the Vorab not booked as expense leaves the booked result, the rest is
+    // distributed by the key, each share to the cent and the highest number takes the cent rest so
+    // the sum equals the company to the cent.
     let vorab: Betrag = e.beteiligte.iter().map(|b| b.vorab).sum();
     let rest = e.gesamthand - vorab;
     let mut verteilt = Betrag::ZERO;
@@ -235,7 +268,8 @@ pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
         };
         verteilt += laufend;
         let ergaenzung = b.ergaenzung.flatten().unwrap_or_default();
-        let einkuenfte = laufend + ergaenzung + b.vorab + sonder[i];
+        let b_vorab = b.vorab + vorab_aufwand[i];
+        let einkuenfte = laufend + ergaenzung + b_vorab + sonder[i];
         // Regel 9: a loss share of a Kommanditist (§ 15a EStG).
         if b.kommanditist && (laufend < Betrag::ZERO || einkuenfte < Betrag::ZERO) {
             offen.push(grenze(format!("kommanditist_verlust.{}", b.id)));
@@ -244,20 +278,24 @@ pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
             nr: i as u32 + 1,
             laufend,
             ergaenzung,
-            vorab: b.vorab,
+            vorab: b_vorab,
             sonder: sonder[i],
             einkuenfte,
             // Regel 8: the general key, Vorab and Sonderbereich left out.
             prozent: gewerblich.then(|| cent(b.schluessel * Betrag::ONE_HUNDRED / gewicht)),
+            messbetrag_anteil: None,
         });
     }
-    if gewerblich {
-        if e.messbetrag.is_none() {
-            offen.push(frage("messbescheid"));
-        }
-        if e.gewerbesteuer.is_none() {
-            offen.push(frage("gewerbesteuerbescheid"));
-        }
+    let (messbetrag, gewerbesteuer, abgerundet) = if gewerblich {
+        gewerbe(&e.gewerbe, &mut offen)
+    } else {
+        (None, None, None)
+    };
+    for a in anteile.iter_mut() {
+        a.messbetrag_anteil = messbetrag
+            .filter(|m| !m.is_zero())
+            .zip(a.prozent)
+            .map(|(m, p)| cent(m * p / Betrag::ONE_HUNDRED));
     }
     let spalte = |f: fn(&Anteil) -> Betrag| anteile.iter().map(f).sum::<Betrag>();
     let r = Rechnung {
@@ -270,11 +308,58 @@ pub fn rechnen(e: &Eingabe) -> (Option<Rechnung>, Vec<Offen>) {
         schuldzinsen_massgeblich: massgeblich,
         hinzurechnung_4_abs_4a: massgeblich.filter(|m| *m <= SCHULDZINSEN_SOCKEL).map(|_| Betrag::ZERO),
         angaben_schuldzinsen: massgeblich.is_some_and(|m| m > SCHULDZINSEN_SOCKEL),
-        messbetrag: e.messbetrag.filter(|_| gewerblich),
-        gewerbesteuer: e.gewerbesteuer.filter(|_| gewerblich),
+        messbetrag,
+        gewerbesteuer,
+        gewerbeertrag_abgerundet: abgerundet,
         anteile,
     };
     (Some(r), offen)
+}
+
+/// Regel 12: (Messbetrag, Gewerbesteuer, rounded Gewerbeertrag). Messbetrag and Gewerbesteuer from
+/// the Bescheid or the Erklärung; without them a rounded Gewerbeertrag up to the Freibetrag gives
+/// zero, and the Erklärung is still asked for where § 25 Abs. 1 Nr. 1, 6 or 7 GewStDV requires it;
+/// otherwise the Messbetrag is asked for. Questions `gewerbesteuererklaerung.<reason>` are answered
+/// by recording the Erklärung.
+fn gewerbe(g: &Gewerbe, offen: &mut Vec<Offen>) -> (Option<Betrag>, Option<Betrag>, Option<Betrag>) {
+    let abgerundet = g
+        .gewerbeertrag
+        .map(|x| (x / Betrag::ONE_HUNDRED).floor() * Betrag::ONE_HUNDRED);
+    if let Some(m) = g.messbetrag {
+        if g.gewerbesteuer.is_none() && !m.is_zero() {
+            offen.push(frage("gewerbesteuerbescheid"));
+        }
+        return (
+            Some(m),
+            g.gewerbesteuer.or(m.is_zero().then_some(Betrag::ZERO)),
+            abgerundet,
+        );
+    }
+    let (Some(ertrag), Some(ab)) = (g.gewerbeertrag, abgerundet) else {
+        offen.push(frage("messbetrag"));
+        return (None, None, None);
+    };
+    if ab > g.freibetrag {
+        offen.push(frage("messbetrag"));
+        return (None, None, abgerundet);
+    }
+    if !g.erklaerung_erfasst {
+        if ertrag > g.erklaerung_grenze {
+            offen.push(frage("gewerbesteuererklaerung.gewerbeertrag"));
+        } else if g.fehlbetraege_vorjahr == Some(true) {
+            offen.push(frage("gewerbesteuererklaerung.fehlbetraege"));
+        } else if g.erklaerung_verlangt == Some(true) {
+            offen.push(frage("gewerbesteuererklaerung.verlangt"));
+        } else {
+            if g.fehlbetraege_vorjahr.is_none() {
+                offen.push(frage("fehlbetraege_vorjahr"));
+            }
+            if g.erklaerung_verlangt.is_none() {
+                offen.push(frage("gewerbesteuererklaerung_verlangt"));
+            }
+        }
+    }
+    (Some(Betrag::ZERO), Some(Betrag::ZERO), abgerundet)
 }
 
 #[cfg(test)]
@@ -299,8 +384,10 @@ mod tests {
             zahlungen: vec![],
             schuldzinsen: Some((Betrag::ZERO, Betrag::ZERO)),
             wechsel: Some(false),
-            messbetrag: Some(Betrag::ZERO),
-            gewerbesteuer: Some(Betrag::ZERO),
+            gewerbe: Gewerbe {
+                messbetrag: Some(Betrag::ZERO),
+                ..Default::default()
+            },
         };
         let (r, offen) = rechnen(&e);
         let r = r.unwrap();

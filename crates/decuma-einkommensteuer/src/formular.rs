@@ -215,6 +215,7 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
                 ("arbeitsmittel", p.arbeitsmittel, "Arbeitsmittel"),
                 ("kontofuehrung", p.kontofuehrung, "Weitere Werbungskosten: Kontoführung"),
                 ("weitere", p.weitere_werbungskosten, "Weitere Werbungskosten"),
+                ("union_dues", p.union_dues, "Gewerkschaftsbeiträge"),
             ] {
                 if b != Decimal::ZERO {
                     add("N", pp, None, None, name, bez, betrag(b), N);

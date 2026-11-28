@@ -3439,6 +3439,43 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // Gifts, other not deductible expenses and the steuerliche Nebenleistungen on their own
+        // positions in both Kontenrahmen (Nachtrag 12), the catch-all only where the kb keeps it.
+        "ja-ebilanz-047" | "ja-ebilanz-048" => {
+            let alle = abschluss("ebilanz", 2026).ok_or("abschluss ebilanz")?;
+            for (k, soll) in arr(g, "konten").iter().zip(arr(e, "ergebnis")) {
+                let (kr, nr) = match (s(k, "skr04"), s(k, "skr03")) {
+                    (Some(n), _) => ("skr04", n),
+                    (_, Some(n)) => ("skr03", n),
+                    _ => return Err("konto".into()),
+                };
+                let rd = eb::regeldaten(&alle, kr).ok_or("rule data")?;
+                let flat: Vec<eb::Position> = rd
+                    .positionen
+                    .into_iter()
+                    .map(|p| eb::Position { eltern: None, ..p })
+                    .collect();
+                let betrag = if s(k, "saldo") == Some("Soll") {
+                    Betrag::ONE_HUNDRED
+                } else {
+                    -Betrag::ONE_HUNDRED
+                };
+                match eb::lauf(
+                    &[saldo(nr, betrag, None)],
+                    &rd.zuordnung,
+                    &flat,
+                    eb::Vorzeichen::Position,
+                ) {
+                    Ok(l)
+                        if l.kontennachweis.first().map(|n| n.position.as_str()) == s(soll, "position")
+                            && soll.get("auffang").and_then(Value::as_bool) == Some(!l.auffang_konten.is_empty()) => {}
+                    x => diff.push(format!(
+                        "{kr} {nr}: engine {:?}",
+                        x.map(|l| (l.kontennachweis, l.auffang_konten))
+                    )),
+                }
+            }
+        }
         // The Betriebsvermögensvergleich from the books: the distribution in the year of its
         // resolution, a contribution on the subscribed capital or the capital reserve; a vGA booked as
         // an expense and a hidden contribution booked as income stay in the result.

@@ -32,3 +32,27 @@ grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 (decu
 [[ausnahme]]
 item = "abschluss.euer.skr04.7610"
 grund = "Gewerbesteuer in Zeile 68 nicht abziehbar: catalog est-ba-001 and est-ba-009 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.arbeitsmittel"
+grund = "typical work clothing in Zeile 52: catalog est-ba-018 (decuma-einkommensteuer katalog, treatment of Kleidung); the line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.6348"
+grund = "room costs of Zeile 66, split by the home-office rules: catalog est-az-001 to est-az-010 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.6349"
+grund = "room costs of Zeile 66, split by the home-office rules: catalog est-az-001 to est-az-010 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.6223"
+grund = "Abschreibung of the room in Zeile 66: catalog est-az-002 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.6968"
+grund = "Geldbußen in Zeile 68 nicht abziehbar: catalog est-ba-010 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
+
+[[ausnahme]]
+item = "abschluss.euer.skr04.6620"
+grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 and est-ba-017 (decuma-einkommensteuer katalog); the Konto line is the rule data entry itself"
