@@ -3,7 +3,8 @@
 # 2025-01-01, linked in the help document of the source) carries 3200 Wareneingang without a tax function in the
 # Konto, page 18, same row as in the 2026 list, not named in the changes 2025/2026 (kb accounting/konten-je-
 # funktion-skr03-skr04.md, "Listen 2025", question fix32 #4). SKR04 5200 is in the 2025 rule data with the same
-# function.
+# function. The flag below stays false: this version is loaded already and never changes (ADR 0016); the
+# check is recorded here and in the kb (fix33).
 #
 # Nachtrag to kontenrahmen-skr03 2025 (regelwerk/README.md, "Nachtrag"; fix32): the Wareneingang Konto without a
 # tax function in the Konto (kb accounting/konten-je-funktion-skr03-skr04.md, group Aufwand: SKR04 5200 / SKR03
@@ -33,7 +34,7 @@ posten = "GuV 5.a"
 position = "guv.5.a"
 norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB"
 skr04 = "5200"
-nummer_geprueft = true
+nummer_geprueft = false
 [eintrag.quelle]
 url = "https://wissensplattform.apps.datev.de/help/document/1029365"
 abgerufen_am = 2026-11-28

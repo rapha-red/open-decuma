@@ -608,7 +608,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
     };
     // The Bankumsätze a direct debit is checked against: its debit and a credit bringing it back
     // (vw-zahl-017, zahlung::lastschrift).
-    let umsaetze: Vec<(NaiveDate, Betrag, String, Option<String>, Option<String>)> = sqlx::query_as(
+    type Zeile = (NaiveDate, Betrag, String, Option<String>, Option<String>);
+    let umsaetze: Vec<Zeile> = sqlx::query_as(
         "select buchungstag, betrag, verwendungszweck, ende_zu_ende_referenz, return_reason from bankumsatz",
     )
     .fetch_all(ctx.db())
