@@ -1420,7 +1420,8 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
     .await;
     let (l, _) = jahr(m.clone()).await;
     assert!(
-        l.iter().any(|x| x.0 == "gewerbesteuererklaerung" && x.2 == json!(false)),
+        l.iter()
+            .any(|x| x.0 == "gewerbesteuererklaerung" && x.2 == json!(false)),
         "{l:?}"
     );
 

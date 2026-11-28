@@ -1164,12 +1164,23 @@ impl Command for StammdatenAbSetzen {
                 );
             }
         }
-        if let Some(x) = p.requested_returns.iter().flatten().find(|x| !REQUESTABLE_RETURNS.contains(&x.as_str())) {
+        if let Some(x) = p
+            .requested_returns
+            .iter()
+            .flatten()
+            .find(|x| !REQUESTABLE_RETURNS.contains(&x.as_str()))
+        {
             return Err(Error::new(
                 Code::Validation,
-                format!("{x} is no yearly return; requested_returns names {}", REQUESTABLE_RETURNS.join(", ")),
+                format!(
+                    "{x} is no yearly return; requested_returns names {}",
+                    REQUESTABLE_RETURNS.join(", ")
+                ),
             )
-            .de(format!("{x} ist keine Jahreserklärung; requested_returns nennt {}.", REQUESTABLE_RETURNS.join(", "))));
+            .de(format!(
+                "{x} ist keine Jahreserklärung; requested_returns nennt {}.",
+                REQUESTABLE_RETURNS.join(", ")
+            )));
         }
         if p.wirtschaftsjahr_beginn_monat.is_some_and(|m| !(1..=12).contains(&m)) {
             return Err(

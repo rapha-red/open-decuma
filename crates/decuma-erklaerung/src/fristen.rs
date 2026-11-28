@@ -343,7 +343,10 @@ pub fn erklaerungen(f: &Fakten, eintraege: &[Value]) -> Option<(Vec<Erklaerung>,
     // Requested by the Finanzamt: due, whatever the limits say (kb fristen/jahreserklaerungen-nach-
     // rechtsform.md; umsatzsteuer/kleinunternehmer-19-ustg.md for the Kleinunternehmer).
     for r in &f.requested {
-        let Some(art) = decuma_mandant::mandant::REQUESTABLE_RETURNS.iter().find(|a| **a == r.as_str()) else {
+        let Some(art) = decuma_mandant::mandant::REQUESTABLE_RETURNS
+            .iter()
+            .find(|a| **a == r.as_str())
+        else {
             continue;
         };
         match out.iter_mut().find(|x| x.meldungsart == *art) {
@@ -439,7 +442,13 @@ mod tests {
     #[test]
     fn requestable_returns_are_the_kinds_of_the_list() {
         let mut a = decuma_mandant::mandant::REQUESTABLE_RETURNS.to_vec();
-        let mut b = vec![decuma_meldung::JAHRESERKLAERUNG, crate::ertrag_befehle::KST, crate::ertrag_befehle::GEWST, FESTSTELLUNG, EINKOMMENSTEUER];
+        let mut b = vec![
+            decuma_meldung::JAHRESERKLAERUNG,
+            crate::ertrag_befehle::KST,
+            crate::ertrag_befehle::GEWST,
+            FESTSTELLUNG,
+            EINKOMMENSTEUER,
+        ];
         a.sort();
         b.sort();
         assert_eq!(a, b);
