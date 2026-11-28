@@ -69,6 +69,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 router,
                 crate::ratenbegrenzung::Begrenzer::neu(limits, Arc::new(SystemClock)),
             );
+            let router = crate::panik_abfangen(router);
             let mut jobs = build.jobs(&app);
             if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), true) {
                 jobs.push(crate::referenzkurse::job(app.clone(), url));
@@ -155,6 +156,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let router = dev_router(app.clone(), clock.clone()).merge(extra);
                 let router =
                     crate::ratenbegrenzung::begrenzen(router, crate::ratenbegrenzung::Begrenzer::neu(limits, clock));
+                let router = crate::panik_abfangen(router);
                 let mut jobs = build.jobs(&app);
                 if let Some(url) = crate::referenzkurse::adresse(std::env::var("DECUMA_EXCHANGE_RATES_URL").ok(), false)
                 {
