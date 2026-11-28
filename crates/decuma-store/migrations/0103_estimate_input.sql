@@ -9,7 +9,7 @@ create table estimate_input (
   person_id uuid not null,
   betrieb_id uuid,
   jahr int not null,
-  art text not null check (art in ('forecast', 'questionnaire', 'business', 'wages', 'other_income', 'capital_income', 'vorsorge', 'church')),
+  art text not null check (art in ('forecast', 'questionnaire', 'business', 'wages', 'other_income', 'capital_income', 'vorsorge', 'church', 'prepayments')),
   wert jsonb,
   actor jsonb not null,
   erfasst_am timestamptz not null,

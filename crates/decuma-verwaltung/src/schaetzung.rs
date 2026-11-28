@@ -35,6 +35,9 @@ pub enum InputKind {
     Vorsorge,
     /// Church membership, Land of residence, and in Baden-Württemberg denomination and postcode.
     Church,
+    /// No Vorauszahlungsbescheid exists because none were fixed: `{ "fixed": false }`. Without it
+    /// and without a Bescheid there is no monthly reserve ("already paid" would be a guess).
+    Prepayments,
 }
 
 impl InputKind {
@@ -48,6 +51,7 @@ impl InputKind {
             Self::CapitalIncome => "capital_income",
             Self::Vorsorge => "vorsorge",
             Self::Church => "church",
+            Self::Prepayments => "prepayments",
         }
     }
     fn per_betrieb(self) -> bool {
@@ -83,6 +87,12 @@ struct Amount {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct Fixed {
+    fixed: bool,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ChurchFacts {
     member: bool,
     /// Two letters of the Land of residence (BY, BW, NW, ...).
@@ -113,6 +123,7 @@ fn pruefen(kind: InputKind, v: &Value) -> Result<(), Error> {
         InputKind::OtherIncome => serde_json::from_value::<Amount>(v.clone()).map(drop),
         InputKind::CapitalIncome => serde_json::from_value::<es::CapitalIncome>(v.clone()).map(drop),
         InputKind::Vorsorge => serde_json::from_value::<es::VorsorgeInput>(v.clone()).map(drop),
+        InputKind::Prepayments => serde_json::from_value::<Fixed>(v.clone()).map(drop),
         InputKind::Church => {
             let c = serde_json::from_value::<ChurchFacts>(v.clone()).map_err(falsch)?;
             if c.member && !c.land.as_deref().is_some_and(|l| LAENDER.contains(&l)) {
@@ -172,7 +183,7 @@ pub struct EingabeSetzen;
 
 impl Command for EingabeSetzen {
     const NAME: &'static str = "tax_payment.set_estimate_input";
-    const DESCRIPTION: &'static str = "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership. The newest statement per kind holds; value null takes it back.";
+    const DESCRIPTION: &'static str = "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = EstimateInputPayload;
     type Output = Vec<StoredInput>;
@@ -357,6 +368,10 @@ pub async fn schaetzung(
     )
     .fetch_one(ctx.db())
     .await?;
+    // One person alone: a household of two is asked before anything is read.
+    if joint {
+        return Ok(Err(frage(sp, es::MARRIED)));
+    }
     let inputs = stored(ctx, pid, jahr).await?;
     let angabe = |k: InputKind, b: Option<Uuid>| -> Option<&Value> {
         inputs
@@ -538,6 +553,11 @@ pub async fn schaetzung(
             })
         })
         .collect();
+    // No row at all: only the person's statement that none were fixed allows a reserve.
+    let keine = angabe(InputKind::Prepayments, None)
+        .and_then(|v| serde_json::from_value::<Fixed>(v.clone()).ok())
+        .is_some_and(|f| !f.fixed);
+    let vz = if zeilen.is_empty() && !keine { None } else { vz };
     let (reserve, reserve_question) = match es::reserve(
         jahr,
         heute,

@@ -246,8 +246,8 @@ pub const HOLDINGS: Offen = offen(
 pub const PREPAYMENTS: Offen = offen(
     "estimate_prepayments",
     OffenArt::Rueckfrage,
-    "Für das Jahr fehlt der Vorauszahlungsbescheid: ohne die festgesetzten Vorauszahlungen gibt es keine Rücklage je Monat. Erfasse den Bescheid (bescheid.record).",
-    "The Vorauszahlungsbescheid of the year is missing: without the fixed Vorauszahlungen there is no monthly reserve. Record the Bescheid (bescheid.record).",
+    "Für das Jahr fehlt der Vorauszahlungsbescheid: ohne die festgesetzten Vorauszahlungen gibt es keine Rücklage je Monat. Erfasse den Bescheid (bescheid.record), oder gib an, dass keine Vorauszahlungen festgesetzt sind (tax_payment.set_estimate_input, prepayments).",
+    "The Vorauszahlungsbescheid of the year is missing: without the fixed Vorauszahlungen there is no monthly reserve. Record the Bescheid (bescheid.record), or state that no Vorauszahlungen were fixed (tax_payment.set_estimate_input, prepayments).",
 );
 pub const CHURCH_JOINT: Offen = offen(
     "estimate_church_joint",

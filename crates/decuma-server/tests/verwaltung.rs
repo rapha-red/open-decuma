@@ -3643,9 +3643,9 @@ async fn gruendung_fragebogen_datensatz() {
 }
 
 /// The income tax estimate of a self-employed person (#207; kb einkommensteuer/steuerschaetzung-und-
-/// ruecklage.md, cases vw-sch-001, 004, 016, 017, 021): a Freiberuflerin on 15 December with 33.000
-/// Euro received in November and 5.000 Euro in December. Only the eleven completed months count:
-/// 33.000 * 12 / 11 = 36.000, zvE 35.964, Einkommensteuer 5.960 (§ 32a EStG 2026). Without a
+/// ruecklage.md, cases vw-sch-001, 004, 016, 017, 021): a Freiberuflerin on 15 December with 22.000
+/// Euro received in November and 1.000 Euro in December. Only the eleven completed months count:
+/// 22.000 * 12 / 11 = 24.000, zvE 23.964, Einkommensteuer 2.578 (§ 32a EStG 2026). Without a
 /// Vorauszahlungsbescheid no monthly reserve, a Rückfrage. The stored statements of the year (forecast
 /// 50.000, other income 10.000, capital income with Kapitalertragsteuer) hold for every later read:
 /// zvE 59.964, Einkommensteuer 14.219, the Kapitalertragsteuer never credited. A household of two is
@@ -3707,7 +3707,7 @@ async fn einkommensteuer_schaetzung() {
         json!({ "beleg_id": beleg["beleg_id"], "betrieb_id": b["id"], "paid": "bank", "belegdaten": {
             "belegart": "rechnung", "issuer": "Erika Muster", "belegdatum": "2026-11-02", "leistungsdatum": "2026-11-02",
             "rechnungsnummer": "AR-1", "rechnung_erhalten_am": "2026-11-02",
-            "rows": [{ "category": "erloes_kleinunternehmer", "netto": "33000.00" }] } }),
+            "rows": [{ "category": "erloes_kleinunternehmer", "netto": "22000.00" }] } }),
     )
     .await;
     let d2: Value = i
@@ -3738,7 +3738,7 @@ async fn einkommensteuer_schaetzung() {
         json!({ "beleg_id": beleg2["beleg_id"], "betrieb_id": b["id"], "paid": "bank", "belegdaten": {
             "belegart": "rechnung", "issuer": "Erika Muster", "belegdatum": "2026-12-05", "leistungsdatum": "2026-12-05",
             "rechnungsnummer": "AR-2", "rechnung_erhalten_am": "2026-12-05",
-            "rows": [{ "category": "erloes_kleinunternehmer", "netto": "5000.00" }] } }),
+            "rows": [{ "category": "erloes_kleinunternehmer", "netto": "1000.00" }] } }),
     )
     .await;
     let o = i.q(&t, &m, "tax_payment.outlook", json!({ "year": 2026 })).await;
@@ -3756,12 +3756,13 @@ async fn einkommensteuer_schaetzung() {
         );
         s["amount"].as_str().unwrap().parse::<f64>().unwrap().to_string()
     };
-    assert_eq!(schritt(e, "summe_der_einkuenfte"), "36000");
-    assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "35964");
-    assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "5960");
+    assert_eq!(schritt(e, "summe_der_einkuenfte"), "24000");
+    assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "23964");
+    assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "2578");
     assert_eq!(schritt(e, "gewerbesteuer"), "0");
     assert!(e["reserve"].is_null(), "{e}");
     assert_eq!(e["reserve_question"]["code"], "estimate_prepayments", "{e}");
+    let zahl = |v: &Value| v.as_str().unwrap().parse::<f64>().unwrap();
     let notes: Vec<&str> = e["notes"]
         .as_array()
         .unwrap()
@@ -3782,6 +3783,7 @@ async fn einkommensteuer_schaetzung() {
             json!({ "income": "3000", "kapitalertragsteuer": "750" }),
             None,
         ),
+        ("prepayments", json!({ "fixed": false }), None),
     ] {
         let mut p = json!({ "year": 2026, "kind": kind, "value": value });
         if let Some(b) = betrieb {
@@ -3803,7 +3805,11 @@ async fn einkommensteuer_schaetzung() {
         assert_eq!(schritt(e, "summe_der_einkuenfte"), "60000");
         assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "14219");
         assert_eq!(schritt(e, "steuerabzug"), "0");
-        assert_eq!(e["inputs"].as_array().unwrap().len(), 3, "{e}");
+        assert_eq!(e["inputs"].as_array().unwrap().len(), 4, "{e}");
+        // No Vorauszahlungen fixed: the whole tax is the final payment, spread over December alone.
+        assert_eq!(e["reserve"]["months"], 1, "{e}");
+        assert_eq!(zahl(&e["reserve"]["monthly"]), 14219.0);
+        assert!(e["notice"].as_str().is_some_and(|n| n.contains("Anpassung")), "{e}");
         assert!(
             e["notes"]
                 .as_array()
@@ -3830,7 +3836,7 @@ async fn einkommensteuer_schaetzung() {
             json!({ "year": 2026, "kind": "forecast", "value": { "profit": "1" } }),
         )
         .await;
-    assert_eq!(st, 400, "a forecast needs its Betrieb");
+    assert_eq!(st, 422, "a forecast needs its Betrieb");
     // Two persons: whether they are assessed jointly is theirs to choose; a Rückfrage, no figure.
     let (_, r2) = i
         .post(
