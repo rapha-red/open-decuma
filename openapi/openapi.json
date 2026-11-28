@@ -9900,6 +9900,34 @@
         ],
         "type": "object"
       },
+      "BusinessStatusProof": {
+        "additionalProperties": false,
+        "description": "The stored proof of the business status of a Kunde outside the EU: without it a service outside\nthe catalog of § 3a Abs. 4 UStG is treated as one to a non-business.",
+        "properties": {
+          "beleg_id": {
+            "default": null,
+            "description": "The Beleg that holds it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "description": "The day of the proof.",
+            "format": "date",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProofKind"
+          }
+        },
+        "required": [
+          "kind",
+          "date"
+        ],
+        "type": "object"
+      },
       "BwaAusgabe": {
         "description": "The fields every report result carries.",
         "properties": {
@@ -18950,6 +18978,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "business_status_proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusinessStatusProof"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "city": {
             "type": [
               "string",
@@ -19092,6 +19131,18 @@
               "string",
               "null"
             ]
+          },
+          "business_status_proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusinessStatusProof"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it)."
           },
           "city": {
             "default": null,
@@ -24001,11 +24052,20 @@
         "type": "object"
       },
       "Kundenart": {
-        "enum": [
-          "unternehmer",
-          "verbraucher"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "unternehmer",
+              "verbraucher"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "juristische_person_ohne_unternehmen",
+            "description": "A juristische Person that is no business (a public authority, a Verein with only its ideal\npurpose): the six-month duty of § 14 Abs. 2 Satz 2 Nr. 2 UStG applies; with a USt-IdNr. of\nanother EU state the place is that of a business (§ 3a Abs. 2 Satz 3 UStG).",
+            "type": "string"
+          }
+        ]
       },
       "Kurs": {
         "description": "A rate found for a currency and month.",
@@ -30834,6 +30894,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "business_status_proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusinessStatusProof"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "city": {
             "type": [
               "string",
@@ -32678,6 +32749,21 @@
           {
             "const": "full_year",
             "description": "The year is over: the booked profit.",
+            "type": "string"
+          }
+        ]
+      },
+      "ProofKind": {
+        "description": "How a Kunde outside the EU showed that it is a business (Abschnitt 3a.2 Abs. 11 UStAE).",
+        "oneOf": [
+          {
+            "const": "authority_certificate",
+            "description": "A certificate of an authority of its state (Unternehmerbescheinigung).",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "Other evidence (a registration number, a commercial register extract).",
             "type": "string"
           }
         ]

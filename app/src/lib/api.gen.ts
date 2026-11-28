@@ -12259,6 +12259,24 @@ export interface components {
             /** Format: date */
             steuerschluessel_version?: string | null;
         };
+        /**
+         * @description The stored proof of the business status of a Kunde outside the EU: without it a service outside
+         *     the catalog of § 3a Abs. 4 UStG is treated as one to a non-business.
+         */
+        BusinessStatusProof: {
+            /**
+             * Format: uuid
+             * @description The Beleg that holds it.
+             * @default null
+             */
+            beleg_id?: string | null;
+            /**
+             * Format: date
+             * @description The day of the proof.
+             */
+            date: string;
+            kind: components["schemas"]["ProofKind"];
+        };
         /** @description The fields every report result carries. */
         BwaAusgabe: {
             /** Format: uuid */
@@ -15366,6 +15384,8 @@ export interface components {
             beziehung?: components["schemas"]["Beziehung"] | null;
             /** Format: uuid */
             business_partner_id: string;
+            /** @default null */
+            business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
             city?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -15406,6 +15426,11 @@ export interface components {
              * @default null
              */
             business_partner_id?: string | null;
+            /**
+             * @description For a Kunde outside the EU stated as `unternehmer`: the proof of its status (null removes it).
+             * @default null
+             */
+            business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
             /** @default null */
             city?: string | null;
             /**
@@ -16928,8 +16953,7 @@ export interface components {
              */
             kuenstler: boolean;
         };
-        /** @enum {string} */
-        Kundenart: "unternehmer" | "verbraucher";
+        Kundenart: ("unternehmer" | "verbraucher") | "juristische_person_ohne_unternehmen";
         /** @description A rate found for a currency and month. */
         Kurs: {
             currency: string;
@@ -19270,6 +19294,8 @@ export interface components {
             buchungen: components["schemas"]["PartnerBuchung"][];
             /** Format: uuid */
             business_partner_id: string;
+            /** @default null */
+            business_status_proof?: components["schemas"]["BusinessStatusProof"] | null;
             city?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -19802,6 +19828,8 @@ export interface components {
         };
         /** @description Where the profit of a Betrieb for the year comes from. */
         ProfitBasis: "projection" | "forecast" | "questionnaire" | "previous_year" | "full_year";
+        /** @description How a Kunde outside the EU showed that it is a business (Abschnitt 3a.2 Abs. 11 UStAE). */
+        ProofKind: "authority_certificate" | "other";
         ProviderList: {
             rows: components["schemas"]["PaymentProvider"][];
         };
