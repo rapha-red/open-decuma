@@ -968,6 +968,8 @@ class AusBelegPayload(TypedDict):
 class Ausblick(TypedDict):
     abschlusszahlungen: list[Erwartet]
     hochrechnung: NotRequired[Hochrechnung | None]
+    income_tax: NotRequired[IncomeTaxEstimate | None]
+    income_tax_question: NotRequired[EstimateQuestion | None]
     year: int
 
 
@@ -1766,6 +1768,17 @@ class BetriebPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
 
 
+class BetriebProfit(TypedDict):
+    activity_months: int
+    basis: ProfitBasis
+    betrieb_id: str
+    bezeichnung: str
+    completed_months: int
+    einkunftsart: Einkunftsart
+    gewerbesteuer: NotRequired[Gewerbesteuer | None]
+    profit_year: Decimal | str
+
+
 class BetriebSetTaxIdsPayload(TypedDict):
     "Where an identifier came from and the day it holds from: every identifier with its day and source."
     betrieb_id: str
@@ -1914,6 +1927,13 @@ class Buchungszeile(TypedDict):
     side: Seite
     steuerschluessel: NotRequired[str | None]
     steuerschluessel_version: NotRequired[str | None]
+
+
+class BusinessStatusProof(TypedDict):
+    "The stored proof of the business status of a Kunde outside the EU: without it a service outside\nthe catalog of § 3a Abs. 4 UStG is treated as one to a non-business."
+    beleg_id: NotRequired[str | None]
+    date: str
+    kind: ProofKind
 
 
 class BwaAusgabe(TypedDict):
@@ -3180,6 +3200,33 @@ class EstZustand(TypedDict):
     state: str
 
 
+class EstimateInputPayload(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    kind: InputKind
+    person_id: NotRequired[str | None]
+    value: NotRequired[Any]
+    year: int
+
+
+class EstimateNote(TypedDict):
+    "An assumption the estimate is computed with, or a question that would bring it closer."
+    code: str
+    question: bool
+    text: str
+
+
+class EstimateQuestion(TypedDict):
+    code: str
+    text: str
+
+
+class EstimateStep(TypedDict):
+    amount: Decimal | str
+    key: str
+    label: str
+    norm: str
+
+
 class Export(TypedDict):
     download_url: str
     valid_until: str
@@ -3728,6 +3775,7 @@ class Geschaeftspartner(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
     business_partner_id: str
+    business_status_proof: NotRequired[BusinessStatusProof | None]
     city: NotRequired[str | None]
     created_at: str
     customer_kind: NotRequired[Kundenart | None]
@@ -3750,6 +3798,7 @@ class Geschaeftspartner(TypedDict):
 class GeschaeftspartnerEingabe(TypedDict):
     beziehung: NotRequired[Beziehung | None]
     business_partner_id: NotRequired[str | None]
+    business_status_proof: NotRequired[BusinessStatusProof | None]
     city: NotRequired[str | None]
     customer_kind: NotRequired[Kundenart | None]
     e_invoice: NotRequired[EFormat | None]
@@ -4114,6 +4163,21 @@ class ImportZeile(TypedDict):
     name: str
     status: str
     zeile: int
+
+
+class IncomeTaxEstimate(TypedDict):
+    basis: str
+    betriebe: list[BetriebProfit]
+    inputs: list[StoredInput]
+    is_estimate: bool
+    notes: list[EstimateNote]
+    notice: NotRequired[str | None]
+    reserve: NotRequired[Reserve | None]
+    reserve_question: NotRequired[EstimateQuestion | None]
+    steps: list[EstimateStep]
+    tax_withheld: Decimal | str
+    total: Decimal | str
+    until: str
 
 
 class IndividualTotal(TypedDict):
@@ -6096,6 +6160,7 @@ class PartnerAkte(TypedDict):
     beziehung: NotRequired[Beziehung | None]
     buchungen: list[PartnerBuchung]
     business_partner_id: str
+    business_status_proof: NotRequired[BusinessStatusProof | None]
     city: NotRequired[str | None]
     created_at: str
     customer_kind: NotRequired[Kundenart | None]
@@ -6280,9 +6345,11 @@ class Position(TypedDict):
     name: str
     net_price: Decimal | str
     netto: Decimal | str
+    performed_in: NotRequired[Sitz | None]
     pos: int
     product_id: NotRequired[str | None]
     quantity: Decimal | str
+    service_kind: NotRequired[ServiceKind | None]
     steuersatz: Decimal | str
     steuerschluessel: str
     treatment: str
@@ -6293,8 +6360,10 @@ class PositionEingabe(TypedDict):
     category: NotRequired[str | None]
     name: NotRequired[str | None]
     net_price: NotRequired[Decimal | str | None]
+    performed_in: NotRequired[Sitz | None]
     product_id: NotRequired[str | None]
     quantity: NotRequired[Decimal | str]
+    service_kind: NotRequired[ServiceKind | None]
     steuersatz: NotRequired[Decimal | str | None]
     unit: NotRequired[str | None]
 
@@ -6334,6 +6403,14 @@ class PostenStand(TypedDict):
     amount: Decimal | str
     open_item_id: str
     remainder: Decimal | str
+
+
+class Prepayment(TypedDict):
+    "A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer)."
+    amount: Decimal | str
+    due: str
+    paid: bool
+    tax: str
 
 
 class PrivatAngabePayload(TypedDict):
@@ -6919,6 +6996,17 @@ class Rentenergebnis(TypedDict):
     vermerke: list[Offen]
 
 
+class Reserve(TypedDict):
+    due: list[Prepayment]
+    final_finanzamt: Decimal | str
+    final_gemeinde: Decimal | str
+    final_payment: Decimal | str
+    hold: NotRequired[Decimal | str | None]
+    monthly: NotRequired[Decimal | str | None]
+    months: int
+    paid: Decimal | str
+
+
 class Retrieval(TypedDict):
     changed: bool
     lohnsteuer: Any
@@ -7443,6 +7531,13 @@ class Steuerschluessel(TypedDict):
     vorsteuer: bool
     zeitraum_auch_bei_ist: NotRequired[bool]
     zusammenfassende_meldung: bool
+
+
+class StoredInput(TypedDict):
+    betrieb_id: NotRequired[str | None]
+    kind: InputKind
+    recorded_at: str
+    value: Any
 
 
 class Storniert(TypedDict):
@@ -9167,6 +9262,7 @@ GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
 Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt
+InputKind = Literal["forecast", "questionnaire", "business", "wages", "other_income", "capital_income", "vorsorge", "church", "prepayments"]
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
 KasseArt = Literal["betriebseinnahme", "betriebsausgabe", "privateinlage", "kassendifferenz", "storno", "privatentnahme", "geldtransit", "tagesabschluss"]
@@ -9178,7 +9274,7 @@ Konfession = Literal["ev", "rk"]
 Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "freiwillig_selbstzahler", "keine"]
 KsaGrundlage = Literal["abs1", "abs2"]
 KuenstlerArt = Literal["natuerliche_person", "gbr", "juristische_person", "ohg", "kg", "verwertungsgesellschaft"]
-Kundenart = Literal["unternehmer", "verbraucher"]
+Kundenart = Literal["unternehmer", "verbraucher", "juristische_person_ohne_unternehmen"]
 Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
 LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
@@ -9195,6 +9291,8 @@ PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 PrepaidPeriod = Literal["payment", "supply"]
 PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
 ProduktArt = Literal["leistung", "lieferung"]
+ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year", "full_year"]
+ProofKind = Literal["authority_certificate", "other"]
 ReceiptMethod = Literal["customer_payment", "available_balance", "bank_credit"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
@@ -9206,6 +9304,7 @@ Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
 Seat = Literal["inland", "drittland", "eu"]
 Seite = Literal["debit", "credit"]
+ServiceKind = Literal["catalog", "on_site", "streamed", "property", "electronic", "other"]
 Side = Literal["debit", "credit"]
 Sitz = Literal["inland", "eu", "drittland"]
 SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
@@ -9819,6 +9918,8 @@ TaxPaymentReconcilePayload = AbgleichenPayload
 TaxPaymentReconcileOutput = ZahlungsplanVermerkt
 TaxPaymentRecordPayload = ZahlungsplanVermerkenPayload
 TaxPaymentRecordOutput = ZahlungsplanVermerkt
+TaxPaymentSetEstimateInputPayload = EstimateInputPayload
+TaxPaymentSetEstimateInputOutput = list[StoredInput]
 TaxPaymentSetRecipientPayload = Empfaenger
 TaxPaymentSetRecipientOutput = list[Empfaenger]
 TaxReturnConfigurePayload = EinstellenPayload
@@ -11461,6 +11562,10 @@ class Methods:
         "Records a row of the payment plan as paid on a day and posts its payment Buchung (the Konto of the tax at Bank, from the rule data) from a Bankkonto or for an imported Bankumsatz, which it links; a Buchung made by hand is linked instead, never booked twice. A row is settled once. A credit after the Schonfrist warns with the Säumniszuschlag to expect."
         return self.command("tax_payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def tax_payment_set_estimate_input(self, payload: EstimateInputPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> list[StoredInput]:
+        "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back."
+        return self.command("tax_payment.set_estimate_input", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def tax_payment_set_recipient(self, payload: Empfaenger, *, idempotency_key: str | None = None, rationale: str | None = None) -> list[Empfaenger]:
         "Records the recipient of a Steuerart from a day: Finanzamt or Gemeinde, the holiday Land of the recipient, whether a SEPA-Lastschriftmandat exists. With a mandate the rows of the plan are collected on the due day and no Säumniszuschlag is computed. The mandate itself is given outside the portal, for the Gewerbesteuer separately to the Gemeinde."
         return self.command("tax_payment.set_recipient", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -12298,7 +12403,7 @@ class Methods:
         return self.query("tax_office.list", payload)
 
     def tax_payment_outlook(self, payload: AusblickPayload) -> Ausblick:
-        "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives."
+        "What the Bescheide still bring: the Abschlusszahlungen to expect for the year before (its Steuerrückstellungen, beside the Bescheid once confirmed), and the projection of the running year's Körperschaftsteuer from the books against the fixed Vorauszahlungen, with the Hinweis to prepare an Anpassung above the threshold the Mandant gives. For a natürliche Person instead the estimate of Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer from the completed months of her Betriebe (or her forecast) and the statements of tax_payment.set_estimate_input, each step with its norm and each assumption named, with the Vorauszahlungen still due on their dates and the estimated final payment per creditor spread over the months to December. An estimate, not a Bescheid."
         return self.query("tax_payment.outlook", payload)
 
     def tax_payment_plan(self, payload: ZahlungsplanJahrPayload) -> Plan:
