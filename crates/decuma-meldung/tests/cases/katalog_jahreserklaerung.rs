@@ -1522,8 +1522,8 @@ fn euer_fall(f: &Value) -> Result<(), String> {
             }
         }
         // The same events in the lines of each year's rule data (kb, "Anlage EÜR und Anlage AVEÜR
-        // 2025"): every line comes from `abschluss euer` of the year, none from this runner. The gift
-        // (nr 7) is checked once the year's rule data has the gifts Konto (Nachtrag of #213).
+        // 2025"): every line comes from `abschluss euer` of the year, none from this runner; the gift
+        // (nr 7) from the Nachtrag 1 of each year (#213, 2025 twin).
         "ja-euer-021" => {
             for (jahr, k) in [(2025, "jahr_2025"), (2026, "jahr_2026")] {
                 let r = abschluss("euer", jahr).ok_or(format!("abschluss euer {jahr}"))?;
@@ -1538,7 +1538,6 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 let (st, vst) = (f.umsatzsteuer[0], f.umsatzsteuer[2]);
                 let mut p = vec![];
                 let mut weitere = vec![];
-                let mut geschenk = None;
                 for v in arr(g, "vorgaenge") {
                     let nr = v["nr"].as_integer().unwrap();
                     let betrag = b(v, "netto").or(b(v, "betrag")).unwrap();
@@ -1552,13 +1551,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                             weitere.push((wert("anlage", "", "linear").ok_or("anlage")?, betrag));
                             continue;
                         }
-                        _ => {
-                            geschenk = wert("konto", "6610", "zeile");
-                            match geschenk {
-                                Some(z) => Some(z),
-                                None => continue,
-                            }
-                        }
+                        _ => wert("konto", "6610", "zeile"),
                     }
                     .ok_or(format!("{jahr}: no line for Vorgang {nr}"))?;
                     let (steuer, steuerzeile) = match (b(v, "umsatzsteuer"), b(v, "vorsteuer")) {
@@ -1579,9 +1572,6 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                         .strip_prefix("zeile_")
                         .and_then(|x| x.split('_').next()?.parse().ok())
                         .ok_or(key.clone())?;
-                    if key.ends_with("_abziehbar") && geschenk.is_none() {
-                        continue;
-                    }
                     if zeile(&erg, n) != soll.as_str().and_then(|x| x.parse().ok()) {
                         diff.push(format!("{jahr} {key}: engine {:?}, expected {soll}", zeile(&erg, n)));
                     }
