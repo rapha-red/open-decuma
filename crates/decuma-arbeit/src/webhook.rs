@@ -727,11 +727,13 @@ impl Zusteller {
             .bind(id.to_string())
             .fetch_optional(&mut *tx)
             .await?;
-            if let Some(actor) = ersteller.and_then(|a| serde_json::from_value::<decuma_commands::Actor>(a).ok()) {
-                let v = decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut tx, &actor, event.target).await?;
-                if decuma_mandant::richtlinie::nennt(&event.payload, &v) {
-                    continue;
-                }
+            // Without its creation in the log, as for a caller without "Sieht Lohn" (protective).
+            let v = match ersteller.and_then(|a| serde_json::from_value::<decuma_commands::Actor>(a).ok()) {
+                Some(actor) => decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut tx, &actor, event.target).await?,
+                None => decuma_mandant::richtlinie::lohn_zeilen(&mut tx).await?,
+            };
+            if decuma_mandant::richtlinie::nennt(&event.payload, &v) {
+                continue;
             }
             erlaubt.push((id, url));
         }

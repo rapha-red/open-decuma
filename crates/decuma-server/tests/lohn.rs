@@ -3131,6 +3131,19 @@ async fn payroll_rows_only_with_sieht_lohn() {
         })
         .await
         .unwrap();
+    // A webhook whose creation is not in the Command-Log is filtered as for a caller without
+    // "Sieht Lohn" (protective).
+    let ohne_log = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into webhook (mandant_id, id, url, ereignisse, erstellt_am)
+         values ($1::uuid, $2, $3, array['buchung.posted'], now())",
+    )
+    .bind(&m)
+    .bind(ohne_log)
+    .bind(format!("http://hook.test:{port}/h"))
+    .execute(&pool)
+    .await
+    .unwrap();
     i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": lohn_buchung }))
         .await;
     let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Kontoführung" });
@@ -3151,19 +3164,55 @@ async fn payroll_rows_only_with_sieht_lohn() {
     );
     // The seed's Events are still in the outbox: deliver until nothing is due.
     while d.run_once().await.unwrap() > 0 {}
-    let zugestellt: Vec<Option<String>> = sqlx::query_scalar(
-        "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
-         where z.webhook_id = $1::uuid",
-    )
-    .bind(w["webhook_id"].as_str().unwrap())
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    let zugestellt: Vec<String> = zugestellt.into_iter().flatten().collect();
-    assert!(
-        zugestellt.iter().any(|b| gebucht["buchung_id"] == b.as_str()),
-        "{zugestellt:?}"
-    );
-    assert!(!zugestellt.iter().any(|b| geheim.contains(b)), "{zugestellt:?}");
+    for webhook in [w["webhook_id"].as_str().unwrap().to_string(), ohne_log.to_string()] {
+        let zugestellt: Vec<Option<String>> = sqlx::query_scalar(
+            "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
+             where z.webhook_id = $1::uuid",
+        )
+        .bind(&webhook)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let zugestellt: Vec<String> = zugestellt.into_iter().flatten().collect();
+        assert!(
+            zugestellt.iter().any(|b| gebucht["buchung_id"] == b.as_str()),
+            "{webhook}: {zugestellt:?}"
+        );
+        assert!(
+            !zugestellt.iter().any(|b| geheim.contains(b)),
+            "{webhook}: {zugestellt:?}"
+        );
+    }
+    // A Regel acts within the rights of the person who created it: the member's Regel may not
+    // name a payroll Buchung in a Command and reads no payroll row; the Inhaber's Regel may.
+    let regel = json!({ "rule": { "name": "Lauf", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "webhook.send", "payload": {} } } });
+    let von_ohne = i.ok(&ohne, &m, "rule.create", regel.clone()).await;
+    let vom_inhaber = i.ok(&t, &m, "rule.create", regel).await;
+    let mandant = decuma_core::MandantId(m.parse().unwrap());
+    let storno = i.app.exec.registry.get("buchung.storno").unwrap();
+    for (r, sieht) in [(&von_ohne, false), (&vom_inhaber, true)] {
+        let actor = decuma_commands::Actor::Regel {
+            id: r["rule_id"].as_str().unwrap().parse().unwrap(),
+        };
+        let mut db = decuma_store::begin_mandant(&i.app.exec.pool, mandant).await.unwrap();
+        let target = decuma_commands::Target::Mandant(mandant);
+        let d = i
+            .app
+            .exec
+            .policy
+            .decide(&mut db, &actor, target, storno, &json!({ "buchung_id": lohn_buchung }))
+            .await;
+        assert_eq!(
+            d.as_ref().err().map(|e| e.code),
+            (!sieht).then_some(decuma_commands::Code::NotFound),
+            "{d:?}"
+        );
+        let v = decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut db, &actor, target)
+            .await
+            .unwrap();
+        assert_eq!(v.is_empty(), sieht, "{r}");
+        db.rollback().await.unwrap();
+    }
     i.ende().await;
 }

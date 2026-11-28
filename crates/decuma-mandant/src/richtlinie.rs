@@ -325,15 +325,33 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 }
 
 /// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
-/// created the API-Schlüssel (none when revoked). None when nothing limits it: the Inhaber and his
-/// keys, a Regel, the Agent, the installation.
+/// created the API-Schlüssel or the Regel (none when revoked). None when nothing limits it: the
+/// Inhaber, his keys and Regeln, the Agent, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
+        Actor::Regel { id } if matches!(target, Target::Mandant(_)) => regel_ersteller(db, *id).await?,
         _ => None,
     };
     rechte_von(db, account, target).await
+}
+
+/// The Account a Regel acts for: whoever created it (`rule.create` in the Command-Log), through
+/// the creator of an API-Schlüssel that created it.
+async fn regel_ersteller(db: &mut PgConnection, regel: Uuid) -> Result<Option<Uuid>, Error> {
+    let actor: Option<serde_json::Value> = sqlx::query_scalar(
+        "select actor from command_log where command = 'rule.create' and result->>'rule_id' = $1
+         order by seq limit 1",
+    )
+    .bind(regel.to_string())
+    .fetch_optional(&mut *db)
+    .await?;
+    Ok(match actor.and_then(|a| serde_json::from_value::<Actor>(a).ok()) {
+        Some(Actor::Human { account_id }) => Some(account_id.0),
+        Some(Actor::ApiSchluessel { id }) => schluessel(db, id).await?.2,
+        _ => None,
+    })
 }
 
 /// Whether the Actor of the context may see payroll ("Sieht Lohn"); "Nur lesen" keeps the view.
@@ -372,6 +390,12 @@ pub async fn lohn_verborgen_fuer(
     if grenze(db, actor, target).await?.is_none_or(|r| r.lohn) {
         return Ok(Default::default());
     }
+    lohn_zeilen(db).await
+}
+
+/// Every payroll row of the Mandant, whatever the Actor may see: the filter for a recipient whose
+/// rights are unknown (a webhook without its creation in the Command-Log).
+pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     let rows: Vec<(Uuid, chrono::NaiveDate, String, chrono::NaiveDate)> = sqlx::query_as(
         "with recursive l(id, monat, art) as (
            select unnest(buchungen), monat, 'lauf' from lohnlauf
@@ -646,6 +670,18 @@ impl Policy for Richtlinie {
                     if !rechte.lohn {
                         lohn_ids_pruefen(db, actor, target, payload).await?;
                     }
+                }
+            }
+            // A Regel acts within the rights of the person who created it, as a key does.
+            let ersteller = if kind == "regel" {
+                regel_ersteller(db, id).await?
+            } else {
+                None
+            };
+            if let Some(rechte) = rechte_von(db, ersteller, target).await? {
+                recht_pruefen(entry, &rechte)?;
+                if !rechte.lohn {
+                    lohn_ids_pruefen(db, actor, target, payload).await?;
                 }
             }
             // A key runs only the Commands of its classes (ADR 0052): one without a class is a
