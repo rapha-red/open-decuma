@@ -2247,7 +2247,12 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     // SAFETY: the tests that read the variable set the same synthetic value.
     unsafe { std::env::set_var("DECUMA_ELSTER_HERSTELLER_ID", "12345") };
     let f = i
-        .q(&t, &m, "opening_balance_sheet.export_ebilanz", json!({ "elster": true }))
+        .q(
+            &t,
+            &m,
+            "opening_balance_sheet.export_ebilanz",
+            json!({ "elster": true }),
+        )
         .await;
     let huelle = f["content"].as_str().unwrap();
     for teil in [
@@ -2257,18 +2262,39 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     ] {
         assert!(huelle.contains(teil), "{teil}: {huelle}");
     }
-    assert!(huelle.contains(xml.trim_start_matches(r#"<?xml version="1.0" encoding="UTF-8"?>"#).trim()));
+    assert!(
+        huelle.contains(
+            xml.trim_start_matches(r#"<?xml version="1.0" encoding="UTF-8"?>"#)
+                .trim()
+        )
+    );
     // The Meldung of 2027: released exactly as shown (a stale hash is refused), then recorded as
     // handed in with a program that has the official interface; the version is locked.
     let g = i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await;
-    assert_eq!((g["state"].as_str(), g["meldung"].as_str()), (Some("entwurf"), Some("eroeffnungsbilanz-2027")), "{g}");
-    assert!(
-        g["rows"].as_array().unwrap().iter().any(|z| z["schluessel"] == "bs.ass" && z["wert"] == "25000.00"),
+    assert_eq!(
+        (g["state"].as_str(), g["meldung"].as_str()),
+        (Some("entwurf"), Some("eroeffnungsbilanz-2027")),
         "{g}"
     );
-    assert!(g["abgabe"].as_str().unwrap().contains("kein Formular in Mein ELSTER"), "{g}");
+    assert!(
+        g["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|z| z["schluessel"] == "bs.ass" && z["wert"] == "25000.00"),
+        "{g}"
+    );
+    assert!(
+        g["abgabe"].as_str().unwrap().contains("kein Formular in Mein ELSTER"),
+        "{g}"
+    );
     let (s, e) = i
-        .cmd(&t, &m, "opening_ebilanz.release", json!({ "year": 2027, "hash": "00", "checked": true }))
+        .cmd(
+            &t,
+            &m,
+            "opening_ebilanz.release",
+            json!({ "year": 2027, "hash": "00", "checked": true }),
+        )
         .await;
     assert_eq!(s, 409, "{e}");
     i.ok(
@@ -2278,7 +2304,10 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
         json!({ "year": 2027, "hash": g["stand_hash"], "checked": true }),
     )
     .await;
-    assert_eq!(i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await["state"], "freigegeben");
+    assert_eq!(
+        i.q(&t, &m, "opening_ebilanz.get", jahr.clone()).await["state"],
+        "freigegeben"
+    );
     i.ok(
         &t,
         &m,

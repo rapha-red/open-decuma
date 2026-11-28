@@ -321,7 +321,11 @@ async fn stand(ctx: &mut Ctx, art: Art, jahr: i32, betrieb_id: Option<Uuid>) -> 
     let f = Fakten::laden(ctx, &name, gesendet, version, &hash).await?;
     // § 242 HGB and § 5b EStG name no Frist for the Eröffnungsbilanz (kb verwaltung/gruendung-steuerliche-erfassung.md,
     // open point there): none is shown.
-    let frist = if art == Art::Eroeffnung { None } else { frist(ctx, jahr).await? };
+    let frist = if art == Art::Eroeffnung {
+        None
+    } else {
+        frist(ctx, jahr).await?
+    };
     Ok(Stand {
         art,
         jahr,

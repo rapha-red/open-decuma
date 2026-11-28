@@ -280,7 +280,10 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     if l.tag.year() != jahr {
         return Ok(Berechnung::leer(
             Error::new(Code::NotFound, format!("the Eröffnungsbilanz is booked on {}", l.tag))
-                .de(format!("Die Eröffnungsbilanz ist auf den {} gebucht.", Sprache::De.tag(l.tag)))
+                .de(format!(
+                    "Die Eröffnungsbilanz ist auf den {} gebucht.",
+                    Sprache::De.tag(l.tag)
+                ))
                 .next(format!("Open the Meldung of {}.", l.tag.year()))
                 .next_de(format!("Meldung des Jahres {} öffnen", l.tag.year())),
         ));
