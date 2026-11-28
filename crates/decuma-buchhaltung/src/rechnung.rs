@@ -515,9 +515,9 @@ pub fn hinweis_der_kategorie(k: &str) -> Option<RechnungHinweis> {
 
 fn nicht_ableitbar(n: usize, warum_en: &str, warum_de: &str) -> Error {
     validation(
-        format!("position {n}: the treatment is not derived ({warum_en}); choose the Kategorie of the position"),
+        format!("position {n}: the treatment is not derived: {warum_en}; choose the kind of service or the Kategorie of the position"),
         format!(
-            "Position {n}: Die Behandlung lässt sich nicht ableiten ({warum_de}); wähle die Kategorie der Position."
+            "Position {n}: Die Behandlung lässt sich nicht ableiten: {warum_de}. Wähle die Art der Leistung oder die Kategorie der Position."
         ),
     )
     .next("Choose the kind of service (service_kind) or the Kategorie of the position (category.list, richtung einnahme).")
