@@ -2188,7 +2188,10 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
             x => diff.push(format!("{art}: {x:?}")),
         }
     }
-    if let Some(gruppen) = e.get("hinweis_nennt_nicht_abgefragte_gruppen").and_then(Value::as_array) {
+    if let Some(gruppen) = e
+        .get("hinweis_nennt_nicht_abgefragte_gruppen")
+        .and_then(Value::as_array)
+    {
         let t = finde(&k, "rentenversicherung").map(|x| text(&x)).unwrap_or_default();
         for g in gruppen.iter().filter_map(Value::as_str) {
             // "Küstenschiffer und Küstenfischer" is named as one group.
@@ -2239,7 +2242,10 @@ fn selbst_fall(r: &Regeln, id: &str, g: &Value, f: &Value) -> Result<(), String>
                 !x.eintrag
                     && text(x).contains("voraussichtlich versicherungsfrei")
                     && text(x).contains("3.900")
-                    && (soll.get("hinweis_verlaengerung_berufsanfaengerzeit").and_then(Value::as_bool) != Some(true)
+                    && (soll
+                        .get("hinweis_verlaengerung_berufsanfaengerzeit")
+                        .and_then(Value::as_bool)
+                        != Some(true)
                         || text(x).contains("§ 3 Abs. 2 Satz 2 KSVG"))
                     && text(x).contains("entscheidet die Künstlersozialkasse")
             }

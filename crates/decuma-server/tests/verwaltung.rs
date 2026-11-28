@@ -939,7 +939,11 @@ async fn vorauszahlungen_in_den_fristen() {
         .unwrap();
     assert!(gew["folge"].as_str().unwrap().contains("Säumniszuschlag"), "{gew}");
     // The Fristen screen shows the overdue Vorauszahlung with its amount.
-    assert_eq!((gew["lage"].as_str(), gew["amount"].as_str()), (Some("abgelaufen"), Some("2103.00")), "{gew}");
+    assert_eq!(
+        (gew["lage"].as_str(), gew["amount"].as_str()),
+        (Some("abgelaufen"), Some("2103.00")),
+        "{gew}"
+    );
     i.ende().await;
 }
 

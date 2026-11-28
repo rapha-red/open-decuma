@@ -876,7 +876,10 @@ impl Command for AngabenSetzen {
             ("self_employed_since", p.self_employed_since.map(|d| json!(d))),
             ("artistic_activity_since", p.artistic_activity_since.map(|d| json!(d))),
             ("insured_through_ksk", p.insured_through_ksk.map(Value::from)),
-            ("asks_about_employment_status", p.asks_about_employment_status.map(Value::from)),
+            (
+                "asks_about_employment_status",
+                p.asks_about_employment_status.map(Value::from),
+            ),
         ] {
             if let Some(v) = v {
                 angabe_schreiben(ctx, k, Some(v)).await?;

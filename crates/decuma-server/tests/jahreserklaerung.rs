@@ -306,7 +306,11 @@ async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
             &t,
             &m,
             "filing.set_input",
-            angabe("verlustvortrag", "koerperschaftsteuererklaerung", json!(format!("{n}.00"))),
+            angabe(
+                "verlustvortrag",
+                "koerperschaftsteuererklaerung",
+                json!(format!("{n}.00")),
+            ),
         )
         .await;
     }

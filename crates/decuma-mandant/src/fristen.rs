@@ -155,7 +155,8 @@ pub struct Frist {
     pub conditional: bool,
     /// The amount to pay where the Frist is a payment of a known amount (a Vorauszahlung).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub amount: Option<decuma_core::Betrag>,    /// A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
+    pub amount: Option<decuma_core::Betrag>,
+    /// A voluntary application, not a duty (an exemption, a Statusfeststellung): missing it costs only
     /// an effect, said in `folge`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub voluntary: bool,

@@ -137,7 +137,10 @@ fn a_nachtrag_only_adds() {
     let e = vec![
         datei("f", "[[eintrag]]\nschluessel = \"a\"\nwert = 1\n"),
         datei("f_nachtrag_9", "[[eintrag]]\nschluessel = \"b\"\nwert = 2\n"),
-        datei("f_nachtrag_10", "[[eintrag]]\nschluessel = \"b\"\nsupersedes = true\nwert = 3\n"),
+        datei(
+            "f_nachtrag_10",
+            "[[eintrag]]\nschluessel = \"b\"\nsupersedes = true\nwert = 3\n",
+        ),
     ];
     assert!(pruefen(&e).is_empty(), "{:?}", pruefen(&e));
     assert_eq!(
