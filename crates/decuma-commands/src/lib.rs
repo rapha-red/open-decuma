@@ -1072,7 +1072,7 @@ impl Ctx {
         }
         let logged = redact(&payload, entry.secret);
         // The inner handler sees the Begründung it is logged with (a Command that requires one).
-        let aussen = begruendung.map(|b| std::mem::replace(&mut self.begruendung, Some(b.to_string())));
+        let aussen = begruendung.map(|b| self.begruendung.replace(b.to_string()));
         let out = (entry.run)(payload, self).await;
         if let Some(a) = aussen {
             self.begruendung = a;
