@@ -1874,11 +1874,7 @@ async fn aussteller_pruefen(
             Ok(None)
         }
         (Formbefund::Umsatzgrenze, _) => {
-            ctx.warn(
-                "e_rechnung_umsatzgrenze",
-                &format!("For a service of {jahr} the issuer may send another invoice than an e-invoice only if his Gesamtumsatz of the previous year was at most {} (§ 27 Abs. 38 Nr. 2 UStG). Unless you know otherwise, you may rely on it (BMF of 15.10.2024, Rn. 59).", u.nr_2.umsatz_vorjahr_bis.unwrap_or_default()),
-                &format!("Für eine Leistung aus {jahr} darf der Aussteller eine andere als eine E-Rechnung nur schicken, wenn sein Gesamtumsatz im Vorjahr höchstens {} betrug (§ 27 Abs. 38 Nr. 2 UStG). Weißt du nichts anderes, darfst du davon ausgehen (BMF vom 15.10.2024, Rn. 59).", DE.eur(u.nr_2.umsatz_vorjahr_bis.unwrap_or_default())),
-            );
+            rp::warn_umsatzgrenze(ctx, &u, jahr);
             Ok(None)
         }
         (Formbefund::Frei, _) => Ok(None),

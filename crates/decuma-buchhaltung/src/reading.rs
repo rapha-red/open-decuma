@@ -547,6 +547,9 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 ///   aufbewahrung.md, "Warten auf eine berichtigte Eingangsrechnung", Regel 1); after wait or
 ///   without, no Vorsteuer from the invoice unless the capture waits.
 /// - useful_life_choice: until the capture records the kind of the asset (its useful life).
+/// - an invoice that should have been an e-invoice (rechnungspruefung::at_reading, its question):
+///   no Vorsteuer from the invoice before the answer; after wait or without, only while the
+///   capture waits (BMF vom 15.10.2024, Rn. 56 to 59).
 pub(crate) async fn flag_hold(
     ctx: &mut Ctx,
     beleg: Uuid,
@@ -554,7 +557,8 @@ pub(crate) async fn flag_hold(
     korrigiert: Option<Uuid>,
 ) -> Result<Option<Error>, Error> {
     let flags = stored_flags(ctx, beleg).await?;
-    if !flags.iter().any(|c| flag_gates(*c)) {
+    let e_invoice = e_invoice_answer(ctx, beleg).await?;
+    if !flags.iter().any(|c| flag_gates(*c)) && e_invoice.is_none() {
         return Ok(None);
     }
     if let Some(k) = korrigiert
@@ -563,6 +567,14 @@ pub(crate) async fn flag_hold(
         return Ok(None);
     }
     let p = booking.probe(ctx).await?;
+    let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
+    match e_invoice.as_ref().map(Option::as_deref) {
+        Some(None) if vorsteuer => return Ok(Some(hold_e_invoice())),
+        Some(Some(WAIT_FOR_AMENDMENT | WITHOUT_VORSTEUER)) if vorsteuer && !p.waits => {
+            return Ok(Some(hold_defect_answered()));
+        }
+        _ => {}
+    }
     if flags.contains(&FlagCode::ImagePartDiffers) && !checked_after_reading(ctx, beleg).await? {
         return Ok(Some(hold_check()));
     }
@@ -583,7 +595,6 @@ pub(crate) async fn flag_hold(
             None => return Ok(Some(hold_defect())),
             Some(DEDUCT) => {}
             Some(_) => {
-                let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
                 if vorsteuer && !p.waits {
                     return Ok(Some(hold_defect_answered()));
                 }
@@ -692,6 +703,71 @@ pub(crate) async fn open_defect_question(
     Ok(())
 }
 
+/// Opens the question on an invoice that should have been an e-invoice (rechnungspruefung::
+/// at_reading): wait for the e-invoice, the way of Rn. 58 or 59, or without Vorsteuer (kb
+/// accounting/e-rechnung.md, "Vorsteuerabzug bei falschem Format"; BMF vom 15.10.2024, Rn. 56 to 59).
+pub(crate) async fn open_e_invoice_question(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid) -> Result<(), Error> {
+    let c = vec![
+        choice(
+            WAIT_FOR_AMENDMENT,
+            "Request the e-invoice and wait for it (booked without Vorsteuer until it arrives)",
+            "E-Rechnung anfordern und auf sie warten (bis dahin ohne Vorsteuer gebucht)",
+            vec![],
+        ),
+        choice(
+            "objektiver_nachweis",
+            "Deduct the Vorsteuer: its material conditions are proven otherwise (Rn. 58)",
+            "Vorsteuer abziehen: Die Voraussetzungen des Abzugs sind anders nachgewiesen (Rn. 58)",
+            vec![],
+        ),
+        choice(
+            "uebergangsregel_angenommen",
+            "Deduct the Vorsteuer: I could assume the issuer may still send another invoice (Rn. 59)",
+            "Vorsteuer abziehen: Ich konnte annehmen, dass der Aussteller noch eine andere Rechnung schicken darf (Rn. 59)",
+            vec![],
+        ),
+        choice(
+            WITHOUT_VORSTEUER,
+            "Book without Vorsteuer for good",
+            "Endgültig ohne Vorsteuer buchen",
+            vec![],
+        ),
+    ];
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] =
+        json!("This invoice is no e-invoice although the issuer had to send one. How do you want to book it?");
+    bezug["frage_de"] = json!(
+        "Diese Rechnung ist keine E-Rechnung, obwohl der Aussteller eine schicken musste. Wie willst du sie buchen?"
+    );
+    bezug["beleg_id"] = json!(beleg);
+    bezug[crate::rechnungspruefung::E_INVOICE_REQUIRED] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
+/// The e-invoice question of this Beleg: None when it has none, else its answer once given.
+async fn e_invoice_answer(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Option<String>>, Error> {
+    Ok(sqlx::query_scalar(
+        "select r.antwort from rueckfrage r where r.art = $2 and r.bezug->>'beleg_id' = $1::text and r.bezug->>$3 = 'true'
+          order by r.erstellt_am desc limit 1",
+    )
+    .bind(beleg)
+    .bind(QUESTION)
+    .bind(crate::rechnungspruefung::E_INVOICE_REQUIRED)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+fn hold_e_invoice() -> Error {
+    crate::validation(
+        "this invoice is no e-invoice although the issuer had to send one: in principle it gives no Vorsteuer, and the question of this case is open",
+        "Diese Rechnung ist keine E-Rechnung, obwohl der Aussteller eine schicken musste: Dem Grunde nach gibt sie keinen Vorsteuerabzug, und die Rückfrage dieses Vorgangs ist offen.",
+    )
+    .next("Answer the open question of this case: wait for the e-invoice, name the way the Vorsteuer rests on (Rn. 58 or 59), or book without Vorsteuer.")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs: auf die E-Rechnung warten, den Weg des Vorsteuerabzugs nennen (Rn. 58 oder 59) oder ohne Vorsteuer buchen.")
+}
+
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Hint {
@@ -734,7 +810,7 @@ fn flag_text(c: FlagCode) -> (&'static str, &'static str) {
     }
 }
 
-fn code_of<T: Serialize>(c: &T) -> String {
+pub(crate) fn code_of<T: Serialize>(c: &T) -> String {
     serde_json::to_value(c)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -850,16 +926,22 @@ pub(crate) async fn findings(ctx: &mut Ctx, f: &Felder) -> Result<Vec<Finding>, 
 }
 
 /// Applies the checks to Belegdaten about to be written: marks the fields, warns each code
-/// (for the caller's log), and returns whether one of them holds the case for the person.
-pub(crate) async fn apply(ctx: &mut Ctx, f: &mut Felder) -> Result<(bool, bool), Error> {
+/// (for the caller's log), and returns the codes that hold the case for the person.
+pub(crate) async fn apply(ctx: &mut Ctx, f: &mut Felder) -> Result<(Vec<String>, bool), Error> {
     let found = findings(ctx, f).await?;
     mark(f, &found);
     for x in &found {
         let (en, de) = x.code.text();
         ctx.warn(x.code.as_str(), en, de);
     }
+    let mut held: Vec<String> = found
+        .iter()
+        .filter(|x| x.code.gates())
+        .map(|x| x.code.as_str().to_string())
+        .collect();
+    held.dedup();
     Ok((
-        found.iter().any(|x| x.code.gates()),
+        held,
         found.iter().any(|x| {
             matches!(
                 x.code,

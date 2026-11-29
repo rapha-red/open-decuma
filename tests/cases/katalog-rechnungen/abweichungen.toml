@@ -55,7 +55,7 @@ herleitung = "Not built: the product does not check an incoming invoice against 
 [[abweichung]]
 id = "re-eingang-015"
 urteil = "nicht_gebaut"
-herleitung = "Not built: the product does not check an incoming invoice against § 14 Abs. 4 UStG or §§ 33 to 35 UStDV, classify a Belegart (Kleinbetragsrechnung, Fahrausweis) or its format; the person states the Kategorie and the tax of each line (Books 1)."
+herleitung = "Partly built: a received invoice file that fails the syntax or schema check (Datei 1) is read as no E-Rechnung but a sonstige Rechnung and keeps its validation report (erechnung_lesen::Gelesen::Fehlerhaft, beleg.get e_invoice; work1.rs every_beleg_states_whether_it_is_an_e_rechnung). The business rules of EN 16931 (Datei 2 and 3) are checked by the KoSIT validator only in the local oracle run, not at reception."
 
 [[abweichung]]
 id = "re-eingang-016"

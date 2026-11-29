@@ -909,7 +909,22 @@ impl Command for Einliefern {
         let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, dublette_von, &[], None).await?;
         let mut belegdaten = None;
         // A structured E-Rechnung is read from its data, without any model (Books 4).
-        if let Some(mut felder) = strukturiert_lesen(ctx, &seiten).await? {
+        let (strukturiert, status) = strukturiert_lesen(ctx, &seiten).await?;
+        if let Some(s) = &status {
+            ctx.emit(
+                E_INVOICE_EVENT,
+                json!({ "beleg_id": beleg, "vorgang_id": vorgang, "e_invoice": s }),
+            );
+        }
+        // A file of nothing but XML the reading port cannot read: entered by hand.
+        let nur_xml = status.as_ref().is_some_and(|s| s.validation_report.is_some())
+            && sqlx::query_scalar::<_, bool>(
+                "select bool_and(medientyp = 'application/xml') from datei where hash = any($1)",
+            )
+            .bind(&seiten)
+            .fetch_one(ctx.db())
+            .await?;
+        if let Some(mut felder) = strukturiert {
             // The same decision step as a read Beleg: checks, Vorschlag, `case.ready`.
             ust_idnr_trennen(ctx, &mut felder).await?;
             let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
@@ -918,6 +933,12 @@ impl Command for Einliefern {
                 abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &[]).await?;
             }
             belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
+        } else if nur_xml {
+            ctx.warn(
+                "not_read",
+                "The invoice file is no E-Rechnung and cannot be read automatically; enter its data (beleg_data.correct).",
+                "Die Rechnungsdatei ist keine E-Rechnung und lässt sich nicht automatisch lesen; erfasse ihre Daten.",
+            );
         } else if let Ok(port) = ctx.services.get::<Lesung>() {
             belegdaten = mit_port_lesen(ctx, &port, beleg, vorgang, &seiten).await?;
         }
@@ -1061,6 +1082,7 @@ pub(crate) async fn mit_port_lesen(
             );
             if let Some(v) = vorgang {
                 crate::reading::open_not_a_beleg(ctx, v, *reason).await?;
+                set_held(ctx, v, &["not_a_beleg".into()]).await?;
             }
             return Ok(None);
         }
@@ -1102,7 +1124,8 @@ pub(crate) async fn mit_port_lesen(
             O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
                 // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
                 // books it the way the answer says.
-                abschliessen(ctx, beleg, v, &felder, true, kein_vorschlag, &flags).await?;
+                let held = [gesperrt, vec!["other_recipient".into()]].concat();
+                abschliessen(ctx, beleg, v, &felder, held, kein_vorschlag, &flags).await?;
                 let wer = felder.empfaenger.as_ref().map(|x| x.wert.clone());
                 let (frage_de, frage_en) = match &wer {
                     Some(w) => (
@@ -1137,6 +1160,7 @@ pub(crate) async fn mit_port_lesen(
             O::Question(q) => {
                 // The case waits for the answer; it continues from there (reading::answer).
                 zustand_setzen(ctx, v, "gelesen").await?;
+                set_held(ctx, v, &["reading_question".into()]).await?;
                 crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
             }
             _ => {
@@ -1157,27 +1181,14 @@ pub(crate) async fn mit_port_lesen(
 /// asked for it (Nummer 2). A self-billing credit note: asked once per customer whether billing by
 /// credit note was agreed beforehand (Nummer 5).
 async fn gutschrift_fragen(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &Felder) -> Result<(), Error> {
-    use crate::gutschrift::{self as gs, Issuer, Kind};
-    let name = f
-        .aussteller
-        .as_ref()
-        .map(|a| a.wert.trim().to_string())
-        .unwrap_or_default();
-    let rollen: Vec<Vec<String>> = sqlx::query_scalar(
-        "select rollen from geschaeftspartner where archiviert_am is null and lower(name) = lower($1)",
-    )
-    .bind(&name)
-    .fetch_all(ctx.db())
-    .await?;
-    let hat = |r: &str| rollen.iter().any(|x| x.iter().any(|y| y == r));
-    let issuer = match (hat("lieferant"), hat("kunde")) {
-        (true, false) => Issuer::Supplier,
-        (false, true) => Issuer::Customer,
-        _ => Issuer::Unknown,
-    };
-    let bezug = f.corrects_invoice_number.as_ref().map(|x| x.wert.trim().to_string());
-    let code = f.invoice_type_code.as_ref().map(|x| x.wert.as_str());
-    match gs::classify(issuer, code, bezug.is_some()) {
+    use crate::gutschrift::{self as gs, Kind};
+    let gs::Lage {
+        kind,
+        original,
+        issuer: name,
+        bezug: _,
+    } = gs::lage(ctx, beleg, Some(v), f).await?;
+    match kind {
         Kind::Unclear => {
             let (en, de) = gs::KIND_QUESTION;
             rueckfrage_anlegen(
@@ -1192,27 +1203,23 @@ async fn gutschrift_fragen(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &Felder) -> R
             .await?;
         }
         Kind::Correction => {
-            let original: Option<i64> = match &bezug {
-                Some(nr) => sqlx::query_scalar(
-                    "select b.nummer from beleg b
-                       join lateral (select felder from belegdaten x where x.beleg_id = b.id order by erfasst_am desc, nr desc limit 1) x on true
-                     where b.id <> $1 and x.felder->'rechnungsnummer'->>'wert' = $2 and lower(x.felder->'aussteller'->>'wert') = lower($3)
-                       and exists (select 1 from buchung_beleg z where z.beleg_id = b.id)
-                     order by b.nummer limit 1",
-                )
-                .bind(beleg)
-                .bind(nr)
-                .bind(&name)
-                .fetch_optional(ctx.db())
-                .await?,
-                None => None,
-            };
             match original {
-                Some(n) => ctx.warn(
-                    "credit_note_correction",
-                    &format!("The credit note corrects Beleg {n}: book it with the Konto and Steuerschlüssel of that invoice (refund), in the period of its date as far as the invoice is still open."),
-                    &format!("Die Gutschrift korrigiert Beleg {n}: Buche sie mit Konto und Steuerschlüssel dieser Rechnung (Erstattung), soweit die Rechnung noch offen ist im Zeitraum ihres Datums."),
-                ),
+                Some((id, n)) => {
+                    ctx.warn(
+                        "credit_note_correction",
+                        &format!("The credit note corrects Beleg {n}: book it with the Konto and Steuerschlüssel of that invoice (refund), in the period of its date as far as the invoice is still open."),
+                        &format!("Die Gutschrift korrigiert Beleg {n}: Buche sie mit Konto und Steuerschlüssel dieser Rechnung (Erstattung), soweit die Rechnung noch offen ist im Zeitraum ihres Datums."),
+                    );
+                    // Rule 6: a Vorschlag the person confirms; the case stays held (no Regel books it).
+                    if let Some(vs) = gs::correction_proposal(ctx, beleg, id, f).await? {
+                        sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                            .bind(v)
+                            .bind(json(&vs)?)
+                            .execute(ctx.db())
+                            .await?;
+                        zustand_setzen(ctx, v, zustand_mit_vorschlag(f)).await?;
+                    }
+                }
                 None => {
                     rueckfrage_anlegen(
                         ctx,
@@ -1353,17 +1360,19 @@ pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mu
 
 /// After the Belegdaten of a reading (port, structured E-Rechnung, or a person's answer to a
 /// reading question) were written: the Vorschlag (none when `kein_vorschlag`: an own invoice, a
-/// Mahnung, a credit note), the state, the duplicate by content, and `case.ready` unless a check
-/// holds the case for the person (`gesperrt`, ADR 0039; also a gating flag of the reading,
-/// `reading::flag_gates`) or a duplicate opened its Rückfrage. A tax shown without basis gets no
-/// Vorschlag from the reading, whose tax would be Vorsteuer: an issuer from another EU state asks
-/// for the Kategorie among the § 13b and Erwerb ones (kategorie_vorschlag::steuerschuld_fragen).
+/// Mahnung, a credit note), the state, the duplicate by content, and `case.ready` unless something
+/// holds the case for the person (`held`, ADR 0039: a gating check of `reading::apply`, a gating
+/// flag of the reading, `reading::flag_gates`, the invoice checks of the capture,
+/// `rechnungspruefung::at_reading`) or a duplicate opened its Rückfrage. The codes that hold it are
+/// kept with the case (`case.get` `held`). A tax shown without basis gets no Vorschlag from the
+/// reading, whose tax would be Vorsteuer: an issuer from another EU state asks for the Kategorie
+/// among the § 13b and Erwerb ones (kategorie_vorschlag::steuerschuld_fragen).
 pub(crate) async fn abschliessen(
     ctx: &mut Ctx,
     beleg: Uuid,
     v: Uuid,
     felder: &Felder,
-    gesperrt: bool,
+    mut held: Vec<String>,
     kein_vorschlag: bool,
     flags: &[crate::reading::FlagCode],
 ) -> Result<(), Error> {
@@ -1378,15 +1387,32 @@ pub(crate) async fn abschliessen(
         && crate::kategorie_vorschlag::eu_issuer(ctx, felder).await?;
     let ohne_grundlage =
         !kein_vorschlag && (steuer_eu || flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis));
-    let gesperrt = gesperrt || ohne_grundlage || flags.iter().any(|c| crate::reading::flag_gates(*c));
+    if ohne_grundlage {
+        held.push(crate::reading::code_of(&crate::reading::FlagCode::TaxShownWithoutBasis));
+    }
+    held.extend(
+        flags
+            .iter()
+            .filter(|c| crate::reading::flag_gates(**c))
+            .map(crate::reading::code_of),
+    );
+    let pruefung = if kein_vorschlag || ohne_grundlage {
+        Default::default()
+    } else {
+        crate::rechnungspruefung::at_reading(ctx, v, beleg, felder).await?
+    };
+    held.extend(pruefung.held.iter().cloned());
     let vorschlag = if kein_vorschlag {
         einnahme_vorschlag(ctx, beleg, felder).await?
-    } else if ohne_grundlage {
+    } else if ohne_grundlage || pruefung.no_proposal {
         None
     } else {
         let mut vs = vorschlag_aus(beleg, felder);
         if let Some(v) = vs.as_mut() {
             ohne_vorsteuer_fuer_ku(ctx, felder, v).await?;
+            if let Some(a) = &pruefung.e_invoice_answer {
+                crate::rechnungspruefung::apply_e_invoice_answer(&mut v.erfassung, a);
+            }
         }
         vs
     };
@@ -1410,9 +1436,24 @@ pub(crate) async fn abschliessen(
     }
     if let Some(andere) = inhaltsdublette(ctx, beleg, felder).await? {
         rueckfrage_dublette(ctx, v, andere).await?;
-    } else if !gesperrt {
+        held.push("duplicate".into());
+    }
+    held.sort();
+    held.dedup();
+    set_held(ctx, v, &held).await?;
+    if held.is_empty() {
         ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
     }
+    Ok(())
+}
+
+/// Keeps the codes that hold a case for the person (`case.get` `held`); none releases it.
+pub(crate) async fn set_held(ctx: &mut Ctx, v: Uuid, codes: &[String]) -> Result<(), Error> {
+    sqlx::query("update vorgang set held = $2 where id = $1")
+        .bind(v)
+        .bind((!codes.is_empty()).then(|| json!(codes)))
+        .execute(ctx.db())
+        .await?;
     Ok(())
 }
 
@@ -2098,7 +2139,16 @@ pub struct Beleg {
     /// The Hinweise of a read Beleg: the flags of its reading and the findings of the checks on
     /// its current Belegdaten.
     pub hints: Vec<crate::reading::Hint>,
+    /// Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a
+    /// sonstige Rechnung, with the profile of a structured file and the validation report of a
+    /// file that failed the syntax or schema check.
+    pub e_invoice: crate::erechnung_lesen::EInvoice,
+    /// A received credit note: its kind and the invoice it corrects; null for any other Beleg.
+    pub credit_note: Option<crate::gutschrift::CreditNoteInfo>,
 }
+
+/// The Event that keeps the E-Rechnung status of a Beleg read from a structured file.
+pub const E_INVOICE_EVENT: &str = "beleg.e_invoice";
 
 type BelegRow = (
     Uuid,
@@ -2110,6 +2160,7 @@ type BelegRow = (
     Option<Uuid>,
     Vec<Uuid>,
     Option<Uuid>,
+    Option<Value>,
     Option<Value>,
 );
 
@@ -2140,14 +2191,32 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
     let row: Option<BelegRow> = sqlx::query_as(
         "select id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id,
            (select payload->'outcome' from event where type = 'beleg.reading_outcome' and payload->>'beleg_id' = $1::text
-            order by seq desc limit 1)
+            order by seq desc limit 1),
+           coalesce((select payload->'e_invoice' from event where type = 'beleg.e_invoice' and payload->>'beleg_id' = $1::text
+            order by seq desc limit 1),
+             case when exists(select 1 from belegdaten where beleg_id = $1 and quelle = 'struktur')
+               then jsonb_build_object('is_e_invoice', true, 'classification', 'e_rechnung') end)
          from beleg where id = $1",
     )
     .bind(id)
     .fetch_optional(ctx.db())
     .await?;
-    let (beleg_id, nummer, identitaet, eingang_am, seiten, eigenbeleg, dublette_von, ersetzt, vorgang_id, outcome) =
-        row.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+    let (
+        beleg_id,
+        nummer,
+        identitaet,
+        eingang_am,
+        seiten,
+        eigenbeleg,
+        dublette_von,
+        ersetzt,
+        vorgang_id,
+        outcome,
+        status,
+    ) = row.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?;
+    let e_invoice = status
+        .and_then(|s| serde_json::from_value(s).ok())
+        .unwrap_or_else(crate::erechnung_lesen::EInvoice::none);
     let reading_outcome: Option<crate::reading::ReadingOutcome> = outcome.and_then(|o| serde_json::from_value(o).ok());
     let mut info = vec![];
     for h in &seiten {
@@ -2198,9 +2267,17 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         &findings,
         ctx.sprache,
     );
+    let credit_note = match verlauf.first() {
+        Some(d) if d.felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) => {
+            Some(crate::gutschrift::info(ctx, beleg_id, vorgang_id, &d.felder).await?)
+        }
+        _ => None,
+    };
     Ok(Beleg {
         reading_outcome,
         hints,
+        e_invoice,
+        credit_note,
         can_read_again: unread && reading_offered(ctx).await? && reread_left(ctx, beleg_id).await?,
         reading_failure: reading_failure.map(|r| if r { "retryable" } else { "final" }.into()),
         wartet_auf_berichtigung,
@@ -2447,6 +2524,18 @@ pub struct Vorgang {
     pub betrag: Option<Betrag>,
     /// The Hinweise of its Belege (`belege[].hints`), each once.
     pub hints: Vec<crate::reading::Hint>,
+    /// Whether the case waits for the person after its reading, and why; null when its reading
+    /// released it (`case.ready`) or it is booked or closed.
+    pub held: Option<Held>,
+}
+
+/// Why a case waits for the person: the codes of the checks, flags and questions that hold it
+/// (a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,
+/// `e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,
+/// `other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Held {
+    pub codes: Vec<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -2470,6 +2559,7 @@ type VorgangVoll = (
     Option<DateTime<Utc>>,
     Option<String>,
     Option<String>,
+    Option<Value>,
 );
 
 type RueckfrageRow = (Uuid, String, Value, String, Option<String>, Option<Uuid>, Option<Value>);
@@ -2491,14 +2581,18 @@ impl Command for VorgangLesen {
             return Err(not_found("Vorgang", "Diesen Vorgang"));
         }
         let row: Option<VorgangVoll> = sqlx::query_as(
-            "select zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, erledigt_grund, erledigt_notiz
+            "select zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, erledigt_grund, erledigt_notiz, held
              from vorgang where id = $1",
         )
         .bind(p.vorgang_id)
         .fetch_optional(ctx.db())
         .await?;
-        let (zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, grund, notiz) =
+        let (zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, grund, notiz, held) =
             row.ok_or_else(|| not_found("Vorgang", "Diesen Vorgang"))?;
+        let held = held
+            .and_then(|h| serde_json::from_value::<Vec<String>>(h).ok())
+            .filter(|c| !c.is_empty() && !matches!(zustand.as_str(), "gebucht" | "erledigt_ohne_buchung"))
+            .map(|codes| Held { codes });
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "select id from beleg where vorgang_id = $1
              union select bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id = $1",
@@ -2657,6 +2751,7 @@ impl Command for VorgangLesen {
         }
         Ok(Vorgang {
             hints,
+            held,
             titel,
             betrag,
             umrechnung,
@@ -3717,11 +3812,16 @@ pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Resu
 /// The Belegdaten of the first page that is a structured E-Rechnung (an XML file, or a PDF with
 /// an embedded `factur-x.xml`); a structured file of a profile that does not meet the standard
 /// warns `no_e_invoice_profile` and is kept as an ordinary document.
-async fn strukturiert_lesen(ctx: &mut Ctx, seiten: &[Vec<u8>]) -> Result<Option<Felder>, Error> {
+async fn strukturiert_lesen(
+    ctx: &mut Ctx,
+    seiten: &[Vec<u8>],
+) -> Result<(Option<Felder>, Option<crate::erechnung_lesen::EInvoice>), Error> {
+    use crate::erechnung_lesen::{EInvoice, Gelesen};
     let decuma_commands::Target::Mandant(m) = ctx.target else {
-        return Ok(None);
+        return Ok((None, None));
     };
     let ablage = ctx.services.get::<Ablage>()?;
+    let mut status = None;
     for h in seiten {
         let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
         let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
@@ -3730,15 +3830,22 @@ async fn strukturiert_lesen(ctx: &mut Ctx, seiten: &[Vec<u8>]) -> Result<Option<
             "application/pdf" => crate::erechnung_lesen::pdf(&inhalt),
             _ => continue,
         };
+        let s = EInvoice::of(&g, &hex::encode(h));
         match g {
-            crate::erechnung_lesen::Gelesen::ERechnung { felder, .. } => return Ok(Some(*felder)),
-            crate::erechnung_lesen::Gelesen::KeinStandard { kennung } => ctx.warn(
+            Gelesen::ERechnung { felder, .. } => return Ok((Some(*felder), s)),
+            Gelesen::KeinStandard { kennung } => ctx.warn(
                 "no_e_invoice_profile",
                 &format!("The file carries invoice data of the profile {kennung:?}, which is no E-Rechnung under § 14 Abs. 1 UStG; it is kept as an ordinary document and its data are not read."),
                 &format!("Die Datei enthält Rechnungsdaten des Profils {kennung:?}, das keine E-Rechnung nach § 14 Abs. 1 UStG ist; sie wird als gewöhnlicher Beleg abgelegt, ihre Daten werden nicht gelesen."),
             ),
-            crate::erechnung_lesen::Gelesen::Keine => {}
+            Gelesen::Fehlerhaft { .. } => ctx.warn(
+                "e_invoice_malformed",
+                "The invoice file fails the syntax or schema check: it is no E-Rechnung but another invoice (sonstige Rechnung); its validation report is kept with the Beleg (beleg.get e_invoice).",
+                "Die Rechnungsdatei besteht die Prüfung von Syntax oder Schema nicht: Sie ist keine E-Rechnung, sondern eine sonstige Rechnung; ihr Prüfbericht wird beim Beleg aufbewahrt.",
+            ),
+            Gelesen::Keine => {}
         }
+        status = status.or(s);
     }
-    Ok(None)
+    Ok((None, status))
 }

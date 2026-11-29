@@ -234,6 +234,144 @@ pub fn format_befund(
     }
 }
 
+/// The warning of `Formbefund::Umsatzgrenze` for a service of `jahr`.
+pub(crate) fn warn_umsatzgrenze(ctx: &mut Ctx, u: &crate::rechnung::Uebergang, jahr: i32) {
+    let bis = u.nr_2.umsatz_vorjahr_bis.unwrap_or_default();
+    ctx.warn(
+        "e_rechnung_umsatzgrenze",
+        &format!("For a service of {jahr} the issuer may send another invoice than an e-invoice only if his Gesamtumsatz of the previous year was at most {bis} (§ 27 Abs. 38 Nr. 2 UStG). Unless you know otherwise, you may rely on it (BMF of 15.10.2024, Rn. 59)."),
+        &format!("Für eine Leistung aus {jahr} darf der Aussteller eine andere als eine E-Rechnung nur schicken, wenn sein Gesamtumsatz im Vorjahr höchstens {} betrug (§ 27 Abs. 38 Nr. 2 UStG). Weißt du nichts anderes, darfst du davon ausgehen (BMF vom 15.10.2024, Rn. 59).", crate::DE.eur(bis)),
+    );
+}
+
+/// The code of the warning and of the hold when an invoice read at home should have been an
+/// e-invoice (`Formbefund::Pflicht`); the marker of its question (`reading::open_e_invoice_question`).
+pub const E_INVOICE_REQUIRED: &str = "e_invoice_required";
+/// The hold code when a read invoice above the small-amount limit lacks a datum of § 14 Abs. 4
+/// Satz 1 UStG; each missing datum is a warning `invoice_detail_missing.<code>`.
+pub const INVOICE_DETAIL_MISSING: &str = "invoice_detail_missing";
+
+/// What the invoice checks of a reading settled for its case.
+#[derive(Default)]
+pub(crate) struct AtReading {
+    /// The codes that hold the case for the person (no `case.ready`).
+    pub held: Vec<String>,
+    /// The Vorschlag waits: no Vorschlag with Vorsteuer before the answer.
+    pub no_proposal: bool,
+    /// The answer to the e-invoice question, once given.
+    pub e_invoice_answer: Option<String>,
+}
+
+/// The checks of the capture, run when a Beleg is read (the person's capture runs them again):
+/// - above the small-amount limit, each missing datum of § 14 Abs. 4 Satz 1 UStG is a warning
+///   naming it (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Kleinbetragsrechnung und
+///   Fahrausweis": "fehlende Angaben sind eine Warnung mit Benennung der fehlenden Angabe, die
+///   Entscheidung über den Vorsteuerabzug trifft der Nutzer"; catalog re-eingang-004), and the case
+///   waits for the person;
+/// - an invoice from an issuer at home that should have been an e-invoice (`format_befund`
+///   Pflicht; kb accounting/e-rechnung.md, "Vorsteuerabzug bei falschem Format"; BMF vom
+///   15.10.2024, Rn. 56 to 59; catalog re-eingang-014): the question with the three ways, and no
+///   Vorschlag with Vorsteuer and no `case.ready` before its answer; Umsatzgrenze: the warning.
+///
+/// Nothing when no Vorsteuer can arise from the Beleg (a Kleinunternehmer, no tax shown).
+pub(crate) async fn at_reading(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Felder) -> Result<AtReading, Error> {
+    let mut out = AtReading::default();
+    let Some(brutto) = f.brutto_gesamt() else {
+        return Ok(out);
+    };
+    let tag = pruef_tag(f, ctx.heute());
+    let ku = crate::regeln::status(ctx, tag).await.is_ok_and(|s| s.kleinunternehmer);
+    if !crate::supply_date::vorsteuer_possible(f, ku) {
+        return Ok(out);
+    }
+    let belegart = f.belegart.as_ref().map(|b| b.wert);
+    let grenze = kleinbetrag_grenze(ctx, tag).await?;
+    if matches!(belegart, None | Some(Belegart::Rechnung | Belegart::BewirtungBeleg)) {
+        let e = pruefen(f, brutto, grenze);
+        if !e.kleinbetrag && !e.fehlend().is_empty() {
+            for p in e.fehlend() {
+                ctx.warn(
+                    &format!("{INVOICE_DETAIL_MISSING}.{}", p.code),
+                    &format!("{}: {}. The invoice does not state it.", p.norm, p.angabe),
+                    &format!("{}: {}. Die Rechnung nennt es nicht.", p.norm, p.angabe),
+                );
+            }
+            out.held.push(INVOICE_DETAIL_MISSING.into());
+        }
+    }
+    let Some(belegdatum) = f.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(out);
+    };
+    let name = f
+        .aussteller
+        .as_ref()
+        .map(|a| a.wert.trim().to_string())
+        .unwrap_or_default();
+    let abroad: bool = sqlx::query_scalar(
+        "select exists(select 1 from geschaeftspartner where archiviert_am is null and lower(name) = lower($1)
+           and sitz in ('eu', 'drittland'))",
+    )
+    .bind(&name)
+    .fetch_one(ctx.db())
+    .await?;
+    if abroad || ausland_moeglich(f) {
+        return Ok(out);
+    }
+    let strukturiert: bool =
+        sqlx::query_scalar("select exists(select 1 from belegdaten where beleg_id = $1 and quelle = 'struktur')")
+            .bind(beleg)
+            .fetch_one(ctx.db())
+            .await?;
+    let u = match crate::rechnung::uebergang(ctx, belegdatum).await {
+        Ok(u) => u,
+        Err(e) if e.code == Code::Validation => return Ok(out),
+        Err(e) => return Err(e),
+    };
+    let leistung = f.leistungsdatum.as_ref().map_or(belegdatum, |d| d.wert);
+    match format_befund(&u, true, belegart, strukturiert, leistung, belegdatum, brutto) {
+        Formbefund::Umsatzgrenze => warn_umsatzgrenze(ctx, &u, chrono::Datelike::year(&leistung)),
+        Formbefund::Pflicht => {
+            let frage: Option<(String, Option<String>)> = sqlx::query_as(
+                "select zustand, antwort from rueckfrage where vorgang_id = $1 and art = $2 and bezug->>$3 = 'true'
+                 order by erstellt_am desc limit 1",
+            )
+            .bind(vorgang)
+            .bind(crate::reading::QUESTION)
+            .bind(E_INVOICE_REQUIRED)
+            .fetch_optional(ctx.db())
+            .await?;
+            match frage {
+                Some((z, a)) if z == "beantwortet" => out.e_invoice_answer = a,
+                da => {
+                    let jahr = chrono::Datelike::year(&leistung);
+                    ctx.warn(
+                        E_INVOICE_REQUIRED,
+                        &format!("This invoice is no e-invoice although the issuer had to send one (service of {jahr}, § 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG); in principle it gives no Vorsteuer (BMF of 15.10.2024, Rn. 56). Answer the question of this case."),
+                        &format!("Diese Rechnung ist keine E-Rechnung, obwohl der Aussteller eine schicken musste (Leistung aus {jahr}, § 14 Abs. 2 Satz 2 Nr. 1, § 27 Abs. 38 UStG); dem Grunde nach gibt sie keinen Vorsteuerabzug (BMF vom 15.10.2024, Rn. 56). Beantworte die Rückfrage dieses Vorgangs."),
+                    );
+                    if da.is_none() {
+                        crate::reading::open_e_invoice_question(ctx, vorgang, beleg).await?;
+                    }
+                    out.held.push(E_INVOICE_REQUIRED.into());
+                    out.no_proposal = true;
+                }
+            }
+        }
+        Formbefund::Frei => {}
+    }
+    Ok(out)
+}
+
+/// Applies the answer to the e-invoice question to a capture: wait for the e-invoice (booked
+/// without Vorsteuer until it arrives), without Vorsteuer for good, or the way of Rn. 58 or 59.
+pub(crate) fn apply_e_invoice_answer(e: &mut crate::erfassung::Erfassung, antwort: &str) {
+    match antwort {
+        crate::reading::WAIT_FOR_AMENDMENT => e.auf_berichtigung_warten = true,
+        crate::reading::WITHOUT_VORSTEUER => crate::reading::without_vorsteuer(e),
+        w => e.e_rechnung_weg = serde_json::from_value(serde_json::Value::String(w.into())).ok(),
+    }
+}
+
 /// Signs that the issuer may sit abroad: a USt-IdNr. of another member state (two letters other
 /// than DE in front), or amounts in another currency. They decide nothing (kb
 /// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem

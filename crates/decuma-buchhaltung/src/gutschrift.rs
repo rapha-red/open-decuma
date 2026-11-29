@@ -4,8 +4,12 @@
 //! oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG", rules 1 to 6; catalog re-eingang-030 to -032,
 //! ustva-kor-gutschrift-*. Pure: the reading and the capture call it.
 
-use decuma_core::Betrag;
+use decuma_commands::{Ctx, Error};
+use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::eingang::Felder;
 
 /// Who issued the credit note, as the Mandant's Geschäftspartner know it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +113,268 @@ pub const NOT_AGREED_NEXT: (&str, &str) = (
     "Without a prior agreement the credit note is no invoice: issue an invoice of your own for the supply.",
     "Ohne vorherige Vereinbarung ist die Gutschrift keine Rechnung: Stelle selbst eine Rechnung über die Leistung aus.",
 );
+
+/// A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction
+/// the invoice it corrects.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct CreditNoteInfo {
+    pub kind: Kind,
+    /// The Beleg of the booked invoice it corrects, once found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrects_beleg_id: Option<Uuid>,
+    /// The number of the invoice it refers to, as read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrects_invoice_number: Option<String>,
+}
+
+/// What the books settle about a received credit note (rule 1 and 2).
+pub(crate) struct Lage {
+    pub kind: Kind,
+    /// The booked invoice it corrects: its Beleg and number.
+    pub original: Option<(Uuid, i64)>,
+    pub issuer: String,
+    pub bezug: Option<String>,
+}
+
+/// Rule 1: the kind from the issuer's role (a Geschäftspartner's roles, or a booked received
+/// invoice of that issuer, which makes it a supplier), the type code and the reference; the
+/// person's answer to `credit_note_kind` settles an unclear one. Rule 2: for a correction, the
+/// booked invoice of that issuer with the referenced number.
+pub(crate) async fn lage(ctx: &mut Ctx, beleg: Uuid, vorgang: Option<Uuid>, f: &Felder) -> Result<Lage, Error> {
+    let name = f
+        .aussteller
+        .as_ref()
+        .map(|a| a.wert.trim().to_string())
+        .unwrap_or_default();
+    let rollen: Vec<Vec<String>> = sqlx::query_scalar(
+        "select rollen from geschaeftspartner where archiviert_am is null and lower(name) = lower($1)",
+    )
+    .bind(&name)
+    .fetch_all(ctx.db())
+    .await?;
+    let hat = |r: &str| rollen.iter().any(|x| x.iter().any(|y| y == r));
+    let issuer = match (hat("lieferant"), hat("kunde")) {
+        (true, false) => Issuer::Supplier,
+        (false, true) => Issuer::Customer,
+        (true, true) => Issuer::Unknown,
+        (false, false) if !name.is_empty() && booked_invoice_of(ctx, beleg, &name, None).await?.is_some() => {
+            Issuer::Supplier
+        }
+        (false, false) => Issuer::Unknown,
+    };
+    let bezug = f.corrects_invoice_number.as_ref().map(|x| x.wert.trim().to_string());
+    let code = f.invoice_type_code.as_ref().map(|x| x.wert.as_str());
+    let antwort: Option<String> = match vorgang {
+        Some(v) => {
+            sqlx::query_scalar(
+                "select antwort from rueckfrage where vorgang_id = $1 and art = 'credit_note_kind' and zustand = 'beantwortet'
+                 order by beantwortet_am desc limit 1",
+            )
+            .bind(v)
+            .fetch_optional(ctx.db())
+            .await?
+        }
+        None => None,
+    };
+    let kind = match antwort.as_deref() {
+        Some(CORRECTS_RECEIVED_INVOICE) => Kind::Correction,
+        Some(BILLS_OWN_SUPPLY) => Kind::SelfBilling,
+        _ => classify(issuer, code, bezug.is_some()),
+    };
+    let original = match (&bezug, kind) {
+        (Some(nr), Kind::Correction) => booked_invoice_of(ctx, beleg, &name, Some(nr)).await?,
+        _ => None,
+    };
+    Ok(Lage {
+        kind,
+        original,
+        issuer: name,
+        bezug,
+    })
+}
+
+/// A booked Beleg of `issuer` other than `beleg` that is no credit note, with number `nr` if given.
+async fn booked_invoice_of(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    issuer: &str,
+    nr: Option<&str>,
+) -> Result<Option<(Uuid, i64)>, Error> {
+    Ok(sqlx::query_as(
+        "select b.id, b.nummer from beleg b
+           join lateral (select felder from belegdaten x where x.beleg_id = b.id order by erfasst_am desc, nr desc limit 1) x on true
+         where b.id <> $1 and lower(x.felder->'aussteller'->>'wert') = lower($2)
+           and ($3::text is null or x.felder->'rechnungsnummer'->>'wert' = $3)
+           and x.felder->'belegart'->>'wert' is distinct from 'credit_note'
+           and exists (select 1 from buchung_beleg z where z.beleg_id = b.id)
+         order by b.nummer limit 1",
+    )
+    .bind(beleg)
+    .bind(issuer)
+    .bind(nr)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// `beleg.get` `credit_note`.
+pub(crate) async fn info(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    vorgang: Option<Uuid>,
+    f: &Felder,
+) -> Result<CreditNoteInfo, Error> {
+    let l = lage(ctx, beleg, vorgang, f).await?;
+    Ok(CreditNoteInfo {
+        kind: l.kind,
+        corrects_beleg_id: l.original.map(|o| o.0),
+        corrects_invoice_number: l.bezug,
+    })
+}
+
+/// Rules 2, 3 and 6: the Vorschlag of a correction whose original is booked. Each line takes the
+/// Kategorie and Steuerschlüssel of the original's line of its rate and the amounts of the
+/// correction (the tax as shown, else amount x rate / (100 + rate)); booked as a refund
+/// (`erstattung`) against Verbindlichkeiten on the correction's date, as far as it reduces the
+/// open rest of the original (rule 3). Above the open rest the paid part counts only when the
+/// money comes back: one rate is proposed up to the open rest, several rates not. None, with the
+/// reason as a warning, when a rate of the correction has no line in the original or nothing of
+/// it reduces the open rest.
+pub(crate) async fn correction_proposal(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    original: Uuid,
+    f: &Felder,
+) -> Result<Option<crate::eingang::Vorschlag>, Error> {
+    let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(None);
+    };
+    let orig: Option<Value> = sqlx::query_scalar(
+        "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
+    )
+    .bind(original)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some(orig) = orig.and_then(|o| serde_json::from_value::<Felder>(o).ok()) else {
+        return Ok(None);
+    };
+    let buchung: Option<Uuid> = sqlx::query_scalar(
+        "select b.id from buchung_beleg bb join buchung b on b.id = bb.buchung_id
+          where bb.beleg_id = $1 and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+          order by b.nummer desc limit 1",
+    )
+    .bind(original)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some(buchung) = buchung else { return Ok(None) };
+    let keys: Vec<String> = sqlx::query_scalar(
+        "select distinct steuerschluessel from buchungszeile where buchung_id = $1 and steuerschluessel is not null",
+    )
+    .bind(buchung)
+    .fetch_all(ctx.db())
+    .await?;
+    let (_, regeln) = crate::regeln::schluessel(ctx, datum).await?;
+    let satz_von = |k: &str| regeln.iter().find(|r| r.schluessel == k).and_then(|r| r.satz);
+    let mut zeilen = vec![];
+    for z in &f.zeilen {
+        let w = |x: &Option<crate::eingang::Feld<Betrag>>| x.as_ref().map(|x| x.wert);
+        let Some(rate) = w(&z.steuersatz) else { return Ok(None) };
+        let Some(gross) = w(&z.brutto).or_else(|| Some(w(&z.netto)? + w(&z.steuer)?)) else {
+            return Ok(None);
+        };
+        let gleich = |s: Betrag| s.normalize() == rate.normalize();
+        let kategorie = orig
+            .zeilen
+            .iter()
+            .find(|o| o.steuersatz.as_ref().is_some_and(|s| gleich(s.wert)))
+            .and_then(|o| o.kategorie.as_ref().map(|k| k.wert.clone()));
+        let key = keys.iter().find(|k| satz_von(k).is_some_and(gleich)).cloned();
+        let ohne = keys.iter().any(|k| k == crate::regeln::VST_KEINE);
+        let (Some(kategorie), Some(key)) = (kategorie, key.or_else(|| ohne.then(|| crate::regeln::VST_KEINE.into())))
+        else {
+            ctx.warn(
+                "credit_note_rate_unmatched",
+                &format!("The credit note shows the rate {rate} Prozent, which the invoice it corrects does not have: book it by hand with the Konto of that invoice's line."),
+                &format!("Die Gutschrift weist den Steuersatz {rate} Prozent aus, den die korrigierte Rechnung nicht hat: Buche sie von Hand mit dem Konto der Zeile dieser Rechnung."),
+            );
+            return Ok(None);
+        };
+        zeilen.push((kategorie, key, rate, gross, w(&z.steuer)));
+    }
+    if zeilen.is_empty() {
+        return Ok(None);
+    }
+    let rest = match crate::zahlung::einer(ctx, buchung).await {
+        Ok(p) => p.rest,
+        Err(e) if e.code == decuma_commands::Code::NotFound => Betrag::ZERO,
+        Err(e) => return Err(e),
+    };
+    let total = zeilen.iter().fold(Betrag::ZERO, |a, z| a + z.3);
+    let split = split_at_open_rest(total, rest);
+    if split.now.is_zero() || (split.on_refund > Betrag::ZERO && zeilen.len() > 1) {
+        ctx.warn(
+            "credit_note_on_refund",
+            &format!("Of this credit note {} concerns consideration already paid: it counts only when the money comes back or is offset (Abschnitt 17.1 Abs. 2 Satz 3 UStAE); book that part with the refund.", split.on_refund),
+            &format!("Von dieser Gutschrift betreffen {} schon gezahltes Entgelt: Das zählt erst, wenn das Geld zurückkommt oder verrechnet wird (Abschnitt 17.1 Abs. 2 Satz 3 UStAE); buche diesen Teil mit der Rückzahlung.", crate::DE.eur(split.on_refund)),
+        );
+        return Ok(None);
+    }
+    if split.on_refund > Betrag::ZERO {
+        ctx.warn(
+            "credit_note_on_refund",
+            &format!("The proposal books {} that reduce the open rest of the invoice; the rest of {} counts only when the money comes back or is offset (Abschnitt 17.1 Abs. 2 Satz 3 UStAE).", split.now, split.on_refund),
+            &format!("Der Vorschlag bucht {}, die den offenen Rest der Rechnung mindern; die übrigen {} zählen erst, wenn das Geld zurückkommt oder verrechnet wird (Abschnitt 17.1 Abs. 2 Satz 3 UStAE).", crate::DE.eur(split.now), crate::DE.eur(split.on_refund)),
+        );
+    }
+    let feld = |wert| {
+        Some(crate::eingang::Feld {
+            wert,
+            zustand: crate::eingang::Zustand::Gelesen,
+        })
+    };
+    let g = Felder {
+        belegart: None,
+        brutto: feld(split.now),
+        zeilen: zeilen
+            .iter()
+            .map(|z| crate::eingang::ZeileFelder {
+                kategorie: Some(crate::eingang::Feld {
+                    wert: z.0.clone(),
+                    zustand: crate::eingang::Zustand::Gelesen,
+                }),
+                ..Default::default()
+            })
+            .collect(),
+        ..f.clone()
+    };
+    let Some(mut vs) = crate::eingang::vorschlag_aus(beleg, &g) else {
+        return Ok(None);
+    };
+    vs.erfassung.belegdaten.belegart = Some(crate::eingang::Belegart::CreditNote);
+    vs.erfassung.belegdaten.zeilen = zeilen
+        .into_iter()
+        .map(|(kategorie, key, rate, gross, steuer)| {
+            let ohne = key == crate::regeln::VST_KEINE;
+            let gross = if split.on_refund > Betrag::ZERO {
+                split.now
+            } else {
+                gross
+            };
+            let steuer = if split.on_refund > Betrag::ZERO { None } else { steuer };
+            crate::erfassung::ZeileErfassung {
+                kategorie: Some(kategorie),
+                brutto: Some(gross),
+                steuersatz: (!ohne).then_some(rate),
+                steuer: (!ohne).then(|| steuer.unwrap_or_else(|| tax_of(gross, rate))),
+                steuerschluessel: Some(key),
+                ..Default::default()
+            }
+        })
+        .collect();
+    vs.erfassung.erstattung = true;
+    vs.erfassung.refunded_on = Some(datum);
+    vs.erfassung.bezahlt = Some(crate::erfassung::Bezahlt::NochOffen);
+    Ok(Some(vs))
+}
 
 #[cfg(test)]
 mod tests {

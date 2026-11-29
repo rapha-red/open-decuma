@@ -1502,6 +1502,206 @@ async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
     i.ende().await;
 }
 
+/// Belegdaten of a complete domestic invoice, 1,200.00 net at 19 Prozent, of a supply on `tag`
+/// (synthetic; catalog re-eingang-001 and -014).
+fn vollstaendige_rechnung(n: &str, tag: &str) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    json!({ "belegart": f("rechnung"), "aussteller": f("Beratung Muster GmbH"), "aussteller_anschrift": f("Musterweg 1, 12345 Musterstadt"),
+        "aussteller_steuernummer": f("12/345/67890"), "empfaenger": f("Muster GmbH"), "empfaenger_anschrift": f("Musterstraße 1, 12345 Musterstadt"), // leakguard: allow
+        "belegdatum": f(tag), "leistungsdatum": f(tag), "rechnungsnummer": f(n), "brutto": f("1428.00"), "leistung": f("Beratung"),
+        "zeilen": [{ "kategorie": f("beratung"), "netto": f("1200.00"), "steuersatz": f("19"), "steuer": f("228.00"), "brutto": f("1428.00") }] })
+}
+
+/// The invoice checks of the capture run when a Beleg is read (review od-ext-reading-gaps 1a to 1c):
+/// a PDF invoice from an issuer at home for a supply of 2028, when an e-invoice was due, asks the
+/// three ways and proposes no Vorsteuer before the answer (kb accounting/e-rechnung.md,
+/// "Vorsteuerabzug bei falschem Format"; BMF vom 15.10.2024, Rn. 56 to 59; catalog re-eingang-014);
+/// an invoice a cent above the small-amount limit with only the data of § 33 UStDV warns once per
+/// missing datum of § 14 Abs. 4 Satz 1 UStG, by its code (catalog re-eingang-004). Both wait for the
+/// person, typed in `case.get` `held`.
+#[tokio::test]
+async fn the_invoice_checks_of_the_capture_hold_a_read_beleg() {
+    let i = start().await;
+    let (t, m) = i.gmbh("pruefung-lesen@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let bon = json!({ "belegart": f("rechnung"), "aussteller": f("Muster Markt"), "aussteller_anschrift": f("Marktplatz 1, 12345 Musterstadt"),
+        "belegdatum": f("2026-03-30"), "brutto": f("250.01"), "leistung": f("Büromaterial"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "steuersatz": f("19"), "brutto": f("250.01") }] });
+    let b = i.beleg_gelesen(&t, &m, "PL-1", bon).await;
+    let mut w: Vec<String> = codes(&b)
+        .into_iter()
+        .filter_map(|c| c.strip_prefix("invoice_detail_missing.").map(String::from))
+        .collect();
+    w.sort();
+    assert_eq!(
+        w,
+        [
+            "entgelt",
+            "leistungszeitpunkt",
+            "name_anschrift_empfaenger",
+            "rechnungsnummer",
+            "steuernummer_leistender",
+            "steuersatz_und_betrag"
+        ],
+        "{b}"
+    );
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["held"], json!({ "codes": ["invoice_detail_missing"] }), "{v}");
+    // E-invoice due: a supply of 2028.
+    i.clock.set("2028-03-01T09:00:00Z".parse().unwrap());
+    let (t, m) = i.gmbh("pruefung-lesen-2028@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let b = i
+        .beleg_gelesen(&t, &m, "PL-2", vollstaendige_rechnung("PL-2", "2028-02-10"))
+        .await;
+    assert!(codes(&b).contains(&"e_invoice_required".to_string()), "{b}");
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["held"], json!({ "codes": ["e_invoice_required"] }), "{v}");
+    assert!(v["proposal"].is_null(), "{v}");
+    let q = &v["questions"][0];
+    assert_eq!(
+        q["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "wait_for_amendment",
+            "objektiver_nachweis",
+            "uebergangsregel_angenommen",
+            "without_vorsteuer"
+        ],
+        "{v}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2028-02-10", "text": "Beratung", "belege": [b["beleg_id"]],
+        "rows": [{ "konto": "6837", "side": "debit", "amount": "1200.00", "steuerschluessel": "VST_19" },
+                 { "konto": "3300", "side": "credit", "amount": "1428.00" }] }),
+        )
+        .await;
+    assert!(
+        s == 422 && r.to_string().contains("keine E-Rechnung"),
+        "no Vorsteuer before the answer: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "objektiver_nachweis" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["held"].is_null(), "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert_eq!(e["e_rechnung_weg"], "objektiver_nachweis", "{v}");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2028-02-10");
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
+/// The E-Rechnung status of every Beleg (review od-ext-reading-gaps 2): an XML invoice file that
+/// is no well-formed XML is no E-Rechnung but a sonstige Rechnung, with its validation report kept
+/// (kb accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, section 6 "Validierung"; catalog
+/// re-eingang-015 Datei 1), and is not sent to the reading port; a PDF read by the port is a
+/// sonstige Rechnung without a report.
+#[tokio::test]
+async fn every_beleg_states_whether_it_is_an_e_rechnung() {
+    let i = start().await;
+    let (t, m) = i.gmbh("e-rechnung-status@example.com").await;
+    let kaputt = b"<?xml version=\"1.0\"?><Invoice><ID>R-1</ID><IssueDate>2026-03-01";
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(kaputt) }))
+        .await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert!(codes(&b).contains(&"e_invoice_malformed".to_string()), "{b}");
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    let e = &g["e_invoice"];
+    assert_eq!(
+        (
+            &e["is_e_invoice"],
+            &e["classification"],
+            &e["validation_report"]["file_hash"]
+        ),
+        (&json!(false), &json!("sonstige_rechnung"), &d["hash"]),
+        "{g}"
+    );
+    assert!(!e["validation_report"]["findings"].as_array().unwrap().is_empty());
+    assert!(g["reading_failure"].is_null() && g["belegdaten"].is_null(), "{g}");
+    let p = i.beleg_gelesen(&t, &m, "ES-1", buerobedarf("ES-1")).await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": p["beleg_id"] })).await;
+    assert_eq!(
+        g["e_invoice"],
+        json!({ "is_e_invoice": false, "classification": "sonstige_rechnung" })
+    );
+    i.ende().await;
+}
+
+/// A received credit note whose issuer is no Geschäftspartner but has a booked invoice of the
+/// Mandant is a correction of that invoice (review od-ext-reading-gaps 3; kb buchfuehrung/skonto-
+/// anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", rules 1 to 3 and 6): its Vorschlag
+/// takes Kategorie and Steuerschlüssel from the original's line and the amounts from the
+/// correction, as a refund on its date against the open rest; `beleg.get` names kind and original.
+#[tokio::test]
+async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
+    let i = start().await;
+    let (t, m) = i.gmbh("gutschrift-vorschlag@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let o = i.beleg_gelesen(&t, &m, "GC-1", buerobedarf("GC-1")).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    e["paid"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
+        "rechnungsnummer": f("GS-7"), "corrects_invoice_number": f("GC-1"), "brutto": f("59.50"),
+        "zeilen": [{ "steuersatz": f("19"), "brutto": f("59.50") }] });
+    let b = i.beleg_gelesen(&t, &m, "GC-2", gs).await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(
+        g["credit_note"],
+        json!({ "kind": "correction", "corrects_beleg_id": o["beleg_id"], "corrects_invoice_number": "GC-1" }),
+        "{g}"
+    );
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["questions"].as_array().unwrap().is_empty(), "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    let z = &e["belegdaten"]["rows"][0];
+    assert_eq!(
+        (
+            &e["refund"],
+            &e["refunded_on"],
+            &e["paid"],
+            &z["category"],
+            &z["steuerschluessel"],
+            &z["brutto"],
+            &z["steuer"]
+        ),
+        (
+            &json!(true),
+            &json!("2026-03-31"),
+            &json!("noch_offen"),
+            &json!("buerobedarf"),
+            &json!("VST_19"),
+            &json!("59.50"),
+            &json!("9.50")
+        ),
+        "{v}"
+    );
+    assert!(
+        v["held"]["codes"].as_array().unwrap().contains(&json!("credit_note")),
+        "{v}"
+    );
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-31");
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
 /// A reading flag that decides whether an amount is declared holds the proposal (ADR 0039; EX-011):
 /// an Irish issuer showing German tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
 /// "Rückfragen bei einer Rechnung aus dem Ausland"; catalog ustva-rc-falscher-ausweis-001/-002)
