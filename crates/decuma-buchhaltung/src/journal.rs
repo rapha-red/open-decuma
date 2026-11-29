@@ -1484,6 +1484,16 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         .next("Do not book the call-in on the claim Konto.")
         .next_de("Die Einforderung nicht auf das Forderungskonto buchen"));
     }
+    // Each Beleg named as evidence passes the gate of its reading (reading::flag_hold).
+    for b in &p.belege {
+        let booking = crate::reading::Booking::Manual {
+            datum: p.datum,
+            zeilen: &p.zeilen,
+        };
+        if let Some(halt) = crate::reading::flag_hold(ctx, *b, booking, korrektur_von).await? {
+            return Err(halt);
+        }
+    }
     let betrieb = betrieb(ctx, p.betrieb_id).await?;
     let plan = plan(ctx, betrieb, p.datum, true).await?;
     let mut belege = p.belege.clone();

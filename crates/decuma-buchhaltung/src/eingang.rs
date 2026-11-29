@@ -1402,6 +1402,9 @@ pub(crate) async fn abschliessen(
         None => "gelesen",
     };
     zustand_setzen(ctx, v, zustand).await?;
+    if !kein_vorschlag {
+        crate::reading::open_defect_question(ctx, v, beleg, flags).await?;
+    }
     if ohne_grundlage {
         crate::kategorie_vorschlag::steuerschuld_fragen(ctx, v, felder).await?;
     }
@@ -3521,7 +3524,11 @@ impl Command for RueckfrageBeantworten {
                 }
                 // A gating flag of the reading holds the capture: the answer is kept, nothing is
                 // booked (reading::flag_hold, the same gate as erfassen).
-                if crate::reading::flag_hold(ctx, &e).await?.is_none() {
+                let halt = match e.beleg_id {
+                    Some(b) => crate::reading::flag_hold(ctx, b, crate::reading::Booking::Capture(&e), None).await?,
+                    None => None,
+                };
+                if halt.is_none() {
                     buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None)
                         .await
                         .map_err(Error::without_retry)?
