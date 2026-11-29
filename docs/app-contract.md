@@ -117,7 +117,7 @@ Eingang, Belege, capture, Journal, Kontenplan, Steuerschlüssel and Kategorien (
 |---|---|---|
 | `POST /v1/files` (route) | the raw bytes of one file; `Content-Type` its media type; same credentials and headers as a Mandant Command | `{hash, groesse, medientyp, content_hash, quality}`: the file stored unchanged in the Belegablage (the route runs `file.store`, so it is logged). A picture (JPEG, PNG, WebP) is also prepared (orientation, deskew, crop, contrast; ADR 0053): `content_hash` is the SHA-256 of the prepared copy (the file's own hash for other files), `quality` `{accepted, problem?, reason?, measured}` the verdict of the quality gate (`problem` one of `unreadable`, `low_resolution`, `cut_off`, `too_far`, `too_dark`, `glare`, `blurred`; null for other files). `validation` for a type that is not accepted or does not match the content (`detail` names the accepted types) and for a file over the limit (`detail` names the limit); nothing is stored |
 | `file.store` | `{medientyp, inhalt}` (`inhalt` base64; for CLI, MCP and agents) | as the route. `inhalt` is not written to the Command-Log; the hash in the result is |
-| `file.quality_limits` (query) | `{}` | `{min_side, min_sharpness, min_brightness, max_glare, min_fill}`: the limits of the quality gate (`DECUMA_CAPTURE_LIMITS`) |
+| `file.quality_limits` (query) | `{}` | `{min_text_height, min_sharpness, min_brightness, max_glare, min_fill}`: the limits of the quality gate (`DECUMA_CAPTURE_LIMITS`) |
 | `GET /v1/files/{hash}` (route) | `hash` = SHA-256 hex of a stored file of the Mandant | the original bytes with their media type; the hash is verified on the way out (`internal` on a mismatch, nothing served); `not_found` for a hash the Mandant does not have |
 | `beleg.export_zip` | `{}` | `{download_url, gueltig_bis}` like `mandant.export`: a ZIP of the original files of every Beleg (`<beleg nummer>/<seite>-<hash>`), the "Originaldateien (ZIP)" of the export menu |
 
@@ -219,7 +219,7 @@ Warnings (`warnungen`, never blocking; the app shows each beside its field): `am
 | Route | Use |
 |---|---|
 | `PUT /dev/hinweisquelle/{hash}` | `DECUMA_NOTICE_SOURCE=fake decuma dev`: the Hinweise the fake provider proposes for a Beleg whose first page has this hash, `{hinweise: [{titel, norm, vorschlag: {art, bezug?, werte}}]}` |
-| `PUT /dev/lesung/{hash}` | `DECUMA_READING=fake decuma dev`: the answer of the OCR fake for a Beleg whose first page has this hash, `{felder}` in the shape of `Belegdaten.felder` |
+| `PUT /dev/lesung/{hash}` | `DECUMA_READING=fake decuma dev`: the answer of the OCR fake for a Beleg whose first page has this hash, `{felder, outcome?}`: `felder` in the shape of `Belegdaten.felder`, `outcome` a `ReadingOutcome` of the port (docs/ports.md) |
 | `GET /dev/lesung` | the readings the fake gave, oldest first: `[{hash, felder}]` |
 
 ## Filing 1
@@ -902,7 +902,7 @@ Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung peri
 
 ### Events
 
-The outbox now carries: `case.ready` (a Vorgang has Belegdaten: after a reading or a correction), `reading.usage` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `beleg.reading_failed` (a reading failed; `retryable` true when the provider could not answer then and `beleg.read_again` may succeed later), `beleg_data.corrected` (a person corrected the Belegdaten of an unbooked Beleg and a line has no Kategorie: the decision port answers it once more), `decision.usage` (the same for the decision port, one per decision; `umsatz_id` instead of `beleg_id` for a debit without Beleg), `question.opened`, `buchung.posted`, `bankumsatz.eingegangen`, `transmission.result`, `release.requested`, `frist.reminder`, `tax_payment.reminder`, `filing.ready`, `webhook.paused`, `webhook.message`, `rule.paused`, plus the earlier `mandant.created`, `master_data.changed`. Fields per type: `event.types`.
+The outbox now carries: `case.ready` (a Vorgang has Belegdaten: after a reading or a correction), `reading.usage` (a reading provider reported usage: `beleg_id`, `einheiten`, `kosten`, `modell`; ADR 0045), `beleg.reading_failed` (a reading failed; `retryable` true when the provider could not answer then and `beleg.read_again` may succeed later), `beleg.reading_outcome` (what the reading port answered beside the fields: `outcome` a `ReadingOutcome`), `beleg_data.corrected` (a person corrected the Belegdaten of an unbooked Beleg and a line has no Kategorie: the decision port answers it once more), `decision.usage` (the same for the decision port, one per decision; `umsatz_id` instead of `beleg_id` for a debit without Beleg), `question.opened`, `buchung.posted`, `bankumsatz.eingegangen`, `transmission.result`, `release.requested`, `frist.reminder`, `tax_payment.reminder`, `filing.ready`, `webhook.paused`, `webhook.message`, `rule.paused`, plus the earlier `mandant.created`, `master_data.changed`. Fields per type: `event.types`.
 
 ### Export and isolation
 

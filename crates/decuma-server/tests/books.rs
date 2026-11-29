@@ -1746,3 +1746,319 @@ async fn the_same_bytes_twice_have_the_same_content_hash_and_are_known() {
     );
     i.ende().await;
 }
+
+// ---------- the outcome of a reading and the checks of every reading ----------
+
+/// Delivers a synthetic PDF whose reading the fake answers with `felder` and `outcome`.
+async fn gelesen_mit(i: &I, t: &str, m: &str, text: &str, felder: Option<Value>, outcome: Value) -> Value {
+    let bytes = pdf(text);
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+    if let Some(f) = felder {
+        i.fake.setzen(&hash, f);
+    }
+    i.fake.outcome(&hash, serde_json::from_value(outcome).unwrap());
+    let (_, d) = i.hochladen(t, m, bytes, "application/pdf").await;
+    i.ok(t, m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
+}
+
+fn g(wert: &str) -> Value {
+    json!({ "wert": wert, "zustand": "gelesen" })
+}
+
+/// Belegdaten of a stationery invoice of 119.00; `kategorie` on its line when given.
+fn rechnung(aussteller: &str, kategorie: Option<&str>, steuer: &str) -> Value {
+    let mut z = json!({ "netto": g("100.00"), "steuersatz": g("19"), "steuer": g(steuer), "brutto": g("119.00") });
+    if let Some(k) = kategorie {
+        z["kategorie"] = g(k);
+    }
+    json!({ "belegart": g("rechnung"), "aussteller": g(aussteller), "belegdatum": g("2026-03-10"),
+            "leistungsdatum": g("2026-03-09"), "rechnungsnummer": g("R-1"), "brutto": g("119.00"), "zeilen": [z] })
+}
+
+async fn bereit(i: &I, beleg: &Value) -> i64 {
+    sqlx::query_scalar("select count(*) from event where type = 'case.ready' and payload->>'beleg_id' = $1")
+        .bind(beleg["beleg_id"].as_str().unwrap())
+        .fetch_one(&mut i.admin().await)
+        .await
+        .unwrap()
+}
+
+/// A reading question becomes one Rückfrage of the case (no `case.ready` yet); answering it with
+/// an option, or with typed text, writes the field as the person's record and continues the case.
+#[tokio::test]
+async fn a_reading_question_is_answered_and_the_case_continues() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("frage@example.com").await;
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "q1",
+        Some(rechnung("Papier Muster KG", None, "19.00")),
+        json!({
+        "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie", "proposed": "buerobedarf",
+        "options": [{ "key": "buerobedarf", "text_de": "Bürobedarf", "text_en": "Office supplies" }] }),
+    )
+    .await;
+    assert_eq!(b["state"], "rueckfrage", "{b}");
+    assert_eq!(bereit(&i, &b).await, 0);
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let q = &v["questions"][0];
+    assert_eq!(
+        (q["kind"].as_str(), q["question"].as_str()),
+        (Some("reading_question"), Some("Wofür war diese Ausgabe?"))
+    );
+    assert_eq!(
+        (q["antworten"][0]["text"].as_str(), q["proposed_answer"].as_str()),
+        (Some("Bürobedarf"), Some("buerobedarf"))
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "irgendwas" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "buerobedarf" }),
+        )
+        .await;
+    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    assert_eq!(bereit(&i, &b).await, 1);
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(
+        v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["category"], "buerobedarf",
+        "{v}"
+    );
+    assert_eq!(v["belege"][0]["belegdaten"]["quelle"], "person");
+    // Typed in: what the law wants in words.
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "q2",
+        Some(rechnung("Gasthaus Muster", Some("bewirtung"), "19.00")),
+        json!({
+        "outcome": "question", "kind": "hospitality", "field": "leistung", "free_text": true }),
+    )
+    .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(v["questions"][0]["free_text"], true);
+    i.ok(&t, &m, "question.answer", json!({ "question_id": v["questions"][0]["question_id"], "answer": "Mittagessen mit der Beispiel AG, Anlass Angebot" })).await;
+    let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(
+        d["belegdaten"]["felder"]["leistung"]["wert"],
+        "Mittagessen mit der Beispiel AG, Anlass Angebot"
+    );
+    i.ende().await;
+}
+
+/// No Beleg: nothing written or proposed, the Rückfrage closes the case on "Stimmt"; a page to
+/// capture again: unread, `retake` names the page; flags: Hinweise of the case.
+#[tokio::test]
+async fn not_a_beleg_recapture_and_flags_are_shown_with_the_case() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("ausgang@example.com").await;
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "n1",
+        None,
+        json!({ "outcome": "not_a_beleg", "reason": "private_photo" }),
+    )
+    .await;
+    assert_eq!(
+        (codes(&b), b["belegdaten"].is_null()),
+        (vec!["not_a_beleg".to_string()], true),
+        "{b}"
+    );
+    let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(
+        d["reading_outcome"],
+        json!({ "outcome": "not_a_beleg", "reason": "private_photo" })
+    );
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(
+        v["questions"][0]["question"]
+            .as_str()
+            .unwrap()
+            .contains("ein privates Foto"),
+        "{v}"
+    );
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": "not_a_beleg" }),
+        )
+        .await;
+    assert_eq!(a["state"], "erledigt_ohne_buchung");
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "n2",
+        None,
+        json!({ "outcome": "recapture", "page": 1, "problem": "cut_off" }),
+    )
+    .await;
+    assert_eq!(codes(&b), ["retake"]);
+    assert!(
+        b["warnings"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Seite 1 ließ sich nicht lesen: Ein Teil des Belegs"),
+        "{b}"
+    );
+    let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(d["can_read_again"], true);
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "n3",
+        Some(rechnung("Papier Muster KG", Some("buerobedarf"), "19.00")),
+        json!({
+        "outcome": "flagged", "flags": [{ "code": "already_paid" }] }),
+    )
+    .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(
+        v["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["code"] == "already_paid" && h["text"] == "Der Beleg zeigt, dass er schon bezahlt ist."),
+        "{v}"
+    );
+    i.ende().await;
+}
+
+/// The checks without a provider: a tax that does not fit holds the case (field bitte_pruefen,
+/// no `case.ready`); an invoice the Mandant issued gets no expense proposal; a small total sets
+/// the kind.
+#[tokio::test]
+async fn the_checks_hold_a_reading_that_does_not_fit() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("checks@example.com").await;
+    let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "17.00");
+    f["zeilen"][0]["brutto"] = g("117.00");
+    f["brutto"] = g("117.00");
+    let b = gelesen_mit(&i, &t, &m, "c1", Some(f), json!({ "outcome": "filled" })).await;
+    assert!(codes(&b).contains(&"tax_mismatch".to_string()), "{b}");
+    assert_eq!(
+        b["belegdaten"]["felder"]["zeilen"][0]["steuer"]["zustand"],
+        "bitte_pruefen"
+    );
+    assert_eq!((b["state"].as_str(), bereit(&i, &b).await), (Some("gelesen"), 0));
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(
+        v["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["code"] == "tax_mismatch"),
+        "{v}"
+    );
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "c2",
+        Some(rechnung("Muster GmbH", Some("buerobedarf"), "19.00")),
+        json!({ "outcome": "filled" }),
+    )
+    .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(v["proposal"].is_null(), "{v}");
+    assert!(
+        v["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["code"] == "issuer_is_mandant")
+    );
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "c3",
+        Some(rechnung("Papier Muster KG", Some("buerobedarf"), "19.00")),
+        json!({ "outcome": "filled" }),
+    )
+    .await;
+    assert_eq!(
+        b["belegdaten"]["felder"]["belegart"]["wert"], "kleinbetragsrechnung",
+        "{b}"
+    );
+    assert!(codes(&b).contains(&"kind_by_total".to_string()));
+    assert_eq!(bereit(&i, &b).await, 1);
+    i.ende().await;
+}
+
+/// A structured E-Rechnung ends like a read Beleg: checks, Vorschlag, `case.ready`, so the
+/// Regeln and the decision port see it.
+#[tokio::test]
+async fn a_structured_e_rechnung_reaches_the_decision_step() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("erechnung@example.com").await;
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap()
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-11-20", "2026-03-20")
+    .replace("2026-12-08", "2026-04-08");
+    let (s, d) = i.hochladen(&t, &m, xml.into_bytes(), "application/xml").await;
+    assert_eq!(s, 200, "{d}");
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert_eq!(
+        (b["belegdaten"]["quelle"].as_str(), b["state"].as_str()),
+        (Some("struktur"), Some("gelesen")),
+        "{b}"
+    );
+    assert_eq!(bereit(&i, &b).await, 1);
+    i.ende().await;
+}
+
+/// `beleg.read_again` on a Beleg whose readings keep ending without fields stops after the
+/// configured number of re-reads (default 5): refused with the neutral next step, and
+/// `can_read_again` false, so a caller cannot loop a provider that charges per call.
+#[tokio::test]
+async fn reading_again_without_a_result_is_bounded() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("nochmal@example.com").await;
+    let bytes = pdf("r1");
+    i.fake
+        .scheitern(&hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)));
+    let (_, d) = i.hochladen(&t, &m, bytes, "application/pdf").await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    for _ in 0..5 {
+        let r = i
+            .ok(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+            .await;
+        assert_eq!(codes(&r), ["not_read"], "{r}");
+    }
+    let calls = i.fake.calls();
+    let (s, r) = i
+        .cmd(&t, &m, "beleg.read_again", json!({ "beleg_id": b["beleg_id"] }))
+        .await;
+    assert_eq!(
+        (s, r["next_step"].as_str()),
+        (409, Some("Daten von Hand erfassen.")),
+        "{r}"
+    );
+    assert_eq!(i.fake.calls(), calls, "the provider is not asked again");
+    let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(d["can_read_again"], false);
+    i.ende().await;
+}

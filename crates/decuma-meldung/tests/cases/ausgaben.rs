@@ -255,8 +255,93 @@ fn mitbenutzung(f: &Fall) -> Result<Gedeckt, String> {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Gelesen {
+    felder: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Befund {
+    codes: Vec<String>,
+    #[serde(default)]
+    belegart: Option<String>,
+    #[serde(default)]
+    vorschlag: Option<bool>,
+}
+
+/// A flat value of the case as a Belegdaten field `{wert, zustand: gelesen}`, lines included.
+fn als_feld(v: &serde_json::Value) -> serde_json::Value {
+    use serde_json::{Value, json};
+    match v {
+        Value::Object(o) => o
+            .iter()
+            .map(|(k, x)| {
+                let x = match x {
+                    Value::Array(a) => Value::Array(a.iter().map(als_feld).collect()),
+                    x => json!({ "wert": x, "zustand": "gelesen" }),
+                };
+                (k.clone(), x)
+            })
+            .collect(),
+        v => v.clone(),
+    }
+}
+
+/// The checks of every reading (decuma_buchhaltung::reading) on the rule data of 2026.
+fn reading(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::reading as rd;
+    let g: Gelesen = crate::gegeben(f)?;
+    let e: Befund = crate::erwartet(f)?;
+    let mut felder: decuma_buchhaltung::eingang::Felder =
+        serde_json::from_value(als_feld(&g.felder)).map_err(|x| format!("felder: {x}"))?;
+    let limit = grenze(r, "kleinbetragsrechnung", "gesamtbetrag")?;
+    rd::kind_by_total(&mut felder, limit);
+    let c = rd::CheckContext {
+        today: chrono::NaiveDate::from_ymd_opt(2026, 4, 2).unwrap(),
+        rates: r.schluessel.iter().filter_map(|k| k.satz).collect(),
+        ust_formats: vec![],
+        known_issuers: vec!["Papier Muster KG".into()],
+        mandant_names: vec!["Muster GmbH".into()],
+        mandant_ust_idnr: None,
+        max_age_days: rd::MAX_AGE_DAYS,
+        max_supply_gap_days: rd::MAX_SUPPLY_GAP_DAYS,
+    };
+    let found = rd::reading_checks(&felder, &c);
+    let mut codes: Vec<String> = found.iter().map(|x| x.code.as_str().to_string()).collect();
+    codes.sort();
+    codes.dedup();
+    let mut fehler = vec![];
+    if codes != e.codes {
+        fehler.push(format!("codes {codes:?}, expected {:?}", e.codes));
+    }
+    let art = felder
+        .belegart
+        .as_ref()
+        .map(|b| serde_json::to_value(b.wert).unwrap().as_str().unwrap().to_string());
+    if let Some(b) = &e.belegart
+        && art.as_ref() != Some(b)
+    {
+        fehler.push(format!("belegart {art:?}, expected {b}"));
+    }
+    if let Some(v) = e.vorschlag {
+        let eigen = found.iter().any(|x| x.code == rd::FindingCode::IssuerIsMandant);
+        let ist = !eigen && decuma_buchhaltung::eingang::vorschlag_aus(decuma_core::Uuid::nil(), &felder).is_some();
+        if ist != v {
+            fehler.push(format!("vorschlag {ist}, expected {v}"));
+        }
+    }
+    if fehler.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(fehler.join("; "))
+    }
+}
+
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     match f.id.split('.').nth(1) {
+        Some("reading") => reading(f, r),
         Some("mitbenutzung") => mitbenutzung(f),
         Some("kleinbetragsrechnung") => kleinbetragsrechnung(f, r),
         Some("eingang") => eingang(f, r),

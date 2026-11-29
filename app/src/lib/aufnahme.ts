@@ -44,7 +44,10 @@ export function hinweis(d: ImageData, l: Limits): Hinweis {
   const kanten = [x0 <= 1, y0 <= 1, x1 >= w - 2, y1 >= h - 2].filter(Boolean).length
   if (fill < l.min_fill) return 'naeher'
   if (kanten > 0 && kanten < 4) return 'rand'
-  if (hell / n < l.min_brightness) return 'dunkel'
+  // The paper after the contrast step (at most four times brighter), as on the instance.
+  const sorted = [...g].sort((a, b) => a - b)
+  const [lo, hi] = [sorted[Math.floor(g.length * 0.01)], sorted[Math.floor(g.length * 0.99)]]
+  if ((hell / n - lo) * Math.min(4, 255 / Math.max(1, hi - lo)) < l.min_brightness) return 'dunkel'
   if (glanz / n > l.max_glare && hell / n < 245) return 'blend'
   // The steepest steps between neighbours relative to the contrast, as on the instance.
   const steps: number[] = []
@@ -52,8 +55,7 @@ export function hinweis(d: ImageData, l: Limits): Hinweis {
   steps.sort((a, b) => b - a)
   const k = Math.max(1, Math.floor(steps.length * 0.002))
   const steil = steps.slice(0, k).reduce((a, b) => a + b, 0) / k
-  const sorted = [...g].sort((a, b) => a - b)
-  const kontrast = sorted[Math.floor(g.length * 0.99)] - sorted[Math.floor(g.length * 0.01)]
+  const kontrast = hi - lo
   if (kontrast < 30 || steil / kontrast < l.min_sharpness) return 'ruhig'
   return 'gut'
 }

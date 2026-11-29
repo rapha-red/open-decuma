@@ -209,6 +209,105 @@ pub struct Lesergebnis {
     /// nothing could be read.
     pub felder: Option<serde_json::Value>,
     pub verbrauch: Option<Verbrauch>,
+    /// What the provider understood beside the fields; `filled` (the default) behaves as a reading
+    /// with fields only. Every value is typed and closed: the open layer writes every sentence a
+    /// person reads, a provider never supplies user-facing text.
+    pub outcome: ReadingOutcome,
+}
+
+/// The outcome of one reading, beside its fields.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum ReadingOutcome {
+    /// The fields are all there is.
+    #[default]
+    Filled,
+    /// The one thing the provider could not settle: it becomes a question of the case; answering
+    /// it writes the field and continues the case.
+    Question(ReadingQuestion),
+    /// The file is no business document: no Belegdaten are written, nothing is proposed.
+    NotABeleg { reason: NotABelegKind },
+    /// A page passed the quality gate but cannot be read (a fold over the amount, a cut edge): the
+    /// Beleg stays unread and the person is asked to capture the page again.
+    Recapture {
+        /// 1-based.
+        page: usize,
+        /// A `CaptureProblem` code of the quality gate (`blurred`, `cut_off`, ...).
+        problem: String,
+    },
+    /// Topics the software must point out and never decide, shown beside the fields.
+    Flagged { flags: Vec<ReadingFlag> },
+}
+
+/// A question the reading could not settle, typed.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct ReadingQuestion {
+    pub kind: QuestionKind,
+    /// The Belegdaten field it is about (`leistungsdatum`, `zeilen[0].kategorie`); the answer is
+    /// written there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The answers to choose from; each key is the value written to `field`.
+    #[serde(default)]
+    pub options: Vec<QuestionOption>,
+    /// The option key to preselect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<String>,
+    /// The answer is typed in (what the law wants in words).
+    #[serde(default)]
+    pub free_text: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QuestionKind {
+    SupplyDate,
+    TaxAmount,
+    Category,
+    AssetKind,
+    Hospitality,
+    DocumentKind,
+}
+
+/// One answer of a reading question: the key is a value of the field, the texts are what the
+/// Beleg shows (an amount, a date, a name).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct QuestionOption {
+    pub key: String,
+    pub text_de: String,
+    pub text_en: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NotABelegKind {
+    PrivatePhoto,
+    Advertising,
+    EmptyPage,
+    Other,
+}
+
+/// A topic of the Beleg the software points out and never decides.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct ReadingFlag {
+    pub code: FlagCode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+
+/// The closed set of flags; each has its fixed sentence in the open layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FlagCode {
+    /// The picture part of a hybrid invoice differs from its data.
+    ImagePartDiffers,
+    /// A tax amount the issuer may not show.
+    TaxShownWithoutBasis,
+    UsefulLifeChoice,
+    DescriptionTooVague,
+    AlreadyPaid,
+    HandwrittenAddition,
+    InvoiceToRequest,
 }
 
 /// Why a reading failed. `Retryable`: the provider could not answer now (rate limited, busy,
@@ -265,6 +364,7 @@ pub struct LesungFake {
     verbrauch: Mutex<Option<Verbrauch>>,
     scheitern: Mutex<Vec<String>>,
     retryable: Mutex<Vec<String>>,
+    outcomes: Mutex<std::collections::HashMap<String, ReadingOutcome>>,
     calls: std::sync::atomic::AtomicUsize,
 }
 
@@ -291,6 +391,10 @@ impl LesungFake {
     pub fn fail_retryable(&self, hash: &str) {
         self.retryable.lock().expect("fake lock").push(hash.to_string());
     }
+    /// The outcome answered beside the fields for the hash (`PUT /dev/lesung/{hash}` `outcome`).
+    pub fn outcome(&self, hash: &str, o: ReadingOutcome) {
+        self.outcomes.lock().expect("fake lock").insert(hash.to_string(), o);
+    }
 }
 
 impl Lesen for LesungFake {
@@ -302,7 +406,12 @@ impl Lesen for LesungFake {
             let r = self.retryable.lock().expect("fake lock");
             [&s.hash, &s.stored_hash]
                 .into_iter()
-                .find(|h| a.contains_key(*h) || f.contains(h) || r.contains(h))
+                .find(|h| {
+                    a.contains_key(*h)
+                        || f.contains(h)
+                        || r.contains(h)
+                        || self.outcomes.lock().expect("fake lock").contains_key(*h)
+                })
                 .cloned()
         };
         let hash = seiten
@@ -327,10 +436,18 @@ impl Lesen for LesungFake {
                 .push(serde_json::json!({ "hash": hash, "felder": felder }));
         }
         let verbrauch = self.verbrauch.lock().expect("fake lock").clone();
+        let outcome = self
+            .outcomes
+            .lock()
+            .expect("fake lock")
+            .get(&hash)
+            .cloned()
+            .unwrap_or_default();
         Box::pin(async move {
             Ok(Lesergebnis {
                 felder: antwort,
                 verbrauch,
+                outcome,
             })
         })
     }

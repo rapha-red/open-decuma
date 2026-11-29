@@ -682,7 +682,11 @@ pub fn kleinbetrag_ueberschritten(b: Option<Belegart>, brutto: Betrag, grenze: B
 }
 
 pub fn keine_rechnung(b: Option<Belegart>) -> bool {
-    matches!(b, Some(Belegart::Sonstiges | Belegart::Kontoauszug))
+    // A Mahnung is no invoice under § 14 UStG (kb buchfuehrung/mahnung-und-verzug.md).
+    matches!(
+        b,
+        Some(Belegart::Sonstiges | Belegart::Kontoauszug | Belegart::DunningNotice)
+    )
 }
 
 #[cfg(test)]

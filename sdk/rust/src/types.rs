@@ -2346,6 +2346,9 @@ pub struct Beleg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eigenbeleg: Option<serde_json::Value>,
     pub eingang_am: chrono::DateTime<chrono::Utc>,
+    /// The Hinweise of a read Beleg: the flags of its reading and the findings of the checks on
+    /// its current Belegdaten.
+    pub hints: Vec<Hint>,
     /// Every record, newest first.
     pub history: Vec<Belegdaten>,
     /// SHA-256 over the ordered page hashes, hex.
@@ -2356,6 +2359,10 @@ pub struct Beleg {
     /// answer then; reading it again may succeed) or `final`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading_failure: Option<String>,
+    /// What the last reading of the port told beside the fields (`filled`, `question`,
+    /// `not_a_beleg`, `recapture`, `flagged`); null without a reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_outcome: Option<ReadingOutcome>,
     pub replaced: Vec<uuid::Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: the missing details.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2436,6 +2443,12 @@ pub enum Belegart {
     Rentenbescheinigung,
     #[serde(rename = "betriebsunterlage")]
     Betriebsunterlage,
+    #[serde(rename = "credit_note")]
+    CreditNote,
+    #[serde(rename = "dunning_notice")]
+    DunningNotice,
+    #[serde(rename = "bewirtung_beleg")]
+    BewirtungBeleg,
 }
 
 /// One record of Belegdaten.
@@ -4186,6 +4199,11 @@ pub struct EingangRueckfrage {
     /// exchange_rate.record and this rueckfrage_id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency: Option<String>,
+    /// reading_question: the Belegdaten field the answer is written to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// reading_question: the answer is typed in (`question.answer` with the text as `answer`).
+    pub free_text: bool,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub month: Option<String>,
@@ -4194,6 +4212,9 @@ pub struct EingangRueckfrage {
     /// answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<AntwortVorschlag>,
+    /// reading_question: the answer the reading proposes, to preselect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed_answer: Option<String>,
     pub question: String,
     pub question_id: uuid::Uuid,
     /// The lines held back by an import (Rückfrage `bankumsaetze_vorgelegt`).
@@ -6063,6 +6084,25 @@ pub struct FixkostenKlaerenPayload {
     pub question_id: uuid::Uuid,
 }
 
+/// The closed set of flags; each has its fixed sentence in the open layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FlagCode {
+    #[serde(rename = "useful_life_choice")]
+    UsefulLifeChoice,
+    #[serde(rename = "description_too_vague")]
+    DescriptionTooVague,
+    #[serde(rename = "already_paid")]
+    AlreadyPaid,
+    #[serde(rename = "handwritten_addition")]
+    HandwrittenAddition,
+    #[serde(rename = "invoice_to_request")]
+    InvoiceToRequest,
+    #[serde(rename = "image_part_differs")]
+    ImagePartDiffers,
+    #[serde(rename = "tax_shown_without_basis")]
+    TaxShownWithoutBasis,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FlagState {
     pub description: String,
@@ -7138,6 +7178,15 @@ pub enum Herkunft {
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     #[serde(rename = "gewaehlt")]
     Gewaehlt {},
+}
+
+/// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hint {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8549,9 +8598,9 @@ pub struct Limits {
     pub min_fill: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_sharpness: Option<f32>,
-    /// The shorter side of the picture, at least, in pixels.
+    /// The height of a line of text on the prepared page, at least, in pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_side: Option<u32>,
+    pub min_text_height: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10314,6 +10363,18 @@ pub struct NichtUnterstuetzt {
     pub rows: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotABelegKind {
+    #[serde(rename = "private_photo")]
+    PrivatePhoto,
+    #[serde(rename = "advertising")]
+    Advertising,
+    #[serde(rename = "empty_page")]
+    EmptyPage,
+    #[serde(rename = "other")]
+    Other,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NurImBescheid {
     pub bescheid: rust_decimal::Decimal,
@@ -11427,7 +11488,7 @@ pub struct PushSchluessel {
 /// What the analysis of a picture measured.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Quality {
-    /// Mean brightness of the paper, 0 to 255.
+    /// Mean brightness of the paper after the contrast step, 0 to 255.
     pub brightness: f32,
     /// The document runs over one to three edges of the picture.
     pub cut_off: bool,
@@ -11442,6 +11503,10 @@ pub struct Quality {
     pub sharpness: f32,
     /// Deviation of the document from upright, in degrees.
     pub skew_degrees: f32,
+    /// Height of a line of text on the prepared page (the median), in pixels; 0 when no line was
+    /// found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_height: Option<f32>,
     /// Size of the picture as stored, in pixels (after its orientation tag).
     pub width: u32,
 }
@@ -11450,6 +11515,31 @@ pub struct Quality {
 pub struct Quelle {
     pub abgerufen_am: chrono::NaiveDate,
     pub url: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QuestionKind {
+    #[serde(rename = "supply_date")]
+    SupplyDate,
+    #[serde(rename = "tax_amount")]
+    TaxAmount,
+    #[serde(rename = "category")]
+    Category,
+    #[serde(rename = "asset_kind")]
+    AssetKind,
+    #[serde(rename = "hospitality")]
+    Hospitality,
+    #[serde(rename = "document_kind")]
+    DocumentKind,
+}
+
+/// One answer of a reading question: the key is a value of the field, the texts are what the
+/// Beleg shows (an amount, a date, a name).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuestionOption {
+    pub key: String,
+    pub text_de: String,
+    pub text_en: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11511,6 +11601,61 @@ pub struct ReadAgain {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReadAgainPayload {
     pub beleg_id: uuid::Uuid,
+}
+
+/// A topic of the Beleg the software points out and never decides.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadingFlag {
+    pub code: FlagCode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+
+/// The outcome of one reading, beside its fields.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "outcome")]
+pub enum ReadingOutcome {
+    /// The fields are all there is.
+    #[serde(rename = "filled")]
+    Filled {},
+    /// The one thing the provider could not settle: it becomes a question of the case; answering
+    /// it writes the field and continues the case.
+    #[serde(rename = "question")]
+    Question {},
+    /// The file is no business document: no Belegdaten are written, nothing is proposed.
+    #[serde(rename = "not_a_beleg")]
+    NotABeleg { reason: NotABelegKind },
+    /// A page passed the quality gate but cannot be read (a fold over the amount, a cut edge): the
+    /// Beleg stays unread and the person is asked to capture the page again.
+    #[serde(rename = "recapture")]
+    Recapture {
+        /// 1-based.
+        page: u64,
+        /// A `CaptureProblem` code of the quality gate (`blurred`, `cut_off`, ...).
+        problem: String,
+    },
+    /// Topics the software must point out and never decide, shown beside the fields.
+    #[serde(rename = "flagged")]
+    Flagged { flags: Vec<ReadingFlag> },
+}
+
+/// A question the reading could not settle, typed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReadingQuestion {
+    /// The Belegdaten field it is about (`leistungsdatum`, `zeilen[0].kategorie`); the answer is
+    /// written there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The answer is typed in (what the law wants in words).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_text: Option<bool>,
+    pub kind: QuestionKind,
+    /// The answers to choose from; each key is the value written to `field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<QuestionOption>>,
+    /// The option key to preselect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -14707,6 +14852,8 @@ pub struct Vorgang {
     pub created_by: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done: Option<Erledigt>,
+    /// The Hinweise of its Belege (`belege[].hints`), each once.
+    pub hints: Vec<Hint>,
     pub next_step: EingangSchritt,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted_at: Option<chrono::DateTime<chrono::Utc>>,
