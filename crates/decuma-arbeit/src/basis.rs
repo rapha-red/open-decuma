@@ -68,12 +68,12 @@ impl Command for Basis {
                     .next("List your tools with access.tools.")
                     .next_de("Deine Werkzeuge listet access.tools.")
             })?;
+        // Only for a Command the caller may run, with the rights of running it: a team member's
+        // capabilities, "Sieht Lohn" for a payroll Command and for a payroll row it names
+        // (`not_found`, as its read).
+        decuma_mandant::richtlinie::im_rahmen(ctx, entry, &p.payload).await?;
         entry.payload_lesen(&p.payload)?;
-        // Without "Sieht Lohn" a payroll row is not there, as for its own read.
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-        if decuma_mandant::richtlinie::nennt(&p.payload, &verborgen) {
-            return Err(Error::new(Code::NotFound, "no such object").de("Das gibt es nicht."));
-        }
         let rule = regel_dafuer(ctx, &p.command, &p.payload).await?;
         let precedent = match p.command.as_str() {
             "buchung.record" => vorbild(ctx, &p.payload, &verborgen).await?,
@@ -105,8 +105,13 @@ async fn regel_dafuer(ctx: &mut Ctx, command: &str, payload: &Value) -> Result<O
     .fetch_all(ctx.db())
     .await?;
     let vorschlag = ohne_null(payload);
+    // A payroll Regel is payroll (as rule.list keeps its template).
+    let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
     for r in rows {
         let r = regel::aus_zeile(r, ctx.sprache)?;
+        if !lohn && decuma_mandant::richtlinie::ist_lohn(&r.regel.aktion.command) {
+            continue;
+        }
         let Some(typ) = ereignisse::typ(&r.regel.ausloeser) else {
             continue;
         };
@@ -162,11 +167,11 @@ fn ohne_null(v: &Value) -> Value {
 }
 
 /// What makes two captures the same case: the Geschäftspartner (else the Aussteller) and the
-/// Kategorie and Steuersatz of every line.
-fn fall(p: &Value) -> (String, Vec<(String, String)>) {
+/// Kategorie and Steuersatz of every line, normalised as [`FALL_SQL`] does.
+fn fall(p: &Value) -> (String, Vec<String>) {
     let s = |v: &Value| match v {
         Value::Null => String::new(),
-        Value::String(t) => t.trim().to_lowercase(),
+        Value::String(t) => t.trim_matches(' ').to_lowercase(),
         x => x.to_string(),
     };
     let d = &p["belegdaten"];
@@ -181,40 +186,50 @@ fn fall(p: &Value) -> (String, Vec<(String, String)>) {
         ),
         id => format!("partner:{}", s(id)),
     };
-    let mut zeilen: Vec<(String, String)> = d["rows"]
+    let mut zeilen: Vec<String> = d["rows"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|z| (s(&z["category"]), s(&z["steuersatz"])))
+        .map(|z| format!("{}|{}", s(&z["category"]), s(&z["steuersatz"])))
         .collect();
     zeilen.sort();
     (partner, zeilen)
 }
+
+/// [`fall`] of a logged payload in SQL (byte order, as Rust sorts).
+const FALL_SQL: &str = "case when l.payload->>'business_partner_id' is not null
+        then 'partner:' || lower(l.payload->>'business_partner_id')
+        else 'issuer:' || lower(btrim(coalesce(l.payload->'belegdaten'->>'issuer', l.payload->'belegdaten'->>'aussteller', ''))) end = $1
+    and coalesce((select array_agg(x order by x collate \"C\") from (select lower(btrim(coalesce(z->>'category', '')))
+        || '|' || lower(btrim(coalesce(z->>'steuersatz', ''))) as x from jsonb_array_elements(l.payload->'belegdaten'->'rows') z) t),
+        '{}') = $2";
 
 async fn vorbild(
     ctx: &mut Ctx,
     payload: &Value,
     verborgen: &std::collections::BTreeMap<Uuid, decuma_mandant::richtlinie::Lohnzeile>,
 ) -> Result<Option<Precedent>, Error> {
-    let gesucht = fall(payload);
-    if gesucht.1.is_empty() {
+    let (partner, zeilen) = fall(payload);
+    if zeilen.is_empty() {
         return Ok(None);
     }
-    // A person's own capture, or one a person confirmed (its entry is the person's).
-    let rows: Vec<(i64, DateTime<Utc>, Value, Value)> = sqlx::query_as(
+    // A person's own capture, or one a person confirmed (its entry is the person's); only the
+    // matching ones, newest first.
+    let rows: Vec<(i64, DateTime<Utc>, Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select l.seq, l.at, l.payload, l.result from command_log l
          where l.command = 'buchung.record' and l.actor->>'kind' = 'human'
-           and not exists (select 1 from buchung s where s.storno_von::text = l.result->>'buchung_id')
-         order by l.seq desc",
-    )
+           and not exists (select 1 from buchung s where s.storno_von = (l.result->>'buchung_id')::uuid)
+           and {FALL_SQL}
+         order by l.seq desc"
+    )))
+    .bind(partner)
+    .bind(zeilen)
     .fetch_all(ctx.db())
     .await?;
     Ok(rows
         .into_iter()
         .find(|(_, _, p, r)| {
-            fall(p) == gesucht
-                && !decuma_mandant::richtlinie::nennt(p, verborgen)
-                && !decuma_mandant::richtlinie::nennt(r, verborgen)
+            !decuma_mandant::richtlinie::nennt(p, verborgen) && !decuma_mandant::richtlinie::nennt(r, verborgen)
         })
         .map(|(seq, time, _, r)| Precedent {
             seq,

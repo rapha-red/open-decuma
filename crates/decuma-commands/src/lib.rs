@@ -1311,8 +1311,9 @@ pub use decuma_ports::runtime::Origin;
 
 /// Refuses an origin outside the limits of [`Origin`] (`validation`).
 pub fn origin_pruefen(o: &Origin) -> Result<(), Error> {
-    let text =
-        |t: &str, max: usize| !t.trim().is_empty() && t.chars().count() <= max && !t.chars().any(char::is_control);
+    let text = |t: &str, max: usize| {
+        !t.trim().is_empty() && t.chars().count() <= max && !t.chars().any(|c| c.is_control() || format_zeichen(c))
+    };
     let kind = !o.kind.is_empty()
         && o.kind.len() <= 40
         && o.kind
@@ -1325,6 +1326,57 @@ pub fn origin_pruefen(o: &Origin) -> Result<(), Error> {
         "origin: kind is 1 to 40 of a-z, 0-9 and _, id 1 to 200 and display_name 1 to 120 characters without control characters",
         "origin: kind hat 1 bis 40 Zeichen aus a-z, 0-9 und _, id 1 bis 200 und display_name 1 bis 120 Zeichen ohne Steuerzeichen.",
     ))
+}
+
+/// An invisible format character (Unicode category Cf: bidi controls, zero-width characters), which
+/// could make a display name read as something else.
+fn format_zeichen(c: char) -> bool {
+    matches!(c as u32,
+        0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2 | 0x180E | 0x200B..=0x200F
+        | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD
+        | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
+}
+
+/// Names an origin may not take: what the Verlauf calls a person or the installation, and the
+/// people of the Mandant (its persons and Gesellschafter), so no program reads as one of them.
+async fn origin_reserviert(db: &mut PgConnection, target: Target, o: &Origin) -> Result<(), Error> {
+    let norm = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let name = norm(&o.display_name);
+    let mut personen: Vec<String> = vec![];
+    if let Target::Mandant(m) = target {
+        personen = sqlx::query_scalar(
+            "select vorname || ' ' || nachname from person where mandant_id = $1
+             union select name from gesellschafter where mandant_id = $1",
+        )
+        .bind(m.0)
+        .fetch_all(db)
+        .await?;
+    }
+    const RESERVIERT: &[&str] = &[
+        "du",
+        "dich",
+        "ich",
+        "you",
+        "me",
+        "inhaber",
+        "inhaberin",
+        "owner",
+        "system",
+        "eine person",
+        "a person",
+    ];
+    if RESERVIERT.contains(&name.as_str())
+        || personen
+            .iter()
+            .map(|p| norm(p))
+            .any(|p| !p.is_empty() && name.contains(&p))
+    {
+        return Err(validation(
+            "origin: display_name is reserved or the name of a person of the Mandant; name the program itself",
+            "origin: display_name ist vergeben oder der Name einer Person des Mandanten; nenne das Programm selbst.",
+        ));
+    }
+    Ok(())
 }
 
 /// One call of a Command or query.
@@ -1465,6 +1517,9 @@ impl Executor {
         let (prefix, col, _) = call.target.sql();
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        if let Some(o) = &call.origin {
+            origin_reserviert(&mut tx, call.target, o).await?;
+        }
         // An anonymous call (registration, sign-in) learns its Account in the handler.
         if !call.target.id().is_nil() {
             chain::lock(&mut tx, call.target).await?;

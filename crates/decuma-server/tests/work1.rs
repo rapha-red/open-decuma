@@ -4736,7 +4736,18 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
         basis(t.clone(), erfassung(&b, "K-1", "121.00")).await.1["precedent"]["seq"],
         seq
     );
-    let (s, v) = basis(ohne, frueher).await;
+    let (s, v) = basis(ohne.clone(), frueher).await;
     assert_eq!((s, v["code"].as_str()), (404, Some("not_found")), "{v}");
+    // The basis of a Command the caller may not run (a payroll Command without "Sieht Lohn") is
+    // refused as running it is.
+    let (s, v) = i
+        .post(
+            "/v1/queries/command.basis",
+            &ohne,
+            Some(&m),
+            json!({ "payload": { "command": "payroll_run.correct", "payload": {} } }),
+        )
+        .await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
     i.ende().await;
 }

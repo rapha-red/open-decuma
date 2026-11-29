@@ -380,6 +380,7 @@ class ActorInfo(TypedDict):
     id: NotRequired[str | None]
     kind: str
     name: str
+    subtitle: NotRequired[str | None]
 
 
 class Adresse(TypedDict):

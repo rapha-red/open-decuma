@@ -136,7 +136,7 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 | `check(&ToolCall)` | the dry run (`command.check`): `Verdict::Executable`, `NeedsHuman(Refusal)` or `Refused(Refusal)`; nothing changes, nothing is logged |
 | `execute(&ToolCall)` | the Command as the Agent: `Outcome::Executed {output}`, `NeedsHuman(Refusal)` (a confirmation is queued where the Command allows) or `Refused(Refusal)` |
 
-`ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows the Agent by its `display_name` (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
+`ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
 Register it as an outbox consumer of your build, as below.
 

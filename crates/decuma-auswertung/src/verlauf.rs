@@ -17,7 +17,11 @@ pub struct ActorInfo {
     #[serde(rename = "kind")]
     pub art: String,
     pub id: Option<String>,
+    /// Who acted: always the real Actor.
     pub name: String,
+    /// With an origin: its display name and the Actor it came through ("Shop-Sync · über
+    /// API-Schlüssel Skript"); the origin is the caller's own statement.
+    pub subtitle: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -180,11 +184,14 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
             Actor::System { .. } => (None, "System".to_string()),
             Actor::Anonymous => (None, sp.pick("anonymous", "anonym").to_string()),
         };
-        // A program is named by the origin its caller set; a person stays "du" or "eine Person".
-        let name = match &origin {
-            Some(o) if !matches!(actor, Actor::Human { .. }) => o.display_name.clone(),
-            _ => name,
-        };
+        let subtitle = origin.as_ref().map(|o| {
+            let ueber = if name == "du" {
+                sp.pick("you", "dich")
+            } else {
+                name.as_str()
+            };
+            format!("{} · {} {ueber}", o.display_name, sp.pick("via", "über"))
+        });
         let satz = decuma_commands::bezeichnung::bezeichnung_oder_aktion(&command, sp).to_string();
         // A Regel's run records its trigger as "Regel <id>: Event <id>, Tiefe <n>" (the engine's
         // key against running twice); a person reads which Regel acted, never ids.
@@ -220,6 +227,7 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
                     art: actor.kind().into(),
                     id,
                     name,
+                    subtitle,
                 },
                 command,
                 satz,

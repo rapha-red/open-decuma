@@ -1849,7 +1849,17 @@ pub async fn bank_match(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<BankMatch, 
     betrieb(ctx, None).await?;
     let l = lage(ctx).await?;
     let u = l.umsatz(p.umsatz_id)?;
-    let kandidaten = if l.offen(u) { l.kandidaten(u) } else { vec![] };
+    // Without "Sieht Lohn" a payroll row is no candidate.
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let kandidaten: Vec<Kandidat> = (if l.offen(u) { l.kandidaten(u) } else { vec![] })
+        .into_iter()
+        .filter(|k| {
+            ![k.posten_id, k.buchung_id, k.umsatz_id]
+                .iter()
+                .flatten()
+                .any(|id| verborgen.contains_key(id))
+        })
+        .collect();
     let single_match = einziger(&kandidaten).cloned();
     let proposal_matches = single_match.as_ref().is_some_and(|k| {
         let a = auftrag(u.umsatz_id, k);

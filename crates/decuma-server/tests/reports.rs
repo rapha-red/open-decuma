@@ -1553,12 +1553,13 @@ async fn search_keeps_payroll_to_who_sees_it() {
 }
 
 /// Origin (od-ext 2): a call over REST carries an origin that is stored with its entry; the
-/// Verlauf shows it, filters by its kind and id, and names a program by the origin's display name
-/// (a person stays "du"); a malformed origin is refused; the chain stays whole.
+/// Verlauf shows it, filters by its kind and id, always names the real Actor and gives the origin
+/// as a subtitle; a malformed origin, one with invisible format characters and one that takes a
+/// reserved name or the name of a person of the Mandant are refused; the chain stays whole.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_verlauf_shows_and_filters_the_origin_a_caller_set() {
     let i = start("2026-06-15T09:00:00Z").await;
-    let (t, m) = i.neu("origin@example.com", "juristische_person").await;
+    let (t, m) = i.neu("origin@example.com", "natuerliche_person").await;
     let mit = |origin: Value| {
         let (t, m) = (t.clone(), m.clone());
         let i = &i;
@@ -1576,8 +1577,11 @@ async fn the_verlauf_shows_and_filters_the_origin_a_caller_set() {
         }
     };
     let shop = json!({ "kind": "integration", "id": "shop-7", "display_name": "Shop-Anbindung" });
-    let (s, r) = mit(json!({ "kind": "integration", "id": "", "display_name": "x" })).await;
-    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    for name in ["x", "Shop\u{202E}gnudnibnA", "Inhaber", "du", "erika  muster"] {
+        let id = if name == "x" { "" } else { "shop-7" };
+        let (s, r) = mit(json!({ "kind": "integration", "id": id, "display_name": name })).await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{name}: {r}");
+    }
     assert_eq!(mit(shop.clone()).await.0, 200);
     // A program of the installation with an origin of its own.
     i.app
@@ -1603,14 +1607,16 @@ async fn the_verlauf_shows_and_filters_the_origin_a_caller_set() {
     let liste = |f: Value| i.q(&t, &m, "history.list", json!({ "filter": f }));
     let v = liste(json!({ "origin_kind": ["integration"] })).await;
     assert_eq!(v["total"], 1, "{v}");
+    let a = &v["rows"][0]["actor"];
     assert_eq!(
-        (&v["rows"][0]["origin"], &v["rows"][0]["actor"]["name"]),
-        (&shop, &json!("du"))
+        (&v["rows"][0]["origin"], &a["name"], &a["subtitle"]),
+        (&shop, &json!("du"), &json!("Shop-Anbindung · über dich"))
     );
     let v = liste(json!({ "origin_id": ["nachtlauf"] })).await;
+    let a = &v["rows"][0]["actor"];
     assert_eq!(
-        (v["total"].as_i64(), v["rows"][0]["actor"]["name"].as_str()),
-        (Some(1), Some("Nächtlicher Import")),
+        (v["total"].as_i64(), a["name"].as_str(), a["subtitle"].as_str()),
+        (Some(1), Some("System"), Some("Nächtlicher Import · über System")),
         "{v}"
     );
     assert_eq!(i.q(&t, &m, "history.check", json!({})).await["fault"], Value::Null);

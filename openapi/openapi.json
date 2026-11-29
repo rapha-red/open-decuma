@@ -1941,7 +1941,15 @@
             "type": "string"
           },
           "name": {
+            "description": "Who acted: always the real Actor.",
             "type": "string"
+          },
+          "subtitle": {
+            "description": "With an origin: its display name and the Actor it came through (\"Shop-Sync · über\nAPI-Schlüssel Skript\"); the origin is the caller's own statement.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

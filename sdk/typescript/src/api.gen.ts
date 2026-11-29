@@ -9725,7 +9725,13 @@ export interface components {
             id?: string | null;
             /** @description human, api_schluessel, regel, agent, system, anonymous. */
             kind: string;
+            /** @description Who acted: always the real Actor. */
             name: string;
+            /**
+             * @description With an origin: its display name and the Actor it came through ("Shop-Sync · über
+             *     API-Schlüssel Skript"); the origin is the caller's own statement.
+             */
+            subtitle?: string | null;
         };
         Adresse: {
             address: string;

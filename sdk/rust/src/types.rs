@@ -650,7 +650,12 @@ pub struct ActorInfo {
     pub id: Option<String>,
     /// human, api_schluessel, regel, agent, system, anonymous.
     pub kind: String,
+    /// Who acted: always the real Actor.
     pub name: String,
+    /// With an origin: its display name and the Actor it came through ("Shop-Sync · über
+    /// API-Schlüssel Skript"); the origin is the caller's own statement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
