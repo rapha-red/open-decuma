@@ -1004,12 +1004,16 @@ impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
     }
-    /// A value [`Ctx::memo_put`] stored under `key` during this query; always None in a Command.
+    /// A value [`Ctx::memo_put`] stored under `key` for the current target during this query;
+    /// always None in a Command. Keyed by target: a query that switches between Mandanten (the
+    /// Kanzlei list) never reads another Mandant's value.
     pub fn memo<T: std::any::Any + Send + Sync>(&self, key: &str) -> Option<Arc<T>> {
-        self.memo.as_ref()?.get(key)?.clone().downcast().ok()
+        let key = format!("{:?} {key}", self.target);
+        self.memo.as_ref()?.get(&key)?.clone().downcast().ok()
     }
-    /// Keeps `v` for the rest of this query (a no-op in a Command).
+    /// Keeps `v` for the rest of this query, for the current target (a no-op in a Command).
     pub fn memo_put<T: std::any::Any + Send + Sync>(&mut self, key: String, v: T) {
+        let key = format!("{:?} {key}", self.target);
         if let Some(m) = self.memo.as_mut() {
             m.insert(key, Arc::new(v));
         }
