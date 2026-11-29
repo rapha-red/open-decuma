@@ -22,6 +22,7 @@ pub enum Issuer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "CreditNoteKind")]
 pub enum Kind {
     /// The supplier corrects an invoice to the Mandant (kaufmännische Gutschrift, E-Rechnung type
     /// 381 or 384): the name "Gutschrift" alone brings no § 14c (Abschnitt 14c.1 Abs. 3 Satz 4 UStAE).

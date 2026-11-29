@@ -1394,7 +1394,9 @@ class Beleg(TypedDict):
     buchungen: list[str]
     can_read_again: bool
     case_id: NotRequired[str | None]
+    credit_note: NotRequired[CreditNoteInfo | None]
     dublette_von: NotRequired[str | None]
+    e_invoice: EInvoice
     eigenbeleg: NotRequired[Any]
     eingang_am: str
     hints: list[Hint]
@@ -2102,6 +2104,13 @@ class CostCenterTotals(TypedDict):
     result_comparison: Decimal | str
 
 
+class CreditNoteInfo(TypedDict):
+    "A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction\nthe invoice it corrects."
+    corrects_beleg_id: NotRequired[str | None]
+    corrects_invoice_number: NotRequired[str | None]
+    kind: CreditNoteKind
+
+
 class DarlehenNeu(TypedDict):
     amount: Decimal | str
     end: str
@@ -2310,6 +2319,14 @@ class DokumentePayload(TypedDict):
 class Durchsucht(TypedDict):
     felder: list[str]
     kind: str
+
+
+class EInvoice(TypedDict):
+    "The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`)."
+    classification: EInvoiceClass
+    is_e_invoice: bool
+    profile: NotRequired[str | None]
+    validation_report: NotRequired[ValidationReport | None]
 
 
 class EbilanzDatei(TypedDict):
@@ -4182,6 +4199,11 @@ class GuvAusgabe(TypedDict):
 
 class HashPayload(TypedDict):
     hash: str
+
+
+class Held(TypedDict):
+    "Why a case waits for the person: the codes of the checks, flags and questions that hold it\n(a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,\n`e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,\n`other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel."
+    codes: list[str]
 
 
 class HerkunftGelesen(TypedDict):
@@ -8515,6 +8537,11 @@ class UstIdErgebnis(TypedDict):
     ust_idnr: str
 
 
+class ValidationReport(TypedDict):
+    file_hash: str
+    findings: list[str]
+
+
 class VazVorschlag(TypedDict):
     "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `master_data.set_from` from the day of the start)."
     bestaetigt: NotRequired[Voranmeldungszeitraum | None]
@@ -8710,6 +8737,7 @@ class Vorgang(TypedDict):
     created_at: str
     created_by: Any
     done: NotRequired[Erledigt | None]
+    held: NotRequired[Held | None]
     hints: list[Hint]
     next_step: EingangSchritt
     posted_at: NotRequired[str | None]
@@ -9530,11 +9558,13 @@ BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_g
 CaptureProblem = Literal["unreadable", "low_resolution", "too_dark", "glare", "blurred", "too_far", "cut_off"]
 ChoiceInputKind = Literal["text", "date", "choice", "id"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
+CreditNoteKind = Literal["correction", "self_billing", "unclear"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
+EInvoiceClass = Literal["e_rechnung", "sonstige_rechnung"]
 EingangGrund = Literal["kein_geschaeftsvorfall", "privat", "doppelt", "kein_beleg", "sonstiges"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
 Einlage = Literal["bar", "sach"]

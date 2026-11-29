@@ -7072,12 +7072,27 @@
               "null"
             ]
           },
+          "credit_note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreditNoteInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A received credit note: its kind and the invoice it corrects; null for any other Beleg."
+          },
           "dublette_von": {
             "format": "uuid",
             "type": [
               "string",
               "null"
             ]
+          },
+          "e_invoice": {
+            "$ref": "#/components/schemas/EInvoice",
+            "description": "Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a\nsonstige Rechnung, with the profile of a structured file and the validation report of a\nfile that failed the syntax or schema check."
           },
           "eigenbeleg": true,
           "eingang_am": {
@@ -7155,7 +7170,8 @@
           "history",
           "buchungen",
           "can_read_again",
-          "hints"
+          "hints",
+          "e_invoice"
         ],
         "type": "object"
       },
@@ -10799,6 +10815,52 @@
         ],
         "type": "object"
       },
+      "CreditNoteInfo": {
+        "description": "A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction\nthe invoice it corrects.",
+        "properties": {
+          "corrects_beleg_id": {
+            "description": "The Beleg of the booked invoice it corrects, once found.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "corrects_invoice_number": {
+            "description": "The number of the invoice it refers to, as read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CreditNoteKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "CreditNoteKind": {
+        "oneOf": [
+          {
+            "const": "correction",
+            "description": "The supplier corrects an invoice to the Mandant (kaufmännische Gutschrift, E-Rechnung type\n381 or 384): the name \"Gutschrift\" alone brings no § 14c (Abschnitt 14c.1 Abs. 3 Satz 4 UStAE).",
+            "type": "string"
+          },
+          {
+            "const": "self_billing",
+            "description": "The customer bills a supply of the Mandant (type 389): an outgoing invoice of the Mandant.",
+            "type": "string"
+          },
+          {
+            "const": "unclear",
+            "description": "Issuer and content do not settle it: the person is asked, nothing is booked.",
+            "type": "string"
+          }
+        ]
+      },
       "CutSide": {
         "enum": [
           "employment",
@@ -11790,6 +11852,54 @@
           "pdf"
         ],
         "type": "string"
+      },
+      "EInvoice": {
+        "description": "The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`).",
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/EInvoiceClass"
+          },
+          "is_e_invoice": {
+            "type": "boolean"
+          },
+          "profile": {
+            "description": "The specification identifier (BT-24) of a structured file, if it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "validation_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kept with the Beleg when its invoice file failed the syntax or schema check."
+          }
+        },
+        "required": [
+          "is_e_invoice",
+          "classification"
+        ],
+        "type": "object"
+      },
+      "EInvoiceClass": {
+        "oneOf": [
+          {
+            "const": "e_rechnung",
+            "description": "Read from structured data of a standard profile (§ 14 Abs. 1 Satz 6 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "sonstige_rechnung",
+            "description": "Any other invoice: paper, PDF, picture, another profile, a malformed file.",
+            "type": "string"
+          }
+        ]
       },
       "EbilanzDatei": {
         "properties": {
@@ -21262,6 +21372,21 @@
         },
         "required": [
           "hash"
+        ],
+        "type": "object"
+      },
+      "Held": {
+        "description": "Why a case waits for the person: the codes of the checks, flags and questions that hold it\n(a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,\n`e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,\n`other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.",
+        "properties": {
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
         ],
         "type": "object"
       },
@@ -42721,6 +42846,25 @@
         ],
         "type": "object"
       },
+      "ValidationReport": {
+        "properties": {
+          "file_hash": {
+            "description": "SHA-256 of the checked file, hex.",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_hash",
+          "findings"
+        ],
+        "type": "object"
+      },
       "VazVorschlag": {
         "description": "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `master_data.set_from` from the day of the start).",
         "properties": {
@@ -43729,6 +43873,17 @@
                 "type": "null"
               }
             ]
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Held"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the case waits for the person after its reading, and why; null when its reading\nreleased it (`case.ready`) or it is booked or closed."
           },
           "hints": {
             "description": "The Hinweise of its Belege (`belege[].hints`), each once.",

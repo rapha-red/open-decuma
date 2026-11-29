@@ -2385,8 +2385,15 @@ pub struct Beleg {
     pub can_read_again: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case_id: Option<uuid::Uuid>,
+    /// A received credit note: its kind and the invoice it corrects; null for any other Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_note: Option<CreditNoteInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dublette_von: Option<uuid::Uuid>,
+    /// Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a
+    /// sonstige Rechnung, with the profile of a structured file and the validation report of a
+    /// file that failed the syntax or schema check.
+    pub e_invoice: EInvoice,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eigenbeleg: Option<serde_json::Value>,
     pub eingang_am: chrono::DateTime<chrono::Utc>,
@@ -3703,6 +3710,29 @@ pub struct CostCenterTotals {
     pub result_comparison: rust_decimal::Decimal,
 }
 
+/// A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction
+/// the invoice it corrects.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreditNoteInfo {
+    /// The Beleg of the booked invoice it corrects, once found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrects_beleg_id: Option<uuid::Uuid>,
+    /// The number of the invoice it refers to, as read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrects_invoice_number: Option<String>,
+    pub kind: CreditNoteKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CreditNoteKind {
+    #[serde(rename = "correction")]
+    Correction,
+    #[serde(rename = "self_billing")]
+    SelfBilling,
+    #[serde(rename = "unclear")]
+    Unclear,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CutSide {
     #[serde(rename = "employment")]
@@ -4074,6 +4104,27 @@ pub enum EFormat {
     Xrechnung,
     #[serde(rename = "pdf")]
     Pdf,
+}
+
+/// The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EInvoice {
+    pub classification: EInvoiceClass,
+    pub is_e_invoice: bool,
+    /// The specification identifier (BT-24) of a structured file, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// Kept with the Beleg when its invoice file failed the syntax or schema check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation_report: Option<ValidationReport>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EInvoiceClass {
+    #[serde(rename = "e_rechnung")]
+    ERechnung,
+    #[serde(rename = "sonstige_rechnung")]
+    SonstigeRechnung,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7281,6 +7332,15 @@ pub enum Haftung {
 pub struct HashPayload {
     /// SHA-256 of the content, hex.
     pub hash: String,
+}
+
+/// Why a case waits for the person: the codes of the checks, flags and questions that hold it
+/// (a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,
+/// `e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,
+/// `other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Held {
+    pub codes: Vec<String>,
 }
 
 /// Where the Kategorie of a line of a Vorschlag came from.
@@ -14672,6 +14732,13 @@ pub struct UstIdErgebnis {
     pub ust_idnr: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ValidationReport {
+    /// SHA-256 of the checked file, hex.
+    pub file_hash: String,
+    pub findings: Vec<String>,
+}
+
 /// The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
 /// set silently (the confirmation is `master_data.set_from` from the day of the start).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15023,6 +15090,10 @@ pub struct Vorgang {
     pub created_by: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done: Option<Erledigt>,
+    /// Whether the case waits for the person after its reading, and why; null when its reading
+    /// released it (`case.ready`) or it is booked or closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
     /// The Hinweise of its Belege (`belege[].hints`), each once.
     pub hints: Vec<Hint>,
     pub next_step: EingangSchritt,

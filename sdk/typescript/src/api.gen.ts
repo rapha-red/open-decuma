@@ -11503,8 +11503,16 @@ export interface components {
             can_read_again: boolean;
             /** Format: uuid */
             case_id?: string | null;
+            /** @description A received credit note: its kind and the invoice it corrects; null for any other Beleg. */
+            credit_note?: components["schemas"]["CreditNoteInfo"] | null;
             /** Format: uuid */
             dublette_von?: string | null;
+            /**
+             * @description Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a
+             *     sonstige Rechnung, with the profile of a structured file and the validation report of a
+             *     file that failed the syntax or schema check.
+             */
+            e_invoice: components["schemas"]["EInvoice"];
             eigenbeleg?: unknown;
             /** Format: date-time */
             eingang_am: string;
@@ -12746,6 +12754,21 @@ export interface components {
             result: string | number;
             result_comparison: string | number;
         };
+        /**
+         * @description A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction
+         *     the invoice it corrects.
+         */
+        CreditNoteInfo: {
+            /**
+             * Format: uuid
+             * @description The Beleg of the booked invoice it corrects, once found.
+             */
+            corrects_beleg_id?: string | null;
+            /** @description The number of the invoice it refers to, as read. */
+            corrects_invoice_number?: string | null;
+            kind: components["schemas"]["CreditNoteKind"];
+        };
+        CreditNoteKind: "correction" | "self_billing" | "unclear";
         /** @enum {string} */
         CutSide: "employment" | "business";
         DarlehenNeu: {
@@ -13128,6 +13151,16 @@ export interface components {
         };
         /** @enum {string} */
         EFormat: "zugferd" | "xrechnung" | "pdf";
+        /** @description The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`). */
+        EInvoice: {
+            classification: components["schemas"]["EInvoiceClass"];
+            is_e_invoice: boolean;
+            /** @description The specification identifier (BT-24) of a structured file, if it has one. */
+            profile?: string | null;
+            /** @description Kept with the Beleg when its invoice file failed the syntax or schema check. */
+            validation_report?: components["schemas"]["ValidationReport"] | null;
+        };
+        EInvoiceClass: "e_rechnung" | "sonstige_rechnung";
         EbilanzDatei: {
             /** @description The XBRL instance, UTF-8. */
             content: string;
@@ -16347,6 +16380,15 @@ export interface components {
         HashPayload: {
             /** @description SHA-256 of the content, hex. */
             hash: string;
+        };
+        /**
+         * @description Why a case waits for the person: the codes of the checks, flags and questions that hold it
+         *     (a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,
+         *     `e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,
+         *     `other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.
+         */
+        Held: {
+            codes: string[];
         };
         /** @description Where the Kategorie of a line of a Vorschlag came from. */
         Herkunft: {
@@ -23519,6 +23561,11 @@ export interface components {
             status?: string | null;
             ust_idnr: string;
         };
+        ValidationReport: {
+            /** @description SHA-256 of the checked file, hex. */
+            file_hash: string;
+            findings: string[];
+        };
         /**
          * @description The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
          *     set silently (the confirmation is `master_data.set_from` from the day of the start).
@@ -23835,6 +23882,11 @@ export interface components {
             created_at: string;
             created_by: unknown;
             done?: components["schemas"]["Erledigt"] | null;
+            /**
+             * @description Whether the case waits for the person after its reading, and why; null when its reading
+             *     released it (`case.ready`) or it is booked or closed.
+             */
+            held?: components["schemas"]["Held"] | null;
             /** @description The Hinweise of its Belege (`belege[].hints`), each once. */
             hints: components["schemas"]["Hint"][];
             next_step: components["schemas"]["EingangSchritt"];
