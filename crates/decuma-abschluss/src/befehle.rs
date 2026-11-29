@@ -1761,6 +1761,100 @@ pub struct Pruefung {
     pub naechster_schritt: Option<String>,
 }
 
+/// The check `leistungstage` (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Belege ohne
+/// Buchung am Jahresende", Nummer 6; "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4,
+/// Bilanzierung): the booked small-amount invoices and tickets of the year without a day of the
+/// supply from which no Vorsteuer can arise, each with its Belegdatum as the proposal. One answer
+/// confirms the list: `closing.set_input` with schluessel `leistungstage` and wert `{ "confirmed":
+/// true, "days": { "<Beleg number>": "YYYY-MM-DD" } }` (a day the person names instead of the
+/// proposal). A day after the Stichtag moves the expense to the next year; Decuma books nothing.
+async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
+    use decuma_buchhaltung::eingang::{Belegart, Felder};
+    let rows: Vec<(i64, Value)> = sqlx::query_as(
+        "select b.nummer, d.felder from beleg b left join vorgang v on v.id = b.vorgang_id
+           join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
+         where (v.id is null or v.betrieb_id = $1) and exists (select 1 from buchung_beleg x where x.beleg_id = b.id)
+         order by b.nummer",
+    )
+    .bind(j.betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    let ku = decuma_buchhaltung::regeln::status(ctx, j.stichtag)
+        .await
+        .is_ok_and(|s| s.kleinunternehmer);
+    let belege: Vec<(i64, NaiveDate, Option<NaiveDate>, bool)> = rows
+        .into_iter()
+        .filter_map(|(nr, f)| {
+            let f: Felder = serde_json::from_value(f).ok()?;
+            let art = f.belegart.as_ref().map(|b| b.wert);
+            if !matches!(art, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis)) {
+                return None;
+            }
+            Some((
+                nr,
+                f.belegdatum.as_ref()?.wert,
+                f.leistungsdatum.as_ref().map(|x| x.wert),
+                decuma_buchhaltung::supply_date::vorsteuer_possible(&f, ku),
+            ))
+        })
+        .collect();
+    let liste = decuma_buchhaltung::supply_date::year_end_list(&belege, j.beginn, j.stichtag, true);
+    let antwort = angabe(ctx, j, "leistungstage").await?;
+    let bestaetigt = antwort.as_ref().is_some_and(|a| a["confirmed"] == true);
+    let jahr = j.jahr;
+    let mut posten = vec![];
+    for (nr, vorschlag) in &liste {
+        let tag = antwort
+            .as_ref()
+            .and_then(|a| a["days"][nr.to_string()].as_str())
+            .and_then(|d| d.parse::<NaiveDate>().ok())
+            .unwrap_or(*vorschlag);
+        let t = ctx.sprache.tag(tag);
+        posten.push(match (bestaetigt, tag > j.stichtag) {
+            (true, true) => tx(
+                ctx,
+                format!("Beleg {nr}: day of the supply {t}, after the Stichtag: the expense belongs to the next year. How it stands at the Stichtag is your decision; Decuma books nothing by itself."),
+                format!("Beleg {nr}: Tag der Leistung {t}, nach dem Stichtag: Der Aufwand gehört in das folgende Geschäftsjahr. Wie er am Stichtag ausgewiesen wird, entscheidest du; Decuma bucht dafür nichts von sich aus."),
+            ),
+            (true, false) => continue,
+            (false, _) => tx(
+                ctx,
+                format!("Beleg {nr}: proposal for the day of the supply {t} (the Belegdatum)."),
+                format!("Beleg {nr}: Vorschlag für den Tag der Leistung {t} (das Belegdatum)."),
+            ),
+        });
+    }
+    let offen = !liste.is_empty() && !bestaetigt;
+    Ok(Pruefung {
+        schluessel: "leistungstage".into(),
+        stand: if offen {
+            "offen"
+        } else if !posten.is_empty() {
+            "hinweis"
+        } else {
+            "geprueft"
+        }
+        .into(),
+        text: tx(
+            ctx,
+            format!("{} small-amount invoices and tickets of {jahr} without a day of the supply and without Vorsteuer.", liste.len()),
+            format!("{} Kleinbetragsrechnungen und Fahrausweise aus {jahr} ohne Tag der Leistung und ohne Vorsteuer.", liste.len()),
+        ),
+        betrag: None,
+        ort: format!("#/steuern/jahresabschluss/{jahr}/buchungen"),
+        markierung: None,
+        steuerschluessel: None,
+        posten,
+        naechster_schritt: offen.then(|| {
+            tx(
+                ctx,
+                "Confirm the days of the list in one answer, or give another day where a Beleg differs (closing.set_input, leistungstage).",
+                "Bestätige die Tage der Liste mit einer Antwort, oder gib einen anderen Tag an, wo ein Beleg abweicht.",
+            )
+        }),
+    })
+}
+
 /// The Basis of the Wirtschaftsjahr (comparison: the previous Stichtag).
 async fn basis(ctx: &mut Ctx, j: &Jahr) -> Result<Basis, Error> {
     decuma_auswertung::basis(
@@ -1894,6 +1988,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         ));
     }
     out.push(p);
+    out.push(leistungstage(ctx, j).await?);
     let ohne: i64 = sqlx::query_scalar(
         "select count(*) from bankumsatz u join bankkonto k on k.id = u.bankkonto_id where k.betrieb_id = $1 and u.buchungstag between $2 and $3
            and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)

@@ -7230,7 +7230,7 @@
           },
           {
             "const": "credit_note",
-            "description": "A credit note that corrects an invoice (not the self-billing Gutschrift of § 14 Abs. 2\nSatz 5 UStG): nothing is proposed to book.",
+            "description": "A credit note: the correction of a received invoice or a self-billing Gutschrift of § 14\nAbs. 2 Satz 5 UStG (gutschrift::classify); held for the person, nothing proposed to book.",
             "type": "string"
           },
           {
@@ -9320,6 +9320,10 @@
         "properties": {
           "occasion": {
             "type": "string"
+          },
+          "only_drinks": {
+            "description": "The person states that only drinks were served: a 2026 Beleg at 19 percent alone is then\nno case of Speisen at the wrong rate.",
+            "type": "boolean"
           },
           "participants": {
             "items": {
@@ -16887,6 +16891,17 @@
               }
             ]
           },
+          "corrects_invoice_number": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number of the invoice a credit note or correction refers to (E-Rechnung BT-25)."
+          },
           "empfaenger": {
             "anyOf": [
               {
@@ -16908,6 +16923,17 @@
               }
             ],
             "description": "the recipient's address."
+          },
+          "invoice_type_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected\ninvoice, 389 self-billed invoice."
           },
           "issuer_ust_idnr": {
             "anyOf": [

@@ -1,0 +1,46 @@
+# Nachtrag to kontenrahmen-skr04 2026 (regelwerk/README.md, "Nachtrag"; fix35): the Erwerb Konten of the
+# intra-Community acquisition at 19 and 7 percent (kb accounting/konten-je-funktion-skr03-skr04.md, group Aufwand:
+# SKR04 5425-5429 and 5420-5424, SKR03 3425-3429 and 3420-3424, GuV 5 a; "Anwendung", Waren eines Unternehmers aus
+# dem übrigen Gemeinschaftsgebiet), the first Konto of each range, for the Kategorie wareneinkauf_eu (kategorie
+# ausgaben_nachtrag_2). The E-Bilanz takes the position of GuV 5 a (abschluss ebilanz_nachtrag_5). Labels are the
+# project's own.
+art = "kontenrahmen"
+kennung = "skr04_nachtrag_10"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # kat-aus-025
+golden_tests = false
+
+[[eintrag]]
+schluessel = "5425"
+bezeichnung = "Innergemeinschaftlicher Erwerb, 19 Prozent Vorsteuer und Umsatzsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5.a"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB; § 1a UStG"
+steuerschluessel = "IGE_19"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-28
+
+[[eintrag]]
+schluessel = "5420"
+bezeichnung = "Innergemeinschaftlicher Erwerb, 7 Prozent Vorsteuer und Umsatzsteuer"
+klasse = 5
+art = "aufwand"
+posten = "GuV 5.a"
+position = "guv.5.a"
+norm = "§ 275 Abs. 2 Nr. 5 Buchst. a HGB; § 1a UStG"
+steuerschluessel = "IGE_7"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-28

@@ -12296,6 +12296,11 @@ export interface components {
         };
         Bewirtung: {
             occasion: string;
+            /**
+             * @description The person states that only drinks were served: a 2026 Beleg at 19 percent alone is then
+             *     no case of Speisen at the wrong rate.
+             */
+            only_drinks?: boolean;
             participants: string[];
         };
         /** @description "Wie bezahlt?": the counter-account of the Buchung. */
@@ -14806,10 +14811,17 @@ export interface components {
             belegart?: components["schemas"]["BelegfeldBelegart"] | null;
             belegdatum?: components["schemas"]["BelegfeldNaiveDate"] | null;
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
+            /** @description The number of the invoice a credit note or correction refers to (E-Rechnung BT-25). */
+            corrects_invoice_number?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the recipient's name. */
             empfaenger?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the recipient's address. */
             empfaenger_anschrift?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected
+             *     invoice, 389 self-billed invoice.
+             */
+            invoice_type_code?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the issuer's USt-IdNr. (§ 27a UStG), normalised. */
             issuer_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
             /** @description quantity and kind of the goods, or extent and kind of the service. */

@@ -294,12 +294,29 @@ pub struct KategorieRegel {
     #[serde(default, skip_serializing)]
     #[schemars(skip)]
     pub rueckfrage_je_satz: BTreeMap<String, String>,
+    /// A rate that, when every line of the Kategorie on the Beleg shows it and no other, is asked
+    /// about instead of booked (a restaurant Beleg from 2026 with 19 percent on everything:
+    /// Speisen at 19 percent or a flat "Speisen und Getränke"; nothing in Kennzahl 66).
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub rueckfrage_einziger_satz: Vec<SatzFrage>,
+    /// Asked instead of booked when the Mandant is a Kleinunternehmer on the day (an
+    /// intra-Community acquisition: whether a Kleinunternehmer owes the tax is not settled here).
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub rueckfrage_kleinunternehmer: Option<String>,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]
     pub kb: String,
     #[serde(default, skip_serializing)]
     pub quelle: Option<Quelle>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SatzFrage {
+    pub satz: String,
+    pub frage: String,
 }
 
 impl KategorieRegel {

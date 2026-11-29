@@ -881,7 +881,13 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         } else if ohne_vst {
             (v.netto, v.brutto, None)
         } else {
-            (v.netto, v.brutto, v.steuer)
+            // German tax shown where the recipient owes it: dropped while unpaid, as the capture does.
+            let regel = r.schluessel.iter().find(|x| x.schluessel == key);
+            let bezahlt = !v.zahlungen.is_empty();
+            let steuer = regel.map_or(v.steuer, |x| {
+                decuma_buchhaltung::journal::ausgewiesen_beim_empfaenger(x, v.steuer, bezahlt)
+            });
+            (v.netto, v.brutto, steuer)
         };
         nr_index.insert(v.nr, g.buchung.len());
         g.buchung.push(Buchung {
@@ -1671,9 +1677,47 @@ fn wertabgabe_fall(r: &Regeln, k: &KFall) -> Option<Result<Gedeckt, String>> {
     Some(r_())
 }
 
+/// A restaurant Beleg from 2026 with 19 percent on everything (the catalog names it in its prose):
+/// the Kategorie bewirtung valid on the day of the supply asks instead of booking (rule data
+/// kategorie ausgaben_nachtrag_2, `rueckfrage_einziger_satz`; erfassung::einziger_satz).
+fn bewirtung_fall(k: &KFall) -> Result<Gedeckt, String> {
+    let v = k.gegeben.vorgaenge.first().ok_or("vorgang")?;
+    let am = v.leistungsdatum.ok_or("leistungsdatum")?;
+    let alle = crate::inhalte();
+    let kat: decuma_buchhaltung::regeln::KategorieRegel = alle
+        .iter()
+        .filter(|x| x.0 == decuma_regelwerk::Art::Kategorie && x.2 <= am)
+        .filter(|x| !alle.iter().any(|w| w.0 == x.0 && w.1 == x.1 && w.2 > x.2 && w.2 <= am))
+        .flat_map(|x| x.3.as_array().cloned().unwrap_or_default())
+        .find(|e| e["schluessel"] == "bewirtung")
+        .map(serde_json::from_value)
+        .ok_or("no Kategorie bewirtung")?
+        .map_err(|e| e.to_string())?;
+    let saetze: Vec<String> = k
+        .gegeben
+        .vorgaenge
+        .iter()
+        .filter_map(|x| x.steuersatz.clone())
+        .collect();
+    match (
+        decuma_buchhaltung::erfassung::einziger_satz(&kat, &saetze),
+        k.erwartet_ablehnung,
+    ) {
+        (Some(_), Some(true)) => Ok(Gedeckt::new()),
+        (x, _) => Err(format!(
+            "the Kategorie asks: {}, refusal expected: {:?}",
+            x.is_some(),
+            k.erwartet_ablehnung
+        )),
+    }
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
+    }
+    if k.id == "ustva-vst-028" {
+        return bewirtung_fall(k);
     }
     if k.id.starts_with("ustva-2025-") && !k.id.contains('.') {
         return jahr_2025_fall(k);

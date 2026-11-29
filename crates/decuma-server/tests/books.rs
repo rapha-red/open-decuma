@@ -2242,3 +2242,35 @@ async fn reading_again_without_a_result_is_bounded() {
     assert_eq!(d["can_read_again"], false);
     i.ende().await;
 }
+
+/// Regel 4 without possible Vorsteuer (kb belegfunktion-und-aufbewahrung.md, "Tag der Leistung,
+/// wenn der Beleg keinen nennt", Nummer 4; catalog re-eingang-028): an air ticket without a rate
+/// asks no day of the supply. A credit note whose issuer is neither supplier nor customer
+/// (skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 1; re-eingang-030 nr 3):
+/// the question of its kind, nothing booked.
+#[tokio::test]
+async fn no_day_question_without_vorsteuer_and_a_credit_note_asks_its_kind() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("gutschrift@example.com").await;
+    let flug = json!({ "belegart": g("fahrausweis"), "aussteller": g("Muster Air"), "belegdatum": g("2026-03-10"),
+        "brutto": g("238.00"), "zeilen": [{ "brutto": g("238.00") }] });
+    let frage = json!({ "outcome": "question", "kind": "missing_supply_date" });
+    let b = gelesen_mit(&i, &t, &m, "f1", Some(flug), frage).await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(v["questions"].as_array().unwrap().is_empty(), "{v}");
+    let gs = json!({ "belegart": g("credit_note"), "aussteller": g("Niemand Bekannt GmbH"), "belegdatum": g("2026-03-12"),
+        "brutto": g("59.50"), "zeilen": [{ "netto": g("50.00"), "steuersatz": g("19"), "steuer": g("9.50"), "brutto": g("59.50") }] });
+    let b = gelesen_mit(&i, &t, &m, "g1", Some(gs), json!({ "outcome": "filled" })).await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let q = &v["questions"][0];
+    assert_eq!(
+        (
+            q["kind"].as_str(),
+            q["antworten"].as_array().map(Vec::len),
+            v["proposal"].is_null()
+        ),
+        (Some("credit_note_kind"), Some(2), true),
+        "{v}"
+    );
+    i.ende().await;
+}

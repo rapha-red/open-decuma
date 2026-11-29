@@ -2137,6 +2137,192 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        // Regel 4 without possible Vorsteuer (kb belegfunktion-und-aufbewahrung.md, "Tag der Leistung,
+        // wenn der Beleg keinen nennt", Nummer 4, second paragraph): no question for the Voranmeldung;
+        // an Einnahmenüberschussrechnung asks nothing at all, a Bilanz one list before the close.
+        "re-eingang-028" | "re-eingang-029" => {
+            use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand};
+            use decuma_buchhaltung::supply_date;
+            let felder = |b: &Value| {
+                let satz = s(b, "steuersatz_angegeben")
+                    .and_then(|x| x.parse::<Betrag>().ok())
+                    .map(|wert| Feld {
+                        wert,
+                        zustand: Zustand::Gelesen,
+                    });
+                Felder {
+                    zeilen: vec![ZeileFelder {
+                        steuersatz: satz,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }
+            };
+            // A line the person books with VST_KEINE: its key asks no period (meldezeitraum keine).
+            let keine = r.regel("VST_KEINE").ok_or("VST_KEINE")?.meldezeitraum == "keine";
+            let moeglich = |b: &Value| {
+                supply_date::vorsteuer_possible(&felder(b), false)
+                    && !(keine && s(b, "steuerschluessel").is_some_and(|k| k.starts_with("VST_KEINE")))
+            };
+            let belege = liste(g, "belege");
+            if id == "re-eingang-028" {
+                for b in belege {
+                    let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                    let w = nr(e, n)?;
+                    let gezahlt = liste(b, "zahlungen").first().map(|z| tag(z, "datum")).transpose()?;
+                    soll(
+                        &format!("nr {n}"),
+                        (moeglich(b), gezahlt.map(|d| d.format("%Y").to_string())),
+                        (
+                            w.get("rueckfrage").and_then(Value::as_bool).unwrap_or(true),
+                            s(w, "jahr").map(String::from),
+                        ),
+                    )?;
+                }
+                return Ok(());
+            }
+            let stichtag = NaiveDate::from_ymd_opt(2026, 12, 31).ok_or("stichtag")?;
+            let beginn = NaiveDate::from_ymd_opt(2026, 1, 1).ok_or("beginn")?;
+            let mut rows = vec![];
+            for b in belege {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let bestaetigt = s(b, "tag_der_leistung_bestaetigt").and_then(|x| x[..10].parse::<NaiveDate>().ok());
+                rows.push((n, tag(b, "belegdatum")?, bestaetigt, moeglich(b)));
+            }
+            let pv = e.get("pruefung_vor_dem_abschluss_2026").ok_or("pruefung")?;
+            let liste_ist = supply_date::year_end_list(&rows, beginn, stichtag, true);
+            let soll_liste: Vec<(i64, NaiveDate)> = liste(pv, "vorschlaege")
+                .iter()
+                .map(|v| {
+                    Ok((
+                        v.get("nr").and_then(Value::as_integer).ok_or("nr")?,
+                        tag(v, "tag_der_leistung")?,
+                    ))
+                })
+                .collect::<Result<_, String>>()?;
+            soll("year-end list with proposals", liste_ist, soll_liste)?;
+            soll(
+                "no list under the Einnahmenüberschussrechnung",
+                supply_date::year_end_list(&rows, beginn, stichtag, false).len(),
+                0,
+            )?;
+            // No question during the year for the Belege of the list.
+            for w in liste(e, "im_laufenden_jahr") {
+                let n = w.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let b = belege
+                    .iter()
+                    .find(|b| b.get("nr").and_then(Value::as_integer) == Some(n))
+                    .ok_or("beleg")?;
+                soll(
+                    &format!("nr {n} asked"),
+                    moeglich(b),
+                    w.get("rueckfrage").and_then(Value::as_bool).unwrap_or(true),
+                )?;
+            }
+            // After the answer: a day after the Stichtag moves the expense to the next year; nothing
+            // is booked by itself.
+            for w in liste(e, "nach_der_antwort") {
+                let t = tag(w, "tag_der_leistung")?;
+                let jahr = if t > stichtag { "2027" } else { "2026" };
+                soll(
+                    "Geschäftsjahr after the answer",
+                    Some(jahr),
+                    s(w, "geschaeftsjahr_des_aufwands"),
+                )?;
+            }
+            Ok(())
+        }
+        // A received credit note (kb skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift").
+        "re-eingang-030" => {
+            use decuma_buchhaltung::gutschrift::{self as gs, Issuer, Kind};
+            for d in liste(g, "dokumente") {
+                let n = d.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let aussteller = s(d, "aussteller").unwrap_or_default();
+                let issuer = if aussteller.starts_with("Lieferant") {
+                    Issuer::Supplier
+                } else if aussteller.starts_with("Kunde") {
+                    Issuer::Customer
+                } else {
+                    Issuer::Unknown
+                };
+                let code = s(d, "format")
+                    .and_then(|f| f.rsplit(' ').next())
+                    .filter(|c| c.len() == 3);
+                let bezug = s(d, "bezug").is_some_and(|b| b != "keiner");
+                let w = nr(e, n)?;
+                let kind = gs::classify(issuer, code, bezug);
+                let soll_kind = match s(w, "art") {
+                    Some("Rechnungskorrektur") => Kind::Correction,
+                    Some(x) if x.starts_with("Gutschrift nach") => Kind::SelfBilling,
+                    _ => Kind::Unclear,
+                };
+                soll(&format!("nr {n} kind"), kind, soll_kind)?;
+                if kind == Kind::SelfBilling {
+                    soll(
+                        &format!("nr {n} question"),
+                        Some(gs::AGREEMENT_QUESTION.1),
+                        s(w, "rueckfrage"),
+                    )?;
+                }
+            }
+            Ok(())
+        }
+        "re-eingang-031" => {
+            use decuma_buchhaltung::gutschrift as gs;
+            let vst = r.regel("VST_19").ok_or("VST_19")?;
+            let buero = kategorien()
+                .into_iter()
+                .rfind(|k| k.schluessel == "buerobedarf")
+                .ok_or("buerobedarf")?;
+            for f in liste(g, "faelle") {
+                let n = f.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let w = nr(e, n)?;
+                let k = f.get("korrektur").ok_or("korrektur")?;
+                let brutto = betrag(s(k, "brutto").unwrap_or_default());
+                let bezahlt = s(f, "ursprung").is_some_and(|u| u.contains("voll bezahlt"));
+                let split = gs::split_at_open_rest(brutto, if bezahlt { Betrag::ZERO } else { brutto });
+                let (betrag_, tag_, gegen) = match f.get("rueckzahlung") {
+                    Some(z) if split.now.is_zero() => (split.on_refund, tag(z, "datum")?, "1800"),
+                    _ => (split.now, tag(k, "datum")?, "3300"),
+                };
+                let steuer = gs::tax_of(betrag_, Betrag::from(19));
+                let ist = (
+                    tag_.format("%Y-%m").to_string(),
+                    gegen.to_string(),
+                    vec![
+                        (buero.konto_fuer("VST_19").to_string(), betrag_ - steuer),
+                        (vst.konto_vorsteuer.clone().unwrap_or_default(), steuer),
+                    ],
+                    -steuer,
+                );
+                let skr = w.get("skr04").ok_or("skr04")?;
+                let soll_ = (
+                    s(w, "zeitraum").unwrap_or_default().to_string(),
+                    s(&liste(skr, "soll")[0], "konto").unwrap_or_default().to_string(),
+                    liste(skr, "haben")
+                        .iter()
+                        .map(|h| {
+                            (
+                                s(h, "konto").unwrap_or_default().to_string(),
+                                betrag(s(h, "betrag").unwrap_or("0")),
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                    betrag(s(w, "kennzahl_66").unwrap_or("0")),
+                );
+                soll(&format!("nr {n}"), ist, soll_)?;
+            }
+            Ok(())
+        }
+        "re-eingang-032" => {
+            // A self-billing credit note at 19 percent on a 7 percent supply: asked, never booked.
+            use decuma_buchhaltung::gutschrift as gs;
+            let d = g.get("dokument").ok_or("dokument")?;
+            let netto = betrag(s(d, "netto").unwrap_or_default());
+            let owed = decuma_buchhaltung::regeln::steuer_aus_netto(netto, Betrag::from(7));
+            let a = gs::self_billing_answers(betrag(s(d, "steuer").unwrap_or_default()), owed, false);
+            soll("asked", a.is_some(), true)
+        }
         x => Err(format!("not expressible: no rule for {x}")),
     }
 }

@@ -133,6 +133,12 @@ fn ubl(k: &K) -> Felder {
     Felder {
         belegart: feld(Belegart::Rechnung),
         rechnungsnummer: k.erst("Invoice/ID").or(k.erst("CreditNote/ID")).and_then(feld),
+        invoice_type_code: k
+            .erst("Invoice/InvoiceTypeCode")
+            .or(k.erst("CreditNote/CreditNoteTypeCode"))
+            .filter(|c| c != "380")
+            .and_then(feld),
+        corrects_invoice_number: k.erst("BillingReference/InvoiceDocumentReference/ID").and_then(feld),
         belegdatum: tag(k.erst("Invoice/IssueDate").or(k.erst("CreditNote/IssueDate"))).and_then(feld),
         leistungsdatum: tag(k.erst("Delivery/ActualDeliveryDate")).and_then(feld),
         aussteller: k
@@ -180,6 +186,13 @@ fn cii(k: &K) -> Felder {
     Felder {
         belegart: feld(Belegart::Rechnung),
         rechnungsnummer: k.erst("ExchangedDocument/ID").and_then(feld),
+        invoice_type_code: k
+            .erst("ExchangedDocument/TypeCode")
+            .filter(|c| c != "380")
+            .and_then(feld),
+        corrects_invoice_number: k
+            .erst("ApplicableHeaderTradeSettlement/InvoiceReferencedDocument/IssuerAssignedID")
+            .and_then(feld),
         belegdatum: tag(k.erst("ExchangedDocument/IssueDateTime/DateTimeString")).and_then(feld),
         leistungsdatum: tag(k.erst("ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString")).and_then(feld),
         aussteller: k.erst(&format!("{ag}SellerTradeParty/Name")).and_then(feld),
@@ -240,7 +253,16 @@ pub fn xml(text: &str) -> Gelesen {
     if !KENNUNGEN.contains(&kennung.as_str()) {
         return Gelesen::KeinStandard { kennung };
     }
-    let felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
+    let mut felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
+    // A credit note, a corrected invoice or a self-billed invoice (BT-3; kb skonto-anzahlung-
+    // forderungsausfall.md, "Erhaltene Gutschrift", Nummer 1): the reading classifies it.
+    if felder
+        .invoice_type_code
+        .as_ref()
+        .is_some_and(|c| matches!(c.wert.as_str(), "381" | "384" | "389"))
+    {
+        felder.belegart = feld(Belegart::CreditNote);
+    }
     Gelesen::ERechnung {
         syntax,
         kennung,

@@ -43,6 +43,9 @@ struct Bezeichnung {
 #[derive(Deserialize)]
 struct Gegeben {
     kategorie: String,
+    /// The Beleg's positions (net and rate), where the catalog derives the Buchung from them.
+    #[serde(default)]
+    beleg: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +63,12 @@ struct Erwartet {
     /// The answer "tax-free payment service" of a platform fee: its Konto and position.
     #[serde(default)]
     bei_steuerfreier_zahlungsleistung: Option<toml::Value>,
+    /// The Buchung lines in SKR04 the catalog derives from the positions of the Beleg.
+    #[serde(default)]
+    buchung_skr04: Vec<toml::Value>,
+    /// The same purchase at 7 percent: Konto, tax Konten and Kennzahl of the base.
+    #[serde(default)]
+    bei_7_prozent: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -106,6 +115,10 @@ fn schluessel(label: &str) -> Option<&'static str> {
             "plattform_drittland"
         }
         "Ausgabe ohne ausgewiesene Umsatzsteuer (z. B. von einem Kleinunternehmer)" => "ohne_steuerausweis",
+        "Bewirtung von Geschäftspartnern im Restaurant (Anlass und Teilnehmer nötig)" => "bewirtung",
+        "Waren von einem Unternehmen aus einem anderen EU-Staat, Ware kommt nach Deutschland (die Steuer schuldest du)" => {
+            "wareneinkauf_eu"
+        }
         "Leistung an Kunden in Deutschland, 19 Prozent" => "erloes_inland_19",
         "Leistung als Kleinunternehmer (steuerfrei nach § 19 UStG)" => "erloes_kleinunternehmer",
         "Leistung an Kunden in Deutschland, 7 Prozent" => "erloes_inland_7",
@@ -134,6 +147,10 @@ fn key(behandlung: &str, satz: Option<&str>) -> Option<&'static str> {
         ("Vorsteuer aus Rechnung", Some("19")) => "VST_19",
         ("Vorsteuer aus Rechnung", Some("7")) => "VST_7",
         ("§ 13b Abs. 1 UStG", Some("19")) => "RC_EU_19",
+        ("innergemeinschaftlicher Erwerb", Some("19")) => "IGE_19",
+        ("innergemeinschaftlicher Erwerb", Some("7")) => "IGE_7",
+        // A Beleg with both rates (Bewirtung from 2026): each position its key, both must exist.
+        ("Vorsteuer aus Rechnung", Some(x)) if x.contains("7 und 19") => "VST_19",
         ("§ 13b Abs. 2 Nr. 1 UStG", Some("19")) => "RC_AUSLAND_19",
         ("steuerpflichtige Inlandsleistung", Some("19")) => "UST_19",
         ("steuerpflichtige Inlandsleistung", Some("7")) => "UST_7",
@@ -166,9 +183,10 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
     }
     let label = &f.gegeben.kategorie;
     let s = schluessel(label).ok_or_else(|| format!("no Kategorie mapped for {label:?}"))?;
+    // The newest version of the Kategorie (the catalog states the law of its year, 2026).
     let k = kats
         .iter()
-        .find(|k| k.schluessel == s)
+        .rfind(|k| k.schluessel == s)
         .ok_or_else(|| format!("no Kategorie {s}"))?;
     // The label: unchanged when the catalog judges it right, the proposal where it asks for one
     // that names a single label (the catalog's quotes around it).
@@ -286,6 +304,12 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
             ));
         }
     }
+    if e.steuersatz.as_deref().is_some_and(|x| x.contains("7 und 19"))
+        && !k.steuerschluessel.values().any(|v| v == "VST_7")
+    {
+        return Err(format!("{s}: keys {:?}, VST_7 missing", k.steuerschluessel));
+    }
+    buchung_pruefen(r, k, f, e)?;
     let regel = r.schluessel.iter().find(|x| x.schluessel == soll).ok_or("key")?;
     if regel.zusammenfassende_meldung != e.zusammenfassende_meldung {
         return Err(format!(
@@ -337,6 +361,87 @@ fn pruefen(r: &Regeln, kats: &[KategorieRegel], konten: &[KontoRegel], f: &Fall)
             .collect();
         if ist != soll {
             return Err(format!("{s}: GuV position {}, catalog {p}", konto.posten));
+        }
+    }
+    Ok(())
+}
+
+/// The Buchung of the Beleg's positions under the Kategorie against the catalog's lines (SKR04),
+/// summed per side and Konto: each position with the key of its rate on the Kategorie's Konto
+/// (a Bewirtung split 70 / 30 onto 6640 and 6644, decuma_buchhaltung::ausgaben::bewirtung), the
+/// Vorsteuer and, where the recipient owes the tax, the tax on the Konten of the key, the
+/// liability 3300 with what is owed to the supplier. The same at 7 percent where the catalog asks.
+fn buchung_pruefen(r: &Regeln, k: &KategorieRegel, f: &Fall, e: &Erwartet) -> Result<(), String> {
+    use decuma_core::Betrag;
+    if e.buchung_skr04.is_empty() {
+        return Ok(());
+    }
+    let positionen = f
+        .gegeben
+        .beleg
+        .as_ref()
+        .and_then(|b| b.get("positionen"))
+        .and_then(toml::Value::as_array)
+        .ok_or("beleg.positionen")?;
+    let text = |v: &toml::Value, x: &str| v.get(x).and_then(toml::Value::as_str).unwrap_or_default().to_string();
+    let mut ist: BTreeMap<(String, String), Betrag> = BTreeMap::new();
+    let mut add = |seite: &str, konto: &str, b: Betrag| *ist.entry((seite.into(), konto.into())).or_default() += b;
+    for p in positionen {
+        let netto: Betrag = text(p, "netto").parse().map_err(|_| "netto")?;
+        let key = k
+            .steuerschluessel
+            .get(&text(p, "steuersatz"))
+            .ok_or("rate of the Kategorie")?;
+        let regel = r.schluessel.iter().find(|x| &x.schluessel == key).ok_or("key")?;
+        let steuer = decuma_buchhaltung::regeln::steuer_aus_netto(netto, regel.satz.unwrap_or_default());
+        if k.schluessel == "bewirtung" {
+            let (ab, nicht) = decuma_buchhaltung::ausgaben::bewirtung(netto, Betrag::from(70));
+            add("soll", k.konto_fuer(key), ab);
+            add("soll", "6644", nicht);
+        } else {
+            add("soll", k.konto_fuer(key), netto);
+        }
+        add("soll", regel.konto_vorsteuer.as_deref().unwrap_or("Vorsteuer?"), steuer);
+        let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger");
+        if empfaenger {
+            add("haben", regel.konto_steuer.as_deref().unwrap_or("Steuer?"), steuer);
+        }
+        add("haben", "3300", if empfaenger { netto } else { netto + steuer });
+    }
+    let mut soll_: BTreeMap<(String, String), Betrag> = BTreeMap::new();
+    for z in &e.buchung_skr04 {
+        let seite = if z.get("soll").is_some() { "soll" } else { "haben" };
+        let b: Betrag = text(z, "betrag").parse().map_err(|_| "betrag")?;
+        *soll_.entry((seite.into(), text(z, seite))).or_default() += b;
+    }
+    if ist != soll_ {
+        return Err(format!("{}: Buchung {ist:?}, catalog {soll_:?}", k.schluessel));
+    }
+    if let Some(b7) = &e.bei_7_prozent {
+        let key = k.steuerschluessel.get("7").ok_or("no rate 7")?;
+        let regel = r.schluessel.iter().find(|x| &x.schluessel == key).ok_or("key")?;
+        let ist = (
+            k.konto_fuer(key).to_string(),
+            regel.konto_vorsteuer.clone().unwrap_or_default(),
+            regel.konto_steuer.clone().unwrap_or_default(),
+        );
+        let soll = (
+            text(b7, "konto_skr04"),
+            text(b7, "vorsteuer_skr04"),
+            text(b7, "umsatzsteuer_skr04"),
+        );
+        if ist != soll {
+            return Err(format!("{key}: Konten {ist:?}, catalog {soll:?}"));
+        }
+        let kz = text(b7, "kennzahl_bemessungsgrundlage");
+        let trifft = r.def.felder.iter().any(|x| {
+            x.kennzahl.as_deref() == Some(kz.as_str())
+                && x.auswahl
+                    .iter()
+                    .any(|a| a.rolle == "basis" && a.schluessel.iter().any(|y| y == key))
+        });
+        if !trifft {
+            return Err(format!("{key}: Kz {kz} (basis) not selected by the Formulardefinition"));
         }
     }
     Ok(())
