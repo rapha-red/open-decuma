@@ -4673,3 +4673,68 @@ async fn a_team_members_key_lists_only_commands_its_creator_may_still_run() {
     assert!(b.is_empty(), "{b:?}");
     i.ende().await;
 }
+
+/// command.basis (od-ext 1): a proposal an active Regel would issue itself names that Regel; the
+/// capture a person booked earlier with the same Aussteller, Kategorie and Steuersatz is its
+/// precedent; another Kategorie has neither. Without "Sieht Lohn" a precedent that is a payroll
+/// row is left out, and a proposal naming one is refused as not found.
+#[tokio::test]
+async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_callers_rights() {
+    let i = start().await;
+    let (t, m) = i.gmbh("basis@example.com").await;
+    let regel = kontierungsregel(&i, &t, &m).await;
+    let mut db = i.admin().await;
+    let (seq, frueher, gebucht): (i64, Value, Value) =
+        sqlx::query_as("select seq, payload, result from command_log where command = 'buchung.record'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    // Not delivered further: the Regel has not booked it yet.
+    let b = i.beleg(&t, &m, "K-1", "121.00").await;
+    let basis = |tk: String, p: Value| {
+        let m = m.clone();
+        let i = &i;
+        async move {
+            i.post(
+                "/v1/queries/command.basis",
+                &tk,
+                Some(&m),
+                json!({ "payload": { "command": "buchung.record", "payload": p } }),
+            )
+            .await
+        }
+    };
+    let (_, v) = basis(t.clone(), erfassung(&b, "K-1", "121.00")).await;
+    assert_eq!(
+        (&v["rule"]["rule_id"], &v["precedent"]["seq"]),
+        (&json!(regel), &json!(seq)),
+        "{v}"
+    );
+    assert_eq!(v["precedent"]["buchung_id"], gebucht["buchung_id"]);
+    let mut anders = erfassung(&b, "K-1", "121.00");
+    anders["belegdaten"]["rows"][0]["category"] = json!("buerobedarf");
+    let (_, v) = basis(t.clone(), anders).await;
+    assert!(v["rule"].is_null() && v["precedent"].is_null(), "{v}");
+    // The precedent becomes a payroll row.
+    sqlx::query(
+        "insert into lohnlauf (mandant_id, id, betrieb_id, monat, lohnzahlung, eingaben, ergebnis, beleg_id, buchungen, angelegt_am)
+         select $1, gen_random_uuid(), (select id from betrieb where mandant_id = $1 limit 1), '2026-03-01', '2026-03-31', '{}', '{}', $2, array[$3], now()",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(frueher["beleg_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .bind(gebucht["buchung_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let (ohne, _) = i.mitglied(&t, &m, "basis-ohne@example.com", Value::Null).await;
+    let (s, v) = basis(ohne.clone(), erfassung(&b, "K-1", "121.00")).await;
+    assert_eq!((s, &v["rule"]["rule_id"]), (200, &json!(regel)), "{v}");
+    assert!(v["precedent"].is_null(), "{v}");
+    assert_eq!(
+        basis(t.clone(), erfassung(&b, "K-1", "121.00")).await.1["precedent"]["seq"],
+        seq
+    );
+    let (s, v) = basis(ohne, frueher).await;
+    assert_eq!((s, v["code"].as_str()), (404, Some("not_found")), "{v}");
+    i.ende().await;
+}

@@ -1809,6 +1809,64 @@ pub struct Passende {
     pub zugeordnet: Vec<UmsatzBuchung>,
 }
 
+/// The only candidate, if its amount equals the Bankumsatz: what `bank_transaction.assign_matching` links.
+fn einziger(k: &[Kandidat]) -> Option<&Kandidat> {
+    match k {
+        [k] if k.passt => Some(k),
+        _ => None,
+    }
+}
+
+/// The payload of `bank_transaction.assign` that links the Bankumsatz to the candidate.
+fn auftrag(umsatz_id: Uuid, k: &Kandidat) -> ZuordnenPayload {
+    ZuordnenPayload {
+        umsatz_id,
+        posten: k
+            .posten_id
+            .filter(|_| k.art == "posten" || k.art == "rueckbuchung")
+            .map(|x| vec![x]),
+        zahlung_buchung_id: k.buchung_id.filter(|_| k.art == "zahlung"),
+        umbuchung_umsatz_id: k.umsatz_id,
+        erfassung: None,
+        fixkosten_lauf_id: k.lauf_id,
+        differenz: None,
+    }
+}
+
+/// What the deterministic Abgleich says about a proposed `bank_transaction.assign`.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BankMatch {
+    /// The candidates of the Bankumsatz by the rules of the Abgleich (none once it is linked).
+    pub candidates: usize,
+    /// The only candidate, when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links).
+    pub single_match: Option<Kandidat>,
+    /// The proposal links exactly that candidate, nothing else.
+    pub proposal_matches: bool,
+}
+
+/// [`BankMatch`] for a proposed `bank_transaction.assign` payload.
+pub async fn bank_match(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<BankMatch, Error> {
+    betrieb(ctx, None).await?;
+    let l = lage(ctx).await?;
+    let u = l.umsatz(p.umsatz_id)?;
+    let kandidaten = if l.offen(u) { l.kandidaten(u) } else { vec![] };
+    let single_match = einziger(&kandidaten).cloned();
+    let proposal_matches = single_match.as_ref().is_some_and(|k| {
+        let a = auftrag(u.umsatz_id, k);
+        p.erfassung.is_none()
+            && p.differenz.is_none()
+            && p.posten.filter(|x| !x.is_empty()) == a.posten
+            && p.zahlung_buchung_id == a.zahlung_buchung_id
+            && p.umbuchung_umsatz_id == a.umbuchung_umsatz_id
+            && p.fixkosten_lauf_id == a.fixkosten_lauf_id
+    });
+    Ok(BankMatch {
+        candidates: kandidaten.len(),
+        single_match,
+        proposal_matches,
+    })
+}
+
 pub struct PassendeZuordnen;
 
 impl Command for PassendeZuordnen {
@@ -1831,23 +1889,10 @@ impl Command for PassendeZuordnen {
                 .iter()
                 .filter(|u| p.bankkonto_id.is_none_or(|b| b == u.bankkonto_id) && l.offen(u))
             {
-                let k = l.kandidaten(u);
-                if let [k] = k.as_slice()
-                    && k.passt
+                if let Some(k) = einziger(&l.kandidaten(u))
                     && !out.iter().any(|x: &UmsatzBuchung| x.umsatz_id == u.umsatz_id)
                 {
-                    auftraege.push(ZuordnenPayload {
-                        umsatz_id: u.umsatz_id,
-                        posten: k
-                            .posten_id
-                            .filter(|_| k.art == "posten" || k.art == "rueckbuchung")
-                            .map(|x| vec![x]),
-                        zahlung_buchung_id: k.buchung_id.filter(|_| k.art == "zahlung"),
-                        umbuchung_umsatz_id: k.umsatz_id,
-                        erfassung: None,
-                        fixkosten_lauf_id: k.lauf_id,
-                        differenz: None,
-                    });
+                    auftraege.push(auftrag(u.umsatz_id, k));
                 }
             }
             let vorher = out.len();

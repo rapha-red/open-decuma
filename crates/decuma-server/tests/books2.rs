@@ -345,6 +345,55 @@ async fn the_manual_way_alone() {
     i.ende().await;
 }
 
+/// command.basis of a proposed bank_transaction.assign (od-ext 1): the deterministic Abgleich has
+/// exactly one candidate whose amount equals the Bankumsatz; linking that Offener Posten is it,
+/// another Posten is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("basis-bank@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let mut posten = vec![];
+    for (nr, netto) in [("ER-100", "1000.00"), ("ER-200", "200.00")] {
+        let (_, e) = i
+            .erfassen(&t, &m, nr, "2026-02-02", "buerobedarf", netto, Some("19"), "noch_offen")
+            .await;
+        posten.push(e["buchung_id"].clone());
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-02-10", "-1190.00", "Aussteller ER-100", "Rechnung ER-100")],
+        )
+        .await;
+    for (p, passt) in [(&posten[0], true), (&posten[1], false)] {
+        let v = i
+            .q(
+                &t,
+                &m,
+                "command.basis",
+                json!({ "command": "bank_transaction.assign",
+                "payload": { "bank_transaction_id": u[0], "posten": [p] } }),
+            )
+            .await;
+        let b = &v["bank_match"];
+        assert_eq!(
+            (
+                &b["candidates"],
+                &b["single_match"]["open_item_id"],
+                &b["proposal_matches"]
+            ),
+            (&json!(1), &posten[0], &json!(passt)),
+            "{v}"
+        );
+    }
+    i.ende().await;
+}
+
 /// A Bankumsatz after a booked Beleg settles the Offener Posten and books nothing twice (the bank
 /// Konto equals the statement); a Bankumsatz for a payment recorded by hand is linked to it with
 /// `payment_already_recorded`.

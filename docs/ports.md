@@ -73,7 +73,7 @@ A separate program with an API-Schlüssel does what a person would do in the app
 1. Find work: `inbox.list` with `zustand` `neu` (stored unread), or the Events `case.ready` and `question.opened` by webhook or `event.poll`.
 2. Read the pages: `beleg.get` for the page hashes (`seiten[].hash`), `datei(hash)` for the bytes.
 3. Write the result as a Command with a Begründung: `beleg_data.correct` with the values you read (a new Belegdaten record; the earlier stays readable), or `question.answer` with one of the Rückfrage's `antworten`.
-4. Dry-run first with `command.check`; whatever the Freigaberichtlinie of the key does not allow alone waits for a person.
+4. Dry-run first with `command.check`; whatever the Freigaberichtlinie of the key does not allow alone waits for a person. `command.basis` tells what stands behind a proposal (a Regel that would issue it, an identical case a person booked, the one candidate of the Abgleich), so the person is shown why it is proposed.
 
 ```python
 from decuma import Decuma
