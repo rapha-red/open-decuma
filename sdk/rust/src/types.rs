@@ -1372,6 +1372,13 @@ pub struct Anschaffungsnah {
     pub zeitraum_bis: chrono::NaiveDate,
 }
 
+/// One input of an answer: the field of the chosen answer's input and its value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnswerInput {
+    pub field: String,
+    pub value: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Anteilsstand {
     pub am: chrono::NaiveDate,
@@ -4218,9 +4225,9 @@ pub struct Eingaben {
 pub struct EingangAntwortPayload {
     /// One of the Rückfrage's answer codes.
     pub answer: String,
-    /// The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.
+    /// The inputs of the chosen answer, one per `choices[].inputs[].field`, when it takes any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub inputs: Option<std::collections::BTreeMap<String, String>>,
+    pub inputs: Option<Vec<AnswerInput>>,
     pub question_id: uuid::Uuid,
 }
 

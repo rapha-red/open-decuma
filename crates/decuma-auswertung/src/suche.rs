@@ -147,7 +147,11 @@ const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         array[f->'rechnungsnummer'->>'wert'] as refs, b.nummer as nr,
         concat_ws(' ', f->'aussteller'->>'wert', f->'rechnungsnummer'->>'wert', f->'belegart'->>'wert') as hay,
         concat_ws(' ', 'Beleg ' || b.nummer, f->'aussteller'->>'wert', f->'rechnungsnummer'->>'wert') as line,
-        (f->'belegdatum'->>'wert')::date as tag, (f->'brutto'->>'wert')::numeric as betrag, b.nummer as ord,
+        (f->'belegdatum'->>'wert')::date as tag,
+        coalesce((f->'brutto'->>'wert')::numeric,
+                 (select sum(z.betrag) from buchungszeile z where z.seite = 'soll' and z.buchung_id =
+                    (select bb.buchung_id from buchung_beleg bb join buchung u on u.id = bb.buchung_id
+                      where bb.beleg_id = b.id order by u.nummer limit 1))) as betrag, b.nummer as ord,
         '#/belege/' || b.id as href
       from beleg b
       left join lateral (select d.felder as f from belegdaten d where d.beleg_id = b.id
@@ -331,8 +335,8 @@ impl Command for Suche {
             });
         }
         if will("knowledge") {
-            // All words in one document (its title, headings and text); the sections ranked by
-            // how many of them they hold.
+            // All words in one document (its title, headings and text) only filter; the sections
+            // rank by how many of the words they hold themselves, all of them first (decision dev-8).
             let rows: Vec<(String, String, String, String, i64, i32)> = sqlx::query_as(
                 "with q as (select plainto_tsquery('german', $1) as a),
                  o as (select a, nullif(replace(a::text, '&', '|'), '')::tsquery as o from q)
@@ -341,7 +345,10 @@ impl Command for Suche {
                              when s.heading ilike $3 or d.title ilike $3 then 1 else 2 end as stufe
                  from knowledge_document d join knowledge_section s using (path), o
                  where d.tsv @@ o.a and s.tsv @@ o.o
-                 order by stufe, ts_rank(s.tsv, o.o) desc, s.path, s.anchor
+                 order by stufe,
+                          (select count(*) from unnest(tsvector_to_array(to_tsvector('german', $1))) w
+                            where s.tsv @@ to_tsquery('simple', quote_literal(w))) desc,
+                          ts_rank(s.tsv, o.o) desc, s.path, s.anchor
                  limit $4",
             )
             .bind(&text)

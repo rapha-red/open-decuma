@@ -10531,6 +10531,11 @@ export interface components {
             /** Format: date */
             zeitraum_bis: string;
         };
+        /** @description One input of an answer: the field of the chosen answer's input and its value. */
+        AnswerInput: {
+            field: string;
+            value: string;
+        };
         Anteilsstand: {
             /** Format: date */
             am: string;
@@ -13307,12 +13312,10 @@ export interface components {
             /** @description One of the Rückfrage's answer codes. */
             answer: string;
             /**
-             * @description The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.
+             * @description The inputs of the chosen answer, one per `choices[].inputs[].field`, when it takes any.
              * @default {}
              */
-            inputs?: {
-                [key: string]: string;
-            };
+            inputs?: components["schemas"]["AnswerInput"][];
             /** Format: uuid */
             question_id: string;
         };

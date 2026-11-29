@@ -113,28 +113,84 @@ pub fn vorschlagbar(k: &KategorieRegel, r: &SchluesselRegel, ohne_beleg: bool, s
 /// The Kategorien the port may propose on the day: `schluessel` names the Steuerschlüssel a
 /// Kategorie would be booked with (one of them must pass `vorschlagbar`, be valid for the Mandant
 /// that day, and have its Konto in the Kontenplan).
+/// `passt` decides which pairs of Kategorie and Steuerschlüssel are in the set (`vorschlagbar` for
+/// the decision port). `ku_brutto`: a Kleinunternehmer's input key with Vorsteuer passes too, the
+/// Vorschlag of a Beleg books it without Vorsteuer (eingang::ohne_vorsteuer_fuer_ku).
 async fn menge(
     ctx: &mut Ctx,
     betrieb: Uuid,
     datum: chrono::NaiveDate,
     schluessel: impl Fn(&KategorieRegel) -> Vec<&String>,
-    ohne_beleg: bool,
-    satz_gelesen: bool,
+    passt: impl Fn(&KategorieRegel, &SchluesselRegel) -> bool,
+    ku_brutto: bool,
 ) -> Result<Vec<KategorieRegel>, Error> {
     let (_, kategorien) = regeln::kategorien(ctx, datum).await?;
     let plan = journal::plan(ctx, betrieb, datum, false).await?;
     let status = regeln::status(ctx, datum).await?;
+    let ku_ohne_vorsteuer =
+        |r: &SchluesselRegel| ku_brutto && status.kleinunternehmer && r.richtung == "eingang" && r.vorsteuer();
     Ok(kategorien
         .into_iter()
         .filter(|k| {
             schluessel(k).into_iter().any(|key| {
                 plan.regel(key).is_ok_and(|r| {
-                    vorschlagbar(k, r, ohne_beleg, satz_gelesen)
-                        && journal::zulassen(r, status, &plan.schluessel).is_ok()
+                    passt(k, r) && (ku_ohne_vorsteuer(r) || journal::zulassen(r, status, &plan.schluessel).is_ok())
                 }) && plan.konto_der_regel(k.konto_fuer(key)).is_ok()
             })
         })
         .collect())
+}
+
+/// An invoice of an issuer from another EU state that shows German tax (reading flag
+/// `tax_shown_without_basis`): the tax shown is no Vorsteuer and the recipient owes the tax (kb
+/// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
+/// Ausland": "Ohne Antwort auf die erste Frage bucht das Produkt nicht"). The person is asked for
+/// the Kategorie among those booked under § 13b Abs. 1 UStG or as innergemeinschaftlicher Erwerb at
+/// the line's rate; the answer makes the Vorschlag, whose booking takes the net amount while the
+/// tax shown is unpaid and refuses once it is paid (journal::ausgewiesen_beim_empfaenger). Another
+/// issuer (domestic, third country, XI) is only held: the person captures it.
+pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
+    let eu = match f.issuer_ust_idnr.as_ref() {
+        Some(n) => {
+            let n = crate::partner::normalisieren(&n.wert);
+            let formate = crate::partner::ustid_formate(ctx).await?;
+            crate::partner::format_gueltig(&n, &formate) && !n.starts_with("DE") && !n.starts_with("XI")
+        }
+        None => false,
+    };
+    let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(());
+    };
+    if !eu || f.zeilen.is_empty() {
+        return Ok(());
+    }
+    let betrieb: Uuid = sqlx::query_scalar("select betrieb_id from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+    let mut offen = vec![];
+    for (i, z) in f.zeilen.iter().enumerate() {
+        let menge = menge(
+            ctx,
+            betrieb,
+            datum,
+            je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
+            |k, r| {
+                k.richtung == "ausgabe"
+                    && r.richtung == "eingang"
+                    && r.steuer_schuldet.as_deref() == Some("empfaenger")
+                    && (r.schluessel.starts_with("RC_EU_") || r.schluessel.starts_with("IGE_"))
+            },
+            false,
+        )
+        .await?;
+        if menge.is_empty() {
+            return Ok(());
+        }
+        offen.push((i, menge, None));
+    }
+    rueckfragen_oeffnen(ctx, vorgang, f, offen, vec![]).await?;
+    Ok(())
 }
 
 /// The Steuerschlüssel of a Kategorie for a line with this rate (none: the only one).
@@ -200,7 +256,7 @@ async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(
     };
     let f = daten.felder;
     let fall = !fakten_unsicher(&f)
-        && f.zeilen.iter().any(|z| z.kategorie.is_none())
+        && (rueckfrage || f.zeilen.iter().any(|z| z.kategorie.is_none()))
         && f.belegdatum.is_some()
         && f.brutto_gesamt().is_some_and(|b| b > Betrag::ZERO);
     Ok(fall.then_some((*beleg, betrieb, f)))
@@ -245,6 +301,7 @@ pub(crate) async fn vorschlag_setzen(
     let Some(mut v) = eingang::vorschlag_aus(beleg, &f) else {
         return Ok(false);
     };
+    eingang::ohne_vorsteuer_fuer_ku(ctx, &f, &mut v).await?;
     v.grund = vorschlag_grund(&herkunft, ctx.sprache);
     v.herkunft = herkunft;
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
@@ -338,6 +395,14 @@ impl Command for KategorieVorschlagen {
         let Some((beleg, betrieb, f)) = lage(ctx, p.vorgang_id, false).await? else {
             return Ok(nichts);
         };
+        // A gating flag of the reading holds the case for the person, also after a correction.
+        if crate::reading::stored_flags(ctx, beleg)
+            .await?
+            .into_iter()
+            .any(crate::reading::flag_gates)
+        {
+            return Ok(nichts);
+        }
         let (Some(datum), Some(brutto)) = (f.belegdatum.as_ref().map(|d| d.wert), f.brutto_gesamt()) else {
             return Ok(nichts);
         };
@@ -345,13 +410,14 @@ impl Command for KategorieVorschlagen {
         // whose set is empty leaves the whole Beleg to the manual capture.
         let mut fragen = vec![];
         for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
+            let satz_gelesen = z.steuersatz.is_some();
             let menge = menge(
                 ctx,
                 betrieb,
                 datum,
                 je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
-                false,
-                z.steuersatz.is_some(),
+                |k, r| vorschlagbar(k, r, false, satz_gelesen),
+                true,
             )
             .await?;
             if menge.is_empty() {
@@ -408,113 +474,125 @@ impl Command for KategorieVorschlagen {
                 false => nichts,
             });
         }
-        // One question per Beleg (#132): several uncertain lines are one Rückfrage with one choice
-        // per line; the confident lines wait in it until the answer makes the split Vorschlag.
-        let runde = Uuid::new_v4();
-        if offen.len() > 1 {
-            use crate::reading::{Choice, ChoiceInput, ChoiceInputKind};
-            let inputs: Vec<ChoiceInput> = offen
-                .iter()
-                .map(|(i, menge, beste)| ChoiceInput {
-                    field: format!("zeilen.{i}.kategorie"),
-                    input: ChoiceInputKind::Choice,
-                    proposal: beste.as_ref().map(|b| b.0.clone()),
-                    options: menge
-                        .iter()
-                        .map(|k| decuma_ports::QuestionOption {
-                            key: k.schluessel.clone(),
-                            text_de: k.satz.clone(),
-                            text_en: k.satz.clone(),
-                        })
-                        .collect(),
-                })
-                .collect();
-            let nummern: Vec<String> = offen.iter().map(|(i, _, _)| (i + 1).to_string()).collect();
-            let c = Choice {
-                code: BY_LINE.into(),
-                text_de: "Kategorie je Zeile wählen".into(),
-                text_en: "Choose a Kategorie per line".into(),
-                inputs,
-            };
-            let id = eingang::rueckfrage_anlegen(
-                ctx,
-                p.vorgang_id,
-                "kategorie_waehlen",
-                &[BY_LINE],
-                json!({
-                    "frage_de": format!("Welche Kategorie passt zu den Zeilen {} dieses Belegs?", nummern.join(", ")),
-                    "frage_en": format!("Which Kategorie fits lines {} of this Beleg?", nummern.join(", ")),
-                    "choices": [c],
-                    "antwort_texte_de": { BY_LINE: c.text_de },
-                    "antwort_texte_en": { BY_LINE: c.text_en },
-                    "runde": runde,
-                    "zeilen_offen": offen.iter().map(|(i, _, _)| *i).collect::<Vec<_>>(),
-                    "entschieden": entschieden,
-                }),
-            )
-            .await?;
-            return Ok(Entschieden {
-                ergebnis: Ergebnis::Rueckfrage,
-                rueckfrage_id: Some(id),
-                rueckfrage_ids: vec![id],
-            });
-        }
-        let mut ids = vec![];
-        for (i, menge, beste) in offen {
-            let z = &f.zeilen[i];
-            let texte: std::collections::BTreeMap<_, _> =
-                menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
-            let antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
-            let betrag = z.brutto.as_ref().map(|b| b.wert);
-            let (frage_de, frage_en) = if mehrere {
-                (
-                    format!(
-                        "Welche Kategorie passt zu Zeile {} dieses Belegs{}?",
-                        i + 1,
-                        betrag.map(|b| format!(" ({})", crate::DE.eur(b))).unwrap_or_default()
-                    ),
-                    format!(
-                        "Which Kategorie fits line {} of this Beleg{}?",
-                        i + 1,
-                        betrag.map(|b| format!(" ({b} EUR)")).unwrap_or_default()
-                    ),
-                )
-            } else {
-                (
-                    "Welche Kategorie passt zu diesem Beleg?".to_string(),
-                    "Which Kategorie fits this Beleg?".to_string(),
-                )
-            };
-            let id = eingang::rueckfrage_anlegen(
-                ctx,
-                p.vorgang_id,
-                "kategorie_waehlen",
-                &antworten,
-                json!({
-                    "frage_de": frage_de,
-                    "frage_en": frage_en,
-                    "antwort_texte": texte,
-                    "runde": runde,
-                    "zeile": i,
-                    "entschieden": entschieden,
-                    // The most probable Kategorie below the threshold, preselected for the person.
-                    "vorschlag": beste.map(|(k, gruende)| json!({
-                        "antwort": k,
-                        "kategorie": k,
-                        "kategorie_text": texte.get(k.as_str()),
-                        "gruende": gruende,
-                    })),
-                }),
-            )
-            .await?;
-            ids.push(id);
-        }
+        let ids = rueckfragen_oeffnen(ctx, p.vorgang_id, &f, offen, entschieden).await?;
         Ok(Entschieden {
             ergebnis: Ergebnis::Rueckfrage,
             rueckfrage_id: ids.first().copied(),
             rueckfrage_ids: ids,
         })
     }
+}
+
+/// The closed set of each line as one Rückfrage `kategorie_waehlen` per Beleg (several lines: one
+/// choice per line) or per line; `beste` is the preselected Kategorie with its reason codes,
+/// `entschieden` the lines decided already, which wait in it until the answer makes the Vorschlag.
+#[allow(clippy::type_complexity)]
+async fn rueckfragen_oeffnen(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    f: &eingang::Felder,
+    offen: Vec<(usize, Vec<KategorieRegel>, Option<(String, Vec<String>)>)>,
+    entschieden: Vec<(usize, String, Herkunft)>,
+) -> Result<Vec<Uuid>, Error> {
+    // One question per Beleg (#132): several uncertain lines are one Rückfrage with one choice
+    // per line; the confident lines wait in it until the answer makes the split Vorschlag.
+    let mehrere = f.zeilen.len() > 1;
+    let runde = Uuid::new_v4();
+    if offen.len() > 1 {
+        use crate::reading::{Choice, ChoiceInput, ChoiceInputKind};
+        let inputs: Vec<ChoiceInput> = offen
+            .iter()
+            .map(|(i, menge, beste)| ChoiceInput {
+                field: format!("zeilen.{i}.kategorie"),
+                input: ChoiceInputKind::Choice,
+                proposal: beste.as_ref().map(|b| b.0.clone()),
+                options: menge
+                    .iter()
+                    .map(|k| decuma_ports::QuestionOption {
+                        key: k.schluessel.clone(),
+                        text_de: k.satz.clone(),
+                        text_en: k.satz.clone(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        let nummern: Vec<String> = offen.iter().map(|(i, _, _)| (i + 1).to_string()).collect();
+        let c = Choice {
+            code: BY_LINE.into(),
+            text_de: "Kategorie je Zeile wählen".into(),
+            text_en: "Choose a Kategorie per line".into(),
+            inputs,
+        };
+        let id = eingang::rueckfrage_anlegen(
+            ctx,
+            vorgang,
+            "kategorie_waehlen",
+            &[BY_LINE],
+            json!({
+                "frage_de": format!("Welche Kategorie passt zu den Zeilen {} dieses Belegs?", nummern.join(", ")),
+                "frage_en": format!("Which Kategorie fits lines {} of this Beleg?", nummern.join(", ")),
+                "choices": [c],
+                "antwort_texte_de": { BY_LINE: c.text_de },
+                "antwort_texte_en": { BY_LINE: c.text_en },
+                "runde": runde,
+                "zeilen_offen": offen.iter().map(|(i, _, _)| *i).collect::<Vec<_>>(),
+                "entschieden": entschieden,
+            }),
+        )
+        .await?;
+        return Ok(vec![id]);
+    }
+    let mut ids = vec![];
+    for (i, menge, beste) in offen {
+        let z = &f.zeilen[i];
+        let texte: std::collections::BTreeMap<_, _> =
+            menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
+        let antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
+        let betrag = z.brutto.as_ref().map(|b| b.wert);
+        let (frage_de, frage_en) = if mehrere {
+            (
+                format!(
+                    "Welche Kategorie passt zu Zeile {} dieses Belegs{}?",
+                    i + 1,
+                    betrag.map(|b| format!(" ({})", crate::DE.eur(b))).unwrap_or_default()
+                ),
+                format!(
+                    "Which Kategorie fits line {} of this Beleg{}?",
+                    i + 1,
+                    betrag.map(|b| format!(" ({b} EUR)")).unwrap_or_default()
+                ),
+            )
+        } else {
+            (
+                "Welche Kategorie passt zu diesem Beleg?".to_string(),
+                "Which Kategorie fits this Beleg?".to_string(),
+            )
+        };
+        let id = eingang::rueckfrage_anlegen(
+            ctx,
+            vorgang,
+            "kategorie_waehlen",
+            &antworten,
+            json!({
+                "frage_de": frage_de,
+                "frage_en": frage_en,
+                "antwort_texte": texte,
+                "runde": runde,
+                "zeile": i,
+                "entschieden": entschieden,
+                // The most probable Kategorie below the threshold, preselected for the person.
+                "vorschlag": beste.map(|(k, gruende)| json!({
+                    "antwort": k,
+                    "kategorie": k,
+                    "kategorie_text": texte.get(k.as_str()),
+                    "gruende": gruende,
+                })),
+            }),
+        )
+        .await?;
+        ids.push(id);
+    }
+    Ok(ids)
 }
 
 /// The answer of a Rückfrage `kategorie_waehlen`: the person's Kategorie for its line. When no
@@ -631,7 +709,7 @@ impl Command for BankumsatzKategorieVorschlagen {
             betrieb,
             tag,
             |k| k.steuerschluessel.get("0").into_iter().collect(),
-            true,
+            |k, r| vorschlagbar(k, r, true, false),
             false,
         )
         .await?;
@@ -641,7 +719,7 @@ impl Command for BankumsatzKategorieVorschlagen {
             betrieb,
             tag,
             |k| k.steuerschluessel.values().collect(),
-            false,
+            |k, r| vorschlagbar(k, r, false, false),
             false,
         )
         .await?;

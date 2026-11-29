@@ -61,7 +61,7 @@ erste = { kind = "beleg", enthaelt = "Papier Muster KG", betrag = "172.50" }
 
 [[fall]]
 id = "search.object.amount_two_belege_then_buchungen"
-klasse = "the same amount in four Belege and in Buchungen: Belege first, newest first"
+klasse = "the same amount in five Belege (one without a gross in its data, found by its Buchung) and in Buchungen: Belege first, newest first"
 text = "238,00"
 reihe = [
   { kind = "beleg", datum = "2026-08-03", betrag = "238.00" },
@@ -69,7 +69,7 @@ reihe = [
   { kind = "beleg", enthaelt = "Beratung Muster B-1", datum = "2026-03-20", betrag = "238.00" },
   { kind = "beleg", enthaelt = "Beratung Muster B-1", datum = "2026-03-20", betrag = "238.00" },
 ]
-anzahl = { beleg = 4 }
+anzahl = { beleg = 5 }
 nicht = [{ kind = "beleg", betrag = "1238.00" }]
 
 [[fall]]
@@ -142,6 +142,18 @@ text = "Muster Lieferant"
 keine = true
 
 [[fall]]
+id = "search.object.beleg_amount_from_its_buchung"
+klasse = "a Beleg whose data states no gross shows the amount of its Buchung (fix36 item 6)"
+text = "PM-2"
+erste = { kind = "beleg", enthaelt = "PM-2", betrag = "119.00" }
+
+[[fall]]
+id = "search.object.beleg_amount_invoice_not_payment"
+klasse = "a Beleg booked as invoice and paid later shows the invoice's amount, not the payment's"
+text = "ER-B8-6"
+erste = { kind = "beleg", enthaelt = "ER-B8-6", betrag = "1190.00" }
+
+[[fall]]
 id = "search.knowledge.section"
 klasse = "a section of Wissen whose words are in its document"
 text = "Grenze kleine Rechnung"
@@ -155,6 +167,12 @@ reihe = [
   { kind = "knowledge", enthaelt = "Mahnwesen: Zinsen bei Verzug" },
   { kind = "knowledge", enthaelt = "Mahnwesen: Mahnung schreiben" },
 ]
+
+[[fall]]
+id = "search.knowledge.all_words_in_the_section"
+klasse = "the section holding every word ranks before one that holds one word often (decision dev-8; eval SE-040)"
+text = "Kleinunternehmer Rechnung Pflichtangaben"
+erste = { kind = "knowledge", enthaelt = "Kleinunternehmer: Pflichthinweise auf Ausgangsrechnungen je Fall" }
 
 [[fall]]
 id = "search.knowledge.draft"

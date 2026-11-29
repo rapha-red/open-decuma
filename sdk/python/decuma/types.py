@@ -791,6 +791,12 @@ class Anschaffungsnah(TypedDict):
     zeitraum_bis: str
 
 
+class AnswerInput(TypedDict):
+    "One input of an answer: the field of the chosen answer's input and its value."
+    field: str
+    value: str
+
+
 class Anteilsstand(TypedDict):
     am: str
     eigene_anteile: Decimal | str
@@ -2392,7 +2398,7 @@ class Eingaben(TypedDict):
 
 class EingangAntwortPayload(TypedDict):
     answer: str
-    inputs: NotRequired[dict[str, str]]
+    inputs: NotRequired[list[AnswerInput]]
     question_id: str
 
 
