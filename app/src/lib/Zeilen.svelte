@@ -6,6 +6,15 @@
   /** A line whose Kategorie asks what tax the Beleg shows and which has no answer yet: no booking. */
   export const frageOffen = (zeilen: Zeile[], liste: { schluessel: string; nachfrage?: string | null }[]) =>
     zeilen.some((z) => !z.satz && !!liste.find((k) => k.schluessel === z.kategorie)?.nachfrage)
+  /** A line that can carry Vorsteuer from the invoice (a rate above zero whose key of the Kategorie
+   *  is not VST_KEINE): only then the day the invoice was received decides a period. */
+  export const mitVorsteuer = (zeilen: Zeile[], liste: { schluessel: string; steuerschluessel: Record<string, string> }[]) =>
+    zeilen.some((z) => {
+      const satz = Number(z.satz.replace(',', '.'))
+      if (!(satz > 0)) return false
+      const key = liste.find((k) => k.schluessel === z.kategorie)?.steuerschluessel[z.satz.replace(/\.0+$/, '')]
+      return key !== 'VST_KEINE'
+    })
   export const leereZeile = (): Zeile => ({ kategorie: '', netto: '', satz: '', steuer: '', brutto: '' })
   const text = (x: { wert: unknown } | null | undefined) => (x?.wert == null ? '' : String(x.wert))
   /** The lines of stored Belegdaten as typed lines; a Beleg read with only its gross amount gives one line. */
