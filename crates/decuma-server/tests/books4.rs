@@ -2601,7 +2601,7 @@ async fn endrechnung_des_lieferanten() {
             &t,
             &m,
             "konto.ledger_sheet",
-            json!({ "konto": "6815", "bis": "2026-06-30" })
+            json!({ "konto": "6825", "bis": "2026-06-30" })
         )
         .await["closing_balance"],
         "6000.00",
