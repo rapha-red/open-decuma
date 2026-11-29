@@ -781,8 +781,16 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
     // the Command that answers it; a case id is no question id, and the refusal says where it is.
     let q = &e["rows"][0]["question"];
     assert_eq!(
-        (q["command"].as_str(), &q["question_id"], q["answers"].as_array().map(|a| a.contains(&json!("kein_beleg")))),
-        (Some("bank_transaction.clarify"), &v["questions"][0]["question_id"], Some(true)),
+        (
+            q["command"].as_str(),
+            &q["question_id"],
+            q["answers"].as_array().map(|a| a.contains(&json!("kein_beleg")))
+        ),
+        (
+            Some("bank_transaction.clarify"),
+            &v["questions"][0]["question_id"],
+            Some(true)
+        ),
         "{e}"
     );
     let l = i.q(&t, &m, "bank_transaction.list", json!({})).await;
@@ -795,12 +803,25 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
         .find(|g| g["kind"] == "bank_transaction")
         .unwrap_or(&Value::Null);
     assert_eq!(
-        (hit["kind"].as_str(), hit["hits"][0]["id"].as_str(), hit["hits"][0]["next_command"].as_str()),
-        (Some("bank_transaction"), Some(u[0].as_str()), Some("bank_transaction.clarify")),
+        (
+            hit["kind"].as_str(),
+            hit["hits"][0]["id"].as_str(),
+            hit["hits"][0]["next_command"].as_str()
+        ),
+        (
+            Some("bank_transaction"),
+            Some(u[0].as_str()),
+            Some("bank_transaction.clarify")
+        ),
         "{s}"
     );
     let (s, r) = i
-        .cmd(&t, &m, "question.answer", json!({ "question_id": e["rows"][0]["case_id"], "answer": "kein_beleg" }))
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": e["rows"][0]["case_id"], "answer": "kein_beleg" }),
+        )
         .await;
     assert_eq!((s, r["next_command"].as_str()), (404, Some("case.get")), "{r}");
     let eb = json!({ "rationale": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" });
@@ -840,7 +861,12 @@ async fn a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
     let (t, m) = i.mandant("hand@example.com", "juristische_person", "soll", false).await;
     let k = i.bankkonto(&t, &m).await;
     let u = i
-        .liefern(&t, &m, &k, &[("2026-02-27", "-10.00", "Musterbank", "Kontoführung Februar")])
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-02-27", "-10.00", "Musterbank", "Kontoführung Februar")],
+        )
         .await;
     let post = |betrag: &str| {
         json!({ "date": "2026-02-28", "text": "Kontoführung Februar", "rows": [

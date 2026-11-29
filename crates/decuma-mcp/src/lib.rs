@@ -119,7 +119,10 @@ fn columns(payload: &mut Value, c: &decuma_commands::liste::Spalten) {
         .collect();
     p["filter"] = json!({ "type": "object", "description": "Per column, the values to keep.", "properties": keys, "additionalProperties": false });
     if !c.sortierbar.is_empty() {
-        p["sorting"]["description"] = json!(format!("One of {}; a leading - sorts descending.", c.sortierbar.join(", ")));
+        p["sorting"]["description"] = json!(format!(
+            "One of {}; a leading - sorts descending.",
+            c.sortierbar.join(", ")
+        ));
     }
     if !c.text.is_empty() {
         p["text"]["description"] = json!(format!("Rows whose {} contain this, ignoring case.", c.text.join(", ")));
@@ -352,7 +355,10 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
             // A payload refusal points REST and CLI callers to --help and OpenAPI; an MCP caller has
             // the tool's input schema (api-run M11).
             let mut next = p.body["next_step"].clone();
-            if next.as_str().is_some_and(|n| n.contains("OpenAPI") || n.contains("/v1/openapi.json")) {
+            if next
+                .as_str()
+                .is_some_and(|n| n.contains("OpenAPI") || n.contains("/v1/openapi.json"))
+            {
                 next = json!("Correct the payload as the detail says; the tool's inputSchema describes it.");
             }
             tool_error(

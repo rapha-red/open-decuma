@@ -375,7 +375,11 @@ async fn mcp_over_http_with_an_api_schluessel() {
     assert!(next.contains("inputSchema") && !next.contains("openapi"), "{r}");
     // So does the default next step of a refusal: a list filter the list does not have.
     let r = i
-        .tool(&ka, "beleg_list", json!({ "payload": { "filter": { "abgleich": ["offen"] } } }))
+        .tool(
+            &ka,
+            "beleg_list",
+            json!({ "payload": { "filter": { "abgleich": ["offen"] } } }),
+        )
         .await;
     let next = r["structuredContent"]["next_step"].as_str().unwrap_or_default();
     assert!(next.contains("inputSchema") && !next.contains("OpenAPI"), "{r}");

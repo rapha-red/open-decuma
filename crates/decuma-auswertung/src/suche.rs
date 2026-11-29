@@ -18,7 +18,15 @@ use serde::{Deserialize, Serialize};
 use crate::seiten;
 
 /// The kinds in their order of precedence.
-pub const ARTEN: [&str; 7] = ["page", "beleg", "invoice", "contact", "buchung", "bank_transaction", "knowledge"];
+pub const ARTEN: [&str; 7] = [
+    "page",
+    "beleg",
+    "invoice",
+    "contact",
+    "buchung",
+    "bank_transaction",
+    "knowledge",
+];
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -191,7 +199,8 @@ const BUCHUNG: &str = "select b.id, b.text as name, array[]::text[] as refs, b.n
 
 // A Bankumsatz: payer or payee, the remittance text and the references; the amount without its sign
 // (a search types it so), the line with it.
-const BANKUMSATZ: &str = "select u.id, u.name, array[u.bankreferenz, u.ende_zu_ende_referenz] as refs, null::bigint as nr,
+const BANKUMSATZ: &str =
+    "select u.id, u.name, array[u.bankreferenz, u.ende_zu_ende_referenz] as refs, null::bigint as nr,
         concat_ws(' ', u.name, u.verwendungszweck, u.iban) as hay,
         concat_ws(', ', u.name, u.verwendungszweck) || ' (' || u.betrag::text || ')' as line,
         u.buchungstag as tag, abs(u.betrag) as betrag, null::bigint as ord, '#/ausgaben/zahlungen/' || u.id as href
@@ -360,7 +369,11 @@ impl Command for Suche {
             .bind(&ids)
             .fetch_all(ctx.db())
             .await?;
-            for t in g.treffer.iter_mut().filter(|t| t.id.is_some_and(|i| fragen.contains(&i))) {
+            for t in g
+                .treffer
+                .iter_mut()
+                .filter(|t| t.id.is_some_and(|i| fragen.contains(&i)))
+            {
                 t.next_command = Some("bank_transaction.clarify".into());
             }
         }
@@ -433,7 +446,17 @@ impl Command for Suche {
                 f("invoice", &["number", "customer", "text", "items", "date", "amount"]),
                 f("contact", &["number", "name", "city", "ust_idnr"]),
                 f("buchung", &["text", "nummer", "datum", "betrag"]),
-                f("bank_transaction", &["name", "remittance_info", "iban", "bank_reference", "posting_date", "amount"]),
+                f(
+                    "bank_transaction",
+                    &[
+                        "name",
+                        "remittance_info",
+                        "iban",
+                        "bank_reference",
+                        "posting_date",
+                        "amount",
+                    ],
+                ),
                 f("knowledge", &["title", "heading", "text"]),
             ],
         })

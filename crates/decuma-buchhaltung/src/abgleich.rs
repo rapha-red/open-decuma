@@ -934,7 +934,9 @@ pub struct Umsatzzeile {
 }
 
 /// The open Rückfrage of each Bankumsatz that has one.
-pub(crate) async fn open_questions(ctx: &mut Ctx) -> Result<std::collections::HashMap<Uuid, eingang::OpenQuestion>, Error> {
+pub(crate) async fn open_questions(
+    ctx: &mut Ctx,
+) -> Result<std::collections::HashMap<Uuid, eingang::OpenQuestion>, Error> {
     let rows: Vec<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select bv.umsatz_id, {} from bankumsatz_vorgang bv",
         eingang::open_question_sql("bv.vorgang_id")
@@ -991,7 +993,9 @@ impl Command for BankumsatzListe {
                         .find(|v| v.0 == u.umsatz_id)
                         .map(|v| v.1)
                         .filter(|_| !verborgen.contains_key(&u.umsatz_id)),
-                    question: fragen.remove(&u.umsatz_id).filter(|_| !verborgen.contains_key(&u.umsatz_id)),
+                    question: fragen
+                        .remove(&u.umsatz_id)
+                        .filter(|_| !verborgen.contains_key(&u.umsatz_id)),
                     zustand: zustand.into(),
                     umsatz,
                 }
