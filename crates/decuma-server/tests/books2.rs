@@ -1412,7 +1412,8 @@ async fn the_seed_reconciles() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|k| k["iban"] == iban(1))
+        // The seed's Geschäftskonto: the synthetic IBAN with valid check digits.
+        .find(|k| k["iban"] == format!("DE{}{:018}", "09", 1))
         .unwrap()["bank_account_id"]
         .as_str()
         .unwrap()
@@ -1434,7 +1435,12 @@ async fn the_seed_reconciles() {
         )
         .unwrap();
         for n in 1..=9 {
-            text = text.replace(&format!("{{IBAN_{n}}}"), &iban(n));
+            let x = if n == 1 {
+                format!("DE{}{:018}", "09", 1)
+            } else {
+                iban(n)
+            };
+            text = text.replace(&format!("{{IBAN_{n}}}"), &x);
         }
         let mut pl = json!({ "bank_account_id": k, "content": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, text) });
         if name.ends_with(".csv") {
