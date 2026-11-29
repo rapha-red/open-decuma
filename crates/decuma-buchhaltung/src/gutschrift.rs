@@ -96,6 +96,119 @@ pub fn self_billing_answers(shown: Betrag, owed: Betrag, kleinunternehmer: bool)
     })
 }
 
+/// Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+/// Mandant owes (`buchung.record` `self_billing_tax`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "SelfBillingTax")]
+pub enum Choice {
+    /// The Mandant objects: the credit note loses the effect of an invoice (§ 14 Abs. 2 Satz 6
+    /// UStG); the supply is booked with the tax owed, nothing in Kennzahl 69.
+    Object,
+    /// The Mandant keeps it and declares the excess under § 14c Abs. 1 UStG in Kennzahl 69.
+    DeclareExcess,
+}
+
+/// Rule 5 at the capture of a self-billing credit note: `shown` the tax it shows, `owed` the tax
+/// of the capture's lines (zero for a Kleinunternehmer). The excess to declare in Kennzahl 69;
+/// zero when nothing exceeds or the person objects. Less tax shown than owed is no § 14c case
+/// (the tax owed is booked). Refused while the choice is missing, and for a Kleinunternehmer any
+/// choice but the objection (§ 19 Abs. 1 Satz 2 UStG; catalog re-eingang-032, ustva-ku-020).
+pub fn excess(shown: Betrag, owed: Betrag, kleinunternehmer: bool, choice: Option<Choice>) -> Result<Betrag, Error> {
+    let mehr = shown - owed;
+    if mehr <= Betrag::ZERO {
+        return Ok(Betrag::ZERO);
+    }
+    match (choice, kleinunternehmer) {
+        (Some(Choice::Object), _) => Ok(Betrag::ZERO),
+        (Some(Choice::DeclareExcess), false) => Ok(mehr),
+        (_, true) => {
+            let (en, de) = KLEINUNTERNEHMER_POINTER;
+            Err(crate::validation(
+                format!("the credit note shows {shown} tax, which you as a Kleinunternehmer do not owe for the supply: you can object to it"),
+                format!("Die Gutschrift weist {} Steuer aus, die du als Kleinunternehmer für die Leistung nicht schuldest: Du kannst ihr widersprechen.", crate::DE.eur(shown)),
+            )
+            .next(format!("Capture it with self_billing_tax: object and send your objection to the customer; the credit note then loses the effect of an invoice. {en}"))
+            .next_de(format!("Erfasse sie mit „widersprechen“ und schick deinen Widerspruch an den Kunden; die Gutschrift verliert dann die Wirkung einer Rechnung. {de}")))
+        }
+        (None, false) => Err(crate::validation(
+            format!("the credit note shows {shown} tax, you owe {owed} for the supply: object to it, or declare the excess of {mehr} (§ 14c Abs. 1 UStG, Kennzahl 69)"),
+            format!(
+                "Die Gutschrift weist {} Steuer aus, du schuldest für die Leistung {}: Widersprich ihr oder erkläre den Mehrbetrag von {} (§ 14c Abs. 1 UStG, Kennzahl 69).",
+                crate::DE.eur(shown),
+                crate::DE.eur(owed),
+                crate::DE.eur(mehr)
+            ),
+        )
+        .next("Capture it again with self_billing_tax: object (send the objection to the customer; the credit note loses the effect of an invoice in the period of the objection) or declare_excess.")
+        .next_de("Erfasse sie erneut mit „widersprechen“ (schick den Widerspruch an den Kunden; die Gutschrift verliert die Wirkung einer Rechnung im Zeitraum des Widerspruchs) oder mit „Mehrbetrag erklären“.")),
+    }
+}
+
+/// Whether billing by credit note was agreed with `customer` (rule 5, asked once per customer);
+/// None while not answered.
+pub(crate) async fn agreement(ctx: &mut Ctx, customer: &str) -> Result<Option<bool>, Error> {
+    let a: Option<String> = sqlx::query_scalar(
+        "select antwort from rueckfrage where art = 'self_billing_agreement' and zustand = 'beantwortet'
+            and lower(bezug->>'customer') = lower($1) order by beantwortet_am desc limit 1",
+    )
+    .bind(customer)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(a.map(|a| a == AGREED))
+}
+
+/// Rule 5 at `buchung.record` of revenue on `beleg`: when it is a customer's self-billing credit
+/// note (not answered "not agreed"), the excess over `owed` to book on UST_14C (None: nothing to
+/// book). After an objection the supply is booked with the tax owed and the person is told to
+/// send the objection.
+pub(crate) async fn excess_at_capture(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    owed: Betrag,
+    kleinunternehmer: bool,
+    choice: Option<Choice>,
+) -> Result<Option<Betrag>, Error> {
+    let Some(f) = crate::eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .next()
+        .map(|d| d.felder)
+    else {
+        return Ok(None);
+    };
+    if f.belegart.as_ref().map(|b| b.wert) != Some(crate::eingang::Belegart::CreditNote) {
+        return Ok(None);
+    }
+    let vorgang: Option<Uuid> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
+        .bind(beleg)
+        .fetch_one(ctx.db())
+        .await?;
+    let l = lage(ctx, beleg, vorgang, &f).await?;
+    if l.kind != Kind::SelfBilling || agreement(ctx, &l.issuer).await? == Some(false) {
+        return Ok(None);
+    }
+    let shown = shown_tax(&f);
+    let mehr = excess(shown, owed, kleinunternehmer, choice)?;
+    if choice == Some(Choice::Object) && shown > owed {
+        ctx.warn(
+            "self_billing_objected",
+            "Send your objection to the customer: from its period the credit note no longer counts as an invoice; ask for a corrected credit note or issue an invoice of your own.",
+            "Schick deinen Widerspruch an den Kunden: Ab seinem Zeitraum gilt die Gutschrift nicht mehr als Rechnung; bitte um eine berichtigte Gutschrift oder stelle selbst eine Rechnung aus.",
+        );
+    }
+    Ok((mehr > Betrag::ZERO).then_some(mehr))
+}
+
+/// The tax a stored reading shows: per line the tax, else gross less net.
+pub(crate) fn shown_tax(f: &Felder) -> Betrag {
+    let w = |x: &Option<crate::eingang::Feld<Betrag>>| x.as_ref().map(|x| x.wert);
+    f.zeilen
+        .iter()
+        .filter_map(|z| w(&z.steuer).or_else(|| Some(w(&z.brutto)? - w(&z.netto)?)))
+        .sum()
+}
+
 /// The pointer for a Kleinunternehmer who keeps the tax shown (rule 5, wording neutral).
 pub const KLEINUNTERNEHMER_POINTER: (&str, &str) = (
     "If you do not object, how the tax shown is declared depends on your case; Decuma does not decide it. Ask a tax adviser.",
@@ -232,6 +345,80 @@ pub(crate) async fn info(
     })
 }
 
+/// The current (not reversed) Buchung of a Beleg, not a payment of it.
+async fn current_buchung(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Uuid>, Error> {
+    Ok(sqlx::query_scalar(
+        "select b.id from buchung_beleg bb join buchung b on b.id = bb.buchung_id
+          where bb.beleg_id = $1 and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+            and not exists (select 1 from zahlung z where z.buchung_id = b.id)
+          order by b.nummer desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// Rule 3: a booked correction (Buchung `buchung`, `gross` against Verbindlichkeiten `konto`)
+/// reduces the open rest of the invoice it corrects, as a Verrechnung on `datum`, up to that rest;
+/// above it the paid part waits for the refund. Nothing for another Beleg.
+pub(crate) async fn reduce_original(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    buchung: Uuid,
+    gross: Betrag,
+    datum: chrono::NaiveDate,
+    konto: &str,
+) -> Result<(), Error> {
+    let Some(f) = crate::eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .next()
+        .map(|d| d.felder)
+    else {
+        return Ok(());
+    };
+    if f.belegart.as_ref().map(|b| b.wert) != Some(crate::eingang::Belegart::CreditNote) {
+        return Ok(());
+    }
+    let vorgang: Option<Uuid> = sqlx::query_scalar("select vorgang_id from beleg where id = $1")
+        .bind(beleg)
+        .fetch_one(ctx.db())
+        .await?;
+    let (Kind::Correction, Some((original, _))) = ({
+        let l = lage(ctx, beleg, vorgang, &f).await?;
+        (l.kind, l.original)
+    }) else {
+        return Ok(());
+    };
+    let Some(posten) = current_buchung(ctx, original).await? else {
+        return Ok(());
+    };
+    let rest = match crate::zahlung::einer(ctx, posten).await {
+        Ok(p) => p.rest,
+        Err(e) if e.code == decuma_commands::Code::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let betrag = gross.min(rest);
+    if betrag <= Betrag::ZERO {
+        return Ok(());
+    }
+    sqlx::query(
+        "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+         values ($1, $2, $3, $4, 'verbindlichkeit', $5, $6, 'verrechnung', $7, null, $8)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(buchung)
+    .bind(posten)
+    .bind(betrag)
+    .bind(datum)
+    .bind(konto)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
 /// Rules 2, 3 and 6: the Vorschlag of a correction whose original is booked. Each line takes the
 /// Kategorie and Steuerschlüssel of the original's line of its rate and the amounts of the
 /// correction (the tax as shown, else amount x rate / (100 + rate)); booked as a refund
@@ -258,15 +445,9 @@ pub(crate) async fn correction_proposal(
     let Some(orig) = orig.and_then(|o| serde_json::from_value::<Felder>(o).ok()) else {
         return Ok(None);
     };
-    let buchung: Option<Uuid> = sqlx::query_scalar(
-        "select b.id from buchung_beleg bb join buchung b on b.id = bb.buchung_id
-          where bb.beleg_id = $1 and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
-          order by b.nummer desc limit 1",
-    )
-    .bind(original)
-    .fetch_optional(ctx.db())
-    .await?;
-    let Some(buchung) = buchung else { return Ok(None) };
+    let Some(buchung) = current_buchung(ctx, original).await? else {
+        return Ok(None);
+    };
     let keys: Vec<String> = sqlx::query_scalar(
         "select distinct steuerschluessel from buchungszeile where buchung_id = $1 and steuerschluessel is not null",
     )
@@ -351,6 +532,8 @@ pub(crate) async fn correction_proposal(
         return Ok(None);
     };
     vs.erfassung.belegdaten.belegart = Some(crate::eingang::Belegart::CreditNote);
+    // The Belegdaten keep the gross of the document; the lines book the part.
+    vs.erfassung.belegdaten.brutto = f.brutto.as_ref().map(|b| b.wert).or(Some(total));
     vs.erfassung.belegdaten.zeilen = zeilen
         .into_iter()
         .map(|(kategorie, key, rate, gross, steuer)| {
@@ -407,5 +590,18 @@ mod tests {
         );
         assert_eq!(self_billing_answers(b("190.00"), b("0.00"), true), Some(vec![OBJECT]));
         assert_eq!(self_billing_answers(b("70.00"), b("70.00"), false), None);
+        // The capture: refused without a choice, the excess declared, a Kleinunternehmer only objects.
+        assert!(excess(b("190.00"), b("70.00"), false, None).is_err());
+        assert_eq!(
+            excess(b("190.00"), b("70.00"), false, Some(Choice::DeclareExcess)).unwrap(),
+            b("120.00")
+        );
+        assert_eq!(
+            excess(b("190.00"), b("70.00"), false, Some(Choice::Object)).unwrap(),
+            b("0")
+        );
+        assert!(excess(b("190.00"), b("0"), true, Some(Choice::DeclareExcess)).is_err());
+        assert_eq!(excess(b("190.00"), b("0"), true, Some(Choice::Object)).unwrap(), b("0"));
+        assert_eq!(excess(b("70.00"), b("190.00"), false, None).unwrap(), b("0"));
     }
 }

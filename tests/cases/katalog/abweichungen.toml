@@ -17,8 +17,8 @@ herleitung = "Not expressible without the database runner: invoice.issue refuses
 
 [[abweichung]]
 id = "ustva-ku-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the Command for the § 14c choice on a self-billing Gutschrift whose tax differs (object, or for a Mandant under the standard regime the excess in Kennzahl 69; a Kleinunternehmer only objects). Until then the Gutschrift stays held: no booking, as the case expects."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: buchung.record of a customer's self-billing credit note showing more tax than owed is refused until self_billing_tax is given; a Kleinunternehmer is refused declare_excess (next step: object, and a tax adviser for a declaration) and books with object, nothing in Kennzahl 69 (gutschrift::excess, unit test kind_split_and_answers); proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
 
 [[abweichung]]
 id = "ustva-ku-021"

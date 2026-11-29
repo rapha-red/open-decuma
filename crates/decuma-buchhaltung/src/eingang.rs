@@ -939,14 +939,8 @@ impl Command for Einliefern {
             .bind(&seiten)
             .fetch_one(ctx.db())
             .await?;
-        if let Some(mut felder) = strukturiert {
-            // The same decision step as a read Beleg: checks, Vorschlag, `case.ready`.
-            ust_idnr_trennen(ctx, &mut felder).await?;
-            let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
-            belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
-            if let Some(v) = vorgang {
-                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &[]).await?;
-            }
+        if let Some(felder) = strukturiert {
+            struktur_abschliessen(ctx, beleg, vorgang, felder).await?;
             belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
         } else if nur_xml {
             ctx.warn(
@@ -976,6 +970,26 @@ impl Command for Einliefern {
             belegdaten,
         })
     }
+}
+
+/// Fields delivered as data (a structured E-Rechnung, a webhook record): the same decision step
+/// as a read Beleg: checks, Vorschlag, the credit note's questions, `case.ready` unless held.
+async fn struktur_abschliessen(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    vorgang: Option<Uuid>,
+    mut felder: Felder,
+) -> Result<(), Error> {
+    ust_idnr_trennen(ctx, &mut felder).await?;
+    let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
+    belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
+    if let Some(v) = vorgang {
+        abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &[]).await?;
+        if felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) {
+            gutschrift_fragen(ctx, v, beleg, &felder).await?;
+        }
+    }
+    Ok(())
 }
 
 /// Asks the reading port for the fields of a stored Beleg and records them: the Belegdaten of the
@@ -1256,14 +1270,7 @@ async fn gutschrift_fragen(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &Felder) -> R
             }
         }
         Kind::SelfBilling => {
-            let vereinbart: bool = sqlx::query_scalar(
-                "select exists(select 1 from rueckfrage where art = 'self_billing_agreement' and antwort = $1 and lower(bezug->>'customer') = lower($2))",
-            )
-            .bind(gs::AGREED)
-            .bind(&name)
-            .fetch_one(ctx.db())
-            .await?;
-            if vereinbart {
+            if gs::agreement(ctx, &name).await? == Some(true) {
                 ctx.warn(
                     "self_billing_credit_note",
                     "A self-billing credit note of your customer: it is your outgoing invoice; book it as income, in the period of the supply.",
@@ -1478,6 +1485,32 @@ pub(crate) async fn abschliessen(
     Ok(())
 }
 
+/// The codes that hold a case only until its question is answered: with no question of the case
+/// open any more they release it (`case.get` `held`). The capture gates (reading::flag_hold) stay;
+/// a code without a question (a finding, image_part_differs, useful_life_choice, a credit note)
+/// holds on.
+const QUESTION_HELD: [&str; 9] = [
+    crate::reading::QUESTION,
+    crate::reading::NOT_A_BELEG,
+    crate::reading::OWN_SUPPLY_DATE,
+    "other_recipient",
+    "duplicate",
+    "tax_shown_without_basis",
+    "invoice_to_request",
+    "description_too_vague",
+    crate::rechnungspruefung::E_INVOICE_REQUIRED,
+];
+
+fn released_by_answers(codes: Vec<String>, question_open: bool) -> Vec<String> {
+    if question_open {
+        return codes;
+    }
+    codes
+        .into_iter()
+        .filter(|c| !QUESTION_HELD.contains(&c.as_str()))
+        .collect()
+}
+
 /// Keeps the codes that hold a case for the person (`case.get` `held`); none releases it.
 pub(crate) async fn set_held(ctx: &mut Ctx, v: Uuid, codes: &[String]) -> Result<(), Error> {
     sqlx::query("update vorgang set held = $2 where id = $1")
@@ -1687,6 +1720,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             prepayments: None,
             deducted_on_invoice: None,
             e_rechnung_weg: None,
+            self_billing_tax: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,
@@ -2620,8 +2654,14 @@ impl Command for VorgangLesen {
         .await?;
         let (zustand, erstellt_am, erstellt_von, vorschlag, gebucht_von, gebucht_am, grund, notiz, held) =
             row.ok_or_else(|| not_found("Vorgang", "Diesen Vorgang"))?;
+        let offen: bool =
+            sqlx::query_scalar("select exists(select 1 from rueckfrage where vorgang_id = $1 and zustand = 'offen')")
+                .bind(p.vorgang_id)
+                .fetch_one(ctx.db())
+                .await?;
         let held = held
             .and_then(|h| serde_json::from_value::<Vec<String>>(h).ok())
+            .map(|c| released_by_answers(c, offen))
             .filter(|c| !c.is_empty() && !matches!(zustand.as_str(), "gebucht" | "erledigt_ohne_buchung"))
             .map(|codes| Held { codes });
         let ids: Vec<Uuid> = sqlx::query_scalar(
@@ -3819,11 +3859,7 @@ pub async fn einliefern_kanal(
         };
         let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, frueher, &[], None).await?;
         if let Some(f) = felder {
-            belegdaten_schreiben(ctx, beleg, "struktur", f, None).await?;
-            if let Some(v) = vorgang {
-                zustand_setzen(ctx, v, "gelesen").await?;
-                ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
-            }
+            struktur_abschliessen(ctx, beleg, vorgang, f.clone()).await?;
         }
         ids.push(beleg);
     }

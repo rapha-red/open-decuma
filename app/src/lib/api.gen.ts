@@ -13927,6 +13927,13 @@ export interface components {
             /** @description The local part of the recipient address. */
             an: string;
             /**
+             * Format: uint
+             * @description The number of attachments of the message, counted by the receiver before the call, so a
+             *     Freigaberichtlinie that limits Belege sees what one message brings (each may become one).
+             * @default 0
+             */
+            attachments?: number;
+            /**
              * @description The raw message, base64; kept out of the Command-Log (empty when refused before DATA).
              * @default
              */
@@ -14162,6 +14169,13 @@ export interface components {
              * @default null
              */
             refunded_on?: string | null;
+            /**
+             * @description A customer's self-billing credit note that shows more tax than you owe for the supply:
+             *     object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
+             *     capture is refused, a Kleinunternehmer can only object.
+             * @default null
+             */
+            self_billing_tax?: components["schemas"]["SelfBillingTax"] | null;
             /** @default null */
             text?: string | null;
             /**
@@ -21639,6 +21653,11 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        /**
+         * @description Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+         *     Mandant owes (`buchung.record` `self_billing_tax`).
+         */
+        SelfBillingTax: "object" | "declare_excess";
         SendenPayload: {
             /** @description The body's `daten`. */
             data: unknown;

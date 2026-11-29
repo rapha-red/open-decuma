@@ -2170,6 +2170,7 @@ impl Command for Klaeren {
                     prepayments: None,
                     deducted_on_invoice: None,
                     e_rechnung_weg: None,
+                    self_billing_tax: None,
                     beleg_id: None,
                     eigenbeleg: Some(eb()?),
                     vorgang_id: Some(vorgang),

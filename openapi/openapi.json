@@ -14066,6 +14066,13 @@
             "description": "The local part of the recipient address.",
             "type": "string"
           },
+          "attachments": {
+            "default": 0,
+            "description": "The number of attachments of the message, counted by the receiver before the call, so a\nFreigaberichtlinie that limits Belege sees what one message brings (each may become one).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "message": {
             "default": "",
             "description": "The raw message, base64; kept out of the Command-Log (empty when refused before DATA).",
@@ -14553,6 +14560,18 @@
               "string",
               "null"
             ]
+          },
+          "self_billing_tax": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelfBillingTax"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A customer's self-billing credit note that shows more tax than you owe for the supply:\nobject to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a\ncapture is refused, a Kleinunternehmer can only object."
           },
           "text": {
             "default": null,
@@ -37499,6 +37518,21 @@
           "content_hash"
         ],
         "type": "object"
+      },
+      "SelfBillingTax": {
+        "description": "Rule 5: the person's choice on a self-billing credit note that shows more tax than the\nMandant owes (`buchung.record` `self_billing_tax`).",
+        "oneOf": [
+          {
+            "const": "object",
+            "description": "The Mandant objects: the credit note loses the effect of an invoice (§ 14 Abs. 2 Satz 6\nUStG); the supply is booked with the tax owed, nothing in Kennzahl 69.",
+            "type": "string"
+          },
+          {
+            "const": "declare_excess",
+            "description": "The Mandant keeps it and declares the excess under § 14c Abs. 1 UStG in Kennzahl 69.",
+            "type": "string"
+          }
+        ]
       },
       "SendenPayload": {
         "additionalProperties": false,

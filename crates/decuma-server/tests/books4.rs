@@ -2801,6 +2801,35 @@ async fn books6_anlagearten_im_bau_und_teil() {
         )
         .await;
     assert_eq!(pkw["years"], 6, "{pkw}");
+    // A kind without a proposal: the years the capture recorded are the entry's, not asked again.
+    let bel = i.beleg(&t, &m, "S-1").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            kauf(
+                "S-1",
+                &bel,
+                "2000.00",
+                "2026-03-12",
+                json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige", "useful_life_years": 8 }),
+            ),
+        )
+        .await;
+    let s1 = i
+        .ok(
+            &t,
+            &m,
+            "asset.create",
+            json!({ "buchung_id": r["buchung_id"], "name": "Regalanlage", "lieferung": "2026-03-12" }),
+        )
+        .await;
+    assert_eq!(
+        (s1["years"].as_i64(), s1["origin"].as_str()),
+        (Some(8), Some("eigene_schaetzung")),
+        "{s1}"
+    );
     // An Anlage im Bau, completed in October.
     let bel = i.beleg(&t, &m, "B-1").await;
     let r = i

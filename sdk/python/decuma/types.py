@@ -2768,6 +2768,7 @@ class Empfangen(TypedDict):
 
 class EmpfangenPayload(TypedDict):
     an: str
+    attachments: NotRequired[int]
     message: NotRequired[str]
     von: str
     zu_gross: NotRequired[bool]
@@ -2861,6 +2862,7 @@ class Erfassung(TypedDict):
     refund: NotRequired[bool]
     refunded: NotRequired[bool | None]
     refunded_on: NotRequired[str | None]
+    self_billing_tax: NotRequired[SelfBillingTax | None]
     text: NotRequired[str | None]
     typical_work_clothing: NotRequired[bool | None]
     wait_for_amendment: NotRequired[bool]
@@ -9650,6 +9652,7 @@ Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
 Seat = Literal["inland", "drittland", "eu"]
 Seite = Literal["debit", "credit"]
+SelfBillingTax = Literal["object", "declare_excess"]
 ServiceKind = Literal["catalog", "on_site", "streamed", "property", "electronic", "other"]
 Side = Literal["debit", "credit"]
 Sitz = Literal["inland", "eu", "drittland"]

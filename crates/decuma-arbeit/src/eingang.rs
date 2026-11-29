@@ -698,6 +698,10 @@ pub struct EmpfangenPayload {
     /// The receiver stopped reading at the limit.
     #[serde(default)]
     pub zu_gross: bool,
+    /// The number of attachments of the message, counted by the receiver before the call, so a
+    /// Freigaberichtlinie that limits Belege sees what one message brings (each may become one).
+    #[serde(default)]
+    pub attachments: usize,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -882,6 +886,24 @@ pub async fn zustellen(
         .fetch_optional(&exec.pool)
         .await?;
     let mandant = mandant.ok_or_else(unbekannt)?;
+    // A message accepted before is answered as known before any policy is asked, so the retry of
+    // a stored message is never refused by a limit it counted towards already.
+    let m = mime::parse(raw.unwrap_or_default());
+    let message_id = m
+        .message_id
+        .clone()
+        .unwrap_or_else(|| hex::encode(sha256(raw.unwrap_or_default())));
+    let mut tx = decuma_commands::begin(&exec.pool, Target::Mandant(MandantId(mandant))).await?;
+    let frueher: Option<(Uuid, Option<Uuid>, Vec<Uuid>)> = sqlx::query_as(
+        "select id, einlieferung_id, beleg_ids from email_nachricht where message_id = $1 and ergebnis = 'angenommen'",
+    )
+    .bind(&message_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    drop(tx);
+    if let (Some((id, e, b)), false) = (frueher, zu_gross) {
+        return Ok(json!({ "result": "bekannt", "reason": null, "message_id": id, "delivery_id": e, "beleg_ids": b }));
+    }
     exec.execute(Call {
         actor: Actor::System { name: "email".into() },
         session: None,
@@ -894,6 +916,7 @@ pub async fn zustellen(
             "von": von,
             "message": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
             "zu_gross": zu_gross,
+            "attachments": m.anhaenge.len(),
         }),
         idempotency_key: None,
         begruendung: Some("E-Mail-Empfang".into()),

@@ -4895,6 +4895,10 @@ pub struct Empfangen {
 pub struct EmpfangenPayload {
     /// The local part of the recipient address.
     pub an: String,
+    /// The number of attachments of the message, counted by the receiver before the call, so a
+    /// Freigaberichtlinie that limits Belege sees what one message brings (each may become one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<u64>,
     /// The raw message, base64; kept out of the Command-Log (empty when refused before DATA).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -5075,6 +5079,11 @@ pub struct Erfassung {
     /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refunded_on: Option<chrono::NaiveDate>,
+    /// A customer's self-billing credit note that shows more tax than you owe for the supply:
+    /// object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
+    /// capture is refused, a Kleinunternehmer can only object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_billing_tax: Option<SelfBillingTax>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
@@ -12878,6 +12887,16 @@ pub struct SeiteInfo {
     pub hash: String,
     pub media_type: String,
     pub size: i64,
+}
+
+/// Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+/// Mandant owes (`buchung.record` `self_billing_tax`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SelfBillingTax {
+    #[serde(rename = "object")]
+    Object,
+    #[serde(rename = "declare_excess")]
+    DeclareExcess,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -726,6 +726,26 @@ impl Command for AnlageAnlegen {
                 "Gib der Anlage eine Bezeichnung.",
             ));
         }
+        // What the capture of the purchase recorded about the asset (its kind, the useful life the
+        // person chose) fills what the call leaves out: asked once, not again (fix41).
+        let erfasst: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(
+            "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint
+               from buchung b, jsonb_array_elements(b.erfassung->'belegdaten'->'rows') z
+              where b.id = $1 and z ? 'wirtschaftsgut' and z->'wirtschaftsgut' <> 'null'::jsonb",
+        )
+        .bind(p.buchung_id)
+        .fetch_all(ctx.db())
+        .await?;
+        let mut p = p;
+        if let [(kind, years)] = &erfasst[..] {
+            p.art = p.art.or(kind.clone());
+            if p.jahre.is_none()
+                && let Some(n) = years.and_then(|n| u32::try_from(n).ok())
+            {
+                p.jahre = Some(n);
+                p.begruendung = p.begruendung.or(Some("Bei der Erfassung des Kaufs gewählt".into()));
+            }
+        }
         let art = art_der_anlage(ctx, &j, p.art.as_deref(), &konto).await?;
         // Land, buildings, Anlagen im Bau and Finanzanlagen follow their kind (no useful life, a
         // rate, the split): on a Konto of no kind nothing is created.
@@ -1866,8 +1886,8 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
 async fn gutschrift_rest(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
     let rows: Vec<(i64, Betrag, Betrag)> = sqlx::query_as(
         "select b.nummer, (d.felder->'brutto'->>'wert')::numeric,
-                coalesce((select sum((x.erfassung->'belegdaten'->>'brutto')::numeric) from buchung_beleg bb join buchung x on x.id = bb.buchung_id
-                   where bb.beleg_id = b.id and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)), 0)
+                coalesce((select sum(l.betrag) from buchung_beleg bb join buchung x on x.id = bb.buchung_id join buchungszeile l on l.buchung_id = x.id
+                   where bb.beleg_id = b.id and l.seite = 'soll' and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)), 0)
            from beleg b left join vorgang v on v.id = b.vorgang_id
            join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
           where (v.id is null or v.betrieb_id = $1) and d.felder->'belegart'->>'wert' = 'credit_note'

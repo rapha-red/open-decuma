@@ -1789,7 +1789,7 @@ async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
     let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
     e["paid"] = json!("noch_offen");
-    i.ok(&t, &m, "buchung.record", e).await;
+    let ob = i.ok(&t, &m, "buchung.record", e).await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
     let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
         "rechnungsnummer": f("GS-7"), "corrects_invoice_number": f("GC-1"), "brutto": f("59.50"),
@@ -1832,6 +1832,11 @@ async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
     );
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-31");
     i.ok(&t, &m, "buchung.record", e).await;
+    // Booked, it reduces the open rest of the invoice it corrects (rule 3).
+    let op = i
+        .q(&t, &m, "open_item.get", json!({ "open_item_id": ob["buchung_id"] }))
+        .await;
+    assert_eq!(op["remainder"], json!("59.50"), "{op}");
     // Without a reference the kind is asked; the person's answers lead to the same Vorschlag.
     let ohne = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
         "rechnungsnummer": f("GS-8"), "brutto": f("23.80"), "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }] });
@@ -1866,6 +1871,122 @@ async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
         json!("3.80"),
         "{v}"
     );
+    i.ende().await;
+}
+
+/// The example of the kb (skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3;
+/// catalog ja-abschluss-052): a correction of 357.00 to an invoice of 1,190.00 paid with 952.00
+/// books 238.00 (38.00 less Vorsteuer in February), closes the open rest, and the check before the
+/// close lists the 119.00 on consideration already paid as open.
+#[tokio::test]
+async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
+    let i = start().await;
+    let (t, m) = i.gmbh("gutschrift-rest@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let rechnung = json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-01-12"),
+        "leistungsdatum": f("2026-01-12"), "rechnungsnummer": f("GR-1"), "brutto": f("1190.00"), "leistung": f("Bürobedarf"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
+    let o = i.beleg_gelesen(&t, &m, "GR-1", rechnung).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-01-12");
+    e["paid"] = json!("noch_offen");
+    let ob = i.ok(&t, &m, "buchung.record", e).await;
+    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": ob["buchung_id"], "amount": "952.00" }], "date": "2026-01-26", "weg": "bank" }))
+        .await;
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-02-20"),
+        "rechnungsnummer": f("GK-1"), "corrects_invoice_number": f("GR-1"), "brutto": f("357.00"),
+        "zeilen": [{ "steuersatz": f("19"), "steuer": f("57.00"), "brutto": f("357.00") }] });
+    let b = i.beleg_gelesen(&t, &m, "GK-1", gs).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert_eq!(e["belegdaten"]["rows"][0]["brutto"], json!("238.00"), "{v}");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-02-20");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let op = i
+        .q(&t, &m, "open_item.get", json!({ "open_item_id": ob["buchung_id"] }))
+        .await;
+    assert_eq!(op["remainder"], json!("0.00"), "{op}");
+    assert_eq!(i.kz(&t, &m, "ustva-2026-02", "66").await.as_deref(), Some("-38"));
+    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+    let c = w["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["schluessel"] == "gutschrift_rest")
+        .unwrap_or_else(|| panic!("{w}"))
+        .clone();
+    assert_eq!(c["stand"], "hinweis", "{c}");
+    assert!(c["posten"].to_string().contains("119,00"), "{c}");
+    i.ende().await;
+}
+
+/// A customer's self-billing credit note showing 19 percent on a 7 percent supply (kb skonto-
+/// anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 5; catalog re-eingang-032,
+/// ustva-ku-020): booking it is refused until the person objects or declares the excess of 120.00
+/// in Kennzahl 69 in the period of the credit note; a Kleinunternehmer can only object.
+#[tokio::test]
+async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
+    let i = start().await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    for (mail, ku) in [("gs-regel@example.com", false), ("gs-klein@example.com", true)] {
+        let (t, m) = i.gmbh(mail).await;
+        i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": ku })).await;
+        let felder = json!({ "belegart": f("credit_note"), "aussteller": f("Handel Muster AG"), "belegdatum": f("2026-03-31"),
+            "leistungsdatum": f("2026-03-10"), "rechnungsnummer": f("GS-1"), "brutto": f("1190.00"),
+            "zeilen": [{ "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
+        let b = i.beleg_gelesen(&t, &m, mail, felder).await;
+        for (art, antwort) in [
+            ("credit_note_kind", "bills_own_supply"),
+            ("self_billing_agreement", "agreed"),
+        ] {
+            let v = i.vorgang(&t, &m, &b).await;
+            let q = v["questions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|q| q["kind"] == art && q["state"] == "offen")
+                .unwrap_or_else(|| panic!("{art}: {v}"))
+                .clone();
+            i.ok(
+                &t,
+                &m,
+                "question.answer",
+                json!({ "question_id": q["question_id"], "answer": antwort }),
+            )
+            .await;
+        }
+        let kategorie = if ku {
+            "erloes_kleinunternehmer"
+        } else {
+            "erloes_inland_7"
+        };
+        let record = |wahl: Option<&str>| {
+            let mut e = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "issuer": "Handel Muster AG",
+                "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-10", "rows": [{ "category": kategorie, "netto": "1000.00" }] } });
+            if let Some(w) = wahl {
+                e["self_billing_tax"] = json!(w);
+            }
+            e
+        };
+        let (s, r) = i.cmd(&t, &m, "buchung.record", record(None)).await;
+        assert_eq!(s, 422, "{r}");
+        let (s, r) = i.cmd(&t, &m, "buchung.record", record(Some("declare_excess"))).await;
+        if ku {
+            assert_eq!(s, 422, "a Kleinunternehmer only objects: {r}");
+            let r = i.ok(&t, &m, "buchung.record", record(Some("object"))).await;
+            assert!(codes(&r).contains(&"self_billing_objected".to_string()), "{r}");
+        } else {
+            assert_eq!(s, 200, "{r}");
+            assert_eq!(
+                (
+                    i.kz(&t, &m, "ustva-2026-03", "69").await.as_deref(),
+                    i.kz(&t, &m, "ustva-2026-03", "86").await.as_deref()
+                ),
+                (Some("120"), Some("1000")),
+            );
+        }
+    }
     i.ende().await;
 }
 
@@ -1949,6 +2070,8 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         .await;
     assert_eq!(a["state"], "vorgeschlagen", "{a}");
     let v = i.vorgang(&t, &m, b).await;
+    // The answered question no longer holds the case (repin37); the capture gate stays.
+    assert!(v["held"].is_null(), "{v}");
     let e = v["proposal"]["erfassung"].clone();
     let gebucht = i.ok(&t, &m, "buchung.record", e.clone()).await;
     let g = i
@@ -2992,6 +3115,15 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         (r2["result"].as_str(), r2["delivery_id"].clone()),
         (Some("bekannt"), r1["delivery_id"].clone())
     );
+    // The known message is answered before the Command (no policy asks again, rev-d90); the one
+    // call carries the count of attachments for a policy that limits Belege.
+    let n: Vec<i64> = sqlx::query_scalar(
+        "select (payload->>'attachments')::bigint from command_log where command = 'email.receive' order by seq",
+    )
+    .fetch_all(&mut i.admin().await)
+    .await
+    .unwrap();
+    assert_eq!(n, [2]);
     let unbekannt = decuma_arbeit::eingang::zustellen(exec, "niemand-123@example.net", von, Some(&zwei), false).await;
     assert_eq!(unbekannt.unwrap_err().code, decuma_commands::Code::NotFound);
     let ohne = decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&mail("m2@example.org", &[], "Hallo")), false)

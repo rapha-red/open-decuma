@@ -161,6 +161,11 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                         }
                         Ok(_) => antwort,
                         Err(e) if e.code == Code::NotFound => "550 no such user".into(),
+                        // A refusal (a policy or limit, an invalid message) is permanent: the
+                        // sender hears why instead of retrying a mail that is never recorded.
+                        Err(e) if matches!(e.code, Code::NotAllowed | Code::NeedsHuman | Code::Validation) => {
+                            format!("550 refused: {}", e.message.replace(['\r', '\n'], " "))
+                        }
                         Err(_) => "451 try again later".into(),
                     };
                 }

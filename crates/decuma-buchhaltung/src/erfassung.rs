@@ -457,6 +457,11 @@ pub struct Erfassung {
     /// rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
     #[serde(default)]
     pub e_rechnung_weg: Option<crate::rechnungspruefung::FormWeg>,
+    /// A customer's self-billing credit note that shows more tax than you owe for the supply:
+    /// object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
+    /// capture is refused, a Kleinunternehmer can only object.
+    #[serde(default)]
+    pub self_billing_tax: Option<crate::gutschrift::Choice>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -1153,8 +1158,12 @@ pub(crate) async fn erfassen(
             z.meldedatum = None;
         }
     }
+    // A correction booked in part (up to the open rest, gutschrift::correction_proposal) keeps
+    // the gross of the document.
+    let teil_einer_korrektur = e.erstattung && d.belegart == Some(Belegart::CreditNote);
     if let Some(b) = d.brutto
         && b != brutto_summe
+        && !(teil_einer_korrektur && b > brutto_summe)
     {
         unstimmig(
             ctx,
@@ -1277,6 +1286,39 @@ pub(crate) async fn erfassen(
     if status.ist && sofort && !ausgabe {
         bei_zahlung(&plan, &mut zeilen, belegdatum);
     }
+    // A customer's self-billing credit note showing more tax than owed (kb skonto-anzahlung-
+    // forderungsausfall.md, "Erhaltene Gutschrift", Nummer 5): the excess in Kennzahl 69 on the
+    // day of its issue (§ 13 Abs. 1 Nr. 3 UStG), or the objection.
+    if let (Some(b), false, false) = (e.beleg_id, ausgabe, e.erstattung) {
+        let owed = zeilen
+            .iter()
+            .filter(|z| z.rolle == Some(journal::Rolle::Steuer))
+            .map(|z| z.betrag)
+            .sum();
+        if let Some(mehr) =
+            crate::gutschrift::excess_at_capture(ctx, b, owed, status_einnahme.kleinunternehmer, e.self_billing_tax)
+                .await?
+        {
+            let a = journal::ableiten(
+                &plan,
+                &Basis {
+                    konto: String::new(),
+                    seite: Seite::Haben,
+                    betrag: mehr,
+                    ist_brutto: false,
+                    steuer: None,
+                    schluessel: "UST_14C".into(),
+                    vorsteuer_abziehbar: false,
+                    kostenstelle_id: None,
+                },
+                &Tage {
+                    rechnung: Some(belegdatum),
+                    ..tage
+                },
+            )?;
+            zeilen.extend(a.zeilen);
+        }
+    }
     let s = journal::saldo(&zeilen);
     let (seite, betrag) = if s > Betrag::ZERO {
         (Seite::Haben, s)
@@ -1339,6 +1381,12 @@ pub(crate) async fn erfassen(
     e.vorgang_id = Some(vorgang);
     // The Belegdaten keep the amounts in the Beleg's own currency.
     let mut felder = e.belegdaten.felder();
+    // What a capture cannot state stays from the record before it: a credit note's reference and
+    // its type code (gutschrift::lage reads them again).
+    if let Some(vor) = eingang::verlauf(ctx, beleg).await?.into_iter().next() {
+        felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
+        felder.invoice_type_code = vor.felder.invoice_type_code;
+    }
     ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
     let vorsteuer_aus_rechnung = zeilen.iter().any(|z| {
@@ -1595,6 +1643,12 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    // A supplier's correction left open reduces the open rest of the invoice it corrects (kb
+    // skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3).
+    if e.erstattung && ausgabe && gegenkonto == plan.konto_der_rolle("verbindlichkeiten")? {
+        let tag = e.refunded_on.unwrap_or(belegdatum);
+        crate::gutschrift::reduce_original(ctx, beleg, buchung_id, brutto_summe, tag, &gegenkonto).await?;
+    }
     for (text, w, satz, gegen, gesellschafter) in wertabgaben {
         sqlx::query(
             "insert into wertabgabe (mandant_id, id, betrieb_id, buchung_id, bezeichnung, netto, privat, satz, monate, erster_monat, gegenkonto, gesellschafter_id, erfasst_am)
