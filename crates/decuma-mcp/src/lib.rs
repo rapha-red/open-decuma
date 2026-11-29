@@ -137,17 +137,19 @@ const NAMED: &[&str] = &["buchung.record"];
 /// Replaces each subschema of `v` that is one of `shapes` (ignoring its description) by its name;
 /// the tool `own` keeps its own payload.
 fn name_shapes(v: &mut Value, shapes: &[(&str, Value)], own: &str) {
-    // Equal but for the description, without copying either.
+    // Equal but for the description and the type (an optional field's is ["object", "null"]),
+    // without copying either.
+    let eigen = |k: &String| k == "description" || k == "type";
     let same = |v: &Value, s: &Value| {
         let (Some(a), Some(b)) = (v.as_object(), s.as_object()) else {
             return false;
         };
-        let n = |o: &serde_json::Map<String, Value>| o.len() - usize::from(o.contains_key("description"));
-        n(a) == n(b) && b.iter().all(|(k, x)| k == "description" || a.get(k) == Some(x))
+        let n = |o: &serde_json::Map<String, Value>| o.keys().filter(|k| !eigen(k)).count();
+        n(a) == n(b) && b.iter().all(|(k, x)| eigen(k) || a.get(k) == Some(x))
     };
     if let Some((tool, _)) = shapes.iter().find(|(n, s)| *n != own && same(v, s)) {
         let d = v["description"].as_str().map(|d| format!("{d} ")).unwrap_or_default();
-        *v = json!({ "type": "object", "description": format!("{d}The payload of the tool {} (its input schema), not repeated here.", tool_name(tool)) });
+        *v = json!({ "type": v["type"].clone(), "description": format!("{d}The payload of the tool {} (its input schema), not repeated here.", tool_name(tool)) });
         return;
     }
     match v {
