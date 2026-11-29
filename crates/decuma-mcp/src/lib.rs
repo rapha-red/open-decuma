@@ -134,21 +134,25 @@ fn columns(payload: &mut Value, c: &decuma_commands::liste::Spalten) {
 /// it finds it, and the capture of a Beleg is the largest shape, nested in several tools.
 const NAMED: &[&str] = &["buchung.record"];
 
-/// Replaces each subschema of `v` that is one of `shapes` (ignoring its description) by its name.
-fn name_shapes(v: &mut Value, shapes: &[(&str, Value)]) {
-    let strip = |v: &Value| {
-        let mut o = v.as_object()?.clone();
-        o.remove("description");
-        Some(o)
+/// Replaces each subschema of `v` that is one of `shapes` (ignoring its description) by its name;
+/// the tool `own` keeps its own payload.
+fn name_shapes(v: &mut Value, shapes: &[(&str, Value)], own: &str) {
+    // Equal but for the description, without copying either.
+    let same = |v: &Value, s: &Value| {
+        let (Some(a), Some(b)) = (v.as_object(), s.as_object()) else {
+            return false;
+        };
+        let n = |o: &serde_json::Map<String, Value>| o.len() - usize::from(o.contains_key("description"));
+        n(a) == n(b) && b.iter().all(|(k, x)| k == "description" || a.get(k) == Some(x))
     };
-    if let Some((tool, _)) = shapes.iter().find(|(_, s)| v.is_object() && strip(v) == strip(s)) {
-        let own = v["description"].as_str().map(|d| format!("{d} ")).unwrap_or_default();
-        *v = json!({ "type": "object", "description": format!("{own}The payload of the tool {} (its input schema), not repeated here.", tool_name(tool)) });
+    if let Some((tool, _)) = shapes.iter().find(|(n, s)| *n != own && same(v, s)) {
+        let d = v["description"].as_str().map(|d| format!("{d} ")).unwrap_or_default();
+        *v = json!({ "type": "object", "description": format!("{d}The payload of the tool {} (its input schema), not repeated here.", tool_name(tool)) });
         return;
     }
     match v {
-        Value::Object(o) => o.values_mut().for_each(|x| name_shapes(x, shapes)),
-        Value::Array(a) => a.iter_mut().for_each(|x| name_shapes(x, shapes)),
+        Value::Object(o) => o.values_mut().for_each(|x| name_shapes(x, shapes, own)),
+        Value::Array(a) => a.iter_mut().for_each(|x| name_shapes(x, shapes, own)),
         _ => {}
     }
 }
@@ -170,8 +174,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
             if let Some(c) = e.columns {
                 columns(&mut payload, c);
             }
-            let andere: Vec<(&str, Value)> = shapes.iter().filter(|(n, _)| *n != e.name).cloned().collect();
-            name_shapes(&mut payload, &andere);
+            name_shapes(&mut payload, &shapes, e.name);
             let mut properties = json!({ "payload": payload });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
