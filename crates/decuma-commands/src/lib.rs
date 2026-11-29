@@ -1105,8 +1105,9 @@ impl Ctx {
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
+        let origin = self.origin.clone();
         if policy
-            .decide(&mut self.tx, &actor, self.target, entry, &payload)
+            .decide(&mut self.tx, &actor, self.target, entry, &payload, origin.as_ref())
             .await?
             == Decision::AskHuman
         {
@@ -1160,8 +1161,9 @@ impl Ctx {
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
+        let origin = self.origin.clone();
         let d = policy
-            .decide(&mut self.tx, &actor, self.target, entry, &serde_json::json!({}))
+            .decide(&mut self.tx, &actor, self.target, entry, &serde_json::json!({}), origin.as_ref())
             .await;
         Ok(matches!(d, Ok(Decision::Allow)))
     }
@@ -1244,7 +1246,11 @@ pub trait Policy: Send + Sync {
         target: Target,
     ) -> BoxFuture<'a, Result<Access, Error>>;
     /// `payload` is the payload as sent (conditions of the Freigaberichtlinie read it; a refusal
-    /// comes before validation, a decision counts only for a valid payload).
+    /// comes before validation, a decision counts only for a valid payload). `origin` is the
+    /// origin the caller set on the call ([`Call::origin`]), for a Command run inside another one
+    /// the outer call's, as it is logged; the dry run `command.check` passes the one it was given.
+    /// A policy that approves a Command ahead of time for one process of a caller binds the
+    /// approval to it.
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -1252,6 +1258,7 @@ pub trait Policy: Send + Sync {
         target: Target,
         entry: &'a Entry,
         payload: &'a Value,
+        origin: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
     /// Whether the Freigaberichtlinie lets this Actor give the Freigabe of a filing (a Command
     /// marked "human Inhaber only" of Freigabeklasse `filing`) although it is no human of the
@@ -1323,6 +1330,7 @@ impl Policy for HumansOnly {
         _: Target,
         _: &'a Entry,
         _: &'a Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         let d = if matches!(actor, Actor::Human { .. }) {
             Decision::Allow
@@ -1957,7 +1965,7 @@ pub(crate) async fn pruefen(
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy
-        .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
+        .decide(&mut *db, &call.actor, call.target, entry, &call.payload, call.origin.as_ref())
         .await?;
     (entry.validate)(&call.payload)?;
     // The caller turns it into `needs_human` (needs_confirmation); the dry run runs the handler on.

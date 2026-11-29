@@ -159,6 +159,10 @@ pub struct PruefenPayload {
     #[serde(default)]
     #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
+    /// The origin the Command would be executed with: checked as executing checks it, and the
+    /// Freigaberichtlinie decides with it as it would then.
+    #[serde(default)]
+    pub origin: Option<crate::Origin>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -204,6 +208,9 @@ impl Command for BefehlPruefen {
     type Payload = PruefenPayload;
     type Output = Pruefung;
     async fn handle(p: PruefenPayload, ctx: &mut Ctx) -> Result<Pruefung, Error> {
+        if let Some(o) = &p.origin {
+            crate::origin_pruefen(o)?;
+        }
         let sichtbar = sichtbar(ctx).await;
         let registry = ctx.registry.clone();
         // A Command the caller cannot use is checked like executing it, so the dry run answers with
@@ -234,11 +241,18 @@ impl Command for BefehlPruefen {
                         payload: p.payload,
                         idempotency_key: None,
                         begruendung: p.begruendung,
-                        origin: None,
+                        origin: p.origin,
                     };
-                    match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry)
-                        .await
-                        .and_then(|d| match d {
+                    // The origin's name as executing checks it.
+                    let reserviert = match &call.origin {
+                        Some(o) => crate::origin_reserviert(ctx.db(), target, o).await,
+                        None => Ok(()),
+                    };
+                    let geprueft = match reserviert {
+                        Ok(()) => crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await,
+                        Err(e) => Err(e),
+                    };
+                    match geprueft.and_then(|d| match d {
                             crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
                             crate::Decision::Allow => Ok(()),
                         }) {

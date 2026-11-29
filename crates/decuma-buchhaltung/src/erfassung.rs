@@ -514,6 +514,9 @@ pub(crate) async fn erfassen(
         }
         _ => {}
     }
+    if let (Some(b), Some(v)) = (e.beleg_id, e.vorgang_id) {
+        journal::beleg_im_vorgang(ctx, b, v).await?;
+    }
     // A gating flag of the reading holds every capture of the Beleg; a Korrektur of a booked one
     // is the person's own act.
     if korrektur_von.is_none()

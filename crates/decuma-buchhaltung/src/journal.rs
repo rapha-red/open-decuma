@@ -1484,6 +1484,11 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         .next("Do not book the call-in on the claim Konto.")
         .next_de("Die Einforderung nicht auf das Forderungskonto buchen"));
     }
+    if let Some(v) = p.vorgang_id {
+        for b in &p.belege {
+            beleg_im_vorgang(ctx, *b, v).await?;
+        }
+    }
     let betrieb = betrieb(ctx, p.betrieb_id).await?;
     let plan = plan(ctx, betrieb, p.datum, true).await?;
     let mut belege = p.belege.clone();
@@ -1614,6 +1619,40 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         crate::eingang::als_gebucht(ctx, v).await?;
     }
     Ok(Gebucht { buchung_id, nummer })
+}
+
+/// A Beleg is booked into the case it belongs to: a case that holds a Beleg of its own takes no
+/// Beleg of another case (or of none), so a Buchung of that case never cites a document it was not
+/// proposed and checked with. A case without a Beleg (a Bankumsatz whose Beleg follows) takes the
+/// Beleg that arrives. A Beleg that does not exist is left to the caller's own refusal.
+pub async fn beleg_im_vorgang(ctx: &mut Ctx, beleg: Uuid, vorgang: Uuid) -> Result<(), Error> {
+    let Some(eigener) = sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
+        .bind(beleg)
+        .fetch_optional(ctx.db())
+        .await?
+    else {
+        return Ok(());
+    };
+    let andere: bool = sqlx::query_scalar("select exists(select 1 from beleg where vorgang_id = $1 and id <> $2)")
+        .bind(vorgang)
+        .bind(beleg)
+        .fetch_one(ctx.db())
+        .await?;
+    if eigener == Some(vorgang) || !andere {
+        return Ok(());
+    }
+    let e = validation(
+        "this Beleg belongs to another case than the one named: the case holds a Beleg of its own",
+        "Dieser Beleg gehört zu einem anderen Vorgang als dem genannten: der Vorgang hat einen eigenen Beleg.",
+    );
+    Err(match eigener {
+        Some(v) => e
+            .next(format!("Book the Beleg in its own case (case_id {v}), or leave case_id out."))
+            .next_de("Buche den Beleg in seinem eigenen Vorgang oder lass den Vorgang weg."),
+        None => e
+            .next("Leave case_id out, or book the Beleg of that case.")
+            .next_de("Lass den Vorgang weg oder buche den Beleg dieses Vorgangs."),
+    })
 }
 
 /// A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario

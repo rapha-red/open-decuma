@@ -661,6 +661,7 @@ impl Policy for Richtlinie {
         target: Target,
         entry: &'a Entry,
         payload: &'a serde_json::Value,
+        _origin: Option<&'a decuma_commands::Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async move {
             let (kind, id) = match actor {
@@ -893,11 +894,17 @@ pub struct Regel {
 pub use decuma_commands::chain::Leer;
 
 async fn zeilen(ctx: &mut Ctx) -> Result<Vec<Regel>, Error> {
+    zeilen_von(ctx, true).await
+}
+
+/// The rows; without `own`, only those of the shipped default (none a person wrote).
+async fn zeilen_von(ctx: &mut Ctx, own: bool) -> Result<Vec<Regel>, Error> {
     #[allow(clippy::type_complexity)]
     let rows: Vec<(String, Option<Uuid>, String, String, Option<serde_json::Value>)> = sqlx::query_as(
         "select actor_kind, actor_id, freigabeklasse, entscheidung, bedingung from freigaberichtlinie
-         order by actor_kind, actor_id nulls first, freigabeklasse",
+         where $1 or not own order by actor_kind, actor_id nulls first, freigabeklasse",
     )
+    .bind(own)
     .fetch_all(ctx.db())
     .await?;
     rows.into_iter()
@@ -997,16 +1004,25 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
     Ok(())
 }
 
-/// Replaces the rows; a row `freigabe` (D-260) is data no Command writes and stays.
-async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
+/// Replaces the rows; a row `freigabe` (D-260) is data no Command writes and stays. Every row is
+/// the Mandant's own (`own`) but one that is exactly a row of the shipped default still unchanged;
+/// the row at `zelle` a person set as one cell, which is the Mandant's own whatever it says (an
+/// explicit "fragt nach" is no default).
+async fn schreiben(ctx: &mut Ctx, regeln: &[Regel], zelle: Option<usize>) -> Result<(), Error> {
     let mandant = ctx.target.id();
+    let default: Vec<serde_json::Value> = zeilen_von(ctx, false)
+        .await?
+        .iter()
+        .map(|r| serde_json::to_value(r).expect("serialises"))
+        .collect();
     sqlx::query("delete from freigaberichtlinie where entscheidung <> 'freigabe'")
         .execute(ctx.db())
         .await?;
-    for r in regeln {
+    for (i, r) in regeln.iter().enumerate() {
+        let own = zelle == Some(i) || !default.contains(&serde_json::to_value(r).expect("serialises"));
         sqlx::query(
-            "insert into freigaberichtlinie (mandant_id, id, actor_kind, actor_id, freigabeklasse, entscheidung, bedingung)
-             values ($1, $2, $3, $4, $5, $6, $7)",
+            "insert into freigaberichtlinie (mandant_id, id, actor_kind, actor_id, freigabeklasse, entscheidung, bedingung, own)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(mandant)
         .bind(Uuid::new_v4())
@@ -1015,6 +1031,7 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
         .bind(klasse_str(r.freigabeklasse))
         .bind(&r.entscheidung)
         .bind(r.bedingung.as_ref().map(|b| serde_json::to_value(b).expect("serialises")))
+        .bind(own)
         .execute(ctx.db())
         .await
         .map_err(|e| {
@@ -1058,7 +1075,7 @@ impl Command for Setzen {
                 .next_de("Das legt der Inhaber fest."));
             }
         }
-        schreiben(ctx, &p.regeln).await?;
+        schreiben(ctx, &p.regeln, None).await?;
         Ok(Gesetzt { regeln: p.regeln.len() })
     }
 }
@@ -1107,6 +1124,9 @@ pub struct Zelle {
     /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
     pub text: Option<String>,
+    /// Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped
+    /// default, or no row.
+    pub own: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1145,6 +1165,7 @@ fn bis_betrag(b: &Option<Bedingung>) -> Option<decuma_core::Betrag> {
 
 async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
     let rows = zeilen(ctx).await?;
+    let default = zeilen_von(ctx, false).await?;
     let zeilen = KLASSEN
         .iter()
         .map(|k| Tabellenzeile {
@@ -1161,6 +1182,7 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             bis_betrag: None,
                             fest: true,
                             text: Some(ctx.sprache.pick("only a human of the Mandant", "nur ein Mensch").into()),
+                            own: false,
                         }
                     } else if matches!(k, Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung)
                         && *s == Spalte::Regel
@@ -1170,6 +1192,7 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             bis_betrag: None,
                             fest: true,
                             text: Some(ctx.sprache.pick("never", "nie").into()),
+                            own: false,
                         }
                     } else {
                         // Without a row a team member works within the capabilities; the others ask.
@@ -1186,6 +1209,11 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             bis_betrag: row.and_then(|r| bis_betrag(&r.bedingung)),
                             fest: false,
                             text: None,
+                            own: row.is_some_and(|r| {
+                                !default.iter().any(|d| {
+                                    d.actor_id.is_none() && d.actor_kind == r.actor_kind && d.freigabeklasse == r.freigabeklasse
+                                })
+                            }),
                         }
                     };
                     (s.kind().to_string(), zelle)
@@ -1273,7 +1301,7 @@ impl Command for ZelleSetzen {
         });
         // The same checks as approval_policy.set (administration has no row).
         regel_pruefen(rows.last().expect("pushed"))?;
-        schreiben(ctx, &rows).await?;
+        schreiben(ctx, &rows, Some(rows.len() - 1)).await?;
         tabelle(ctx).await
     }
 }

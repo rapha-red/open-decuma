@@ -5239,3 +5239,28 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
     assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
     i.ende().await;
 }
+
+/// The rows a person of the Mandant wrote are its own, told from the shipped default
+/// (`approval_policy.table`, `own`): a cell set to "fragt nach" is the Mandant's own though it says
+/// what the default says, so a caller can tell a narrowing the Inhaber chose from the default. The
+/// policy sent back as read (`approval_policy.set`) leaves the default the default.
+#[tokio::test]
+async fn a_cell_the_mandant_set_is_its_own_and_the_default_is_not() {
+    let i = start().await;
+    let (t, m) = i.gmbh("eigene-zelle@example.com").await;
+    let own = |tab: &Value, class: &str| {
+        let rows = tab["rows"].as_array().unwrap();
+        let row = rows.iter().find(|z| z["approval_class"] == class).unwrap();
+        row["cells"]["agent"]["own"].as_bool().unwrap()
+    };
+    let tab = i.q(&t, &m, "approval_policy.table", json!({})).await;
+    assert!(!own(&tab, "ledger_write"), "the default: {tab}");
+    let cell = json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "fragt_nach" });
+    let tab = i.ok(&t, &m, "approval_policy.set_cell", cell).await;
+    assert_eq!((own(&tab, "ledger_write"), own(&tab, "money")), (true, false), "{tab}");
+    let rules = i.q(&t, &m, "approval_policy.get", json!({})).await;
+    i.ok(&t, &m, "approval_policy.set", json!({ "rules": rules })).await;
+    let tab = i.q(&t, &m, "approval_policy.table", json!({})).await;
+    assert_eq!((own(&tab, "ledger_write"), own(&tab, "money")), (true, false), "{tab}");
+    i.ende().await;
+}

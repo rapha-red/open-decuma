@@ -61,7 +61,7 @@ impl Toolbox for AgentToolbox {
     }
     fn check<'a>(&'a self, c: &'a ToolCall) -> BoxFuture<'a, Result<Verdict, Refusal>> {
         Box::pin(async move {
-            let p = json!({ "command": c.command, "payload": c.payload, "rationale": c.rationale });
+            let p = json!({ "command": c.command, "payload": c.payload, "rationale": c.rationale, "origin": c.origin });
             let r = self
                 .exec
                 .query(self.call("command.check", p, None, None))

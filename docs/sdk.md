@@ -44,7 +44,7 @@ Options of a Command call: `rationale` (why; stored in the Command-Log), `idempo
 ## Tools: what may I call, would this call work
 
 - `access.tools` (query): the Commands and queries this credential can use on its Mandant, filtered like `access.commands`, and the installation's reference queries (`category.list`, `steuerschluessel.valid`, `event.types`, `form_definition.get`, ...), which MCP offers as tools too. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
-- `command.check` (query): a dry run of one Command with a payload and Begründung. It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
+- `command.check` (query): a dry run of one Command with a payload and Begründung, and optionally the `origin` it would be executed with (checked as executing checks it; the Freigaberichtlinie decides with it as it would then). It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
   - `ausfuehrbar`: it would execute now, without anyone's confirmation.
   - `braucht_menschen`: a human must give or confirm it (`code` `needs_human`).
   - `abgelehnt`: refused, with `code`, `detail` and `next_step`.
