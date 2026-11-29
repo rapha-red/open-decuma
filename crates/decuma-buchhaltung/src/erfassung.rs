@@ -514,6 +514,13 @@ pub(crate) async fn erfassen(
         }
         _ => {}
     }
+    // A gating flag of the reading holds every capture of the Beleg; a Korrektur of a booked one
+    // is the person's own act.
+    if korrektur_von.is_none()
+        && let Some(halt) = crate::reading::flag_hold(ctx, &e).await?
+    {
+        return Err(halt);
+    }
     // The supplier's Anzahlungsrechnung of an own Anzahlung booked gross before it (bank_transaction.clarify,
     // beleg_folgt with prepayment_for): captured into that Vorgang, it is paid by the Anzahlung.
     // ponytail: a correction (korrektur_von) does not clear again; its old clearing stays with the Storno.
@@ -1769,10 +1776,14 @@ async fn aussteller_pruefen(
         }
         None => None,
     };
+    // The answer that the issuer owes the German tax shown (a warehouse or an establishment at
+    // home) to the question on who owes it (kategorie_vorschlag::steuerschuld_fragen).
+    let im_inland = crate::kategorie_vorschlag::issuer_owes_confirmed(ctx, beleg).await?;
     let sitz = match partner.as_deref() {
         Some("eu") => Sitz::Eu,
         Some("drittland") => Sitz::Drittland,
         Some(_) => Sitz::Inland,
+        None if im_inland => Sitz::Inland,
         None => match antwort(ctx, vorgang, rp::SITZ_RUECKFRAGE)
             .await?
             .as_deref()
@@ -1882,6 +1893,34 @@ async fn antwort(ctx: &mut Ctx, vorgang: Uuid, art: &str) -> Result<Option<Strin
     .bind(art)
     .fetch_optional(ctx.db())
     .await?)
+}
+
+/// The Steuerschlüssel each line of a capture is booked with, as `erfassen` resolves it: its own
+/// key, else its Kategorie's key for its rate, else the Kategorie's only key; None where none
+/// resolves.
+pub(crate) async fn zeilen_regeln(
+    ctx: &mut Ctx,
+    datum: NaiveDate,
+    zeilen: &[ZeileErfassung],
+) -> Result<Vec<Option<regeln::SchluesselRegel>>, Error> {
+    let (_, kategorien) = regeln::kategorien(ctx, datum).await?;
+    let (_, alle) = regeln::schluessel(ctx, datum).await?;
+    Ok(zeilen
+        .iter()
+        .map(|z| {
+            let key = z.steuerschluessel.clone().or_else(|| {
+                let k = kategorien
+                    .iter()
+                    .find(|k| z.kategorie.as_ref() == Some(&k.schluessel))?;
+                match z.steuersatz {
+                    Some(s) => k.steuerschluessel.get(&satz_text(Some(s))).cloned(),
+                    None if k.steuerschluessel.len() == 1 => k.steuerschluessel.values().next().cloned(),
+                    None => None,
+                }
+            })?;
+            alle.iter().find(|r| r.schluessel == key).cloned()
+        })
+        .collect())
 }
 
 /// The answer given to `empfaenger_weicht_ab` on the Vorgang of this capture.
@@ -2116,7 +2155,10 @@ async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -
     else {
         return Ok(());
     };
-    let vs = eingang::vorschlag_aus(beleg, felder);
+    let mut vs = eingang::vorschlag_aus(beleg, felder);
+    if let Some(v) = vs.as_mut() {
+        eingang::ohne_vorsteuer_fuer_ku(ctx, felder, v).await?;
+    }
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
         .bind(vorgang)
         .bind(vs.as_ref().map(json).transpose()?)

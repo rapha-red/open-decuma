@@ -1000,6 +1000,46 @@ impl I {
     async fn vorgang(&self, t: &str, m: &str, b: &Value) -> Value {
         self.q(t, m, "case.get", json!({ "case_id": b["case_id"] })).await
     }
+    /// A Beleg read with these fields and this reading outcome beside them.
+    async fn beleg_mit(&self, t: &str, m: &str, n: &str, felder: Value, outcome: Value) -> Value {
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&pdf(n)));
+        self.fake.outcome(&hash, serde_json::from_value(outcome).unwrap());
+        self.beleg_gelesen(t, m, n, felder).await
+    }
+    /// The value of a Kennzahl of a Voranmeldung as reported, as text (None when it has no entry).
+    async fn kz(&self, t: &str, m: &str, meldung: &str, k: &str) -> Option<String> {
+        let l = self.q(t, m, "filing.get", json!({ "meldung": meldung })).await;
+        let w = l["kennzahlen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["schluessel"] == k)?
+            .clone();
+        let d: rust_decimal::Decimal = w["gemeldet"].as_str()?.parse().ok()?;
+        (!d.is_zero()).then(|| d.normalize().to_string())
+    }
+}
+
+/// Belegdaten of an invoice of an issuer with an Irish USt-IdNr. (synthetic) showing German tax on
+/// one line; `kategorie` as the reader put it on the line, `wo` the field the number was read into.
+fn irische_rechnung(n: &str, netto: &str, steuer: &str, kategorie: Option<&str>, wo: &str) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let netto_b: rust_decimal::Decimal = netto.parse().unwrap();
+    let steuer_b: rust_decimal::Decimal = steuer.parse().unwrap();
+    let brutto = (netto_b + steuer_b).to_string();
+    let mut z = json!({ "netto": f(netto), "steuersatz": f("19"), "steuer": f(steuer), "brutto": f(&brutto) });
+    if let Some(k) = kategorie {
+        z["kategorie"] = f(k);
+    }
+    let mut v = json!({ "belegart": f("rechnung"), "aussteller": f("Beispiel Software Ltd."),
+        "belegdatum": f("2026-03-31"), "leistungsdatum": f("2026-03-31"), "rechnungsnummer": f(n),
+        "brutto": f(&brutto), "leistung": f("Software licence March 2026"), "zeilen": [z] });
+    v[wo] = f("IE1234567AB"); // leakguard: allow
+    v
+}
+
+fn flags(codes: &[&str]) -> Value {
+    json!({ "outcome": "flagged", "flags": codes.iter().map(|c| json!({ "code": c })).collect::<Vec<_>>() })
 }
 
 /// With the decision port a read Beleg without a Kategorie gets a Vorschlag (with its reason) when
@@ -1142,8 +1182,175 @@ async fn a_kleinunternehmer_gets_the_proposal_without_vorsteuer() {
         (Some("buerobedarf"), Some("VST_KEINE"), Some("119.00"), true),
         "{v}"
     );
+    // A correction rebuilds the Vorschlag the same way (review fix36 L1).
+    let mut d = v["proposal"]["erfassung"]["belegdaten"].clone();
+    d["rows"][0] = json!({ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19", "steuer": "19.00", "brutto": "119.00" });
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": d }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["steuerschluessel"], "VST_KEINE",
+        "{v}"
+    );
     let gebucht = i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
     assert!(gebucht["buchung_id"].is_string(), "{gebucht}");
+    i.ende().await;
+}
+
+/// A Kleinunternehmer who receives a service under § 13b from an issuer of another member state
+/// owes the tax without deduction: Kennzahl 46 and 47, no Kennzahl 67; the line keeps its reverse
+/// charge key, it is not turned into a gross expense without Vorsteuer (kb
+/// umsatzsteuer/kleinunternehmer-19-ustg.md, "Anwendung" and "Folgen für die Software" 5; Abschnitt
+/// 13b.1 Abs. 1 Satz 3 UStAE; catalog ustva-ku-002; review fix36 H1). The tax shown is dropped
+/// while unpaid (catalog ustva-rc-falscher-ausweis-002).
+#[tokio::test]
+async fn a_kleinunternehmer_keeps_the_reverse_charge_key_without_kennzahl_67() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("ku-rc@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let b = i
+        .beleg_mit(
+            &t,
+            &m,
+            "KR-1",
+            irische_rechnung("KR-1", "1000.00", "190.00", None, "issuer_ust_idnr"),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert_ne!(e["belegdaten"]["rows"][0]["steuerschluessel"], "VST_KEINE", "{v}");
+    e["paid"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let kz = |k: &'static str| i.kz(&t, &m, "ustva-2026-03", k);
+    assert_eq!(
+        (kz("46").await, kz("47").await, kz("67").await),
+        (Some("1000".into()), Some("190".into()), None)
+    );
+    i.ende().await;
+}
+
+/// An issuer with the USt-IdNr. of another member state showing German tax is asked about whatever
+/// the reading port flagged (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei
+/// einer Rechnung aus dem Ausland": without an answer to the first question the product does not
+/// book; review fix36 H2): with the number read as Steuernummer and a domestic Kategorie, no
+/// Vorsteuer proposal and no case.ready; a capture with Vorsteuer asks where the issuer sits.
+#[tokio::test]
+async fn a_foreign_ust_idnr_with_german_tax_asks_without_the_reading_flag() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("ie-ohne-flag@example.com").await;
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "IE-1",
+            irische_rechnung(
+                "IE-1",
+                "1000.00",
+                "190.00",
+                Some("software_inland"),
+                "aussteller_steuernummer",
+            ),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["proposal"].is_null(), "{v}");
+    assert_eq!(
+        (v["state"].as_str(), v["questions"][0]["kind"].as_str()),
+        (Some("rueckfrage"), Some("kategorie_waehlen")),
+        "{v}"
+    );
+    let mut db = i.admin().await;
+    let bereit: i64 =
+        sqlx::query_scalar("select count(*) from event where type = 'case.ready' and payload->>'beleg_id' = $1")
+            .bind(b["beleg_id"].as_str().unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(bereit, 0);
+    let r = i
+        .ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "aussteller": "Beispiel Software Ltd.",
+            "issuer_ust_idnr": "IE1234567AB", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31", "rechnungsnummer": "IE-1", // leakguard: allow
+            "rows": [{ "category": "software_inland", "netto": "1000.00", "steuersatz": "19", "steuer": "190.00" }] } }))
+        .await;
+    assert!(r["buchung_id"].is_null() && r["question_id"].is_string(), "{r}");
+    i.ende().await;
+}
+
+/// A gating flag of the reading holds every capture of the Beleg in one place (ADR 0039; review
+/// fix36 H3): buchung.record of the stored Vorschlag is refused, an unrelated answer keeps the
+/// answer and books nothing; once the person confirmed the Belegdaten, it books.
+#[tokio::test]
+async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("flag-halt@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = |n: &str| {
+        json!({ "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-03-30"),
+        "leistungsdatum": f("2026-03-30"), "rechnungsnummer": f(n), "brutto": f("119.00"), "leistung": f("Bürobedarf"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] })
+    };
+    let b = i
+        .beleg_mit(&t, &m, "FH-1", felder("FH-1"), flags(&["image_part_differs"]))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let (s, r) = i
+        .cmd(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone())
+        .await;
+    assert_eq!(s, 422, "{r}");
+    // The capture's own Rückfrage, answered: the answer holds, nothing is booked.
+    let mut f2 = felder("FH-2");
+    f2["empfaenger"] = f("Erika Beispiel");
+    let b2 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "FH-2",
+            f2,
+            json!({ "outcome": "question", "kind": "other_recipient", "flags": [{ "code": "image_part_differs" }] }),
+        )
+        .await;
+    let v2 = i.vorgang(&t, &m, &b2).await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v2["questions"][0]["question_id"], "answer": "wir_sind_gemeint" }),
+        )
+        .await;
+    assert!(a["buchung_id"].is_null(), "{a}");
+    // Checked: the same capture books.
+    let mut d = v["proposal"]["erfassung"]["belegdaten"].clone();
+    d["rows"][0]["category"] = json!("buerobedarf");
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": d }),
+    )
+    .await;
+    let r = i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
+    assert!(r["buchung_id"].is_string(), "{r}");
     i.ende().await;
 }
 
@@ -1200,7 +1407,16 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         codes_r.sort();
         assert_eq!(
             codes_r,
-            ["plattform_eu", "software_eu", "wareneinkauf_eu", "werbung_eu"],
+            [
+                "domestic_establishment",
+                "domestic_warehouse",
+                "none_of_these",
+                "plattform_eu",
+                "software_eu",
+                "wareneinkauf_eu",
+                "werbung_eu",
+                "werklieferung"
+            ],
             "{v}"
         );
         held.push((b.clone(), v));
@@ -1225,7 +1441,109 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         .await;
     let s = g.to_string();
     assert!(s.contains("RC_EU_19") && !s.contains("VST_19"), "{g}");
+    let kz = |k: &'static str| i.kz(&t, &m, "ustva-2026-03", k);
+    assert_eq!(
+        (kz("46").await, kz("47").await, kz("67").await, kz("66").await),
+        (Some("1000".into()), Some("190".into()), Some("190".into()), None),
+        "catalog ustva-rc-falscher-ausweis-002"
+    );
+    // The goods came from a warehouse in Germany (§ 3 Abs. 6 Satz 1 UStG): the issuer owes the
+    // tax, the Vorschlag of the reading books it as Vorsteuer, Kennzahl 66 (review fix36 M2).
+    let (b, v) = &held[1];
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": "domestic_warehouse" }),
+        )
+        .await;
+    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    let v = i.vorgang(&t, &m, b).await;
+    i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
+    assert_eq!(kz("66").await, Some("190".into()));
+    // A Werklieferung: no Vorschlag, the next step names § 13b Abs. 2 Nr. 1 UStG.
+    let b3 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "BS-3",
+            felder("BS-3", None),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let v3 = i.vorgang(&t, &m, &b3).await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v3["questions"][0]["question_id"], "answer": "werklieferung" }),
+        )
+        .await;
+    assert!(
+        a["state"] == "gelesen" && codes_of(&a).contains(&"werklieferung".to_string()),
+        "{a}"
+    );
+    assert!(i.vorgang(&t, &m, &b3).await["proposal"].is_null());
+    // An Erwerb with German tax shown has no rule: the capture is refused (D-262).
+    let b4 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "BS-4",
+            felder("BS-4", None),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let v4 = i.vorgang(&t, &m, &b4).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v4["questions"][0]["question_id"], "answer": "wareneinkauf_eu" }),
+    )
+    .await;
+    let mut e = i.vorgang(&t, &m, &b4).await["proposal"]["erfassung"].clone();
+    e["paid"] = json!("noch_offen");
+    let (s4, r4) = i.cmd(&t, &m, "buchung.record", e).await;
+    assert_eq!(s4, 422, "{r4}");
+    // Paid on the Beleg and the base open while the tax shown is not refunded: refused unless the
+    // capture states it unpaid (catalog ustva-rc-falscher-ausweis-001; review fix36 M1).
+    let b5 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "BS-5",
+            felder("BS-5", None),
+            flags(&["tax_shown_without_basis", "already_paid"]),
+        )
+        .await;
+    let v5 = i.vorgang(&t, &m, &b5).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v5["questions"][0]["question_id"], "answer": "software_eu" }),
+    )
+    .await;
+    let e = i.vorgang(&t, &m, &b5).await["proposal"]["erfassung"].clone();
+    let (s5, r5) = i.cmd(&t, &m, "buchung.record", e).await;
+    assert_eq!(s5, 422, "{r5}");
+    assert!(
+        r5.to_string().contains("noch offen") || r5.to_string().contains("noch_offen"),
+        "{r5}"
+    );
     i.ende().await;
+}
+
+fn codes_of(r: &Value) -> Vec<String> {
+    r["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| w["code"].as_str().map(String::from))
+        .collect()
 }
 
 /// Two uncertain lines are one question (one open question per Beleg, #132): one choice per line

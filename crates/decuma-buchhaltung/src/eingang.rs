@@ -1367,8 +1367,18 @@ pub(crate) async fn abschliessen(
     kein_vorschlag: bool,
     flags: &[crate::reading::FlagCode],
 ) -> Result<(), Error> {
-    let ohne_grundlage = !kein_vorschlag && flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis);
-    let gesperrt = gesperrt || flags.iter().any(|c| crate::reading::flag_gates(*c));
+    // German tax shown by an issuer with the USt-IdNr. of another member state asks the same
+    // question as the flag, whatever the reading port said (kb reverse-charge-eingangsleistungen.md,
+    // "Rückfragen bei einer Rechnung aus dem Ausland": without an answer the product does not book).
+    let steuer_eu = !kein_vorschlag
+        && felder.zeilen.iter().any(|z| {
+            z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
+                || z.steuer.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
+        })
+        && crate::kategorie_vorschlag::eu_issuer(ctx, felder).await?;
+    let ohne_grundlage =
+        !kein_vorschlag && (steuer_eu || flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis));
+    let gesperrt = gesperrt || ohne_grundlage || flags.iter().any(|c| crate::reading::flag_gates(*c));
     let vorschlag = if kein_vorschlag {
         einnahme_vorschlag(ctx, beleg, felder).await?
     } else if ohne_grundlage {
@@ -1405,16 +1415,23 @@ pub(crate) async fn abschliessen(
 
 /// A Kleinunternehmer has no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG; kb
 /// umsatzsteuer/kleinunternehmer-19-ustg.md, "Vorsteuer, § 15 UStG"): a tax the invoice shows is
-/// part of the expense, the gross amount is booked with VST_KEINE.
+/// part of the expense, the gross amount of that line is booked with VST_KEINE. A line whose tax
+/// he owes as the recipient (§ 13b UStG, Erwerb) keeps its key: the tax stands in Kennzahl 46/47
+/// or 84/85 without Kennzahl 67 (kb, "Folgen für die Software" 5 and "Anwendung"; Abschnitt 13b.1
+/// Abs. 1 Satz 3 UStAE; journal::zulassen books it without the Vorsteuer side).
 pub(crate) async fn ohne_vorsteuer_fuer_ku(ctx: &mut Ctx, felder: &Felder, v: &mut Vorschlag) -> Result<(), Error> {
-    if let Some(d) = felder.belegdatum.as_ref()
-        && crate::regeln::status(ctx, d.wert).await?.kleinunternehmer
-        && felder
-            .zeilen
-            .iter()
-            .any(|z| z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO))
-    {
-        crate::reading::without_vorsteuer(&mut v.erfassung);
+    let Some(d) = felder.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(());
+    };
+    if !crate::regeln::status(ctx, d).await?.kleinunternehmer {
+        return Ok(());
+    }
+    let regeln = crate::erfassung::zeilen_regeln(ctx, d, &v.erfassung.belegdaten.zeilen).await?;
+    for (z, r) in v.erfassung.belegdaten.zeilen.iter_mut().zip(regeln) {
+        let empfaenger = r.is_some_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger"));
+        if z.steuersatz.is_some_and(|s| s > Betrag::ZERO) && !empfaenger {
+            crate::reading::line_without_vorsteuer(z);
+        }
     }
     Ok(())
 }
@@ -3470,6 +3487,12 @@ impl Command for RueckfrageBeantworten {
             zustand_setzen(ctx, vorgang, z).await?;
             let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
             ctx.warn("self_billing_not_agreed", en, de);
+        } else if art == "kategorie_waehlen"
+            && crate::kategorie_vorschlag::STEUERSCHULD_ANTWORTEN
+                .iter()
+                .any(|a| a.0 == p.antwort)
+        {
+            crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
             crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang, &p.inputs).await?;
@@ -3496,10 +3519,17 @@ impl Command for RueckfrageBeantworten {
                         vec![]
                     });
                 }
-                buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None)
-                    .await
-                    .map_err(Error::without_retry)?
-                    .buchung_id;
+                // A gating flag of the reading holds the capture: the answer is kept, nothing is
+                // booked (reading::flag_hold, the same gate as erfassen).
+                if crate::reading::flag_hold(ctx, &e).await?.is_none() {
+                    buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None)
+                        .await
+                        .map_err(Error::without_retry)?
+                        .buchung_id;
+                } else {
+                    let (en, de) = crate::reading::HELD_BY_READING;
+                    ctx.warn("held_by_reading", en, de);
+                }
             }
         }
         let zustand = sqlx::query_scalar("select zustand from vorgang where id = $1")

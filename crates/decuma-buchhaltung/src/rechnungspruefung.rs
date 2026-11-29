@@ -239,16 +239,16 @@ pub fn format_befund(
 /// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
 /// Ausland": the seat on a card payment and the currency decide nothing); they raise the Rückfrage
 /// `lieferant_sitz` before German tax is taken as Vorsteuer.
+/// The number is looked for where the reading puts it: `issuer_ust_idnr`, or a Steuernummer that
+/// still holds one.
 pub fn ausland_moeglich(f: &Felder) -> bool {
-    let id = f
-        .aussteller_steuernummer
-        .as_ref()
-        .map(|x| x.wert.trim().to_uppercase())
-        .unwrap_or_default();
     // A USt-IdNr.: the country code, then mostly digits (synthetic: IE9999999XX). leakguard: allow
-    let laenderkennung = id.chars().take(2).all(|c| c.is_ascii_alphabetic())
-        && !id.starts_with("DE")
-        && id.chars().filter(char::is_ascii_digit).count() >= 5;
+    let laenderkennung = [&f.aussteller_steuernummer, &f.issuer_ust_idnr].into_iter().any(|x| {
+        let id = x.as_ref().map(|x| x.wert.trim().to_uppercase()).unwrap_or_default();
+        id.chars().take(2).all(|c| c.is_ascii_alphabetic())
+            && !id.starts_with("DE")
+            && id.chars().filter(char::is_ascii_digit).count() >= 5
+    });
     let waehrung = f
         .waehrung
         .as_ref()

@@ -141,23 +141,69 @@ async fn menge(
         .collect())
 }
 
-/// An invoice of an issuer from another EU state that shows German tax (reading flag
-/// `tax_shown_without_basis`): the tax shown is no Vorsteuer and the recipient owes the tax (kb
-/// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
-/// Ausland": "Ohne Antwort auf die erste Frage bucht das Produkt nicht"). The person is asked for
-/// the Kategorie among those booked under § 13b Abs. 1 UStG or as innergemeinschaftlicher Erwerb at
-/// the line's rate; the answer makes the Vorschlag, whose booking takes the net amount while the
-/// tax shown is unpaid and refuses once it is paid (journal::ausgewiesen_beim_empfaenger). Another
-/// issuer (domestic, third country, XI) is only held: the person captures it.
-pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
-    let eu = match f.issuer_ust_idnr.as_ref() {
-        Some(n) => {
-            let n = crate::partner::normalisieren(&n.wert);
-            let formate = crate::partner::ustid_formate(ctx).await?;
-            crate::partner::format_gueltig(&n, &formate) && !n.starts_with("DE") && !n.starts_with("XI")
-        }
-        None => false,
+/// The issuer's USt-IdNr. has the valid format of another member state (rule data `ustid/format`;
+/// DE and XI are not abroad for this question).
+pub(crate) async fn eu_issuer(ctx: &mut Ctx, f: &eingang::Felder) -> Result<bool, Error> {
+    let Some(n) = f.issuer_ust_idnr.as_ref() else {
+        return Ok(false);
     };
+    let n = crate::partner::normalisieren(&n.wert);
+    let formate = crate::partner::ustid_formate(ctx).await?;
+    Ok(crate::partner::format_gueltig(&n, &formate) && !n.starts_with("DE") && !n.starts_with("XI"))
+}
+
+/// The answers of the question on who owes the tax that are no Kategorie, as (code, German, English),
+/// from the first question of kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei
+/// einer Rechnung aus dem Ausland" (the Kategorien cover the other services under § 13b Abs. 1 UStG
+/// and the Erwerb).
+pub const STEUERSCHULD_ANTWORTEN: [(&str, &str, &str); 4] = [
+    (
+        WERKLIEFERUNG,
+        "Werklieferung in Deutschland (Einbau oder Bearbeitung mit eigenem Material des Ausstellers)",
+        "Werklieferung in Germany (installation or processing with the issuer's own material)",
+    ),
+    (
+        DOMESTIC_WAREHOUSE,
+        "Ware aus einem Lager in Deutschland, mit deutscher Steuer berechnet",
+        "Goods shipped from a warehouse in Germany, charged with German tax",
+    ),
+    (
+        DOMESTIC_ESTABLISHMENT,
+        "Rechnung einer beteiligten Betriebsstätte des Ausstellers in Deutschland (deutsche USt-IdNr. auf der Rechnung)",
+        "Invoice of an establishment of the issuer in Germany that takes part (German USt-IdNr. on the invoice)",
+    ),
+    (NONE_OF_THESE, "Nichts davon", "None of these"),
+];
+/// § 13b Abs. 2 Nr. 1 UStG, also from an issuer in another member state: Kennzahl 84 and 85.
+pub const WERKLIEFERUNG: &str = "werklieferung";
+/// A delivery from a warehouse at home (§ 3 Abs. 6 Satz 1 UStG): the issuer owes the tax, Kennzahl 66.
+pub const DOMESTIC_WAREHOUSE: &str = "domestic_warehouse";
+/// An establishment at home that takes part (§ 13b Abs. 7 UStG): no § 13b, Kennzahl 66.
+pub const DOMESTIC_ESTABLISHMENT: &str = "domestic_establishment";
+/// None of the answers: the case keeps waiting for the person.
+pub const NONE_OF_THESE: &str = "none_of_these";
+
+/// The warnings of the answers that make no Vorschlag.
+pub const WERKLIEFERUNG_NEXT: (&str, &str) = (
+    "For a Werklieferung you owe the tax as the recipient (§ 13b Abs. 2 Nr. 1 UStG, Kennzahl 84 and 85); the German tax shown is no Vorsteuer. Capture the invoice with your Kategorie (expense or asset) and the Steuerschlüssel RC_AUSLAND_19 or RC_AUSLAND_7 on the net amount.",
+    "Für eine Werklieferung schuldest du als Leistungsempfänger die Steuer (§ 13b Abs. 2 Nr. 1 UStG, Kennzahl 84 und 85); die ausgewiesene deutsche Steuer ist keine Vorsteuer. Erfasse die Rechnung mit deiner Kategorie (Aufwand oder Anschaffung) und dem Steuerschlüssel für die Leistung eines im Ausland ansässigen Unternehmers auf den Nettobetrag.",
+);
+pub const NONE_OF_THESE_NEXT: (&str, &str) = (
+    "Decuma does not book this invoice by itself: the German tax shown is no Vorsteuer while it is not clear who owes the tax. Ask the issuer what he supplied and from where, then capture the invoice with the treatment that applies.",
+    "Decuma bucht diese Rechnung nicht von sich aus: Die ausgewiesene deutsche Steuer ist keine Vorsteuer, solange nicht feststeht, wer die Steuer schuldet. Kläre mit dem Aussteller, was er geliefert hat und von wo, und erfasse die Rechnung dann mit der passenden Behandlung.",
+);
+
+/// German tax shown by an issuer from another EU state (reading flag `tax_shown_without_basis`, or
+/// the USt-IdNr. of another member state, `eu_issuer`): the tax shown is no Vorsteuer while the
+/// recipient may owe the tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei
+/// einer Rechnung aus dem Ausland": "Ohne Antwort auf die erste Frage bucht das Produkt nicht").
+/// The person is asked for the Kategorie among those booked under § 13b Abs. 1 UStG or as
+/// innergemeinschaftlicher Erwerb at the line's rate, or for one of `STEUERSCHULD_ANTWORTEN`; a
+/// Kategorie makes the Vorschlag, whose booking takes the net amount while the tax shown is unpaid
+/// and refuses once it is paid (journal::ausgewiesen_beim_empfaenger). Another issuer (domestic,
+/// third country, XI) is only held: the person captures it.
+pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
+    let eu = eu_issuer(ctx, f).await?;
     let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(());
     };
@@ -189,7 +235,40 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
         }
         offen.push((i, menge, None));
     }
-    rueckfragen_oeffnen(ctx, vorgang, f, offen, vec![]).await?;
+    rueckfragen_oeffnen(ctx, vorgang, f, offen, vec![], &STEUERSCHULD_ANTWORTEN).await?;
+    Ok(())
+}
+
+/// Whether the person answered the question on who owes the tax of this Beleg's Vorgang with an
+/// answer by which the issuer owes the German tax shown (Kennzahl 66).
+pub(crate) async fn issuer_owes_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from beleg b join rueckfrage r on r.vorgang_id = b.vorgang_id
+           where b.id = $1 and r.art = 'kategorie_waehlen' and r.zustand = 'beantwortet' and r.antwort = any($2))",
+    )
+    .bind(beleg)
+    .bind(&[DOMESTIC_WAREHOUSE, DOMESTIC_ESTABLISHMENT][..])
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// An answer of `STEUERSCHULD_ANTWORTEN`. The issuer owes the tax (a warehouse or an
+/// establishment at home): the Vorschlag from the reading when every line has a Kategorie, its tax
+/// as Vorsteuer (Kennzahl 66); else the person captures it. A Werklieferung or none of these: no
+/// Vorschlag, the case waits for the person with the next step.
+pub(crate) async fn steuerschuld_beantworten(ctx: &mut Ctx, vorgang: Uuid, antwort: &str) -> Result<(), Error> {
+    if [DOMESTIC_WAREHOUSE, DOMESTIC_ESTABLISHMENT].contains(&antwort) && vorschlag_setzen(ctx, vorgang, &[]).await? {
+        return Ok(());
+    }
+    eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
+    let next = match antwort {
+        WERKLIEFERUNG => Some(WERKLIEFERUNG_NEXT),
+        NONE_OF_THESE => Some(NONE_OF_THESE_NEXT),
+        _ => None,
+    };
+    if let Some((en, de)) = next {
+        ctx.warn(antwort, en, de);
+    }
     Ok(())
 }
 
@@ -474,7 +553,7 @@ impl Command for KategorieVorschlagen {
                 false => nichts,
             });
         }
-        let ids = rueckfragen_oeffnen(ctx, p.vorgang_id, &f, offen, entschieden).await?;
+        let ids = rueckfragen_oeffnen(ctx, p.vorgang_id, &f, offen, entschieden, &[]).await?;
         Ok(Entschieden {
             ergebnis: Ergebnis::Rueckfrage,
             rueckfrage_id: ids.first().copied(),
@@ -485,7 +564,8 @@ impl Command for KategorieVorschlagen {
 
 /// The closed set of each line as one Rückfrage `kategorie_waehlen` per Beleg (several lines: one
 /// choice per line) or per line; `beste` is the preselected Kategorie with its reason codes,
-/// `entschieden` the lines decided already, which wait in it until the answer makes the Vorschlag.
+/// `entschieden` the lines decided already, which wait in it until the answer makes the Vorschlag;
+/// `weitere` answers for the whole Beleg beside the Kategorien (code, German, English).
 #[allow(clippy::type_complexity)]
 async fn rueckfragen_oeffnen(
     ctx: &mut Ctx,
@@ -493,6 +573,7 @@ async fn rueckfragen_oeffnen(
     f: &eingang::Felder,
     offen: Vec<(usize, Vec<KategorieRegel>, Option<(String, Vec<String>)>)>,
     entschieden: Vec<(usize, String, Herkunft)>,
+    weitere: &[(&str, &str, &str)],
 ) -> Result<Vec<Uuid>, Error> {
     // One question per Beleg (#132): several uncertain lines are one Rückfrage with one choice
     // per line; the confident lines wait in it until the answer makes the split Vorschlag.
@@ -523,17 +604,29 @@ async fn rueckfragen_oeffnen(
             text_en: "Choose a Kategorie per line".into(),
             inputs,
         };
+        let mut choices = vec![c];
+        choices.extend(weitere.iter().map(|(code, de, en)| Choice {
+            code: code.to_string(),
+            text_de: de.to_string(),
+            text_en: en.to_string(),
+            inputs: vec![],
+        }));
+        let codes: Vec<&str> = choices.iter().map(|c| c.code.as_str()).collect();
+        let texte_de: serde_json::Map<String, serde_json::Value> =
+            choices.iter().map(|c| (c.code.clone(), json!(c.text_de))).collect();
+        let texte_en: serde_json::Map<String, serde_json::Value> =
+            choices.iter().map(|c| (c.code.clone(), json!(c.text_en))).collect();
         let id = eingang::rueckfrage_anlegen(
             ctx,
             vorgang,
             "kategorie_waehlen",
-            &[BY_LINE],
+            &codes,
             json!({
                 "frage_de": format!("Welche Kategorie passt zu den Zeilen {} dieses Belegs?", nummern.join(", ")),
                 "frage_en": format!("Which Kategorie fits lines {} of this Beleg?", nummern.join(", ")),
-                "choices": [c],
-                "antwort_texte_de": { BY_LINE: c.text_de },
-                "antwort_texte_en": { BY_LINE: c.text_en },
+                "choices": choices,
+                "antwort_texte_de": texte_de,
+                "antwort_texte_en": texte_en,
                 "runde": runde,
                 "zeilen_offen": offen.iter().map(|(i, _, _)| *i).collect::<Vec<_>>(),
                 "entschieden": entschieden,
@@ -545,9 +638,11 @@ async fn rueckfragen_oeffnen(
     let mut ids = vec![];
     for (i, menge, beste) in offen {
         let z = &f.zeilen[i];
-        let texte: std::collections::BTreeMap<_, _> =
+        let mut texte: std::collections::BTreeMap<_, _> =
             menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
-        let antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
+        texte.extend(weitere.iter().map(|(code, de, _)| (*code, *de)));
+        let mut antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
+        antworten.extend(weitere.iter().map(|w| w.0));
         let betrag = z.brutto.as_ref().map(|b| b.wert);
         let (frage_de, frage_en) = if mehrere {
             (

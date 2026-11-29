@@ -380,6 +380,110 @@ pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagC
         .unwrap_or_default())
 }
 
+/// Whether the person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
+/// reading of the Beleg: the act that settles a gating flag of that reading for a capture.
+// ponytail: scans the command log of the Mandant by command name; only runs for a flagged Beleg.
+async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from command_log c where c.command = $2 and c.payload->>'beleg_id' = $1::text
+           and c.seq > coalesce((select max(e.log_seq) from event e
+             where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0))",
+    )
+    .bind(beleg)
+    .bind(<crate::erfassung::BelegdatenKorrigieren as decuma_commands::Command>::NAME)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// The warning when an answer would book a capture `flag_hold` holds.
+pub const HELD_BY_READING: (&str, &str) = (
+    "Your answer is kept; the Beleg is not booked yet because a point of its reading is open (see its Hinweise).",
+    "Deine Antwort ist gespeichert; gebucht wird der Beleg noch nicht, weil ein Punkt seines Lesens offen ist (siehe seine Hinweise).",
+);
+
+/// The refusals of `flag_hold`, worded about the case (D-262).
+fn hold_check() -> Error {
+    crate::validation(
+        "the reading of this Beleg left a point that decides how it is booked (see its Hinweise); it is booked only after you checked it",
+        "Beim Lesen dieses Belegs ist ein Punkt offen geblieben, der entscheidet, wie er gebucht wird (siehe seine Hinweise); gebucht wird er erst, wenn du ihn geprüft hast.",
+    )
+    .next("Check the Beleg against its Hinweise and confirm or correct its Belegdaten (beleg_data.correct); then book it.")
+    .next_de("Prüfe den Beleg anhand seiner Hinweise und bestätige oder korrigiere seine Belegdaten; dann buche ihn.")
+}
+
+fn hold_tax_shown() -> Error {
+    crate::validation(
+        "this invoice shows German tax its issuer may not be entitled to show: it is no Vorsteuer until it is clear who owes the tax",
+        "Diese Rechnung weist deutsche Steuer aus, die der Aussteller womöglich nicht ausweisen darf: Sie ist keine Vorsteuer, solange nicht feststeht, wer die Steuer schuldet.",
+    )
+    .next("Answer the open question of this case (what was purchased, where the issuer sits), or choose the Kategorie under which you owe the tax as the recipient.")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs (was bezogen wurde, wo der Aussteller sitzt), oder wähle die Kategorie, unter der du als Leistungsempfänger die Steuer schuldest.")
+}
+
+fn hold_paid() -> Error {
+    crate::validation(
+        "the Beleg shows that it is paid and shows German tax you owe as the recipient: whether the base is the net amount or the amount paid depends on whether the tax shown is refunded, and Decuma does not determine it",
+        "Der Beleg zeigt, dass er bezahlt ist, und weist deutsche Steuer aus, die du als Leistungsempfänger schuldest: Ob die Bemessungsgrundlage der Nettobetrag oder der gezahlte Betrag ist, hängt davon ab, ob die ausgewiesene Steuer erstattet wird, und Decuma bestimmt das nicht.",
+    )
+    .next("If the invoice is not paid yet, capture it with paid: noch_offen. If the issuer refunds the tax shown, capture his corrected invoice without German tax. Otherwise file the Voranmeldung of this period by hand in Mein ELSTER and record it here as filed elsewhere.")
+    .next_de("Ist die Rechnung noch nicht bezahlt, erfasse sie als noch offen. Erstattet der Aussteller die ausgewiesene Steuer, erfasse seine berichtigte Rechnung ohne deutsche Steuer. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.")
+}
+
+/// The one gate every capture of a Beleg passes (erfassung::erfassen, also the captures a
+/// question's answer books): while a gating flag of the Beleg's last reading is unresolved, the
+/// capture is refused (ADR 0039), whoever sends it and whatever Vorschlag it replays.
+/// - tax_shown_without_basis: a line taking Vorsteuer the issuer owes is refused (§ 15 Abs. 1 Satz
+///   1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2 UStAE; kb umsatzsteuer/reverse-charge-
+///   eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland": without an answer to
+///   the first question the product does not book), until the person answered that the issuer owes
+///   the tax (Kennzahl 66) or checked the Belegdaten. With already_paid and the tax shown on a line
+///   whose tax the recipient owes, the base is open while paid and not refunded (kb, "Offene
+///   Punkte"; catalog ustva-rc-falscher-ausweis-001): refused unless the capture states it unpaid.
+/// - every other gating flag: refused until the person checked the Belegdaten (beleg_data.correct).
+pub(crate) async fn flag_hold(ctx: &mut Ctx, e: &crate::erfassung::Erfassung) -> Result<Option<Error>, Error> {
+    let Some(beleg) = e.beleg_id else {
+        return Ok(None);
+    };
+    let flags = stored_flags(ctx, beleg).await?;
+    if !flags.iter().any(|c| flag_gates(*c)) {
+        return Ok(None);
+    }
+    let geprueft = checked_after_reading(ctx, beleg).await?;
+    let regeln = match e.belegdaten.belegdatum {
+        Some(d) => crate::erfassung::zeilen_regeln(ctx, d, &e.belegdaten.zeilen).await?,
+        None => vec![],
+    };
+    let empfaenger = |r: &crate::regeln::SchluesselRegel| {
+        r.richtung == "eingang" && r.steuer_schuldet.as_deref() == Some("empfaenger")
+    };
+    if flags.contains(&FlagCode::TaxShownWithoutBasis) {
+        let gezahlt_offen = flags.contains(&FlagCode::AlreadyPaid)
+            && e.bezahlt.is_none()
+            && e.belegdaten
+                .zeilen
+                .iter()
+                .zip(&regeln)
+                .any(|(z, r)| r.as_ref().is_some_and(|r| empfaenger(r)) && z.steuer.is_some_and(|s| !s.is_zero()));
+        if gezahlt_offen {
+            return Ok(Some(hold_paid()));
+        }
+        let vorsteuer_des_ausstellers = regeln
+            .iter()
+            .flatten()
+            .any(|r| r.richtung == "eingang" && r.vorsteuer() && !empfaenger(r));
+        if vorsteuer_des_ausstellers
+            && !geprueft
+            && !crate::kategorie_vorschlag::issuer_owes_confirmed(ctx, beleg).await?
+        {
+            return Ok(Some(hold_tax_shown()));
+        }
+    }
+    let andere = flags
+        .iter()
+        .any(|c| flag_gates(*c) && *c != FlagCode::TaxShownWithoutBasis);
+    Ok((andere && !geprueft).then(hold_check))
+}
+
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Hint {
@@ -707,11 +811,14 @@ pub fn income_categories(f: &Felder, kleinunternehmer: bool) -> Option<Vec<Strin
 
 /// Books every line of a capture without Vorsteuer: the gross amount is the expense.
 pub fn without_vorsteuer(e: &mut crate::erfassung::Erfassung) {
-    for z in &mut e.belegdaten.zeilen {
-        z.brutto = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
-        (z.netto, z.steuer, z.steuersatz) = (None, None, None);
-        z.steuerschluessel = Some(crate::regeln::VST_KEINE.into());
-    }
+    e.belegdaten.zeilen.iter_mut().for_each(line_without_vorsteuer);
+}
+
+/// Books one line without Vorsteuer: the gross amount is the expense.
+pub fn line_without_vorsteuer(z: &mut crate::erfassung::ZeileErfassung) {
+    z.brutto = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
+    (z.netto, z.steuer, z.steuersatz) = (None, None, None);
+    z.steuerschluessel = Some(crate::regeln::VST_KEINE.into());
 }
 
 /// The answer codes of "Ist das ein Beleg?" (decuma docs, process 1a: a document that is no

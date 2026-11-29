@@ -605,9 +605,13 @@ pub(crate) fn feld_name(feld: &str) -> &str {
 /// reverse-charge-eingangsleistungen.md, "Offene Punkte", Rechnung noch nicht bezahlt; catalog
 /// ustva-rc-falscher-ausweis-002): the shown amount is dropped (None, the tax is computed) and
 /// the Mandant is pointed to a corrected invoice. Paid: the base stays open (catalog -001), the
-/// shown amount is kept and `steuer_pruefen` refuses. Any other key: the typed tax unchanged.
+/// shown amount is kept and `steuer_pruefen` refuses. An Erwerb (IGE_*) with German tax shown has
+/// no rule in the kb (the rule above is for § 13b UStG): the amount is kept and refused (ADR 0039).
+/// Any other key: the typed tax unchanged.
 pub fn ausgewiesen_beim_empfaenger(regel: &SchluesselRegel, typed: Option<Betrag>, bezahlt: bool) -> Option<Betrag> {
-    let empfaenger = regel.richtung == "eingang" && regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    let empfaenger = regel.richtung == "eingang"
+        && regel.steuer_schuldet.as_deref() == Some("empfaenger")
+        && !regel.schluessel.starts_with("IGE_");
     match typed {
         Some(t) if empfaenger && !t.is_zero() && !bezahlt => None,
         x => x,
