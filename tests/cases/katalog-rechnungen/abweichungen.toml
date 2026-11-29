@@ -146,3 +146,56 @@ herleitung = "Not expressible without the database: an issued Rechnung never cha
 id = "re-typ-005"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible here: Skonto is a change of the base in the period of the reduced payment (catalog offene-posten, Voranmeldung); no correction document is written."
+
+# The cases on reading a Beleg (lesen.toml) other than the position check: questions, holds and
+# answers of a read case, proved with the database (one test per acceptance criterion).
+
+[[abweichung]]
+id = "re-lesen-001"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a Beleg booked while it waits for the corrected invoice is listed before the close of a Bilanz year with its Belegdatum as the proposal (closing.workbook check leistungstage, decuma-abschluss befehle.rs); under the EÜR the expense counts on the day of payment (Zufluss/Abfluss of the EÜR report)."
+
+[[abweichung]]
+id = "re-lesen-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: the question on the day of the supply of an own uploaded invoice under Sollversteuerung with the Belegdatum as proposal and the hold of that Voranmeldung (fix40 item 9b, reported open)."
+
+[[abweichung]]
+id = "re-lesen-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a Kleinunternehmer's proposal books VST_KEINE and keeps a § 13b key without Kennzahl 67; proved by crates/decuma-server/tests/work1.rs (a_kleinunternehmer_gets_the_proposal_without_vorsteuer, a_kleinunternehmer_keeps_the_reverse_charge_key_without_kennzahl_67)."
+
+[[abweichung]]
+id = "re-lesen-005"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the day confirmed in the list before the close (closing.set_input leistungstage) is the day of supply every later capture of the Beleg reads (rechnungsbesitz::supply_confirmed); the Beleg stays unchanged, the answer is kept with actor and time."
+
+[[abweichung]]
+id = "re-lesen-006"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: what each reading flag holds (reading::flag_hold); proved by crates/decuma-server/tests/work1.rs (a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without, a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg, a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteuer)."
+
+[[abweichung]]
+id = "re-lesen-007"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a handwritten amount holds the Beleg until the person answered who changed it and why (reading::open_handwritten_question); each answer names the amount that counts as next step; proved by work1.rs a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg."
+
+[[abweichung]]
+id = "re-lesen-008"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a vague description holds the Vorsteuer until one of the three ways is chosen; proved by work1.rs a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without."
+
+[[abweichung]]
+id = "re-lesen-009"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a document without invoice character offers only wait or without Vorsteuer; proved by work1.rs a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without."
+
+[[abweichung]]
+id = "re-lesen-010"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the answer deduct anyway is a question.answer under the approval policy; the command log keeps actor, time and the reason given; proved by work1.rs a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without."
+
+[[abweichung]]
+id = "re-lesen-011"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a capture of an asset of a kind without one proposed useful life is refused until useful_life_years is given (reading::flag_hold); proved by work1.rs a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without."

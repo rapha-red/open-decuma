@@ -1764,14 +1764,18 @@ pub struct Pruefung {
 /// The check `leistungstage` (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Belege ohne
 /// Buchung am Jahresende", Nummer 6; "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4,
 /// Bilanzierung): the booked small-amount invoices and tickets of the year without a day of the
-/// supply from which no Vorsteuer can arise, each with its Belegdatum as the proposal. One answer
+/// supply from which no Vorsteuer can arise, and the Belege booked while waiting for the corrected
+/// invoice, each with its Belegdatum as the proposal. One answer
 /// confirms the list: `closing.set_input` with schluessel `leistungstage` and wert `{ "confirmed":
 /// true, "days": { "<Beleg number>": "YYYY-MM-DD" } }` (a day the person names instead of the
 /// proposal). A day after the Stichtag moves the expense to the next year; Decuma books nothing.
 async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
     use decuma_buchhaltung::eingang::{Belegart, Felder};
-    let rows: Vec<(i64, Value)> = sqlx::query_as(
-        "select b.nummer, d.felder from beleg b left join vorgang v on v.id = b.vorgang_id
+    // A Beleg booked while it waits for the corrected invoice (no day of the supply, no Vorsteuer)
+    // is listed too (Nummer 6; re-lesen-001).
+    let rows: Vec<(i64, Value, bool)> = sqlx::query_as(
+        "select b.nummer, d.felder, exists(select 1 from berichtigung_erwartet e where e.beleg_id = b.id and e.zugang is null)
+           from beleg b left join vorgang v on v.id = b.vorgang_id
            join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
          where (v.id is null or v.betrieb_id = $1) and exists (select 1 from buchung_beleg x where x.beleg_id = b.id)
          order by b.nummer",
@@ -1784,17 +1788,17 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
         .is_ok_and(|s| s.kleinunternehmer);
     let belege: Vec<(i64, NaiveDate, Option<NaiveDate>, bool)> = rows
         .into_iter()
-        .filter_map(|(nr, f)| {
+        .filter_map(|(nr, f, wartet)| {
             let f: Felder = serde_json::from_value(f).ok()?;
             let art = f.belegart.as_ref().map(|b| b.wert);
-            if !matches!(art, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis)) {
+            if !wartet && !matches!(art, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis)) {
                 return None;
             }
             Some((
                 nr,
                 f.belegdatum.as_ref()?.wert,
                 f.leistungsdatum.as_ref().map(|x| x.wert),
-                decuma_buchhaltung::supply_date::vorsteuer_possible(&f, ku),
+                !wartet && decuma_buchhaltung::supply_date::vorsteuer_possible(&f, ku),
             ))
         })
         .collect();
@@ -1837,8 +1841,8 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
         .into(),
         text: tx(
             ctx,
-            format!("{} small-amount invoices and tickets of {jahr} without a day of the supply and without Vorsteuer.", liste.len()),
-            format!("{} Kleinbetragsrechnungen und Fahrausweise aus {jahr} ohne Tag der Leistung und ohne Vorsteuer.", liste.len()),
+            format!("{} Belege of {jahr} without a day of the supply and without Vorsteuer.", liste.len()),
+            format!("{} Belege aus {jahr} ohne Tag der Leistung und ohne Vorsteuer.", liste.len()),
         ),
         betrag: None,
         ort: format!("#/steuern/jahresabschluss/{jahr}/buchungen"),

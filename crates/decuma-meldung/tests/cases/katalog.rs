@@ -127,6 +127,15 @@ struct Mandant {
     schwelle_3a_abs_5: Option<String>,
     #[serde(default)]
     taetigkeit_seit: Option<String>,
+    /// A Kleinunternehmer's facts on the Erwerbsschwelle (§ 1a Abs. 3 to 5 UStG).
+    #[serde(default)]
+    erwerbe_vorjahr: Option<Betrag>,
+    #[serde(default)]
+    erwerbe_laufendes_jahr_erwartet: Option<Betrag>,
+    #[serde(default)]
+    ust_idnr_gegenueber_lieferer_verwendet: Option<bool>,
+    #[serde(default)]
+    verzicht_auf_erwerbsschwelle: Option<bool>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -139,6 +148,9 @@ struct Vorgang {
     leistungsart: Option<String>,
     #[serde(default)]
     kategorie: Option<String>,
+    /// Tax of another member state shown on the invoice (no Kennzahl, an expense).
+    #[serde(default)]
+    auslaendische_steuer: Option<Betrag>,
     #[serde(default)]
     gegenpartei: Option<String>,
     /// The place of a service on site and the location of a Grundstück (§ 3a Abs. 3 UStG).
@@ -469,6 +481,21 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
         return match (v.richtung.as_str(), v.netto, v.steuer) {
             ("Ausgang", Some(n), Some(s)) if s == steuer_aus_netto(n, Betrag::from(19)) => Ok(Some("UST_19".into())),
             ("Ausgang", Some(n), Some(s)) if s == steuer_aus_netto(n, Betrag::from(7)) => Ok(Some("UST_7".into())),
+            // German tax shown on an incoming invoice without a basis: the question who owes it
+            // (kategorie_vorschlag::answers_by_seat); an issuer at home stated a Kleinunternehmer
+            // answers "may not show tax" (gross without Vorsteuer, Regel 3); without an answer
+            // nothing is booked (Regel 4).
+            ("Eingang", Some(_), Some(s)) if !s.is_zero() => {
+                use decuma_buchhaltung::kategorie_vorschlag::{ISSUER_MAY_NOT_SHOW_TAX, Seat, answers_by_seat};
+                let gp = v.gegenpartei.as_deref().unwrap_or_default();
+                let antwort = (gp.contains("Inland") && gp.contains("Kleinunternehmer"))
+                    .then_some(ISSUER_MAY_NOT_SHOW_TAX)
+                    .filter(|a| answers_by_seat(Seat::Domestic).iter().any(|x| x.0 == *a));
+                match antwort {
+                    Some(_) => Ok(Some("VST_KEINE".into())),
+                    None => Err("refused: who owes the tax shown is not answered".into()),
+                }
+            }
             (_, _, Some(_)) => Err(nicht_abbildbar("tax shown at no rate of the rule data")),
             _ => Ok(None),
         };
@@ -1712,6 +1739,57 @@ fn bewirtung_fall(k: &KFall) -> Result<Gedeckt, String> {
     }
 }
 
+/// A Kleinunternehmer's purchase of goods from another member state (kb kleinunternehmer-19-
+/// ustg.md, "Folgen für die Software" Nr. 8): the answers of master_data.set_from `erwerbsschwelle`
+/// as the given facts state them decide (Erwerbsschwelle::erwerb). A treatment "innergemeinschaftlicher
+/// Erwerb" stated by the case is the person's yes (ustva-ku-003) and runs as a Voranmeldung case;
+/// no answer is a refusal (ustva-ku-023); all no is the gross amount as expense, no Kennzahl
+/// (ustva-ku-022).
+fn erwerb_ku_fall(k: &KFall) -> Option<Result<Gedeckt, String>> {
+    use decuma_mandant::mandant::Erwerbsschwelle;
+    let m = &k.gegeben.mandant;
+    let v = k.gegeben.vorgaenge.iter().find(|v| {
+        v.kategorie.as_deref() == Some("Wareneinkauf aus einem anderen Mitgliedstaat")
+            || v.behandlung.as_deref() == Some("innergemeinschaftlicher Erwerb")
+    })?;
+    if !m.besteuerung.starts_with("Kleinunternehmer") {
+        return None;
+    }
+    // § 1a Abs. 3 Nr. 2 UStG: 12.500 Euro (kb kleinunternehmer-19-ustg.md, Nr. 8).
+    let grenze = Betrag::from(12500);
+    let antwort = match (m.ust_idnr_gegenueber_lieferer_verwendet, m.verzicht_auf_erwerbsschwelle) {
+        (None, None) if v.behandlung.is_some() => Some(Erwerbsschwelle {
+            ust_idnr_used_or_waiver: true,
+            new_vehicle_or_excise_goods: false,
+            above_threshold: false,
+        }),
+        (None, None) => None,
+        (a, b) => Some(Erwerbsschwelle {
+            ust_idnr_used_or_waiver: a.unwrap_or(false) || b.unwrap_or(false),
+            new_vehicle_or_excise_goods: false,
+            above_threshold: m.erwerbe_vorjahr.is_some_and(|x| x > grenze)
+                || m.erwerbe_laufendes_jahr_erwartet.is_some_and(|x| x > grenze),
+        }),
+    };
+    Some(match Erwerbsschwelle::erwerb(antwort.as_ref(), None) {
+        Some(true) => return None,
+        None if k.erwartet_ablehnung == Some(true) => Ok(Gedeckt::new()),
+        None => Err("refused: no answers on the Erwerbsschwelle".into()),
+        Some(false) => {
+            let aufwand = v.netto.unwrap_or_default() + v.auslaendische_steuer.unwrap_or_default();
+            let e = |n: &str| k.erwartet.get(n).and_then(|x| x.as_str()).map(str::to_owned);
+            let soll = (e("aufwand"), e("vorsteuer"), e("kennzahlen"));
+            if soll == (Some(aufwand.to_string()), Some("0.00".into()), Some("keine".into()))
+                && k.erwartet.get("innergemeinschaftlicher_erwerb").and_then(|x| x.as_bool()) == Some(false)
+            {
+                Ok(Gedeckt::new())
+            } else {
+                Err(format!("no Erwerb: expense {aufwand} without Vorsteuer and Kennzahl, the case expects {soll:?}"))
+            }
+        }
+    })
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
@@ -1721,6 +1799,9 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if k.id.starts_with("ustva-2025-") && !k.id.contains('.') {
         return jahr_2025_fall(k);
+    }
+    if let Some(x) = erwerb_ku_fall(k) {
+        return x;
     }
     // A fee captured under its Kategorie (the given sentence, rule data kategorie) at the rate given:
     // the Kategorie says what the fee is (payment_or_platform_fee), the capture refuses 7 percent and

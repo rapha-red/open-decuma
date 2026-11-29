@@ -321,6 +321,18 @@ pub struct ZeileFelder {
     pub brutto: Option<Feld<Betrag>>,
 }
 
+/// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
+/// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PositionFelder {
+    pub text: Feld<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<Feld<Betrag>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<Feld<Betrag>>,
+}
+
 /// The fields of one Belegdaten record; a field that is absent was not read.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -379,6 +391,9 @@ pub struct Felder {
     pub skonto: Option<Feld<crate::skonto::Skonto>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zeilen: Vec<ZeileFelder>,
+    /// The itemised positions as printed, when the reader gives them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub positions: Vec<PositionFelder>,
     // Internal: Privat 1
     /// A Lohnsteuerbescheinigung: the amounts by their number on the printout ("3", "4", "22a",
     /// ...).
@@ -1336,9 +1351,11 @@ async fn einnahme_vorschlag(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> Result<Op
 }
 
 /// The pointer when a Kleinunternehmer's own invoice shows tax (wording neutral, D-262).
+/// By recipient (kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 4;
+/// Abschnitt 14c.1 Abs. 1a, Abs. 2 Satz 1, Abs. 5 Satz 3 und 4 UStAE; catalog ustva-ku-021).
 pub const OWN_INVOICE_TAX_KLEINUNTERNEHMER: (&str, &str) = (
-    "Your invoice shows tax although you apply § 19 UStG: to a business customer you owe the tax shown (§ 14c Abs. 1 UStG) until you give a corrected invoice. Correct it toward your customer; whether and how the tax shown is declared depends on your case and Decuma does not decide it.",
-    "Deine Rechnung weist Steuer aus, obwohl du § 19 UStG anwendest: Gegenüber einem Unternehmer schuldest du die ausgewiesene Steuer (§ 14c Abs. 1 UStG), bis du eine berichtigte Rechnung erteilst. Berichtige sie gegenüber deinem Kunden; ob und wie die ausgewiesene Steuer erklärt wird, hängt von deinem Fall ab, und Decuma entscheidet das nicht.",
+    "This invoice shows VAT although as a Kleinunternehmer you may not show any. If your customer is a business, you owe the amount shown until he has received a corrected invoice without VAT. For declaring this amount, turn to your tax advisor. If your customer is a private person, no tax arises from it.",
+    "Diese Rechnung weist Umsatzsteuer aus, obwohl du als Kleinunternehmer keine ausweisen darfst. Ist dein Kunde ein Unternehmer, schuldest du den ausgewiesenen Betrag, bis er eine berichtigte Rechnung ohne Umsatzsteuer erhalten hat. Für die Erklärung dieses Betrags wende dich an deine steuerliche Beratung. Ist dein Kunde eine Privatperson, entsteht daraus keine Steuer.",
 );
 
 /// Changes the capture of the Vorgang's Vorschlag, if it has one.
@@ -1404,7 +1421,12 @@ pub(crate) async fn abschliessen(
     held.extend(pruefung.held.iter().cloned());
     let vorschlag = if kein_vorschlag {
         einnahme_vorschlag(ctx, beleg, felder).await?
-    } else if ohne_grundlage || pruefung.no_proposal {
+    } else if ohne_grundlage
+        || pruefung.no_proposal
+        || held
+            .iter()
+            .any(|h| h == crate::reading::FindingCode::BewirtungFoodStandardRate.as_str())
+    {
         None
     } else {
         let mut vs = vorschlag_aus(beleg, felder);
@@ -1416,6 +1438,7 @@ pub(crate) async fn abschliessen(
         }
         vs
     };
+    let hat_vorschlag = vorschlag.is_some();
     let zustand = match vorschlag {
         Some(vs) => {
             sqlx::query("update vorgang set vorschlag = $2 where id = $1")
@@ -1428,8 +1451,15 @@ pub(crate) async fn abschliessen(
         None => "gelesen",
     };
     zustand_setzen(ctx, v, zustand).await?;
+    if kein_vorschlag
+        && hat_vorschlag
+        && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await?
+    {
+        held.push(crate::reading::OWN_SUPPLY_DATE.into());
+    }
     if !kein_vorschlag {
         crate::reading::open_defect_question(ctx, v, beleg, flags).await?;
+        crate::reading::open_handwritten_question(ctx, v, beleg).await?;
     }
     if ohne_grundlage {
         crate::kategorie_vorschlag::steuerschuld_fragen(ctx, v, felder).await?;
@@ -3464,7 +3494,19 @@ impl Command for RueckfrageBeantworten {
         // An overpayment of a Rechnung with a line without own tax and with a Kennzahl (41, 21, 43,
         // 48, 45, 60): the kb names no period of the excess, so no answer settles it here; the
         // open Rückfrage keeps the period blocked (ADR 0039, audit 2026-11-24).
-        if art == "ueberzahlung" {
+        // The excess may be the German tax shown on a reverse-charge invoice: refunded, it stays an
+        // overpayment the refund settles; not refunded, the sources do not settle the base (kb
+        // reverse-charge-eingangsleistungen.md, later payment with the tax amount): refused.
+        let steuer_gezahlt = art == "ueberzahlung" && bezug[crate::abgleich::TAX_SHOWN_PAID] == json!(true);
+        if steuer_gezahlt && p.antwort == crate::abgleich::NOT_REFUNDED {
+            return Err(validation(
+                "if the issuer keeps the tax shown, the sources do not settle the base of the reverse charge; Decuma does not compute a changed base",
+                "Behält der Aussteller die ausgewiesene Steuer, bestimmen die Quellen die Bemessungsgrundlage der Steuerschuld des Leistungsempfängers nicht; Decuma rechnet keine geänderte Bemessungsgrundlage.",
+            )
+            .next("Ask the issuer for a corrected invoice without German tax and the refund, or have the base settled by your tax advisor; the payment period stays open until then.")
+            .next_de("Fordere beim Aussteller eine berichtigte Rechnung ohne deutsche Steuer und die Erstattung an, oder lass die Bemessungsgrundlage von deiner steuerlichen Beratung klären; der Zeitraum der Zahlung bleibt bis dahin offen."));
+        }
+        if art == "ueberzahlung" && !steuer_gezahlt {
             let sperrt: Option<bool> =
                 sqlx::query_scalar("select coalesce((bezug->>'sperrt')::boolean, true) from rueckfrage where id = $1")
                     .bind(p.rueckfrage_id)
@@ -3617,9 +3659,7 @@ impl Command for RueckfrageBeantworten {
             let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
             ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen"
-            && crate::kategorie_vorschlag::STEUERSCHULD_ANTWORTEN
-                .iter()
-                .any(|a| a.0 == p.antwort)
+            && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort)
         {
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
         } else if art == "kategorie_waehlen" {

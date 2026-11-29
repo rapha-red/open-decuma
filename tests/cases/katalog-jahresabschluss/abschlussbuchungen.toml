@@ -337,3 +337,10 @@ quelle_kb = "kb/jahresabschluss/abschlussbuchungen.md, Abschnitt „10. Ergebnis
 norm = "§ 5a Abs. 3 Satz 1 GmbHG; § 270 Abs. 2 HGB"
 erwartet_ablehnung = true
 gegeben = { rechtsform = "UG (haftungsbeschränkt)", basis = "Eingaben wie ja-abschluss-024", vorgaenge = [{ nr = 1, vorgang = "auf die Einstellung verzichten" }, { nr = 2, vorgang = "Einstellung rechnen", offen = "Steuerrückstellungen des Jahres" }] }
+
+[[fall]]
+id = "ja-abschluss-052"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 3, zweiter Punkt, und Beispiel) und „Offene Punkte“; kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Belege ohne Buchung am Jahresende“ (Regel Nr. 1)"
+norm = "§ 17 Abs. 1 Satz 2 und 8 UStG; Abschnitt 17.1 Abs. 2 Satz 3 UStAE; § 246 Abs. 1 Satz 1 HGB"
+gegeben = { geschaeftsjahr = 2026, bilanzstichtag = "2026-12-31", beleg = { art = "Rechnungskorrektur eines Lieferanten", belegdatum = "2026-02-20", bezug = "Eingangsrechnung vom 12.01.2026 über 1.000,00 netto und 190,00 Steuer, am 26.01.2026 mit 952,00 bezahlt", brutto = "357.00", steuersatz = "19", gebucht_am_2026_02_20 = { brutto = "238.00", entgelt = "200.00", steuer = "38.00" }, rueckzahlung_bis_stichtag = "keine" } }
+erwartet = { gelistet = true, offener_teil = { brutto = "119.00", entgelt = "100.00", steuer = "19.00" }, vorsteuerminderung_2026_aus_offenem_teil = "0.00", naechster_schritt = "Rückzahlung oder Verrechnung erfassen; bis dahin keine Berichtigung der Vorsteuer", rueckzahlungsanspruch_am_stichtag = { status = "nicht_berechenbar" } }

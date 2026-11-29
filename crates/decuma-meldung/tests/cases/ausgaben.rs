@@ -312,6 +312,7 @@ fn reading(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         mandant_ust_idnr: None,
         max_age_days: rd::MAX_AGE_DAYS,
         max_supply_gap_days: rd::MAX_SUPPLY_GAP_DAYS,
+        bewirtung_food_rate: Some(19.into()),
     };
     let found = rd::reading_checks(&felder, &c);
     let mut codes: Vec<String> = found.iter().map(|x| x.code.as_str().to_string()).collect();

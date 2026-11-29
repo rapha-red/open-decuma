@@ -221,6 +221,11 @@ pub struct WirtschaftsgutEingabe {
     /// which the person confirms (R 7.4 Abs. 9 EStR).
     #[serde(default)]
     pub restnutzungsdauer: Option<u32>,
+    /// The useful life in years the person chose (an AfA-Tabelle position or her own figure):
+    /// required for a kind without a single proposal (asset.kinds without `years`, e.g.
+    /// bga_sonstige, maschine), § 7 Abs. 1 EStG.
+    #[serde(default)]
+    pub useful_life_years: Option<u32>,
 }
 
 /// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
@@ -732,10 +737,12 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        // An Erwerb Kategorie: the answers on the Erwerbsschwelle decide it (erwerb_pruefen below).
+        let erwerb = !k.steuerschluessel.is_empty() && k.steuerschluessel.values().all(|s| s.starts_with("IGE_"));
         if let Some(frage) = k
             .rueckfrage_kleinunternehmer
             .as_ref()
-            .filter(|_| status.kleinunternehmer)
+            .filter(|_| status.kleinunternehmer && !erwerb)
         {
             return Err(validation(
                 format!("line {n}: Kategorie {kname} is not booked for a Kleinunternehmer; the Beleg is asked about"),
@@ -815,6 +822,9 @@ pub(crate) async fn erfassen(
             }
         };
         let regel = plan.regel(&key)?.clone();
+        if status.kleinunternehmer && key.starts_with("IGE_") {
+            crate::kleinunternehmer::erwerb_pruefen(ctx, n, d.leistungsdatum.unwrap_or(belegdatum)).await?;
+        }
         let passt = (k.richtung == "ausgabe") == (regel.richtung == "eingang");
         if !passt {
             return Err(validation(
@@ -1704,6 +1714,9 @@ pub(crate) async fn erfassen(
         )
         .await?;
     }
+    if e.beleg_id.is_some() {
+        ersetzt_original(ctx, beleg, buchung_id).await?;
+    }
     if let Some(g) = e.geschaeftspartner_id {
         crate::partner::einer(ctx, g).await?;
         sqlx::query("insert into buchung_partner (mandant_id, buchung_id, geschaeftspartner_id) values ($1, $2, $3)")
@@ -2133,6 +2146,57 @@ async fn ust_idnr_format(ctx: &mut Ctx, f: &Felder) -> Result<(), Error> {
             "ust_idnr_format",
             &format!("USt-IdNr. {n} does not have the format of its member state."),
             &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
+        );
+    }
+    Ok(())
+}
+
+/// A corrected invoice without the German tax shown replaces its original that was never booked
+/// because of that tax (reading flag tax_shown_without_basis): one supply, one capture (kb
+/// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
+/// Ausland", tax shown and paid at capture; catalog ustva-rc-falscher-ausweis-004). The original
+/// Beleg, found by the number the correction names and the same issuer, is linked to the new
+/// Buchung and its case closed as booked, so it is not captured a second time.
+async fn ersetzt_original(ctx: &mut Ctx, beleg: Uuid, buchung_id: Uuid) -> Result<(), Error> {
+    let Some(f) = eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder) else {
+        return Ok(());
+    };
+    let Some(nr) = f.corrects_invoice_number.as_ref().map(|n| n.wert.trim().to_string()) else {
+        return Ok(());
+    };
+    let aussteller = f.aussteller.as_ref().map(|a| a.wert.clone()).unwrap_or_default();
+    let kandidaten: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "select b.id, b.vorgang_id from beleg b
+          where b.id <> $1 and not exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)
+            and (select d.felder->'rechnungsnummer'->>'wert' from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.nr desc limit 1) = $2
+            and (select d.felder->'aussteller'->>'wert' from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.nr desc limit 1) = $3",
+    )
+    .bind(beleg)
+    .bind(&nr)
+    .bind(&aussteller)
+    .fetch_all(ctx.db())
+    .await?;
+    for (original, vorgang) in kandidaten {
+        if !crate::reading::stored_flags(ctx, original)
+            .await?
+            .contains(&crate::reading::FlagCode::TaxShownWithoutBasis)
+        {
+            continue;
+        }
+        sqlx::query("insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)")
+            .bind(ctx.target.id())
+            .bind(buchung_id)
+            .bind(original)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        if let Some(v) = vorgang {
+            eingang::zustand_setzen(ctx, v, "gebucht").await?;
+        }
+        ctx.warn(
+            "original_replaced",
+            "The corrected invoice replaces the original invoice; the original is kept with this Buchung.",
+            "Die berichtigte Rechnung ersetzt die ursprüngliche; die ursprüngliche wird bei dieser Buchung aufbewahrt.",
         );
     }
     Ok(())

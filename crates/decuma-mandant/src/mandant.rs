@@ -1006,6 +1006,38 @@ pub struct AbPayload {
     /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
     #[serde(default)]
     pub requested_returns: Option<Vec<String>>,
+    /// A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
+    /// (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
+    /// Verzicht also binds the next year (§ 1a Abs. 4 UStG).
+    #[serde(default)]
+    pub erwerbsschwelle: Option<Erwerbsschwelle>,
+}
+
+/// The three questions before the first Erwerb of a Kleinunternehmer (kb umsatzsteuer/
+/// kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Erwerbsschwelle {
+    /// The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
+    /// declared (§ 1a Abs. 4 UStG).
+    pub ust_idnr_used_or_waiver: bool,
+    /// New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG).
+    pub new_vehicle_or_excise_goods: bool,
+    /// The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or
+    /// are expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).
+    pub above_threshold: bool,
+}
+
+impl Erwerbsschwelle {
+    /// Whether a purchase of goods from another member state is an Erwerb: any yes (the Verzicht
+    /// also from the year before); else none, even if the Erwerbe exceed the threshold later in the
+    /// year (Abschnitt 1a.1 Abs. 2 Satz 5 UStAE).
+    pub fn erwerb(jahr: Option<&Self>, vorjahr: Option<&Self>) -> Option<bool> {
+        let bindet = vorjahr.is_some_and(|v| v.ust_idnr_used_or_waiver);
+        match jahr {
+            Some(a) => Some(bindet || a.ust_idnr_used_or_waiver || a.new_vehicle_or_excise_goods || a.above_threshold),
+            None => bindet.then_some(true),
+        }
+    }
 }
 
 /// The yearly returns a request of the Finanzamt can name: the Meldungsarten of frist.list
@@ -1118,7 +1150,8 @@ impl Command for StammdatenAbSetzen {
             && (p.gewerbeertrag.is_some()
                 || p.wirtschaftlicher_geschaeftsbetrieb_receipts.is_some()
                 || p.fehlbetrag_festgestellt.is_some()
-                || p.requested_returns.is_some())
+                || p.requested_returns.is_some()
+                || p.erwerbsschwelle.is_some())
             || p.wirtschaftlicher_geschaeftsbetrieb_receipts
                 .is_some_and(|b| b.is_sign_negative())
         {
@@ -1362,6 +1395,7 @@ impl Command for StammdatenAbSetzen {
             ("gewerbeertrag", json!(p.gewerbeertrag)),
             ("fehlbetrag_festgestellt", json!(p.fehlbetrag_festgestellt)),
             ("requested_returns", json!(p.requested_returns)),
+            ("erwerbsschwelle", json!(p.erwerbsschwelle)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;

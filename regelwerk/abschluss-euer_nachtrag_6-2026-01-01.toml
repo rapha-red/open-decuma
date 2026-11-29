@@ -1,0 +1,50 @@
+# Nachtrag 6 to `abschluss euer` 2026 (fix40): the Konten of the Wareneinkauf as innergemeinschaftlicher Erwerb
+# (SKR04 5425 at 19 and 5420 at 7 percent, SKR03 3425 and 3420; Kategorie wareneinkauf_eu) in the line of the Waren,
+# Zeile 29, Kennzahl 100, the net amount; their Vorsteuer stays out of the line of the Vorsteuer (kb
+# jahresabschluss/euer-und-anlage-aveuer.md, "Die EÜR als Bericht über ein doppeltes Journal", Zeile Wareneinkauf als
+# innergemeinschaftlicher Erwerb; kb accounting/konten-je-funktion-skr03-skr04.md, "Listen 2025"; case ja-euer-023).
+art = "abschluss"
+kennung = "euer_nachtrag_6"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4"
+abgerufen_am = 2026-11-29
+
+[verifikation]
+quelle = true # line of the Anlage EÜR 2026 through the kb; Konto by its function
+zweite_ableitung = true # catalog case ja-euer-023
+golden_tests = true
+
+[[eintrag]]
+schluessel = "skr04.5425"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5425"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto innergemeinschaftlicher Erwerb 19 Prozent Vorsteuer und 19 Prozent Umsatzsteuer"
+
+[[eintrag]]
+schluessel = "skr04.5420"
+typ = "konto"
+kontenrahmen = "skr04"
+konto = "5420"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto innergemeinschaftlicher Erwerb 7 Prozent Vorsteuer und 7 Prozent Umsatzsteuer"
+
+[[eintrag]]
+schluessel = "skr03.3425"
+typ = "konto"
+kontenrahmen = "skr03"
+konto = "3425"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto innergemeinschaftlicher Erwerb 19 Prozent Vorsteuer und 19 Prozent Umsatzsteuer"
+
+[[eintrag]]
+schluessel = "skr03.3420"
+typ = "konto"
+kontenrahmen = "skr03"
+konto = "3420"
+zeile = 29
+norm = "Anleitung zur Anlage EÜR 2026, Zeile 29 (Waren, Rohstoffe und Hilfsstoffe einschließlich der Nebenkosten, Kennzahl 100); Konto innergemeinschaftlicher Erwerb 7 Prozent Vorsteuer und 7 Prozent Umsatzsteuer"

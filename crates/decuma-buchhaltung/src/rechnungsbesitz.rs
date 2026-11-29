@@ -27,12 +27,35 @@ pub(crate) async fn bestaetigt(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Naiv
 
 /// The confirmed day of the supply of a Beleg that names none, the newest confirmation counting.
 pub(crate) async fn supply_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<NaiveDate>, Error> {
-    Ok(sqlx::query_scalar(
+    let t: Option<NaiveDate> = sqlx::query_scalar(
         "select supply_date from rechnungsbesitz where beleg_id = $1 and supply_date is not null order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
-    .await?)
+    .await?;
+    if t.is_some() {
+        return Ok(t);
+    }
+    // The day confirmed in the list before the close of the year (closing.set_input
+    // `leistungstage`, the newest answer of the Belegdatum's year): the one day of supply of the
+    // Beleg, read again when its key later switches to Vorsteuer (kb belegfunktion-und-
+    // aufbewahrung.md, "Belege ohne Buchung am Jahresende", Nummer 7; re-lesen-005).
+    let r: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(
+        "select b.nummer, d.felder->'belegdatum'->>'wert',
+                (select a.wert::text from abschluss_angabe a where a.schluessel = 'leistungstage' and (a.wert->>'confirmed')::boolean
+                   and a.jahr = extract(year from (d.felder->'belegdatum'->>'wert')::date) order by a.nr desc limit 1)
+           from beleg b join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
+          where b.id = $1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some((nr, Some(datum), Some(antwort))) = r else {
+        return Ok(None);
+    };
+    let antwort: serde_json::Value = serde_json::from_str(&antwort).map_err(crate::internal)?;
+    let tag = antwort["days"][nr.to_string()].as_str().unwrap_or(&datum);
+    Ok(tag.parse().ok())
 }
 
 /// The Voranmeldungszeitraum of a day (`monat`, `quartal`, `befreit`) from the master data.
