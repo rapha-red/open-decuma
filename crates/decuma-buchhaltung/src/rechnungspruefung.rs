@@ -523,6 +523,7 @@ impl Command for BerichtigungEingegangen {
     const NAME: &'static str = "incoming_invoice.receive_amendment";
     const DESCRIPTION: &'static str = "The corrected invoice of a Beleg that waits for it arrived: Storno of the Buchung without Vorsteuer and a new Buchung with the Vorsteuer. It counts in the period of the Leistung and the original invoice when the original showed issuer, recipient, description, Entgelt and the separate tax (Abschnitt 15.2a Abs. 7 Satz 10 und 15 UStAE), otherwise from the day the correction arrived (Satz 17); a period transmitted already names the berichtigte Voranmeldung or the Jahreserklärung as the next step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = BerichtigungPayload;
     type Output = BerichtigungErhalten;
     async fn handle(p: BerichtigungPayload, ctx: &mut Ctx) -> Result<BerichtigungErhalten, Error> {

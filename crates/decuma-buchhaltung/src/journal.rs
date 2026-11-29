@@ -1473,6 +1473,9 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
+    if !p.belege.is_empty() {
+        ctx.check_books_belege();
+    }
     if p.nachschuss_beschluss
         .as_ref()
         .is_some_and(|n| n.abandonrecht || !n.payment_expected)
@@ -1691,6 +1694,7 @@ impl Command for Buchen {
     const NAME: &'static str = "buchung.post";
     const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = ManuelleBuchung;
     type Output = Gebucht;
     /// The sum of the Soll lines as typed.
@@ -1919,6 +1923,7 @@ impl Command for Korrigieren {
     const NAME: &'static str = "buchung.correct";
     const DESCRIPTION: &'static str = "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = KorrigierenPayload;
     type Output = Korrigiert;
     async fn handle(p: KorrigierenPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {

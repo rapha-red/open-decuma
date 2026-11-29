@@ -428,6 +428,7 @@ impl Command for Eintragen {
     const NAME: &'static str = "cash_book.enter";
     const DESCRIPTION: &'static str = "Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = EintragNeu;
     type Output = Eingetragen;
     async fn handle(p: EintragNeu, ctx: &mut Ctx) -> Result<Eingetragen, Error> {

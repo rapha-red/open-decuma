@@ -1201,6 +1201,9 @@ pub(crate) async fn buchen(
     belege: Vec<Uuid>,
     zahlung: Option<(Betrag, bool)>,
 ) -> Result<Uuid, Error> {
+    if !belege.is_empty() {
+        ctx.check_books_belege();
+    }
     let (f, _) = lauf(ctx, lauf_id).await?;
     let l = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").clone();
     if l.buchung_id.is_some() {
@@ -1396,6 +1399,7 @@ impl Command for AbweichungKlaeren {
     const NAME: &'static str = "recurring_expense.clarify_deviation";
     const DESCRIPTION: &'static str = "Answer the question fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;
     type Output = Geklaert;
     async fn handle(p: KlaerenPayload, ctx: &mut Ctx) -> Result<Geklaert, Error> {
@@ -1510,6 +1514,7 @@ impl Command for BelegZuordnen {
     const NAME: &'static str = "recurring_expense.assign_beleg";
     const DESCRIPTION: &'static str = "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = BelegPayload;
     type Output = Erfuellt;
     async fn handle(p: BelegPayload, ctx: &mut Ctx) -> Result<Erfuellt, Error> {

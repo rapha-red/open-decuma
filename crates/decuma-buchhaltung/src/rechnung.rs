@@ -3708,6 +3708,7 @@ impl Command for Ausstellen {
     const NAME: &'static str = "invoice.issue";
     const DESCRIPTION: &'static str = "Issue a Rechnung (the point of no return): the next number of its Nummernkreis, the check of the mandatory content, the PDF stored as the Beleg, the Buchung against Forderungen and the Offener Posten, in one transaction. Sending is a second step (invoice.send).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = AusstellenPayload;
     type Output = Rechnung;
     async fn handle(p: AusstellenPayload, ctx: &mut Ctx) -> Result<Rechnung, Error> {
@@ -4088,6 +4089,7 @@ impl Command for Einliefern {
     const NAME: &'static str = "invoice.deliver";
     const DESCRIPTION: &'static str = "An own Rechnung uploaded (seiten) or a Rechnung of another system (quelle) with its own number: stored, booked against Forderungen with its Offener Posten. A number given before is refused (any source); a gap in the series warns.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = RechnungEinliefern;
     type Output = Rechnung;
     async fn handle(p: RechnungEinliefern, ctx: &mut Ctx) -> Result<Rechnung, Error> {

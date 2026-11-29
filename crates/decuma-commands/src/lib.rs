@@ -678,6 +678,12 @@ pub trait Command: Send + Sync + 'static {
     /// Who executes it whatever the policy says ([`RunBy`]); anything but `Anyone` is no tool of
     /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
     const RUN_BY: RunBy = RunBy::Anyone;
+    /// Can book a capture or Belege: its handler can reach the booking of a capture, a Buchung by
+    /// hand with Belege, a recurring expense's rate with a Beleg, or the booking that waited for an
+    /// exchange rate, also through a Command it runs as another Actor. A policy that checks what a
+    /// Command books (the invoice check of its case) knows by this mark which Commands to read; a
+    /// path from an unmarked Command fails the tests ([`Ctx::check_books_belege`]).
+    const BOOKS_BELEGE: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -718,6 +724,8 @@ pub struct Entry {
     pub nur_lesend: bool,
     /// `Command::RUN_BY`.
     pub run_by: RunBy,
+    /// `Command::BOOKS_BELEGE`.
+    pub books_belege: bool,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -819,6 +827,7 @@ pub fn entry<C: Command>() -> Entry {
         anhalten: C::ANHALTEN,
         nur_lesend: C::NUR_LESEND,
         run_by: C::RUN_BY,
+        books_belege: C::BOOKS_BELEGE,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -987,6 +996,8 @@ pub struct Ctx {
     /// True in a dry run ([`Executor::dry_run`]): the transaction is rolled back, so a handler that
     /// writes outside it (object storage, a transaction of its own) skips that write.
     pub dry_run: bool,
+    /// The running Command's [`Command::BOOKS_BELEGE`].
+    books_belege: bool,
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
@@ -1010,6 +1021,15 @@ pub struct Warnung {
 impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
+    }
+    /// Called where a capture or Belege are booked: the Command running is marked
+    /// [`Command::BOOKS_BELEGE`]. A path from an unmarked Command panics in a debug build (its
+    /// tests); a release build does nothing here.
+    pub fn check_books_belege(&self) {
+        debug_assert!(
+            self.books_belege,
+            "a Command not marked BOOKS_BELEGE books a capture or Belege"
+        );
     }
     /// A value [`Ctx::memo_put`] stored under `key` for the current target during this query;
     /// always None in a Command. Keyed by target: a query that switches between Mandanten (the
@@ -1114,7 +1134,10 @@ impl Ctx {
             return Err(needs_confirmation(entry, &payload));
         }
         let logged = redact(&payload, entry.secret);
-        let out = (entry.run)(payload, self).await?;
+        let outer = std::mem::replace(&mut self.books_belege, entry.books_belege);
+        let out = (entry.run)(payload, self).await;
+        self.books_belege = outer;
+        let out = out?;
         chain::append(
             &mut self.tx,
             self.target,
@@ -1572,6 +1595,7 @@ impl Executor {
             return Ok(first);
         }
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
+        ctx.books_belege = entry.books_belege;
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
         let Ctx {
             mut tx,
@@ -1631,6 +1655,7 @@ impl Executor {
             idempotency_key: call.idempotency_key.clone(),
             origin: call.origin.clone(),
             dry_run,
+            books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
@@ -1706,6 +1731,7 @@ impl Executor {
                 return Ok(first);
             }
             let mut ctx = self.ctx(tx, &call, now, services, true);
+            ctx.books_belege = entry.books_belege;
             let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
             let Ctx { tx, warnungen, .. } = ctx;
             tx.rollback().await?;
@@ -1800,6 +1826,7 @@ impl Executor {
             idempotency_key: None,
             origin: None,
             dry_run: false,
+            books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,

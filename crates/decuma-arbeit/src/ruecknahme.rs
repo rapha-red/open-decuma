@@ -1549,6 +1549,8 @@ impl Command for ErneutAnwenden {
     const NAME: &'static str = "rule.apply_again";
     const DESCRIPTION: &'static str = "Apply the Regel as it now stands to the cases one of its Rücknahmen returned that are still unbooked, as Actor Regel under the Freigaberichtlinie; the preview is rule.rollbacks. cases the condition no longer matches stay in the inbox.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// Books through the Command of the Regel, which it runs as the Regel.
+    const BOOKS_BELEGE: bool = true;
     type Payload = ErneutPayload;
     type Output = Erneut;
     async fn handle(p: ErneutPayload, ctx: &mut Ctx) -> Result<Erneut, Error> {
