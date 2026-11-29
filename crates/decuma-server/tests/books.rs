@@ -2060,12 +2060,22 @@ async fn not_a_beleg_recapture_and_flags_are_shown_with_the_case() {
         )
         .await;
     assert_eq!(s, 422, "a reason is required: {r}");
+    // The inputs are a list of {field, value} with a strict schema.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "close_not_relevant", "inputs": [{ "field": "reason", "wert": "Urlaubsfoto" }] }),
+        )
+        .await;
+    assert_eq!(s, 422, "an unknown key of an input: {r}");
     let a = i
         .ok(
             &t,
             &m,
             "question.answer",
-            json!({ "question_id": q["question_id"], "answer": "close_not_relevant", "inputs": { "reason": "Urlaubsfoto" } }),
+            json!({ "question_id": q["question_id"], "answer": "close_not_relevant", "inputs": [{ "field": "reason", "value": "Urlaubsfoto" }] }),
         )
         .await;
     assert_eq!(a["state"], "erledigt_ohne_buchung");

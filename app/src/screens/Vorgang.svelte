@@ -263,8 +263,8 @@
   const wahl_ = $derived(offen?.choices?.find((c) => c.code === gewaehlt) ?? null)
   const waehlen = () =>
     tun(async () => {
-      const inputs = Object.fromEntries((wahl_?.inputs ?? []).map((i) => [i.field, (eingaben[i.field] ?? '').trim()]))
-      const r = await command('question.answer', { question_id: offen!.question_id, answer: gewaehlt, inputs: Object.keys(inputs).length ? inputs : undefined })
+      const inputs = (wahl_?.inputs ?? []).map((i) => ({ field: i.field, value: (eingaben[i.field] ?? '').trim() }))
+      const r = await command('question.answer', { question_id: offen!.question_id, answer: gewaehlt, inputs: inputs.length ? inputs : undefined })
       zaehlen()
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.beantwortet'))

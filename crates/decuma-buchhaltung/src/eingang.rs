@@ -3126,9 +3126,44 @@ pub struct AntwortPayload {
     /// One of the Rückfrage's answer codes.
     #[serde(rename = "answer")]
     pub antwort: String,
-    /// The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.
-    #[serde(default)]
+    /// The inputs of the chosen answer, one per `choices[].inputs[].field`, when it takes any.
+    #[serde(default, deserialize_with = "inputs_lesen")]
+    #[schemars(with = "Vec<AnswerInput>")]
     pub inputs: std::collections::BTreeMap<String, String>,
+}
+
+/// One input of an answer: the field of the chosen answer's input and its value.
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerInput {
+    pub field: String,
+    pub value: String,
+}
+
+/// The inputs as a list of {field, value}; the earlier map of field to value is still read.
+fn inputs_lesen<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<std::collections::BTreeMap<String, String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Form {
+        List(Vec<AnswerInput>),
+        Map(std::collections::BTreeMap<String, String>),
+    }
+    let liste = match Form::deserialize(d)? {
+        Form::Map(m) => return Ok(m),
+        Form::List(l) => l,
+    };
+    let mut m = std::collections::BTreeMap::new();
+    for i in liste {
+        if m.insert(i.field.clone(), i.value).is_some() {
+            return Err(serde::de::Error::custom(format!(
+                "the input {} is given twice",
+                i.field
+            )));
+        }
+    }
+    Ok(m)
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

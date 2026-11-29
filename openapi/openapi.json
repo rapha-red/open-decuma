@@ -4145,6 +4145,23 @@
         ],
         "type": "object"
       },
+      "AnswerInput": {
+        "additionalProperties": false,
+        "description": "One input of an answer: the field of the chosen answer's input and its value.",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ],
+        "type": "object"
+      },
       "Anteilsstand": {
         "properties": {
           "am": {
@@ -12221,12 +12238,12 @@
             "type": "string"
           },
           "inputs": {
-            "additionalProperties": {
-              "type": "string"
-            },
             "default": {},
-            "description": "The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.",
-            "type": "object"
+            "description": "The inputs of the chosen answer, one per `choices[].inputs[].field`, when it takes any.",
+            "items": {
+              "$ref": "#/components/schemas/AnswerInput"
+            },
+            "type": "array"
           },
           "question_id": {
             "format": "uuid",
