@@ -2438,6 +2438,7 @@ class EingangRueckfrage(TypedDict):
     answer: NotRequired[str | None]
     antworten: list[EingangSchritt]
     choices: list[ChoiceOut]
+    command: str
     currency: NotRequired[str | None]
     field: NotRequired[str | None]
     free_text: bool
@@ -6263,6 +6264,14 @@ class OpenPart(TypedDict):
     person: NotRequired[int | None]
 
 
+class OpenQuestion(TypedDict):
+    "The open Rückfrage of a row: answered with `command` (question.answer takes `question_id` and\none of `answers`; bank_transaction.clarify the Bankumsatz and one of `answers`)."
+    answers: list[str]
+    command: str
+    kind: str
+    question_id: str
+
+
 class OpeningBalanceSheet(TypedDict):
     "The fields every report result carries."
     aktiva: list[Knoten]
@@ -8156,6 +8165,7 @@ class Treffer(TypedDict):
     href: str
     id: NotRequired[str | None]
     kind: str
+    next_command: NotRequired[str | None]
     zeile: str
 
 
@@ -8310,6 +8320,7 @@ class Umsatzzeile(TypedDict):
     name: NotRequired[str | None]
     position: int
     posting_date: str
+    question: NotRequired[OpenQuestion | None]
     remittance_info: str
     return_reason: NotRequired[str | None]
     state: str
@@ -8740,6 +8751,7 @@ class Vorgangszeile(TypedDict):
     currency: NotRequired[str | None]
     next_step: EingangSchritt
     quelle: NotRequired[str | None]
+    question: NotRequired[OpenQuestion | None]
     question_open: bool
     state: str
     zeile: str
@@ -10866,7 +10878,7 @@ class Methods:
         return self.command("bank_profile.update", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_assign(self, payload: AbgleichZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichZugeordnet:
-        "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way)."
+        "Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way)."
         return self.command("bank_transaction.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_assign_matching(self, payload: PassendePayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Passende:
@@ -10874,7 +10886,7 @@ class Methods:
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
-        "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person)."
+        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person."
         return self.command("bank_transaction.clarify", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_decide_held_back(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
@@ -10910,7 +10922,7 @@ class Methods:
         return self.command("beleg.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_deliver(self, payload: EinliefernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEingeliefert:
-        "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured."
+        "Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg. Checks duplicates by file and content, opens a case and reads it: an E-Rechnung (XML, or a PDF with embedded XML) from its structure, anything else through the reading port if one is configured. Returns the case, its state and the Belegdaten read."
         return self.command("beleg.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_export_zip(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
@@ -10962,7 +10974,7 @@ class Methods:
         return self.command("buchung.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def buchung_post(self, payload: ManuelleBuchung, *, idempotency_key: str | None = None, rationale: str | None = None) -> JournalGebucht:
-        "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg."
+        "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. A payment the bank statement shows is booked from its Bankumsatz instead (bank_transaction.assign, or bank_transaction.clarify when it has no Beleg); warnings name an open Bankumsatz of the same amount and a period already filed."
         return self.command("buchung.post", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def buchung_record(self, payload: Erfassung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungErfasst:
@@ -11238,7 +11250,7 @@ class Methods:
         return self.command("feststellungserklaerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def file_store(self, payload: EingangDateiPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Abgelegt:
-        "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64."
+        "Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64. Stored unchanged in the Belegablage; returns its SHA-256 hash. Step 1 of 2: then put it into the inbox with beleg.deliver (pages: [hash]), which reads it. A picture is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality."
         return self.command("file.store", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_mark_as_transmitted(self, payload: MeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungVermerkt:
@@ -11522,7 +11534,7 @@ class Methods:
         return self.command("migration.accept_difference", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_add_beleg(self, payload: UmstiegBelegPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegBelegeAdded:
-        "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one."
+        "Only when moving from a previous program (an Umstieg): add a document exported by that program (PDF, PNG, JPEG or XML) to the Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one. To upload a new Beleg or invoice, use file.store and beleg.deliver."
         return self.command("migration.add_beleg", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_add_contacts(self, payload: UmstiegContactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegContactsAdded:
@@ -11642,7 +11654,7 @@ class Methods:
         return self.command("payable.write_off", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_record(self, payload: ZahlungEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungErfasst:
-        "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed."
+        "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount."
         return self.command("payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_create(self, payload: ProviderNew, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
@@ -11722,7 +11734,7 @@ class Methods:
         return self.command("push.unsubscribe", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_answer(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beantwortet:
-        "Answer a question with one of its typed answers; an answer that completes the proposal books it at once."
+        "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify."
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
@@ -12726,7 +12738,7 @@ class Methods:
         return self.query("schedule.due", payload)
 
     def search(self, payload: SuchePayload) -> SucheAusgabe:
-        "One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts)."
+        "One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts)."
         return self.query("search", payload)
 
     def session_list(self, payload: Listenabfrage | None = None) -> ListeSitzungInfo:
