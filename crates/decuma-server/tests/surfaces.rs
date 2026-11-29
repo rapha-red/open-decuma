@@ -978,8 +978,10 @@ fn the_mcp_tool_list_stays_small() {
     let size = |t: &Value| t.to_string().len();
     let total: usize = tools.iter().map(size).sum();
     let largest = tools.iter().max_by_key(|t| size(t)).unwrap();
-    assert!(total <= usize::MAX, "{total}");
-    assert!(size(largest) <= usize::MAX, "{}", largest["name"]);
+    // 2026-11-29: 840,774 characters and 22,781 for the largest before the compaction (ADR 0018),
+    // 606,337 and 17,649 (buchung_record) after.
+    assert!(total <= 650_000, "{total}");
+    assert!(size(largest) <= 18_000, "{}", largest["name"]);
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
     let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];

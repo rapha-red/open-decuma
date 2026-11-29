@@ -152,11 +152,11 @@ Commands:
   bank_profile.update
           Change a mapping profile of the Mandant; the example profile is copied, never changed.
   bank_transaction.assign
-          Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
+          Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
   bank_transaction.assign_matching
           Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.
   bank_transaction.clarify
-          Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
+          Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id.
   bank_transaction.decide_held_back
           Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped).
   bank_transaction.deliver
@@ -184,7 +184,7 @@ Commands:
   beleg.assign
           Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed.
   beleg.deliver
-          Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.
+          Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg.
   beleg.export_zip
           Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
   beleg.get
@@ -452,7 +452,7 @@ Commands:
   file.quality_limits
           The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.
   file.store
-          Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver.
+          Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64.
   filing.file
           The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER.
   filing.get
@@ -698,7 +698,7 @@ Commands:
   migration.accept_difference
           Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
   migration.add_beleg
-          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV).
+          Only when moving from a previous program (an Umstieg): add a document exported by that program (PDF, PNG, JPEG or XML) to the Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV).
   migration.add_contacts
           Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it).
   migration.add_file
@@ -844,7 +844,7 @@ Commands:
   pruefvermerk.record
           Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand.
   question.answer
-          Answer a question with one of its typed answers; an answer that completes the proposal books it at once.
+          Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once.
   question.withdraw
           Withdraw an open question; the case returns to the state before it.
   quote.convert_to_invoice
@@ -952,7 +952,7 @@ Commands:
   schedule.due
           What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
   search
-          One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ).
+          One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ).
   session.end
           End one of your sessions, for example on a lost device.
   session.end_all

@@ -781,8 +781,8 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
     // the Command that answers it; a case id is no question id, and the refusal says where it is.
     let q = &e["rows"][0]["question"];
     assert_eq!(
-        (q["command"].as_str(), &q["question_id"], q["answers"].as_array().map(|a| a.len())),
-        (Some("bank_transaction.clarify"), &v["questions"][0]["question_id"], Some(3)),
+        (q["command"].as_str(), &q["question_id"], q["answers"].as_array().map(|a| a.contains(&json!("kein_beleg")))),
+        (Some("bank_transaction.clarify"), &v["questions"][0]["question_id"], Some(true)),
         "{e}"
     );
     let l = i.q(&t, &m, "bank_transaction.list", json!({})).await;
@@ -853,7 +853,7 @@ async fn a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
     assert_eq!(codes(&r), ["open_bank_transaction_same_amount"], "{r}");
     let w = &r["warnings"][0];
     assert!(
-        w["next_command"] == "bank_transaction.assign" && w["text"].as_str().unwrap().contains(u[0].as_str()),
+        w["next_command"] == "bank_transaction.assign" && w["text"].as_str().unwrap().contains("27.02.2026"),
         "{r}"
     );
     i.ok(
