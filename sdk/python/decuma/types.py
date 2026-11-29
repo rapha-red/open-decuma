@@ -2015,6 +2015,20 @@ class ChecklistePayload(TypedDict):
     umstieg_id: str
 
 
+class ChoiceInput(TypedDict):
+    "A value the person gives with a choice (`question.answer` `inputs`, keyed by `field`)."
+    field: str
+    input: ChoiceInputKind
+    options: NotRequired[list[QuestionOption]]
+    proposal: NotRequired[str | None]
+
+
+class ChoiceOut(TypedDict):
+    code: str
+    inputs: list[ChoiceInput]
+    text: str
+
+
 class Code6(TypedDict):
     code: str
 
@@ -2352,6 +2366,7 @@ class Eingaben(TypedDict):
 
 class EingangAntwortPayload(TypedDict):
     answer: str
+    inputs: NotRequired[dict[str, str]]
     question_id: str
 
 
@@ -2390,17 +2405,20 @@ class EingangRueckfrage(TypedDict):
     andere_beleg_id: NotRequired[str | None]
     answer: NotRequired[str | None]
     antworten: list[EingangSchritt]
+    choices: list[ChoiceOut]
     currency: NotRequired[str | None]
     field: NotRequired[str | None]
     free_text: bool
     kind: str
     month: NotRequired[str | None]
+    note: NotRequired[str | None]
     proposal: NotRequired[AntwortVorschlag | None]
     proposed_answer: NotRequired[str | None]
     question: str
     question_id: str
     rows: list[VorgelegteZeile]
     state: str
+    warning: NotRequired[str | None]
 
 
 class EingangSchritt(TypedDict):
@@ -6797,6 +6815,7 @@ class ReadingOutcomeFlagged(TypedDict):
 class ReadingQuestion(TypedDict):
     "A question the reading could not settle, typed."
     field: NotRequired[str | None]
+    flags: NotRequired[list[ReadingFlag]]
     free_text: NotRequired[bool]
     kind: QuestionKind
     options: NotRequired[list[QuestionOption]]
@@ -9456,6 +9475,7 @@ Beziehung = Literal["gesellschafter", "geschaeftsfuehrer", "nahestehende_person"
 BuchungenArt = Literal["berechnet", "gefragt", "markiert"]
 BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_gesellschafter", "verzicht_kleinbetrag", "bestaende", "rechteueberlassung", "forderungsbewertung", "steuerbilanz_waehrung"]
 CaptureProblem = Literal["unreadable", "low_resolution", "too_dark", "glare", "blurred", "too_far", "cut_off"]
+ChoiceInputKind = Literal["text", "date", "choice", "id"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
@@ -9504,7 +9524,7 @@ Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerlich
 Mcp = Literal["aus", "an", "oauth"]
 MitbenutzungZuordnung = Literal["ganz", "anteilig", "keine"]
 MonatArt = Literal["angestellte", "geschaeftsfuehrer", "minijob"]
-NotABelegKind = Literal["private_photo", "advertising", "empty_page", "other"]
+NotABelegKind = Literal["private_photo", "advertising", "empty_page", "other", "delivery_note", "order_confirmation", "contract", "authority_letter"]
 Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 Nutzungsart = Literal["laufend", "gegenstand"]
 OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
@@ -9517,7 +9537,7 @@ PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangib
 ProduktArt = Literal["leistung", "lieferung"]
 ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year", "full_year"]
 ProofKind = Literal["authority_certificate", "other"]
-QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind"]
+QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind", "missing_supply_date", "other_recipient"]
 ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
 ReceiptMethod = Literal["customer_payment", "available_balance", "bank_credit"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]

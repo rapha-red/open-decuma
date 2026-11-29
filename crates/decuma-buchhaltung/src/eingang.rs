@@ -993,7 +993,8 @@ pub(crate) async fn mit_port_lesen(
     // ponytail: the port is asked inside the Command's transaction (an HTTP provider holds it up
     // to its timeout); read after the commit and append by a Command if that hurts.
     let mut outcome = None;
-    let gelesen = match port.0.lesen(&s).await {
+    let mandant = crate::reading::mandant_context(ctx).await?;
+    let gelesen = match port.0.read_with_context(&s, &mandant).await {
         Ok(r) => {
             if let Some(v) = &r.verbrauch {
                 // For metering by the embedding product, in this transaction.
@@ -1087,15 +1088,56 @@ pub(crate) async fn mit_port_lesen(
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
         match &outcome {
+            O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
+                // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
+                // books it the way the answer says.
+                abschliessen(ctx, beleg, v, &felder, true, kein_vorschlag).await?;
+                let wer = felder.empfaenger.as_ref().map(|x| x.wert.clone());
+                let (frage_de, frage_en) = match &wer {
+                    Some(w) => (
+                        format!("Die Rechnung nennt „{w}“ als Empfänger, nicht dich. Was trifft zu?"),
+                        format!("The invoice names \"{w}\" as recipient, not you. Which applies?"),
+                    ),
+                    None => {
+                        let (en, de) = crate::reading::question_text(q.kind);
+                        (de.to_string(), en.to_string())
+                    }
+                };
+                rueckfrage_anlegen(
+                    ctx,
+                    v,
+                    crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE,
+                    &crate::rechnungspruefung::EmpfaengerAntwort::CODES,
+                    json!({ "frage_de": frage_de, "frage_en": frage_en, "empfaenger": wer, "beleg_id": beleg }),
+                )
+                .await?;
+            }
             O::Question(q) => {
                 // The case waits for the answer; it continues from there (reading::answer).
                 zustand_setzen(ctx, v, "gelesen").await?;
-                crate::reading::open_question(ctx, v, beleg, q).await?;
+                crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
             }
             _ => abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?,
         }
     }
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
+}
+
+/// Changes the capture of the Vorgang's Vorschlag, if it has one.
+pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mut Erfassung)) -> Result<(), Error> {
+    let alt: Option<Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")
+        .bind(v)
+        .fetch_one(ctx.db())
+        .await?;
+    if let Some(mut vs) = alt.and_then(|x| serde_json::from_value::<Vorschlag>(x).ok()) {
+        f(&mut vs.erfassung);
+        sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+            .bind(v)
+            .bind(json(&vs)?)
+            .execute(ctx.db())
+            .await?;
+    }
+    Ok(())
 }
 
 /// After the Belegdaten of a reading (port, structured E-Rechnung, or a person's answer to a
@@ -1875,7 +1917,12 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         Some(d) if gelesen => crate::reading::findings(ctx, &d.felder).await?,
         _ => vec![],
     };
-    let hints = crate::reading::hints(reading_outcome.as_ref(), &findings, ctx.sprache);
+    let hints = crate::reading::hints(
+        reading_outcome.as_ref(),
+        verlauf.first().map(|d| &d.felder),
+        &findings,
+        ctx.sprache,
+    );
     Ok(Beleg {
         reading_outcome,
         hints,
@@ -1959,6 +2006,24 @@ pub struct Rueckfrage {
     /// reading_question: the answer the reading proposes, to preselect.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposed_answer: Option<String>,
+    /// A question whose answers are choices: each answer code with the inputs it takes
+    /// (`question.answer` `inputs`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ChoiceOut>,
+    /// What the proposal of an input holds for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// A warning that stays at the Beleg whatever the answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ChoiceOut {
+    pub code: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<crate::reading::ChoiceInput>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2230,6 +2295,25 @@ impl Command for VorgangLesen {
                     field: bezug.as_ref().and_then(|b| b["field"].as_str()).map(String::from),
                     free_text: bezug.as_ref().is_some_and(|b| b["free_text"] == true),
                     proposed_answer: bezug.as_ref().and_then(|b| b["proposed"].as_str()).map(String::from),
+                    choices: bezug
+                        .as_ref()
+                        .and_then(|b| serde_json::from_value::<Vec<crate::reading::Choice>>(b["choices"].clone()).ok())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|c| ChoiceOut {
+                            text: s.pick(&c.text_en, &c.text_de).to_string(),
+                            code: c.code,
+                            inputs: c.inputs,
+                        })
+                        .collect(),
+                    note: bezug
+                        .as_ref()
+                        .and_then(|b| b[s.pick("note_en", "note_de")].as_str())
+                        .map(String::from),
+                    warning: bezug
+                        .as_ref()
+                        .and_then(|b| b[s.pick("warning_en", "warning_de")].as_str())
+                        .map(String::from),
                     waehrung: bezug.as_ref().and_then(|b| b["waehrung"].as_str()).map(String::from),
                     monat: bezug.as_ref().and_then(|b| b["monat"].as_str()).map(String::from),
                     vorschlag: bezug.as_ref().and_then(|b| {
@@ -2794,6 +2878,9 @@ pub struct AntwortPayload {
     /// One of the Rückfrage's answer codes.
     #[serde(rename = "answer")]
     pub antwort: String,
+    /// The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.
+    #[serde(default)]
+    pub inputs: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2868,7 +2955,7 @@ impl Command for RueckfrageBeantworten {
             );
         }
         if art == crate::reading::QUESTION {
-            crate::reading::answer(ctx, p.rueckfrage_id, vorgang, &p.antwort).await?;
+            crate::reading::answer(ctx, p.rueckfrage_id, vorgang, &p.antwort, &p.inputs).await?;
             let zustand = sqlx::query_scalar("select zustand from vorgang where id = $1")
                 .bind(vorgang)
                 .fetch_one(ctx.db())
@@ -2942,6 +3029,11 @@ impl Command for RueckfrageBeantworten {
                 ),
             ));
         }
+        let bezug: Value = sqlx::query_scalar("select coalesce(bezug, '{}'::jsonb) from rueckfrage where id = $1")
+            .bind(p.rueckfrage_id)
+            .fetch_one(ctx.db())
+            .await?;
+        crate::reading::check_inputs(&bezug, &p.antwort, &p.inputs)?;
         // An overpayment of a Rechnung with a line without own tax and with a Kennzahl (41, 21, 43,
         // 48, 45, 60): the kb names no period of the excess, so no answer settles it here; the
         // open Rückfrage keeps the period blocked (ADR 0039, audit 2026-11-24).
@@ -3016,9 +3108,29 @@ impl Command for RueckfrageBeantworten {
             || art == "anfangssaldo"
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
-        } else if art == crate::reading::NOT_A_BELEG && p.antwort == "not_a_beleg" {
-            // The file stays filed; nothing is booked.
-            erledigen(ctx, vorgang, "kein_beleg", None).await?;
+        } else if art == crate::reading::NOT_A_BELEG && p.antwort == crate::reading::CLOSE_NOT_RELEVANT {
+            // The file stays filed with the person's reason; nothing is booked.
+            erledigen(ctx, vorgang, "kein_beleg", p.inputs.get("reason").map(|r| r.trim())).await?;
+        } else if art == crate::reading::NOT_A_BELEG && p.antwort == crate::reading::KEEP_AS_ATTACHMENT {
+            // Further evidence of an existing Buchung (as beleg.assign); its own case is closed.
+            let beleg: Option<Uuid> =
+                sqlx::query_scalar("select id from beleg where vorgang_id = $1 order by nummer limit 1")
+                    .bind(vorgang)
+                    .fetch_optional(ctx.db())
+                    .await?;
+            let buchung_id = p
+                .inputs
+                .get("buchung_id")
+                .and_then(|b| b.trim().parse().ok())
+                .unwrap_or_default();
+            Zuordnen::handle(
+                ZuordnenPayload {
+                    beleg_id: beleg.ok_or_else(|| not_found("Beleg", "Diesen Beleg"))?,
+                    buchung_id,
+                },
+                ctx,
+            )
+            .await?;
         } else if art == crate::reading::NOT_A_BELEG {
             // A Beleg after all: the person enters its data.
             let z = ruhezustand(ctx, vorgang).await?;

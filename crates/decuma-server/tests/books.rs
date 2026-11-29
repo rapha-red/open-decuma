@@ -1859,6 +1859,120 @@ async fn a_reading_question_is_answered_and_the_case_continues() {
     i.ende().await;
 }
 
+/// An invoice above the limit without a time of the supply (kb belegfunktion-und-aufbewahrung.md,
+/// "Tag der Leistung, wenn der Beleg keinen nennt", Regel 5; catalog re-eingang-025): one question
+/// with three choices, the day inside "deduct" with the Belegdatum as proposal and its note; the
+/// warning stays after the answer; "wait" and "without Vorsteuer" shape the Vorschlag.
+#[tokio::test]
+async fn a_missing_supply_date_is_one_question_with_choices() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("leistung@example.com").await;
+    let ohne_tag = |nr: &str| {
+        let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "190.00");
+        f["rechnungsnummer"] = g(nr);
+        f["zeilen"][0]["netto"] = g("1000.00");
+        f["zeilen"][0]["brutto"] = g("1190.00");
+        f["brutto"] = g("1190.00");
+        f.as_object_mut().unwrap().remove("leistungsdatum");
+        f
+    };
+    let frage = json!({ "outcome": "question", "kind": "missing_supply_date" });
+    let b = gelesen_mit(&i, &t, &m, "l1", Some(ohne_tag("l1")), frage.clone()).await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let q = &v["questions"][0];
+    assert_eq!(v["questions"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(
+        q["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["deduct", "wait_for_amendment", "without_vorsteuer"]
+    );
+    assert_eq!(q["choices"][0]["inputs"][0]["proposal"], "2026-03-10");
+    assert!(q["note"].as_str().unwrap().contains("Monat des Belegdatums"), "{q}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "deduct" }),
+        )
+        .await;
+    assert_eq!(s, 422, "the day is required: {r}");
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "deduct", "inputs": { "leistungsdatum": "2026-03-10" } }),
+        )
+        .await;
+    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(d["belegdaten"]["felder"]["leistungsdatum"]["wert"], "2026-03-10");
+    assert!(
+        d["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["code"] == "supply_date_missing"),
+        "the warning stays: {d}"
+    );
+    for (n, antwort) in [("l2", "wait_for_amendment"), ("l3", "without_vorsteuer")] {
+        let b = gelesen_mit(&i, &t, &m, n, Some(ohne_tag(n)), frage.clone()).await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": antwort }),
+        )
+        .await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let e = &v["proposal"]["erfassung"];
+        if antwort == "wait_for_amendment" {
+            assert_eq!(e["wait_for_amendment"], true, "{v}");
+        } else {
+            assert_eq!(e["belegdaten"]["rows"][0]["steuerschluessel"], "VST_KEINE", "{v}");
+        }
+        let r = i.ok(&t, &m, "buchung.record", e.clone()).await;
+        assert!(r["buchung_id"].is_string(), "{antwort}: {r}");
+    }
+    // A reader that saw another recipient (re-eingang-018): the capture's Rückfrage with its three
+    // answers; "not for us" closes the case without a Buchung.
+    let mut f = ohne_tag("l4");
+    f["leistungsdatum"] = g("2026-03-09");
+    f["empfaenger"] = g("Erika Beispiel");
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "l4",
+        Some(f),
+        json!({ "outcome": "question", "kind": "other_recipient" }),
+    )
+    .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let q = &v["questions"][0];
+    assert_eq!(
+        (q["kind"].as_str(), q["antworten"].as_array().map(Vec::len)),
+        (Some("empfaenger_weicht_ab"), Some(3)),
+        "{v}"
+    );
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "nicht_fuer_uns" }),
+        )
+        .await;
+    assert_eq!(a["state"], "erledigt_ohne_buchung", "{a}");
+    i.ende().await;
+}
+
 /// No Beleg: nothing written or proposed, the Rückfrage closes the case on "Stimmt"; a page to
 /// capture again: unread, `retake` names the page; flags: Hinweise of the case.
 #[tokio::test]
@@ -1892,12 +2006,32 @@ async fn not_a_beleg_recapture_and_flags_are_shown_with_the_case() {
             .contains("ein privates Foto"),
         "{v}"
     );
+    let q = &v["questions"][0];
+    assert_eq!(
+        q["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["keep_as_attachment", "close_not_relevant", "is_a_beleg"],
+        "{v}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "close_not_relevant" }),
+        )
+        .await;
+    assert_eq!(s, 422, "a reason is required: {r}");
     let a = i
         .ok(
             &t,
             &m,
             "question.answer",
-            json!({ "question_id": v["questions"][0]["question_id"], "answer": "not_a_beleg" }),
+            json!({ "question_id": q["question_id"], "answer": "close_not_relevant", "inputs": { "reason": "Urlaubsfoto" } }),
         )
         .await;
     assert_eq!(a["state"], "erledigt_ohne_buchung");

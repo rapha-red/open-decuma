@@ -3531,6 +3531,40 @@ pub struct ChecklistePayload {
     pub umstieg_id: uuid::Uuid,
 }
 
+/// A value the person gives with a choice (`question.answer` `inputs`, keyed by `field`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChoiceInput {
+    /// The Belegdaten field the value is written to (`leistungsdatum`, `zeilen.1.kategorie`), or
+    /// the name of the input (`buchung_id`, `reason`).
+    pub field: String,
+    pub input: ChoiceInputKind,
+    /// For `choice`: the values to choose from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<QuestionOption>>,
+    /// The value to prefill; it holds only once the person answers with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ChoiceInputKind {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "choice")]
+    Choice,
+    #[serde(rename = "id")]
+    Id,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChoiceOut {
+    pub code: String,
+    pub inputs: Vec<ChoiceInput>,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Code6 {
     pub code: String,
@@ -4126,6 +4160,9 @@ pub struct Eingaben {
 pub struct EingangAntwortPayload {
     /// One of the Rückfrage's answer codes.
     pub answer: String,
+    /// The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inputs: Option<std::collections::BTreeMap<String, String>>,
     pub question_id: uuid::Uuid,
 }
 
@@ -4195,6 +4232,9 @@ pub struct EingangRueckfrage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
     pub antworten: Vec<EingangSchritt>,
+    /// A question whose answers are choices: each answer code with the inputs it takes
+    /// (`question.answer` `inputs`).
+    pub choices: Vec<ChoiceOut>,
     /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
     /// exchange_rate.record and this rueckfrage_id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4207,6 +4247,9 @@ pub struct EingangRueckfrage {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub month: Option<String>,
+    /// What the proposal of an input holds for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes
     /// with its reason in the reader's language; it takes effect only when the person
     /// answers with it (bank_transaction.clarify with the Eigenbeleg, question.answer).
@@ -4221,6 +4264,9 @@ pub struct EingangRueckfrage {
     pub rows: Vec<VorgelegteZeile>,
     /// offen, beantwortet or zurueckgezogen.
     pub state: String,
+    /// A warning that stays at the Beleg whatever the answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10373,6 +10419,14 @@ pub enum NotABelegKind {
     EmptyPage,
     #[serde(rename = "other")]
     Other,
+    #[serde(rename = "delivery_note")]
+    DeliveryNote,
+    #[serde(rename = "order_confirmation")]
+    OrderConfirmation,
+    #[serde(rename = "contract")]
+    Contract,
+    #[serde(rename = "authority_letter")]
+    AuthorityLetter,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11531,6 +11585,10 @@ pub enum QuestionKind {
     Hospitality,
     #[serde(rename = "document_kind")]
     DocumentKind,
+    #[serde(rename = "missing_supply_date")]
+    MissingSupplyDate,
+    #[serde(rename = "other_recipient")]
+    OtherRecipient,
 }
 
 /// One answer of a reading question: the key is a value of the field, the texts are what the
@@ -11646,6 +11704,9 @@ pub struct ReadingQuestion {
     /// written there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// Topics to point out beside the question (an outcome that is flagged and asks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<Vec<ReadingFlag>>,
     /// The answer is typed in (what the law wants in words).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_text: Option<bool>,

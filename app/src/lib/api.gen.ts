@@ -12594,6 +12594,25 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        /** @description A value the person gives with a choice (`question.answer` `inputs`, keyed by `field`). */
+        ChoiceInput: {
+            /**
+             * @description The Belegdaten field the value is written to (`leistungsdatum`, `zeilen.1.kategorie`), or
+             *     the name of the input (`buchung_id`, `reason`).
+             */
+            field: string;
+            input: components["schemas"]["ChoiceInputKind"];
+            /** @description For `choice`: the values to choose from. */
+            options?: components["schemas"]["QuestionOption"][];
+            /** @description The value to prefill; it holds only once the person answers with it. */
+            proposal?: string | null;
+        };
+        ChoiceInputKind: "text" | "date" | "choice" | "id";
+        ChoiceOut: {
+            code: string;
+            inputs: components["schemas"]["ChoiceInput"][];
+            text: string;
+        };
         Code6: {
             code: string;
         };
@@ -13210,6 +13229,13 @@ export interface components {
         EingangAntwortPayload: {
             /** @description One of the Rückfrage's answer codes. */
             answer: string;
+            /**
+             * @description The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.
+             * @default {}
+             */
+            inputs?: {
+                [key: string]: string;
+            };
             /** Format: uuid */
             question_id: string;
         };
@@ -13257,6 +13283,11 @@ export interface components {
             answer?: string | null;
             antworten: components["schemas"]["EingangSchritt"][];
             /**
+             * @description A question whose answers are choices: each answer code with the inputs it takes
+             *     (`question.answer` `inputs`).
+             */
+            choices: components["schemas"]["ChoiceOut"][];
+            /**
              * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
              *     exchange_rate.record and this rueckfrage_id.
              */
@@ -13267,6 +13298,8 @@ export interface components {
             free_text: boolean;
             kind: string;
             month?: string | null;
+            /** @description What the proposal of an input holds for. */
+            note?: string | null;
             /**
              * @description bankumsatz_ohne_beleg and kategorie_waehlen: the answer the decision port proposes
              *     with its reason in the reader's language; it takes effect only when the person
@@ -13282,6 +13315,8 @@ export interface components {
             rows: components["schemas"]["VorgelegteZeile"][];
             /** @description offen, beantwortet or zurueckgezogen. */
             state: string;
+            /** @description A warning that stays at the Beleg whatever the answer. */
+            warning?: string | null;
         };
         EingangSchritt: {
             /** @description erfassen, pruefen, buchen, beantworten, korrigieren or keiner. */
@@ -19378,8 +19413,7 @@ export interface components {
             reason?: string | null;
             rows: string;
         };
-        /** @enum {string} */
-        NotABelegKind: "private_photo" | "advertising" | "empty_page" | "other";
+        NotABelegKind: ("private_photo" | "advertising" | "empty_page" | "other" | "delivery_note" | "order_confirmation" | "contract") | "authority_letter";
         NurImBescheid: {
             bescheid: string | number;
             name: string;
@@ -20443,8 +20477,7 @@ export interface components {
             abgerufen_am: string;
             url: string;
         };
-        /** @enum {string} */
-        QuestionKind: "supply_date" | "tax_amount" | "category" | "asset_kind" | "hospitality" | "document_kind";
+        QuestionKind: ("supply_date" | "tax_amount" | "category" | "asset_kind" | "hospitality" | "document_kind") | "missing_supply_date" | "other_recipient";
         /**
          * @description One answer of a reading question: the key is a value of the field, the texts are what the
          *     Beleg shows (an amount, a date, a name).
@@ -20552,6 +20585,8 @@ export interface components {
              *     written there.
              */
             field?: string | null;
+            /** @description Topics to point out beside the question (an outcome that is flagged and asks). */
+            flags?: components["schemas"]["ReadingFlag"][];
             /**
              * @description The answer is typed in (what the law wants in words).
              * @default false
