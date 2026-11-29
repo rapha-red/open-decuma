@@ -2,6 +2,7 @@
 // correction, Belege without Buchung, Journal and Kontenplan, a Mandant "Privat". One test per
 // acceptance criterion with a screen; every one runs at 390 px and at 1280 px.
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { test, expect, a11y, api, konto, keinQuerscrollen, png, pdf, einliefern, lesung, kasse } from './hilfe'
 
@@ -396,4 +397,32 @@ test('Zu erledigen: "Ist das derselbe Beleg?" mit beiden Dokumenten, Antwort mit
   // The answers arrive in the language of the app, as the instance wrote them.
   await page.locator('.queue > li', { hasText: 'derselbe' }).getByRole('button', { name: 'Ja, derselbe Beleg' }).click()
   await expect(page.locator('.toast')).toContainText('Beantwortet.')
+})
+
+// fix35: a reading question with choices is one card on the case screen: the three answers, the
+// day inside "Vorsteuer abziehen" prefilled with the Belegdatum, the note, and the § 14 warning.
+test('Rechnung ohne Leistungszeitpunkt: die Frage mit drei Antworten, der Tag vorbelegt, die Warnung bleibt sichtbar', async ({ page }) => {
+  const { mandant } = await konto(page, { mandant: 'Wahl Muster GmbH' })
+  const bild = png()
+  const g = (wert: string) => ({ wert, zustand: 'gelesen' })
+  const res = await page.request.put(`/dev/lesung/${createHash('sha256').update(bild).digest('hex')}`, {
+    data: {
+      felder: { belegart: g('rechnung'), aussteller: g('Papier Muster KG'), belegdatum: g('2026-03-10'), rechnungsnummer: g('W-1'), brutto: g('1190.00'),
+        zeilen: [{ netto: g('1000.00'), steuersatz: g('19'), steuer: g('190.00'), brutto: g('1190.00') }] },
+      outcome: { outcome: 'question', kind: 'missing_supply_date' },
+    },
+  })
+  expect(res.status()).toBeLessThan(300)
+  const e = await einliefern(page.request, mandant!, [bild])
+  await page.goto(`/#/eingang/${e.case_id}`)
+  const karte = page.getByTestId('wahl')
+  await expect(karte.getByRole('radio')).toHaveCount(3)
+  await expect(karte.getByTestId('wahl-warnung')).toContainText('§ 14 Abs. 4 Satz 1 Nr. 6 UStG')
+  await karte.getByText('Vorsteuer abziehen').click()
+  await expect(karte.getByLabel('Tag der Leistung')).toHaveValue('2026-03-10')
+  await expect(karte.getByTestId('wahl-hinweis')).toContainText('Monat des Belegdatums')
+  await a11y(page)
+  await karte.getByRole('button', { name: 'Antworten' }).click()
+  await expect(page.getByTestId('hinweise')).toContainText('§ 14 Abs. 4 Satz 1 Nr. 6 UStG')
+  await keinQuerscrollen(page)
 })

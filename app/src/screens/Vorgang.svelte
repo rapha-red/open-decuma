@@ -257,10 +257,10 @@
   $effect(() => {
     if (!offen || offen.question_id === fuerFrage) return
     fuerFrage = offen.question_id
-    gewaehlt = offen.choices.length === 1 ? offen.choices[0].code : ''
-    eingaben = Object.fromEntries(offen.choices.flatMap((c) => c.inputs).map((i) => [i.field, i.proposal ?? '']))
+    gewaehlt = offen.choices?.length === 1 ? offen.choices[0].code : ''
+    eingaben = Object.fromEntries((offen.choices ?? []).flatMap((c) => c.inputs ?? []).map((i) => [i.field, i.proposal ?? '']))
   })
-  const wahl_ = $derived(offen?.choices.find((c) => c.code === gewaehlt) ?? null)
+  const wahl_ = $derived(offen?.choices?.find((c) => c.code === gewaehlt) ?? null)
   const waehlen = () =>
     tun(async () => {
       const inputs = Object.fromEntries((wahl_?.inputs ?? []).map((i) => [i.field, (eingaben[i.field] ?? '').trim()]))
@@ -488,7 +488,7 @@
                 <label class="field"><span>{t('fxq.quelle')}</span><input bind:value={kurs.fundstelle} placeholder={t('fxq.quelle.ph')} required /></label>
                 <div class="actions left"><button class="btn primary" disabled={busy}>{t('fxq.do')}</button></div>
               </form>
-            {:else if offen.choices.length}
+            {:else if offen.choices?.length}
               <form class="wahl" data-testid="wahl" onsubmit={(e) => (e.preventDefault(), waehlen())}>
                 {#if offen.warning}<p class="note" data-testid="wahl-warnung">{offen.warning}</p>{/if}
                 {#if offen.choices.length > 1}
@@ -503,7 +503,7 @@
                     {:else}<input bind:value={eingaben[i.field]} required autocomplete="off" />{/if}
                   </label>
                 {/each}
-                {#if offen.note && wahl_?.inputs.some((i) => i.proposal)}<p class="quiet small" data-testid="wahl-hinweis">{offen.note}</p>{/if}
+                {#if offen.note && (wahl_?.inputs ?? []).some((i) => i.proposal)}<p class="quiet small" data-testid="wahl-hinweis">{offen.note}</p>{/if}
                 <div class="actions left"><button class="btn primary" disabled={busy || !gewaehlt}>{t('wahl.antworten')}</button></div>
               </form>
             {:else}

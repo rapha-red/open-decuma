@@ -58,17 +58,17 @@ test('Zu erledigen: die Zahl am Tab ist die Zahl der Zeilen; gleiche Regel-Frage
   const h = { 'Decuma-Mandant': (await api(page.request, 'queries', 'mandant.list')).body.rows[0].mandant_id }
   const offen = async () => (await api(page.request, 'queries', 'confirmation.list', { filter: { state: ['offen'] }, per_page: 100 }, h)).body?.rows?.length ?? -1
   let vorher = -1
-  await expect.poll(async () => { const n = await offen(); const stabil = n >= 25 && n === vorher; vorher = n; return stabil }, { timeout: 50_000, intervals: [500] }).toBe(true)
+  await expect.poll(async () => { const n = await offen(); const stabil = n >= 26 && n === vorher; vorher = n; return stabil }, { timeout: 50_000, intervals: [500] }).toBe(true)
   await page.goto('/#/startseite/erledigen')
   const zeilen = page.locator('.queue > li')
   await expect(zeilen.first()).toBeVisible()
   const tab = page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: /^Zu erledigen/ })
   await expect(tab.locator('.count')).toHaveText(String(await zeilen.count()))
-  // the seed holds 25 identical asks of one Regel (one per Buchung): one row, with its count
+  // the seed holds 26 identical asks of one Regel (one per Buchung): one row, with its count
   const regel = page.getByTestId('bestaetigung')
   await expect(regel).toHaveCount(1)
-  await expect(regel).toContainText('25 Mal')
-  await expect(regel.getByRole('button', { name: 'Alle 25 ablehnen' })).toBeVisible()
+  await expect(regel).toContainText('26 Mal')
+  await expect(regel.getByRole('button', { name: 'Alle 26 ablehnen' })).toBeVisible()
   // Rückfragen first
   await expect(zeilen.first().locator('.status')).toContainText('Rückfrage')
   await a11y(page)
