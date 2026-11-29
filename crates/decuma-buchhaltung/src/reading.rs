@@ -357,13 +357,26 @@ pub fn flag_gates(c: FlagCode) -> bool {
     !matches!(c, FlagCode::AlreadyPaid | FlagCode::HandwrittenAddition)
 }
 
-/// The flags of a reading outcome (beside the fields or beside its question).
+/// The flags of a reading outcome (beside the fields or beside its question), as the gates read
+/// them. A handwritten addition on an amount (its field names brutto, netto, steuer or a rate)
+/// decides which amount is booked like a picture that differs from the data: the kb says nothing
+/// on it, so it holds the case (ADR 0039) and counts as `ImagePartDiffers`; elsewhere it only
+/// points out. The Hinweise are written from the outcome itself, not from this list.
 pub fn flags_of(o: &ReadingOutcome) -> Vec<FlagCode> {
-    match o {
-        ReadingOutcome::Flagged { flags } => flags.iter().map(|f| f.code).collect(),
-        ReadingOutcome::Question(q) => q.flags.iter().map(|f| f.code).collect(),
-        _ => vec![],
-    }
+    let flags = match o {
+        ReadingOutcome::Flagged { flags } => flags,
+        ReadingOutcome::Question(q) => &q.flags,
+        _ => return vec![],
+    };
+    flags
+        .iter()
+        .map(|f| match (f.code, f.field.as_deref()) {
+            (FlagCode::HandwrittenAddition, Some(x)) if ["brutto", "netto", "steuer"].iter().any(|a| x.contains(a)) => {
+                FlagCode::ImagePartDiffers
+            }
+            (c, _) => c,
+        })
+        .collect()
 }
 
 /// The flags of the last reading of a Beleg, as committed (Event `beleg.reading_outcome`).
@@ -1070,6 +1083,18 @@ pub(crate) async fn answer(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_handwritten_amount_gates_and_a_handwritten_note_does_not() {
+        let o = |field: &str| -> super::ReadingOutcome {
+            serde_json::from_value(serde_json::json!({ "outcome": "flagged",
+                "flags": [{ "code": "handwritten_addition", "field": field }] }))
+            .unwrap()
+        };
+        let gates = |field| super::flags_of(&o(field)).into_iter().any(super::flag_gates);
+        assert!(gates("zeilen[0].brutto") && gates("brutto") && gates("zeilen.1.steuersatz"));
+        assert!(!gates("leistung"));
+    }
+
     use super::*;
     use crate::eingang::{Feld, ZeileFelder};
 
