@@ -1079,6 +1079,37 @@ async fn mahnungen_walk_through_the_levels() {
         (f["state"].as_str(), f["mahnungen"].as_array().unwrap().len()),
         (Some("alle_stufen_gesendet"), 2)
     );
+    // The Stand of the bank data is the oldest last imported day over the open accounts; an
+    // account without an import leaves it missing (catalog op-verzug-013; kb mahnung-und-verzug.md,
+    // "Vor dem Mahnen: Stand der Bankdaten"). The cash payment of 24.03. never counted (op-verzug-012).
+    let stand = |f: &Value| (f["bankdaten"]["stand"].clone(), f["bankdaten"]["alt"].clone());
+    assert_eq!(stand(&f), (json!("2026-04-01"), json!(false)));
+    let zweit = i
+        .ok(
+            &t,
+            &m,
+            "bank_account.create",
+            json!({ "name": "Zweitkonto", "iban": format!("DE{}{:018}", "00", 2), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
+        )
+        .await["bank_account_id"]
+        .clone();
+    let f = i.q(&t, &m, "dunning_case.get", json!({ "invoice_id": id })).await;
+    assert_eq!(stand(&f), (Value::Null, json!(true)), "an account without an import");
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.deliver",
+        json!({ "bank_account_id": zweit, "opening_balance": { "amount": "0.00", "date": "2026-03-10" },
+            "closing_balance": { "amount": "5.00", "date": "2026-03-10" },
+            "umsaetze": [{ "posting_date": "2026-03-10", "amount": "5.00", "name": "Jemand", "remittance_info": "Zins" }] }),
+    )
+    .await;
+    let f = i.q(&t, &m, "dunning_case.get", json!({ "invoice_id": id })).await;
+    assert_eq!(
+        stand(&f),
+        (json!("2026-03-10"), json!(true)),
+        "the oldest account counts"
+    );
     i.ende().await;
 }
 

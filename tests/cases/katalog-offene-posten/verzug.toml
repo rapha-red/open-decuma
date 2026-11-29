@@ -78,3 +78,17 @@ quelle_kb = "kb/buchfuehrung/mahnung-und-verzug.md, Abschnitte „Verjährung“
 norm = "§§ 195, 199 Abs. 1, § 204 Abs. 1 Nr. 3 BGB"
 gegeben = { posten = { art = "Forderung", partner = "Beispiel AG (Unternehmer)", anspruch_entstanden = "2026-03-02", kenntnis_des_glaeubigers = true }, ereignisse = [{ nr = 1, art = "Mahnung", datum = "2026-05-04" }] }
 erwartet = { beginn_der_verjaehrung = "2026-12-31", ende_der_verjaehrung = "2029-12-31", hemmung_durch_mahnung = false }
+
+[[fall]]
+id = "op-verzug-012"
+quelle_kb = "kb/buchfuehrung/mahnung-und-verzug.md, Abschnitt „Vor dem Mahnen: Stand der Bankdaten“"
+norm = "§ 362 Abs. 1, § 366 Abs. 1, § 270 Abs. 1 BGB"
+gegeben = { heute = "2026-05-08", bankkonten = [{ name = "Geschäftskonto", letzter_eingelesener_buchungstag = "2026-04-10" }], posten = [{ rechnung = "R-1", art = "Forderung", partner = "Beispiel AG (Unternehmer)", brutto = "1190.00", faelligkeit = "2026-04-20", offen = "1190.00" }, { rechnung = "R-2", art = "Forderung", partner = "Beispiel AG (Unternehmer)", brutto = "238.00", faelligkeit = "2026-04-30", offen = "238.00" }], ereignisse = [{ nr = 1, art = "Zahlung von Hand erfasst", weg = "bar", datum = "2026-05-05", betrag = "238.00", zu_rechnung = "R-2" }], mahnung_fuer = "R-1" }
+erwartet = { stand_bankdaten = "2026-04-10", bankdaten_vor_faelligkeit = true, mahnung = "nur nach Import des Kontoauszugs oder ausdrücklicher Bestätigung, dass keine Zahlung fehlt", offen_nach_ereignissen = [{ rechnung = "R-1", offen = "1190.00" }, { rechnung = "R-2", offen = "0.00" }] }
+
+[[fall]]
+id = "op-verzug-013"
+quelle_kb = "kb/buchfuehrung/mahnung-und-verzug.md, Abschnitt „Vor dem Mahnen: Stand der Bankdaten“"
+norm = "§ 270 Abs. 1, § 362 Abs. 1 BGB"
+gegeben = { heute = "2026-05-08", bankkonten = [{ name = "Geschäftskonto", letzter_eingelesener_buchungstag = "2026-05-06" }, { name = "Zweitkonto", letzter_eingelesener_buchungstag = "2026-04-10" }], posten = [{ rechnung = "R-1", art = "Forderung", partner = "Beispiel AG (Unternehmer)", brutto = "1190.00", faelligkeit = "2026-04-20", offen = "1190.00" }], mahnung_fuer = "R-1" }
+erwartet = { stand_bankdaten = "2026-04-10", bankdaten_vor_faelligkeit = true, mahnung = "nur nach Import des Kontoauszugs oder ausdrücklicher Bestätigung, dass keine Zahlung fehlt" }
