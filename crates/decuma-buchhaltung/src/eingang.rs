@@ -3330,6 +3330,16 @@ pub(crate) async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, 
 
 /// The state a Vorgang goes back to when nothing holds it: vorgeschlagen with a Vorschlag,
 /// gelesen with Belegdaten, else neu.
+/// The open Rückfragen of a Vorgang.
+async fn offene_rueckfragen(ctx: &mut Ctx, vorgang: Uuid) -> Result<i64, Error> {
+    Ok(
+        sqlx::query_scalar("select count(*) from rueckfrage where vorgang_id = $1 and zustand = 'offen'")
+            .bind(vorgang)
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
 async fn ruhezustand(ctx: &mut Ctx, vorgang: Uuid) -> Result<&'static str, Error> {
     let (vorschlag, daten): (bool, Option<Value>) = sqlx::query_as(
         "select vorschlag is not null, (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
@@ -3579,6 +3589,27 @@ impl Command for RueckfrageBeantworten {
                 "The issuer sits abroad: book the invoice again with the Kategorie for a service from abroad; German tax on it is no Vorsteuer.",
                 "Der Aussteller sitzt im Ausland: Erfasse die Rechnung neu mit der Kategorie für eine Leistung aus dem Ausland; deutsche Steuer darauf ist keine Vorsteuer.",
             );
+        } else if art == "credit_note_kind" || art == "credit_note_original" {
+            // The kind, or the number of the corrected invoice, as the person gave it: the credit
+            // note is settled again from the books (rules 1, 2 and 6), its Vorschlag once found.
+            let beleg: Option<Uuid> = bezug["beleg_id"].as_str().and_then(|b| b.parse().ok());
+            let beleg = beleg.ok_or_else(|| internal("credit note question without beleg_id"))?;
+            let mut felder = verlauf(ctx, beleg)
+                .await?
+                .into_iter()
+                .next()
+                .map(|d| d.felder)
+                .unwrap_or_default();
+            if let Some(nr) = p.inputs.get("corrects_invoice_number") {
+                felder = crate::reading::set_field(&felder, "corrects_invoice_number", nr.trim())?;
+                let begruendung = ctx.begruendung().map(str::to_owned);
+                belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?;
+            }
+            gutschrift_fragen(ctx, vorgang, beleg, &felder).await?;
+            if offene_rueckfragen(ctx, vorgang).await? == 0 {
+                let z = ruhezustand(ctx, vorgang).await?;
+                zustand_setzen(ctx, vorgang, z).await?;
+            }
         } else if art == "self_billing_agreement" && p.antwort == crate::gutschrift::NOT_AGREED {
             // No prior agreement: the document is no invoice (kb "Erhaltene Gutschrift", Nummer 5).
             let z = ruhezustand(ctx, vorgang).await?;

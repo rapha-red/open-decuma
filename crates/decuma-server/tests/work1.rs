@@ -1699,6 +1699,40 @@ async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
     );
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-31");
     i.ok(&t, &m, "buchung.record", e).await;
+    // Without a reference the kind is asked; the person's answers lead to the same Vorschlag.
+    let ohne = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
+        "rechnungsnummer": f("GS-8"), "brutto": f("23.80"), "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }] });
+    let b = i.beleg_gelesen(&t, &m, "GC-3", ohne).await;
+    for (art, antwort, inputs) in [
+        ("credit_note_kind", "corrects_received_invoice", json!({})),
+        (
+            "credit_note_original",
+            "original_given",
+            json!({ "corrects_invoice_number": "GC-1" }),
+        ),
+    ] {
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["kind"] == art && q["state"] == "offen")
+            .unwrap_or_else(|| panic!("{art}: {v}"))
+            .clone();
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": antwort, "inputs": inputs }),
+        )
+        .await;
+    }
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["steuer"],
+        json!("3.80"),
+        "{v}"
+    );
     i.ende().await;
 }
 
