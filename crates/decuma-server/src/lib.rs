@@ -208,6 +208,9 @@ pub enum Builtin {
         /// Second-factor codes are also accepted at the real time, for an authenticator app.
         #[arg(long)]
         clock: Option<DateTime<Utc>>,
+        /// Replay the seed only up to and including this step (1-based).
+        #[arg(long, requires = "seed")]
+        until_step: Option<usize>,
         #[arg(long, default_value = "127.0.0.1:0")]
         listen: SocketAddr,
         /// Feature flags that are on, comma-separated.
@@ -1079,8 +1082,21 @@ pub fn seed_zugang(name: &str) -> Result<(String, String)> {
 }
 
 pub async fn seed(app: &App, name: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    seed_until(app, name, None).await
+}
+
+/// The seed replayed up to and including step `until` (1-based, `decuma dev --until-step`), all
+/// steps without it.
+pub async fn seed_until(
+    app: &App,
+    name: &str,
+    until: Option<usize>,
+) -> Result<std::collections::BTreeMap<String, String>> {
     let text = seed_text(name)?;
     let mut a = Abspielen::neu(app, name, text, Default::default()).await?;
+    if let Some(n) = until {
+        a.bis(n)?;
+    }
     while a.schritt().await?.is_some() {}
     Ok(a.variablen())
 }
@@ -1139,6 +1155,19 @@ impl Abspielen {
                 .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone()))),
         );
         self
+    }
+
+    /// Keeps the first `n` steps only (1-based, `--until-step`); refused past the last step.
+    pub fn bis(&mut self, n: usize) -> Result<()> {
+        if n == 0 || n > self.gesamt {
+            bail!(
+                "--until-step {n}: the seed {} has steps 1 to {}",
+                self.name,
+                self.gesamt
+            );
+        }
+        self.schritte.truncate(n);
+        Ok(())
     }
 
     /// The variables kept so far (strings only).

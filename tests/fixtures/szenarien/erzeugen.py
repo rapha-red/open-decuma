@@ -120,7 +120,7 @@ def gmbh():
                                "kleinunternehmer": False, "wirtschaftsjahr_beginn_monat": 1, "finanzamt_land": "NW"})
     s("organkreis.answer", {"answer": "nein"})
     s("invoice_details.set", {"sender": {"street": "Beispielweg 1", "postal_code": "12345", "city": "Beispielstadt",
-                                               "email": "rechnung@example.com", "ust_idnr": "DE000000000"},  # invented; leakguard: allow
+                                               "email": "rechnung@example.com", "ust_idnr": "DE000000003"},  # invented; leakguard: allow
                                   "zahlungsziel_tage": 14}, hinweis="erfundene USt-IdNr.; leakguard: allow")
     # Opening values of 2026 from the Schlussbilanz 2025, drawn up elsewhere.
     s("buchung.post", {"date": "2026-01-01", "text": "Eröffnungswerte aus der Schlussbilanz 2025",

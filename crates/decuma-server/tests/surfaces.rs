@@ -508,6 +508,30 @@ fn committed_openapi_document_is_current_and_valid() {
     }
 }
 
+/// A type named like the refusal schema of every route (Problem) is never replaced silently: the
+/// document refuses to build (train34, a capture problem type named Problem).
+#[test]
+fn a_schema_named_problem_fails_the_document() {
+    #[derive(Serialize, schemars::JsonSchema)]
+    struct Problem {
+        reason: String,
+    }
+    struct Zeigt;
+    impl Command for Zeigt {
+        const NAME: &'static str = "beispiel.zeigt";
+        const DESCRIPTION: &'static str = "Sample query with an output named Problem.";
+        const KIND: Kind = Kind::Query;
+        type Payload = Leer;
+        type Output = Problem;
+        async fn handle(_: Leer, _: &mut Ctx) -> Result<Problem, Error> {
+            Ok(Problem { reason: String::new() })
+        }
+    }
+    let r = Registry::new(vec![entry::<Zeigt>()], &[], &[]);
+    let x = std::panic::catch_unwind(|| decuma_api::openapi(&r));
+    assert!(x.is_err(), "the document must not replace a schema named Problem");
+}
+
 #[tokio::test]
 async fn warnings_reach_rest_cli_and_mcp_without_blocking() {
     let i = start(None, &[]).await;
