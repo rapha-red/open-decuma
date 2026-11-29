@@ -3173,7 +3173,25 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .execute(als(
             mitglied,
             "webhook.update",
-            json!({ "webhook_id": geteilt["webhook_id"], "description": "geändert" }),
+            json!({ "webhook_id": geteilt["webhook_id"], "events": ["buchung.posted", "case.ready"] }),
+        ))
+        .await
+        .unwrap();
+    // Only what it delivers and where makes an editor a co-owner, not its description.
+    let nur_text = hook
+        .exec
+        .execute(als(
+            inhaberin,
+            "webhook.create",
+            json!({ "url": url, "events": ["buchung.posted"] }),
+        ))
+        .await
+        .unwrap();
+    hook.exec
+        .execute(als(
+            mitglied,
+            "webhook.update",
+            json!({ "webhook_id": nur_text["webhook_id"], "description": "geändert" }),
         ))
         .await
         .unwrap();
@@ -3233,6 +3251,18 @@ async fn payroll_rows_only_with_sieht_lohn() {
             "{webhook}: {zugestellt:?}"
         );
     }
+    let inhaber_zustellung: Vec<Option<String>> = sqlx::query_scalar(
+        "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
+         where z.webhook_id = $1::uuid",
+    )
+    .bind(nur_text["webhook_id"].as_str().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(
+        inhaber_zustellung.iter().flatten().any(|b| geheim.contains(b)),
+        "a description changed by the member keeps the Inhaber's webhook"
+    );
     // A Regel acts with the lesser rights of the person who created it and the one who changed it
     // last; one without a known creator acts as a team member without "Sieht Lohn". Such a Regel
     // may not name a payroll Buchung in a Command and reads no payroll row; the Inhaber's may.
@@ -3243,7 +3273,14 @@ async fn payroll_rows_only_with_sieht_lohn() {
     let geaendert = i.ok(&t, &m, "rule.create", regel.clone()).await;
     let mut aenderung = regel.clone();
     aenderung["rule_id"] = geaendert["rule_id"].clone();
+    aenderung["rule"]["action"]["payload"] = json!({ "data": { "a": 1 } });
     i.ok(&ohne, &m, "rule.update", aenderung).await;
+    // A new name alone makes no co-owner.
+    let umbenannt = i.ok(&t, &m, "rule.create", regel.clone()).await;
+    let mut name = regel.clone();
+    name["rule_id"] = umbenannt["rule_id"].clone();
+    name["rule"]["name"] = json!("Anders");
+    i.ok(&ohne, &m, "rule.update", name).await;
     let ohne_ersteller = decuma_core::Uuid::new_v4();
     sqlx::query(
         "insert into regel (mandant_id, id, name, art, ausloeser, aktion, aktiv, erstellt_am, geaendert_am)
@@ -3270,6 +3307,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         (&von_ohne, false),
         (&vom_inhaber, true),
         (&geaendert, false),
+        (&umbenannt, true),
         (&ohne_ersteller, false),
     ] {
         let actor = decuma_commands::Actor::Regel {
