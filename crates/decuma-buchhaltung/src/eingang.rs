@@ -771,7 +771,6 @@ impl Command for Einliefern {
     const NAME: &'static str = "beleg.deliver";
     const DESCRIPTION: &'static str = "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = EinliefernPayload;
     type Output = Eingeliefert;
     async fn handle(p: EinliefernPayload, ctx: &mut Ctx) -> Result<Eingeliefert, Error> {

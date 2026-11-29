@@ -1580,7 +1580,6 @@ impl Command for BankdateiImportieren {
     const NAME: &'static str = "bank_file.import";
     const DESCRIPTION: &'static str = "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiImport;
     type Output = Import;
@@ -1713,7 +1712,6 @@ impl Command for BankumsaetzeEinliefern {
     const NAME: &'static str = "bank_transaction.deliver";
     const DESCRIPTION: &'static str = "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = Lieferung;
     type Output = Import;
     async fn handle(p: Lieferung, ctx: &mut Ctx) -> Result<Import, Error> {

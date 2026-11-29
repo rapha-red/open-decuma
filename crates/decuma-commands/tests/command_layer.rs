@@ -42,7 +42,6 @@ impl Command for BeispielBuchen {
     const NAME: &'static str = "beispiel.buchen";
     const DESCRIPTION: &'static str = "Sample ledger write.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     const SECRET: &'static [&'static str] = &["secret"];
     type Payload = Buchen;
     type Output = Gebucht;

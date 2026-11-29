@@ -428,7 +428,6 @@ impl Command for Eintragen {
     const NAME: &'static str = "cash_book.enter";
     const DESCRIPTION: &'static str = "Record a cash event in the Kassenbuch of a Kasse: Betriebseinnahme or Betriebsausgabe (a capture paid bar), Privateinlage, Privatentnahme, Geldtransit, or the Tagesabschluss of an external register. Numbered without gaps; refused when the balance would go below zero on any day.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = EintragNeu;
     type Output = Eingetragen;
     async fn handle(p: EintragNeu, ctx: &mut Ctx) -> Result<Eingetragen, Error> {
@@ -661,7 +660,6 @@ impl Command for Stornieren {
     const NAME: &'static str = "cash_book.storno";
     const DESCRIPTION: &'static str = "Reverse a Kassenbuch entry by a Storno entry that names it (and the Storno of its Buchung); record the correct entry anew.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = EintragId;
     type Output = Eingetragen;
     async fn handle(p: EintragId, ctx: &mut Ctx) -> Result<Eingetragen, Error> {
@@ -741,7 +739,6 @@ impl Command for KassensturzErfassen {
     const NAME: &'static str = "cash_count.record";
     const DESCRIPTION: &'static str = "Compare the counted cash with the Soll balance of the Kassenbuch on a day; the difference is proposed, and with buchen recorded as a Kassendifferenz with an Eigenbeleg.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = Sturz;
     type Output = Kassensturz;
     async fn handle(p: Sturz, ctx: &mut Ctx) -> Result<Kassensturz, Error> {

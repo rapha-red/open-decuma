@@ -42,7 +42,6 @@ impl Command for Buchen {
     const NAME: &'static str = "beispiel.buchen";
     const DESCRIPTION: &'static str = "Sample ledger write.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = BuchenPayload;
     type Output = Echo;
     async fn handle(p: BuchenPayload, ctx: &mut Ctx) -> Result<Echo, Error> {
@@ -422,11 +421,6 @@ async fn idempotency_key_over_rest_runs_once() {
     for (path, key, detail) in [
         ("/v1/commands/beispiel.buchen", "", "is empty"),
         ("/v1/commands/beispiel.buchen", lang.as_str(), "256 characters"),
-        (
-            "/v1/commands/beispiel.markiert",
-            "k-2",
-            "beispiel.markiert takes no Idempotency-Key",
-        ),
     ] {
         let (s, r) = post(&i.url, path, &human(), json!({ "payload": {} }), Some(key)).await;
         assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
@@ -436,6 +430,15 @@ async fn idempotency_key_over_rest_runs_once() {
             "{r}"
         );
     }
+    // Every Command takes a key (od-ext item 4): a repeat returns the first result.
+    let h = human();
+    let mut r = vec![];
+    for _ in 0..2 {
+        let body = json!({ "payload": {} });
+        r.push(post(&i.url, "/v1/commands/beispiel.markiert", &h, body, Some("k-2")).await);
+    }
+    let (erst, wieder) = (&r[0], &r[1]);
+    assert_eq!((erst.0, wieder.0), (200, 200), "{erst:?} {wieder:?}");
     i.db.drop().await.unwrap();
 }
 

@@ -1635,7 +1635,6 @@ impl Command for Buchen {
     const NAME: &'static str = "buchung.post";
     const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = ManuelleBuchung;
     type Output = Gebucht;
     /// The sum of the Soll lines as typed.
@@ -1826,7 +1825,6 @@ impl Command for Stornieren {
     const NAME: &'static str = "buchung.storno";
     const DESCRIPTION: &'static str = "Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also \"Rückgängig\").";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = BuchungId;
     type Output = Storniert;
     async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Storniert, Error> {
@@ -1865,7 +1863,6 @@ impl Command for Korrigieren {
     const NAME: &'static str = "buchung.correct";
     const DESCRIPTION: &'static str = "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = KorrigierenPayload;
     type Output = Korrigiert;
     async fn handle(p: KorrigierenPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {

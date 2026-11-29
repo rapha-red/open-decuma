@@ -34,7 +34,6 @@ impl Command for ErklaerungAnlegen {
     const NAME: &'static str = "tax_return.create";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Creates the Einkommensteuererklärung of the household for a Veranlagungsjahr (2025). Only a natürliche Person.";
-    const IDEMPOTENT: bool = true;
     type Payload = Jahr;
     type Output = JahrOut;
     async fn handle(p: Jahr, ctx: &mut Ctx) -> Result<JahrOut, Error> {
@@ -295,7 +294,6 @@ impl Command for StammSetzen {
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Creates or replaces a master record of the Privatsphäre that lives across years: the tax data of a Person, the marriage, a Kind, a Mietobjekt, a Rente (with the steuerfreier Teil fixed once), the Einkunftsart of a Betrieb.";
-    const IDEMPOTENT: bool = true;
     type Payload = StammPayload;
     type Output = IdOut;
     async fn handle(p: StammPayload, ctx: &mut Ctx) -> Result<IdOut, Error> {
@@ -537,7 +535,6 @@ impl Command for AngabeSetzen {
     const NAME: &'static str = "input.set";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const DESCRIPTION: &'static str = "Creates or replaces an Angabe of the Veranlagungsjahr (a Lohnsteuerbescheinigung, the way to work and Werbungskosten, Vorsorge, a cost of the household, the year of a Mietobjekt or a Rente, the profit of a Betrieb without books). Returns warnings when the entry has no effect, makes the Erklärung a Pflicht, or touches a point that depends on the facts of the case.";
-    const IDEMPOTENT: bool = true;
     type Payload = AngabePayload;
     type Output = AngabeOut;
     async fn handle(p: AngabePayload, ctx: &mut Ctx) -> Result<AngabeOut, Error> {

@@ -642,8 +642,6 @@ pub trait Command: Send + Sync + 'static {
     /// Every Command a program can run has one (ADR 0052); none only for exports (`NUR_LESEND`)
     /// and the Commands of persons or the installation. Queries have none.
     const FREIGABEKLASSE: Option<Freigabeklasse> = None;
-    /// Accepts an idempotency key; a repeated key returns the first result.
-    const IDEMPOTENT: bool = false;
     /// Only a human who is the Inhaber may execute it, whatever the Freigaberichtlinie says.
     const HUMAN_INHABER_ONLY: bool = false;
     /// The feature flag that must be on for the Command to exist.
@@ -806,7 +804,8 @@ pub fn entry<C: Command>() -> Entry {
         kind: C::KIND,
         scope: C::SCOPE,
         freigabeklasse: C::FREIGABEKLASSE,
-        idempotent: C::IDEMPOTENT,
+        // Every Command a caller signs in for takes an idempotency key (od-ext item 4).
+        idempotent: C::KIND == Kind::Command && C::SCOPE != Scope::Installation,
         human_inhaber_only: C::HUMAN_INHABER_ONLY,
         flag: C::FLAG,
         secret: C::SECRET,
@@ -2108,11 +2107,11 @@ async fn wiederholung(
     if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
         return Err(Error::new(
             Code::Validation,
-            format!("{} takes no Idempotency-Key: only Commands that are safe to repeat by key take one", entry.name),
+            format!("{} takes no Idempotency-Key without sign-in", entry.name),
         )
-        .de(format!("{} nimmt keinen Idempotency-Key: nur Commands, die sich per Schlüssel sicher wiederholen lassen, nehmen einen.", entry.name))
-        .next("Send the call without the Idempotency-Key header; the Commands that take one list it as a parameter in the OpenAPI document (/v1/openapi.json).")
-        .next_de("Sende den Aufruf ohne den Header Idempotency-Key; welche Commands einen nehmen, steht als Parameter im OpenAPI-Dokument (/v1/openapi.json)."));
+        .de(format!("{} nimmt ohne Anmeldung keinen Idempotency-Key.", entry.name))
+        .next("Send the call without the Idempotency-Key header, or signed in.")
+        .next_de("Sende den Aufruf ohne den Header Idempotency-Key oder angemeldet."));
     }
     let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select payload, result from {prefix}command_log

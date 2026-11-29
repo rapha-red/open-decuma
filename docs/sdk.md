@@ -90,7 +90,7 @@ A network failure is not a `Problem`: it is the language's own error (`URLError`
 
 `idempotency_key` makes a Command safe to repeat. The same key with the same payload returns the first result unchanged and runs nothing; the result then carries the warning `dublette`. The same key with another payload is `idempotency_conflict`. Derive the key from the work (a Beleg hash, a bank transaction id), not from the attempt, so that a restarted harness repeats the key.
 
-Over plain REST the key is the header `Idempotency-Key`: 1 to 255 visible ASCII characters, for example a UUID. Only the Commands that are safe to repeat by key take one; their entry in the OpenAPI document lists the parameter `Idempotency-Key`. A key on any other Command or on a call without sign-in, and an empty, too long or non-ASCII key, is refused with `validation` (422) before anything runs; `detail` says which of these it is. Queries ignore the header. A key is scoped to the Mandant, the Command and the caller.
+Over plain REST the key is the header `Idempotency-Key`: 1 to 255 visible ASCII characters, for example a UUID. Every Command a signed-in caller sends takes one (its entry in the OpenAPI document lists the parameter `Idempotency-Key`). A key on a call without sign-in or on an installation Command, and an empty, too long or non-ASCII key, is refused with `validation` (422) before anything runs; `detail` says which of these it is. Queries ignore the header. A key is scoped to the Mandant, the Command and the caller. The first result comes back as it was logged: a secret it held (a new API-Schlüssel, a link shown once) reads `[secret]`, and a Command that deletes its own Command-Log (`mandant.delete`, `account.delete`) keeps no key.
 
 ## Begründung
 

@@ -1240,7 +1240,6 @@ impl Command for Importieren {
     const NAME: &'static str = "business_partner.import";
     const DESCRIPTION: &'static str = "PartnerImport Kunden or Lieferanten from a CSV file (base64): columns mapped to fields (proposed from the names), each row new or existing; with vorschau nothing is written, else the new rows are created and existing records stay unchanged.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = ImportPayload;
     type Output = PartnerImport;

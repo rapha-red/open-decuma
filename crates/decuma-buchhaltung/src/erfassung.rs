@@ -1972,7 +1972,6 @@ impl Command for Erfassen {
     const NAME: &'static str = "buchung.record";
     const DESCRIPTION: &'static str = "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = Erfassung;
     type Output = Erfasst;
     async fn handle(p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
@@ -2017,7 +2016,6 @@ impl Command for BelegdatenKorrigieren {
     const NAME: &'static str = "beleg_data.correct";
     const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = KorrekturPayload;
     type Output = Korrigiert;
     async fn handle(p: KorrekturPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {

@@ -153,7 +153,6 @@ impl Command for Umbuchen {
     const NAME: &'static str = "umsatzsteuer.reclassify_not_due";
     const DESCRIPTION: &'static str = "Istversteuerung: moves the tax of every open Forderung that still stands on the Umsatzsteuer Konto (posted before Decuma used the Konten „Umsatzsteuer nicht fällig“) to „nicht fällig“ of its rate, dated the Rechnung or its last payment, without a Meldedatum; a later payment moves its share back with the day of the payment. Forderungen already on „nicht fällig“ are left alone, so it can run again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = UmbuchenPayload;
     type Output = Umgebucht;
     async fn handle(_: UmbuchenPayload, ctx: &mut Ctx) -> Result<Umgebucht, Error> {

@@ -177,7 +177,6 @@ impl Command for ForderungAusbuchen {
     const NAME: &'static str = "receivable.write_off";
     const DESCRIPTION: &'static str = "Write off the remainder of a Forderung that is uncollectable (Begründung required): Forderungsverluste and the correction of the Umsatzsteuer on the day named (§ 17 Abs. 2 Nr. 1 UStG); an Einzelwertberichtigung of an earlier year is used first and its excess released. A later payment posts the reversal.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = AusbuchenPayload;
     type Output = Ausgebucht;
     async fn handle(p: AusbuchenPayload, ctx: &mut Ctx) -> Result<Ausgebucht, Error> {
@@ -429,7 +428,6 @@ impl Command for RestErlassen {
     const NAME: &'static str = "open_item.write_off_remainder";
     const DESCRIPTION: &'static str = "Waive the remainder of an Offener Posten for good (Begründung required): a change of the base (§ 17 Abs. 1 UStG) split by the rates of the Rechnung and declared in the period of the day named; own Forderung on Erlösschmälerungen, a supplier's waiver (confirmed) on Nachlässe. Not for an uncollectable Forderung (receivable.write_off).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = ErlassenPayload;
     type Output = Ausgebucht;
     async fn handle(p: ErlassenPayload, ctx: &mut Ctx) -> Result<Ausgebucht, Error> {
@@ -624,7 +622,6 @@ impl Command for VerbindlichkeitAusbuchen {
     const NAME: &'static str = "payable.write_off";
     const DESCRIPTION: &'static str = "The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = VerbindlichkeitPayload;
     type Output = Ausgebucht;
     async fn handle(p: VerbindlichkeitPayload, ctx: &mut Ctx) -> Result<Ausgebucht, Error> {

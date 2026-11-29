@@ -25139,6 +25139,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25185,6 +25187,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25231,6 +25235,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25277,6 +25283,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25323,6 +25331,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25369,6 +25379,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25415,6 +25427,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -25460,7 +25474,10 @@ export interface operations {
     "account.accept_legal_texts": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25503,7 +25520,10 @@ export interface operations {
     "account.confirm_email": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25541,7 +25561,10 @@ export interface operations {
     "account.delete": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25584,7 +25607,10 @@ export interface operations {
     "account.forgot_password": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25622,7 +25648,10 @@ export interface operations {
     "account.generate_recovery_codes": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25665,7 +25694,10 @@ export interface operations {
     "account.mark_email_confirmed": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25708,7 +25740,10 @@ export interface operations {
     "account.register": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25746,7 +25781,10 @@ export interface operations {
     "account.request_email_confirmation": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25784,7 +25822,10 @@ export interface operations {
     "account.reset_access": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25827,7 +25868,10 @@ export interface operations {
     "account.reset_password": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25865,7 +25909,10 @@ export interface operations {
     "account.reset_password_with_recovery_code": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25903,7 +25950,10 @@ export interface operations {
     "account.second_factor.confirm": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25946,7 +25996,10 @@ export interface operations {
     "account.second_factor.disable": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25989,7 +26042,10 @@ export interface operations {
     "account.second_factor.set_up": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26032,7 +26088,10 @@ export interface operations {
     "account.set_data": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26075,7 +26134,10 @@ export interface operations {
     "account.set_usage": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26118,7 +26180,10 @@ export interface operations {
     "account.update_password": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26162,6 +26227,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26208,6 +26275,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26254,6 +26323,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26300,6 +26371,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26346,6 +26419,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26392,6 +26467,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26438,6 +26515,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26484,6 +26563,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26530,6 +26611,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26576,6 +26659,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26622,6 +26707,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26668,6 +26755,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26714,6 +26803,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26760,6 +26851,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26806,6 +26899,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26900,6 +26995,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26946,6 +27043,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -26992,6 +27091,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27038,6 +27139,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27228,6 +27331,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27370,6 +27475,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27416,6 +27523,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27462,6 +27571,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27556,6 +27667,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27650,6 +27763,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27696,6 +27811,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27742,6 +27859,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27836,6 +27955,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27882,6 +28003,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27928,6 +28051,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -27974,6 +28099,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28020,6 +28147,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28066,6 +28195,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28112,6 +28243,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28350,6 +28483,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28396,6 +28531,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28490,6 +28627,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28536,6 +28675,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28582,6 +28723,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28628,6 +28771,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28674,6 +28819,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28720,6 +28867,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28862,6 +29011,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -28956,6 +29107,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29002,6 +29155,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29048,6 +29203,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29094,6 +29251,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29140,6 +29299,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29186,6 +29347,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29232,6 +29395,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29278,6 +29443,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29324,6 +29491,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29370,6 +29539,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29416,6 +29587,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29462,6 +29635,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29508,6 +29683,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29554,6 +29731,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29600,6 +29779,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29646,6 +29827,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29692,6 +29875,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29738,6 +29923,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29784,6 +29971,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29830,6 +30019,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29876,6 +30067,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29922,6 +30115,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -29968,6 +30163,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30014,6 +30211,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30060,6 +30259,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30106,6 +30307,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30152,6 +30355,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30198,6 +30403,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30244,6 +30451,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30290,6 +30499,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30336,6 +30547,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30382,6 +30595,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30428,6 +30643,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30474,6 +30691,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30520,6 +30739,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30566,6 +30787,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30612,6 +30835,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30658,6 +30883,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30704,6 +30931,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30750,6 +30979,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30796,6 +31027,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30842,6 +31075,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30888,6 +31123,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30934,6 +31171,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -30980,6 +31219,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31026,6 +31267,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31072,6 +31315,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31118,6 +31363,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31164,6 +31411,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31210,6 +31459,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31256,6 +31507,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31302,6 +31555,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31348,6 +31603,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31394,6 +31651,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31440,6 +31699,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31486,6 +31747,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31532,6 +31795,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31578,6 +31843,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31624,6 +31891,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31670,6 +31939,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31716,6 +31987,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31762,6 +32035,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31808,6 +32083,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31854,6 +32131,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31900,6 +32179,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31946,6 +32227,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -31992,6 +32275,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32038,6 +32323,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32084,6 +32371,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32130,6 +32419,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32176,6 +32467,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32270,6 +32563,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32316,6 +32611,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32362,6 +32659,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32408,6 +32707,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32501,7 +32802,10 @@ export interface operations {
     "installation.generate_setup_code": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32544,7 +32848,10 @@ export interface operations {
     "invitation.accept": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32588,6 +32895,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32633,7 +32942,10 @@ export interface operations {
     "invitation.register": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -32672,6 +32984,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32718,6 +33032,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32764,6 +33080,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32810,6 +33128,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32856,6 +33176,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -32902,6 +33224,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33044,6 +33368,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33090,6 +33416,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33136,6 +33464,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33182,6 +33512,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33228,6 +33560,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33274,6 +33608,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33320,6 +33656,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33366,6 +33704,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33412,6 +33752,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33458,6 +33800,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33504,6 +33848,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33550,6 +33896,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33596,6 +33944,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33642,6 +33992,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33688,6 +34040,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33734,6 +34088,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33780,6 +34136,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33826,6 +34184,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33872,6 +34232,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33918,6 +34280,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -33964,6 +34328,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34010,6 +34376,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34056,6 +34424,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34102,6 +34472,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34148,6 +34520,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34194,6 +34568,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34240,6 +34616,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34286,6 +34664,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34332,6 +34712,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34424,6 +34806,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34470,6 +34854,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34516,6 +34902,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34562,6 +34950,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34608,6 +34998,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34654,6 +35046,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34700,6 +35094,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34746,6 +35142,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34792,6 +35190,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34838,6 +35238,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34884,6 +35286,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34930,6 +35334,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -34976,6 +35382,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35022,6 +35430,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35068,6 +35478,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35114,6 +35526,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35160,6 +35574,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35206,6 +35622,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35252,6 +35670,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35298,6 +35718,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35344,6 +35766,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35390,6 +35814,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35436,6 +35862,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35482,6 +35910,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35527,7 +35957,10 @@ export interface operations {
     "notification.set_settings": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -35571,6 +36004,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35617,6 +36052,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35663,6 +36100,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35709,6 +36148,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35803,6 +36244,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35849,6 +36292,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35895,6 +36340,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -35941,6 +36388,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36083,6 +36532,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36129,6 +36580,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36175,6 +36628,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36221,6 +36676,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36267,6 +36724,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36313,6 +36772,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36359,6 +36820,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36405,6 +36868,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36451,6 +36916,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36497,6 +36964,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36543,6 +37012,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36589,6 +37060,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36683,6 +37156,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36729,6 +37204,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36775,6 +37252,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36821,6 +37300,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36866,7 +37347,10 @@ export interface operations {
     "push.subscribe": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -36909,7 +37393,10 @@ export interface operations {
     "push.unsubscribe": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -36953,6 +37440,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -36999,6 +37488,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37045,6 +37536,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37091,6 +37584,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37137,6 +37632,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37183,6 +37680,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37277,6 +37776,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37323,6 +37824,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37369,6 +37872,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37415,6 +37920,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37461,6 +37968,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37507,6 +38016,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37553,6 +38064,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37599,6 +38112,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37645,6 +38160,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37691,6 +38208,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37737,6 +38256,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37783,6 +38304,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37829,6 +38352,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37875,6 +38400,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37921,6 +38448,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -37967,6 +38496,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38013,6 +38544,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38059,6 +38592,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38105,6 +38640,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38199,6 +38736,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38245,6 +38784,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38290,7 +38831,10 @@ export interface operations {
     "session.end": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -38333,7 +38877,10 @@ export interface operations {
     "session.end_all": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -38376,7 +38923,10 @@ export interface operations {
     "session.sign_in": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -38414,7 +38964,10 @@ export interface operations {
     "session.sign_out": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -38458,6 +39011,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38504,6 +39059,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38550,6 +39107,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38596,6 +39155,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38642,6 +39203,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38688,6 +39251,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38734,6 +39299,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38780,6 +39347,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38826,6 +39395,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38872,6 +39443,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38918,6 +39491,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -38964,6 +39539,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39010,6 +39587,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39056,6 +39635,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39102,6 +39683,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39148,6 +39731,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39242,6 +39827,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39336,6 +39923,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39382,6 +39971,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39428,6 +40019,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39474,6 +40067,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39520,6 +40115,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39566,6 +40163,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39612,6 +40211,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39658,6 +40259,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39704,6 +40307,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39750,6 +40355,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39796,6 +40403,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39842,6 +40451,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39888,6 +40499,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39934,6 +40547,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -39980,6 +40595,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40026,6 +40643,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40072,6 +40691,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40118,6 +40739,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40164,6 +40787,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40210,6 +40835,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40256,6 +40883,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
@@ -40302,6 +40931,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };

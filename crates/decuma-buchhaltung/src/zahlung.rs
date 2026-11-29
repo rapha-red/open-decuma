@@ -1212,7 +1212,6 @@ impl Command for ZahlungErfassen {
     const NAME: &'static str = "payment.record";
     const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
     /// The sum of the amounts when every one is given (a remainder is known only in the handler).

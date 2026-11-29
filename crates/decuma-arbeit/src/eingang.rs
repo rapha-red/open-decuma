@@ -179,7 +179,6 @@ impl Command for WebhookEinliefern {
     const DESCRIPTION: &'static str =
         "A request of the inbound webhook becomes a delivery (the route of the installation only).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = WebhookPayload;
     type Output = Eingeliefert;

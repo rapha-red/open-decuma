@@ -1191,7 +1191,6 @@ impl Command for Zuruecknehmen {
     const NAME: &'static str = "rule.roll_back";
     const DESCRIPTION: &'static str = "Rücknahme: reverse everything a paused Regel booked, exactly as its preview (rule.rollback_preview) showed, in one transaction: a Storno per Buchung (a matched payment is released), the cases back in the inbox, open confirmations withdrawn, untouched Entwürfe discarded. Needs the preview hash and a Begründung. Cannot be undone; the corrected Regel is applied again with rule.apply_again.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Sammelkorrektur);
-    const IDEMPOTENT: bool = true;
     const BEI_NACHFRAGE: Option<&'static str> = Some("rule.stage_rollback");
     type Payload = ZuruecknehmenPayload;
     type Output = Zurueckgenommen;

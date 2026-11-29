@@ -1795,7 +1795,6 @@ impl Command for Zuordnen {
     const NAME: &'static str = "bank_transaction.assign";
     const DESCRIPTION: &'static str = "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
     async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
@@ -1897,7 +1896,6 @@ impl Command for PassendeZuordnen {
     const NAME: &'static str = "bank_transaction.assign_matching";
     const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = PassendePayload;
     type Output = Passende;
     async fn handle(p: PassendePayload, ctx: &mut Ctx) -> Result<Passende, Error> {
@@ -1959,7 +1957,6 @@ impl Command for Loesen {
     const NAME: &'static str = "bank_transaction.unassign";
     const DESCRIPTION: &'static str = "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = UmsatzId;
     type Output = Geloest;
     async fn handle(p: UmsatzId, ctx: &mut Ctx) -> Result<Geloest, Error> {
@@ -2057,7 +2054,6 @@ impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
     const DESCRIPTION: &'static str = "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    const IDEMPOTENT: bool = true;
     type Payload = KlaerenPayload;
     type Output = Geklaert;
     async fn handle(p: KlaerenPayload, ctx: &mut Ctx) -> Result<Geklaert, Error> {

@@ -187,7 +187,6 @@ impl Command for Anlegen {
     const NAME: &'static str = "mandant.create";
     const DESCRIPTION: &'static str = "Create a Mandant of one Mandantenart; you become its Inhaber.";
     const SCOPE: Scope = Scope::Account;
-    const IDEMPOTENT: bool = true;
     type Payload = AnlegenPayload;
     type Output = Angelegt;
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Angelegt, Error> {
