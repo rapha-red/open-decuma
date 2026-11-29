@@ -130,10 +130,37 @@ fn columns(payload: &mut Value, c: &decuma_commands::liste::Spalten) {
     }
 }
 
+/// Payloads that other tools nest are named there, not repeated: a client loads a tool whole when
+/// it finds it, and the capture of a Beleg is the largest shape, nested in several tools.
+const NAMED: &[&str] = &["buchung.record"];
+
+/// Replaces each subschema of `v` that is one of `shapes` (ignoring its description) by its name.
+fn name_shapes(v: &mut Value, shapes: &[(&str, Value)]) {
+    let strip = |v: &Value| {
+        let mut o = v.as_object()?.clone();
+        o.remove("description");
+        Some(o)
+    };
+    if let Some((tool, _)) = shapes.iter().find(|(_, s)| v.is_object() && strip(v) == strip(s)) {
+        let own = v["description"].as_str().map(|d| format!("{d} ")).unwrap_or_default();
+        *v = json!({ "type": "object", "description": format!("{own}The payload of the tool {} (its input schema), not repeated here.", tool_name(tool)) });
+        return;
+    }
+    match v {
+        Value::Object(o) => o.values_mut().for_each(|x| name_shapes(x, shapes)),
+        Value::Array(a) => a.iter_mut().for_each(|x| name_shapes(x, shapes)),
+        _ => {}
+    }
+}
+
 /// The tools for the Commands and queries a program reaches, restricted to `visible` when given.
 /// What every Command tool shares (rationale, dry_run, origin) is explained once, in the server's
 /// instructions ([`INSTRUCTIONS`]); each tool names it only.
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
+    let shapes: Vec<(&str, Value)> = NAMED
+        .iter()
+        .filter_map(|n| Some((*n, compact(inline_schema(registry.get(n)?.payload_schema)))))
+        .collect();
     registry
         .iter()
         .filter(|e| offered(e))
@@ -143,6 +170,8 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
             if let Some(c) = e.columns {
                 columns(&mut payload, c);
             }
+            let andere: Vec<(&str, Value)> = shapes.iter().filter(|(n, _)| *n != e.name).cloned().collect();
+            name_shapes(&mut payload, &andere);
             let mut properties = json!({ "payload": payload });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
