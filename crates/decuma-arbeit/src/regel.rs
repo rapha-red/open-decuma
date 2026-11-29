@@ -393,15 +393,22 @@ impl Command for Aendern {
     type Payload = AendernPayload;
     type Output = Regel;
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
-        lesen(ctx, p.regel_id).await?;
+        let alt = lesen(ctx, p.regel_id).await?;
         p.regel.pruefen(&ctx.registry.clone())?;
         crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
         im_rahmen(ctx, &p.regel).await?;
-        // Whoever changes it becomes a co-owner: it acts with the lesser rights.
-        let geaendert_von = decuma_mandant::richtlinie::handelnder(ctx).await?;
+        // Whoever changes what it does (action or condition) becomes a co-owner: it acts with the
+        // lesser rights. A new name or trigger leaves the owners as they are.
+        let geaendert_von = if json!(alt.regel.aktion) != json!(p.regel.aktion)
+            || json!(alt.regel.bedingung) != json!(p.regel.bedingung)
+        {
+            decuma_mandant::richtlinie::handelnder(ctx).await?
+        } else {
+            None
+        };
         sqlx::query(
             "update regel set name = $2, art = $3, ausloeser = $4, bedingung = $5, aktion = $6, geaendert_am = $7,
-               geaendert_von = $8,
+               geaendert_von = coalesce($8, geaendert_von),
                pausiert_grund = case when pausiert_grund = 'schleife' then 'von_hand' else pausiert_grund end
              where id = $1",
         )

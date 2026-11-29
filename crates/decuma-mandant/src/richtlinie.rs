@@ -436,7 +436,8 @@ pub async fn lohn_verborgen_fuer(
 /// Every payroll row of the Mandant, whatever the Actor may see: the filter for a recipient
 /// without "Sieht Lohn" whose rows are not read through a context (a webhook). Bank lines count
 /// when linked to a payroll Buchung or when their other side is the account an employee's net
-/// wages go to (also before they are linked).
+/// wages go to or went to (a debit to any IBAN stored for an employee, compared without spaces
+/// and case; also before it is linked).
 pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     // The recursive part is estimated far too large; compiling it (JIT) cost 100 times the run.
     sqlx::query("set local jit = off").execute(&mut *db).await?;
@@ -455,8 +456,9 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
              where not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = z.id)
            union
            select b.id, date_trunc('month', b.buchungstag)::date from bankumsatz b
-             where b.iban in (select distinct on (k.arbeitnehmer_id) k.iban from arbeitnehmer_bankverbindung k
-                              order by k.arbeitnehmer_id, k.angelegt_am desc)
+             where b.betrag < 0
+               and upper(replace(b.iban, ' ', '')) in
+                   (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null)
          ), alle(id, monat, art) as (
            select id, monat, art from h
            union all select beleg_id, monat, 'lauf' from lohnlauf

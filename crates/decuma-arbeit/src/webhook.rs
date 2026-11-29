@@ -365,14 +365,20 @@ impl Command for Aendern {
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Webhook, Error> {
         let w = lesen(ctx, p.webhook_id).await?;
         crate::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
-        let url = p.url.unwrap_or(w.url);
-        let ereignisse = p.ereignisse.unwrap_or(w.ereignisse);
+        let url = p.url.unwrap_or(w.url.clone());
+        let ereignisse = p.ereignisse.unwrap_or(w.ereignisse.clone());
         typen_pruefen(&ereignisse)?;
         ziel(&netz(ctx), &url).await?;
-        // Whoever changes it becomes a co-owner: it delivers with the lesser rights.
-        let geaendert_von = decuma_mandant::richtlinie::handelnder(ctx).await?;
+        // Whoever changes where it delivers or what (URL, event types) becomes a co-owner: it
+        // delivers with the lesser rights. A new description leaves the owners as they are.
+        let geaendert_von = if url != w.url || ereignisse != w.ereignisse {
+            decuma_mandant::richtlinie::handelnder(ctx).await?
+        } else {
+            None
+        };
         sqlx::query(
-            "update webhook set url = $2, ereignisse = $3, beschreibung = $4, geaendert_von = $5 where id = $1",
+            "update webhook set url = $2, ereignisse = $3, beschreibung = $4,
+               geaendert_von = coalesce($5, geaendert_von) where id = $1",
         )
         .bind(p.webhook_id)
         .bind(&url)
