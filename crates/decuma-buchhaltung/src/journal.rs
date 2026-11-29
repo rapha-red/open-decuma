@@ -2004,27 +2004,28 @@ type ZeileVoll = (
 /// the Begründung of the log: payroll rows only with "Sieht Lohn" (`richtlinie::lohn_verborgen`).
 pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>, Error> {
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-    let mut alle = alle_buchungen(ctx, nur).await?;
+    let mut alle = alle_buchungen(ctx, nur.map(|id| vec![id])).await?;
     alle.retain(|b| !verborgen.contains_key(&b.buchung_id));
     Ok(alle)
 }
 
-/// Every Buchung of the Mandant (or one), payroll included: only for what aggregates them.
-async fn alle_buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>, Error> {
+/// Every Buchung of the Mandant (or those named), payroll included: only for what aggregates
+/// them, or for ids the caller filtered already.
+async fn alle_buchungen(ctx: &mut Ctx, nur: Option<Vec<Uuid>>) -> Result<Vec<Buchung>, Error> {
     let rows: Vec<BuchungRow> = sqlx::query_as(
         "select id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id, erstellt_am, actor
-         from buchung where ($1::uuid is null or id = $1) order by betrieb_id, nummer",
+         from buchung where ($1::uuid[] is null or id = any($1)) order by betrieb_id, nummer",
     )
-    .bind(nur)
+    .bind(&nur)
     .fetch_all(ctx.db())
     .await?;
     let zeilen: Vec<ZeileVoll> = sqlx::query_as(
         "select buchung_id, pos, konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, meldedatum,
                 bei_zahlung, leistung_meldedatum, kostenstelle_id,
                 exists(select 1 from buchung_generalumkehr g where g.buchung_id = buchungszeile.buchung_id)
-             from buchungszeile where ($1::uuid is null or buchung_id = $1) order by buchung_id, pos",
+             from buchungszeile where ($1::uuid[] is null or buchung_id = any($1)) order by buchung_id, pos",
     )
-    .bind(nur)
+    .bind(&nur)
     .fetch_all(ctx.db())
     .await?;
     let belege: Vec<(Uuid, Uuid, i64, Option<String>)> = sqlx::query_as(
@@ -2032,15 +2033,17 @@ async fn alle_buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>
            (select d.felder->'rechnungsnummer'->>'wert' from belegdaten d where d.beleg_id = b.id
              order by d.erfasst_am desc, d.nr desc limit 1)
          from buchung_beleg bb join beleg b on b.id = bb.beleg_id
-         where ($1::uuid is null or bb.buchung_id = $1) order by bb.hinzugefuegt_am, b.nummer",
+         where ($1::uuid[] is null or bb.buchung_id = any($1)) order by bb.hinzugefuegt_am, b.nummer",
     )
-    .bind(nur)
+    .bind(&nur)
     .fetch_all(ctx.db())
     .await?;
     let log: Vec<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "select result->>'buchung_id', result->>'storno_id', begruendung from command_log
-         where begruendung is not null and (result ? 'buchung_id' or result ? 'storno_id')",
+         where begruendung is not null and (result ? 'buchung_id' or result ? 'storno_id')
+           and ($1::text[] is null or result->>'buchung_id' = any($1) or result->>'storno_id' = any($1))",
     )
+    .bind(nur.as_ref().map(|n| n.iter().map(Uuid::to_string).collect::<Vec<_>>()))
     .fetch_all(ctx.db())
     .await?;
     let mut begruendung: BTreeMap<String, String> = BTreeMap::new();
@@ -2066,11 +2069,25 @@ async fn alle_buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>
     .await?;
     let storniert: BTreeMap<Uuid, Uuid> = verweise.iter().filter_map(|(s, _, id)| s.map(|s| (s, *id))).collect();
     let korrigiert: BTreeMap<Uuid, Uuid> = verweise.iter().filter_map(|(_, k, id)| k.map(|k| (k, *id))).collect();
+    // By Buchung once, not a scan of every line per Buchung (#226).
+    let mut zeilen_von: std::collections::HashMap<Uuid, Vec<&ZeileVoll>> = Default::default();
+    for z in &zeilen {
+        zeilen_von.entry(z.0).or_default().push(z);
+    }
+    let mut belege_von: std::collections::HashMap<Uuid, Vec<BelegKurz>> = Default::default();
+    for (b, beleg_id, nummer, rn) in belege {
+        belege_von.entry(b).or_default().push(BelegKurz {
+            beleg_id,
+            nummer,
+            rechnungsnummer: rn,
+        });
+    }
     let mut out = Vec::new();
     for (id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id, erstellt_am, actor) in rows {
-        let z: Vec<Buchungszeile> = zeilen
-            .iter()
-            .filter(|z| z.0 == id)
+        let z: Vec<Buchungszeile> = zeilen_von
+            .get(&id)
+            .into_iter()
+            .flatten()
             .map(
                 |(_, pos, konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks, gu)| Buchungszeile {
                     pos: *pos,
@@ -2103,15 +2120,7 @@ async fn alle_buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>
             korrektur_von,
             korrigiert_durch: korrigiert.get(&id).copied(),
             zeilen: z,
-            belege: belege
-                .iter()
-                .filter(|b| b.0 == id)
-                .map(|(_, beleg_id, nummer, rn)| BelegKurz {
-                    beleg_id: *beleg_id,
-                    nummer: *nummer,
-                    rechnungsnummer: rn.clone(),
-                })
-                .collect(),
+            belege: belege_von.remove(&id).unwrap_or_default(),
             vorgang_id,
             erstellt_am,
             actor,
@@ -2206,6 +2215,109 @@ struct CsvZeile {
 
 pub struct JournalListe;
 
+fn journal_zeile(b: Buchung) -> JournalZeile {
+    let mut such: Vec<String> = b.zeilen.iter().map(|z| z.betrag.to_string()).collect();
+    such.extend(b.belege.iter().map(|x| x.nummer.to_string()));
+    such.extend(b.belege.iter().filter_map(|x| x.rechnungsnummer.clone()));
+    JournalZeile {
+        konto: b.zeilen.iter().map(|z| z.konto.clone()).collect(),
+        suchtext: such.join(" "),
+        buchung: b,
+    }
+}
+
+/// One page of the Journal, filtered, sorted, counted and summed in the database, with the same
+/// rows, order and sums as the list in memory: payroll hidden from who may not see it, the filters
+/// konto (any line), betrieb_id and kind, the time range, sorting by number or date with the order
+/// of the Journal (Betrieb, number) between equal values.
+async fn journal_seite(q: Listenabfrage, ctx: &mut Ctx) -> Result<Journal, Error> {
+    q.auswahl::<Value>(&[], &JOURNAL)?;
+    let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+        .await?
+        .into_keys()
+        .collect();
+    let konto = q.filter.get("konto").cloned();
+    let betriebe: Option<Vec<Uuid>> = q
+        .filter
+        .get("betrieb_id")
+        .map(|v| v.iter().filter_map(|b| b.parse().ok()).collect());
+    let art = q.filter.get("kind").cloned();
+    const WO: &str =
+        "not (b.id = any($1)) and ($2::date is null or b.datum >= $2) and ($3::date is null or b.datum <= $3)
+        and ($4::text[] is null or b.id = any(array(select k.buchung_id from buchungszeile k where k.konto = any($4))))
+        and ($5::uuid[] is null or b.betrieb_id = any($5))
+        and ($6::text[] is null or (case when b.storno_von is null then 'buchung' else 'storno' end) = any($6))";
+    let ordnung = match q.sortierung.as_deref() {
+        None => "b.betrieb_id, b.nummer",
+        Some("number") => "b.nummer, b.betrieb_id",
+        Some("-number") => "b.nummer desc, b.betrieb_id",
+        Some("date") => "b.datum, b.betrieb_id, b.nummer",
+        _ => "b.datum desc, b.betrieb_id, b.nummer",
+    };
+    let pro_seite = q.pro_seite.unwrap_or(50).clamp(1, 500);
+    let seite = q.seite.unwrap_or(1).max(1);
+    let (gesamt, alle): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select count(*) filter (where {WO}), count(*) filter (where not (b.id = any($1))) from buchung b"
+    )))
+    .bind(&verborgen)
+    .bind(q.von)
+    .bind(q.bis)
+    .bind(&konto)
+    .bind(&betriebe)
+    .bind(&art)
+    .fetch_one(ctx.db())
+    .await?;
+    let (soll, haben): (Betrag, Betrag) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select coalesce(sum(z.betrag) filter (where z.seite = 'soll'), 0), coalesce(sum(z.betrag) filter (where z.seite = 'haben'), 0)
+         from buchung b join buchungszeile z on z.buchung_id = b.id
+         where {WO} and ($4::text[] is null or z.konto = any($4))"
+    )))
+    .bind(&verborgen)
+    .bind(q.von)
+    .bind(q.bis)
+    .bind(&konto)
+    .bind(&betriebe)
+    .bind(&art)
+    .fetch_one(ctx.db())
+    .await?;
+    let ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select b.id from buchung b where {WO} order by {ordnung} limit $7 offset $8"
+    )))
+    .bind(&verborgen)
+    .bind(q.von)
+    .bind(q.bis)
+    .bind(&konto)
+    .bind(&betriebe)
+    .bind(&art)
+    .bind(i64::from(pro_seite))
+    .bind(i64::from(seite - 1) * i64::from(pro_seite))
+    .fetch_all(ctx.db())
+    .await?;
+    let mut gelesen: BTreeMap<Uuid, Buchung> = alle_buchungen(ctx, Some(ids.clone()))
+        .await?
+        .into_iter()
+        .map(|b| (b.buchung_id, b))
+        .collect();
+    Ok(Journal {
+        liste: Liste {
+            zeilen: ids
+                .iter()
+                .filter_map(|id| gelesen.remove(id))
+                .map(journal_zeile)
+                .collect(),
+            gesamt: gesamt as usize,
+            alle: alle as usize,
+            seite,
+            pro_seite,
+            csv: None,
+            datei: None,
+        },
+        soll,
+        haben,
+        saldo: soll - haben,
+    })
+}
+
 impl Command for JournalListe {
     const NAME: &'static str = "journal.list";
     const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.";
@@ -2214,20 +2326,11 @@ impl Command for JournalListe {
     type Output = Journal;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Journal, Error> {
         betrieb(ctx, None).await?;
-        let zeilen: Vec<JournalZeile> = buchungen(ctx, None)
-            .await?
-            .into_iter()
-            .map(|b| {
-                let mut such: Vec<String> = b.zeilen.iter().map(|z| z.betrag.to_string()).collect();
-                such.extend(b.belege.iter().map(|x| x.nummer.to_string()));
-                such.extend(b.belege.iter().filter_map(|x| x.rechnungsnummer.clone()));
-                JournalZeile {
-                    konto: b.zeilen.iter().map(|z| z.konto.clone()).collect(),
-                    suchtext: such.join(" "),
-                    buchung: b,
-                }
-            })
-            .collect();
+        // One page in the database; the text search and the export read every row (#226).
+        if q.format == Format::Json && q.text.as_deref().is_none_or(|t| t.is_empty()) {
+            return journal_seite(q, ctx).await;
+        }
+        let zeilen: Vec<JournalZeile> = buchungen(ctx, None).await?.into_iter().map(journal_zeile).collect();
         let konto_filter = q.filter.get("konto").cloned();
         let (_, idx) = q.auswahl(&zeilen, &JOURNAL)?;
         let (mut soll, mut haben) = (Betrag::ZERO, Betrag::ZERO);
