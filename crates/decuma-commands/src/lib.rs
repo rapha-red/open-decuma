@@ -919,10 +919,9 @@ pub fn commands() -> Vec<Entry> {
 pub struct Services(std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>);
 
 /// How the installation's services look in a dry run ([`Executor::dry_run`]): the server registers
-/// one that swaps every port with an outside effect (mail, reading, decision, bank, USt-IdNr.
-/// confirmation, transmission) for a form that sends nothing. An installation that registers a
-/// port of its own with an outside effect registers its own function too. Without it, a dry run is
-/// refused.
+/// one that keeps only the services it knows to be safe and swaps mail and transmission for a form
+/// that sends nothing; every other service is absent. An installation with services of its own
+/// registers its own function too. Without it, a dry run is refused.
 #[derive(Clone, Copy)]
 pub struct DryRunServices(pub fn(&Services) -> Services);
 
@@ -930,6 +929,14 @@ impl Services {
     /// Without the service of type `T` (a dry run takes a port away).
     pub fn without<T: 'static>(mut self) -> Self {
         self.0.remove(&std::any::TypeId::of::<T>());
+        self
+    }
+    /// With the service of type `T` from `from`, if it has one (a dry run keeps what it knows).
+    pub fn copy<T: 'static>(mut self, from: &Services) -> Self {
+        let id = std::any::TypeId::of::<T>();
+        if let Some(s) = from.0.get(&id) {
+            self.0.insert(id, s.clone());
+        }
         self
     }
     pub fn with<T: Send + Sync + 'static>(mut self, service: T) -> Self {
@@ -1543,11 +1550,11 @@ impl Executor {
             chain::lock(&mut tx, call.target).await?;
         }
         let payload = redact(&call.payload, entry.secret);
-        if let Some(first) = wiederholung(&mut tx, entry, call, &payload).await? {
-            return Ok(first);
-        }
         if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await? == Decision::AskHuman {
             return Err(needs_confirmation(entry, &call.payload));
+        }
+        if let Some(first) = wiederholung(&mut tx, entry, call).await? {
+            return Ok(first);
         }
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
@@ -1574,7 +1581,9 @@ impl Executor {
                     begruendung: call.begruendung.as_deref(),
                     origin: call.origin.as_ref(),
                 },
-                call.idempotency_key.as_deref(),
+                call.idempotency_key
+                    .as_deref()
+                    .map(|k| (k, payload_hash(k, &call.payload))),
             )
             .await?;
             outbox::insert(&mut tx, target, log_seq, now, events).await?;
@@ -1620,8 +1629,9 @@ impl Executor {
     /// dry-run form ([`DryRunServices`]: no mail, no provider call, no transmission). Nothing is
     /// logged, no Event or confirmation is written, no idempotency key is used. The answer is a
     /// [`surface::Pruefung`]: what executing would answer now, with the handler's `output` (its
-    /// warnings inside) or its refusal. When the policy asks a person, the handler still runs, so
-    /// the answer says `braucht_menschen` and what the confirmed Command would do or refuse.
+    /// warnings inside) or its refusal. When the policy asks a person, the answer is
+    /// `braucht_menschen` with where to confirm, and no `output`. A read-only Command
+    /// (`NUR_LESEND`: its output is its effect, an export) has no dry run.
     pub async fn dry_run(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
         // Sign-in and registration count failed attempts; a dry run must not bypass that.
@@ -1640,6 +1650,19 @@ impl Executor {
             .next("Execute it without dry_run.")
             .next_de("Führe ihn ohne dry_run aus."));
         }
+        // A read-only Command's output is its effect (an export): only executing hands it out, logged.
+        if entry.nur_lesend {
+            return Err(Error::new(
+                Code::Validation,
+                format!("{} has no dry run: what it returns is its result", entry.name),
+            )
+            .de(format!(
+                "{} hat keinen Probelauf: was er zurückgibt, ist sein Ergebnis.",
+                entry.name
+            ))
+            .next("Execute it without dry_run.")
+            .next_de("Führe ihn ohne dry_run aus."));
+        }
         if let Some(o) = &call.origin {
             origin_pruefen(o)?;
         }
@@ -1653,7 +1676,6 @@ impl Executor {
         })?;
         let services = Arc::new((dry.0)(&self.services));
         let now = truncate(self.clock.now());
-        let mut nachfrage = None;
         let res = async {
             let mut tx = begin(&self.pool, call.target).await?;
             let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
@@ -1661,12 +1683,12 @@ impl Executor {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
             chain::lock(&mut tx, call.target).await?;
-            let payload = redact(&call.payload, entry.secret);
-            if let Some(first) = wiederholung(&mut tx, entry, &call, &payload).await? {
-                return Ok(first);
-            }
+            // Held for a person: the verdict only, never what the handler would return.
             if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await? == Decision::AskHuman {
-                nachfrage = Some(needs_confirmation(entry, &call.payload));
+                return Err(needs_confirmation(entry, &call.payload));
+            }
+            if let Some(first) = wiederholung(&mut tx, entry, &call).await? {
+                return Ok(first);
             }
             let mut ctx = self.ctx(tx, &call, now, services, true);
             let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
@@ -1678,7 +1700,7 @@ impl Executor {
         .await;
         tracing::info!(command = entry.name, actor = call.actor.kind(), "dry run");
         let sprache = call.sprache;
-        let pruefung = |e: &Error, output| surface::Pruefung {
+        let pruefung = |e: &Error, output: Option<Value>| surface::Pruefung {
             ergebnis: if e.code == Code::NeedsHuman {
                 surface::Ergebnis::BrauchtMenschen
             } else {
@@ -1690,9 +1712,8 @@ impl Executor {
             next_step: Some(e.next_step(sprache).into()).filter(|s: &String| !s.is_empty()),
             output,
         };
-        let p = match (res, nachfrage) {
-            (Ok(out), Some(n)) => pruefung(&n, Some(out)),
-            (Ok(out), None) => surface::Pruefung {
+        let p = match res {
+            Ok(out) => surface::Pruefung {
                 ergebnis: surface::Ergebnis::Ausfuehrbar,
                 freigabeklasse: entry.freigabeklasse,
                 code: None,
@@ -1700,7 +1721,7 @@ impl Executor {
                 next_step: None,
                 output: Some(out),
             },
-            (Err(e), _) => pruefung(&e, None),
+            Err(e) => pruefung(&e, None),
         };
         serde_json::to_value(p).map_err(internal)
     }
@@ -2096,14 +2117,21 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
     out
 }
 
-/// Idempotency (step 2 of execution): the first result of this key for this Command and Actor, a
-/// conflict when the key came with another payload, a refusal when the Command takes no key.
-async fn wiederholung(
-    tx: &mut PgConnection,
-    entry: &Entry,
-    call: &Call,
-    payload: &Value,
-) -> Result<Option<Value>, Error> {
+/// The hash idempotency compares: SHA-256 over the key and the unredacted payload (RFC 8785), so
+/// another secret field under the same key is another payload. Stored with the log entry only.
+pub(crate) fn payload_hash(key: &str, payload: &Value) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(key.as_bytes());
+    h.update([0]);
+    h.update(serde_jcs::to_vec(payload).expect("canonical JSON"));
+    h.finalize().to_vec()
+}
+
+/// Idempotency (after the checks, before the handler): the first result of this key for this
+/// Command and Actor, a conflict when the key came with another payload, a refusal when the
+/// Command takes no key.
+async fn wiederholung(tx: &mut PgConnection, entry: &Entry, call: &Call) -> Result<Option<Value>, Error> {
     let Some(key) = &call.idempotency_key else {
         return Ok(None);
     };
@@ -2117,8 +2145,8 @@ async fn wiederholung(
         .next("Send the call without the Idempotency-Key header, or signed in.")
         .next_de("Sende den Aufruf ohne den Header Idempotency-Key oder angemeldet."));
     }
-    let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select payload, result from {prefix}command_log
+    let first: Option<(Value, Value, Option<Vec<u8>>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select payload, result, payload_hash from {prefix}command_log
          where {col} = $1 and command = $2 and idempotency_key = $3 and actor = $4"
     )))
     .bind(call.target.id())
@@ -2127,9 +2155,14 @@ async fn wiederholung(
     .bind(sqlx::types::Json(&call.actor))
     .fetch_optional(&mut *tx)
     .await?;
+    let gleich = |logged: &Value, hash: &Option<Vec<u8>>| match hash {
+        Some(h) => *h == payload_hash(key, &call.payload),
+        // An entry from before the hash was stored.
+        None => *logged == redact(&call.payload, entry.secret),
+    };
     match first {
         None => Ok(None),
-        Some((first_payload, result)) if first_payload == *payload => Ok(Some(wiederholt(result, call.sprache))),
+        Some((logged, result, hash)) if gleich(&logged, &hash) => Ok(Some(wiederholt(result, call.sprache))),
         Some(_) => Err(Error::new(
             Code::IdempotencyConflict,
             "the idempotency key was used with another payload",

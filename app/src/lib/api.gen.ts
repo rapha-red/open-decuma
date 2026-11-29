@@ -11419,7 +11419,8 @@ export interface components {
             next_step?: string | null;
             /**
              * @description Only in the dry run of a Command (`dry_run: true`): what its handler returned, with its
-             *     `warnings`, in a transaction rolled back after it; absent when it was refused.
+             *     `warnings`, in a transaction rolled back after it; absent when it was refused or needs a
+             *     person.
              */
             output?: unknown;
             result: components["schemas"]["BefehlPruefenErgebnis"];

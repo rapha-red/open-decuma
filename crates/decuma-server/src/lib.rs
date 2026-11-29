@@ -310,10 +310,11 @@ impl Clock for SystemClock {
     }
 }
 
-/// The services of a dry run (`dry_run: true`): mail is accepted and not sent, a transmission is
-/// handed over as by hand and not sent, and the ports that ask a provider (reading, decision,
-/// Hinweise, bank, USt-IdNr. confirmation) are taken away, so the handler answers as without
-/// one. Everything else (storage reads, settings, the clock zone) stays.
+/// The services of a dry run (`dry_run: true`), failing closed: only the services listed here,
+/// known to have no outside effect (settings, the clock zone, the Belegablage, whose writes skip a
+/// dry run), stay; mail is accepted and not sent; a transmission is handed over as by hand and not
+/// sent. Every other service is absent (the reading, decision, Hinweis, bank, USt-IdNr. and push
+/// ports, deleting objects, a service an embedding build adds), so a handler answers as without it.
 pub fn dry_run_services(s: &Services) -> Services {
     struct Ungesendet(bool);
     impl Post for Ungesendet {
@@ -350,13 +351,21 @@ pub fn dry_run_services(s: &Services) -> Services {
             })
         }
     }
-    let mut d = s
-        .clone()
-        .without::<Lesung>()
-        .without::<decuma_ports::Entscheidung>()
-        .without::<decuma_ports::Hinweisquelle>()
-        .without::<decuma_ports::bank::Bank>()
-        .without::<decuma_ports::UstIdPruefung>();
+    let mut d = Services::default()
+        .copy::<decuma_commands::zeitzone::Zeitzone>(s)
+        .copy::<decuma_buchhaltung::Grenzen>(s)
+        .copy::<decuma_arbeit::webhook::Netz>(s)
+        .copy::<decuma_arbeit::eingang::EmailEmpfang>(s)
+        .copy::<decuma_commands::tresor::Tresor>(s)
+        .copy::<decuma_abschluss::VortragAusErklaerung>(s)
+        .copy::<decuma_belege::Ablage>(s)
+        .copy::<decuma_mandant::Einstellungen>(s)
+        .copy::<Mcp>(s)
+        .copy::<decuma_mandant::TotpEchtzeit>(s)
+        .copy::<decuma_mandant::fristen::WeitereFristen>(s)
+        .copy::<decuma_mandant::fristen::Fristanpassungen>(s)
+        .copy::<decuma_mandant::Registrierung>(s)
+        .copy::<Version>(s);
     if let Ok(p) = s.get::<Postausgang>() {
         d = d.with(Postausgang(Arc::new(Ungesendet(p.0.zustellt()))));
     }
@@ -1520,6 +1529,23 @@ fn weitere_fristen(
 fn dev_prints_the_account_of_its_own_seed() {
     assert_eq!(seed_zugang("muster-gmbh").unwrap().0, "erika.muster@example.com");
     assert_eq!(seed_zugang("muster-haushalt").unwrap().0, "max.mustermann@example.com");
+}
+
+#[cfg(test)]
+mod dry_run_tests {
+    use super::*;
+
+    /// Fails closed: a service the dry run does not know is not there, a known one stays.
+    #[test]
+    fn dry_run_keeps_only_the_services_it_knows() {
+        struct Unbekannt;
+        let s = Services::default()
+            .with(Unbekannt)
+            .with(decuma_mandant::Registrierung::Offen);
+        let d = dry_run_services(&s);
+        assert!(d.get::<Unbekannt>().is_err());
+        assert!(d.get::<decuma_mandant::Registrierung>().is_ok());
+    }
 }
 
 #[cfg(test)]

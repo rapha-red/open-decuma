@@ -134,6 +134,42 @@ impl Command for BeispielInnen {
     }
 }
 
+/// A read-only Command whose output is the effect (an export).
+struct BeispielLesen;
+impl Command for BeispielLesen {
+    const NAME: &'static str = "beispiel.lesen";
+    const DESCRIPTION: &'static str = "Sample read-only Command.";
+    const NUR_LESEND: bool = true;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "export": "alle Zeilen" }))
+    }
+}
+
+/// A query over both Mandanten, like the Kanzlei list: it switches `ctx.target` and memoises a
+/// value per Mandant.
+struct BeispielMemo;
+impl Command for BeispielMemo {
+    const NAME: &'static str = "beispiel.memo";
+    const DESCRIPTION: &'static str = "Sample query that switches its target.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Account;
+    type Payload = Leer;
+    type Output = Vec<String>;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<String>, Error> {
+        let mut out = vec![];
+        for m in [A, B] {
+            ctx.target = Target::Mandant(m);
+            if ctx.memo::<String>("stand").is_none() {
+                ctx.memo_put("stand".into(), m.to_string());
+            }
+            out.push((*ctx.memo::<String>("stand").unwrap()).clone());
+        }
+        Ok(out)
+    }
+}
+
 /// Allows everything for everyone; only a human is the Inhaber.
 struct AllowAll;
 impl Policy for AllowAll {
@@ -220,13 +256,15 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielInstallation>(),
         entry::<BeispielInstallationAbfrage>(),
         entry::<BeispielInnen>(),
+        entry::<BeispielLesen>(),
+        entry::<BeispielMemo>(),
     ]);
     let exec = Executor {
         registry: Arc::new(Registry::new(entries, &[], &[])),
         pool: decuma_store::connect_with(db.app.clone()).await.unwrap(),
         clock: clock.clone(),
         policy,
-        services: Default::default(),
+        services: Arc::new(Services::default().with(DryRunServices(|s| s.clone()))),
     };
     H { db, exec, clock, admin }
 }
@@ -299,8 +337,65 @@ async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
     );
     assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
     c.payload = json!({ "amount": "200.00", "text": "Büromaterial" });
+    assert_eq!(
+        h.exec.execute(c.clone()).await.unwrap_err().code,
+        Code::IdempotencyConflict
+    );
+    // A secret field is redacted in the log, yet another secret under the same key is another payload.
+    c.idempotency_key = Some("k2".into());
+    c.payload = json!({ "amount": "100.00", "text": "Büromaterial", "secret": "erstes" });
+    h.exec.execute(c.clone()).await.unwrap();
+    c.payload["secret"] = json!(SECRET);
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::IdempotencyConflict);
-    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 2);
+    h.db.drop().await.unwrap();
+}
+
+/// A repeated key is answered only after the checks: an Actor the policy no longer lets through
+/// gets no stored result.
+#[tokio::test]
+async fn idempotency_replay_comes_after_the_policy() {
+    let mut h = setup(Arc::new(AllowAll)).await;
+    let mut c = buchen(A, "100.00");
+    (c.actor, c.idempotency_key) = (Actor::Agent { id: Uuid::new_v4() }, Some("k1".into()));
+    h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = Arc::new(HumansOnly);
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
+    h.db.drop().await.unwrap();
+}
+
+/// A dry run never hands out what executing would log: a read-only Command's output is its effect
+/// (an export), and a Command the policy holds for a person shows the verdict only.
+#[tokio::test]
+async fn dry_run_hands_out_no_output_of_a_read_only_or_held_command() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    let a = Target::Mandant(A);
+    let e = h
+        .exec
+        .dry_run(call(human(), a, "beispiel.lesen", json!({})))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, Code::Validation, "{e:?}");
+    assert!(!e.next_step(Default::default()).is_empty());
+    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let mut c = buchen(A, "100.00");
+    c.actor = agent;
+    let p = h.exec.dry_run(c).await.unwrap();
+    assert_eq!(p["result"], "braucht_menschen", "{p}");
+    assert!(p.get("output").is_none(), "{p}");
+    h.db.drop().await.unwrap();
+}
+
+/// Ctx::memo is per Mandant: a query that switches its target never reads another Mandant's value.
+#[tokio::test]
+async fn memo_of_a_query_over_two_mandanten_is_per_mandant() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    let r = h
+        .exec
+        .query(call(human(), Target::Account(KONTO), "beispiel.memo", json!({})))
+        .await
+        .unwrap();
+    assert_eq!(r, json!([A.to_string(), B.to_string()]));
     h.db.drop().await.unwrap();
 }
 
