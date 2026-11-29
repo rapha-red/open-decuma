@@ -3164,7 +3164,7 @@ impl Command for RueckfrageBeantworten {
             );
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
-            crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang).await?;
+            crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang, &p.inputs).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;
