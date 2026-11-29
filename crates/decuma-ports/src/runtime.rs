@@ -24,6 +24,19 @@ pub struct RuntimeEvent {
     pub at: chrono::DateTime<chrono::Utc>,
 }
 
+/// Who or what a call comes from beyond its Actor, set by the caller (an automation, an
+/// integration): stored and hashed with the log entry, shown and filtered in the Verlauf.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Origin {
+    /// What kind of caller, 1 to 40 of `a-z`, `0-9` and `_` (for example `automation`, `integration`).
+    pub kind: String,
+    /// The caller's own id of it, 1 to 200 characters.
+    pub id: String,
+    /// The name a person reads in the Verlauf, 1 to 120 characters.
+    pub display_name: String,
+}
+
 /// A Command the runtime issues. `rationale` is the Begründung stored in the Verlauf; a Command
 /// without one is refused.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -34,6 +47,10 @@ pub struct ToolCall {
     /// For a Command that takes one: a repeated key returns the first result.
     #[serde(default)]
     pub idempotency_key: Option<String>,
+    /// What the call comes from beyond the Agent (the runtime's own automation), shown as the
+    /// Agent's name in the Verlauf.
+    #[serde(default)]
+    pub origin: Option<Origin>,
 }
 
 /// A refusal as the command layer gives it: its code, detail and next step.

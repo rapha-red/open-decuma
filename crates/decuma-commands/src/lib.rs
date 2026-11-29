@@ -1307,38 +1307,24 @@ impl Policy for HumansOnly {
     }
 }
 
-/// Who or what a call comes from beyond its Actor, set by the caller (an automation, an
-/// integration): stored and hashed with the log entry, shown and filtered in the Verlauf.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Origin {
-    /// What kind of caller, 1 to 40 of `a-z`, `0-9` and `_` (for example `automation`, `integration`).
-    pub kind: String,
-    /// The caller's own id of it, 1 to 200 characters.
-    pub id: String,
-    /// The name a person reads in the Verlauf, 1 to 120 characters.
-    pub display_name: String,
-}
+pub use decuma_ports::runtime::Origin;
 
-impl Origin {
-    /// Refuses an origin outside the limits above (`validation`).
-    pub fn pruefen(&self) -> Result<(), Error> {
-        let text =
-            |t: &str, max: usize| !t.trim().is_empty() && t.chars().count() <= max && !t.chars().any(char::is_control);
-        let kind = !self.kind.is_empty()
-            && self.kind.len() <= 40
-            && self
-                .kind
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-        if kind && text(&self.id, 200) && text(&self.display_name, 120) {
-            return Ok(());
-        }
-        Err(validation(
-            "origin: kind is 1 to 40 of a-z, 0-9 and _, id 1 to 200 and display_name 1 to 120 characters without control characters",
-            "origin: kind hat 1 bis 40 Zeichen aus a-z, 0-9 und _, id 1 bis 200 und display_name 1 bis 120 Zeichen ohne Steuerzeichen.",
-        ))
+/// Refuses an origin outside the limits of [`Origin`] (`validation`).
+pub fn origin_pruefen(o: &Origin) -> Result<(), Error> {
+    let text =
+        |t: &str, max: usize| !t.trim().is_empty() && t.chars().count() <= max && !t.chars().any(char::is_control);
+    let kind = !o.kind.is_empty()
+        && o.kind.len() <= 40
+        && o.kind
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if kind && text(&o.id, 200) && text(&o.display_name, 120) {
+        return Ok(());
     }
+    Err(validation(
+        "origin: kind is 1 to 40 of a-z, 0-9 and _, id 1 to 200 and display_name 1 to 120 characters without control characters",
+        "origin: kind hat 1 bis 40 Zeichen aus a-z, 0-9 und _, id 1 bis 200 und display_name 1 bis 120 Zeichen ohne Steuerzeichen.",
+    ))
 }
 
 /// One call of a Command or query.
@@ -1423,7 +1409,7 @@ impl Executor {
     pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
         if let Some(o) = &call.origin {
-            o.pruefen()?;
+            origin_pruefen(o)?;
         }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;

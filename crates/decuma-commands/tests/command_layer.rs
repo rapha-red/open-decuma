@@ -771,7 +771,8 @@ impl Policy for Grenze {
 }
 
 /// ADR 0051: a runtime handed an Event acts only as its Agent through the toolbox; the dry run
-/// says what executing does, the Freigaberichtlinie and the Begründung hold.
+/// says what executing does, the Freigaberichtlinie and the Begründung hold; the origin a call
+/// carries is logged with its entry (od-ext 2).
 #[tokio::test]
 async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent() {
     use decuma_ports::runtime::{AgentRuntimeFake, Outcome, ToolCall, Verdict};
@@ -782,6 +783,11 @@ async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent
         payload: json!({ "amount": amount, "text": "Büromaterial" }),
         rationale: rationale.into(),
         idempotency_key: None,
+        origin: Some(decuma_commands::Origin {
+            kind: "automation".into(),
+            id: "belegleser".into(),
+            display_name: "Belegleser".into(),
+        }),
     };
     fake.on(
         "beispiel.gebucht",
@@ -826,7 +832,8 @@ async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent
     assert_eq!(
         count(
             &mut h,
-            "select count(*) from command_log where actor->>'kind' = 'agent' and begruendung = 'Beleg 17'"
+            "select count(*) from command_log where actor->>'kind' = 'agent' and begruendung = 'Beleg 17'
+               and origin->>'display_name' = 'Belegleser'"
         )
         .await,
         1
