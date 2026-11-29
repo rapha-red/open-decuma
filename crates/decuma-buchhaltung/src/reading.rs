@@ -394,7 +394,8 @@ pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagC
 }
 
 /// Whether the person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
-/// reading of the Beleg: the act that settles a gating flag of that reading for a capture.
+/// reading of the Beleg: the act that settles a picture differing from the data (or a handwritten
+/// amount) of that reading; the other gating flags are settled by their own answers (flag_hold).
 // ponytail: scans the command log of the Mandant by command name; only runs for a flagged Beleg.
 async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
@@ -442,59 +443,253 @@ fn hold_paid() -> Error {
     .next_de("Ist die Rechnung noch nicht bezahlt, erfasse sie als noch offen. Erstattet der Aussteller die ausgewiesene Steuer, erfasse seine berichtigte Rechnung ohne deutsche Steuer. Sonst gib die Voranmeldung dieses Zeitraums von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.")
 }
 
-/// The one gate every capture of a Beleg passes (erfassung::erfassen, also the captures a
-/// question's answer books): while a gating flag of the Beleg's last reading is unresolved, the
-/// capture is refused (ADR 0039), whoever sends it and whatever Vorschlag it replays.
-/// - tax_shown_without_basis: a line taking Vorsteuer the issuer owes is refused (§ 15 Abs. 1 Satz
-///   1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2 UStAE; kb umsatzsteuer/reverse-charge-
-///   eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland": without an answer to
-///   the first question the product does not book), until the person answered that the issuer owes
-///   the tax (Kennzahl 66) or checked the Belegdaten. With already_paid and the tax shown on a line
-///   whose tax the recipient owes, the base is open while paid and not refunded (kb, "Offene
-///   Punkte"; catalog ustva-rc-falscher-ausweis-001): refused unless the capture states it unpaid.
-/// - every other gating flag: refused until the person checked the Belegdaten (beleg_data.correct).
-pub(crate) async fn flag_hold(ctx: &mut Ctx, e: &crate::erfassung::Erfassung) -> Result<Option<Error>, Error> {
-    let Some(beleg) = e.beleg_id else {
-        return Ok(None);
-    };
+/// What a booking of a Beleg shows the gate: a capture, or the rows of a Buchung posted by hand
+/// that names the Beleg as evidence (buchung.post `belege`).
+pub(crate) enum Booking<'a> {
+    Capture(&'a crate::erfassung::Erfassung),
+    Manual {
+        datum: NaiveDate,
+        zeilen: &'a [crate::journal::ZeileEingabe],
+    },
+}
+
+/// What the gate reads from a booking: the rule of each taxed line (a capture: every line; by
+/// hand: every keyed row), whether German tax shown on a line whose tax the recipient owes is
+/// booked without stating it unpaid, whether a useful life is recorded, and whether it waits for
+/// the corrected invoice.
+struct Probe {
+    regeln: Vec<Option<crate::regeln::SchluesselRegel>>,
+    recipient_tax_not_unpaid: bool,
+    useful_life: bool,
+    waits: bool,
+}
+
+fn empfaenger(r: &crate::regeln::SchluesselRegel) -> bool {
+    r.richtung == "eingang" && r.steuer_schuldet.as_deref() == Some("empfaenger")
+}
+
+impl Booking<'_> {
+    async fn probe(&self, ctx: &mut Ctx) -> Result<Probe, Error> {
+        let shown = |r: &Option<crate::regeln::SchluesselRegel>, s: Option<Betrag>| {
+            r.as_ref().is_some_and(empfaenger) && s.is_some_and(|s| !s.is_zero())
+        };
+        Ok(match self {
+            Booking::Capture(e) => {
+                let regeln = match e.belegdaten.belegdatum {
+                    Some(d) => crate::erfassung::zeilen_regeln(ctx, d, &e.belegdaten.zeilen).await?,
+                    None => vec![None; e.belegdaten.zeilen.len()],
+                };
+                Probe {
+                    recipient_tax_not_unpaid: e.bezahlt.is_none()
+                        && e.belegdaten.zeilen.iter().zip(&regeln).any(|(z, r)| shown(r, z.steuer)),
+                    regeln,
+                    useful_life: e.belegdaten.zeilen.iter().any(|z| {
+                        z.wirtschaftsgut
+                            .as_ref()
+                            .is_some_and(|w| w.art.is_some() || w.restnutzungsdauer.is_some())
+                    }),
+                    waits: e.auf_berichtigung_warten,
+                }
+            }
+            Booking::Manual { datum, zeilen } => {
+                let (_, alle) = crate::regeln::schluessel(ctx, *datum).await?;
+                let keyed: Vec<_> = zeilen
+                    .iter()
+                    .filter_map(|z| {
+                        let k = z.steuerschluessel.as_ref()?;
+                        Some((alle.iter().find(|r| &r.schluessel == k).cloned(), z.steuer))
+                    })
+                    .collect();
+                Probe {
+                    recipient_tax_not_unpaid: keyed.iter().any(|(r, s)| shown(r, *s)),
+                    regeln: keyed.into_iter().map(|(r, _)| r).collect(),
+                    useful_life: false,
+                    waits: false,
+                }
+            }
+        })
+    }
+}
+
+/// Whether `beleg` is the own Beleg of the Buchung `korrigiert` and was last read before it was
+/// posted: then a correction of it is the person's own act on a Beleg booked already, and its
+/// reading holds nothing again. Another Beleg, or one read again since, passes the gate.
+async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from buchung_beleg bb where bb.buchung_id = $2 and bb.beleg_id = $1)
+           and coalesce((select max(e.seq) from event e where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0)
+             < coalesce((select min(e.seq) from event e where e.type = 'buchung.posted' and e.payload->>'buchung_id' = $2::text), 0)",
+    )
+    .bind(beleg)
+    .bind(korrigiert)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// The one gate every booking of a Beleg passes (erfassung::erfassen, also the captures a
+/// question's answer books and the replacement of a correction; journal::manuell for each Beleg
+/// it names): while a gating flag of the Beleg's last reading is unresolved, the booking is
+/// refused (ADR 0039), whoever sends it and whatever Vorschlag it replays. A correction
+/// (`korrigiert`) passes only for the corrected Buchung's own Beleg read before it was posted.
+/// - image_part_differs (and a handwritten amount): until the person checked the Belegdaten
+///   (beleg_data.correct after the reading).
+/// - tax_shown_without_basis: while the question on who owes the tax is not answered with the
+///   issuer owing it (Kennzahl 66), only lines whose tax the recipient owes (RC_*, IGE_*) pass:
+///   no Vorsteuer of the issuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2
+///   UStAE) and no line without tax that drops the reverse charge (kb umsatzsteuer/reverse-
+///   charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland": without an
+///   answer to the first question the product does not book; kb kleinunternehmer-19-ustg.md,
+///   "Folgen für die Software" 5). With already_paid and the tax shown on a line whose tax the
+///   recipient owes, the base is open while paid and not refunded (kb, "Offene Punkte"; catalog
+///   ustva-rc-falscher-ausweis-001): refused unless the capture states it unpaid.
+/// - invoice_to_request, description_too_vague: until the person chose deduct anyway, wait for
+///   the corrected invoice or without Vorsteuer for good (kb buchfuehrung/belegfunktion-und-
+///   aufbewahrung.md, "Warten auf eine berichtigte Eingangsrechnung", Regel 1); after wait or
+///   without, no Vorsteuer from the invoice unless the capture waits.
+/// - useful_life_choice: until the capture records the kind of the asset (its useful life).
+pub(crate) async fn flag_hold(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    booking: Booking<'_>,
+    korrigiert: Option<Uuid>,
+) -> Result<Option<Error>, Error> {
     let flags = stored_flags(ctx, beleg).await?;
     if !flags.iter().any(|c| flag_gates(*c)) {
         return Ok(None);
     }
-    let geprueft = checked_after_reading(ctx, beleg).await?;
-    let regeln = match e.belegdaten.belegdatum {
-        Some(d) => crate::erfassung::zeilen_regeln(ctx, d, &e.belegdaten.zeilen).await?,
-        None => vec![],
-    };
-    let empfaenger = |r: &crate::regeln::SchluesselRegel| {
-        r.richtung == "eingang" && r.steuer_schuldet.as_deref() == Some("empfaenger")
-    };
+    if let Some(k) = korrigiert
+        && own_and_read_before(ctx, beleg, k).await?
+    {
+        return Ok(None);
+    }
+    let p = booking.probe(ctx).await?;
+    if flags.contains(&FlagCode::ImagePartDiffers) && !checked_after_reading(ctx, beleg).await? {
+        return Ok(Some(hold_check()));
+    }
     if flags.contains(&FlagCode::TaxShownWithoutBasis) {
-        let gezahlt_offen = flags.contains(&FlagCode::AlreadyPaid)
-            && e.bezahlt.is_none()
-            && e.belegdaten
-                .zeilen
-                .iter()
-                .zip(&regeln)
-                .any(|(z, r)| r.as_ref().is_some_and(&empfaenger) && z.steuer.is_some_and(|s| !s.is_zero()));
-        if gezahlt_offen {
+        if flags.contains(&FlagCode::AlreadyPaid) && p.recipient_tax_not_unpaid {
             return Ok(Some(hold_paid()));
         }
-        let vorsteuer_des_ausstellers = regeln
-            .iter()
-            .flatten()
-            .any(|r| r.richtung == "eingang" && r.vorsteuer() && !empfaenger(r));
-        if vorsteuer_des_ausstellers
-            && !geprueft
-            && !crate::kategorie_vorschlag::issuer_owes_confirmed(ctx, beleg).await?
-        {
+        let nur_empfaenger = !p.regeln.is_empty() && p.regeln.iter().all(|r| r.as_ref().is_some_and(empfaenger));
+        if !nur_empfaenger && !crate::kategorie_vorschlag::issuer_owes_confirmed(ctx, beleg).await? {
             return Ok(Some(hold_tax_shown()));
         }
     }
-    let andere = flags
+    if flags
         .iter()
-        .any(|c| flag_gates(*c) && *c != FlagCode::TaxShownWithoutBasis);
-    Ok((andere && !geprueft).then(hold_check))
+        .any(|c| matches!(c, FlagCode::InvoiceToRequest | FlagCode::DescriptionTooVague))
+    {
+        match defect_answer(ctx, beleg).await?.as_deref() {
+            None => return Ok(Some(hold_defect())),
+            Some(DEDUCT) => {}
+            Some(_) => {
+                let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
+                if vorsteuer && !p.waits {
+                    return Ok(Some(hold_defect_answered()));
+                }
+            }
+        }
+    }
+    if flags.contains(&FlagCode::UsefulLifeChoice) && !p.useful_life {
+        return Ok(Some(hold_useful_life()));
+    }
+    Ok(None)
+}
+
+fn hold_defect() -> Error {
+    crate::validation(
+        "this Beleg is no complete invoice (see its Hinweise): whether its Vorsteuer is deducted is your choice, and the question of this case is open",
+        "Dieser Beleg ist keine vollständige Rechnung (siehe seine Hinweise): Ob du die Vorsteuer daraus abziehst, entscheidest du, und die Rückfrage dieses Vorgangs ist offen.",
+    )
+    .next("Answer the open question of this case: deduct the Vorsteuer anyway, wait for the corrected invoice, or book without Vorsteuer for good.")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs: Vorsteuer trotzdem abziehen, auf die berichtigte Rechnung warten oder endgültig ohne Vorsteuer buchen.")
+}
+
+fn hold_defect_answered() -> Error {
+    crate::validation(
+        "you chose to book this Beleg without its Vorsteuer: a capture with Vorsteuer from the invoice is refused",
+        "Du hast gewählt, diesen Beleg ohne seine Vorsteuer zu buchen: Eine Erfassung mit Vorsteuer aus der Rechnung wird abgelehnt.",
+    )
+    .next("Book it without Vorsteuer (Steuerschlüssel VST_KEINE), or with wait_for_amendment until the corrected invoice arrives.")
+    .next_de("Buche ihn ohne Vorsteuer oder mit „auf die berichtigte Rechnung warten“, bis die berichtigte Rechnung eingeht.")
+}
+
+fn hold_useful_life() -> Error {
+    crate::validation(
+        "this purchase needs a useful life, and that is your choice: it is booked only with the kind of the asset, which records it",
+        "Für diese Anschaffung ist eine Nutzungsdauer zu wählen, und das entscheidest du: Gebucht wird sie nur mit der Art des Anlageguts, die sie festhält.",
+    )
+    .next("Capture the purchase with wirtschaftsgut and its kind (asset.kinds), or with gehoert_zu and the remaining useful life.")
+    .next_de("Erfasse die Anschaffung als Wirtschaftsgut mit seiner Art oder, als Teil eines Anlageguts, mit dessen Restnutzungsdauer.")
+}
+
+/// The answer to the `invoice_defect` question of this Beleg's Vorgang, if given.
+async fn defect_answer(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar(
+        "select r.antwort from beleg b join rueckfrage r on r.vorgang_id = b.vorgang_id
+          where b.id = $1 and r.art = $2 and r.zustand = 'beantwortet' and r.bezug->>'invoice_defect' = 'true'
+          order by r.beantwortet_am desc limit 1",
+    )
+    .bind(beleg)
+    .bind(QUESTION)
+    .fetch_optional(ctx.db())
+    .await?
+    .flatten())
+}
+
+/// Opens the `invoice_defect` question once per Vorgang when the reading flagged the Beleg as no
+/// complete invoice: the three choices of the missing time of the supply without its input.
+pub(crate) async fn open_defect_question(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    beleg: Uuid,
+    flags: &[FlagCode],
+) -> Result<(), Error> {
+    if !flags
+        .iter()
+        .any(|c| matches!(c, FlagCode::InvoiceToRequest | FlagCode::DescriptionTooVague))
+    {
+        return Ok(());
+    }
+    let da: bool = sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = $2 and bezug->>'invoice_defect' = 'true')",
+    )
+    .bind(vorgang)
+    .bind(QUESTION)
+    .fetch_one(ctx.db())
+    .await?;
+    if da {
+        return Ok(());
+    }
+    let c = vec![
+        choice(
+            DEDUCT,
+            "Deduct the Vorsteuer anyway (your responsibility)",
+            "Vorsteuer trotzdem abziehen (deine Verantwortung)",
+            vec![],
+        ),
+        choice(
+            WAIT_FOR_AMENDMENT,
+            "Wait for a corrected invoice",
+            "Auf eine berichtigte Rechnung warten",
+            vec![],
+        ),
+        choice(
+            WITHOUT_VORSTEUER,
+            "Book without Vorsteuer for good",
+            "Endgültig ohne Vorsteuer buchen",
+            vec![],
+        ),
+    ];
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!("This Beleg is no complete invoice (see its Hinweise). How do you want to book it?");
+    bezug["frage_de"] =
+        json!("Dieser Beleg ist keine vollständige Rechnung (siehe seine Hinweise). Wie willst du ihn buchen?");
+    bezug["beleg_id"] = json!(beleg);
+    bezug["invoice_defect"] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
 }
 
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
@@ -1069,7 +1264,7 @@ pub(crate) async fn answer(
     crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag, &flags).await?;
     // The choice shapes the Vorschlag: waiting books without Vorsteuer until the corrected invoice
     // (incoming_invoice.receive_amendment); without Vorsteuer for good books the gross amount.
-    if bezug["question_kind"] == json!(QuestionKind::MissingSupplyDate) {
+    if bezug["question_kind"] == json!(QuestionKind::MissingSupplyDate) || bezug["invoice_defect"] == json!(true) {
         match antwort {
             WAIT_FOR_AMENDMENT => {
                 crate::eingang::vorschlag_aendern(ctx, vorgang, |e| e.auf_berichtigung_warten = true).await?

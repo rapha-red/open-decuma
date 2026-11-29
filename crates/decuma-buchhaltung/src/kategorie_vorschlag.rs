@@ -216,6 +216,10 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
         .await?;
     let mut offen = vec![];
     for (i, z) in f.zeilen.iter().enumerate() {
+        // An Erwerb with German tax shown has no rule (journal::ausgewiesen_beim_empfaenger): its
+        // Kategorie is offered only for a line that shows no tax.
+        let steuer = z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
+            || z.steuer.as_ref().is_some_and(|s| s.wert > Betrag::ZERO);
         let menge = menge(
             ctx,
             betrieb,
@@ -225,7 +229,7 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
                 k.richtung == "ausgabe"
                     && r.richtung == "eingang"
                     && r.steuer_schuldet.as_deref() == Some("empfaenger")
-                    && (r.schluessel.starts_with("RC_EU_") || r.schluessel.starts_with("IGE_"))
+                    && (r.schluessel.starts_with("RC_EU_") || (r.schluessel.starts_with("IGE_") && !steuer))
             },
             false,
         )
@@ -257,6 +261,17 @@ pub(crate) async fn issuer_owes_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<
 /// as Vorsteuer (Kennzahl 66); else the person captures it. A Werklieferung or none of these: no
 /// Vorschlag, the case waits for the person with the next step.
 pub(crate) async fn steuerschuld_beantworten(ctx: &mut Ctx, vorgang: Uuid, antwort: &str) -> Result<(), Error> {
+    // An establishment at home shows its German USt-IdNr. on the invoice (kb reverse-charge-
+    // eingangsleistungen.md, table "Weist die Rechnung Steuer aus?"): without it in the
+    // Belegdaten the answer is not taken.
+    if antwort == DOMESTIC_ESTABLISHMENT && !deutsche_ust_idnr(ctx, vorgang).await? {
+        return Err(validation(
+            "an establishment in Germany shows its German USt-IdNr. on the invoice; the Belegdaten name none",
+            "Eine Betriebsstätte in Deutschland nennt ihre deutsche USt-IdNr. auf der Rechnung; die Belegdaten nennen keine.",
+        )
+        .next("Enter the German USt-IdNr. the invoice shows as issuer_ust_idnr (beleg_data.correct), then answer again; if the invoice shows none, choose another answer.")
+        .next_de("Trag die deutsche USt-IdNr. von der Rechnung als USt-IdNr. des Ausstellers ein und antworte dann erneut; nennt die Rechnung keine, wähle eine andere Antwort."));
+    }
     if [DOMESTIC_WAREHOUSE, DOMESTIC_ESTABLISHMENT].contains(&antwort) && vorschlag_setzen(ctx, vorgang, &[]).await? {
         return Ok(());
     }
@@ -270,6 +285,28 @@ pub(crate) async fn steuerschuld_beantworten(ctx: &mut Ctx, vorgang: Uuid, antwo
         ctx.warn(antwort, en, de);
     }
     Ok(())
+}
+
+/// The issuer's USt-IdNr. in the last Belegdaten of the Vorgang is German (format of DE).
+async fn deutsche_ust_idnr(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
+    let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 order by nummer limit 1")
+        .bind(vorgang)
+        .fetch_optional(ctx.db())
+        .await?;
+    let Some(beleg) = beleg else {
+        return Ok(false);
+    };
+    let Some(n) = eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .next()
+        .and_then(|d| d.felder.issuer_ust_idnr)
+        .map(|n| crate::partner::normalisieren(&n.wert))
+    else {
+        return Ok(false);
+    };
+    let formate = crate::partner::ustid_formate(ctx).await?;
+    Ok(n.starts_with("DE") && crate::partner::format_gueltig(&n, &formate))
 }
 
 /// The Steuerschlüssel of a Kategorie for a line with this rate (none: the only one).

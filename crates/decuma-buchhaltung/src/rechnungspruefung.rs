@@ -566,6 +566,12 @@ impl Command for BerichtigungEingegangen {
         }
         e.auf_berichtigung_warten = false;
         e.berichtigung_zugang = (!zurueck).then_some(p.zugang);
+        // The corrected invoice passes the gate of its own reading (reading::flag_hold).
+        if let Some(b) = p.berichtigung_beleg_id
+            && let Some(halt) = crate::reading::flag_hold(ctx, b, crate::reading::Booking::Capture(&e), None).await?
+        {
+            return Err(halt);
+        }
         let s = crate::journal::stornieren(ctx, alt).await?;
         let neu = crate::erfassung::erfassen(ctx, e, Some(alt), None, None).await?;
         if let (Some(b), Some(n)) = (p.berichtigung_beleg_id, neu.buchung_id) {

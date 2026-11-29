@@ -514,13 +514,16 @@ pub(crate) async fn erfassen(
         }
         _ => {}
     }
+    // The case the capture names is the Beleg's own (the gate below reads the Beleg's reading and
+    // its own case's answers, not those of the case named).
     if let (Some(b), Some(v)) = (e.beleg_id, e.vorgang_id) {
         journal::beleg_im_vorgang(ctx, b, v).await?;
     }
-    // A gating flag of the reading holds every capture of the Beleg; a Korrektur of a booked one
-    // is the person's own act.
-    if korrektur_von.is_none()
-        && let Some(halt) = crate::reading::flag_hold(ctx, &e).await?
+    // A gating flag of the reading holds every capture of the Beleg, also the replacement of a
+    // correction unless it is the corrected Buchung's own Beleg read before it.
+    if let Some(b) = e.beleg_id
+        && let Some(halt) =
+            crate::reading::flag_hold(ctx, b, crate::reading::Booking::Capture(&e), korrektur_von).await?
     {
         return Err(halt);
     }

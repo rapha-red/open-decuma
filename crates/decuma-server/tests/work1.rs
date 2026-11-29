@@ -1354,6 +1354,154 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
     i.ende().await;
 }
 
+/// Belegdaten of a domestic invoice for Bürobedarf, 100.00 net at 19 Prozent (synthetic).
+fn buerobedarf(n: &str) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-30"),
+        "leistungsdatum": f("2026-03-30"), "rechnungsnummer": f(n), "brutto": f("119.00"), "leistung": f("Bürobedarf"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] })
+}
+
+/// The gate of a reading holds every booking of its Beleg, not only a first capture (ADR 0039;
+/// kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
+/// Ausland": without an answer to the first question the product does not book; review fix38 H1,
+/// M1): a correction of an unrelated Buchung whose replacement books the held Beleg, a Buchung by
+/// hand naming it, and a corrected invoice that is itself held are refused.
+#[tokio::test]
+async fn a_correction_or_a_buchung_by_hand_passes_the_gate_of_the_beleg_it_books() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("gate-korrektur@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let p = i.beleg_gelesen(&t, &m, "GK-1", buerobedarf("GK-1")).await;
+    let mut e = i.vorgang(&t, &m, &p).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let gebucht = i.ok(&t, &m, "buchung.record", e).await;
+    let h = i
+        .beleg_mit(
+            &t,
+            &m,
+            "GK-2",
+            irische_rechnung("GK-2", "1000.00", "190.00", None, "issuer_ust_idnr"),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let ersatz = json!({ "beleg_id": h["beleg_id"], "paid": "noch_offen", "belegdaten": { "aussteller": "Beispiel Software Ltd.",
+        "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31", "rechnung_erhalten_am": "2026-03-31", "rechnungsnummer": "GK-2",
+        "rows": [{ "category": "software_inland", "netto": "1000.00", "steuersatz": "19", "steuer": "190.00" }] } });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.correct",
+            json!({ "buchung_id": gebucht["buchung_id"], "neu": { "erfassung": ersatz } }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-03-31", "text": "Software", "belege": [h["beleg_id"]],
+            "rows": [{ "konto": "6837", "side": "debit", "amount": "1000.00", "steuerschluessel": "VST_19" },
+                     { "konto": "3300", "side": "credit", "amount": "1190.00" }] }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    // A Beleg waiting for its corrected invoice; the corrected invoice is the held Beleg.
+    let w = i
+        .beleg_mit(&t, &m, "GK-3", buerobedarf("GK-3"), flags(&["description_too_vague"]))
+        .await;
+    let v = i.vorgang(&t, &m, &w).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "wait_for_amendment" }),
+    )
+    .await;
+    let mut e = i.vorgang(&t, &m, &w).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "incoming_invoice.receive_amendment",
+            json!({ "beleg_id": w["beleg_id"], "zugang": "2026-04-02", "berichtigung_beleg_id": h["beleg_id"] }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    // Its own corrected invoice without a Beleg of its own: the Beleg read before its Buchung passes.
+    i.ok(
+        &t,
+        &m,
+        "incoming_invoice.receive_amendment",
+        json!({ "beleg_id": w["beleg_id"], "zugang": "2026-04-02" }),
+    )
+    .await;
+    i.ende().await;
+}
+
+/// A Beleg the reading found no complete invoice (flags invoice_to_request, description_too_vague)
+/// asks the person: deduct anyway, wait for the corrected invoice, or without Vorsteuer for good
+/// (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Warten auf eine berichtigte
+/// Eingangsrechnung", Regel 1; review fix38 M4). Checking the Belegdaten does not settle it; the
+/// answer does and is kept to: after "without", a capture with Vorsteuer is refused. A purchase
+/// that needs a useful life is booked only with one recorded (kb buchfuehrung/hardware-gwg-
+/// nutzungsdauer.md, "Rückfrage, nicht Entscheidung der Software").
+#[tokio::test]
+async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("gate-mangel@example.com").await;
+    let b = i
+        .beleg_mit(&t, &m, "GM-1", buerobedarf("GM-1"), flags(&["invoice_to_request"]))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = &v["questions"][0];
+    assert_eq!(
+        q["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["deduct", "wait_for_amendment", "without_vorsteuer"],
+        "{v}"
+    );
+    let mut mit = v["proposal"]["erfassung"].clone();
+    mit["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": mit["belegdaten"] }),
+    )
+    .await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", mit.clone()).await;
+    assert_eq!(s, 422, "a check of the Belegdaten does not settle it: {r}");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "without_vorsteuer" }),
+    )
+    .await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", mit).await;
+    assert_eq!(s, 422, "the answer is kept to: {r}");
+    let e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+    assert_eq!(e["belegdaten"]["rows"][0]["steuerschluessel"], "VST_KEINE", "{e}");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let n = i
+        .beleg_mit(&t, &m, "GM-2", buerobedarf("GM-2"), flags(&["useful_life_choice"]))
+        .await;
+    let mut e = i.vorgang(&t, &m, &n).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
+    assert_eq!(s, 422, "{r}");
+    i.ende().await;
+}
+
 /// A reading flag that decides whether an amount is declared holds the proposal (ADR 0039; EX-011):
 /// an Irish issuer showing German tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
 /// "Rückfragen bei einer Rechnung aus dem Ausland"; catalog ustva-rc-falscher-ausweis-001/-002)
@@ -1414,7 +1562,6 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
                 "none_of_these",
                 "plattform_eu",
                 "software_eu",
-                "wareneinkauf_eu",
                 "werbung_eu",
                 "werklieferung"
             ],
@@ -1488,7 +1635,8 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         "{a}"
     );
     assert!(i.vorgang(&t, &m, &b3).await["proposal"].is_null());
-    // An Erwerb with German tax shown has no rule: the capture is refused (D-262).
+    // While the question is open only a key whose tax the recipient owes books: no Vorsteuer and
+    // no line without tax that drops the reverse charge (review fix38 M3).
     let b4 = i
         .beleg_mit(
             &t,
@@ -1498,17 +1646,22 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
             flags(&["tax_shown_without_basis"]),
         )
         .await;
+    let ohne = json!({ "beleg_id": b4["beleg_id"], "paid": "noch_offen", "belegdaten": { "aussteller": "Beispiel Software Ltd.",
+        "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31", "rechnungsnummer": "BS-4",
+        "rows": [{ "category": "software_inland", "steuerschluessel": "VST_KEINE", "brutto": "1190.00" }] } });
+    let (s4, r4) = i.cmd(&t, &m, "buchung.record", ohne).await;
+    assert_eq!(s4, 422, "{r4}");
+    // An establishment at home needs its German USt-IdNr. on the invoice; this one names only the
+    // Irish number (kb table "Weist die Rechnung Steuer aus?"; review fix38 L5).
     let v4 = i.vorgang(&t, &m, &b4).await;
-    i.ok(
-        &t,
-        &m,
-        "question.answer",
-        json!({ "question_id": v4["questions"][0]["question_id"], "answer": "wareneinkauf_eu" }),
-    )
-    .await;
-    let mut e = i.vorgang(&t, &m, &b4).await["proposal"]["erfassung"].clone();
-    e["paid"] = json!("noch_offen");
-    let (s4, r4) = i.cmd(&t, &m, "buchung.record", e).await;
+    let (s4, r4) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v4["questions"][0]["question_id"], "answer": "domestic_establishment" }),
+        )
+        .await;
     assert_eq!(s4, 422, "{r4}");
     // Paid on the Beleg and the base open while the tax shown is not refunded: refused unless the
     // capture states it unpaid (catalog ustva-rc-falscher-ausweis-001; review fix36 M1).
