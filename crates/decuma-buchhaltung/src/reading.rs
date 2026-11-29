@@ -36,7 +36,7 @@ pub enum FindingCode {
     RateUnknown,
     /// The issuer's USt-IdNr. has not the format of its country (format only).
     UstIdnrFormat,
-    /// A date after today, very old, or a supply far from the Belegdatum.
+    /// A Belegdatum after today or very old, or a supply far from the Belegdatum.
     DateOutOfRange,
     /// The issuer is none of the Mandant's Geschäftspartner (informational).
     IssuerUnknown,
@@ -94,8 +94,8 @@ impl FindingCode {
                 "Die USt-IdNr. des Ausstellers hat nicht das Format ihres Landes; prüfe sie.",
             ),
             FindingCode::DateOutOfRange => (
-                "A date of the Beleg lies in the future or far back; check Belegdatum and Leistungsdatum.",
-                "Ein Datum des Belegs liegt in der Zukunft oder weit zurück; prüfe Belegdatum und Leistungsdatum.",
+                "The Belegdatum lies in the future or far back, or the Leistungsdatum far from it; check both dates.",
+                "Das Belegdatum liegt in der Zukunft oder weit zurück, oder das Leistungsdatum weit davon entfernt; prüfe beide Daten.",
             ),
             FindingCode::IssuerUnknown => (
                 "The issuer is none of your Geschäftspartner yet.",
@@ -216,8 +216,10 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
     {
         datum.push("belegdatum".to_string());
     }
+    // A supply after today is plausible (a ticket bought ahead; kb belegfunktion-und-aufbewahrung.md,
+    // "Tag der Leistung, wenn der Beleg keinen nennt", Regel 6): only its distance to the Belegdatum counts.
     if let Some(l) = leistung
-        && (l > c.today || beleg.is_some_and(|b| (l - b).num_days().abs() > c.max_supply_gap_days))
+        && beleg.is_some_and(|b| (l - b).num_days().abs() > c.max_supply_gap_days)
     {
         datum.push("leistungsdatum".to_string());
     }

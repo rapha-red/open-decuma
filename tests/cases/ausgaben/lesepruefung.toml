@@ -111,6 +111,19 @@ felder = { belegart = "rechnung", aussteller = "Papier Muster KG", belegdatum = 
 codes = ["date_out_of_range"]
 
 [[fall]]
+id = "ausgaben.reading.leistung_nach_heute"
+titel = "Fahrausweis vorab gekauft: Tag der Leistung nach heute"
+klasse = "supply date after today, Belegdatum not: no finding"
+quelle_kb = "buchfuehrung/belegfunktion-und-aufbewahrung.md#Tag der Leistung, wenn der Beleg keinen nennt (Regel 6, Beispiel Fahrausweis)"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG; § 34 Abs. 1, § 35 Abs. 2 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Ein vorab gekaufter und bezahlter Fahrausweis nennt eine Fahrt nach dem Belegdatum; die Vorsteuer gehört in den Zeitraum von Beleg und Zahlung. Ein Tag der Leistung nach heute ist deshalb plausibel; nur das Belegdatum kann nicht nach heute liegen."
+[fall.gegeben]
+felder = { belegart = "fahrausweis", aussteller = "Papier Muster KG", belegdatum = "2026-03-28", leistungsdatum = "2026-04-10", brutto = "119.00", zeilen = [{ netto = "100.00", steuersatz = "19", steuer = "19.00", brutto = "119.00" }] }
+[fall.erwartet]
+codes = []
+
+[[fall]]
 id = "ausgaben.reading.aussteller_unbekannt"
 titel = "Aussteller, der kein Geschäftspartner ist"
 klasse = "issuer unknown (informational)"
