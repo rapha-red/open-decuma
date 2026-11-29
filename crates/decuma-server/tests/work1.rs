@@ -1216,7 +1216,7 @@ async fn a_kleinunternehmer_keeps_the_reverse_charge_key_without_kennzahl_67() {
         &t,
         &m,
         "master_data.set_from",
-        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true }),
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": true }),
     )
     .await;
     let b = i
@@ -1289,7 +1289,7 @@ async fn a_foreign_ust_idnr_with_german_tax_asks_without_the_reading_flag() {
     assert_eq!(bereit, 0);
     let r = i
         .ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "aussteller": "Beispiel Software Ltd.",
-            "issuer_ust_idnr": "IE1234567AB", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31", "rechnungsnummer": "IE-1", // leakguard: allow
+            "issuer_ust_idnr": "IE1234567AB", "belegdatum": "2026-03-31", "leistungsdatum": "2026-03-31", "rechnung_erhalten_am": "2026-03-31", "rechnungsnummer": "IE-1", // leakguard: allow
             "rows": [{ "category": "software_inland", "netto": "1000.00", "steuersatz": "19", "steuer": "190.00" }] } }))
         .await;
     assert!(r["buchung_id"].is_null() && r["question_id"].is_string(), "{r}");
@@ -1313,9 +1313,9 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
         .beleg_mit(&t, &m, "FH-1", felder("FH-1"), flags(&["image_part_differs"]))
         .await;
     let v = i.vorgang(&t, &m, &b).await;
-    let (s, r) = i
-        .cmd(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone())
-        .await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
     assert_eq!(s, 422, "{r}");
     // The capture's own Rückfrage, answered: the answer holds, nothing is booked.
     let mut f2 = felder("FH-2");
@@ -1349,7 +1349,7 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
         json!({ "beleg_id": b["beleg_id"], "belegdaten": d }),
     )
     .await;
-    let r = i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
+    let r = i.ok(&t, &m, "buchung.record", e).await;
     assert!(r["buchung_id"].is_string(), "{r}");
     i.ende().await;
 }
@@ -1364,6 +1364,7 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
 async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteuer() {
     let i = start_entscheidung().await;
     let (t, m) = i.gmbh("steuerausweis@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
     let felder = |n: &str, kategorie: Option<&str>| {
         let mut z =
@@ -1459,8 +1460,9 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         )
         .await;
     assert_eq!(a["state"], "vorgeschlagen", "{a}");
-    let v = i.vorgang(&t, &m, b).await;
-    i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
+    let mut e = i.vorgang(&t, &m, b).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-31");
+    i.ok(&t, &m, "buchung.record", e).await;
     assert_eq!(kz("66").await, Some("190".into()));
     // A Werklieferung: no Vorschlag, the next step names § 13b Abs. 2 Nr. 1 UStG.
     let b3 = i

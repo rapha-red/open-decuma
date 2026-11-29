@@ -146,8 +146,12 @@ struct Steuer {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Aussteller {
+    /// Read as the issuer's Steuernummer.
     #[serde(default)]
     ust_idnr: Option<String>,
+    /// Read into its own field (or moved there from the Steuernummer).
+    #[serde(default)]
+    issuer_ust_idnr: Option<String>,
     #[serde(default)]
     waehrung: Option<String>,
 }
@@ -192,6 +196,7 @@ fn eingang(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         let g: Aussteller = crate::gegeben(f)?;
         let x = Felder {
             aussteller_steuernummer: g.ust_idnr.and_then(feld),
+            issuer_ust_idnr: g.issuer_ust_idnr.and_then(feld),
             waehrung: g.waehrung.and_then(feld),
             ..Default::default()
         };

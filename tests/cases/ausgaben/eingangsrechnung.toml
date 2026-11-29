@@ -144,6 +144,18 @@ ust_idnr = "IE9999999XX" # leakguard: allow
 ausland_moeglich = true
 
 [[fall]]
+id = "ausgaben.eingang.ausland_ustidnr_eigenes_feld"
+titel = "Rechnung mit irischer USt-IdNr. im Feld der USt-IdNr. des Ausstellers"
+klasse = "the number read into issuer_ust_idnr (or moved there from the Steuernummer) is a sign too (review fix36 H2)"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Rückfragen bei einer Rechnung aus dem Ausland"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+[fall.gegeben]
+issuer_ust_idnr = "IE9999999XX" # leakguard: allow
+[fall.erwartet]
+ausland_moeglich = true
+
+[[fall]]
 id = "ausgaben.eingang.inland_ustidnr"
 titel = "Rechnung mit deutscher USt-IdNr. des Ausstellers in Euro"
 klasse = "no sign of an issuer abroad: no Rückfrage"
