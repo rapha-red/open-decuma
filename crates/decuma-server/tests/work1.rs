@@ -1298,7 +1298,8 @@ async fn a_foreign_ust_idnr_with_german_tax_asks_without_the_reading_flag() {
 
 /// A gating flag of the reading holds every capture of the Beleg in one place (ADR 0039; review
 /// fix36 H3): buchung.record of the stored Vorschlag is refused, an unrelated answer keeps the
-/// answer and books nothing; once the person confirmed the Belegdaten, it books.
+/// answer and books nothing, a program's correction of the Belegdaten settles nothing; once a person
+/// confirmed the Belegdaten, it books.
 #[tokio::test]
 async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() {
     let i = start_entscheidung().await;
@@ -1339,9 +1340,25 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
         )
         .await;
     assert!(a["buchung_id"].is_null(), "{a}");
-    // Checked: the same capture books.
+    // A program's correction is no person's check: the capture stays held (review rev376).
     let mut d = v["proposal"]["erfassung"]["belegdaten"].clone();
     d["rows"][0]["category"] = json!("buerobedarf");
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Programm", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+    let by_program = json!({ "beleg_id": b["beleg_id"], "belegdaten": d.clone() });
+    i.exec_als(Actor::ApiSchluessel { id: key }, &m, "beleg_data.correct", by_program)
+        .await
+        .unwrap();
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    // Checked by a person: the same capture books.
     i.ok(
         &t,
         &m,
@@ -5415,5 +5432,53 @@ async fn a_cell_the_mandant_set_is_its_own_and_the_default_is_not() {
     i.ok(&t, &m, "approval_policy.set", json!({ "rules": rules })).await;
     let tab = i.q(&t, &m, "approval_policy.table", json!({})).await;
     assert_eq!((own(&tab, "ledger_write"), own(&tab, "money")), (true, false), "{tab}");
+    i.ende().await;
+}
+
+/// The mark for the rows written before it (the backfill of migration freigaberichtlinie_own): an
+/// Agent cell a person set to "fragt nach", and every Agent cell of a policy a person replaced, are
+/// the Mandant's own though they say what the default says; a cell nobody set is not (review rev376
+/// finding 3).
+#[tokio::test]
+async fn the_backfill_marks_an_agent_cell_a_person_set_before_the_mark() {
+    let i = start().await;
+    let (ta, a) = i.gmbh("vorher-zelle@example.com").await;
+    let cell = json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "fragt_nach" });
+    i.ok(&ta, &a, "approval_policy.set_cell", cell).await;
+    let (tb, b) = i.gmbh("vorher-ganz@example.com").await;
+    let rules = i.q(&tb, &b, "approval_policy.get", json!({})).await;
+    i.ok(&tb, &b, "approval_policy.set", json!({ "rules": rules })).await;
+    // Before the migration no row carried the mark; its backfill runs on these rows.
+    let mut db = i.admin().await;
+    sqlx::query("update freigaberichtlinie set own = false")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../decuma-store/migrations");
+    let file = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.to_string_lossy().ends_with("_freigaberichtlinie_own.sql"))
+        .unwrap();
+    let sql = std::fs::read_to_string(file).unwrap();
+    let backfill = sql.split_once("default false;").unwrap().1.to_string();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let own = async |t: &str, m: &str, class: &str| {
+        let tab = i.q(t, m, "approval_policy.table", json!({})).await;
+        let rows = tab["rows"].as_array().unwrap();
+        let row = rows.iter().find(|z| z["approval_class"] == class).unwrap();
+        row["cells"]["agent"]["own"].as_bool().unwrap()
+    };
+    assert_eq!(
+        (own(&ta, &a, "ledger_write").await, own(&ta, &a, "money").await),
+        (true, false)
+    );
+    assert_eq!(
+        (own(&tb, &b, "ledger_write").await, own(&tb, &b, "money").await),
+        (true, true)
+    );
     i.ende().await;
 }

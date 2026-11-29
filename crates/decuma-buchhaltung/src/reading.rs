@@ -393,14 +393,15 @@ pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagC
         .unwrap_or_default())
 }
 
-/// Whether the person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
+/// Whether a person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
 /// reading of the Beleg: the act that settles a picture differing from the data (or a handwritten
 /// amount) of that reading; the other gating flags are settled by their own answers (flag_hold).
+/// Only a person's correction counts: a program or an automated Actor did not look at the picture.
 // ponytail: scans the command log of the Mandant by command name; only runs for a flagged Beleg.
 async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
         "select exists(select 1 from command_log c where c.command = $2 and c.payload->>'beleg_id' = $1::text
-           and c.seq > coalesce((select max(e.log_seq) from event e
+           and c.actor->>'kind' = 'human' and c.seq > coalesce((select max(e.log_seq) from event e
              where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0))",
     )
     .bind(beleg)
@@ -421,8 +422,8 @@ fn hold_check() -> Error {
         "the reading of this Beleg left a point that decides how it is booked (see its Hinweise); it is booked only after you checked it",
         "Beim Lesen dieses Belegs ist ein Punkt offen geblieben, der entscheidet, wie er gebucht wird (siehe seine Hinweise); gebucht wird er erst, wenn du ihn geprüft hast.",
     )
-    .next("Check the Beleg against its Hinweise and confirm or correct its Belegdaten (beleg_data.correct); then book it.")
-    .next_de("Prüfe den Beleg anhand seiner Hinweise und bestätige oder korrigiere seine Belegdaten; dann buche ihn.")
+    .next("A person of the Mandant checks the Beleg against its Hinweise and confirms or corrects its Belegdaten (beleg_data.correct); then book it.")
+    .next_de("Ein Mensch des Mandanten prüft den Beleg anhand seiner Hinweise und bestätigt oder korrigiert seine Belegdaten; dann wird er gebucht.")
 }
 
 fn hold_tax_shown() -> Error {
