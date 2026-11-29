@@ -6755,6 +6755,18 @@
             "description": "The Command, for example `buchung.record`.",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The origin the Command would be executed with: checked as executing checks it, and the\nFreigaberichtlinie decides with it as it would then."
+          },
           "payload": true,
           "rationale": {
             "default": null,
@@ -46140,6 +46152,10 @@
             "description": "The row Übermittlung: \"nur ein Mensch\", not changeable.",
             "type": "boolean"
           },
+          "own": {
+            "description": "Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped\ndefault, or no row.",
+            "type": "boolean"
+          },
           "text": {
             "type": [
               "string",
@@ -46158,7 +46174,8 @@
         },
         "required": [
           "entscheidung",
-          "fest"
+          "fest",
+          "own"
         ],
         "type": "object"
       },

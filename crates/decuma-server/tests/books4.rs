@@ -2507,11 +2507,18 @@ async fn a_beleg_is_not_booked_into_another_case_with_a_beleg() {
         let (st, r) = i.cmd(&t, &m, name, p).await;
         assert_eq!((st, r["code"].as_str()), (422, Some("validation")), "{name}: {r}");
         assert!(
-            r["next_step"].as_str().unwrap().contains(k4["case_id"].as_str().unwrap()),
+            r["next_step"]
+                .as_str()
+                .unwrap()
+                .contains(k4["case_id"].as_str().unwrap()),
             "{name}: {r}"
         );
     }
-    assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 0, "nothing booked");
+    assert_eq!(
+        i.q(&t, &m, "journal.list", json!({})).await["total"],
+        0,
+        "nothing booked"
+    );
     i.ok(&t, &m, "buchung.record", capture(&k4["case_id"])).await;
     i.ende().await;
 }

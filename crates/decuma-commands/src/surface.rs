@@ -253,9 +253,9 @@ impl Command for BefehlPruefen {
                         Err(e) => Err(e),
                     };
                     match geprueft.and_then(|d| match d {
-                            crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
-                            crate::Decision::Allow => Ok(()),
-                        }) {
+                        crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
+                        crate::Decision::Allow => Ok(()),
+                    }) {
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
                             Code::NotAllowed,
                             format!("{} is not one of your tools", entry.name),

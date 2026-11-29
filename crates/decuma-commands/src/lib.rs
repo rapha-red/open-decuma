@@ -1163,7 +1163,14 @@ impl Ctx {
         let actor = self.actor.clone();
         let origin = self.origin.clone();
         let d = policy
-            .decide(&mut self.tx, &actor, self.target, entry, &serde_json::json!({}), origin.as_ref())
+            .decide(
+                &mut self.tx,
+                &actor,
+                self.target,
+                entry,
+                &serde_json::json!({}),
+                origin.as_ref(),
+            )
             .await;
         Ok(matches!(d, Ok(Decision::Allow)))
     }
@@ -1965,7 +1972,14 @@ pub(crate) async fn pruefen(
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy
-        .decide(&mut *db, &call.actor, call.target, entry, &call.payload, call.origin.as_ref())
+        .decide(
+            &mut *db,
+            &call.actor,
+            call.target,
+            entry,
+            &call.payload,
+            call.origin.as_ref(),
+        )
         .await?;
     (entry.validate)(&call.payload)?;
     // The caller turns it into `needs_human` (needs_confirmation); the dry run runs the handler on.

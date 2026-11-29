@@ -1211,7 +1211,9 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             text: None,
                             own: row.is_some_and(|r| {
                                 !default.iter().any(|d| {
-                                    d.actor_id.is_none() && d.actor_kind == r.actor_kind && d.freigabeklasse == r.freigabeklasse
+                                    d.actor_id.is_none()
+                                        && d.actor_kind == r.actor_kind
+                                        && d.freigabeklasse == r.freigabeklasse
                                 })
                             }),
                         }

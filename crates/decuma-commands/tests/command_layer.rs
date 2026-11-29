@@ -907,7 +907,9 @@ async fn the_policy_decides_with_the_origin_of_the_call() {
         id: id.into(),
         display_name: "Belegleser".into(),
     };
-    let agent = Actor::Agent { id: Uuid::from_u128(0xa6) };
+    let agent = Actor::Agent {
+        id: Uuid::from_u128(0xa6),
+    };
     let payload = json!({ "amount": "10.00", "text": "Büromaterial" });
     let mut c = call(agent.clone(), Target::Mandant(A), "beispiel.buchen", payload.clone());
     c.origin = Some(lauf("lauf-1"));
@@ -923,7 +925,10 @@ async fn the_policy_decides_with_the_origin_of_the_call() {
         )
     };
     let result = |v: Value| v["result"].as_str().unwrap().to_string();
-    assert_eq!(result(h.exec.query(check(Some(lauf("lauf-1")))).await.unwrap()), "ausfuehrbar");
+    assert_eq!(
+        result(h.exec.query(check(Some(lauf("lauf-1")))).await.unwrap()),
+        "ausfuehrbar"
+    );
     assert_eq!(result(h.exec.query(check(None)).await.unwrap()), "braucht_menschen");
     let toolbox = decuma_commands::runtime::AgentToolbox {
         exec: h.exec.clone(),

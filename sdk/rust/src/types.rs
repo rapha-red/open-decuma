@@ -2271,6 +2271,10 @@ pub enum BefehlPruefenErgebnis {
 pub struct BefehlPruefenPayload {
     /// The Command, for example `buchung.record`.
     pub command: String,
+    /// The origin the Command would be executed with: checked as executing checks it, and the
+    /// Freigaberichtlinie decides with it as it would then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
     pub payload: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rationale: Option<String>,
@@ -15819,6 +15823,9 @@ pub struct Zelle {
     pub entscheidung: Entscheidung,
     /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
+    /// Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped
+    /// default, or no row.
+    pub own: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// "darf allein bis": above it the Actor asks.

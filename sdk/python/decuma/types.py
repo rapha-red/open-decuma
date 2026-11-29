@@ -1340,6 +1340,7 @@ class BedingungFeld(TypedDict):
 
 class BefehlPruefenPayload(TypedDict):
     command: str
+    origin: NotRequired[Origin | None]
     payload: Any
     rationale: NotRequired[str | None]
 
@@ -9195,6 +9196,7 @@ class ZeitraumPayload(TypedDict):
 class Zelle(TypedDict):
     entscheidung: Entscheidung
     fest: bool
+    own: bool
     text: NotRequired[str | None]
     until_amount: NotRequired[Decimal | str | None]
 

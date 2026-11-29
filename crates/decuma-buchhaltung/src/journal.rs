@@ -1647,8 +1647,10 @@ pub async fn beleg_im_vorgang(ctx: &mut Ctx, beleg: Uuid, vorgang: Uuid) -> Resu
     );
     Err(match eigener {
         Some(v) => e
-            .next(format!("Book the Beleg in its own case (case_id {v}), or leave case_id out."))
-            .next_de("Buche den Beleg in seinem eigenen Vorgang oder lass den Vorgang weg."),
+            .next(format!(
+                "Book the Beleg in its own case (case_id {v}), or leave case_id out."
+            ))
+            .next_de(format!("Buche den Beleg in seinem eigenen Vorgang ({v}) oder lass den Vorgang weg.")),
         None => e
             .next("Leave case_id out, or book the Beleg of that case.")
             .next_de("Lass den Vorgang weg oder buche den Beleg dieses Vorgangs."),
