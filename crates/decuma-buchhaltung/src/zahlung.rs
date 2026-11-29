@@ -721,7 +721,7 @@ pub(crate) async fn ueberzahlung_sperrt_posten(ctx: &mut Ctx, p: &OffenerPosten)
 pub(crate) async fn tax_shown_overpaid(ctx: &mut Ctx, p: &OffenerPosten) -> Result<bool, Error> {
     let rc: bool = sqlx::query_scalar(
         "select exists(select 1 from buchungszeile where buchung_id = $1 and rolle = 'basis'
-           and (steuerschluessel like 'RC\_%' or steuerschluessel like 'IGE\_%'))",
+           and (steuerschluessel like 'RC_%' or steuerschluessel like 'IGE_%'))",
     )
     .bind(p.buchung_id)
     .fetch_one(ctx.db())

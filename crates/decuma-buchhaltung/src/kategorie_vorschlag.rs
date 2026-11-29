@@ -273,7 +273,11 @@ pub fn answers_by_seat(seat: Seat) -> Vec<(&'static str, &'static str, &'static 
         Seat::Eu | Seat::Abroad => STEUERSCHULD_ANTWORTEN.to_vec(),
         Seat::Domestic => INLAND_ANTWORTEN.to_vec(),
         Seat::Unknown => {
-            let mut a: Vec<_> = STEUERSCHULD_ANTWORTEN.iter().filter(|a| a.0 != NONE_OF_THESE).copied().collect();
+            let mut a: Vec<_> = STEUERSCHULD_ANTWORTEN
+                .iter()
+                .filter(|a| a.0 != NONE_OF_THESE)
+                .copied()
+                .collect();
             a.extend(INLAND_ANTWORTEN);
             a
         }

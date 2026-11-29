@@ -225,10 +225,25 @@ klasse = "bewirtung_beleg"
 quelle_kb = "umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md#Ergebnis"
 norm = "§ 15 Abs. 1a Satz 2 UStG; § 33 UStDV"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
-herleitung = "Bis 250 Euro ist der Kassenbeleg einer Bewirtung eine Kleinbetragsrechnung; die Vorsteuer ist voll abziehbar."
+herleitung = "Bis 250 Euro ist der Kassenbeleg einer Bewirtung eine Kleinbetragsrechnung; die Vorsteuer ist voll abziehbar. Ohne Einzelpositionen ist der Nachweis der Bewirtung unvollständig (BMF-Schreiben vom 19.11.2025, Rn. 6): ein Hinweis, der nichts anhält."
 [fall.gegeben]
 felder = { belegart = "bewirtung_beleg", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", brutto = "109.40", zeilen = [{ kategorie = "bewirtung", netto = "80.00", steuersatz = "7", steuer = "5.60", brutto = "85.60" }, { kategorie = "bewirtung", netto = "20.00", steuersatz = "19", steuer = "3.80", brutto = "23.80" }] }
 [fall.erwartet]
-codes = []
+codes = ["bewirtung_items_unclear"]
 belegart = "bewirtung_beleg"
 vorschlag = true
+
+[[fall]]
+id = "ausgaben.reading.bewirtung_speise_19"
+titel = "Restaurantrechnung mit einer Speise zu 19 Prozent"
+klasse = "bewirtung_position_speise_regelsatz"
+quelle_kb = "umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md#Ergebnis"
+norm = "§ 12 Abs. 2 Nr. 15, § 14c Abs. 1 UStG; Abschnitt 15.2 Abs. 1 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+herleitung = "Ab 2026 gilt für Speisen 7 Prozent; eine einzeln bezeichnete Speise mit 19 Prozent führt zur Rückfrage, kein Vorschlag (re-lesen-004 Beleg 2)."
+[fall.gegeben]
+felder = { belegart = "bewirtung_beleg", aussteller = "Papier Muster KG", belegdatum = "2026-03-11", brutto = "39.26", zeilen = [{ kategorie = "bewirtung", netto = "10.00", steuersatz = "7", steuer = "0.70", brutto = "10.70" }, { kategorie = "bewirtung", netto = "24.00", steuersatz = "19", steuer = "4.56", brutto = "28.56" }], positions = [{ text = "Rumpsteak", steuersatz = "19", brutto = "23.80" }, { text = "Tomatensuppe", steuersatz = "7", brutto = "10.70" }, { text = "Pils 0,5 l", steuersatz = "19", brutto = "4.76" }] }
+[fall.erwartet]
+codes = ["bewirtung_food_standard_rate"]
+belegart = "bewirtung_beleg"
+vorschlag = false

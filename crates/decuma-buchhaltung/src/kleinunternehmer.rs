@@ -446,12 +446,11 @@ pub(crate) async fn erwerb_pruefen(ctx: &mut Ctx, n: usize, tag: NaiveDate) -> R
     use decuma_mandant::mandant::Erwerbsschwelle;
     let mut antworten = [None, None];
     for (i, jahr) in [tag.year(), tag.year() - 1].into_iter().enumerate() {
-        let w: Option<Value> = sqlx::query_scalar(
-            "select wert from stammdaten_stand where feld = 'erwerbsschwelle' and gueltig_ab = $1",
-        )
-        .bind(NaiveDate::from_ymd_opt(jahr, 1, 1))
-        .fetch_optional(ctx.db())
-        .await?;
+        let w: Option<Value> =
+            sqlx::query_scalar("select wert from stammdaten_stand where feld = 'erwerbsschwelle' and gueltig_ab = $1")
+                .bind(NaiveDate::from_ymd_opt(jahr, 1, 1))
+                .fetch_optional(ctx.db())
+                .await?;
         antworten[i] = w.and_then(|w| serde_json::from_value::<Erwerbsschwelle>(w).ok());
     }
     let jahr = tag.year();

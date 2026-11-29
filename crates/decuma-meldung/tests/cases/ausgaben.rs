@@ -332,7 +332,13 @@ fn reading(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         fehler.push(format!("belegart {art:?}, expected {b}"));
     }
     if let Some(v) = e.vorschlag {
-        let eigen = found.iter().any(|x| x.code == rd::FindingCode::IssuerIsMandant);
+        // As eingang::abschliessen: no proposal for an own invoice or a dish at the standard rate.
+        let eigen = found.iter().any(|x| {
+            matches!(
+                x.code,
+                rd::FindingCode::IssuerIsMandant | rd::FindingCode::BewirtungFoodStandardRate
+            )
+        });
         let ist = !eigen && decuma_buchhaltung::eingang::vorschlag_aus(decuma_core::Uuid::nil(), &felder).is_some();
         if ist != v {
             fehler.push(format!("vorschlag {ist}, expected {v}"));

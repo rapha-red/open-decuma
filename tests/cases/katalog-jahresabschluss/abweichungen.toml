@@ -222,3 +222,8 @@ herleitung = "Not built (nicht gebaut: Status nicht angeboten): nr 1 to 3 are re
 id = "ja-anlage-058"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: ebilanz.get with the answer steuerbilanz_abweichend true is refused with the next step (no reconciliation values); checked by crates/decuma-server/tests/jahreserklaerung.rs (the E-Bilanz test of 2026)."
+
+[[abweichung]]
+id = "ja-abschluss-052"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: closing.workbook lists, in its check gutschrift_rest, a supplier's correction of the year whose part on consideration already paid is not booked (gross of the credit note above the gross booked with it), with the open part and the next step to record the repayment or offset; Decuma books nothing (decuma-abschluss befehle.rs gutschrift_rest; fix40, no database test yet)."

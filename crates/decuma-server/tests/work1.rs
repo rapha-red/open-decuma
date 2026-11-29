@@ -1257,7 +1257,13 @@ async fn a_kleinunternehmer_keeps_the_reverse_charge_key_without_kennzahl_67() {
 async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
     let i = start().await;
     let (t, m) = i.gmbh("ku-erwerb@example.com").await;
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "kleinunternehmer": true })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "kleinunternehmer": true }),
+    )
+    .await;
     let b = i.beleg_am(&t, &m, "KE-1", "500.00", "2026-08-11").await;
     let e = json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": { "issuer": "Muster Handel GmbH",
         "belegdatum": "2026-08-11", "leistungsdatum": "2026-08-11", "rechnungsnummer": "KE-1", "brutto": "500.00",
@@ -1265,10 +1271,22 @@ async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
     let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
     assert!(s == 422 && r.to_string().contains("erwerbsschwelle"), "{r}");
     let antworten = |v: bool| json!({ "ust_idnr_used_or_waiver": v, "new_vehicle_or_excise_goods": false, "above_threshold": false });
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "erwerbsschwelle": antworten(false) })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "erwerbsschwelle": antworten(false) }),
+    )
+    .await;
     let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
     assert!(s == 422 && r.to_string().contains("VST_KEINE"), "{r}");
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "erwerbsschwelle": antworten(true) })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "erwerbsschwelle": antworten(true) }),
+    )
+    .await;
     i.ok(&t, &m, "buchung.record", e).await;
     i.ende().await;
 }
@@ -1389,8 +1407,13 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
     let v3 = i.vorgang(&t, &m, &b3).await;
     let mut e3 = v3["proposal"]["erfassung"].clone();
     e3["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
-    i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": b3["beleg_id"], "belegdaten": e3["belegdaten"] }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b3["beleg_id"], "belegdaten": e3["belegdaten"] }),
+    )
+    .await;
     let (s, r) = i.cmd(&t, &m, "buchung.record", e3.clone()).await;
     assert_eq!(s, 422, "{r}");
     let q = v3["questions"]
@@ -1400,7 +1423,12 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
         .find(|q| q["choices"].to_string().contains("tip_for_staff"))
         .unwrap_or_else(|| panic!("{v3}"));
     let a = i
-        .ok(&t, &m, "question.answer", json!({ "question_id": q["question_id"], "answer": "recipient_or_unknown" }))
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "recipient_or_unknown" }),
+        )
         .await;
     assert!(codes_of(&a).contains(&"recipient_or_unknown".to_string()), "{a}");
     i.ok(&t, &m, "buchung.record", e3).await;
@@ -1556,7 +1584,8 @@ async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
     let mut e = v["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
     let mut ohne = e.clone();
-    ohne["belegdaten"]["rows"] = json!([{ "category": "buerobedarf", "steuerschluessel": "VST_KEINE", "brutto": "119.00" }]);
+    ohne["belegdaten"]["rows"] =
+        json!([{ "category": "buerobedarf", "steuerschluessel": "VST_KEINE", "brutto": "119.00" }]);
     assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
     i.ok(&t, &m, "buchung.record", ohne).await;
     let vage = i
@@ -1584,7 +1613,10 @@ async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
     .fetch_one(&mut db)
     .await
     .unwrap();
-    assert!(!actor.is_null() && grund.as_deref() == Some("Steuernummer auf früheren Rechnungen"), "{actor}");
+    assert!(
+        !actor.is_null() && grund.as_deref() == Some("Steuernummer auf früheren Rechnungen"),
+        "{actor}"
+    );
     i.ok(&t, &m, "buchung.record", e).await;
     let n = i
         .beleg_mit(&t, &m, "GM-2", buerobedarf("GM-2"), flags(&["useful_life_choice"]))
@@ -2042,17 +2074,37 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
     let u = i.ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
         "opening_balance": { "amount": "5000.00", "date": "2026-03-31" }, "closing_balance": { "amount": "3810.00", "date": "2026-03-31" },
         "umsaetze": [{ "posting_date": "2026-03-31", "amount": "-1190.00", "name": "Beispiel Software Ltd.", "remittance_info": "BS-1" }] })).await;
-    i.ok(&t, &m, "bank_transaction.assign", json!({ "bank_transaction_id": u["bank_transaction_ids"][0], "posten": [gebucht["buchung_id"]] }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u["bank_transaction_ids"][0], "posten": [gebucht["buchung_id"]] }),
+    )
+    .await;
     assert_eq!(kz("46").await, Some("2000".into()), "no change of the base");
     let mut db = i.admin().await;
-    let q: Uuid = sqlx::query_scalar("select id from rueckfrage where art = 'ueberzahlung' and bezug->>'tax_shown_paid' = 'true'")
-        .fetch_one(&mut db)
-        .await
-        .unwrap();
-    let (s, r) = i.cmd(&t, &m, "question.answer", json!({ "question_id": q, "answer": "nicht_erstattet" })).await;
+    let q: Uuid = sqlx::query_scalar(
+        "select id from rueckfrage where art = 'ueberzahlung' and bezug->>'tax_shown_paid' = 'true'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q, "answer": "nicht_erstattet" }),
+        )
+        .await;
     assert_eq!(s, 422, "{r}");
-    i.ok(&t, &m, "question.answer", json!({ "question_id": q, "answer": "wird_erstattet" })).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q, "answer": "wird_erstattet" }),
+    )
+    .await;
     i.ende().await;
 }
 
@@ -2072,13 +2124,24 @@ async fn a_domestic_issuer_showing_tax_without_basis_is_asked_who_owes_it() {
         "belegdatum": f("2026-05-12"), "leistungsdatum": f("2026-05-12"), "rechnungsnummer": f("MW-1"),
         "brutto": f("119.00"), "leistung": f("Reparatur"),
         "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00"), "kategorie": f("buerobedarf") }] });
-    let b = i.beleg_mit(&t, &m, "MW-1", felder, flags(&["tax_shown_without_basis"])).await;
+    let b = i
+        .beleg_mit(&t, &m, "MW-1", felder, flags(&["tax_shown_without_basis"]))
+        .await;
     let v = i.vorgang(&t, &m, &b).await;
     assert!(v["proposal"].is_null(), "{v}");
     let r = &v["questions"][0];
-    let mut codes_r: Vec<&str> = r["antworten"].as_array().unwrap().iter().map(|a| a["code"].as_str().unwrap()).collect();
+    let mut codes_r: Vec<&str> = r["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["code"].as_str().unwrap())
+        .collect();
     codes_r.sort();
-    assert_eq!(codes_r, ["issuer_may_not_show_tax", "issuer_owes", "none_of_these"], "{v}");
+    assert_eq!(
+        codes_r,
+        ["issuer_may_not_show_tax", "issuer_owes", "none_of_these"],
+        "{v}"
+    );
     assert!(r["vorschlag"].is_null(), "no answer preselected: {r}");
     // Without an answer nothing books, not even without Vorsteuer (Regel 4).
     let ohne = json!({ "beleg_id": b["beleg_id"], "belegdaten": { "aussteller": "Muster Werkstatt",
@@ -2086,11 +2149,19 @@ async fn a_domestic_issuer_showing_tax_without_basis_is_asked_who_owes_it() {
         "rows": [{ "category": "buerobedarf", "steuerschluessel": "VST_KEINE", "brutto": "119.00" }] } });
     assert_eq!(i.cmd(&t, &m, "buchung.record", ohne.clone()).await.0, 422);
     let a = i
-        .ok(&t, &m, "question.answer", json!({ "question_id": r["question_id"], "answer": "issuer_may_not_show_tax" }))
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": r["question_id"], "answer": "issuer_may_not_show_tax" }),
+        )
         .await;
     assert!(codes_of(&a).contains(&"issuer_may_not_show_tax".to_string()), "{a}");
     let e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
-    assert!(e.to_string().contains("VST_KEINE") && !e.to_string().contains("VST_19"), "{e}");
+    assert!(
+        e.to_string().contains("VST_KEINE") && !e.to_string().contains("VST_19"),
+        "{e}"
+    );
     // Vorsteuer from it stays refused after the answer (Regel 3).
     let mut mit = ohne.clone();
     mit["belegdaten"]["rows"][0] = json!({ "category": "buerobedarf", "steuerschluessel": "VST_19", "netto": "100.00", "steuer": "19.00", "steuersatz": "19" });

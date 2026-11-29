@@ -332,6 +332,7 @@ impl BelegdatenEingabe {
                     brutto: feld(&z.brutto),
                 })
                 .collect(),
+            positions: vec![],
             lohnsteuerbescheinigung: Default::default(),
             supply_period: None,
             supply_date_as_invoice_date: None,
@@ -2183,13 +2184,15 @@ async fn ersetzt_original(ctx: &mut Ctx, beleg: Uuid, buchung_id: Uuid) -> Resul
         {
             continue;
         }
-        sqlx::query("insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)")
-            .bind(ctx.target.id())
-            .bind(buchung_id)
-            .bind(original)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
+        sqlx::query(
+            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+        )
+        .bind(ctx.target.id())
+        .bind(buchung_id)
+        .bind(original)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
         if let Some(v) = vorgang {
             eingang::zustand_setzen(ctx, v, "gebucht").await?;
         }

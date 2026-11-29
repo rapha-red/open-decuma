@@ -81,6 +81,12 @@ struct KGegeben {
     antrag_nach_14c_abs_2_satz_5_gestellt_am: Option<NaiveDate>,
     #[serde(default)]
     zustimmung_des_finanzamts: Option<toml::Value>,
+    /// A document the case asks about (a credit note, own invoices): no Vorgang of the Voranmeldung;
+    /// such cases are compared with the database (abweichungen.toml).
+    #[serde(default)]
+    dokument: Option<toml::Value>,
+    #[serde(default)]
+    dokumente: Option<toml::Value>,
     #[serde(default)]
     vorsteuerabzug_beim_rechnungsempfaenger: Option<bool>,
     #[serde(default)]
@@ -148,9 +154,6 @@ struct Vorgang {
     leistungsart: Option<String>,
     #[serde(default)]
     kategorie: Option<String>,
-    /// Tax of another member state shown on the invoice (no Kennzahl, an expense).
-    #[serde(default)]
-    auslaendische_steuer: Option<Betrag>,
     #[serde(default)]
     gegenpartei: Option<String>,
     /// The place of a service on site and the location of a Grundstück (§ 3a Abs. 3 UStG).
@@ -911,8 +914,13 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             // German tax shown where the recipient owes it: dropped while unpaid, as the capture does.
             let regel = r.schluessel.iter().find(|x| x.schluessel == key);
             let bezahlt = !v.zahlungen.is_empty();
-            let steuer = regel.map_or(v.steuer, |x| {
-                decuma_buchhaltung::journal::ausgewiesen_beim_empfaenger(x, v.steuer, bezahlt)
+            // A tax the catalog states as 0.00 on a line whose tax the recipient owes is no tax shown
+            // (the corrected invoice without German tax, ustva-rc-falscher-ausweis-004).
+            let typed = v.steuer.filter(|s| {
+                !(s.is_zero() && regel.is_some_and(|x| x.steuer_schuldet.as_deref() == Some("empfaenger")))
+            });
+            let steuer = regel.map_or(typed, |x| {
+                decuma_buchhaltung::journal::ausgewiesen_beim_empfaenger(x, typed, bezahlt)
             });
             (v.netto, v.brutto, steuer)
         };
@@ -1291,7 +1299,10 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
     let alle: BTreeSet<&String> = ist_kz.keys().chain(soll_kz.keys()).collect();
     for k in alle {
         let (a, b) = (ist_kz.get(k), soll_kz.get(k));
-        if a != b && !(a.is_none() && b.is_some_and(String::is_empty)) {
+        // A Kennzahl the catalog states as 0.00 (nothing to declare, kz 66 of ustva-rc-steuerschuldner-*)
+        // is one the engine leaves empty; only Kennzahl 83 is always reported.
+        let leer = |x: &String| x.is_empty() || (x == "0.00" && k != "83");
+        if a != b && !(a.is_none() && b.is_some_and(leer)) {
             diff.push(format!(
                 "Kz {k}: got {}, expected {}",
                 a.map_or("-", |s| s),
@@ -1780,17 +1791,27 @@ fn erwerb_ku_fall(k: &KFall) -> Option<Result<Gedeckt, String>> {
             let e = |n: &str| k.erwartet.get(n).and_then(|x| x.as_str()).map(str::to_owned);
             let soll = (e("aufwand"), e("vorsteuer"), e("kennzahlen"));
             if soll == (Some(aufwand.to_string()), Some("0.00".into()), Some("keine".into()))
-                && k.erwartet.get("innergemeinschaftlicher_erwerb").and_then(|x| x.as_bool()) == Some(false)
+                && k.erwartet
+                    .get("innergemeinschaftlicher_erwerb")
+                    .and_then(|x| x.as_bool())
+                    == Some(false)
             {
                 Ok(Gedeckt::new())
             } else {
-                Err(format!("no Erwerb: expense {aufwand} without Vorsteuer and Kennzahl, the case expects {soll:?}"))
+                Err(format!(
+                    "no Erwerb: expense {aufwand} without Vorsteuer and Kennzahl, the case expects {soll:?}"
+                ))
             }
         }
     })
 }
 
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    if k.gegeben.dokument.is_some() || k.gegeben.dokumente.is_some() {
+        return Err(nicht_abbildbar(
+            "a document asked about, no Vorgang of the Voranmeldung",
+        ));
+    }
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
     }

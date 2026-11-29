@@ -323,7 +323,7 @@ pub struct ZeileFelder {
 
 /// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
 /// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PositionFelder {
     pub text: Feld<String>,
@@ -1382,8 +1382,8 @@ pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mu
 /// flag of the reading, `reading::flag_gates`, the invoice checks of the capture,
 /// `rechnungspruefung::at_reading`) or a duplicate opened its Rückfrage. The codes that hold it are
 /// kept with the case (`case.get` `held`). A tax shown without basis gets no Vorschlag from the
-/// reading, whose tax would be Vorsteuer: an issuer from another EU state asks for the Kategorie
-/// among the § 13b and Erwerb ones (kategorie_vorschlag::steuerschuld_fragen).
+/// reading, whose tax would be Vorsteuer: every such issuer is asked who owes the tax, with the
+/// answers of his seat (kategorie_vorschlag::steuerschuld_fragen).
 pub(crate) async fn abschliessen(
     ctx: &mut Ctx,
     beleg: Uuid,
@@ -1451,10 +1451,7 @@ pub(crate) async fn abschliessen(
         None => "gelesen",
     };
     zustand_setzen(ctx, v, zustand).await?;
-    if kein_vorschlag
-        && hat_vorschlag
-        && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await?
-    {
+    if kein_vorschlag && hat_vorschlag && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await? {
         held.push(crate::reading::OWN_SUPPLY_DATE.into());
     }
     if !kein_vorschlag {
@@ -3658,9 +3655,7 @@ impl Command for RueckfrageBeantworten {
             zustand_setzen(ctx, vorgang, z).await?;
             let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
             ctx.warn("self_billing_not_agreed", en, de);
-        } else if art == "kategorie_waehlen"
-            && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort)
-        {
+        } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".

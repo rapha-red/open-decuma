@@ -1859,6 +1859,70 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
     })
 }
 
+/// The check `gutschrift_rest` (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Erhaltene
+/// Gutschrift", Nummer 3; catalog ja-abschluss-052): a supplier's correction of the year whose part
+/// on consideration already paid is not booked yet (it counts only when the money comes back or is
+/// offset, Abschnitt 17.1 Abs. 2 Satz 3 UStAE): listed with the open part; Decuma books nothing.
+async fn gutschrift_rest(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
+    let rows: Vec<(i64, Betrag, Betrag)> = sqlx::query_as(
+        "select b.nummer, (d.felder->'brutto'->>'wert')::numeric,
+                coalesce((select sum((x.erfassung->'belegdaten'->>'brutto')::numeric) from buchung_beleg bb join buchung x on x.id = bb.buchung_id
+                   where bb.beleg_id = b.id and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)), 0)
+           from beleg b left join vorgang v on v.id = b.vorgang_id
+           join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
+          where (v.id is null or v.betrieb_id = $1) and d.felder->'belegart'->>'wert' = 'credit_note'
+            and d.felder->'corrects_invoice_number' is not null
+            and (d.felder->'belegdatum'->>'wert')::date between $2 and $3
+            and exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)
+          order by b.nummer",
+    )
+    .bind(j.betrieb)
+    .bind(j.beginn)
+    .bind(j.stichtag)
+    .fetch_all(ctx.db())
+    .await?;
+    let posten: Vec<String> = rows
+        .iter()
+        .filter(|(_, brutto, gebucht)| brutto > gebucht)
+        .map(|(nr, brutto, gebucht)| {
+            let rest = *brutto - *gebucht;
+            tx(
+                ctx,
+                format!("Beleg {nr}: {} of the correction concern consideration already paid and are not booked: record the repayment or the offset; until then no correction of the Vorsteuer.", eur_en(rest)),
+                format!("Beleg {nr}: {} Euro der Korrektur betreffen schon gezahltes Entgelt und sind nicht gebucht: Erfasse die Rückzahlung oder Verrechnung; bis dahin keine Berichtigung der Vorsteuer.", euro(rest)),
+            )
+        })
+        .collect();
+    let jahr = j.jahr;
+    Ok(Pruefung {
+        schluessel: "gutschrift_rest".into(),
+        stand: if posten.is_empty() { "geprueft" } else { "hinweis" }.into(),
+        text: tx(
+            ctx,
+            format!(
+                "{} corrections of suppliers of {jahr} with a part on consideration already paid that is not booked.",
+                posten.len()
+            ),
+            format!(
+                "{} Korrekturen von Lieferanten aus {jahr} mit einem nicht gebuchten Teil auf schon gezahltes Entgelt.",
+                posten.len()
+            ),
+        ),
+        betrag: None,
+        ort: format!("#/steuern/jahresabschluss/{jahr}/buchungen"),
+        markierung: None,
+        steuerschluessel: None,
+        naechster_schritt: (!posten.is_empty()).then(|| {
+            tx(
+                ctx,
+                "Record the repayment or the offset when it happens (bank_transaction.assign or payment.record).",
+                "Erfasse die Rückzahlung oder Verrechnung, wenn sie geschieht.",
+            )
+        }),
+        posten,
+    })
+}
+
 /// The Basis of the Wirtschaftsjahr (comparison: the previous Stichtag).
 async fn basis(ctx: &mut Ctx, j: &Jahr) -> Result<Basis, Error> {
     decuma_auswertung::basis(
@@ -1993,6 +2057,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     }
     out.push(p);
     out.push(leistungstage(ctx, j).await?);
+    out.push(gutschrift_rest(ctx, j).await?);
     let ohne: i64 = sqlx::query_scalar(
         "select count(*) from bankumsatz u join bankkonto k on k.id = u.bankkonto_id where k.betrieb_id = $1 and u.buchungstag between $2 and $3
            and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)

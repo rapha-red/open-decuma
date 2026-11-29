@@ -165,14 +165,55 @@ pub struct CheckContext {
 // ponytail: a word list of dishes, no judgement on the bill (kb bewirtung-und-gemischt-genutzte-
 // kosten.md: a position not recognisable as food is booked as shown); extend when misses show up.
 const SPEISEN: [&str; 44] = [
-    "schnitzel", "steak", "suppe", "salat", "pizza", "pasta", "nudel", "spaghetti", "burger", "pommes",
-    "braten", "fisch", "lachs", "huhn", "hähnchen", "haehnchen", "menü", "menue", "gericht", "brot",
-    "dessert", "kuchen", "torte", "wurst", "käse", "gulasch", "risotto", "lasagne", "curry", "sandwich",
-    "frühstück", "vorspeise", "hauptspeise", "nachspeise", "beilage", "kartoffel", "gemüse", "filet",
-    "knödel", "spätzle", "maultasche", "flammkuchen", "omelett", "tapas",
+    "schnitzel",
+    "steak",
+    "suppe",
+    "salat",
+    "pizza",
+    "pasta",
+    "nudel",
+    "spaghetti",
+    "burger",
+    "pommes",
+    "braten",
+    "fisch",
+    "lachs",
+    "huhn",
+    "hähnchen",
+    "haehnchen",
+    "menü",
+    "menue",
+    "gericht",
+    "brot",
+    "dessert",
+    "kuchen",
+    "torte",
+    "wurst",
+    "käse",
+    "gulasch",
+    "risotto",
+    "lasagne",
+    "curry",
+    "sandwich",
+    "frühstück",
+    "vorspeise",
+    "hauptspeise",
+    "nachspeise",
+    "beilage",
+    "kartoffel",
+    "gemüse",
+    "filet",
+    "knödel",
+    "spätzle",
+    "maultasche",
+    "flammkuchen",
+    "omelett",
+    "tapas",
 ];
 /// Words that name no dish or drink: a position named only by them and numbers is a code.
-const CODE_WOERTER: [&str; 9] = ["artikel", "art", "pos", "position", "nr", "item", "plu", "produkt", "ware"];
+const CODE_WOERTER: [&str; 9] = [
+    "artikel", "art", "pos", "position", "nr", "item", "plu", "produkt", "ware",
+];
 
 /// Whether a position text names a dish (a word of `SPEISEN` in it, case-insensitive).
 pub fn is_food(text: &str) -> bool {
@@ -303,7 +344,10 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
             .iter()
             .enumerate()
             .filter(|(_, p)| {
-                p.steuersatz.as_ref().is_some_and(|s| s.wert.normalize() == satz.normalize()) && is_food(&p.text.wert)
+                p.steuersatz
+                    .as_ref()
+                    .is_some_and(|s| s.wert.normalize() == satz.normalize())
+                    && is_food(&p.text.wert)
             })
             .map(|(i, _)| format!("positions.{i}.steuersatz"))
             .collect();
@@ -533,7 +577,10 @@ pub const HANDWRITTEN: &str = "handwritten_amount";
 /// Opens the question who changed an amount by hand and why, once per Vorgang, when the last
 /// reading flagged it: checking the Belegdaten alone does not settle which amount counts.
 pub(crate) async fn open_handwritten_question(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid) -> Result<(), Error> {
-    if !stored_outcome(ctx, beleg).await?.is_some_and(|o| handwritten_amount(&o)) {
+    if !stored_outcome(ctx, beleg)
+        .await?
+        .is_some_and(|o| handwritten_amount(&o))
+    {
         return Ok(());
     }
     let da: bool = sqlx::query_scalar(
@@ -753,8 +800,11 @@ impl Booking<'_> {
                     _ => vec![],
                 };
                 // A kind without linear AfA (land, buildings, under construction) has no useful life to choose.
-                let vorgeschlagen =
-                    |k: &str| arten.iter().any(|a| a.schluessel == k && (a.jahre.is_some() || a.afa != "linear"));
+                let vorgeschlagen = |k: &str| {
+                    arten
+                        .iter()
+                        .any(|a| a.schluessel == k && (a.jahre.is_some() || a.afa != "linear"))
+                };
                 Probe {
                     recipient_tax_not_unpaid: e.bezahlt.is_none()
                         && e.belegdaten.zeilen.iter().zip(&regeln).any(|(z, r)| shown(r, z.steuer)),
@@ -893,11 +943,8 @@ pub(crate) async fn flag_hold(
                 return Ok(Some(hold_defect_answered()));
             }
             Some(DEDUCT) => {}
-            Some(_) => {
-                if vorsteuer && !p.waits {
-                    return Ok(Some(hold_defect_answered()));
-                }
-            }
+            Some(_) if vorsteuer && !p.waits => return Ok(Some(hold_defect_answered())),
+            Some(_) => {}
         }
     }
     if flags.contains(&FlagCode::UsefulLifeChoice) && !p.useful_life {
@@ -984,8 +1031,16 @@ pub(crate) async fn open_defect_question(
         ),
         choice(
             WAIT_FOR_AMENDMENT,
-            if ohne_rechnung { "Wait for the invoice" } else { "Wait for a corrected invoice" },
-            if ohne_rechnung { "Auf die Rechnung warten" } else { "Auf eine berichtigte Rechnung warten" },
+            if ohne_rechnung {
+                "Wait for the invoice"
+            } else {
+                "Wait for a corrected invoice"
+            },
+            if ohne_rechnung {
+                "Auf die Rechnung warten"
+            } else {
+                "Auf eine berichtigte Rechnung warten"
+            },
             vec![],
         ),
         choice(

@@ -2186,12 +2186,21 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
         .clone();
     let va = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert!(va.to_string().contains("own_supply_date_open"), "{va}");
-    i.ok(&t, &m, "question.answer", json!({ "question_id": q["question_id"], "answer": "confirm_supply_date",
-        "inputs": { "leistungsdatum": "2026-02-27" } })).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "confirm_supply_date",
+        "inputs": { "leistungsdatum": "2026-02-27" } }),
+    )
+    .await;
     let va = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert!(!va.to_string().contains("own_supply_date_open"), "{va}");
     let v9 = i.q(&t, &m, "case.get", json!({ "case_id": b9["case_id"] })).await;
-    assert_eq!(v9["proposal"]["erfassung"]["belegdaten"]["leistungsdatum"], "2026-02-27", "{v9}");
+    assert_eq!(
+        v9["proposal"]["erfassung"]["belegdaten"]["leistungsdatum"], "2026-02-27",
+        "{v9}"
+    );
     let mut f = rechnung("Muster GmbH", None, "38.00");
     f["zeilen"][0]["netto"] = g("200.00");
     f["zeilen"][0]["brutto"] = g("238.00");

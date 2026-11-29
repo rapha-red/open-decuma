@@ -2375,7 +2375,12 @@ fn format_fall(id: &str, e: &Value) -> Result<(), String> {
 fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::eingang::{Feld, Felder, PositionFelder, Zustand};
     use decuma_buchhaltung::reading as rd;
-    let feld = |w| Feld { wert: w, zustand: Zustand::Gelesen };
+    fn feld<T>(wert: T) -> Feld<T> {
+        Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        }
+    }
     for b in liste(g, "belege") {
         let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
         let tag = tag(b, "belegdatum")?;
@@ -2388,8 +2393,14 @@ fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Str
             })
             .collect();
         let f = Felder {
-            belegart: Some(Feld { wert: decuma_buchhaltung::eingang::Belegart::BewirtungBeleg, zustand: Zustand::Gelesen }),
-            belegdatum: Some(Feld { wert: tag, zustand: Zustand::Gelesen }),
+            belegart: Some(Feld {
+                wert: decuma_buchhaltung::eingang::Belegart::BewirtungBeleg,
+                zustand: Zustand::Gelesen,
+            }),
+            belegdatum: Some(Feld {
+                wert: tag,
+                zustand: Zustand::Gelesen,
+            }),
             positions: positions.clone(),
             ..Default::default()
         };
@@ -2415,7 +2426,9 @@ fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Str
             bewirtung_food_rate: rate,
         };
         let found = rd::reading_checks(&f, &c);
-        let frage = found.iter().any(|x| x.code == rd::FindingCode::BewirtungFoodStandardRate);
+        let frage = found
+            .iter()
+            .any(|x| x.code == rd::FindingCode::BewirtungFoodStandardRate);
         let x = nr(e, n)?;
         soll(
             &format!("Beleg {n}: question"),
@@ -2438,7 +2451,11 @@ fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Str
                 soll(&format!("Beleg {n}: Vorsteuer {satz}"), v, betrag(w))?;
             }
         }
-        soll(&format!("Beleg {n}: Vorsteuer"), Some(summe), s(x, "vorsteuer").map(betrag))?;
+        soll(
+            &format!("Beleg {n}: Vorsteuer"),
+            Some(summe),
+            s(x, "vorsteuer").map(betrag),
+        )?;
     }
     Ok(())
 }
