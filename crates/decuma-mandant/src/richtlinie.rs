@@ -748,6 +748,7 @@ impl Policy for Richtlinie {
                 return if kind == "api_schluessel" && !entry.nur_lesend {
                     Err(Error::new(Code::NotAllowed, "only a person runs this Command")
                         .de("Diesen Befehl führt nur ein Mensch aus.")
+                        .with_reason(entry)
                         .next("Ask a person of the Mandant to do it in the app.")
                         .next_de("Bitte einen Menschen des Mandanten, es in der App zu tun."))
                 } else if kind == "api_schluessel" {
@@ -1026,12 +1027,19 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Why no program changes the Freigaberichtlinie: it sets what programs may do alone.
+const LIMITS: (&str, &str) = (
+    "the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits",
+    "die Freigaberichtlinie legt fest, was Programme allein tun dürfen, und kein Programm ändert seine eigenen Grenzen.",
+);
+
 pub struct Setzen;
 
 impl Command for Setzen {
     const NAME: &'static str = "approval_policy.set";
     const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = SetzenPayload;
     type Output = Gesetzt;
     async fn handle(p: SetzenPayload, ctx: &mut Ctx) -> Result<Gesetzt, Error> {
@@ -1229,6 +1237,7 @@ impl Command for ZelleSetzen {
     const NAME: &'static str = "approval_policy.set_cell";
     const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = ZellePayload;
     type Output = Tabelle;
     async fn handle(p: ZellePayload, ctx: &mut Ctx) -> Result<Tabelle, Error> {
