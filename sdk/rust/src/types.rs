@@ -2287,7 +2287,8 @@ pub struct BefehlPruefung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_step: Option<String>,
     /// Only in the dry run of a Command (`dry_run: true`): what its handler returned, with its
-    /// `warnings`, in a transaction rolled back after it; absent when it was refused.
+    /// `warnings`, in a transaction rolled back after it; absent when it was refused or needs a
+    /// person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<serde_json::Value>,
     pub result: BefehlPruefenErgebnis,
