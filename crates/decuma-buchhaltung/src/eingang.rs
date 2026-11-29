@@ -1088,6 +1088,11 @@ pub(crate) async fn mit_port_lesen(
     use crate::reading::ReadingOutcome as O;
     let outcome = outcome.unwrap_or_default();
     let flags = crate::reading::flags_of(&outcome);
+    if let Some(v) = vorgang
+        && crate::reading::handwritten_amount(&outcome)
+    {
+        crate::reading::open_handwritten_question(ctx, v, beleg).await?;
+    }
     match &outcome {
         O::NotABeleg { reason } => {
             ctx.warn(
@@ -1456,7 +1461,6 @@ pub(crate) async fn abschliessen(
     }
     if !kein_vorschlag {
         crate::reading::open_defect_question(ctx, v, beleg, flags).await?;
-        crate::reading::open_handwritten_question(ctx, v, beleg).await?;
     }
     if ohne_grundlage {
         crate::kategorie_vorschlag::steuerschuld_fragen(ctx, v, felder).await?;

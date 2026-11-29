@@ -24,6 +24,11 @@ pub struct AbPayload {
     /// it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dauerfristverlaengerung: Option<bool>,
+    /// A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
+    /// (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
+    /// Verzicht also binds the next year (§ 1a Abs. 4 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erwerbsschwelle: Option<Erwerbsschwelle>,
     /// A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
     /// valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5440,6 +5445,19 @@ pub struct Erwartet {
     pub steuerart: String,
 }
 
+/// The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Erwerbsschwelle {
+    /// The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or
+    /// are expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).
+    pub above_threshold: bool,
+    /// New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG).
+    pub new_vehicle_or_excise_goods: bool,
+    /// The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
+    /// declared (§ 1a Abs. 4 UStG).
+    pub ust_idnr_used_or_waiver: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstAbweichung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5902,6 +5920,9 @@ pub struct Felder {
     /// ...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lohnsteuerbescheinigung: Option<std::collections::BTreeMap<String, BelegfeldDecimal>>,
+    /// The itemised positions as printed, when the reader gives them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<PositionFelder>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<Belegfeldstring>,
     /// The agreed cash discount.
@@ -11317,6 +11338,17 @@ pub struct PositionEingabe {
     pub unit: Option<String>,
 }
 
+/// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
+/// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PositionFelder {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<BelegfeldDecimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<BelegfeldDecimal>,
+    pub text: Belegfeldstring,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PostPrivateUse {
     /// Book every month of the year that ended up to this day (default today).
@@ -15525,6 +15557,11 @@ pub struct WirtschaftsgutEingabe {
     pub restnutzungsdauer: Option<u32>,
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
     pub selbstaendig_nutzbar: bool,
+    /// The useful life in years the person chose (an AfA-Tabelle position or her own figure):
+    /// required for a kind without a single proposal (asset.kinds without `years`, e.g.
+    /// bga_sonstige, maschine), § 7 Abs. 1 EStG.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub useful_life_years: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

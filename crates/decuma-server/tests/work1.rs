@@ -1269,7 +1269,7 @@ async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
         "belegdatum": "2026-08-11", "leistungsdatum": "2026-08-11", "rechnungsnummer": "KE-1", "brutto": "500.00",
         "rows": [{ "category": "wareneinkauf_eu", "netto": "500.00", "steuersatz": "19" }] } });
     let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
-    assert!(s == 422 && r.to_string().contains("erwerbsschwelle"), "{r}");
+    assert!(s == 422 && r.to_string().contains("drei Angaben"), "{r}");
     let antworten = |v: bool| json!({ "ust_idnr_used_or_waiver": v, "new_vehicle_or_excise_goods": false, "above_threshold": false });
     i.ok(
         &t,
@@ -1279,7 +1279,10 @@ async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
     )
     .await;
     let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
-    assert!(s == 422 && r.to_string().contains("VST_KEINE"), "{r}");
+    assert!(
+        s == 422 && r.to_string().contains("kein innergemeinschaftlicher Erwerb"),
+        "{r}"
+    );
     i.ok(
         &t,
         &m,
@@ -1628,7 +1631,7 @@ async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
     // A kind without one proposed useful life needs the years (re-lesen-011).
     e["belegdaten"]["rows"][0]["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige" });
     let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
-    assert!(s == 422 && r.to_string().contains("useful_life_years"), "{r}");
+    assert!(s == 422 && r.to_string().contains("Nutzungsdauer zu wählen"), "{r}");
     i.ende().await;
 }
 

@@ -16,6 +16,7 @@ class AbPayload(TypedDict):
     besteuerungsart: NotRequired[Besteuerungsart | None]
     bundesfinanzamtsnummer: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
+    erwerbsschwelle: NotRequired[Erwerbsschwelle | None]
     fehlbetrag_festgestellt: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
@@ -3100,6 +3101,13 @@ class Erwartet(TypedDict):
     steuerart: str
 
 
+class Erwerbsschwelle(TypedDict):
+    "The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG)."
+    above_threshold: bool
+    new_vehicle_or_excise_goods: bool
+    ust_idnr_used_or_waiver: bool
+
+
 class EstAbweichung(TypedDict):
     berechnet: NotRequired[str | None]
     schluessel: str
@@ -3413,6 +3421,7 @@ class Felder(TypedDict):
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
+    positions: NotRequired[list[PositionFelder]]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
@@ -6565,6 +6574,13 @@ class PositionEingabe(TypedDict):
     unit: NotRequired[str | None]
 
 
+class PositionFelder(TypedDict):
+    "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it (reading::reading_checks)."
+    brutto: NotRequired[BelegfeldDecimal | None]
+    steuersatz: NotRequired[BelegfeldDecimal | None]
+    text: Belegfeldstring
+
+
 class PostPrivateUse(TypedDict):
     until: NotRequired[str | None]
     year: int
@@ -9040,6 +9056,7 @@ class WirtschaftsgutEingabe(TypedDict):
     kind: NotRequired[str | None]
     restnutzungsdauer: NotRequired[int | None]
     selbstaendig_nutzbar: bool
+    useful_life_years: NotRequired[int | None]
 
 
 class Woche(TypedDict):

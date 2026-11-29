@@ -574,15 +574,9 @@ pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
 /// The marker of the question on a handwritten amount in its `bezug`.
 pub const HANDWRITTEN: &str = "handwritten_amount";
 
-/// Opens the question who changed an amount by hand and why, once per Vorgang, when the last
-/// reading flagged it: checking the Belegdaten alone does not settle which amount counts.
+/// Opens the question who changed an amount by hand and why, once per Vorgang, for a reading that
+/// flagged it (`handwritten_amount`): checking the Belegdaten alone does not settle which amount counts.
 pub(crate) async fn open_handwritten_question(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid) -> Result<(), Error> {
-    if !stored_outcome(ctx, beleg)
-        .await?
-        .is_some_and(|o| handwritten_amount(&o))
-    {
-        return Ok(());
-    }
     let da: bool = sqlx::query_scalar(
         "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = $2 and bezug->>$3 = 'true')",
     )

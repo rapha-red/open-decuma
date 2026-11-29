@@ -1013,8 +1013,8 @@ pub struct AbPayload {
     pub erwerbsschwelle: Option<Erwerbsschwelle>,
 }
 
-/// The three questions before the first Erwerb of a Kleinunternehmer (kb umsatzsteuer/
-/// kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8).
+// kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
+/// The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Erwerbsschwelle {
     /// The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was

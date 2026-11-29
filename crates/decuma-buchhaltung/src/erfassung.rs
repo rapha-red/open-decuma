@@ -2159,13 +2159,20 @@ async fn ust_idnr_format(ctx: &mut Ctx, f: &Felder) -> Result<(), Error> {
 /// Beleg, found by the number the correction names and the same issuer, is linked to the new
 /// Buchung and its case closed as booked, so it is not captured a second time.
 async fn ersetzt_original(ctx: &mut Ctx, beleg: Uuid, buchung_id: Uuid) -> Result<(), Error> {
-    let Some(f) = eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder) else {
+    // The number as read: a capture writes its own record without it (BelegdatenEingabe).
+    let verlauf = eingang::verlauf(ctx, beleg).await?;
+    let Some(nr) = verlauf
+        .iter()
+        .find_map(|d| d.felder.corrects_invoice_number.as_ref())
+        .map(|n| n.wert.trim().to_string())
+    else {
         return Ok(());
     };
-    let Some(nr) = f.corrects_invoice_number.as_ref().map(|n| n.wert.trim().to_string()) else {
-        return Ok(());
-    };
-    let aussteller = f.aussteller.as_ref().map(|a| a.wert.clone()).unwrap_or_default();
+    let aussteller = verlauf
+        .iter()
+        .find_map(|d| d.felder.aussteller.as_ref())
+        .map(|a| a.wert.clone())
+        .unwrap_or_default();
     let kandidaten: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
         "select b.id, b.vorgang_id from beleg b
           where b.id <> $1 and not exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)

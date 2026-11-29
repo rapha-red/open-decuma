@@ -9112,6 +9112,13 @@ export interface components {
              */
             dauerfristverlaengerung?: boolean | null;
             /**
+             * @description A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
+             *     (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
+             *     Verzicht also binds the next year (§ 1a Abs. 4 UStG).
+             * @default null
+             */
+            erwerbsschwelle?: components["schemas"]["Erwerbsschwelle"] | null;
+            /**
              * @description A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
              *     valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
              * @default null
@@ -14539,6 +14546,21 @@ export interface components {
             rueckstellung: string | number;
             steuerart: string;
         };
+        /** @description The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG). */
+        Erwerbsschwelle: {
+            /**
+             * @description The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or
+             *     are expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).
+             */
+            above_threshold: boolean;
+            /** @description New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG). */
+            new_vehicle_or_excise_goods: boolean;
+            /**
+             * @description The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
+             *     declared (§ 1a Abs. 4 UStG).
+             */
+            ust_idnr_used_or_waiver: boolean;
+        };
         EstAbweichung: {
             berechnet?: string | null;
             schluessel: string;
@@ -14939,6 +14961,8 @@ export interface components {
             lohnsteuerbescheinigung?: {
                 [key: string]: components["schemas"]["BelegfeldDecimal"];
             };
+            /** @description The itemised positions as printed, when the reader gives them. */
+            positions?: components["schemas"]["PositionFelder"][];
             rechnungsnummer?: components["schemas"]["Belegfeldstring"] | null;
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
@@ -20236,6 +20260,15 @@ export interface components {
             /** @default null */
             unit?: string | null;
         };
+        /**
+         * @description One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
+         *     the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+         */
+        PositionFelder: {
+            brutto?: components["schemas"]["BelegfeldDecimal"] | null;
+            steuersatz?: components["schemas"]["BelegfeldDecimal"] | null;
+            text: components["schemas"]["Belegfeldstring"];
+        };
         PostPrivateUse: {
             /**
              * Format: date
@@ -24333,6 +24366,14 @@ export interface components {
             restnutzungsdauer?: number | null;
             /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to. */
             selbstaendig_nutzbar: boolean;
+            /**
+             * Format: uint32
+             * @description The useful life in years the person chose (an AfA-Tabelle position or her own figure):
+             *     required for a kind without a single proposal (asset.kinds without `years`, e.g.
+             *     bga_sonstige, maschine), § 7 Abs. 1 EStG.
+             * @default null
+             */
+            useful_life_years?: number | null;
         };
         Woche: {
             ausgaenge: string | number;

@@ -2172,6 +2172,13 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
     );
     // An own invoice without a day of the supply under Soll: asked with the Belegdatum as proposal,
     // its Voranmeldung held until the answer (re-lesen-002).
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
     let mut ohne = rechnung("Muster GmbH", None, "19.00");
     ohne["leistungsdatum"] = Value::Null;
     ohne["rechnungsnummer"] = g("R-9");
