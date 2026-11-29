@@ -417,7 +417,7 @@ test('Rechnung ohne Leistungszeitpunkt: die Frage mit drei Antworten, der Tag vo
   await page.goto(`/#/eingang/${e.case_id}`)
   const karte = page.getByTestId('wahl')
   await expect(karte.getByRole('radio')).toHaveCount(3)
-  await expect(karte.getByTestId('wahl-warnung')).toContainText('§ 14 Abs. 4 Satz 1 Nr. 6 UStG')
+  await expect(page.getByTestId('hinweise')).toContainText('§ 14 Abs. 4 Satz 1 Nr. 6 UStG')
   await karte.getByText('Vorsteuer abziehen').click()
   await expect(karte.getByLabel('Tag der Leistung')).toHaveValue('2026-03-10')
   await expect(karte.getByTestId('wahl-hinweis')).toContainText('Monat des Belegdatums')

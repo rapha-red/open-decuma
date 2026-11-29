@@ -490,9 +490,9 @@
               </form>
             {:else if offen.choices?.length}
               <form class="wahl" data-testid="wahl" onsubmit={(e) => (e.preventDefault(), waehlen())}>
-                {#if offen.warning}<p class="note" data-testid="wahl-warnung">{offen.warning}</p>{/if}
+                {#if offen.warning && !v.hints.some((h) => h.text === offen.warning)}<p class="note" data-testid="wahl-warnung">{offen.warning}</p>{/if}
                 {#if offen.choices.length > 1}
-                  <fieldset class="choice"><legend class="sr-only">{offen.question}</legend>
+                  <fieldset class="choice"><legend class="sr">{offen.question}</legend>
                     {#each offen.choices as c (c.code)}<label class="option" class:on={gewaehlt === c.code}><input type="radio" name={`wahl-${offen.question_id}`} value={c.code} bind:group={gewaehlt} required /><span>{c.text}</span></label>{/each}
                   </fieldset>
                 {/if}
