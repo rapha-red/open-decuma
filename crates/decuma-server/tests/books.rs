@@ -2191,6 +2191,31 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
     );
     assert!(codes(&b).contains(&"kind_by_total".to_string()));
     assert_eq!(bereit(&i, &b).await, 1);
+    // A Kleinunternehmer's own invoice showing tax (EX-030; kb storno-und-14c.md, b1): no
+    // proposal, a neutral pointer to correct it.
+    let (t2, m2) = i.gmbh("checks-ku@example.com").await;
+    i.ok(
+        &t2,
+        &m2,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let b = gelesen_mit(
+        &i,
+        &t2,
+        &m2,
+        "c4",
+        Some(rechnung("Muster GmbH", None, "19.00")),
+        json!({ "outcome": "filled" }),
+    )
+    .await;
+    assert!(
+        codes(&b).contains(&"own_invoice_tax_kleinunternehmer".to_string()),
+        "{b}"
+    );
+    let v = i.q(&t2, &m2, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(v["proposal"].is_null(), "{v}");
     i.ende().await;
 }
 

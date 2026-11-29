@@ -1302,6 +1302,20 @@ async fn einnahme_vorschlag(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> Result<Op
         }
     }
     let ku = crate::regeln::status(ctx, d.wert).await?.kleinunternehmer;
+    // A Kleinunternehmer's own invoice showing tax: he owes the tax shown (§ 14c Abs. 1 UStG,
+    // Abschnitt 14c.1 Abs. 2 Satz 1 UStAE; to a business customer, Abschnitt 14c.1 Abs. 1a), corrected
+    // by a corrected invoice (kb umsatzsteuer/storno-und-14c.md, case b1 and "Kleinunternehmer");
+    // his way of declaring it is open there and § 18 Abs. 1 to 4 UStG do not apply to him (§ 19
+    // Abs. 1 Satz 2 UStG): no proposal (income_categories), a neutral pointer (EX-030).
+    if ku
+        && f.zeilen.iter().any(|z| {
+            z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
+                || z.steuer.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
+        })
+    {
+        let (en, de) = OWN_INVOICE_TAX_KLEINUNTERNEHMER;
+        ctx.warn("own_invoice_tax_kleinunternehmer", en, de);
+    }
     let Some(k) = crate::reading::income_categories(f, ku) else {
         return Ok(None);
     };
@@ -1314,6 +1328,12 @@ async fn einnahme_vorschlag(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> Result<Op
     }
     Ok(vorschlag_aus(beleg, &f))
 }
+
+/// The pointer when a Kleinunternehmer's own invoice shows tax (wording neutral, D-262).
+pub const OWN_INVOICE_TAX_KLEINUNTERNEHMER: (&str, &str) = (
+    "Your invoice shows tax although you apply § 19 UStG: to a business customer you owe the tax shown (§ 14c Abs. 1 UStG) until you give a corrected invoice. Correct it toward your customer; whether and how the tax shown is declared depends on your case and Decuma does not decide it.",
+    "Deine Rechnung weist Steuer aus, obwohl du § 19 UStG anwendest: Gegenüber einem Unternehmer schuldest du die ausgewiesene Steuer (§ 14c Abs. 1 UStG), bis du eine berichtigte Rechnung erteilst. Berichtige sie gegenüber deinem Kunden; ob und wie die ausgewiesene Steuer erklärt wird, hängt von deinem Fall ab, und Decuma entscheidet das nicht.",
+);
 
 /// Changes the capture of the Vorgang's Vorschlag, if it has one.
 pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mut Erfassung)) -> Result<(), Error> {
