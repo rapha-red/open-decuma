@@ -10387,6 +10387,84 @@
         ],
         "type": "object"
       },
+      "ChoiceInput": {
+        "description": "A value the person gives with a choice (`question.answer` `inputs`, keyed by `field`).",
+        "properties": {
+          "field": {
+            "description": "The Belegdaten field the value is written to (`leistungsdatum`, `zeilen.1.kategorie`), or\nthe name of the input (`buchung_id`, `reason`).",
+            "type": "string"
+          },
+          "input": {
+            "$ref": "#/components/schemas/ChoiceInputKind"
+          },
+          "options": {
+            "description": "For `choice`: the values to choose from.",
+            "items": {
+              "$ref": "#/components/schemas/QuestionOption"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "description": "The value to prefill; it holds only once the person answers with it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "input"
+        ],
+        "type": "object"
+      },
+      "ChoiceInputKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "text"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "date",
+            "description": "YYYY-MM-DD.",
+            "type": "string"
+          },
+          {
+            "const": "choice",
+            "description": "One of `options`.",
+            "type": "string"
+          },
+          {
+            "const": "id",
+            "description": "The id of a record (a Buchung).",
+            "type": "string"
+          }
+        ]
+      },
+      "ChoiceOut": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/ChoiceInput"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "inputs"
+        ],
+        "type": "object"
+      },
       "Code6": {
         "additionalProperties": false,
         "properties": {
@@ -12028,6 +12106,14 @@
             "description": "One of the Rückfrage's answer codes.",
             "type": "string"
           },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "description": "The inputs of the chosen answer (`choices[].inputs[].field` to its value), when it takes any.",
+            "type": "object"
+          },
           "question_id": {
             "format": "uuid",
             "type": "string"
@@ -12199,6 +12285,13 @@
             },
             "type": "array"
           },
+          "choices": {
+            "description": "A question whose answers are choices: each answer code with the inputs it takes\n(`question.answer` `inputs`).",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceOut"
+            },
+            "type": "array"
+          },
           "currency": {
             "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nexchange_rate.record and this rueckfrage_id.",
             "type": [
@@ -12221,6 +12314,13 @@
             "type": "string"
           },
           "month": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "What the proposal of an input holds for.",
             "type": [
               "string",
               "null"
@@ -12261,6 +12361,13 @@
           "state": {
             "description": "offen, beantwortet or zurueckgezogen.",
             "type": "string"
+          },
+          "warning": {
+            "description": "A warning that stays at the Beleg whatever the answer.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -12270,7 +12377,8 @@
           "antworten",
           "state",
           "rows",
-          "free_text"
+          "free_text",
+          "choices"
         ],
         "type": "object"
       },
@@ -30511,13 +30619,25 @@
         "type": "object"
       },
       "NotABelegKind": {
-        "enum": [
-          "private_photo",
-          "advertising",
-          "empty_page",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "private_photo",
+              "advertising",
+              "empty_page",
+              "other",
+              "delivery_note",
+              "order_confirmation",
+              "contract"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "authority_letter",
+            "description": "A letter of a tax office or another authority.",
+            "type": "string"
+          }
+        ]
       },
       "NurImBescheid": {
         "properties": {
@@ -33893,15 +34013,29 @@
         "type": "object"
       },
       "QuestionKind": {
-        "enum": [
-          "supply_date",
-          "tax_amount",
-          "category",
-          "asset_kind",
-          "hospitality",
-          "document_kind"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "supply_date",
+              "tax_amount",
+              "category",
+              "asset_kind",
+              "hospitality",
+              "document_kind"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "missing_supply_date",
+            "description": "An invoice names no time of the supply: the answers are legal choices the open layer\ndefines (deduct with the day of the supply, wait for a corrected invoice, book without\nVorsteuer; for a Kleinbetragsrechnung or a Fahrausweis the day only). `options` are ignored.",
+            "type": "string"
+          },
+          {
+            "const": "other_recipient",
+            "description": "The invoice names someone other than the Mandant as recipient: the three answers of the\nopen layer (meant with another spelling, for us but made out to another, not for us).\n`options` are ignored.",
+            "type": "string"
+          }
+        ]
       },
       "QuestionOption": {
         "description": "One answer of a reading question: the key is a value of the field, the texts are what the\nBeleg shows (an amount, a date, a name).",
@@ -34269,6 +34403,13 @@
               "string",
               "null"
             ]
+          },
+          "flags": {
+            "description": "Topics to point out beside the question (an outcome that is flagged and asks).",
+            "items": {
+              "$ref": "#/components/schemas/ReadingFlag"
+            },
+            "type": "array"
           },
           "free_text": {
             "default": false,

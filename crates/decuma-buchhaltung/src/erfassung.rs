@@ -616,11 +616,8 @@ pub(crate) async fn erfassen(
         _ => crate::rechnungspruefung::EmpfaengerBefund::Passt,
     };
     let weicht_ab = befund == crate::rechnungspruefung::EmpfaengerBefund::AndererEmpfaenger;
-    let empfaenger_antwort = if weicht_ab {
-        empfaenger_antwort(ctx, &e).await?
-    } else {
-        None
-    };
+    // An answer counts also when the reading asked it (a reader that saw another recipient).
+    let empfaenger_antwort = empfaenger_antwort(ctx, &e).await?;
     let heute = ctx.heute();
     // A credit card with a monthly statement: which day counts as paid is not settled, so the day
     // is asked without a proposal (kb belegfunktion-und-aufbewahrung.md, rule 7).
@@ -888,6 +885,10 @@ pub(crate) async fn erfassen(
             .or(tage.leistung);
         if regel.meldezeitraum == "leistung_und_rechnung" && erstattet.is_none() {
             match (leistung, tage.rechnung) {
+                // Waiting for the corrected invoice: no Vorsteuer now, the day comes with the
+                // correction (kb Regel 5, "Wartet die Person, gilt der Tag aus der Berichtigung"),
+                // which captures again; until then the gross expense stands on the Belegdatum.
+                (None, Some(r)) if e.auf_berichtigung_warten => leistung = Some(r),
                 (None, Some(r)) => {
                     let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
                     let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, r).await?;

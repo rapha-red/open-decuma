@@ -1112,6 +1112,59 @@ async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats
     i.ende().await;
 }
 
+/// Two uncertain lines are one question (one open question per Beleg, #132): one choice per line
+/// with its closed set and the preselected Kategorie; the answer gives each line as an input.
+#[tokio::test]
+async fn two_uncertain_lines_are_one_question_with_a_choice_per_line() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("zwei-zeilen@example.com").await;
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.5)]));
+    i.entscheidung.danach(antwort(&[("fachliteratur", 0.5)]));
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let zeilen = json!([
+        { "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") },
+        { "netto": f("50.00"), "steuersatz": f("7"), "steuer": f("3.50"), "brutto": f("53.50") },
+    ]);
+    let b = i.beleg_zeilen(&t, &m, "Z-2", "172.50", zeilen).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let r = v["questions"].as_array().unwrap();
+    assert_eq!(r.len(), 1, "{v}");
+    let inputs = &r[0]["choices"][0]["inputs"];
+    assert_eq!(
+        (
+            inputs[0]["field"].as_str(),
+            inputs[1]["field"].as_str(),
+            inputs[1]["proposal"].as_str()
+        ),
+        (
+            Some("zeilen.0.kategorie"),
+            Some("zeilen.1.kategorie"),
+            Some("fachliteratur")
+        ),
+        "{v}"
+    );
+    let (s, _) = i
+        .cmd(&t, &m, "question.answer", json!({ "question_id": r[0]["question_id"], "answer": "by_line", "inputs": { "zeilen.0.kategorie": "buerobedarf" } }))
+        .await;
+    assert_eq!(s, 422, "every line is answered");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": r[0]["question_id"], "answer": "by_line",
+                "inputs": { "zeilen.0.kategorie": "buerobedarf", "zeilen.1.kategorie": "fachliteratur" } }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let z = &v["proposal"]["erfassung"]["belegdaten"]["rows"];
+    assert_eq!(
+        (z[0]["category"].as_str(), z[1]["category"].as_str()),
+        (Some("buerobedarf"), Some("fachliteratur")),
+        "{v}"
+    );
+    i.ende().await;
+}
+
 /// A Beleg with several lines: one question per line with the closed set for its rate; the
 /// confident line waits, the uncertain line alone gets a Rückfrage, and its answer makes the split
 /// Vorschlag; the reason names each line in the reader's language; usage is one Event per

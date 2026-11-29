@@ -256,6 +256,9 @@ pub struct ReadingQuestion {
     /// The answer is typed in (what the law wants in words).
     #[serde(default)]
     pub free_text: bool,
+    /// Topics to point out beside the question (an outcome that is flagged and asks).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flags: Vec<ReadingFlag>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -267,6 +270,14 @@ pub enum QuestionKind {
     AssetKind,
     Hospitality,
     DocumentKind,
+    /// An invoice names no time of the supply: the answers are legal choices the open layer
+    /// defines (deduct with the day of the supply, wait for a corrected invoice, book without
+    /// Vorsteuer; for a Kleinbetragsrechnung or a Fahrausweis the day only). `options` are ignored.
+    MissingSupplyDate,
+    /// The invoice names someone other than the Mandant as recipient: the three answers of the
+    /// open layer (meant with another spelling, for us but made out to another, not for us).
+    /// `options` are ignored.
+    OtherRecipient,
 }
 
 /// One answer of a reading question: the key is a value of the field, the texts are what the
@@ -285,6 +296,24 @@ pub enum NotABelegKind {
     Advertising,
     EmptyPage,
     Other,
+    /// A letter of a tax office or another authority.
+    AuthorityLetter,
+    DeliveryNote,
+    OrderConfirmation,
+    Contract,
+}
+
+/// What an installation's reader may know about the Mandant whose Beleg it reads, so that it can
+/// point out a tax a Kleinunternehmer shows, or an issuer that is the Mandant itself. Nothing else
+/// about the Mandant is handed to a provider.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct MandantContext {
+    /// The Mandant applies § 19 UStG on the day of the reading.
+    pub kleinunternehmer: bool,
+    /// The Mandant's own names (display name, Betriebe).
+    pub names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_idnr: Option<String>,
 }
 
 /// A topic of the Beleg the software points out and never decides.
@@ -346,6 +375,15 @@ impl From<&str> for ReadError {
 /// carries whether it is retryable.
 pub trait Lesen: Send + Sync {
     fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, ReadError>>;
+    /// The reading with what the reader may know about the Mandant; the open layer always calls
+    /// this one. A provider that needs no context keeps the default.
+    fn read_with_context<'a>(
+        &'a self,
+        seiten: &'a [Seite],
+        _mandant: &'a MandantContext,
+    ) -> BoxFuture<'a, Result<Lesergebnis, ReadError>> {
+        self.lesen(seiten)
+    }
 }
 
 /// The reading port of the installation, as a service of the command layer.
@@ -366,6 +404,7 @@ pub struct LesungFake {
     retryable: Mutex<Vec<String>>,
     outcomes: Mutex<std::collections::HashMap<String, ReadingOutcome>>,
     calls: std::sync::atomic::AtomicUsize,
+    context: Mutex<Option<MandantContext>>,
 }
 
 impl LesungFake {
@@ -395,9 +434,21 @@ impl LesungFake {
     pub fn outcome(&self, hash: &str, o: ReadingOutcome) {
         self.outcomes.lock().expect("fake lock").insert(hash.to_string(), o);
     }
+    /// The Mandant context of the last reading.
+    pub fn last_context(&self) -> Option<MandantContext> {
+        self.context.lock().expect("fake lock").clone()
+    }
 }
 
 impl Lesen for LesungFake {
+    fn read_with_context<'a>(
+        &'a self,
+        seiten: &'a [Seite],
+        mandant: &'a MandantContext,
+    ) -> BoxFuture<'a, Result<Lesergebnis, ReadError>> {
+        *self.context.lock().expect("fake lock") = Some(mandant.clone());
+        self.lesen(seiten)
+    }
     fn lesen<'a>(&'a self, seiten: &'a [Seite]) -> BoxFuture<'a, Result<Lesergebnis, ReadError>> {
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let gesetzt = |s: &Seite| {

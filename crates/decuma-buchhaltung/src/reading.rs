@@ -36,7 +36,7 @@ pub enum FindingCode {
     RateUnknown,
     /// The issuer's USt-IdNr. has not the format of its country (format only).
     UstIdnrFormat,
-    /// A date after today, very old, or a supply far from the Belegdatum.
+    /// A Belegdatum after today or very old, or a supply far from the Belegdatum.
     DateOutOfRange,
     /// The issuer is none of the Mandant's Geschäftspartner (informational).
     IssuerUnknown,
@@ -94,8 +94,8 @@ impl FindingCode {
                 "Die USt-IdNr. des Ausstellers hat nicht das Format ihres Landes; prüfe sie.",
             ),
             FindingCode::DateOutOfRange => (
-                "A date of the Beleg lies in the future or far back; check Belegdatum and Leistungsdatum.",
-                "Ein Datum des Belegs liegt in der Zukunft oder weit zurück; prüfe Belegdatum und Leistungsdatum.",
+                "The Belegdatum lies in the future or far back, or the Leistungsdatum far from it; check both dates.",
+                "Das Belegdatum liegt in der Zukunft oder weit zurück, oder das Leistungsdatum weit davon entfernt; prüfe beide Daten.",
             ),
             FindingCode::IssuerUnknown => (
                 "The issuer is none of your Geschäftspartner yet.",
@@ -216,8 +216,10 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
     {
         datum.push("belegdatum".to_string());
     }
+    // A supply after today is plausible (a ticket bought ahead; kb belegfunktion-und-aufbewahrung.md,
+    // "Tag der Leistung, wenn der Beleg keinen nennt", Regel 6): only its distance to the Belegdatum counts.
     if let Some(l) = leistung
-        && (l > c.today || beleg.is_some_and(|b| (l - b).num_days().abs() > c.max_supply_gap_days))
+        && beleg.is_some_and(|b| (l - b).num_days().abs() > c.max_supply_gap_days)
     {
         datum.push("leistungsdatum".to_string());
     }
@@ -395,21 +397,39 @@ fn code_of<T: Serialize>(c: &T) -> String {
 }
 
 /// The Hinweise of a Beleg: the flags of its reading, then the findings on its current fields.
-pub fn hints(outcome: Option<&ReadingOutcome>, findings: &[Finding], s: Sprache) -> Vec<Hint> {
-    let mut h: Vec<Hint> = match outcome {
-        Some(ReadingOutcome::Flagged { flags }) => flags
-            .iter()
-            .map(|f| {
-                let (en, de) = flag_text(f.code);
-                Hint {
-                    code: code_of(&f.code),
-                    field: f.field.clone(),
-                    text: s.pick(en, de).into(),
-                }
-            })
-            .collect(),
-        _ => vec![],
+pub fn hints(outcome: Option<&ReadingOutcome>, f: Option<&Felder>, findings: &[Finding], s: Sprache) -> Vec<Hint> {
+    let flags = match outcome {
+        Some(ReadingOutcome::Flagged { flags }) => flags.as_slice(),
+        Some(ReadingOutcome::Question(q)) => q.flags.as_slice(),
+        _ => &[],
     };
+    let mut h: Vec<Hint> = flags
+        .iter()
+        .map(|f| {
+            let (en, de) = flag_text(f.code);
+            Hint {
+                code: code_of(&f.code),
+                field: f.field.clone(),
+                text: s.pick(en, de).into(),
+            }
+        })
+        .collect();
+    // The missing time of the supply of an invoice above the limit stays pointed out after any
+    // answer (kb belegfunktion-und-aufbewahrung.md, "Tag der Leistung, wenn der Beleg keinen
+    // nennt", Regel 5).
+    if let Some(ReadingOutcome::Question(q)) = outcome
+        && q.kind == QuestionKind::MissingSupplyDate
+        && !matches!(
+            f.and_then(|f| f.belegart.as_ref()).map(|b| b.wert),
+            Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis)
+        )
+    {
+        h.push(Hint {
+            code: "supply_date_missing".into(),
+            field: Some("leistungsdatum".into()),
+            text: s.pick(SUPPLY_DATE_WARNING.0, SUPPLY_DATE_WARNING.1).into(),
+        });
+    }
     h.extend(findings.iter().filter(|f| f.code != FindingCode::KindByTotal).map(|f| {
         let (en, de) = f.code.text();
         Hint {
@@ -455,6 +475,29 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
     })
 }
 
+/// What the reading port may know about the Mandant (decuma_ports::MandantContext): its
+/// Kleinunternehmer status today, its own names and USt-IdNr.
+pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::MandantContext, Error> {
+    let heute = ctx.heute();
+    let kleinunternehmer = crate::regeln::status(ctx, heute).await?.kleinunternehmer;
+    let (name, ust_idnr): (Option<String>, Option<String>) =
+        sqlx::query_as("select anzeigename, ust_idnr from mandant where mandant_id = $1")
+            .bind(ctx.target.id())
+            .fetch_optional(ctx.db())
+            .await?
+            .unwrap_or_default();
+    let mut names: Vec<String> = sqlx::query_scalar("select bezeichnung from betrieb")
+        .fetch_all(ctx.db())
+        .await?;
+    names.extend(name);
+    names.dedup();
+    Ok(decuma_ports::MandantContext {
+        kleinunternehmer,
+        names,
+        ust_idnr,
+    })
+}
+
 /// The findings on Belegdaten `f` now.
 pub(crate) async fn findings(ctx: &mut Ctx, f: &Felder) -> Result<Vec<Finding>, Error> {
     let c = check_context(ctx, f).await?;
@@ -481,8 +524,247 @@ pub(crate) async fn apply(ctx: &mut Ctx, f: &mut Felder) -> Result<(bool, bool),
     ))
 }
 
+/// One answer of a question whose answers are choices: its code, its text, and the inputs it
+/// takes (every input of the chosen answer is required).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Choice {
+    pub code: String,
+    pub text_de: String,
+    pub text_en: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<ChoiceInput>,
+}
+
+/// A value the person gives with a choice (`question.answer` `inputs`, keyed by `field`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ChoiceInput {
+    /// The Belegdaten field the value is written to (`leistungsdatum`, `zeilen.1.kategorie`), or
+    /// the name of the input (`buchung_id`, `reason`).
+    pub field: String,
+    pub input: ChoiceInputKind,
+    /// The value to prefill; it holds only once the person answers with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<String>,
+    /// For `choice`: the values to choose from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<decuma_ports::QuestionOption>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChoiceInputKind {
+    /// YYYY-MM-DD.
+    Date,
+    Text,
+    /// One of `options`.
+    Choice,
+    /// The id of a record (a Buchung).
+    Id,
+}
+
+/// A question whose answers are choices, as the open layer defines it for its kind: the choices,
+/// a note on the proposal, and a warning that stays at the Beleg after any answer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choices {
+    pub question: (&'static str, &'static str),
+    pub choices: Vec<Choice>,
+    pub note: Option<(&'static str, &'static str)>,
+    pub warning: Option<(&'static str, &'static str)>,
+}
+
+fn choice(code: &str, en: &str, de: &str, inputs: Vec<ChoiceInput>) -> Choice {
+    Choice {
+        code: code.into(),
+        text_de: de.into(),
+        text_en: en.into(),
+        inputs,
+    }
+}
+
+/// The answer codes of `missing_supply_date`.
+pub const DEDUCT: &str = "deduct";
+pub const WAIT_FOR_AMENDMENT: &str = "wait_for_amendment";
+pub const WITHOUT_VORSTEUER: &str = "without_vorsteuer";
+
+/// The warning of an invoice above the small-amount limit without a time of the supply.
+pub const SUPPLY_DATE_WARNING: (&str, &str) = (
+    "§ 14 Abs. 4 Satz 1 Nr. 6 UStG: time of the supply. The invoice names no time of the supply.",
+    "§ 14 Abs. 4 Satz 1 Nr. 6 UStG: Zeitpunkt der Leistung. Die Rechnung nennt keinen Zeitpunkt der Leistung.",
+);
+
+/// The question of kind `missing_supply_date` (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+/// "Tag der Leistung, wenn der Beleg keinen nennt", Regel 4 and 5; "Warten auf eine berichtigte
+/// Eingangsrechnung", Regel 1). A Kleinbetragsrechnung or a Fahrausweis need not name the day
+/// (§§ 33, 34 UStDV): the day only, with the Belegdatum as proposal, no warning (Regel 4). Above
+/// the limit the three choices, the day inside "deduct" with the note that the proposal holds
+/// only for a supply in the month of the Belegdatum (Abschnitt 15.2a Abs. 1a Satz 8 UStAE), and
+/// the warning that stays (Regel 5). None without a Belegdatum.
+pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
+    let datum = f.belegdatum.as_ref()?.wert;
+    let q = crate::supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), f.brutto_gesamt(), grenze);
+    let tag = ChoiceInput {
+        field: "leistungsdatum".into(),
+        input: ChoiceInputKind::Date,
+        proposal: Some(q.proposal.to_string()),
+        options: vec![],
+    };
+    if !q.only_same_month {
+        return Some(Choices {
+            question: ("When was the service performed?", "Wann wurde die Leistung erbracht?"),
+            choices: vec![choice(
+                DEDUCT,
+                "Confirm the day of the supply",
+                "Tag der Leistung bestätigen",
+                vec![tag],
+            )],
+            note: None,
+            warning: None,
+        });
+    }
+    Some(Choices {
+        question: (
+            "The invoice names no time of the supply. How do you want to book it?",
+            "Die Rechnung nennt keinen Zeitpunkt der Leistung. Wie willst du sie buchen?",
+        ),
+        choices: vec![
+            choice(DEDUCT, "Deduct the Vorsteuer", "Vorsteuer abziehen", vec![tag]),
+            choice(
+                WAIT_FOR_AMENDMENT,
+                "Wait for a corrected invoice",
+                "Auf eine berichtigte Rechnung warten",
+                vec![],
+            ),
+            choice(
+                WITHOUT_VORSTEUER,
+                "Book without Vorsteuer for good",
+                "Endgültig ohne Vorsteuer buchen",
+                vec![],
+            ),
+        ],
+        note: Some((
+            "The proposal holds only when the service was performed in the month of the invoice date.",
+            "Der Vorschlag gilt nur, wenn die Leistung im Monat des Belegdatums erbracht wurde.",
+        )),
+        warning: Some(SUPPLY_DATE_WARNING),
+    })
+}
+
+/// The revenue Kategorie of each line of an invoice the Mandant issued itself (an uploaded own
+/// invoice is income, never an expense): the domestic Kategorie of the rate the invoice shows
+/// (19 or 7 Prozent, § 12 UStG), for a Kleinunternehmer without tax the tax-free one (§ 19 Abs. 1
+/// UStG). Any other line (no rate, 0 Prozent of a non-Kleinunternehmer: an export, an EU supply,
+/// a tax-free turnover) decides where the amount is declared: None, the person captures it.
+pub fn income_categories(f: &Felder, kleinunternehmer: bool) -> Option<Vec<String>> {
+    if f.zeilen.is_empty() {
+        return None;
+    }
+    f.zeilen
+        .iter()
+        .map(|z| {
+            let satz = z.steuersatz.as_ref().map(|s| s.wert.normalize().to_string());
+            match (kleinunternehmer, satz.as_deref()) {
+                (true, None | Some("0")) => Some("erloes_kleinunternehmer".to_string()),
+                (false, Some("19")) => Some("erloes_inland_19".to_string()),
+                (false, Some("7")) => Some("erloes_inland_7".to_string()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// Books every line of a capture without Vorsteuer: the gross amount is the expense.
+pub fn without_vorsteuer(e: &mut crate::erfassung::Erfassung) {
+    for z in &mut e.belegdaten.zeilen {
+        z.brutto = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
+        (z.netto, z.steuer, z.steuersatz) = (None, None, None);
+        z.steuerschluessel = Some(crate::regeln::VST_KEINE.into());
+    }
+}
+
+/// The answer codes of "Ist das ein Beleg?" (decuma docs, process 1a: a document that is no
+/// invoice is kept as an attachment to a Buchung, or closed as not relevant with a reason).
+pub const KEEP_AS_ATTACHMENT: &str = "keep_as_attachment";
+pub const CLOSE_NOT_RELEVANT: &str = "close_not_relevant";
+pub const IS_A_BELEG: &str = "is_a_beleg";
+
+pub fn not_a_beleg_choices() -> Vec<Choice> {
+    let input = |field: &str, input| ChoiceInput {
+        field: field.into(),
+        input,
+        proposal: None,
+        options: vec![],
+    };
+    vec![
+        choice(
+            KEEP_AS_ATTACHMENT,
+            "Keep it as an attachment to a Buchung",
+            "Als Anhang zu einer Buchung behalten",
+            vec![input("buchung_id", ChoiceInputKind::Id)],
+        ),
+        choice(
+            CLOSE_NOT_RELEVANT,
+            "Close it as not relevant",
+            "Als nicht relevant erledigen",
+            vec![input("reason", ChoiceInputKind::Text)],
+        ),
+        choice(IS_A_BELEG, "It is a Beleg after all", "Doch, das ist ein Beleg", vec![]),
+    ]
+}
+
+/// The bezug of a Rückfrage with choices.
+fn choices_bezug(c: &[Choice], note: Option<(&str, &str)>, warning: Option<(&str, &str)>) -> Value {
+    json!({
+        "choices": c,
+        "antwort_texte_de": c.iter().map(|x| (x.code.clone(), json!(x.text_de))).collect::<serde_json::Map<_, _>>(),
+        "antwort_texte_en": c.iter().map(|x| (x.code.clone(), json!(x.text_en))).collect::<serde_json::Map<_, _>>(),
+        "note_en": note.map(|n| n.0), "note_de": note.map(|n| n.1),
+        "warning_en": warning.map(|w| w.0), "warning_de": warning.map(|w| w.1),
+    })
+}
+
+/// Checks the inputs of an answer against the choices of its Rückfrage (`bezug.choices`): every
+/// input of the chosen answer is given and fits its kind, no other input is given.
+pub fn check_inputs(
+    bezug: &Value,
+    antwort: &str,
+    inputs: &std::collections::BTreeMap<String, String>,
+) -> Result<(), Error> {
+    let choices: Vec<Choice> = serde_json::from_value(bezug["choices"].clone()).unwrap_or_default();
+    let wanted = choices
+        .iter()
+        .find(|c| c.code == antwort)
+        .map(|c| c.inputs.clone())
+        .unwrap_or_default();
+    let refuse = |en: String, de: String| Err(crate::validation(en, de));
+    if let Some(k) = inputs.keys().find(|k| !wanted.iter().any(|w| &w.field == *k)) {
+        return refuse(
+            format!("{antwort} takes no input {k}"),
+            format!("Die Antwort {antwort} nimmt keine Angabe {k}."),
+        );
+    }
+    for w in &wanted {
+        let v = inputs.get(&w.field).map(|v| v.trim()).unwrap_or_default();
+        let ok = match w.input {
+            ChoiceInputKind::Date => v.parse::<NaiveDate>().is_ok(),
+            ChoiceInputKind::Text => !v.is_empty(),
+            ChoiceInputKind::Choice => w.options.iter().any(|o| o.key == v),
+            ChoiceInputKind::Id => v.parse::<Uuid>().is_ok(),
+        };
+        if !ok {
+            return refuse(
+                format!("{antwort} needs {} ({:?}) in inputs", w.field, w.input).to_lowercase(),
+                format!(
+                    "Zur Antwort {antwort} fehlt die Angabe {} oder sie passt nicht.",
+                    w.field
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The sentence of a reading question, by its kind.
-fn question_text(k: QuestionKind) -> (&'static str, &'static str) {
+pub(crate) fn question_text(k: QuestionKind) -> (&'static str, &'static str) {
     match k {
         QuestionKind::SupplyDate => ("When was the service performed?", "Wann wurde die Leistung erbracht?"),
         QuestionKind::TaxAmount => (
@@ -496,6 +778,11 @@ fn question_text(k: QuestionKind) -> (&'static str, &'static str) {
             "Wen hast du bewirtet, und aus welchem Anlass?",
         ),
         QuestionKind::DocumentKind => ("What kind of Beleg is this?", "Was für ein Beleg ist das?"),
+        QuestionKind::MissingSupplyDate => ("When was the service performed?", "Wann wurde die Leistung erbracht?"),
+        QuestionKind::OtherRecipient => (
+            "The invoice does not name you as recipient. Which applies?",
+            "Die Rechnung nennt nicht dich als Empfänger. Was trifft zu?",
+        ),
     }
 }
 
@@ -505,7 +792,22 @@ pub(crate) async fn open_question(
     vorgang: Uuid,
     beleg: Uuid,
     q: &ReadingQuestion,
+    f: &Felder,
 ) -> Result<Uuid, Error> {
+    if q.kind == QuestionKind::MissingSupplyDate {
+        let grenze =
+            crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(f, ctx.heute()))
+                .await?;
+        if let Some(c) = supply_date_choices(f, grenze) {
+            let codes: Vec<&str> = c.choices.iter().map(|x| x.code.as_str()).collect();
+            let mut bezug = choices_bezug(&c.choices, c.note, c.warning);
+            bezug["frage_en"] = json!(c.question.0);
+            bezug["frage_de"] = json!(c.question.1);
+            bezug["beleg_id"] = json!(beleg);
+            bezug["question_kind"] = json!(q.kind);
+            return crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await;
+        }
+    }
     let (en, de) = question_text(q.kind);
     let keys: Vec<&str> = q.options.iter().map(|o| o.key.as_str()).collect();
     let texte: serde_json::Map<String, Value> = q.options.iter().map(|o| (o.key.clone(), json!(o.text_de))).collect();
@@ -533,27 +835,34 @@ pub(crate) async fn open_not_a_beleg(ctx: &mut Ctx, vorgang: Uuid, k: NotABelegK
         NotABelegKind::Advertising => ("advertising", "Werbung"),
         NotABelegKind::EmptyPage => ("an empty page", "eine leere Seite"),
         NotABelegKind::Other => ("no business document", "kein Geschäftsdokument"),
+        NotABelegKind::AuthorityLetter => ("a letter of an authority", "ein Schreiben einer Behörde"),
+        NotABelegKind::DeliveryNote => ("a delivery note", "ein Lieferschein"),
+        NotABelegKind::OrderConfirmation => ("an order confirmation", "eine Auftragsbestätigung"),
+        NotABelegKind::Contract => ("a contract", "ein Vertrag"),
     };
-    crate::eingang::rueckfrage_anlegen(
-        ctx,
-        vorgang,
-        NOT_A_BELEG,
-        &["not_a_beleg", "is_a_beleg"],
-        json!({
-            "frage_de": format!("Das sieht nicht nach einem Beleg aus ({de}). Stimmt das?"),
-            "frage_en": format!("This does not look like a Beleg ({en}). Is that right?"),
-            "reason": k,
-            "antwort_texte_en": { "not_a_beleg": "Right, no Beleg", "is_a_beleg": "It is a Beleg" },
-            "antwort_texte_de": { "not_a_beleg": "Stimmt, kein Beleg", "is_a_beleg": "Doch, das ist ein Beleg" },
-        }),
-    )
-    .await
+    let c = not_a_beleg_choices();
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_de"] = json!(format!(
+        "Das sieht nicht nach einem Beleg aus ({de}). Was soll damit geschehen?"
+    ));
+    bezug["frage_en"] = json!(format!(
+        "This does not look like a Beleg ({en}). What should happen with it?"
+    ));
+    bezug["reason"] = json!(k);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, NOT_A_BELEG, &codes, bezug).await
 }
 
 /// Answers a reading question: the answer (an option key, or the typed text) is written to its
 /// field as a record of the person, the checks run again, and the case continues as after a
 /// reading (Vorschlag, state, `case.ready`).
-pub(crate) async fn answer(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid, antwort: &str) -> Result<(), Error> {
+pub(crate) async fn answer(
+    ctx: &mut Ctx,
+    rueckfrage: Uuid,
+    vorgang: Uuid,
+    antwort: &str,
+    inputs: &std::collections::BTreeMap<String, String>,
+) -> Result<(), Error> {
     let bezug: Value = sqlx::query_scalar("select coalesce(bezug, '{}'::jsonb) from rueckfrage where id = $1")
         .bind(rueckfrage)
         .fetch_one(ctx.db())
@@ -563,6 +872,7 @@ pub(crate) async fn answer(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid, antwo
         .fetch_one(ctx.db())
         .await
         .map(|v: Value| serde_json::from_value(v).unwrap_or_default())?;
+    check_inputs(&bezug, antwort, inputs)?;
     let frei = bezug["free_text"].as_bool().unwrap_or(false);
     if antwort.trim().is_empty() || (!frei && !antworten.iter().any(|a| a == antwort)) {
         return Err(crate::validation(
@@ -590,6 +900,9 @@ pub(crate) async fn answer(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid, antwo
         Some(field) => set_field(&alt, field, antwort.trim())?,
         None => alt,
     };
+    for (field, value) in inputs {
+        felder = set_field(&felder, field, value.trim())?;
+    }
     sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
         .bind(rueckfrage)
         .bind(antwort)
@@ -599,7 +912,19 @@ pub(crate) async fn answer(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid, antwo
     let (gesperrt, kein_vorschlag) = apply(ctx, &mut felder).await?;
     let begruendung = ctx.begruendung().map(str::to_owned);
     crate::eingang::belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?;
-    crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag).await
+    crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag).await?;
+    // The choice shapes the Vorschlag: waiting books without Vorsteuer until the corrected invoice
+    // (incoming_invoice.receive_amendment); without Vorsteuer for good books the gross amount.
+    if bezug["question_kind"] == json!(QuestionKind::MissingSupplyDate) {
+        match antwort {
+            WAIT_FOR_AMENDMENT => {
+                crate::eingang::vorschlag_aendern(ctx, vorgang, |e| e.auf_berichtigung_warten = true).await?
+            }
+            WITHOUT_VORSTEUER => crate::eingang::vorschlag_aendern(ctx, vorgang, without_vorsteuer).await?,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

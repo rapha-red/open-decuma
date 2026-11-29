@@ -1782,6 +1782,8 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 betrag(s(r, "steuer").unwrap_or_default()),
             );
             soll("without an answer", s(e, "ohne_antwort"), Some("keine Buchung"))?;
+            // The same three answers whether the capture or the reading (kind other_recipient) asks.
+            soll("answers", liste(g, "antworten").len(), EmpfaengerAntwort::CODES.len())?;
             for a in liste(g, "antworten") {
                 let n = a.get("nr").and_then(Value::as_integer).unwrap_or_default();
                 let text = s(a, "antwort").unwrap_or_default();
@@ -2037,6 +2039,37 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     let x = g.get(if klein { "beleg" } else { "rechnung" }).ok_or("beleg")?;
                     let (f, steuer, brutto, datum, erhalten) = rechnung(x, klein)?;
                     let q = supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), Some(brutto), grenze()?);
+                    // The reading question of kind missing_supply_date: the day only below the
+                    // limit (024); above it the three choices of Regel 5 with the day inside
+                    // "deduct", the note on the proposal and the warning that stays (025).
+                    {
+                        use decuma_buchhaltung::reading as rd;
+                        let c = rd::supply_date_choices(&f, grenze()?).ok_or("choices")?;
+                        let codes: Vec<&str> = c.choices.iter().map(|x| x.code.as_str()).collect();
+                        let tag_vorschlag = c.choices[0].inputs.first().and_then(|i| i.proposal.clone());
+                        let antwort = s(g, "antwort_der_person").unwrap_or_default();
+                        soll(
+                            "reading question with choices",
+                            (
+                                codes,
+                                tag_vorschlag,
+                                c.note.is_some(),
+                                c.warning.is_some(),
+                                antwort.contains("abziehen") || klein,
+                            ),
+                            (
+                                if klein {
+                                    vec![rd::DEDUCT]
+                                } else {
+                                    vec![rd::DEDUCT, rd::WAIT_FOR_AMENDMENT, rd::WITHOUT_VORSTEUER]
+                                },
+                                Some(tag(e, "vorschlag")?.to_string()),
+                                s(e, "rueckfrage").is_some_and(|r| r.contains("Monat des Belegdatums")),
+                                e.get("warnung_bleibt").and_then(Value::as_bool) == Some(true),
+                                true,
+                            ),
+                        )?;
+                    }
                     let bestaetigt = e.get("mit_bestaetigung").ok_or("mit_bestaetigung")?;
                     let leistung = Some(tag(bestaetigt, "leistungsdatum")?);
                     soll(
