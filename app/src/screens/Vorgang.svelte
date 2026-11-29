@@ -6,7 +6,7 @@
   import Glosse from '../lib/Glosse.svelte'
   import { command, query, hochladen, type Warnung, type Schemas } from '../lib/api'
   import { app, privat, zaehlen } from '../lib/app.svelte'
-  import { t, datum } from '../lib/i18n.svelte'
+  import { t, datum, lang } from '../lib/i18n.svelte'
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
@@ -22,7 +22,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
-  import Zeilen, { frageOffen, leereZeile, mitVorschlag, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, mitVorsteuer, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
@@ -126,6 +126,7 @@
       toast(t('regel.immer_so.ok'))
     })
   const offen = $derived(v?.questions.find((r) => r.state === 'offen') ?? null)
+  const vorsteuer = $derived(mitVorsteuer(zeilen, liste))
   const bearbeitbar = $derived(!!v && !privat() && (!gebucht || korrigieren) && v.state !== 'erledigt_ohne_buchung')
   // Fields to look at: "bitte prüfen" and not yet confirmed or changed.
   const KOPF = ['aussteller', 'belegdatum', 'leistungsdatum', 'rechnungsnummer'] as const
@@ -157,7 +158,8 @@
       rechnungsnummer: f.rechnungsnummer.trim() || undefined,
       // The currency as read: a foreign amount is converted at the official monthly rate.
       currency: text(fe.waehrung) || undefined,
-      rechnung_erhalten_am: f.erhalten || undefined,
+      // The day of receipt only where a line carries Vorsteuer (a line without it asks none).
+      rechnung_erhalten_am: (vorsteuer && f.erhalten) || undefined,
       rows: zeilen.map(zeileEingabe),
     }
   }
@@ -247,6 +249,32 @@
       zaehlen()
       await laden()
     })
+  // A question whose answers are choices (reading questions, the Kategorie per line): one answer,
+  // the inputs it takes prefilled with their proposal; the warning stays visible beside it.
+  let gewaehlt = $state('')
+  let eingaben = $state<Record<string, string>>({})
+  let fuerFrage = ''
+  $effect(() => {
+    if (!offen || offen.question_id === fuerFrage) return
+    fuerFrage = offen.question_id
+    gewaehlt = offen.choices?.length === 1 ? offen.choices[0].code : ''
+    eingaben = Object.fromEntries((offen.choices ?? []).flatMap((c) => c.inputs ?? []).map((i) => [i.field, i.proposal ?? '']))
+  })
+  const wahl_ = $derived(offen?.choices?.find((c) => c.code === gewaehlt) ?? null)
+  const waehlen = () =>
+    tun(async () => {
+      const inputs = Object.fromEntries((wahl_?.inputs ?? []).map((i) => [i.field, (eingaben[i.field] ?? '').trim()]))
+      const r = await command('question.answer', { question_id: offen!.question_id, answer: gewaehlt, inputs: Object.keys(inputs).length ? inputs : undefined })
+      zaehlen()
+      if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
+      else toast(t('toast.beantwortet'))
+      await laden()
+    })
+  /** The label of an input: the line of a Kategorie, else the field's name. */
+  const eingabeName = (field: string) => {
+    const z = /^zeilen\.(\d+)\.kategorie$/.exec(field)
+    return z ? t('wahl.zeile', { n: Number(z[1]) + 1 }) : t(`wahl.feld.${field}` as Key)
+  }
   const antworten = (code: string) =>
     tun(async () => {
       const r = await command('question.answer', { question_id: offen!.question_id, answer: code }, { begruendung: grund.trim() || undefined })
@@ -460,6 +488,24 @@
                 <label class="field"><span>{t('fxq.quelle')}</span><input bind:value={kurs.fundstelle} placeholder={t('fxq.quelle.ph')} required /></label>
                 <div class="actions left"><button class="btn primary" disabled={busy}>{t('fxq.do')}</button></div>
               </form>
+            {:else if offen.choices?.length}
+              <form class="wahl" data-testid="wahl" onsubmit={(e) => (e.preventDefault(), waehlen())}>
+                {#if offen.warning && !v.hints.some((h) => h.text === offen.warning)}<p class="note" data-testid="wahl-warnung">{offen.warning}</p>{/if}
+                {#if offen.choices.length > 1}
+                  <fieldset class="choice"><legend class="sr">{offen.question}</legend>
+                    {#each offen.choices as c (c.code)}<label class="option" class:on={gewaehlt === c.code}><input type="radio" name={`wahl-${offen.question_id}`} value={c.code} bind:group={gewaehlt} required /><span>{c.text}</span></label>{/each}
+                  </fieldset>
+                {/if}
+                {#each wahl_?.inputs ?? [] as i (i.field)}
+                  <label class="field"><span>{eingabeName(i.field)}</span>
+                    {#if i.input === 'date'}<input type="date" bind:value={eingaben[i.field]} required />
+                    {:else if i.input === 'choice'}<select bind:value={eingaben[i.field]} required><option value="" disabled>{t('wahl.waehlen')}</option>{#each i.options ?? [] as o (o.key)}<option value={o.key}>{lang() === 'de' ? o.text_de : o.text_en}</option>{/each}</select>
+                    {:else}<input bind:value={eingaben[i.field]} required autocomplete="off" />{/if}
+                  </label>
+                {/each}
+                {#if offen.note && (wahl_?.inputs ?? []).some((i) => i.proposal)}<p class="quiet small" data-testid="wahl-hinweis">{offen.note}</p>{/if}
+                <div class="actions left"><button class="btn primary" disabled={busy || !gewaehlt}>{t('wahl.antworten')}</button></div>
+              </form>
             {:else}
               {#if mitGrund}<label class="field"><span>{t('feld.begruendung')}</span><textarea bind:value={grund} rows="2"></textarea></label>{/if}
               <div class="actions left">
@@ -539,7 +585,7 @@
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bearbeitbar && !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
           {#if bearbeitbar && fragtVorab(error)}<div class="actions left" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
-          {#if bearbeitbar && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
+          {#if bearbeitbar && vorsteuer && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}
             <Zeilen bind:zeilen {liste} id="vg" waehrung={text(fe.waehrung) || undefined} />
             {#if zeilenPruefen}<p class="note">{t('vorgang.zeilen_pruefen')} <button type="button" class="btn" onclick={() => (bestaetigt.zeilen = true)}>{t('karte.stimmt')}</button></p>{/if}

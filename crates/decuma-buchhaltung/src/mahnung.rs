@@ -728,10 +728,14 @@ pub struct Mahnfall {
     roh: Option<Box<Roh>>,
 }
 
-/// The day of the last bank data: the last statement line, delivery or payment recorded.
+/// The Stand of the bank data: per open Bankkonto the last imported booking day, the oldest of
+/// them; an open account without an imported line leaves it missing, and a payment recorded by
+/// hand never counts (kb buchfuehrung/mahnung-und-verzug.md, "Vor dem Mahnen: Stand der
+/// Bankdaten"; catalog op-verzug-012, -013).
 async fn bankdaten_stand(ctx: &mut Ctx) -> Result<Option<NaiveDate>, Error> {
     Ok(sqlx::query_scalar(
-        "select greatest((select max(buchungstag) from bankumsatz), (select max(datum) from zahlung))",
+        "select case when bool_or(s is null) then null else min(s) end from (select (select max(buchungstag) \
+         from bankumsatz u where u.bankkonto_id = k.id) s from bankkonto k where k.geschlossen_am is null) x",
     )
     .fetch_one(ctx.db())
     .await?)

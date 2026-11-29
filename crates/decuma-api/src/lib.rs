@@ -453,6 +453,12 @@ pub fn openapi(registry: &Registry) -> Value {
         } }),
     );
     let mut schemas = g.take_definitions(true);
+    // The refusal schema of every route: a type of the registry with the same name would be replaced
+    // silently (train34); a programming error of the build, caught by the surfaces suite.
+    assert!(
+        !schemas.contains_key("Problem"),
+        "a type of the registry is named Problem, the refusal schema of every route: name it with #[schemars(rename = \"..\")]"
+    );
     schemas.insert(
         "Problem".into(),
         json!({

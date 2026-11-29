@@ -297,8 +297,8 @@ pub enum Belegart {
     Rentenbescheinigung,
     /// The Gewinnermittlung and the Bescheide of a Betrieb.
     Betriebsunterlage,
-    /// A credit note that corrects an invoice (not the self-billing Gutschrift of § 14 Abs. 2
-    /// Satz 5 UStG): nothing is proposed to book.
+    /// A credit note: the correction of a received invoice or a self-billing Gutschrift of § 14
+    /// Abs. 2 Satz 5 UStG (gutschrift::classify); held for the person, nothing proposed to book.
     CreditNote,
     /// A Mahnung: no invoice under § 14 UStG, no new claim; nothing is proposed to book.
     DunningNotice,
@@ -344,6 +344,13 @@ pub struct Felder {
     pub supply_date_as_invoice_date: Option<Feld<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<Feld<String>>,
+    /// The number of the invoice a credit note or correction refers to (E-Rechnung BT-25).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrects_invoice_number: Option<Feld<String>>,
+    /// The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected
+    /// invoice, 389 self-billed invoice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_type_code: Option<Feld<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<Feld<Betrag>>,
     /// ISO 4217 code of the amounts; absent is EUR.
@@ -1087,6 +1094,10 @@ pub(crate) async fn mit_port_lesen(
     let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
+        let ku = crate::regeln::status(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
+            .await
+            .is_ok_and(|s| s.kleinunternehmer);
+        let ohne_vorsteuer = !crate::supply_date::vorsteuer_possible(&felder, ku);
         match &outcome {
             O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
                 // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
@@ -1112,15 +1123,141 @@ pub(crate) async fn mit_port_lesen(
                 )
                 .await?;
             }
+            // No Vorsteuer can arise from the Beleg: its day of the supply decides no period of the
+            // Voranmeldung, so it is not asked (kb belegfunktion-und-aufbewahrung.md, "Tag der
+            // Leistung, wenn der Beleg keinen nennt", Nummer 4; a Bilanz lists it before the close).
+            O::Question(q)
+                if matches!(
+                    q.kind,
+                    crate::reading::QuestionKind::MissingSupplyDate | crate::reading::QuestionKind::SupplyDate
+                ) && ohne_vorsteuer =>
+            {
+                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?
+            }
             O::Question(q) => {
                 // The case waits for the answer; it continues from there (reading::answer).
                 zustand_setzen(ctx, v, "gelesen").await?;
                 crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
             }
-            _ => abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?,
+            _ => {
+                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?;
+                if felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) {
+                    gutschrift_fragen(ctx, v, beleg, &felder).await?;
+                }
+            }
         }
     }
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
+}
+
+/// A received credit note, held for the person (no Vorschlag): its kind from issuer, type code and
+/// reference (gutschrift::classify; kb skonto-anzahlung-forderungsausfall.md, "Erhaltene
+/// Gutschrift", Nummer 1). Unclear: the question which kind, nothing booked. A correction: the
+/// invoice it corrects, among the recorded invoices of that supplier; not found, the person is
+/// asked for it (Nummer 2). A self-billing credit note: asked once per customer whether billing by
+/// credit note was agreed beforehand (Nummer 5).
+async fn gutschrift_fragen(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &Felder) -> Result<(), Error> {
+    use crate::gutschrift::{self as gs, Issuer, Kind};
+    let name = f
+        .aussteller
+        .as_ref()
+        .map(|a| a.wert.trim().to_string())
+        .unwrap_or_default();
+    let rollen: Vec<Vec<String>> = sqlx::query_scalar(
+        "select rollen from geschaeftspartner where archiviert_am is null and lower(name) = lower($1)",
+    )
+    .bind(&name)
+    .fetch_all(ctx.db())
+    .await?;
+    let hat = |r: &str| rollen.iter().any(|x| x.iter().any(|y| y == r));
+    let issuer = match (hat("lieferant"), hat("kunde")) {
+        (true, false) => Issuer::Supplier,
+        (false, true) => Issuer::Customer,
+        _ => Issuer::Unknown,
+    };
+    let bezug = f.corrects_invoice_number.as_ref().map(|x| x.wert.trim().to_string());
+    let code = f.invoice_type_code.as_ref().map(|x| x.wert.as_str());
+    match gs::classify(issuer, code, bezug.is_some()) {
+        Kind::Unclear => {
+            let (en, de) = gs::KIND_QUESTION;
+            rueckfrage_anlegen(
+                ctx,
+                v,
+                "credit_note_kind",
+                &[gs::CORRECTS_RECEIVED_INVOICE, gs::BILLS_OWN_SUPPLY],
+                json!({ "frage_de": de, "frage_en": en, "beleg_id": beleg,
+                    "antwort_texte_de": { gs::CORRECTS_RECEIVED_INVOICE: "Korrigiert eine Rechnung, die ich erhalten habe", gs::BILLS_OWN_SUPPLY: "Rechnet über eine Leistung von mir ab" },
+                    "antwort_texte_en": { gs::CORRECTS_RECEIVED_INVOICE: "Corrects an invoice I received", gs::BILLS_OWN_SUPPLY: "Bills a supply of mine" } }),
+            )
+            .await?;
+        }
+        Kind::Correction => {
+            let original: Option<i64> = match &bezug {
+                Some(nr) => sqlx::query_scalar(
+                    "select b.nummer from beleg b
+                       join lateral (select felder from belegdaten x where x.beleg_id = b.id order by erfasst_am desc, nr desc limit 1) x on true
+                     where b.id <> $1 and x.felder->'rechnungsnummer'->>'wert' = $2 and lower(x.felder->'aussteller'->>'wert') = lower($3)
+                       and exists (select 1 from buchung_beleg z where z.beleg_id = b.id)
+                     order by b.nummer limit 1",
+                )
+                .bind(beleg)
+                .bind(nr)
+                .bind(&name)
+                .fetch_optional(ctx.db())
+                .await?,
+                None => None,
+            };
+            match original {
+                Some(n) => ctx.warn(
+                    "credit_note_correction",
+                    &format!("The credit note corrects Beleg {n}: book it with the Konto and Steuerschlüssel of that invoice (refund), in the period of its date as far as the invoice is still open."),
+                    &format!("Die Gutschrift korrigiert Beleg {n}: Buche sie mit Konto und Steuerschlüssel dieser Rechnung (Erstattung), soweit die Rechnung noch offen ist im Zeitraum ihres Datums."),
+                ),
+                None => {
+                    rueckfrage_anlegen(
+                        ctx,
+                        v,
+                        "credit_note_original",
+                        &["original_given"],
+                        json!({ "frage_de": "Welche Rechnung korrigiert diese Gutschrift?", "frage_en": "Which invoice does this credit note correct?",
+                            "beleg_id": beleg, "choices": [{ "code": "original_given", "text_de": "Rechnungsnummer angeben", "text_en": "Give the invoice number",
+                              "inputs": [{ "field": "corrects_invoice_number", "input": "text" }] }],
+                            "antwort_texte_de": { "original_given": "Rechnungsnummer angeben" }, "antwort_texte_en": { "original_given": "Give the invoice number" } }),
+                    )
+                    .await?;
+                }
+            }
+        }
+        Kind::SelfBilling => {
+            let vereinbart: bool = sqlx::query_scalar(
+                "select exists(select 1 from rueckfrage where art = 'self_billing_agreement' and antwort = $1 and lower(bezug->>'customer') = lower($2))",
+            )
+            .bind(gs::AGREED)
+            .bind(&name)
+            .fetch_one(ctx.db())
+            .await?;
+            if vereinbart {
+                ctx.warn(
+                    "self_billing_credit_note",
+                    "A self-billing credit note of your customer: it is your outgoing invoice; book it as income, in the period of the supply.",
+                    "Eine Gutschrift deines Kunden über deine Leistung: Sie ist deine Ausgangsrechnung; buche sie als Einnahme, im Zeitraum der Leistung.",
+                );
+            } else {
+                let (en, de) = gs::AGREEMENT_QUESTION;
+                rueckfrage_anlegen(
+                    ctx,
+                    v,
+                    "self_billing_agreement",
+                    &[gs::AGREED, gs::NOT_AGREED],
+                    json!({ "frage_de": de, "frage_en": en, "beleg_id": beleg, "customer": name,
+                        "antwort_texte_de": { gs::AGREED: "Ja, vorher vereinbart", gs::NOT_AGREED: "Nein" },
+                        "antwort_texte_en": { gs::AGREED: "Yes, agreed beforehand", gs::NOT_AGREED: "No" } }),
+                )
+                .await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// An invoice the Mandant issued itself: the income Vorschlag (reading::income_categories), held
@@ -3254,6 +3391,12 @@ impl Command for RueckfrageBeantworten {
                 "The issuer sits abroad: book the invoice again with the Kategorie for a service from abroad; German tax on it is no Vorsteuer.",
                 "Der Aussteller sitzt im Ausland: Erfasse die Rechnung neu mit der Kategorie für eine Leistung aus dem Ausland; deutsche Steuer darauf ist keine Vorsteuer.",
             );
+        } else if art == "self_billing_agreement" && p.antwort == crate::gutschrift::NOT_AGREED {
+            // No prior agreement: the document is no invoice (kb "Erhaltene Gutschrift", Nummer 5).
+            let z = ruhezustand(ctx, vorgang).await?;
+            zustand_setzen(ctx, vorgang, z).await?;
+            let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
+            ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen" {
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
             crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang, &p.inputs).await?;

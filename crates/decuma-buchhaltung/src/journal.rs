@@ -598,6 +598,29 @@ pub(crate) fn feld_name(feld: &str) -> &str {
     }
 }
 
+/// German tax shown on an invoice whose tax the recipient owes (§ 13b UStG, Erwerb): the amount
+/// shown is owed by the issuer under § 14c Abs. 1 UStG and is never Vorsteuer (Abschnitt 15.2
+/// Abs. 1 Satz 2 UStAE). Not paid: the base is the net amount of the invoice and the recipient
+/// computes the tax himself (Abschnitt 13b.13 Abs. 1 Satz 1 and 2 UStAE; kb
+/// reverse-charge-eingangsleistungen.md, "Offene Punkte", Rechnung noch nicht bezahlt; catalog
+/// ustva-rc-falscher-ausweis-002): the shown amount is dropped (None, the tax is computed) and
+/// the Mandant is pointed to a corrected invoice. Paid: the base stays open (catalog -001), the
+/// shown amount is kept and `steuer_pruefen` refuses. Any other key: the typed tax unchanged.
+pub fn ausgewiesen_beim_empfaenger(regel: &SchluesselRegel, typed: Option<Betrag>, bezahlt: bool) -> Option<Betrag> {
+    let empfaenger = regel.richtung == "eingang" && regel.steuer_schuldet.as_deref() == Some("empfaenger");
+    match typed {
+        Some(t) if empfaenger && !t.is_zero() && !bezahlt => None,
+        x => x,
+    }
+}
+
+/// The hint when `ausgewiesen_beim_empfaenger` dropped a tax shown.
+pub const TAX_SHOWN_RECIPIENT_OWES: (&str, &str, &str) = (
+    "tax_shown_recipient_owes",
+    "The invoice shows German VAT although you owe the tax as the recipient: the amount shown is no Vorsteuer and is not booked; the tax is computed from the net amount. Ask the issuer for a corrected invoice without German VAT.",
+    "Die Rechnung weist deutsche Umsatzsteuer aus, obwohl du als Leistungsempfänger die Steuer schuldest: Der ausgewiesene Betrag ist keine Vorsteuer und wird nicht gebucht; die Steuer wird aus dem Nettobetrag berechnet. Fordere beim Aussteller eine berichtigte Rechnung ohne deutsche Umsatzsteuer an.",
+);
+
 /// A tax amount typed from the invoice, against the rate on the net amount (§ 12 Abs. 1 and 2
 /// UStG). Own turnover and tax the recipient computes himself (§ 13b, Erwerb: Abschnitt 13b.13
 /// Abs. 1 Satz 2 UStAE) take the computed tax only: a higher amount on an own invoice is owed on

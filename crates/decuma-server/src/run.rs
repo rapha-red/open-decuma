@@ -102,6 +102,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             keep,
             seed,
             clock,
+            until_step,
             listen,
             flags,
             ablage,
@@ -111,7 +112,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let migrator = build.migrator();
             let seeded = match (&seed, &ablage, clock) {
                 (Some(name), None, Some(at)) => {
-                    Some(seeded_template(build, &postgres_url, &migrator, &flags, name, at).await?)
+                    Some(seeded_template(build, &postgres_url, &migrator, &flags, name, until_step, at).await?)
                 }
                 _ => None,
             };
@@ -142,7 +143,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
                 let mut api_key = None;
                 if let Some(name) = &seed {
                     if seeded.is_none() {
-                        let vars = crate::seed(&app, name).await?;
+                        let vars = crate::seed_until(&app, name, until_step).await?;
                         // A throwaway database with synthetic data: the key of the seed (Freigabeklasse
                         // ledger_write) is printed so that an SDK example or a script can use it. A seed
                         // copied from a template (with --clock) prints none.
@@ -307,7 +308,7 @@ pub async fn seeded_database(
     std::collections::BTreeMap<String, String>,
 )> {
     let migrator = crate::Open.migrator();
-    let template = seeded_template(&crate::Open, url, &migrator, "", name, at).await?;
+    let template = seeded_template(&crate::Open, url, &migrator, "", name, None, at).await?;
     let db = decuma_store::DevDatabase::copy_of(url, &template, &migrator).await?;
     let ablage = std::env::temp_dir().join(&db.name);
     copy_dir(&std::env::temp_dir().join(&template), &ablage)?;
@@ -325,6 +326,7 @@ async fn seeded_template(
     migrator: &decuma_store::Migrator,
     flags: &str,
     name: &str,
+    until: Option<usize>,
     at: chrono::DateTime<chrono::Utc>,
 ) -> Result<String> {
     use sqlx::Connection;
@@ -337,7 +339,7 @@ async fn seeded_template(
             (exe.len(), exe.modified()?).hash(&mut h);
         }
     }
-    (name, flags, at).hash(&mut h);
+    (name, flags, until, at).hash(&mut h);
     let mut env: Vec<_> = std::env::vars()
         .filter(|(k, _)| k.starts_with("DECUMA_") && k != "DECUMA_DEV_POSTGRES_URL")
         .collect();
@@ -377,7 +379,7 @@ async fn seeded_template(
                 ablage,
                 true,
             )?;
-            let v = crate::seed(&app, name).await?;
+            let v = crate::seed_until(&app, name, until).await?;
             std::fs::write(&vars, serde_json::to_vec(&v)?)?;
             pool.close().await;
             anyhow::Ok(())

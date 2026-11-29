@@ -1842,6 +1842,7 @@ class BetriebTaxIds(TypedDict):
 
 class Bewirtung(TypedDict):
     occasion: str
+    only_drinks: NotRequired[bool]
     participants: list[str]
 
 
@@ -3380,8 +3381,10 @@ class Felder(TypedDict):
     belegart: NotRequired[BelegfeldBelegart | None]
     belegdatum: NotRequired[BelegfeldNaiveDate | None]
     brutto: NotRequired[BelegfeldDecimal | None]
+    corrects_invoice_number: NotRequired[Belegfeldstring | None]
     empfaenger: NotRequired[Belegfeldstring | None]
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
+    invoice_type_code: NotRequired[Belegfeldstring | None]
     issuer_ust_idnr: NotRequired[Belegfeldstring | None]
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]

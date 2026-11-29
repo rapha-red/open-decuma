@@ -22,6 +22,7 @@ pub mod erechnung_lesen;
 pub mod erfassung;
 pub mod fixkosten;
 pub mod gesellschafter;
+pub mod gutschrift;
 pub mod journal;
 pub mod kasse;
 pub mod kategorie_vorschlag;

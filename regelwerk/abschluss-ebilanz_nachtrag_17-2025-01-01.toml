@@ -1,0 +1,66 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names only, converted to TOML, names unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 17 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"; fix35): the Erwerb Konten of the
+# intra-Community acquisition (kontenrahmen skr04_nachtrag_10, skr03_nachtrag_12) on the Mussfeld "Innergemeinschaftliche
+# Erwerbe" under the Aufwendungen für bezogene Waren (kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md,
+# Wareneingang, Paket 6.9: `...purchased.intraEU`; Regel 2: a Konto with a tax function goes to the position of its
+# function). The position is in the base file.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_17"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-29
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr04.5425"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5425"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang (Innergemeinschaftliche Erwerbe, Mussfeld) and Regeln der Zuordnung (Regel 2)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr04.5420"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "5420"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang (Innergemeinschaftliche Erwerbe, Mussfeld) and Regeln der Zuordnung (Regel 2)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.3425"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3425"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang (Innergemeinschaftliche Erwerbe, Mussfeld) and Regeln der Zuordnung (Regel 2)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.3420"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "3420"
+soll = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+haben = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU"
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Wareneingang (Innergemeinschaftliche Erwerbe, Mussfeld) and Regeln der Zuordnung (Regel 2)"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }

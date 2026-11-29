@@ -330,6 +330,8 @@ impl BelegdatenEingabe {
             lohnsteuerbescheinigung: Default::default(),
             supply_period: None,
             supply_date_as_invoice_date: None,
+            corrects_invoice_number: None,
+            invoice_type_code: None,
         }
     }
 }
@@ -458,6 +460,10 @@ pub struct Bewirtung {
     pub anlass: String,
     #[serde(rename = "participants", alias = "teilnehmer")]
     pub teilnehmer: Vec<String>,
+    /// The person states that only drinks were served: a 2026 Beleg at 19 percent alone is then
+    /// no case of Speisen at the wrong rate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_drinks: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -689,6 +695,7 @@ pub(crate) async fn erfassen(
     let mut teile: Vec<Teil> = vec![];
     let mut zusatz = vec![];
     let mut ohne_rechnung = false;
+    einziger_satz_pruefen(&e, &d.zeilen, &kategorien)?;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {
@@ -717,6 +724,18 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        if let Some(frage) = k
+            .rueckfrage_kleinunternehmer
+            .as_ref()
+            .filter(|_| status.kleinunternehmer)
+        {
+            return Err(validation(
+                format!("line {n}: Kategorie {kname} is not booked for a Kleinunternehmer; the Beleg is asked about"),
+                format!("Zeile {n}: {frage}"),
+            )
+            .next("That depends on your case. Decuma does not decide it. Book it by hand (buchung.post) once it is decided.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Buche den Beleg von Hand, sobald es entschieden ist."));
+        }
         // A Kategorie that asks: the person states what the Beleg shows, nothing is assumed.
         if let (Some(frage), None, None) = (&k.nachfrage, &z.steuerschluessel, z.steuersatz) {
             let saetze: Vec<_> = k.steuerschluessel.keys().cloned().collect();
@@ -861,6 +880,11 @@ pub(crate) async fn erfassen(
             .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
+        let steuer_getippt = journal::ausgewiesen_beim_empfaenger(&regel, z.steuer, bezahlt_sofort);
+        if steuer_getippt != z.steuer {
+            let (code, en, de) = journal::TAX_SHOWN_RECIPIENT_OWES;
+            ctx.warn(code, en, de);
+        }
         let (betrag, ist_brutto) = match (z.netto, z.brutto) {
             (Some(net), _) => (net, false),
             (None, Some(b)) => (b, !empfaenger),
@@ -926,7 +950,7 @@ pub(crate) async fn erfassen(
                 seite,
                 betrag,
                 ist_brutto,
-                steuer: z.steuer,
+                steuer: steuer_getippt,
                 schluessel: key.clone(),
                 vorsteuer_abziehbar: abziehbar,
                 kostenstelle_id: z.kostenstelle_id,
@@ -991,7 +1015,7 @@ pub(crate) async fn erfassen(
         teile.push(Teil {
             schluessel: key.clone(),
             ist_brutto,
-            getippt: z.steuer.is_some(),
+            getippt: steuer_getippt.is_some(),
             betrag,
             a,
         });
@@ -2828,6 +2852,47 @@ fn begrenzt_pruefen(e: &Erfassung, kategorie: Option<&str>) -> Result<(), Error>
         },
         _ => Ok(()),
     }
+}
+
+/// A Kategorie whose lines all show one rate it asks about (`rueckfrage_einziger_satz`): a
+/// restaurant Beleg from 2026 with 19 percent on Speisen or a flat "Speisen und Getränke" (kb
+/// umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis", Restaurant; § 12 Abs. 2
+/// Nr. 15, § 14c Abs. 1 UStG; catalog ustva-vst-028): no proposal, nothing in Kennzahl 66, the
+/// next step is a corrected invoice. The person's statement that only drinks were served lifts it.
+/// The question of `rueckfrage_einziger_satz` when every rate of the Kategorie's lines is its rate.
+pub fn einziger_satz<'a>(k: &'a regeln::KategorieRegel, saetze: &[String]) -> Option<&'a regeln::SatzFrage> {
+    k.rueckfrage_einziger_satz
+        .iter()
+        .find(|f| !saetze.is_empty() && saetze.iter().all(|s| *s == f.satz))
+}
+
+fn einziger_satz_pruefen(
+    e: &Erfassung,
+    zeilen: &[ZeileErfassung],
+    kategorien: &[regeln::KategorieRegel],
+) -> Result<(), Error> {
+    if e.bewirtung.as_ref().is_some_and(|b| b.only_drinks) {
+        return Ok(());
+    }
+    for k in kategorien.iter().filter(|k| !k.rueckfrage_einziger_satz.is_empty()) {
+        let saetze: Vec<String> = zeilen
+            .iter()
+            .filter(|z| z.kategorie.as_deref() == Some(k.schluessel.as_str()))
+            .map(|z| satz_text(z.steuersatz))
+            .collect();
+        if let Some(f) = einziger_satz(k, &saetze) {
+            return Err(validation(
+                format!(
+                    "Kategorie {}: every line shows {} percent; the Beleg is asked about, no proposal",
+                    k.schluessel, f.satz
+                ),
+                f.frage.clone(),
+            )
+            .next("Ask the issuer for a corrected invoice; if only drinks were served, capture it again with bewirtung.only_drinks.")
+            .next_de("Fordere beim Aussteller eine berichtigte Rechnung an; wurden nur Getränke abgegeben, erfasse den Beleg erneut mit dieser Angabe."));
+        }
+    }
+    Ok(())
 }
 
 fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: String) -> Result<(), Error> {

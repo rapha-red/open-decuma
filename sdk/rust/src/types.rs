@@ -3208,6 +3208,10 @@ pub struct BetriebTaxIds {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bewirtung {
     pub occasion: String,
+    /// The person states that only drinks were served: a 2026 Beleg at 19 percent alone is then
+    /// no case of Speisen at the wrong rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_drinks: Option<bool>,
     pub participants: Vec<String>,
 }
 
@@ -5810,12 +5814,19 @@ pub struct Felder {
     pub belegdatum: Option<BelegfeldNaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<BelegfeldDecimal>,
+    /// The number of the invoice a credit note or correction refers to (E-Rechnung BT-25).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrects_invoice_number: Option<Belegfeldstring>,
     /// the recipient's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger: Option<Belegfeldstring>,
     /// the recipient's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger_anschrift: Option<Belegfeldstring>,
+    /// The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected
+    /// invoice, 389 self-billed invoice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_type_code: Option<Belegfeldstring>,
     /// the issuer's USt-IdNr. (§ 27a UStG), normalised.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_ust_idnr: Option<Belegfeldstring>,

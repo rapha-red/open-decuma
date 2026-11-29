@@ -1,0 +1,45 @@
+# 2025 version (WJ 2025): the Kategorie wareneinkauf_eu of kategorie-ausgaben_nachtrag_2-2026-01-01.toml, valid
+# for 2025 only (§ 1a UStG unchanged). Not the question on a restaurant Beleg at 19 percent: for 2025, 19 percent
+# on Speisen is the rate of the law (kb umsatzsteuer/ustva-2025-vordruck.md).
+#
+# Nachtrag 2 to kategorie ausgaben 2026 (regelwerk/README.md, "Nachtrag"; fix35).
+# - `bewirtung`: a restaurant Beleg with a supply from 01.01.2026 on which every line shows 19 percent
+#   (Speisen at 19 percent, or a flat "Speisen und Getränke" at one rate of 19 percent) is asked about,
+#   no proposal, nothing in Kennzahl 66: the issuer owes the excess under § 14c Abs. 1 UStG and only the
+#   tax owed by law is deductible (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis",
+#   Restaurant; § 12 Abs. 2 Nr. 15 UStG as of BGBl. 2025 I Nr. 363; Abschnitt 15.2 Abs. 1 Satz 1 and 2,
+#   14c.1 Abs. 1 Satz 7 Nr. 1 and Satz 8 UStAE; catalog ustva-vst-028). The person's statement that only
+#   drinks were served lifts it (`bewirtung.only_drinks`).
+# - `wareneinkauf_eu`: goods bought from a business in another member state that reach Germany: the
+#   intra-Community acquisition, IGE_19 / IGE_7 on the Erwerb Konten 5425 / 5420 (SKR03 3425 / 3420;
+#   kontenrahmen skr04_nachtrag_10, skr03_nachtrag_12), Kennzahl 89 or 93 with the tax, Vorsteuer 61
+#   (kb accounting/konten-je-funktion-skr03-skr04.md, "Konten je Funktion" and "Anwendung"; kb
+#   umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland";
+#   catalog kat-aus-025). Internal: for a Kleinunternehmer as the buyer the kb does not settle whether the
+#   tax is owed (catalog kat-aus-025, nicht_anbieten): asked, never booked.
+art = "kategorie"
+kennung = "ausgaben_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-29
+
+[verifikation]
+quelle = true # kb documents above, verified twice (dom-open25, kb-verify-28 and -29)
+zweite_ableitung = true # kat-aus-024, kat-aus-025, ustva-vst-028
+golden_tests = false
+
+[[eintrag]]
+schluessel = "wareneinkauf_eu"
+satz = "Waren von einem Unternehmen aus einem anderen EU-Staat, Ware kommt nach Deutschland (die Steuer schuldest du)"
+richtung = "ausgabe"
+konto = "5425"
+steuerschluessel = { "19" = "IGE_19", "7" = "IGE_7" }
+konto_je_schluessel = { "IGE_7" = "5420" }
+rueckfrage_kleinunternehmer = "Als Kleinunternehmer: Ob du für diesen Einkauf Erwerbsteuer schuldest, hängt von deinem Fall ab; Decuma bucht ihn nicht von sich aus."
+kb = "accounting/konten-je-funktion-skr03-skr04.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__1a.html"
+abgerufen_am = 2026-11-29

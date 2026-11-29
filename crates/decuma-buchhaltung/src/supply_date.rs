@@ -90,6 +90,38 @@ pub fn prepaid_open(supply: NaiveDate, payment: NaiveDate) -> bool {
     (payment.year(), payment.month()) < (supply.year(), supply.month())
 }
 
+/// Whether Vorsteuer can arise from the Beleg (kb rule 4, second paragraph): not for a
+/// Kleinunternehmer (no Vorsteuerabzug, `VST_KEINE`), nor when no line shows a positive rate or a
+/// tax (an air ticket without the general rate, § 35 Abs. 2 Satz 4 UStDV; a small-amount invoice
+/// with a note on an exemption, § 33 Satz 1 Nr. 4 UStDV). Without possible Vorsteuer the day of the
+/// supply decides no period of the Voranmeldung, so nothing is asked for it.
+pub fn vorsteuer_possible(f: &Felder, kleinunternehmer: bool) -> bool {
+    let positiv = |x: &Option<Feld<Betrag>>| x.as_ref().is_some_and(|x| x.wert > Betrag::ZERO);
+    !kleinunternehmer && f.zeilen.iter().any(|z| positiv(&z.steuersatz) || positiv(&z.steuer))
+}
+
+/// The list of the check before the close of a year (kb "Belege ohne Buchung am Jahresende",
+/// number 6; rule 4, Bilanzierung): a Beleg dated in the year, without a recorded day of the
+/// supply, from which no Vorsteuer can arise, with the Belegdatum as the proposal. An
+/// Einnahmenüberschussrechnung has no such list (§ 11 Abs. 2 Satz 1 EStG: the day of payment).
+pub fn year_end_list<K: Clone>(
+    belege: &[(K, NaiveDate, Option<NaiveDate>, bool)],
+    beginn: NaiveDate,
+    stichtag: NaiveDate,
+    bilanzierung: bool,
+) -> Vec<(K, NaiveDate)> {
+    if !bilanzierung {
+        return vec![];
+    }
+    belege
+        .iter()
+        .filter(|(_, datum, leistung, vorsteuer)| {
+            (beginn..=stichtag).contains(datum) && leistung.is_none() && !vorsteuer
+        })
+        .map(|(k, datum, _, _)| (k.clone(), *datum))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

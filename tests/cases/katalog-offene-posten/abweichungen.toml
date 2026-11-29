@@ -334,6 +334,16 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
 
 [[abweichung]]
+id = "op-verzug-012"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the Stand of the bank data per open account, a payment recorded by hand left out; checked by crates/decuma-server/tests/books3.rs (mahnungen_walk_through_the_levels)."
+
+[[abweichung]]
+id = "op-verzug-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the oldest last imported day over the open accounts; checked by crates/decuma-server/tests/books3.rs (mahnungen_walk_through_the_levels)."
+
+[[abweichung]]
 id = "op-zahlstand-001"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: the answer to Wie bezahlt? with Kasse, Bankkonto and person is checked by crates/decuma-server/tests/books4.rs (kassenbuch, wie_bezahlt)."

@@ -1285,3 +1285,60 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
         .await;
     assert_eq!(s, 422, "{r}");
 }
+
+/// A Bilanz: a ticket of the year without a day of the supply and without Vorsteuer is asked once
+/// before the close, in one list with the Belegdatum as proposal (kb belegfunktion-und-
+/// aufbewahrung.md, "Belege ohne Buchung am Jahresende", Nummer 6; catalog re-eingang-029); one
+/// answer confirms it, a day after the Stichtag points to the next year and books nothing.
+#[tokio::test]
+async fn the_days_of_the_supply_without_vorsteuer_are_one_list_before_the_close() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Flugschein\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "fahrausweis", "issuer": "Muster Air", "belegdatum": "2026-12-20",
+            "rows": [{ "brutto": "238.00" }] } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.post",
+        json!({ "date": "2026-12-20", "text": "Flug", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "6300", "side": "debit", "amount": "238.00" },
+            { "konto": "1800", "side": "credit", "amount": "238.00" }] }),
+    )
+    .await;
+    let nr = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await["number"].clone();
+    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+    let l = pruefung(&w, "leistungstage");
+    assert_eq!(l[0]["stand"], "offen", "{l:?}");
+    assert!(l[0]["posten"].to_string().contains("20.12.2026"), "{l:?}");
+    i.ok(
+        &t,
+        &m,
+        "closing.set_input",
+        json!({ "year": 2026, "schluessel": "leistungstage", "wert": { "confirmed": true, "days": { nr.to_string(): "2027-01-10" } } }),
+    )
+    .await;
+    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+    let l = pruefung(&w, "leistungstage");
+    assert_eq!(l[0]["stand"], "hinweis", "{l:?}");
+    assert!(l[0]["posten"].to_string().contains("folgende Geschäftsjahr"), "{l:?}");
+}

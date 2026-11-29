@@ -160,3 +160,17 @@ fn the_example_in_docs_ports_md_is_this_file() {
         "docs/ports.md differs from tests/startup.rs"
     );
 }
+
+/// `decuma dev --seed <name> --until-step <n>` replays the first n steps only (an eval task cuts a
+/// seed there); a step past the last is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seed_stops_at_its_step() {
+    let o = common::open("2026-01-01T00:00:00Z", None).await;
+    let v = decuma_server::seed_until(&o.app, "muster-gmbh", Some(3)).await.unwrap();
+    assert!(v.contains_key("account") && !v.contains_key("mandant"), "{v:?}");
+    let e = decuma_server::seed_until(&o.app, "muster-gmbh", Some(100_000))
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("--until-step"), "{e}");
+    o.db.drop().await.unwrap();
+}

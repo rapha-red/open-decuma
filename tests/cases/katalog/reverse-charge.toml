@@ -141,3 +141,10 @@ quelle_kb = "kb/accounting/umsatzsteuer-faelle.md, Abschnitt „Zahlungsstrom ü
 norm = "§ 12 Abs. 1 und Abs. 2 Nr. 11, § 13b Abs. 2 Nr. 1 UStG; Abschnitt 13b.13 Abs. 4 Satz 1 UStAE"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, vorgaenge = [{ nr = 1, richtung = "Eingang", leistungsart = "Gebühr einer Plattform oder eines Vermittlers", kategorie = "Gebühren einer Plattform oder eines Vermittlers außerhalb der EU (die Steuer schuldest du)", behandlung = "Steuerschuldnerschaft des Leistungsempfängers, § 13b Abs. 2 Nr. 1", steuersatz = "7", netto = "200.00", gegenpartei = "US, Unternehmer", leistungsdatum = "2026-04-30", rechnungsdatum = "2026-04-30" }] }
+
+[[fall]]
+id = "ustva-rc-falscher-ausweis-002"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Offene Punkte“ (Ausländischer Anbieter weist fälschlich deutsche Umsatzsteuer aus: Rechnung noch nicht bezahlt) und Tabelle „Rückfragen bei einer Rechnung aus dem Ausland“"
+norm = "§ 3a Abs. 2, § 13b Abs. 1 und Abs. 5 Satz 1, § 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1 und 4 UStG; Abschnitt 13b.13 Abs. 1 Satz 1 und 2, Abschnitt 14.1 Abs. 20 Beispiel 2, Abschnitt 15.2 Abs. 1 Satz 2 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "§ 13b Abs. 1 UStG", steuersatz = "19", vorsteuerabzug = "voll", netto = "50.00", steuer = "9.50", leistungsdatum = "2026-09-03", rechnungsdatum = "2026-09-03", gegenpartei = "Unternehmer, Irland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-09", vorgaenge = [1], kennzahlen = [{ kz = "46", zeile = 30, gemeldet = "50", exakt = "50.00" }, { kz = "47", zeile = 30, gemeldet = "9.50" }, { feld = "Zeile 37", zeile = 37, gemeldet = "9.50" }, { kz = "67", zeile = 41, gemeldet = "9.50" }, { feld = "Zeile 45", zeile = 45, gemeldet = "0.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }

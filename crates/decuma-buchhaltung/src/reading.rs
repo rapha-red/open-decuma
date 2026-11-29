@@ -46,7 +46,7 @@ pub enum FindingCode {
     KindByTotal,
     /// A Mahnung: no invoice, nothing is proposed to book.
     DunningNotice,
-    /// A credit note correcting an invoice: nothing is proposed to book.
+    /// A credit note (correction or self-billing, gutschrift::classify): held for the person.
     CreditNote,
 }
 
@@ -114,8 +114,8 @@ impl FindingCode {
                 "Eine Mahnung ist keine Rechnung; Decuma schlägt dafür keine Buchung vor. Buche die Rechnung, an die sie erinnert.",
             ),
             FindingCode::CreditNote => (
-                "A credit note corrects an invoice; Decuma proposes no Buchung for it. Record it with the invoice it corrects.",
-                "Eine Gutschrift korrigiert eine Rechnung; Decuma schlägt dafür keine Buchung vor. Erfasse sie zu der Rechnung, die sie korrigiert.",
+                "A credit note corrects an invoice you received or bills a supply of yours; Decuma books it only with you.",
+                "Eine Gutschrift korrigiert eine Rechnung, die du erhalten hast, oder rechnet über eine Leistung von dir ab; Decuma bucht sie nur mit dir.",
             ),
         }
     }
