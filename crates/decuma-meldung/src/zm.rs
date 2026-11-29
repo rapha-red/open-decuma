@@ -454,7 +454,18 @@ struct Jahr {
     posten: Vec<Posten>,
 }
 
-async fn jahr(ctx: &mut Ctx, jahr: i32) -> Result<Jahr, Error> {
+/// Once per query: filing.list, frist.list and every Meldung of the year read the same year (#226).
+async fn jahr(ctx: &mut Ctx, jahr: i32) -> Result<std::sync::Arc<Jahr>, Error> {
+    let key = format!("decuma_meldung::zm::jahr {jahr}");
+    if let Some(j) = ctx.memo::<std::sync::Arc<Jahr>>(&key) {
+        return Ok((*j).clone());
+    }
+    let j = std::sync::Arc::new(jahr_rechnen(ctx, jahr).await?);
+    ctx.memo_put(key, j.clone());
+    Ok(j)
+}
+
+async fn jahr_rechnen(ctx: &mut Ctx, jahr: i32) -> Result<Jahr, Error> {
     let anfang = NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| validation("year", "Jahr"))?;
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).expect("year");
     let def = definition(ctx, anfang).await?;
@@ -623,7 +634,7 @@ async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     Ok(Stand {
         meldung,
         p,
-        def: j.def,
+        def: j.def.clone(),
         zeilen,
         ohne_ustid,
         werte,

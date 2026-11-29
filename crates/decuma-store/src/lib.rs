@@ -104,7 +104,11 @@ pub async fn connect(url: &str) -> Result<PgPool> {
     connect_with(PgConnectOptions::from_str(url)?).await
 }
 
+/// The pool of the installation. JIT compilation is off: the statements of the books (a few
+/// thousand rows each) took most of their time compiling (1.0 s of 1.1 s for the balances of
+/// 10,000 Buchungen, #226).
 pub async fn connect_with(options: PgConnectOptions) -> Result<PgPool> {
+    let options = options.options([("jit", "off")]);
     Ok(PgPoolOptions::new().max_connections(10).connect_with(options).await?)
 }
 

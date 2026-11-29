@@ -439,8 +439,6 @@ pub async fn lohn_verborgen_fuer(
 /// wages go to or went to (a debit to any IBAN stored for an employee, compared without spaces
 /// and case; also before it is linked).
 pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
-    // The recursive part is estimated far too large; compiling it (JIT) cost 100 times the run.
-    sqlx::query("set local jit = off").execute(&mut *db).await?;
     let rows: Vec<(Uuid, chrono::NaiveDate, String, chrono::NaiveDate)> = sqlx::query_as(
         "with recursive l(id, monat, art) as (
            select unnest(buchungen), monat, 'lauf' from lohnlauf

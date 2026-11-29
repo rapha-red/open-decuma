@@ -1621,3 +1621,79 @@ async fn the_verlauf_shows_and_filters_the_origin_a_caller_set() {
     );
     assert_eq!(i.q(&t, &m, "history.check", json!({})).await["fault"], Value::Null);
 }
+
+/// The lists on a large Mandant (#226, od-ext tools point 7): the seeded Muster GmbH with its Buchungen copied
+/// until 10,000, spread over 2026. One page of journal.list and attention.list, each the best of three; printed,
+/// not asserted, as the host's load varies. The page and the counts must agree with the copies.
+/// `cargo test -p decuma-server --test server reports::lists_on_10000_buchungen -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn lists_on_10000_buchungen() {
+    let i = seeded("2027-01-05T09:00:00Z", Some("muster-gmbh")).await;
+    let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
+    let mid = decuma_core::MandantId(m.parse().unwrap());
+    let mut tx = decuma_commands::begin(&i.app.exec.pool, decuma_commands::Target::Mandant(mid))
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from buchung")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    for sql in [
+        "create temp table kopie on commit drop as
+           with v as (select id, row_number() over (order by betrieb_id, nummer) - 1 as r, count(*) over () as c
+                      from buchung where storno_von is null and korrektur_von is null)
+           select gen_random_uuid() as id, g, v.id as vorlage from generate_series(1, 10000 - {n}) g
+           join v on v.r = g % least(v.c, 20)",
+        "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, erstellt_am, actor)
+           select b.mandant_id, k.id, b.betrieb_id, (select max(nummer) from buchung) + k.g,
+                  date '2026-01-01' + (k.g % 365)::int, b.text || ' ' || k.g, b.erstellt_am, b.actor
+           from kopie k join buchung b on b.id = k.vorlage",
+        "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag, steuerschluessel,
+             steuerschluessel_ab, rolle, meldedatum, bei_zahlung, leistung_meldedatum, kostenstelle_id)
+           select z.mandant_id, k.id, z.pos, z.konto, z.seite, z.betrag, z.steuerschluessel, z.steuerschluessel_ab,
+                  z.rolle, case when z.meldedatum is null then null else date '2026-01-01' + (k.g % 365)::int end,
+                  z.bei_zahlung, z.leistung_meldedatum, z.kostenstelle_id
+           from kopie k join buchungszeile z on z.buchung_id = k.vorlage",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql.replace("{n}", &n.to_string())))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    // As autovacuum would: the table owner analyzes (the app role may not).
+    let mut owner = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i._db.owner)
+        .await
+        .unwrap();
+    sqlx::query("analyze").execute(&mut owner).await.unwrap();
+    let mut beste = vec![];
+    for (name, p) in [
+        ("journal.list", json!({ "per_page": 10 })),
+        (
+            "journal.list",
+            json!({ "per_page": 10, "page": 500, "sorting": "-date", "filter": { "konto": ["1800"] } }),
+        ),
+        ("attention.list", json!({})),
+    ] {
+        let mut zeiten = vec![];
+        let mut r = Value::Null;
+        for _ in 0..3 {
+            let t0 = Instant::now();
+            r = i.q(&t, &m, name, p.clone()).await;
+            zeiten.push(t0.elapsed());
+        }
+        if name == "journal.list" && p.get("page").is_none() {
+            assert_eq!(
+                (r["total"].as_i64(), r["rows"].as_array().unwrap().len()),
+                (Some(10000), 10),
+                "{r}"
+            );
+        }
+        beste.push(format!("{name} {p}: {:?}", zeiten.iter().min().unwrap()));
+    }
+    eprintln!("lists on 10000 Buchungen (debug):\n  {}", beste.join("\n  "));
+    i._db.drop().await.unwrap();
+}
