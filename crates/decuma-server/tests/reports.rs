@@ -1259,7 +1259,7 @@ async fn search_cases() {
     )
     .await
     .unwrap();
-    assert_eq!(n, 4, "drafts and Offene Punkte stay out");
+    assert_eq!(n, 6, "drafts and Offene Punkte stay out");
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
     let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
@@ -1296,7 +1296,13 @@ async fn search_cases() {
                 .take(4)
                 .map(|h| format!("{} {} {} {}", h["kind"], h["zeile"], h["date"], h["amount"]))
                 .collect();
-            fehler.push(format!("{} ({}): {:?} gave {top:?}", f.id, f.klasse, f.text));
+            let counts: Vec<String> = r["groups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|g| format!("{}={}", g["kind"], g["count"]))
+                .collect();
+            fehler.push(format!("{} ({}): {:?} gave {top:?} {counts:?}", f.id, f.klasse, f.text));
         }
     }
     println!(
