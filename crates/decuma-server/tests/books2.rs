@@ -345,6 +345,108 @@ async fn the_manual_way_alone() {
     i.ende().await;
 }
 
+/// command.basis of a proposed bank_transaction.assign (od-ext 1): the deterministic Abgleich has
+/// exactly one candidate whose amount equals the Bankumsatz; linking that Offener Posten is it,
+/// another Posten is not. Without "Sieht Lohn" a payroll row is no candidate.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("basis-bank@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let mut posten = vec![];
+    for (nr, netto) in [("ER-100", "1000.00"), ("ER-200", "200.00")] {
+        let (_, e) = i
+            .erfassen(&t, &m, nr, "2026-02-02", "buerobedarf", netto, Some("19"), "noch_offen")
+            .await;
+        posten.push(e["buchung_id"].clone());
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-02-10", "-1190.00", "Aussteller ER-100", "Rechnung ER-100")],
+        )
+        .await;
+    for (p, passt) in [(&posten[0], true), (&posten[1], false)] {
+        let v = i
+            .q(
+                &t,
+                &m,
+                "command.basis",
+                json!({ "command": "bank_transaction.assign",
+                "payload": { "bank_transaction_id": u[0], "posten": [p] } }),
+            )
+            .await;
+        let b = &v["bank_match"];
+        assert_eq!(
+            (
+                &b["candidates"],
+                &b["single_match"]["open_item_id"],
+                &b["proposal_matches"]
+            ),
+            (&json!(1), &posten[0], &json!(passt)),
+            "{v}"
+        );
+    }
+    // The fitting Posten becomes a payroll row; a member without "Sieht Lohn" sees no candidate.
+    let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::query(
+        "insert into lohnlauf (mandant_id, id, betrieb_id, monat, lohnzahlung, eingaben, ergebnis, beleg_id, buchungen, angelegt_am)
+         select $1, gen_random_uuid(), (select id from betrieb where mandant_id = $1 limit 1), '2026-02-01', '2026-02-28', '{}', '{}',
+                (select beleg_id from buchung_beleg where buchung_id = $2 limit 1), array[$2], now()",
+    )
+    .bind(m.parse::<decuma_core::Uuid>().unwrap())
+    .bind(posten[0].as_str().unwrap().parse::<decuma_core::Uuid>().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "access.invite",
+            json!({ "email": "basis-ohne@example.com", "permissions": null }),
+        )
+        .await;
+    let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+    let (s, r) = i
+        .post(
+            "/v1/commands/invitation.register",
+            None,
+            None,
+            json!({ "token": token, "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "basis-ohne@example.com", "password": PASSWORT }),
+        )
+        .await;
+    let ohne = r["token"].as_str().unwrap().to_string();
+    let v = i
+        .q(
+            &ohne,
+            &m,
+            "command.basis",
+            json!({ "command": "bank_transaction.assign",
+            "payload": { "bank_transaction_id": u[0], "posten": [posten[1]] } }),
+        )
+        .await;
+    assert_eq!(
+        (&v["bank_match"]["candidates"], &v["bank_match"]["single_match"]),
+        (&json!(0), &Value::Null),
+        "{v}"
+    );
+    i.ende().await;
+}
+
 /// A Bankumsatz after a booked Beleg settles the Offener Posten and books nothing twice (the bank
 /// Konto equals the statement); a Bankumsatz for a payment recorded by hand is linked to it with
 /// `payment_already_recorded`.

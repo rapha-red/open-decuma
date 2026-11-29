@@ -380,6 +380,7 @@ class ActorInfo(TypedDict):
     id: NotRequired[str | None]
     kind: str
     name: str
+    subtitle: NotRequired[str | None]
 
 
 class Adresse(TypedDict):
@@ -1187,6 +1188,13 @@ class BankEintrag(TypedDict):
     bank_reference: NotRequired[str | None]
 
 
+class BankMatch(TypedDict):
+    "What the deterministic Abgleich says about a proposed `bank_transaction.assign`."
+    candidates: int
+    proposal_matches: bool
+    single_match: NotRequired[Kandidat | None]
+
+
 class BankUndSteuerSetzen(TypedDict):
     "Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and\nthe e-mail answers go to."
     betrieb_id: NotRequired[str | None]
@@ -1280,6 +1288,16 @@ class Bankumsatz(TypedDict):
 class Bankverbindung(TypedDict):
     employee_id: str
     iban: NotRequired[str | None]
+
+
+class BasisPayload(TypedDict):
+    command: str
+    payload: NotRequired[Any]
+
+
+class BasisRule(TypedDict):
+    name: str
+    rule_id: str
 
 
 class Basiszins(TypedDict):
@@ -2043,6 +2061,12 @@ class CodeStand(TypedDict):
 
 class Codes(TypedDict):
     codes: list[str]
+
+
+class CommandBasis(TypedDict):
+    bank_match: NotRequired[BankMatch | None]
+    precedent: NotRequired[Precedent | None]
+    rule: NotRequired[BasisRule | None]
 
 
 class ContributionEstimate(TypedDict):
@@ -6278,6 +6302,13 @@ class OrgankreisPayload(TypedDict):
     bis: NotRequired[str | None]
 
 
+class Origin(TypedDict):
+    "Who or what a call comes from beyond its Actor, set by the caller (an automation, an\nintegration): stored and hashed with the log entry, shown and filtered in the Verlauf."
+    display_name: str
+    id: str
+    kind: str
+
+
 class PartnerAkte(TypedDict):
     archived_at: NotRequired[str | None]
     beziehung: NotRequired[Beziehung | None]
@@ -6542,6 +6573,12 @@ class PostenStand(TypedDict):
     amount: Decimal | str
     open_item_id: str
     remainder: Decimal | str
+
+
+class Precedent(TypedDict):
+    buchung_id: NotRequired[str | None]
+    seq: int
+    time: str
 
 
 class Prepayment(TypedDict):
@@ -8529,6 +8566,9 @@ class VerlaufDetail(TypedDict):
     objekt: NotRequired[VerlaufObjekt | None]
     objekt_art: NotRequired[str | None]
     objekt_id: list[str]
+    origin: NotRequired[Origin | None]
+    origin_id: NotRequired[str | None]
+    origin_kind: NotRequired[str | None]
     payload: Any
     rationale: NotRequired[str | None]
     result: Any
@@ -8559,6 +8599,9 @@ class Verlaufseintrag(TypedDict):
     objekt: NotRequired[VerlaufObjekt | None]
     objekt_art: NotRequired[str | None]
     objekt_id: list[str]
+    origin: NotRequired[Origin | None]
+    origin_id: NotRequired[str | None]
+    origin_kind: NotRequired[str | None]
     rationale: NotRequired[str | None]
     satz: str
     seq: int
@@ -10311,6 +10354,8 @@ ClosingProposalsPayload = AbschlussJahrPayload
 ClosingProposalsOutput = Vorschlaege
 ClosingWorkbookPayload = AbschlussJahrPayload
 ClosingWorkbookOutput = Arbeitsmappe
+CommandBasisPayload = BasisPayload
+CommandBasisOutput = CommandBasis
 CommandCheckPayload = BefehlPruefenPayload
 CommandCheckOutput = BefehlPruefung
 ConfirmationListPayload = Listenabfrage
@@ -12121,6 +12166,10 @@ class Methods:
     def closing_workbook(self, payload: AbschlussJahrPayload) -> Arbeitsmappe:
         "The workbook of the year-end of a Wirtschaftsjahr: steps with their state and the one next step, the checks, the Abschlussbuchungen, the size class with its marks, the dates, the stored Jahresabschluss, Feststellung, Offenlegung, the lock and the retention."
         return self.query("closing.workbook", payload)
+
+    def command_basis(self, payload: BasisPayload) -> CommandBasis:
+        "The basis of a proposed Command in the Mandant's records: an active Regel that would issue exactly it, an identical earlier capture a person booked (same Geschäftspartner, Kategorie and Steuersatz), and for a Bankumsatz whether the Abgleich has exactly this one candidate. Read only, within the caller's rights."
+        return self.query("command.basis", payload)
 
     def command_check(self, payload: BefehlPruefenPayload) -> BefehlPruefung:
         "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it."

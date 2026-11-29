@@ -9,6 +9,7 @@ use decuma_commands::{Entry, Executor, entry};
 
 pub mod attention;
 pub mod automatik;
+pub mod basis;
 pub mod benachrichtigung;
 pub mod eingang;
 pub mod entscheidung;
@@ -23,6 +24,7 @@ pub mod webpush;
 pub fn commands() -> Vec<Entry> {
     vec![
         entry::<attention::List>(),
+        entry::<basis::Basis>(),
         entry::<automatik::Pausieren>(),
         entry::<automatik::Fortsetzen>(),
         entry::<automatik::Liste>(),

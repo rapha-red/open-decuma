@@ -25,7 +25,12 @@ type Args<P, O> = {} extends P ? [payload?: P, opts?: O] : [payload: P, opts?: O
 
 /** A warning of a Command or query: it never blocks; `next_command` is the Command its text names. */
 export type Warning = { code: string; text: string; next_command?: string | null }
-export type CommandOptions = { idempotencyKey?: string; rationale?: string }
+/** `origin`: what the call comes from beyond the credential, shown in the Verlauf. */
+export type CommandOptions = {
+  idempotencyKey?: string
+  rationale?: string
+  origin?: { kind: string; id: string; display_name: string }
+}
 /** One delivery to a webhook, as `verifyWebhook` returns it; `type` stays a string so an Event type of a newer instance arrives. */
 export type Event = { id: string; type: string; at: string; data: Record<string, unknown> }
 
@@ -122,6 +127,7 @@ export class Decuma {
     const extra: Record<string, string> = opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}
     const body: Record<string, unknown> = { payload: payload ?? {} }
     if (opts.rationale) body.rationale = opts.rationale
+    if (opts.origin) body.origin = opts.origin
     const text = await (await this.send('POST', `/v1/${kind}/${name}`, body, extra)).text()
     return text ? JSON.parse(text) : null
   }

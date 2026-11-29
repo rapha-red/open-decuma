@@ -36,6 +36,7 @@ pub trait Ruf: Sync {
         name: &'a str,
         payload: Value,
         begruendung: Option<String>,
+        origin: Option<Value>,
     ) -> BoxFuture<'a, Result<Value, Problem>>;
 }
 
@@ -46,8 +47,9 @@ impl Ruf for Client {
         name: &'a str,
         payload: Value,
         begruendung: Option<String>,
+        origin: Option<Value>,
     ) -> BoxFuture<'a, Result<Value, Problem>> {
-        Box::pin(self.call(kind, name, payload, begruendung, None))
+        Box::pin(self.call_mit_origin(kind, name, payload, begruendung, None, origin))
     }
 }
 
@@ -91,6 +93,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
                 properties["rationale"] =
                     json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the history (Command-Log)." });
                 required = json!(["payload", "rationale"]);
+                properties["origin"] = inline_schema(|g| g.subschema_for::<decuma_commands::Origin>());
             }
             json!({
                 "name": tool_name(e.name),
@@ -105,7 +108,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
 }
 
 async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
-    match ruf.rufen(Kind::Query, "access.commands", json!({}), None).await {
+    match ruf.rufen(Kind::Query, "access.commands", json!({}), None, None).await {
         Ok(v) => Ok(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Err(p) => Err(format!("{}: {}", p.code, p.detail)),
     }
@@ -215,13 +218,13 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         }));
     }
     let args = &params["arguments"];
-    if let Some(fremd) = args
-        .as_object()
-        .and_then(|a| a.keys().find(|k| *k != "payload" && *k != "rationale"))
-    {
+    if let Some(fremd) = args.as_object().and_then(|a| {
+        a.keys()
+            .find(|k| !["payload", "rationale", "origin"].contains(&k.as_str()))
+    }) {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("unknown argument {fremd} of {}: the arguments are payload and rationale", entry.name),
+            "detail": format!("unknown argument {fremd} of {}: the arguments are payload, rationale and origin", entry.name),
             "next_step": format!("Put the fields of {} under payload, as the tool's input schema shows.", entry.name)
         }));
     }
@@ -239,7 +242,8 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
             "next_step": "Say in rationale why you issue this Command; it is stored in the history (Command-Log)."
         }));
     }
-    match ruf.rufen(entry.kind, entry.name, payload, begruendung).await {
+    let origin = args.get("origin").filter(|o| !o.is_null()).cloned();
+    match ruf.rufen(entry.kind, entry.name, payload, begruendung, origin).await {
         Ok(v) => json!({
             "content": [{ "type": "text", "text": v.to_string() }],
             "structuredContent": { "result": v },

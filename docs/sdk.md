@@ -39,7 +39,7 @@ Every schema of the document has an explicit, stable name (`BefehlPruefung`, `Jo
 
 The result of a Command or query carries `warnings` (`{code, text, next_command?}`) when there are any; they never block, and `next_command` names the Command the text points to, the same in every language. In Rust every method returns `Outcome<T>` (`value` and `warnings`).
 
-Options of a Command call: `rationale` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
+Options of a Command call: `rationale` (why; stored in the Command-Log), `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust) and `origin` `{kind, id, display_name}`: what the call comes from beyond the credential (an automation, an integration), stored with the entry, shown in the Verlauf as the subtitle of the real Actor and a filter of `history.list` (`origin_kind`, `origin_id`; docs/app-contract.md, Verlauf).
 
 ## Tools: what may I call, would this call work
 
@@ -50,6 +50,13 @@ Options of a Command call: `rationale` (why; stored in the Command-Log) and `ide
   - `abgelehnt`: refused, with `code`, `detail` and `next_step`.
 
   Nothing changes, nothing is logged. The handler's own refusals (a closed period, a missing Beleg) show only on execution, so execute with the same error handling.
+
+- `command.basis` (query): what in the Mandant's own records already stands behind a proposed Command, with `{command, payload}` as for `command.check`. It answers `{rule, precedent, bank_match}`, each null when there is none:
+  - `rule` `{rule_id, name}`: an active Regel that would issue exactly this Command with this payload (its action filled with the payload's own values is the payload, and its condition holds for them).
+  - `precedent` `{seq, time, buchung_id}` (`buchung.record` only): the latest capture a person booked or confirmed with the same Geschäftspartner (else Aussteller), the same Kategorien and Steuersätze, not reversed; `seq` is its entry for `history.get`.
+  - `bank_match` `{candidates, single_match, proposal_matches}` (`bank_transaction.assign` only): the number of candidates the deterministic Abgleich has for the Bankumsatz, the only candidate when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links), and whether the proposal links exactly it.
+
+  Read only, with the rights of running the Command: a team member is refused what their capabilities do not include (a payroll Command without "Sieht Lohn" is `not_allowed`), a payload naming a payroll row is `not_found`, and without "Sieht Lohn" no payroll row is a precedent, a candidate or a covering Regel. It decides nothing; what the caller does with the answer (propose, ask, execute) is its own policy.
 
 A Command marked `RUN_BY` other than `Anyone` is no tool of a program: `Person` (the year lock and its Berichtigung, ADR 0042: the handler answers `needs_human` to any program) and `Installation` (the installation's own consumers, such as `case.propose_category`). They are left out of `access.commands`, `access.tools` and MCP `tools/list` for programs; `command.check` answers `braucht_menschen` for a `Person` Command.
 

@@ -73,7 +73,7 @@ A separate program with an API-Schlüssel does what a person would do in the app
 1. Find work: `inbox.list` with `zustand` `neu` (stored unread), or the Events `case.ready` and `question.opened` by webhook or `event.poll`.
 2. Read the pages: `beleg.get` for the page hashes (`seiten[].hash`), `datei(hash)` for the bytes.
 3. Write the result as a Command with a Begründung: `beleg_data.correct` with the values you read (a new Belegdaten record; the earlier stays readable), or `question.answer` with one of the Rückfrage's `antworten`.
-4. Dry-run first with `command.check`; whatever the Freigaberichtlinie of the key does not allow alone waits for a person.
+4. Dry-run first with `command.check`; whatever the Freigaberichtlinie of the key does not allow alone waits for a person. `command.basis` tells what stands behind a proposal (a Regel that would issue it, an identical case a person booked, the one candidate of the Abgleich), so the person is shown why it is proposed.
 
 ```python
 from decuma import Decuma
@@ -136,7 +136,7 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 | `check(&ToolCall)` | the dry run (`command.check`): `Verdict::Executable`, `NeedsHuman(Refusal)` or `Refused(Refusal)`; nothing changes, nothing is logged |
 | `execute(&ToolCall)` | the Command as the Agent: `Outcome::Executed {output}`, `NeedsHuman(Refusal)` (a confirmation is queued where the Command allows) or `Refused(Refusal)` |
 
-`ToolCall` = `{command, payload, rationale, idempotency_key?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
+`ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
 Register it as an outbox consumer of your build, as below.
 

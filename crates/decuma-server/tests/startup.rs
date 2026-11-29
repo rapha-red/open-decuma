@@ -128,6 +128,7 @@ async fn a_consumer_of_the_build_receives_the_events_of_a_command() {
             payload: json!({ "finanzamt": "Finanzamt Beispielstadt" }),
             idempotency_key: None,
             begruendung: None,
+            origin: None,
         })
         .await
         .unwrap();

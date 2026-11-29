@@ -39,6 +39,7 @@ impl AgentToolbox {
             payload,
             idempotency_key: key,
             begruendung: rationale,
+            origin: None,
         }
     }
 }
@@ -80,12 +81,15 @@ impl Toolbox for AgentToolbox {
     }
     fn execute<'a>(&'a self, c: &'a ToolCall) -> BoxFuture<'a, Outcome> {
         Box::pin(async move {
-            let call = self.call(
-                &c.command,
-                c.payload.clone(),
-                Some(c.rationale.clone()),
-                c.idempotency_key.clone(),
-            );
+            let call = Call {
+                origin: c.origin.clone(),
+                ..self.call(
+                    &c.command,
+                    c.payload.clone(),
+                    Some(c.rationale.clone()),
+                    c.idempotency_key.clone(),
+                )
+            };
             match self.exec.execute(call).await {
                 Ok(output) => Outcome::Executed { output },
                 Err(e) if e.code == Code::NeedsHuman => Outcome::NeedsHuman(refusal(e)),

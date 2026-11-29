@@ -189,7 +189,7 @@ impl RegelDaten {
         hex::encode(Sha256::digest(t.as_bytes()))
     }
 
-    fn gilt(&self, typ: &Typ, w: &Map<String, Value>) -> bool {
+    pub(crate) fn gilt(&self, typ: &Typ, w: &Map<String, Value>) -> bool {
         self.bedingung.as_ref().is_none_or(|b| b.gilt(w, typ.felder))
     }
 }
@@ -253,7 +253,7 @@ pub struct Regel {
     pub geaendert_am: DateTime<Utc>,
 }
 
-type Row = (
+pub(crate) type Row = (
     Uuid,
     String,
     String,
@@ -267,10 +267,10 @@ type Row = (
     DateTime<Utc>,
 );
 
-const SPALTEN_SQL: &str =
+pub(crate) const SPALTEN_SQL: &str =
     "id, name, art, ausloeser, bedingung, aktion, aktiv, pausiert_grund, pausiert_durch, erstellt_am, geaendert_am";
 
-fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
+pub(crate) fn aus_zeile(r: Row, sp: Sprache) -> Result<Regel, Error> {
     let (
         regel_id,
         name,
@@ -1272,6 +1272,7 @@ impl Engine {
             payload,
             idempotency_key: None,
             begruendung: Some(begruendung),
+            origin: None,
         }
     }
 

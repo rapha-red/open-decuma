@@ -127,19 +127,29 @@ class Decuma(Methods):
                 problem = {"code": "internal", "title": text.decode(errors="replace")}
             raise Problem(e.code, problem) from None
 
-    def _call(self, kind: str, name: str, payload: Any, headers: dict[str, str], rationale: str | None = None) -> Any:
+    def _call(
+        self, kind: str, name: str, payload: Any, headers: dict[str, str], rationale: str | None = None, origin: Any = None
+    ) -> Any:
         body: dict[str, Any] = {"payload": payload if payload is not None else {}}
         if rationale:
             body["rationale"] = rationale
+        if origin:
+            body["origin"] = origin
         text = self._send("POST", f"/v1/{kind}/{name}", body, headers)
         return json.loads(text, parse_float=Decimal) if text else None
 
     def command(
-        self, name: str, payload: Any = None, *, idempotency_key: str | None = None, rationale: str | None = None
+        self,
+        name: str,
+        payload: Any = None,
+        *,
+        idempotency_key: str | None = None,
+        rationale: str | None = None,
+        origin: Any = None,
     ) -> Any:
-        """Any Command by name; the generated methods call this."""
+        """Any Command by name; the generated methods call this. `origin` is `{kind, id, display_name}`."""
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
-        return self._call("commands", name, payload, headers, rationale)
+        return self._call("commands", name, payload, headers, rationale, origin)
 
     def query(self, name: str, payload: Any = None) -> Any:
         """Any query by name; the generated methods call this."""

@@ -841,6 +841,7 @@ impl Zusteller {
                         payload: json!({ "webhook_id": id, "error": true }),
                         idempotency_key: None,
                         begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
+                        origin: None,
                     })
                     .await;
             }

@@ -963,6 +963,8 @@ pub struct Ctx {
     pub log: bool,
     /// The idempotency key of the call, if any (an Einlieferung records it).
     pub idempotency_key: Option<String>,
+    /// The origin the caller set ([`Origin`]); logged with every entry of this call.
+    pub origin: Option<Origin>,
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
@@ -1097,6 +1099,7 @@ impl Ctx {
                 result: &redact(&out, entry.secret),
                 freigabeklasse: entry.freigabeklasse,
                 begruendung: begruendung.or(self.begruendung.as_deref()),
+                origin: self.origin.as_ref(),
             },
             None,
         )
@@ -1158,6 +1161,7 @@ impl Ctx {
                 result,
                 freigabeklasse: None,
                 begruendung: self.begruendung.as_deref(),
+                origin: self.origin.as_ref(),
             },
             None,
         )
@@ -1303,6 +1307,78 @@ impl Policy for HumansOnly {
     }
 }
 
+pub use decuma_ports::runtime::Origin;
+
+/// Refuses an origin outside the limits of [`Origin`] (`validation`).
+pub fn origin_pruefen(o: &Origin) -> Result<(), Error> {
+    let text = |t: &str, max: usize| {
+        !t.trim().is_empty() && t.chars().count() <= max && !t.chars().any(|c| c.is_control() || format_zeichen(c))
+    };
+    let kind = !o.kind.is_empty()
+        && o.kind.len() <= 40
+        && o.kind
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if kind && text(&o.id, 200) && text(&o.display_name, 120) {
+        return Ok(());
+    }
+    Err(validation(
+        "origin: kind is 1 to 40 of a-z, 0-9 and _, id 1 to 200 and display_name 1 to 120 characters without control characters",
+        "origin: kind hat 1 bis 40 Zeichen aus a-z, 0-9 und _, id 1 bis 200 und display_name 1 bis 120 Zeichen ohne Steuerzeichen.",
+    ))
+}
+
+/// An invisible format character (Unicode category Cf: bidi controls, zero-width characters), which
+/// could make a display name read as something else.
+fn format_zeichen(c: char) -> bool {
+    matches!(c as u32,
+        0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2 | 0x180E | 0x200B..=0x200F
+        | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD
+        | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
+}
+
+/// Names an origin may not take: what the Verlauf calls a person or the installation, and the
+/// people of the Mandant (its persons and Gesellschafter), so no program reads as one of them.
+async fn origin_reserviert(db: &mut PgConnection, target: Target, o: &Origin) -> Result<(), Error> {
+    let norm = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let name = norm(&o.display_name);
+    let mut personen: Vec<String> = vec![];
+    if let Target::Mandant(m) = target {
+        personen = sqlx::query_scalar(
+            "select vorname || ' ' || nachname from person where mandant_id = $1
+             union select name from gesellschafter where mandant_id = $1",
+        )
+        .bind(m.0)
+        .fetch_all(db)
+        .await?;
+    }
+    const RESERVIERT: &[&str] = &[
+        "du",
+        "dich",
+        "ich",
+        "you",
+        "me",
+        "inhaber",
+        "inhaberin",
+        "owner",
+        "system",
+        "eine person",
+        "a person",
+    ];
+    if RESERVIERT.contains(&name.as_str())
+        || personen
+            .iter()
+            .map(|p| norm(p))
+            .any(|p| !p.is_empty() && name.contains(&p))
+    {
+        return Err(validation(
+            "origin: display_name is reserved or the name of a person of the Mandant; name the program itself",
+            "origin: display_name ist vergeben oder der Name einer Person des Mandanten; nenne das Programm selbst.",
+        ));
+    }
+    Ok(())
+}
+
 /// One call of a Command or query.
 #[derive(Clone, Debug)]
 pub struct Call {
@@ -1315,6 +1391,8 @@ pub struct Call {
     pub payload: Value,
     pub idempotency_key: Option<String>,
     pub begruendung: Option<String>,
+    /// Set by the caller; stored with the log entry of the Command and of every Command it runs.
+    pub origin: Option<Origin>,
 }
 
 pub const SECRET_PLACEHOLDER: &str = "[secret]";
@@ -1382,6 +1460,9 @@ impl Executor {
     /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
     pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
+        if let Some(o) = &call.origin {
+            origin_pruefen(o)?;
+        }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
         let now = truncate(self.clock.now());
@@ -1436,6 +1517,9 @@ impl Executor {
         let (prefix, col, _) = call.target.sql();
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        if let Some(o) = &call.origin {
+            origin_reserviert(&mut tx, call.target, o).await?;
+        }
         // An anonymous call (registration, sign-in) learns its Account in the handler.
         if !call.target.id().is_nil() {
             chain::lock(&mut tx, call.target).await?;
@@ -1488,6 +1572,7 @@ impl Executor {
             sprache: call.sprache,
             log: true,
             idempotency_key: call.idempotency_key.clone(),
+            origin: call.origin.clone(),
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
@@ -1515,6 +1600,7 @@ impl Executor {
                     result: &redact(&out, entry.secret),
                     freigabeklasse: entry.freigabeklasse,
                     begruendung: call.begruendung.as_deref(),
+                    origin: call.origin.as_ref(),
                 },
                 call.idempotency_key.as_deref(),
             )
@@ -1582,6 +1668,7 @@ impl Executor {
             sprache: call.sprache,
             log: false,
             idempotency_key: None,
+            origin: None,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,

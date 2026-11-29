@@ -247,6 +247,7 @@ fn call(actor: Actor, target: Target, name: &str, payload: Value) -> Call {
         payload,
         idempotency_key: None,
         begruendung: Some("Test".into()),
+        origin: None,
     }
 }
 
@@ -456,11 +457,34 @@ async fn chains_are_independent_per_mandant_and_account_and_match_the_independen
     for (m, b) in [(A, "100.00"), (B, "50.00"), (A, "200.00")] {
         h.exec.execute(buchen(m, b)).await.unwrap();
     }
+    // An origin the caller sets is stored and hashed with its entry (od-ext 2); a malformed one is refused.
+    let origin = decuma_commands::Origin {
+        kind: "integration".into(),
+        id: "shop-7".into(),
+        display_name: "Shop-Anbindung".into(),
+    };
+    let mut c = buchen(A, "300.00");
+    c.origin = Some(decuma_commands::Origin {
+        kind: "Integration!".into(),
+        ..origin.clone()
+    });
+    assert_eq!(h.exec.execute(c.clone()).await.unwrap_err().code, Code::Validation);
+    c.origin = Some(origin.clone());
+    h.exec.execute(c).await.unwrap();
+    let stored: Value = sqlx::query_scalar("select origin from command_log where mandant_id = $1 and seq = 3")
+        .bind(A.0)
+        .fetch_one(&mut h.admin)
+        .await
+        .unwrap();
+    assert_eq!(stored, json!(origin));
     h.exec
         .execute(call(human(), Target::Account(KONTO), "beispiel.konto", json!({})))
         .await
         .unwrap();
-    assert_eq!(verify(&h, Target::Mandant(A)).await["entries"], 2);
+    assert_eq!(
+        verify(&h, Target::Mandant(A)).await,
+        json!({ "entries": 3, "fault": null })
+    );
     assert_eq!(verify(&h, Target::Mandant(B)).await["entries"], 1);
     assert_eq!(
         verify(&h, Target::Account(KONTO)).await,
@@ -491,7 +515,7 @@ async fn chains_are_independent_per_mandant_and_account_and_match_the_independen
     let lines: Vec<String> = sqlx::query_scalar(
         "select json_build_object('mandant_id', mandant_id, 'seq', seq, 'at', at, 'actor', actor, 'command', command,
            'payload', payload, 'result', result, 'freigabeklasse', freigabeklasse, 'begruendung', begruendung,
-           'prev_hash', encode(prev_hash, 'hex'), 'hash', encode(hash, 'hex'))::text
+           'prev_hash', encode(prev_hash, 'hex'), 'hash', encode(hash, 'hex'), 'origin', origin)::text
          from command_log where mandant_id = $1 order by seq",
     )
     .bind(A.0)
@@ -747,7 +771,8 @@ impl Policy for Grenze {
 }
 
 /// ADR 0051: a runtime handed an Event acts only as its Agent through the toolbox; the dry run
-/// says what executing does, the Freigaberichtlinie and the Begründung hold.
+/// says what executing does, the Freigaberichtlinie and the Begründung hold; the origin a call
+/// carries is logged with its entry (od-ext 2).
 #[tokio::test]
 async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent() {
     use decuma_ports::runtime::{AgentRuntimeFake, Outcome, ToolCall, Verdict};
@@ -758,6 +783,11 @@ async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent
         payload: json!({ "amount": amount, "text": "Büromaterial" }),
         rationale: rationale.into(),
         idempotency_key: None,
+        origin: Some(decuma_commands::Origin {
+            kind: "automation".into(),
+            id: "belegleser".into(),
+            display_name: "Belegleser".into(),
+        }),
     };
     fake.on(
         "beispiel.gebucht",
@@ -802,7 +832,8 @@ async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent
     assert_eq!(
         count(
             &mut h,
-            "select count(*) from command_log where actor->>'kind' = 'agent' and begruendung = 'Beleg 17'"
+            "select count(*) from command_log where actor->>'kind' = 'agent' and begruendung = 'Beleg 17'
+               and origin->>'display_name' = 'Belegleser'"
         )
         .await,
         1
