@@ -12361,14 +12361,17 @@ export interface components {
         };
         BlattZeile: {
             beleg_ids: string[];
-            /** Format: uuid */
-            buchung_id: string;
+            /**
+             * Format: uuid
+             * @description Absent on the neutral line of payroll ("Lohn <month>") for whoever lacks "Sieht Lohn".
+             */
+            buchung_id?: string | null;
             /** Format: date */
             date: string;
             gegenkonten: string[];
             haben: string | number;
             /** Format: int64 */
-            number: number;
+            number?: number | null;
             /** @description The running balance after this line, Soll minus Haben. */
             saldo: string | number;
             soll: string | number;

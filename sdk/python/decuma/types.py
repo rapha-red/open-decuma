@@ -1867,11 +1867,11 @@ class BlattPayload(TypedDict):
 
 class BlattZeile(TypedDict):
     beleg_ids: list[str]
-    buchung_id: str
+    buchung_id: NotRequired[str | None]
     date: str
     gegenkonten: list[str]
     haben: Decimal | str
-    number: int
+    number: NotRequired[int | None]
     saldo: Decimal | str
     soll: Decimal | str
     text: str

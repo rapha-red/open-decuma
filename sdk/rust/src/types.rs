@@ -3265,11 +3265,14 @@ pub struct BlattPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BlattZeile {
     pub beleg_ids: Vec<uuid::Uuid>,
-    pub buchung_id: uuid::Uuid,
+    /// Absent on the neutral line of payroll ("Lohn <month>") for whoever lacks "Sieht Lohn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
     pub date: chrono::NaiveDate,
     pub gegenkonten: Vec<String>,
     pub haben: rust_decimal::Decimal,
-    pub number: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
     /// The running balance after this line, Soll minus Haben.
     pub saldo: rust_decimal::Decimal,
     pub soll: rust_decimal::Decimal,

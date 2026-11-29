@@ -9605,8 +9605,12 @@
             "type": "array"
           },
           "buchung_id": {
+            "description": "Absent on the neutral line of payroll (\"Lohn <month>\") for whoever lacks \"Sieht Lohn\".",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "date": {
             "format": "date",
@@ -9627,7 +9631,10 @@
           },
           "number": {
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "saldo": {
             "description": "The running balance after this line, Soll minus Haben.",
@@ -9649,8 +9656,6 @@
           }
         },
         "required": [
-          "buchung_id",
-          "number",
           "date",
           "text",
           "gegenkonten",

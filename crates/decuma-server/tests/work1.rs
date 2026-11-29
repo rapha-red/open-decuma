@@ -3654,7 +3654,8 @@ async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
     for e in i.app.exec.registry.iter() {
         let r = decuma_mandant::richtlinie::rechte_fuer(e);
         assert_eq!(
-            decuma_mandant::richtlinie::ist_lohn(e.name) || e.name == "mandant.export",
+            decuma_mandant::richtlinie::ist_lohn(e.name)
+                || decuma_mandant::richtlinie::VOLLSTAENDIGE_EXPORTE.contains(&e.name),
             r.contains(&"lohn"),
             "{}",
             e.name

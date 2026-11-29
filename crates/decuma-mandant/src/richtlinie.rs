@@ -193,6 +193,9 @@ pub fn ist_lohn(name: &str) -> bool {
         || name.starts_with("contribution_estimate.")
 }
 
+/// Exports that hold every row of the books, payroll included.
+pub const VOLLSTAENDIGE_EXPORTE: &[&str] = &["mandant.export", "datev.export", "check.export", "beleg.export_zip"];
+
 /// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
 /// every payroll entry, Commands and queries alike (Lohn 1, ADR 0040), and for a Command the
 /// right of its class: `freigabe` for the class filing, `verwalten` for administration,
@@ -200,8 +203,10 @@ pub fn ist_lohn(name: &str) -> bool {
 /// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
 pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     let mut r = vec![];
-    // The export of the whole Mandant holds the payroll tables and their Command-Log entries.
-    if ist_lohn(entry.name) || entry.name == "mandant.export" {
+    // The complete exports hold payroll rows: the export of the whole Mandant (the payroll tables
+    // and their Command-Log entries), the DATEV Buchungsstapel, the audit export and the ZIP of
+    // every Beleg. Complete by their purpose, so not filtered but refused without "Sieht Lohn".
+    if ist_lohn(entry.name) || VOLLSTAENDIGE_EXPORTE.contains(&entry.name) {
         r.push("lohn");
     }
     if entry.kind == Kind::Query {
@@ -320,21 +325,193 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 }
 
 /// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
-/// created the API-Schlüssel (none when revoked). None when nothing limits it: the Inhaber and his
-/// keys, a Regel, the Agent, the installation.
+/// created the API-Schlüssel (none when revoked), or those a Regel acts for
+/// ([`eigentuemer_rechte`]). None when nothing limits it: the Inhaber, his keys and Regeln, the
+/// Agent, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
+        Actor::Regel { id } if matches!(target, Target::Mandant(_)) => return regel_rechte(db, *id, target).await,
         _ => None,
     };
     rechte_von(db, account, target).await
+}
+
+/// The rights of the people a Regel or a webhook acts for: the lesser of those who created it and
+/// who changed it last (each a co-owner). None for the Inhaber alone; without a known creator a
+/// team member's standard rights without "Sieht Lohn" (fails closed).
+pub async fn eigentuemer_rechte(
+    db: &mut PgConnection,
+    erstellt_von: Option<Uuid>,
+    geaendert_von: Option<Uuid>,
+    target: Target,
+) -> Result<Option<Rechte>, Error> {
+    let Some(ersteller) = erstellt_von else {
+        return Ok(Some(Rechte::STANDARD));
+    };
+    let a = rechte_von(db, Some(ersteller), target).await?;
+    let b = match geaendert_von {
+        Some(g) => rechte_von(db, Some(g), target).await?,
+        None => None,
+    };
+    Ok(match (a, b) {
+        (Some(a), Some(b)) => Some(Rechte {
+            verwalten: a.verwalten && b.verwalten,
+            freigabe: a.freigabe && b.freigabe,
+            lohn: a.lohn && b.lohn,
+            nur_lesen: a.nur_lesen || b.nur_lesen,
+            berater: a.berater && b.berater,
+        }),
+        (a, b) => a.or(b),
+    })
+}
+
+async fn regel_rechte(db: &mut PgConnection, regel: Uuid, target: Target) -> Result<Option<Rechte>, Error> {
+    let (e, g): (Option<Uuid>, Option<Uuid>) =
+        sqlx::query_as("select erstellt_von, geaendert_von from regel where id = $1")
+            .bind(regel)
+            .fetch_optional(&mut *db)
+            .await?
+            .unwrap_or_default();
+    eigentuemer_rechte(db, e, g, target).await
+}
+
+/// The Account the Actor of the context acts for, stored with what it creates or changes for
+/// later (a Regel, a webhook): a person, or the creator of an API-Schlüssel; none otherwise.
+pub async fn handelnder(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
+    Ok(match ctx.actor.clone() {
+        Actor::Human { account_id } => Some(account_id.0),
+        Actor::ApiSchluessel { id } => schluessel(ctx.db(), id).await?.2,
+        _ => None,
+    })
 }
 
 /// Whether the Actor of the context may see payroll ("Sieht Lohn"); "Nur lesen" keeps the view.
 pub async fn sieht_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
     let (actor, target) = (ctx.actor.clone(), ctx.target);
     Ok(grenze(ctx.db(), &actor, target).await?.is_none_or(|r| r.lohn))
+}
+
+/// A payroll row hidden from an Actor without "Sieht Lohn": its payroll month, its kind (`lauf`
+/// for the Buchungen and the Eigenbeleg of a run, else the payment group: `nettolohn`,
+/// `beitraege`, `lohnsteuer`, ...; `bank` for a Bankumsatz linked to one) and the payment day of
+/// the month's run, the day its neutral line stands on.
+#[derive(Clone, Debug)]
+pub struct Lohnzeile {
+    pub monat: chrono::NaiveDate,
+    pub art: String,
+    pub tag: chrono::NaiveDate,
+}
+
+/// The payroll rows the Actor of the context may not read one by one (ADR 0040); empty with
+/// "Sieht Lohn". The one filter of every read and of every write by id of Buchungen, Belege and
+/// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
+/// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
+/// these Buchungen with the case of such a Bankumsatz. Aggregates (Salden, reports) count them all.
+pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
+    // Once per query (its transaction reads one state); a Command changes the books, so reads again.
+    type Verborgen = std::collections::BTreeMap<Uuid, Lohnzeile>;
+    if let Some(v) = ctx.memo::<Verborgen>("lohn_verborgen") {
+        return Ok((*v).clone());
+    }
+    let (actor, target) = (ctx.actor.clone(), ctx.target);
+    let v = lohn_verborgen_fuer(ctx.db(), &actor, target).await?;
+    ctx.memo_put("lohn_verborgen".into(), v.clone());
+    Ok(v)
+}
+
+/// [`lohn_verborgen`] for an Actor outside a Command (the webhook of a team member).
+pub async fn lohn_verborgen_fuer(
+    db: &mut PgConnection,
+    actor: &Actor,
+    target: Target,
+) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
+    if grenze(db, actor, target).await?.is_none_or(|r| r.lohn) {
+        return Ok(Default::default());
+    }
+    lohn_zeilen(db).await
+}
+
+/// Every payroll row of the Mandant, whatever the Actor may see: the filter for a recipient
+/// without "Sieht Lohn" whose rows are not read through a context (a webhook). Bank lines count
+/// when linked to a payroll Buchung or when their other side is the account an employee's net
+/// wages go to or went to (a debit to any IBAN stored for an employee, compared without spaces
+/// and case; also before it is linked).
+pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
+    // The recursive part is estimated far too large; compiling it (JIT) cost 100 times the run.
+    sqlx::query("set local jit = off").execute(&mut *db).await?;
+    let rows: Vec<(Uuid, chrono::NaiveDate, String, chrono::NaiveDate)> = sqlx::query_as(
+        "with recursive l(id, monat, art) as (
+           select unnest(buchungen), monat, 'lauf' from lohnlauf
+           union all select buchung_id, monat, split_part(schluessel, '-', 1) from lohn_zahlung
+         ), h(id, monat, art) as (
+           select id, monat, art from l
+           union
+           select x.id, h.monat, h.art from h cross join lateral (
+             select b.id from buchung b where b.storno_von = h.id
+             union all select b.id from buchung b where b.korrektur_von = h.id) x
+         ), u(id, monat) as (
+           select z.umsatz_id, h.monat from zuordnung z join h on h.id = z.buchung_id
+             where not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = z.id)
+           union
+           select b.id, date_trunc('month', b.buchungstag)::date from bankumsatz b
+             where b.betrag < 0
+               and upper(replace(b.iban, ' ', '')) in
+                   (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null)
+         ), alle(id, monat, art) as (
+           select id, monat, art from h
+           union all select beleg_id, monat, 'lauf' from lohnlauf
+           union all select id, monat, 'bank' from u
+           union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
+         )
+         select a.id, a.monat, a.art,
+                coalesce((select max(r.lohnzahlung) from lohnlauf r where r.monat = a.monat), a.monat)
+         from alle a",
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, monat, art, tag)| (id, Lohnzeile { monat, art, tag }))
+        .collect())
+}
+
+fn uuids(v: &serde_json::Value, f: &mut impl FnMut(Uuid) -> bool) -> bool {
+    match v {
+        serde_json::Value::String(s) => s.parse::<Uuid>().is_ok_and(f),
+        serde_json::Value::Array(a) => a.iter().any(|x| uuids(x, f)),
+        serde_json::Value::Object(o) => o.values().any(|x| uuids(x, f)),
+        _ => false,
+    }
+}
+
+fn nennt_ids(v: &serde_json::Value) -> bool {
+    uuids(v, &mut |_| true)
+}
+
+/// Whether a payload, result or Event names (any id anywhere in it) a hidden payroll row.
+pub fn nennt(v: &serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) -> bool {
+    !verborgen.is_empty() && uuids(v, &mut |i| verborgen.contains_key(&i))
+}
+
+/// For a team member without "Sieht Lohn": a payload naming a hidden payroll row (any id in it)
+/// is refused as `not_found`, as its read is; every Command taking a Buchung, Beleg or
+/// Bankumsatz by id passes here (step 4 of the executor).
+async fn lohn_ids_pruefen(
+    db: &mut PgConnection,
+    actor: &Actor,
+    target: Target,
+    payload: &serde_json::Value,
+) -> Result<(), Error> {
+    if !nennt_ids(payload) {
+        return Ok(());
+    }
+    let v = lohn_verborgen_fuer(db, actor, target).await?;
+    if nennt(payload, &v) {
+        return Err(Error::new(Code::NotFound, "no such object").de("Das gibt es nicht."));
+    }
+    Ok(())
 }
 
 /// Whether the Actor of the context may give a Freigabe: a human of the Mandant who is the
@@ -351,10 +528,17 @@ pub async fn darf_freigeben(ctx: &mut Ctx) -> Result<bool, Error> {
 
 /// Whether the Actor of the context could run the entry itself (`not_allowed` naming the
 /// capability): what a team member sets up to run later (a Regel) stays within their rights.
-pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry) -> Result<(), Error> {
+pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry, payload: &serde_json::Value) -> Result<(), Error> {
     let (actor, target) = (ctx.actor.clone(), ctx.target);
     match grenze(ctx.db(), &actor, target).await? {
-        Some(rechte) => recht_pruefen(entry, &rechte),
+        Some(rechte) => {
+            recht_pruefen(entry, &rechte)?;
+            // Nor a payroll row it names, without "Sieht Lohn" (as its own Command).
+            if !rechte.lohn {
+                lohn_ids_pruefen(ctx.db(), &actor, target, payload).await?;
+            }
+            Ok(())
+        }
         None => Ok(()),
     }
 }
@@ -502,6 +686,9 @@ impl Policy for Richtlinie {
                         return Err(not_found());
                     };
                     recht_pruefen(entry, &rechte)?;
+                    if !rechte.lohn {
+                        lohn_ids_pruefen(db, actor, target, payload).await?;
+                    }
                     // The team member column: without a row, the capabilities decide.
                     return Ok(match entry.freigabeklasse {
                         Some(k) => zeile(db, "teammitglied", None, k, entry, payload)
@@ -540,6 +727,21 @@ impl Policy for Richtlinie {
                 // A key a team member created acts within that member's capabilities as they are.
                 if let Some(rechte) = rechte_von(db, ersteller, target).await? {
                     recht_pruefen(entry, &rechte)?;
+                    if !rechte.lohn {
+                        lohn_ids_pruefen(db, actor, target, payload).await?;
+                    }
+                }
+            }
+            // A Regel acts within the rights of those it acts for, as a key does.
+            let rechte = if kind == "regel" {
+                regel_rechte(db, id, target).await?
+            } else {
+                None
+            };
+            if let Some(rechte) = rechte {
+                recht_pruefen(entry, &rechte)?;
+                if !rechte.lohn {
+                    lohn_ids_pruefen(db, actor, target, payload).await?;
                 }
             }
             // A key runs only the Commands of its classes (ADR 0052): one without a class is a

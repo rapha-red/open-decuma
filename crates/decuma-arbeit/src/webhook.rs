@@ -315,9 +315,11 @@ impl Command for Anlegen {
         decuma_commands::tresor::pruefen(ctx)?;
         let id = Uuid::new_v4();
         let g = geheimnis();
+        // It delivers within the rights of who created it (and who changes it).
+        let ersteller = decuma_mandant::richtlinie::handelnder(ctx).await?;
         sqlx::query(
-            "insert into webhook (mandant_id, id, url, ereignisse, beschreibung, erstellt_am)
-             values ($1, $2, $3, $4, $5, $6)",
+            "insert into webhook (mandant_id, id, url, ereignisse, beschreibung, erstellt_am, erstellt_von)
+             values ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -325,6 +327,7 @@ impl Command for Anlegen {
         .bind(&p.ereignisse)
         .bind(&p.beschreibung)
         .bind(ctx.now)
+        .bind(ersteller)
         .execute(ctx.db())
         .await?;
         decuma_commands::tresor::speichern(ctx, "webhook", id, &g).await?;
@@ -362,17 +365,28 @@ impl Command for Aendern {
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Webhook, Error> {
         let w = lesen(ctx, p.webhook_id).await?;
         crate::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
-        let url = p.url.unwrap_or(w.url);
-        let ereignisse = p.ereignisse.unwrap_or(w.ereignisse);
+        let url = p.url.unwrap_or(w.url.clone());
+        let ereignisse = p.ereignisse.unwrap_or(w.ereignisse.clone());
         typen_pruefen(&ereignisse)?;
         ziel(&netz(ctx), &url).await?;
-        sqlx::query("update webhook set url = $2, ereignisse = $3, beschreibung = $4 where id = $1")
-            .bind(p.webhook_id)
-            .bind(&url)
-            .bind(&ereignisse)
-            .bind(p.beschreibung.or(w.beschreibung))
-            .execute(ctx.db())
-            .await?;
+        // Whoever changes where it delivers or what (URL, event types) becomes a co-owner: it
+        // delivers with the lesser rights. A new description leaves the owners as they are.
+        let geaendert_von = if url != w.url || ereignisse != w.ereignisse {
+            decuma_mandant::richtlinie::handelnder(ctx).await?
+        } else {
+            None
+        };
+        sqlx::query(
+            "update webhook set url = $2, ereignisse = $3, beschreibung = $4,
+               geaendert_von = coalesce($5, geaendert_von) where id = $1",
+        )
+        .bind(p.webhook_id)
+        .bind(&url)
+        .bind(&ereignisse)
+        .bind(p.beschreibung.or(w.beschreibung))
+        .bind(geaendert_von)
+        .execute(ctx.db())
+        .await?;
         lesen(ctx, p.webhook_id).await
     }
 }
@@ -716,6 +730,32 @@ impl Zusteller {
         if event.event_type == "webhook.message" && gezielt.is_none() {
             return Ok(());
         }
+        // A webhook acts within the lesser rights of who created it and who changed it last; one
+        // without a known creator as a team member without "Sieht Lohn" (fails closed). An Event
+        // naming a payroll row reaches it only with "Sieht Lohn". The payroll rows are read once.
+        let mut erlaubt = vec![];
+        let mut lohn = None;
+        for (id, url) in ziele {
+            let (e, g): (Option<Uuid>, Option<Uuid>) =
+                sqlx::query_as("select erstellt_von, geaendert_von from webhook where id = $1")
+                    .bind(id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            let rechte = decuma_mandant::richtlinie::eigentuemer_rechte(&mut tx, e, g, event.target).await?;
+            if rechte.is_some_and(|r| !r.lohn) {
+                if lohn.is_none() {
+                    lohn = Some(decuma_mandant::richtlinie::lohn_zeilen(&mut tx).await?);
+                }
+                if lohn
+                    .as_ref()
+                    .is_some_and(|v| decuma_mandant::richtlinie::nennt(&event.payload, v))
+                {
+                    continue;
+                }
+            }
+            erlaubt.push((id, url));
+        }
+        let ziele = erlaubt;
         let tresor = self.exec.services.get::<decuma_commands::tresor::Tresor>()?;
         let mut mit = vec![];
         for (id, url) in ziele {

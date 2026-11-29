@@ -130,8 +130,18 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
         _ => None,
     };
     let sp = ctx.sprache;
+    // An entry naming a payroll row (a Storno or Korrektur of a payroll Buchung, the link of a
+    // Bankumsatz to one) only with "Sieht Lohn"; the payroll Commands themselves are refused by
+    // history.get and left out of history.list.
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     let mut out = vec![];
     for (seq, at, actor, command, payload, result, begruendung) in rows {
+        if !decuma_mandant::richtlinie::ist_lohn(&command)
+            && (decuma_mandant::richtlinie::nennt(&payload, &verborgen)
+                || decuma_mandant::richtlinie::nennt(&result, &verborgen))
+        {
+            continue;
+        }
         let actor = actor.0;
         let (id, name) = match &actor {
             Actor::Human { account_id } => {
@@ -240,7 +250,14 @@ impl Command for VerlaufListe {
     type Payload = Listenabfrage;
     type Output = Liste<Verlaufseintrag>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Verlaufseintrag>, Error> {
-        let zeilen: Vec<Verlaufseintrag> = eintraege(ctx, None).await?.into_iter().map(|(e, _, _)| e).collect();
+        // A payroll entry only with "Sieht Lohn" (as history.get): it names the payroll Buchungen.
+        let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
+        let zeilen: Vec<Verlaufseintrag> = eintraege(ctx, None)
+            .await?
+            .into_iter()
+            .map(|(e, _, _)| e)
+            .filter(|e| lohn || !decuma_mandant::richtlinie::ist_lohn(&e.command))
+            .collect();
         q.anwenden(zeilen, &VERLAUF)
     }
 }

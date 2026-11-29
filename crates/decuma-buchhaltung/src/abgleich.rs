@@ -895,17 +895,27 @@ impl Command for BankumsatzListe {
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Umsatzliste, Error> {
         betrieb(ctx, None).await?;
         let l = lage(ctx).await?;
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         let zeilen: Vec<Umsatzzeile> = l
             .umsaetze
             .iter()
             .map(|u| {
                 let zustand = l.zustand(u);
+                let mut umsatz = u.clone();
+                if verborgen.contains_key(&u.umsatz_id) {
+                    neutral(&mut umsatz);
+                }
                 Umsatzzeile {
                     zugeordnet: l.zugeordnet(u.umsatz_id),
                     passt: zustand != "zugeordnet" && l.kandidaten(u).iter().any(|k| k.passt),
-                    vorgang_id: l.vorgaenge.iter().find(|v| v.0 == u.umsatz_id).map(|v| v.1),
+                    vorgang_id: l
+                        .vorgaenge
+                        .iter()
+                        .find(|v| v.0 == u.umsatz_id)
+                        .map(|v| v.1)
+                        .filter(|_| !verborgen.contains_key(&u.umsatz_id)),
                     zustand: zustand.into(),
-                    umsatz: u.clone(),
+                    umsatz,
                 }
             })
             .collect();
@@ -992,7 +1002,17 @@ impl Command for BankumsatzLesen {
         } else {
             l.kandidaten(&u)
         };
-        let vorgang_id = l.vorgaenge.iter().rev().find(|v| v.0 == u.umsatz_id).map(|v| v.1);
+        // A line paying payroll, for whoever lacks "Sieht Lohn": amount and day, no person, no
+        // case (its question names the person).
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let lohn = verborgen.contains_key(&u.umsatz_id);
+        let vorgang_id = l
+            .vorgaenge
+            .iter()
+            .rev()
+            .find(|v| v.0 == u.umsatz_id)
+            .map(|v| v.1)
+            .filter(|_| !lohn);
         let rueckfrage = match vorgang_id {
             Some(v) => eingang::vorgang(ctx, v)
                 .await?
@@ -1003,6 +1023,10 @@ impl Command for BankumsatzLesen {
             None => None,
         };
         let zugeordnet = l.zugeordnet(u.umsatz_id);
+        let mut u = u;
+        if lohn {
+            neutral(&mut u);
+        }
         let saldo_danach: Betrag = sqlx::query_scalar(
             "select k.anfangssaldo + coalesce((select sum(coalesce(x.betrag_waehrung, x.betrag)) from bankumsatz x join einlieferung xe on xe.id = x.einlieferung_id
                 where x.bankkonto_id = u.bankkonto_id
@@ -1025,12 +1049,26 @@ impl Command for BankumsatzLesen {
             offen: u.betrag - zugeordnet,
             passt: kandidaten.iter().any(|k| k.passt),
             kandidaten,
-            zuordnungen: l.links.iter().filter(|z| z.umsatz_id == u.umsatz_id).cloned().collect(),
+            zuordnungen: l
+                .links
+                .iter()
+                .filter(|z| z.umsatz_id == u.umsatz_id && !verborgen.contains_key(&z.buchung_id))
+                .cloned()
+                .collect(),
             rueckfrage,
             vorgang_id,
             umsatz: u,
         })
     }
+}
+
+/// A Bankumsatz that pays payroll, as a member without "Sieht Lohn" reads it: amount, days and
+/// bank reference stay (the Abgleich adds up), the other side and its text do not.
+fn neutral(u: &mut Bankumsatz) {
+    u.name = Some("Lohnzahlung".into());
+    u.iban = None;
+    u.verwendungszweck = "Lohnzahlung".into();
+    u.ende_zu_ende_referenz = None;
 }
 
 // ---------- linking ----------

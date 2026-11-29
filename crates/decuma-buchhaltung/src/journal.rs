@@ -1977,8 +1977,17 @@ type ZeileVoll = (
     bool,
 );
 
-/// Every Buchung of the Mandant (or one), with lines, Belege and the Begründung of the log.
+/// Every Buchung of the Mandant (or one) the Actor may read row by row, with lines, Belege and
+/// the Begründung of the log: payroll rows only with "Sieht Lohn" (`richtlinie::lohn_verborgen`).
 pub(crate) async fn buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>, Error> {
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let mut alle = alle_buchungen(ctx, nur).await?;
+    alle.retain(|b| !verborgen.contains_key(&b.buchung_id));
+    Ok(alle)
+}
+
+/// Every Buchung of the Mandant (or one), payroll included: only for what aggregates them.
+async fn alle_buchungen(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Buchung>, Error> {
     let rows: Vec<BuchungRow> = sqlx::query_as(
         "select id, betrieb_id, nummer, datum, text, storno_von, korrektur_von, vorgang_id, erstellt_am, actor
          from buchung where ($1::uuid is null or id = $1) order by betrieb_id, nummer",
@@ -2398,9 +2407,10 @@ pub struct BlattPayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct BlattZeile {
-    pub buchung_id: Uuid,
+    /// Absent on the neutral line of payroll ("Lohn <month>") for whoever lacks "Sieht Lohn".
+    pub buchung_id: Option<Uuid>,
     #[serde(rename = "number")]
-    pub nummer: i64,
+    pub nummer: Option<i64>,
     #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub text: String,
@@ -2456,13 +2466,26 @@ impl Command for KontoBlatt {
                 .unwrap_or_default(),
             None => Betrag::ZERO,
         };
-        let alle: Vec<Buchung> = buchungen(ctx, None).await?;
+        let alle: Vec<Buchung> = alle_buchungen(ctx, None).await?;
+        // Without "Sieht Lohn" the payroll lines of a payroll month and kind are one neutral line
+        // with their sum on the payment day of the month's run (no text, Gegenkonto or Beleg), so
+        // the balances stay those of the books and no person's amount stands alone.
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let mut lohn: BTreeMap<(NaiveDate, String), (NaiveDate, Betrag, Betrag)> = BTreeMap::new();
         let mut zeilen = vec![];
         for b in alle.iter().filter(|b| {
             b.betrieb_id == betrieb && von.is_none_or(|v| b.datum >= v) && p.bis.is_none_or(|x| b.datum <= x)
         }) {
             for z in b.zeilen.iter().filter(|z| z.konto == p.konto) {
                 let (soll, haben) = verkehr(z.seite, z.betrag, z.generalumkehr);
+                if let Some(l) = verborgen.get(&b.buchung_id) {
+                    let s = lohn
+                        .entry((l.monat, l.art.clone()))
+                        .or_insert((l.tag, Betrag::ZERO, Betrag::ZERO));
+                    s.1 += soll;
+                    s.2 += haben;
+                    continue;
+                }
                 let gegen: BTreeSet<String> = b
                     .zeilen
                     .iter()
@@ -2470,8 +2493,8 @@ impl Command for KontoBlatt {
                     .map(|x| x.konto.clone())
                     .collect();
                 zeilen.push(BlattZeile {
-                    buchung_id: b.buchung_id,
-                    nummer: b.nummer,
+                    buchung_id: Some(b.buchung_id),
+                    nummer: Some(b.nummer),
                     datum: b.datum,
                     text: b.text.clone(),
                     gegenkonten: gegen.into_iter().collect(),
@@ -2481,6 +2504,19 @@ impl Command for KontoBlatt {
                     beleg_ids: b.belege.iter().map(|x| x.beleg_id).collect(),
                 });
             }
+        }
+        for ((monat, _), (datum, soll, haben)) in lohn {
+            zeilen.push(BlattZeile {
+                buchung_id: None,
+                nummer: None,
+                datum,
+                text: format!("Lohn {}", monat.format("%Y-%m")),
+                gegenkonten: vec![],
+                soll,
+                haben,
+                saldo: Betrag::ZERO,
+                beleg_ids: vec![],
+            });
         }
         zeilen.sort_by_key(|z| (z.datum, z.nummer));
         let mut s = anfangssaldo;

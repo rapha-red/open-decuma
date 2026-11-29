@@ -684,6 +684,18 @@ The Meldungsstand is `{v: 1, meldungsart: "einkommensteuer", formular: {kennung:
 
 Payroll of a Betrieb month by month (issue #133, ADR 0040), backend first; screens follow. Every name is Mandant-scoped and a payroll capability (`decuma_lohn::befehle::NAMEN`): with Work 1 a team member needs the right "Sieht Lohn"; until then the Inhaber and his API-Schlüssel only. Amounts are decimal strings in euro, dates `YYYY-MM-DD`, months `YYYY-MM`. Rule data: `regelwerk/lohn-*.toml` (art `lohn`, status per value); a month whose year has no final value it needs is refused with `conflict`, `next_step` "Regelwerk aktualisieren".
 
+
+### Who sees payroll rows
+
+Without "Sieht Lohn" a team member (and an API-Schlüssel, Regel or webhook acting for one) reads no payroll row anywhere; the aggregates stay complete. Payroll rows are the Buchungen of a payroll run, the payroll payments, their Stornos and Korrekturen (transitively), the Eigenbelege of the runs, the bank lines linked to one of these Buchungen or debits to an account stored for an employee, now or earlier (compared without spaces and case; also before they are linked), and the case of such a bank line.
+
+- Journal, `buchung.get`, `beleg.list`, `beleg.get`, `inbox.list`, `case.get`, `search`, `history.list`, `history.get`, `event.poll`: payroll rows are left out (`not_found` for one asked by id; `history.get` of a payroll Command's own entry is `not_allowed`). A history entry is left out as a whole when any id in its payload or result is a payroll row (a bank import with one salary line included).
+- `konto.ledger_sheet` and `report.liquidity`: one neutral line `Lohn <YYYY-MM>` per payroll month and kind with the sum, no person, text, Gegenkonto or Beleg; the account sheet dates it on the payment day of the month's run, the liquidity forecast on the earliest due day of the kind. Balances and the forecast stay those of the books.
+- `bank_transaction.list` and `bank_transaction.get`: a payroll bank line keeps amount, days and bank reference; its other side and purpose read `Lohnzahlung`, its IBAN, end-to-end reference, case and links to payroll Buchungen are absent. A collective transfer that pays payroll and something else is neutralised as a whole. Lines not paying payroll stay as imported; a scanned bank statement stays a bank document.
+- Reports (Salden, BWA, GuV, Bilanz, UStVA, Kontensummen) count every row.
+- `mandant.export`, `datev.export`, `check.export` and `beleg.export_zip` hold every row and need "Sieht Lohn".
+- A Command that names a payroll row by id (`buchung.storno`, `buchung.correct`, `bank_transaction.assign`, ...) answers `not_found`; so does switching on or changing a Regel whose action names one.
+- A Regel and a webhook act with the lesser rights of the person who created it and the one who changed it last; one without a known creator runs with a team member's standard rights (Verwalten; no "Sieht Lohn", no Freigabe). Only a change of a Regel's action or condition, or of a webhook's URL or event types, makes the editor a co-owner; a new name or description does not.
 ### Master data
 
 - `krankenkasse.create` `{ krankenkasse_id?, gueltig_ab, name, betriebsnummer, sitz_land, zusatzbeitragssatz, umlagesatz_u1, umlagesatz_u2, iban?, lastschriftmandat?, knappschaft? }` → `{ krankenkasse_id }`. A later state of the same id replaces it from its day. `sitz_land` is the Land of the Hauptverwaltung (two letters); it decides the Bankarbeitstage of the due day. `iban`: the account the Kasse publishes for contributions (checked, never estimated); `lastschriftmandat`: no transfer, the debit is expected on the due day; `knappschaft`: paid to the account of the Minijob-Zentrale (rule data `regelwerk/lohn-einzugsstellen-*.toml`).

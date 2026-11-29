@@ -142,7 +142,7 @@ fn objekte(basis: &str) -> String {
     )
 }
 
-// $12: the caller sees payroll; without, the Lohnjournal of a payroll run (its Eigenbeleg) is left out.
+// $12: the payroll rows hidden from the caller (`richtlinie::lohn_verborgen`): the Lohnjournal of a run.
 const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         array[f->'rechnungsnummer'->>'wert'] as refs, b.nummer as nr,
         concat_ws(' ', f->'aussteller'->>'wert', f->'rechnungsnummer'->>'wert', f->'belegart'->>'wert') as hay,
@@ -152,7 +152,7 @@ const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
       from beleg b
       left join lateral (select d.felder as f from belegdaten d where d.beleg_id = b.id
                          order by d.erfasst_am desc limit 1) x on true
-      where $12::bool or not exists (select 1 from lohnlauf l where l.beleg_id = b.id)";
+      where not b.id = any($12)";
 
 const RECHNUNG: &str = "select r.id, coalesce(r.kunde->>'name', g.name) as name, array[r.nummer] as refs,
         null::bigint as nr,
@@ -172,17 +172,13 @@ const KONTAKT: &str = "select id, name, array[nummer, ust_idnr, name] as refs, n
         case when 'kunde' = any(rollen) then '#/einnahmen/kunden/' else '#/ausgaben/lieferanten/' end || id as href
       from geschaeftspartner where archiviert_am is null";
 
-// $12: the caller sees payroll; without, the Buchungen of a payroll run, a payroll payment and
-// their Stornos are left out.
+// $12: the payroll rows hidden from the caller: the Buchungen of a run, the payments, their Stornos.
 const BUCHUNG: &str = "select b.id, b.text as name, array[]::text[] as refs, b.nummer as nr, b.text as hay,
         'Buchung ' || b.nummer || ': ' || b.text as line, b.datum as tag,
         (select sum(z.betrag) from buchungszeile z where z.buchung_id = b.id and z.seite = 'soll') as betrag,
         b.nummer as ord, '#/journal/' || b.id as href
       from buchung b
-      where $12::bool or not exists (
-        select 1 from lohnlauf l where b.id = any(l.buchungen) or b.storno_von = any(l.buchungen)
-        union all
-        select 1 from lohn_zahlung z where z.buchung_id = b.id or z.buchung_id = b.storno_von)";
+      where not b.id = any($12)";
 
 /// A statement past the limit (SQLSTATE 57014) becomes a neutral refusal with a next step.
 fn zu_lange(e: sqlx::Error) -> Error {
@@ -237,6 +233,14 @@ impl Command for Suche {
             .await?;
         // Payroll stays with "Sieht Lohn" (ADR 0040): its pages and its Buchungen.
         let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
+        let verborgen: Vec<Uuid> = if lohn {
+            vec![]
+        } else {
+            decuma_mandant::richtlinie::lohn_verborgen(ctx)
+                .await?
+                .into_keys()
+                .collect()
+        };
 
         if will("page") {
             let betrieb: bool = sqlx::query_scalar("select exists(select 1 from betrieb)")
@@ -304,7 +308,7 @@ impl Command for Suche {
                 .bind(je)
                 .bind(if de { "Rechnung" } else { "Invoice" })
                 .bind(if de { "Entwurf" } else { "Draft" })
-                .bind(lohn)
+                .bind(&verborgen)
                 .fetch_all(ctx.db())
                 .await
                 .map_err(zu_lange)?;

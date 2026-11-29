@@ -67,8 +67,8 @@
           {#each blatt.rows as z, i (i)}
             <tr>
               <td>{datum(z.date)}</td>
-              <td class="mono">{z.number}</td>
-              <td><a href={href(`${here}/bu-${z.number}`, q)}>{z.text}</a></td>
+              <td class="mono">{z.number ?? ''}</td>
+              <td>{#if z.number}<a href={href(`${here}/bu-${z.number}`, q)}>{z.text}</a>{:else}{z.text}{/if}</td>
               <td class="betrag">{Number(z.soll) ? geld(z.soll) : ''}</td>
               <td class="betrag">{Number(z.haben) ? geld(z.haben) : ''}</td>
               <td class="betrag">{geld(z.saldo)}</td>

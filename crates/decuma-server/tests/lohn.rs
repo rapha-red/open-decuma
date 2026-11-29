@@ -2870,14 +2870,552 @@ async fn file_route_follows_the_policy() {
     );
     assert_eq!(i.q(&ohne, &m, "file.get", json!({ "hash": lohn })).await.0, 404);
     assert_eq!(status(fremd, beleg.clone()).await, 404, "foreign Account");
-    let zip = i.ok(&ohne, &m, "beleg.export_zip", json!({})).await;
+    // The ZIP of every Beleg holds payroll: a member with "Sieht Lohn" makes the reference.
+    let (mit, zugriff_mit) = i.mitglied(&t, &m, "mit.lohn@example.org", true).await;
+    let zip = i.ok(&mit, &m, "beleg.export_zip", json!({})).await;
     let zip = zip["download_url"]
         .as_str()
         .unwrap()
         .trim_start_matches("/v1/files/")
         .to_string();
     i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff })).await;
-    assert_eq!(status(ohne.clone(), beleg).await, 404, "revoked member");
-    assert_eq!(status(ohne, zip).await, 404, "a reference made before the revocation");
+    i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff_mit })).await;
+    assert_eq!(status(ohne, beleg).await, 404, "revoked member");
+    assert_eq!(status(mit, zip).await, 404, "a reference made before the revocation");
+    i.ende().await;
+}
+
+/// "Sieht Lohn" in every read (ADR 0040), on the payroll seed: a team member without the right
+/// gets no payroll row (the Buchungen of a run, the payroll payments and their Stornos, the
+/// payroll Eigenbeleg, an employee's name) from any query, while the aggregates (Salden, reports)
+/// stay complete, equal to the Inhaber's; the Inhaber reads the payroll rows. The complete exports
+/// (DATEV, audit, Belege ZIP) hold payroll rows and need the right as `mandant.export` does.
+#[tokio::test]
+async fn payroll_rows_only_with_sieht_lohn() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    // What is payroll, read from the database itself: ids of the Buchungen (runs, payments, their
+    // Stornos and Korrekturen, transitively) and of the Eigenbelege of the runs, and the names of
+    // the persons employed. The seed holds a payment taken back, one recorded against a bank line
+    // and a corrected payment Buchung.
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    let ids: Vec<String> = sqlx::query_scalar(
+        "with recursive l(id) as (select unnest(buchungen) from lohnlauf union select buchung_id from lohn_zahlung
+           union select b.id from buchung b join l on b.storno_von = l.id or b.korrektur_von = l.id)
+         select id::text from l union select beleg_id::text from lohnlauf",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let lohn_buchung: String = sqlx::query_scalar("select unnest(buchungen)::text from lohnlauf limit 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let lohn_beleg: String = sqlx::query_scalar("select beleg_id::text from lohnlauf limit 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (storno, korrektur, umsatz, fall): (String, String, String, String) = sqlx::query_as(
+        "select (select s.id::text from buchung s join lohn_zahlung z on z.buchung_id = s.storno_von limit 1),
+                (select k.id::text from buchung k where k.korrektur_von is not null limit 1),
+                (select o.umsatz_id::text from zuordnung o join lohn_zahlung z on z.buchung_id = o.buchung_id limit 1),
+                (select v.vorgang_id::text from bankumsatz_vorgang v limit 1)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(ids.contains(&storno) && ids.contains(&korrektur), "the seed holds both");
+    // A line to the stored account of an employee, not yet assigned: payroll already.
+    let offen: String = sqlx::query_scalar(
+        "select u.id::text from bankumsatz u where u.name = 'Anna Beispiel'
+           and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let laeufe: Vec<String> = sqlx::query_scalar("select lohnzahlung::text from lohnlauf")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let mut geheim = ids;
+    // The names of the persons and the text of a run's Buchung ("Löhne und Gehälter" alone is
+    // also the name of a Konto, which the reports show).
+    geheim.extend(["Martin Muster", "Anna Beispiel", "Löhne und Gehälter 2026"].map(String::from));
+    let leak = |v: &Value| {
+        let s = v.to_string();
+        geheim.iter().find(|g| s.contains(g.as_str())).cloned()
+    };
+    // Rows: the Inhaber reads payroll rows, the member gets the rest without them. Gone: the
+    // member gets not_found. Same: an aggregate, equal for both. Clean: no payroll row for the
+    // member. Refused: a complete export, refused without the right. Write: a Command naming a
+    // payroll row, not_found for the member (run last: on a red run it changes the books).
+    #[derive(Debug, PartialEq)]
+    enum E {
+        Rows,
+        Gone,
+        Same,
+        Clean,
+        Refused,
+        Write,
+    }
+    use E::*;
+    let liste = json!({ "per_page": 200 });
+    let jahr = json!({ "year": 2026 });
+    let zeitraum = json!({ "von": "2026-01-01", "bis": "2026-12-31" });
+    let faelle: Vec<(&str, Value, E)> = vec![
+        ("journal.list", liste.clone(), Rows),
+        ("konto.ledger_sheet", json!({ "konto": "1800" }), Rows),
+        ("beleg.list", liste.clone(), Rows),
+        ("history.list", liste.clone(), Rows),
+        ("event.poll", json!({ "count": 500 }), Rows),
+        ("attention.list", json!({}), Rows),
+        ("frist.list", jahr.clone(), Rows),
+        ("search", json!({ "text": "Lohn" }), Rows),
+        ("search", json!({ "text": "Anna" }), Rows),
+        ("buchung.get", json!({ "buchung_id": lohn_buchung }), Gone),
+        ("beleg.get", json!({ "beleg_id": lohn_beleg }), Gone),
+        ("report.trial_balance", json!({}), Same),
+        ("report.bwa", json!({}), Same),
+        ("report.profit_and_loss", json!({}), Same),
+        ("report.balance_sheet", json!({}), Same),
+        ("report.overview", json!({}), Same),
+        ("report.cost_centers", json!({}), Same),
+        ("chart_of_accounts.get", json!({}), Same),
+        ("year.balance_carryforward", jahr.clone(), Same),
+        ("tax_payment.plan", jahr.clone(), Same),
+        ("closing.workbook", jahr.clone(), Same),
+        ("report.liquidity", json!({}), Clean),
+        ("inbox.list", liste.clone(), Clean),
+        ("open_item.list", liste.clone(), Clean),
+        ("bank_transaction.list", liste.clone(), Rows),
+        ("bank_transaction.get", json!({ "bank_transaction_id": umsatz }), Rows),
+        ("bank_transaction.get", json!({ "bank_transaction_id": offen }), Rows),
+        ("buchung.get", json!({ "buchung_id": storno }), Gone),
+        ("case.get", json!({ "case_id": fall }), Gone),
+        ("buchung.get", json!({ "buchung_id": korrektur }), Gone),
+        ("event.list", liste.clone(), Clean),
+        ("notification.list", liste.clone(), Clean),
+        ("confirmation.list", liste.clone(), Clean),
+        ("automation.list", json!({}), Clean),
+        ("closing.proposals", jahr.clone(), Clean),
+        ("tax_payment.outlook", jahr.clone(), Clean),
+        ("obligation.calendar", jahr.clone(), Clean),
+        ("filing.list", liste.clone(), Clean),
+        ("mandant.readiness", json!({}), Clean),
+        ("business_partner.list", liste.clone(), Clean),
+        ("incoming_invoice.list", liste.clone(), Clean),
+        ("recurring_expense.list", liste.clone(), Clean),
+        ("datev.export", zeitraum.clone(), Refused),
+        ("check.export", zeitraum.clone(), Refused),
+        ("beleg.export_zip", json!({}), Refused),
+        ("buchung.storno", json!({ "buchung_id": lohn_buchung }), Write),
+        (
+            "buchung.correct",
+            json!({ "buchung_id": korrektur, "neu": { "buchung": {} } }),
+            Write,
+        ),
+        (
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": umsatz, "posten": [] }),
+            Write,
+        ),
+        ("beleg.assign", json!({ "beleg_id": lohn_beleg }), Write),
+    ];
+    // Every case is checked; the failures are listed together.
+    let mut fehler: Vec<String> = vec![];
+    for (name, p, e) in &faelle {
+        let route = if matches!(e, Refused | Write) {
+            "commands"
+        } else {
+            "queries"
+        };
+        let path = format!("/v1/{route}/{name}");
+        let fall = format!("{name} {p} {e:?}");
+        let mut pruefe = |ok: bool, was: String| {
+            if !ok {
+                fehler.push(format!("{fall}: {was}"));
+            }
+        };
+        if *e == Write {
+            let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+            pruefe(
+                (so, vo["code"].as_str()) == (404, Some("not_found")),
+                format!("not_found for the member, got {so} {vo}"),
+            );
+            continue;
+        }
+        let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
+        let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+        match e {
+            Refused => {
+                pruefe(
+                    si != 403 && so == 403,
+                    format!("refused for the member only, got {si} {so}"),
+                );
+                continue;
+            }
+            Gone => pruefe(so == 404, format!("not_found for the member, got {so}")),
+            _ => pruefe(
+                (si, so) == (200, 200),
+                format!("200 for both, got {si} {so}: {vi} {vo}"),
+            ),
+        }
+        match e {
+            Rows | Gone => pruefe(leak(&vi).is_some(), "the Inhaber reads payroll rows".into()),
+            Same => pruefe(vi == vo, "aggregates stay complete".into()),
+            _ => {}
+        }
+        pruefe(
+            leak(&vo).is_none(),
+            format!("payroll row without Sieht Lohn: {:?}", leak(&vo)),
+        );
+    }
+    assert!(fehler.is_empty(), "{}", fehler.join("\n"));
+    // The account sheet keeps the balance of the books: payroll as neutral lines.
+    let blatt = |tk: String| {
+        let (i, m) = (&i, m.clone());
+        async move { i.q(&tk, &m, "konto.ledger_sheet", json!({ "konto": "1800" })).await.1 }
+    };
+    let (bi, bo) = (blatt(t.clone()).await, blatt(ohne.clone()).await);
+    assert_eq!(bi["closing_balance"], bo["closing_balance"], "{bo}");
+    let neutral: Vec<&Value> = bo["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["buchung_id"].is_null())
+        .collect();
+    assert!(neutral.iter().any(|z| z["text"] == "Lohn 2026-01"), "{bo}");
+    // One line per payroll month and kind, on the payment day of the month's run: no person's
+    // payment stands alone on its own day.
+    for z in &neutral {
+        assert!(laeufe.iter().any(|d| z["date"] == d.as_str()), "{z}");
+    }
+    let (_, l) = i.q(&ohne, &m, "report.liquidity", json!({})).await;
+    assert!(l.to_string().contains("Lohn 2026-12"), "{l}");
+    // A webhook acts within the rights of its creator: the member's webhook gets no Event of a
+    // payroll Buchung, and still those of the rest of the books.
+    // The member creates it through the executor with a resolver that names a local receiver.
+    let sink = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = sink.local_addr().unwrap().port();
+    let empfaenger = axum::Router::new().fallback(|| async { axum::http::StatusCode::OK });
+    tokio::spawn(async move { axum::serve(sink, empfaenger).await.unwrap() });
+    let mut hook = i.app.clone();
+    let netz = decuma_arbeit::webhook::Netz {
+        erlaubt: decuma_arbeit::webhook::netze_lesen("127.0.0.1/32").unwrap(),
+        aufloesen: std::sync::Arc::new(|_, port| {
+            Box::pin(async move { Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))]) })
+        }),
+    };
+    hook.exec.services = std::sync::Arc::new((*hook.exec.services).clone().with(netz));
+    let mitglied: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'ohne.lohn@example.org'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let w = hook
+        .exec
+        .execute(decuma_commands::Call {
+            actor: decuma_commands::Actor::Human {
+                account_id: decuma_core::AccountId(mitglied),
+            },
+            session: None,
+            address: None,
+            sprache: decuma_commands::Sprache::De,
+            target: decuma_commands::Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
+            name: "webhook.create".into(),
+            payload: json!({ "url": format!("http://hook.test:{port}/h"), "events": ["buchung.posted"] }),
+            idempotency_key: None,
+            begruendung: None,
+        })
+        .await
+        .unwrap();
+    // A webhook the Inhaber created and the member changed acts with the lesser rights of both.
+    let inhaberin: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'erika.muster@example.com'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let als = |account: decuma_core::Uuid, name: &str, payload: Value| decuma_commands::Call {
+        actor: decuma_commands::Actor::Human {
+            account_id: decuma_core::AccountId(account),
+        },
+        session: None,
+        address: None,
+        sprache: decuma_commands::Sprache::De,
+        target: decuma_commands::Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+    };
+    let url = format!("http://hook.test:{port}/h");
+    let geteilt = hook
+        .exec
+        .execute(als(
+            inhaberin,
+            "webhook.create",
+            json!({ "url": url, "events": ["buchung.posted"] }),
+        ))
+        .await
+        .unwrap();
+    hook.exec
+        .execute(als(
+            mitglied,
+            "webhook.update",
+            json!({ "webhook_id": geteilt["webhook_id"], "events": ["buchung.posted", "case.ready"] }),
+        ))
+        .await
+        .unwrap();
+    // Only what it delivers and where makes an editor a co-owner, not its description.
+    let nur_text = hook
+        .exec
+        .execute(als(
+            inhaberin,
+            "webhook.create",
+            json!({ "url": url, "events": ["buchung.posted"] }),
+        ))
+        .await
+        .unwrap();
+    hook.exec
+        .execute(als(
+            mitglied,
+            "webhook.update",
+            json!({ "webhook_id": nur_text["webhook_id"], "description": "geändert" }),
+        ))
+        .await
+        .unwrap();
+    // A webhook whose creation is not in the Command-Log is filtered as for a caller without
+    // "Sieht Lohn" (protective).
+    let ohne_log = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into webhook (mandant_id, id, url, ereignisse, erstellt_am)
+         values ($1::uuid, $2, $3, array['buchung.posted'], now())",
+    )
+    .bind(&m)
+    .bind(ohne_log)
+    .bind(format!("http://hook.test:{port}/h"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": lohn_buchung }))
+        .await;
+    let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Kontoführung" });
+    let zeilen = json!([{ "konto": "6855", "side": "debit", "amount": "5.00" },
+                        { "konto": "1800", "side": "credit", "amount": "5.00" }]);
+    let gebucht = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-12-31", "text": "Kontoführung", "rows": zeilen, "eigenbeleg": eigen }),
+        )
+        .await;
+    let d = decuma_commands::outbox::Dispatcher::new(
+        hook.exec.pool.clone(),
+        hook.exec.clock.clone(),
+        decuma_arbeit::consumers(&hook.exec),
+    );
+    // The seed's Events are still in the outbox: deliver until nothing is due.
+    while d.run_once().await.unwrap() > 0 {}
+    for webhook in [
+        w["webhook_id"].as_str().unwrap().to_string(),
+        geteilt["webhook_id"].as_str().unwrap().to_string(),
+        ohne_log.to_string(),
+    ] {
+        let zugestellt: Vec<Option<String>> = sqlx::query_scalar(
+            "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
+             where z.webhook_id = $1::uuid",
+        )
+        .bind(&webhook)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let zugestellt: Vec<String> = zugestellt.into_iter().flatten().collect();
+        assert!(
+            zugestellt.iter().any(|b| gebucht["buchung_id"] == b.as_str()),
+            "{webhook}: {zugestellt:?}"
+        );
+        assert!(
+            !zugestellt.iter().any(|b| geheim.contains(b)),
+            "{webhook}: {zugestellt:?}"
+        );
+    }
+    let inhaber_zustellung: Vec<Option<String>> = sqlx::query_scalar(
+        "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
+         where z.webhook_id = $1::uuid",
+    )
+    .bind(nur_text["webhook_id"].as_str().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(
+        inhaber_zustellung.iter().flatten().any(|b| geheim.contains(b)),
+        "a description changed by the member keeps the Inhaber's webhook"
+    );
+    // A Regel acts with the lesser rights of the person who created it and the one who changed it
+    // last; one without a known creator acts as a team member without "Sieht Lohn". Such a Regel
+    // may not name a payroll Buchung in a Command and reads no payroll row; the Inhaber's may.
+    let regel = json!({ "rule": { "name": "Lauf", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "webhook.send", "payload": {} } } });
+    let von_ohne = i.ok(&ohne, &m, "rule.create", regel.clone()).await;
+    let vom_inhaber = i.ok(&t, &m, "rule.create", regel.clone()).await;
+    let geaendert = i.ok(&t, &m, "rule.create", regel.clone()).await;
+    let mut aenderung = regel.clone();
+    aenderung["rule_id"] = geaendert["rule_id"].clone();
+    aenderung["rule"]["action"]["payload"] = json!({ "data": { "a": 1 } });
+    i.ok(&ohne, &m, "rule.update", aenderung).await;
+    // A new name alone makes no co-owner.
+    let umbenannt = i.ok(&t, &m, "rule.create", regel.clone()).await;
+    let mut name = regel.clone();
+    name["rule_id"] = umbenannt["rule_id"].clone();
+    name["rule"]["name"] = json!("Anders");
+    i.ok(&ohne, &m, "rule.update", name).await;
+    let ohne_ersteller = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into regel (mandant_id, id, name, art, ausloeser, aktion, aktiv, erstellt_am, geaendert_am)
+         values ($1::uuid, $2, 'Alt', 'automatisierung', 'case.ready', $3, false, now(), now())",
+    )
+    .bind(&m)
+    .bind(ohne_ersteller)
+    .bind(json!({ "command": "webhook.send", "payload": {} }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ohne_ersteller = json!({ "rule_id": ohne_ersteller.to_string() });
+    // What a team member switches on stays within their rights, the ids it names included.
+    let lohn_regel = json!({ "rule": { "name": "Storno", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "buchung.storno", "payload": { "buchung_id": lohn_buchung } } } });
+    let lohn_regel = i.ok(&t, &m, "rule.create", lohn_regel).await;
+    let (s, r) = i
+        .cmd(&ohne, &m, "rule.activate", json!({ "rule_id": lohn_regel["rule_id"] }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (404, Some("not_found")), "{r}");
+    let mandant = decuma_core::MandantId(m.parse().unwrap());
+    let storno = i.app.exec.registry.get("buchung.storno").unwrap();
+    for (r, sieht) in [
+        (&von_ohne, false),
+        (&vom_inhaber, true),
+        (&geaendert, false),
+        (&umbenannt, true),
+        (&ohne_ersteller, false),
+    ] {
+        let actor = decuma_commands::Actor::Regel {
+            id: r["rule_id"].as_str().unwrap().parse().unwrap(),
+        };
+        let mut db = decuma_store::begin_mandant(&i.app.exec.pool, mandant).await.unwrap();
+        let target = decuma_commands::Target::Mandant(mandant);
+        let d = i
+            .app
+            .exec
+            .policy
+            .decide(&mut db, &actor, target, storno, &json!({ "buchung_id": lohn_buchung }))
+            .await;
+        assert_eq!(
+            d.as_ref().err().map(|e| e.code),
+            (!sieht).then_some(decuma_commands::Code::NotFound),
+            "{d:?}"
+        );
+        let v = decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut db, &actor, target)
+            .await
+            .unwrap();
+        assert_eq!(v.is_empty(), sieht, "{r}");
+        db.rollback().await.unwrap();
+    }
+    i.ende().await;
+}
+
+/// Cost of the payroll filter on a large Mandant (run by hand: `-- --ignored --nocapture`): the
+/// payroll seed with 10,000 more Buchungen, 1,000 of them payroll payments, 2,000 Korrekturen
+/// (half of payroll ones). Prints the median of the hidden set for a team member without
+/// "Sieht Lohn" and of a write of that member, which the policy checks against the set.
+#[tokio::test]
+#[ignore]
+async fn payroll_filter_cost() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    for sql in [
+        "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, erstellt_am, actor)
+         select b.mandant_id, gen_random_uuid(), b.betrieb_id, n.m + g, date '2026-06-01', 'Last ' || g, now(), b.actor
+         from (select * from buchung limit 1) b, (select max(nummer) m from buchung) n, generate_series(1, 10000) g",
+        "insert into lohn_zahlung (mandant_id, id, betrieb_id, monat, schluessel, datum, betrag, buchung_id, angelegt_am)
+         select x.mandant_id, gen_random_uuid(), x.betrieb_id, date '2026-06-01', 'nettolohn-last', x.datum, 1, x.id, now()
+         from (select * from buchung where text like 'Last %' order by nummer limit 1000) x",
+        "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, erstellt_am, actor)
+         select x.mandant_id, gen_random_uuid(), x.betrieb_id, n.m + row_number() over (), x.datum, 'Korrektur', x.id, now(), x.actor
+         from (select * from buchung where text like 'Last %' order by nummer limit 2000) x, (select max(nummer) m from buchung) n",
+        // As autovacuum would after such an insert: statistics for the planner.
+        "analyze buchung",
+        "analyze lohn_zahlung",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    let mitglied: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'ohne.lohn@example.org'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let frei: Vec<String> =
+        sqlx::query_scalar("select id::text from buchung where text like 'Last %' order by nummer desc limit 21")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mandant = decuma_core::MandantId(m.parse().unwrap());
+    let actor = decuma_commands::Actor::Human {
+        account_id: decuma_core::AccountId(mitglied),
+    };
+    let median = |mut v: Vec<u128>| {
+        v.sort();
+        v[v.len() / 2]
+    };
+    let mut lesen = vec![];
+    let mut versteckt = 0;
+    for _ in 0..21 {
+        let mut db = decuma_store::begin_mandant(&i.app.exec.pool, mandant).await.unwrap();
+        let t0 = std::time::Instant::now();
+        let v =
+            decuma_mandant::richtlinie::lohn_verborgen_fuer(&mut db, &actor, decuma_commands::Target::Mandant(mandant))
+                .await
+                .unwrap();
+        lesen.push(t0.elapsed().as_micros());
+        versteckt = v.len();
+        db.rollback().await.unwrap();
+    }
+    let mut schreiben = vec![];
+    let mut status = vec![];
+    for b in &frei {
+        let t0 = std::time::Instant::now();
+        let (s, _) = i.cmd(&ohne, &m, "buchung.storno", json!({ "buchung_id": b })).await;
+        schreiben.push(t0.elapsed().as_micros());
+        status.push(s);
+    }
+    println!(
+        "COST hidden rows {versteckt}; lohn_verborgen median {} us; member write median {} us (status {:?})",
+        median(lesen),
+        median(schreiben),
+        status.iter().collect::<std::collections::BTreeSet<_>>()
+    );
     i.ende().await;
 }
