@@ -277,6 +277,7 @@ impl Command for VerlaufListe {
     const NAME: &'static str = "history.list";
     const DESCRIPTION: &'static str = "The history of the Mandant: every entry of the Command-Log, newest first, with the Actor, one sentence and the object; filters by Actor, time and object.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&VERLAUF);
     type Payload = Listenabfrage;
     type Output = Liste<Verlaufseintrag>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Verlaufseintrag>, Error> {

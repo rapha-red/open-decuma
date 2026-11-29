@@ -678,6 +678,9 @@ pub trait Command: Send + Sync + 'static {
     /// Who executes it whatever the policy says ([`RunBy`]); anything but `Anyone` is no tool of
     /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
     const RUN_BY: RunBy = RunBy::Anyone;
+    /// A list query (payload `Listenabfrage`): its columns, so a tool schema names what `filter`,
+    /// `sorting` and `text` take.
+    const COLUMNS: Option<&'static liste::Spalten> = None;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -718,6 +721,8 @@ pub struct Entry {
     pub nur_lesend: bool,
     /// `Command::RUN_BY`.
     pub run_by: RunBy,
+    /// `Command::COLUMNS`.
+    pub columns: Option<&'static liste::Spalten>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -819,6 +824,7 @@ pub fn entry<C: Command>() -> Entry {
         anhalten: C::ANHALTEN,
         nur_lesend: C::NUR_LESEND,
         run_by: C::RUN_BY,
+        columns: C::COLUMNS,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,

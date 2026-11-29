@@ -980,4 +980,12 @@ fn the_mcp_tool_list_stays_small() {
     let largest = tools.iter().max_by_key(|t| size(t)).unwrap();
     assert!(total <= usize::MAX, "{total}");
     assert!(size(largest) <= usize::MAX, "{}", largest["name"]);
+    // A list names the columns its filter takes; another key is refused by the schema already.
+    let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
+    let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];
+    assert_eq!(
+        (f["properties"]["state"]["type"].as_str(), &f["additionalProperties"]),
+        (Some("array"), &json!(false)),
+        "{f}"
+    );
 }

@@ -2073,6 +2073,7 @@ impl Command for EingangListe {
     const NAME: &'static str = "inbox.list";
     const DESCRIPTION: &'static str = "The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&EINGANG);
     type Payload = Listenabfrage;
     type Output = Liste<Vorgangszeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Vorgangszeile>, Error> {
@@ -2828,6 +2829,7 @@ impl Command for BelegeListe {
     const NAME: &'static str = "beleg.list";
     const DESCRIPTION: &'static str = "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&BELEGE);
     type Payload = Listenabfrage;
     type Output = Liste<Belegzeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Belegzeile>, Error> {

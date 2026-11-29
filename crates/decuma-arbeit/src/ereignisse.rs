@@ -342,6 +342,7 @@ impl Command for EreignisListe {
     const NAME: &'static str = "event.list";
     const DESCRIPTION: &'static str = "The Events of the Mandant with the state of their webhook deliveries: paged, filtered by type, status and time.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste<Ereigniszeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Ereigniszeile>, Error> {

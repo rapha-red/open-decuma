@@ -105,6 +105,31 @@ fn compact(mut v: Value) -> Value {
     v
 }
 
+/// A list query's payload names its own columns: what `filter` keeps (no other key), what
+/// `sorting` and `text` take, and the date `von` and `bis` compare.
+fn columns(payload: &mut Value, c: &decuma_commands::liste::Spalten) {
+    let p = &mut payload["properties"];
+    if !p.is_object() {
+        return;
+    }
+    let keys: serde_json::Map<String, Value> = c
+        .kategorien
+        .iter()
+        .map(|k| (k.to_string(), json!({ "type": "array", "items": { "type": "string" } })))
+        .collect();
+    p["filter"] = json!({ "type": "object", "description": "Per column, the values to keep.", "properties": keys, "additionalProperties": false });
+    if !c.sortierbar.is_empty() {
+        p["sorting"]["description"] = json!(format!("One of {}; a leading - sorts descending.", c.sortierbar.join(", ")));
+    }
+    if !c.text.is_empty() {
+        p["text"]["description"] = json!(format!("Rows whose {} contain this, ignoring case.", c.text.join(", ")));
+    }
+    if let Some(d) = c.datum {
+        p["von"]["description"] = json!(format!("{d} from this day on (inclusive)."));
+        p["bis"]["description"] = json!(format!("{d} up to this day (inclusive)."));
+    }
+}
+
 /// The tools for the Commands and queries a program reaches, restricted to `visible` when given.
 /// What every Command tool shares (rationale, dry_run, origin) is explained once, in the server's
 /// instructions ([`INSTRUCTIONS`]); each tool names it only.
@@ -114,7 +139,11 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
         .filter(|e| offered(e))
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
-            let mut properties = json!({ "payload": compact(inline_schema(e.payload_schema)) });
+            let mut payload = compact(inline_schema(e.payload_schema));
+            if let Some(c) = e.columns {
+                columns(&mut payload, c);
+            }
+            let mut properties = json!({ "payload": payload });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
                 properties["rationale"] = json!({ "type": "string", "minLength": 1, "description": "Why; stored in the Command-Log." });

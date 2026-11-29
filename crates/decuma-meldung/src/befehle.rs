@@ -1103,6 +1103,7 @@ impl Command for Liste {
     const NAME: &'static str = "filing.list";
     const DESCRIPTION: &'static str = "Every Umsatzsteuer-Voranmeldung of the Mandant, from the first period with a Voranmeldungszeitraum to the one containing today, and every Zusammenfassende Meldung of those years, with state, amount, Frist and one action; plus the most important next step.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&MELDUNGEN);
     type Payload = Listenabfrage;
     type Output = MeldungsListe;
     async fn handle(p: Listenabfrage, ctx: &mut Ctx) -> Result<MeldungsListe, Error> {

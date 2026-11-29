@@ -354,6 +354,7 @@ impl Command for AngebotListe {
     const NAME: &'static str = "quote.list";
     const DESCRIPTION: &'static str = "Angebote with search, filter by state, sorting and CSV.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&ANGEBOTE);
     type Payload = Listenabfrage;
     type Output = Liste<Angebot>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Angebot>, Error> {
@@ -814,6 +815,7 @@ impl Command for SerieListe {
     const NAME: &'static str = "recurring_invoice.list";
     const DESCRIPTION: &'static str = "The series of recurring Rechnungen.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SERIEN);
     type Payload = Listenabfrage;
     type Output = Liste<Serie>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Serie>, Error> {

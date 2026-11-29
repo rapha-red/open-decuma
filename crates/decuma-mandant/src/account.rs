@@ -538,6 +538,7 @@ impl Command for Sitzungen {
     const DESCRIPTION: &'static str = "List the open sessions of your Account: filter, sort, page; no CSV export.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SITZUNGEN);
     type Payload = Listenabfrage;
     type Output = Liste<SitzungInfo>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<SitzungInfo>, Error> {

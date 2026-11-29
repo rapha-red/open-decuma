@@ -193,6 +193,7 @@ impl Command for Liste {
     const DESCRIPTION: &'static str =
         "List the API-Schlüssel of this Mandant (without secrets): filter, sort, page; no CSV export.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste_<Info>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<Info>, Error> {

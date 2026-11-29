@@ -1060,6 +1060,7 @@ impl Command for ListeAbfrage {
     const NAME: &'static str = "dunning_notice.list";
     const DESCRIPTION: &'static str = "Overdue Rechnungen and open Mahnung cases: due date, days overdue, level, next step with its day, remainder, fees and interest; sums over the filtered rows.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&MAHNLISTE);
     type Payload = Listenabfrage;
     type Output = MahnListe;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<MahnListe, Error> {

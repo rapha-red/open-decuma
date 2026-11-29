@@ -566,6 +566,7 @@ impl Command for Zustellungen {
     const DESCRIPTION: &'static str =
         "The deliveries of the webhooks: event type, time, status, HTTP code, duration, tries.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&Z_SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste<Zustellung>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Zustellung>, Error> {

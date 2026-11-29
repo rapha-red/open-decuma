@@ -965,6 +965,7 @@ impl Command for BankumsatzListe {
     const NAME: &'static str = "bank_transaction.list";
     const DESCRIPTION: &'static str = "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&UMSAETZE);
     type Payload = Listenabfrage;
     type Output = Umsatzliste;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Umsatzliste, Error> {

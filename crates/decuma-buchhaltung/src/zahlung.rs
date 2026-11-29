@@ -1416,6 +1416,7 @@ impl Command for OffenePostenListe {
     const NAME: &'static str = "open_item.list";
     const DESCRIPTION: &'static str = "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&POSTEN);
     type Payload = Listenabfrage;
     type Output = PostenListe;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<PostenListe, Error> {

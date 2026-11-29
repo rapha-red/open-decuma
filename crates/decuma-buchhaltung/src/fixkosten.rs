@@ -1002,6 +1002,7 @@ impl Command for ListeAbfrage {
     const NAME: &'static str = "recurring_expense.list";
     const DESCRIPTION: &'static str = "The recurring expenses (Fixkosten) with their next date and amount.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste<Fixkosten>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Fixkosten>, Error> {

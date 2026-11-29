@@ -2335,6 +2335,7 @@ impl Command for JournalListe {
     const NAME: &'static str = "journal.list";
     const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&JOURNAL);
     type Payload = Listenabfrage;
     type Output = Journal;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Journal, Error> {
