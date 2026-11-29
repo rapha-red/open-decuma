@@ -649,6 +649,38 @@ pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
     })
 }
 
+/// The revenue Kategorie of each line of an invoice the Mandant issued itself (an uploaded own
+/// invoice is income, never an expense): the domestic Kategorie of the rate the invoice shows
+/// (19 or 7 Prozent, § 12 UStG), for a Kleinunternehmer without tax the tax-free one (§ 19 Abs. 1
+/// UStG). Any other line (no rate, 0 Prozent of a non-Kleinunternehmer: an export, an EU supply,
+/// a tax-free turnover) decides where the amount is declared: None, the person captures it.
+pub fn income_categories(f: &Felder, kleinunternehmer: bool) -> Option<Vec<String>> {
+    if f.zeilen.is_empty() {
+        return None;
+    }
+    f.zeilen
+        .iter()
+        .map(|z| {
+            let satz = z.steuersatz.as_ref().map(|s| s.wert.normalize().to_string());
+            match (kleinunternehmer, satz.as_deref()) {
+                (true, None | Some("0")) => Some("erloes_kleinunternehmer".to_string()),
+                (false, Some("19")) => Some("erloes_inland_19".to_string()),
+                (false, Some("7")) => Some("erloes_inland_7".to_string()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// Books every line of a capture without Vorsteuer: the gross amount is the expense.
+pub fn without_vorsteuer(e: &mut crate::erfassung::Erfassung) {
+    for z in &mut e.belegdaten.zeilen {
+        z.brutto = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
+        (z.netto, z.steuer, z.steuersatz) = (None, None, None);
+        z.steuerschluessel = Some(crate::regeln::VST_KEINE.into());
+    }
+}
+
 /// The answer codes of "Ist das ein Beleg?" (decuma docs, process 1a: a document that is no
 /// invoice is kept as an attachment to a Buchung, or closed as not relevant with a reason).
 pub const KEEP_AS_ATTACHMENT: &str = "keep_as_attachment";
@@ -888,17 +920,7 @@ pub(crate) async fn answer(
             WAIT_FOR_AMENDMENT => {
                 crate::eingang::vorschlag_aendern(ctx, vorgang, |e| e.auf_berichtigung_warten = true).await?
             }
-            WITHOUT_VORSTEUER => {
-                crate::eingang::vorschlag_aendern(ctx, vorgang, |e| {
-                    // The gross amount is the expense (no tax on a key without Vorsteuer).
-                    for z in &mut e.belegdaten.zeilen {
-                        z.brutto = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
-                        (z.netto, z.steuer, z.steuersatz) = (None, None, None);
-                        z.steuerschluessel = Some(crate::regeln::VST_KEINE.into());
-                    }
-                })
-                .await?
-            }
+            WITHOUT_VORSTEUER => crate::eingang::vorschlag_aendern(ctx, vorgang, without_vorsteuer).await?,
             _ => {}
         }
     }

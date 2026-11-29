@@ -1123,6 +1123,60 @@ pub(crate) async fn mit_port_lesen(
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
 }
 
+/// An invoice the Mandant issued itself: the income Vorschlag (reading::income_categories), held
+/// for the person; a number of the Mandant's that stands already on another Beleg or Rechnung with
+/// other content warns (§ 14 Abs. 4 Satz 1 Nr. 4 UStG: the number is given once; kb
+/// umsatzsteuer/rechnungsanforderungen-vorsteuer.md).
+async fn einnahme_vorschlag(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> Result<Option<Vorschlag>, Error> {
+    let found = crate::reading::findings(ctx, f).await?;
+    let (true, Some(d)) = (
+        found
+            .iter()
+            .any(|x| x.code == crate::reading::FindingCode::IssuerIsMandant),
+        f.belegdatum.as_ref(),
+    ) else {
+        return Ok(None);
+    };
+    if let Some(n) = f.rechnungsnummer.as_ref().map(|n| n.wert.trim().to_string()) {
+        let doppelt: bool = sqlx::query_scalar(
+            "select exists(select 1 from beleg b
+               join lateral (select felder from belegdaten x where x.beleg_id = b.id order by erfasst_am desc, nr desc limit 1) x on true
+               where b.id <> $1 and x.felder->'rechnungsnummer'->>'wert' = $2
+                 and lower(x.felder->'aussteller'->>'wert') = lower($6)
+                 and (x.felder->'belegdatum'->>'wert' is distinct from $3
+                      or (x.felder->'brutto'->>'wert')::numeric is distinct from $4))
+             or exists(select 1 from rechnung r where r.nummer = $2 and r.rechnungsdatum is distinct from $5)",
+        )
+        .bind(beleg)
+        .bind(&n)
+        .bind(d.wert.to_string())
+        .bind(f.brutto.as_ref().map(|b| b.wert))
+        .bind(d.wert)
+        .bind(f.aussteller.as_ref().map(|a| a.wert.trim().to_string()))
+        .fetch_one(ctx.db())
+        .await?;
+        if doppelt {
+            ctx.warn(
+                "duplicate_number",
+                &format!("The invoice number {n} stands already on another invoice with other content; an invoice number is given once (§ 14 Abs. 4 Satz 1 Nr. 4 UStG). Check the number."),
+                &format!("Die Rechnungsnummer {n} steht schon auf einer anderen Rechnung mit anderem Inhalt; eine Rechnungsnummer wird nur einmal vergeben (§ 14 Abs. 4 Satz 1 Nr. 4 UStG). Prüfe die Nummer."),
+            );
+        }
+    }
+    let ku = crate::regeln::status(ctx, d.wert).await?.kleinunternehmer;
+    let Some(k) = crate::reading::income_categories(f, ku) else {
+        return Ok(None);
+    };
+    let mut f = f.clone();
+    for (z, k) in f.zeilen.iter_mut().zip(k) {
+        z.kategorie = Some(Feld {
+            wert: k,
+            zustand: Zustand::Gelesen,
+        });
+    }
+    Ok(vorschlag_aus(beleg, &f))
+}
+
 /// Changes the capture of the Vorgang's Vorschlag, if it has one.
 pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mut Erfassung)) -> Result<(), Error> {
     let alt: Option<Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")
@@ -1152,7 +1206,25 @@ pub(crate) async fn abschliessen(
     gesperrt: bool,
     kein_vorschlag: bool,
 ) -> Result<(), Error> {
-    let zustand = match vorschlag_aus(beleg, felder).filter(|_| !kein_vorschlag) {
+    let vorschlag = if kein_vorschlag {
+        einnahme_vorschlag(ctx, beleg, felder).await?
+    } else {
+        let mut vs = vorschlag_aus(beleg, felder);
+        // A Kleinunternehmer has no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG; kb
+        // umsatzsteuer/kleinunternehmer-19-ustg.md, "Vorsteuer, § 15 UStG"): a tax the invoice
+        // shows is part of the expense.
+        if let (Some(v), Some(d)) = (vs.as_mut(), felder.belegdatum.as_ref())
+            && crate::regeln::status(ctx, d.wert).await?.kleinunternehmer
+            && felder
+                .zeilen
+                .iter()
+                .any(|z| z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO))
+        {
+            crate::reading::without_vorsteuer(&mut v.erfassung);
+        }
+        vs
+    };
+    let zustand = match vorschlag {
         Some(vs) => {
             sqlx::query("update vorgang set vorschlag = $2 where id = $1")
                 .bind(v)

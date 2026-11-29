@@ -1859,6 +1859,40 @@ async fn a_reading_question_is_answered_and_the_case_continues() {
     i.ende().await;
 }
 
+/// The reading port knows the Mandant (#132 point 7): a Kleinunternehmer's proposal books the
+/// tax shown as part of the expense (VST_KEINE, § 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG).
+#[tokio::test]
+async fn the_reader_knows_the_mandant_and_a_kleinunternehmer_gets_no_vorsteuer() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("ku-lesen@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "ku1",
+        Some(rechnung("Papier Muster KG", Some("buerobedarf"), "19.00")),
+        json!({ "outcome": "filled" }),
+    )
+    .await;
+    let c = i.fake.last_context().expect("the port got the context");
+    assert!(c.kleinunternehmer && !c.names.is_empty(), "{c:?}");
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let z = &v["proposal"]["erfassung"]["belegdaten"]["rows"][0];
+    assert_eq!(
+        (z["steuerschluessel"].as_str(), z["brutto"].as_str()),
+        (Some("VST_KEINE"), Some("119.00")),
+        "{v}"
+    );
+    i.ende().await;
+}
+
 /// An invoice above the limit without a time of the supply (kb belegfunktion-und-aufbewahrung.md,
 /// "Tag der Leistung, wenn der Beleg keinen nennt", Regel 5; catalog re-eingang-025): one question
 /// with three choices, the day inside "deduct" with the Belegdatum as proposal and its note; the
@@ -2111,8 +2145,14 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
         json!({ "outcome": "filled" }),
     )
     .await;
+    // An own invoice is income (#132 point 6): the revenue Kategorie of its rate, held for the
+    // person (no case.ready); the same number with other content warns.
     let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
-    assert!(v["proposal"].is_null(), "{v}");
+    assert_eq!(
+        v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["category"], "erloes_inland_19",
+        "{v}"
+    );
+    assert_eq!(bereit(&i, &b).await, 0);
     assert!(
         v["hints"]
             .as_array()
@@ -2120,6 +2160,12 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
             .iter()
             .any(|h| h["code"] == "issuer_is_mandant")
     );
+    let mut f = rechnung("Muster GmbH", None, "38.00");
+    f["zeilen"][0]["netto"] = g("200.00");
+    f["zeilen"][0]["brutto"] = g("238.00");
+    f["brutto"] = g("238.00");
+    let b = gelesen_mit(&i, &t, &m, "c2b", Some(f), json!({ "outcome": "filled" })).await;
+    assert!(codes(&b).contains(&"duplicate_number".to_string()), "{b}");
     let b = gelesen_mit(
         &i,
         &t,
