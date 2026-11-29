@@ -447,6 +447,75 @@ async fn the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
     i.ende().await;
 }
 
+/// D-367 (2), bank_transaction.assign_matching: unambiguous is the one Offener Posten of the partner
+/// with the amount to the cent (or with its Rechnungsnummer in the memo); the partner's other open
+/// items with another amount, candidates by name only, do not block it. Two of the same amount
+/// without a number in the memo stay ambiguous.
+#[tokio::test(flavor = "multi_thread")]
+async fn name_only_candidates_with_another_amount_leave_the_match_unambiguous() {
+    let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("eindeutig@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let mut posten = std::collections::BTreeMap::new();
+    for (nr, partner, brutto) in [
+        ("RE-2026-0006", "Beispiel AG", "476.00"),
+        ("RE-2026-0007", "Beispiel AG", "238.00"),
+        ("ALT-0001", "Beispiel AG", "238.00"),
+        ("MK-1", "Muster KG", "100.00"),
+        ("MK-2", "Muster KG", "100.00"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let e = i
+            .ok(
+                &t,
+                &m,
+                "buchung.record",
+                json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "issuer": partner, "belegdatum": "2026-11-20", "leistungsdatum": "2026-11-20",
+                "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-11-20",
+                "rows": [{ "category": "buerobedarf", "brutto": brutto, "steuersatz": "19" }] } }),
+            )
+            .await;
+        posten.insert(nr, e["buchung_id"].clone());
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-12-08", "-476.00", "Beispiel AG", "RE-2026-0006"),
+                ("2026-12-08", "-100.00", "Muster KG", "Danke"),
+            ],
+        )
+        .await;
+    let basis = |u: &String| {
+        i.q(
+            &t,
+            &m,
+            "command.basis",
+            json!({ "command": "bank_transaction.assign",
+            "payload": { "bank_transaction_id": u, "posten": [] } }),
+        )
+    };
+    let v = basis(&u[0]).await;
+    assert_eq!(
+        v["bank_match"]["single_match"]["open_item_id"], posten["RE-2026-0006"],
+        "{v}"
+    );
+    let v = basis(&u[1]).await;
+    assert!(v["bank_match"]["single_match"].is_null(), "{v}");
+    let p = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
+    assert_eq!(
+        (&p["count"], &p["assigned"][0]["bank_transaction_id"]),
+        (&json!(1), &json!(u[0])),
+        "{p}"
+    );
+    i.ende().await;
+}
+
 /// A Bankumsatz after a booked Beleg settles the Offener Posten and books nothing twice (the bank
 /// Konto equals the statement); a Bankumsatz for a payment recorded by hand is linked to it with
 /// `payment_already_recorded`.

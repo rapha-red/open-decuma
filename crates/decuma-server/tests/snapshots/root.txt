@@ -154,7 +154,7 @@ Commands:
   bank_transaction.assign
           Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
   bank_transaction.assign_matching
-          Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
+          Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.
   bank_transaction.clarify
           Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
   bank_transaction.decide_held_back

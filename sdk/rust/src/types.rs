@@ -2019,7 +2019,7 @@ pub struct BankMatch {
     pub candidates: u64,
     /// The proposal links exactly that candidate, nothing else.
     pub proposal_matches: bool,
-    /// The only candidate, when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links).
+    /// The unambiguous candidate (what `bank_transaction.assign_matching` links).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub single_match: Option<Kandidat>,
 }
@@ -17718,7 +17718,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<AbgleichZugeordnet>, crate::Error> {
         self.command("bank_transaction.assign", payload, opts).await
     }
-    /// Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.
+    /// Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.
     pub async fn bank_transaction_assign_matching(
         &self,
         payload: &PassendePayload,

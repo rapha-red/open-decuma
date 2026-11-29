@@ -778,7 +778,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step. */
+        /** Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step. */
         post: operations["bank_transaction.assign_matching"];
         delete?: never;
         options?: never;
@@ -11152,7 +11152,7 @@ export interface components {
             candidates: number;
             /** @description The proposal links exactly that candidate, nothing else. */
             proposal_matches: boolean;
-            /** @description The only candidate, when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links). */
+            /** @description The unambiguous candidate (what `bank_transaction.assign_matching` links). */
             single_match?: components["schemas"]["Kandidat"] | null;
         };
         /**

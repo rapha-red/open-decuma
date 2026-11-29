@@ -497,10 +497,26 @@ impl Lage {
         {
             out.retain(|k| !(k.art == "posten" && k.gruende.len() == 1 && k.gruende[0].code == "betrag"));
         }
-        if out.len() != 1 {
-            for k in &mut out {
-                k.passt = false;
-            }
+        // Unambiguous (D-367 (2)): the one candidate with the amount to the cent, or of several with
+        // it the one whose Rechnungsnummer the payer quoted. Candidates by name only, with another
+        // amount, never block it; two of the same amount without a number stay ambiguous.
+        let betrag_gleich: Vec<usize> = (0..out.len()).filter(|&i| out[i].passt).collect();
+        let mit_nummer: Vec<usize> = betrag_gleich
+            .iter()
+            .copied()
+            .filter(|&i| {
+                out[i]
+                    .gruende
+                    .iter()
+                    .any(|g| g.code == "rechnungsnummer" || g.code == "ende_zu_ende")
+            })
+            .collect();
+        let eindeutig = match (betrag_gleich.as_slice(), mit_nummer.as_slice()) {
+            ([i], _) | (_, [i]) => Some(*i),
+            _ => None,
+        };
+        for (i, k) in out.iter_mut().enumerate() {
+            k.passt = Some(i) == eindeutig;
         }
         // A month named in the reference text only orders the expected expenses (that month
         // first); it never makes one of several the match.
@@ -832,9 +848,10 @@ pub(crate) async fn fixkosten_zuordnen(ctx: &mut Ctx) -> Result<(), Error> {
         .umsaetze
         .iter()
         .filter(|u| l.offen(u) && l.zugeordnet(u.umsatz_id).is_zero())
-        .filter_map(|u| match l.kandidaten(u).as_slice() {
-            [k] if k.art == "fixkosten" && k.passt => Some((u.umsatz_id, k.lauf_id?)),
-            _ => None,
+        .filter_map(|u| {
+            let k = l.kandidaten(u);
+            let k = einziger(&k)?;
+            (k.art == "fixkosten").then_some((u.umsatz_id, k.lauf_id?))
         })
         .collect();
     for (umsatz_id, lauf) in auftraege {
@@ -1809,12 +1826,9 @@ pub struct Passende {
     pub zugeordnet: Vec<UmsatzBuchung>,
 }
 
-/// The only candidate, if its amount equals the Bankumsatz: what `bank_transaction.assign_matching` links.
+/// The unambiguous candidate (`passt`, at most one per Bankumsatz): what `bank_transaction.assign_matching` links.
 fn einziger(k: &[Kandidat]) -> Option<&Kandidat> {
-    match k {
-        [k] if k.passt => Some(k),
-        _ => None,
-    }
+    k.iter().find(|k| k.passt)
 }
 
 /// The payload of `bank_transaction.assign` that links the Bankumsatz to the candidate.
@@ -1838,7 +1852,7 @@ fn auftrag(umsatz_id: Uuid, k: &Kandidat) -> ZuordnenPayload {
 pub struct BankMatch {
     /// The candidates of the Bankumsatz by the rules of the Abgleich (none once it is linked).
     pub candidates: usize,
-    /// The only candidate, when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links).
+    /// The unambiguous candidate (what `bank_transaction.assign_matching` links).
     pub single_match: Option<Kandidat>,
     /// The proposal links exactly that candidate, nothing else.
     pub proposal_matches: bool,
@@ -1881,7 +1895,7 @@ pub struct PassendeZuordnen;
 
 impl Command for PassendeZuordnen {
     const NAME: &'static str = "bank_transaction.assign_matching";
-    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step.";
+    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const IDEMPOTENT: bool = true;
     type Payload = PassendePayload;

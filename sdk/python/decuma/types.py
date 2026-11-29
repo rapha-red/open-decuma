@@ -10863,7 +10863,7 @@ class Methods:
         return self.command("bank_transaction.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_assign_matching(self, payload: PassendePayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Passende:
-        "Link every open Bankumsatz marked passt (exactly one candidate whose amount equals it) to that candidate, in one step."
+        "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step."
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
