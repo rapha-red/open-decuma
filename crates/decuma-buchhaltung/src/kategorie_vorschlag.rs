@@ -314,6 +314,9 @@ pub struct Entschieden {
     pub rueckfrage_ids: Vec<Uuid>,
 }
 
+/// The answer of a Kategorie Rückfrage for several lines (each line's Kategorie as an input).
+pub const BY_LINE: &str = "by_line";
+
 /// The consumer of the outbox issues it after the Regeln had their turn.
 pub struct KategorieVorschlagen;
 
@@ -405,9 +408,57 @@ impl Command for KategorieVorschlagen {
                 false => nichts,
             });
         }
-        // A Rückfrage for each uncertain line only; the confident lines wait in it until the last
-        // answer makes the split Vorschlag.
+        // One question per Beleg (#132): several uncertain lines are one Rückfrage with one choice
+        // per line; the confident lines wait in it until the answer makes the split Vorschlag.
         let runde = Uuid::new_v4();
+        if offen.len() > 1 {
+            use crate::reading::{Choice, ChoiceInput, ChoiceInputKind};
+            let inputs: Vec<ChoiceInput> = offen
+                .iter()
+                .map(|(i, menge, beste)| ChoiceInput {
+                    field: format!("zeilen.{i}.kategorie"),
+                    input: ChoiceInputKind::Choice,
+                    proposal: beste.as_ref().map(|b| b.0.clone()),
+                    options: menge
+                        .iter()
+                        .map(|k| decuma_ports::QuestionOption {
+                            key: k.schluessel.clone(),
+                            text_de: k.satz.clone(),
+                            text_en: k.satz.clone(),
+                        })
+                        .collect(),
+                })
+                .collect();
+            let nummern: Vec<String> = offen.iter().map(|(i, _, _)| (i + 1).to_string()).collect();
+            let c = Choice {
+                code: BY_LINE.into(),
+                text_de: "Kategorie je Zeile wählen".into(),
+                text_en: "Choose a Kategorie per line".into(),
+                inputs,
+            };
+            let id = eingang::rueckfrage_anlegen(
+                ctx,
+                p.vorgang_id,
+                "kategorie_waehlen",
+                &[BY_LINE],
+                json!({
+                    "frage_de": format!("Welche Kategorie passt zu den Zeilen {} dieses Belegs?", nummern.join(", ")),
+                    "frage_en": format!("Which Kategorie fits lines {} of this Beleg?", nummern.join(", ")),
+                    "choices": [c],
+                    "antwort_texte_de": { BY_LINE: c.text_de },
+                    "antwort_texte_en": { BY_LINE: c.text_en },
+                    "runde": runde,
+                    "zeilen_offen": offen.iter().map(|(i, _, _)| *i).collect::<Vec<_>>(),
+                    "entschieden": entschieden,
+                }),
+            )
+            .await?;
+            return Ok(Entschieden {
+                ergebnis: Ergebnis::Rueckfrage,
+                rueckfrage_id: Some(id),
+                rueckfrage_ids: vec![id],
+            });
+        }
         let mut ids = vec![];
         for (i, menge, beste) in offen {
             let z = &f.zeilen[i];
@@ -469,11 +520,35 @@ impl Command for KategorieVorschlagen {
 /// The answer of a Rückfrage `kategorie_waehlen`: the person's Kategorie for its line. When no
 /// Rückfrage of the same round is open any more, the lines decided by the port and by the person
 /// become the Vorschlag.
-pub(crate) async fn beantworten(ctx: &mut Ctx, rueckfrage: Uuid, vorgang: Uuid) -> Result<(), Error> {
+pub(crate) async fn beantworten(
+    ctx: &mut Ctx,
+    rueckfrage: Uuid,
+    vorgang: Uuid,
+    inputs: &std::collections::BTreeMap<String, String>,
+) -> Result<(), Error> {
     let bezug: serde_json::Value = sqlx::query_scalar("select coalesce(bezug, '{}') from rueckfrage where id = $1")
         .bind(rueckfrage)
         .fetch_one(ctx.db())
         .await?;
+    // One Rückfrage for several lines: each line's Kategorie is an input of the answer.
+    if let Some(zeilen) = bezug["zeilen_offen"].as_array() {
+        let mut kategorien: Vec<(usize, String, Herkunft)> =
+            serde_json::from_value(bezug["entschieden"].clone()).unwrap_or_default();
+        for i in zeilen.iter().filter_map(|z| z.as_u64()) {
+            let i = usize::try_from(i).map_err(internal)?;
+            let k = inputs
+                .get(&format!("zeilen.{i}.kategorie"))
+                .ok_or_else(|| internal("check_inputs requires every line"))?;
+            kategorien.push((i, k.clone(), Herkunft::Gewaehlt));
+        }
+        if !vorschlag_setzen(ctx, vorgang, &kategorien).await? {
+            return Err(validation(
+                "this Vorgang can no longer take the Kategorie as a Vorschlag; capture it by hand",
+                "Dieser Vorgang kann die Kategorie nicht mehr als Vorschlag übernehmen; erfasse ihn von Hand.",
+            ));
+        }
+        return Ok(());
+    }
     let runde = bezug["runde"].as_str().map(String::from);
     let rueckfragen: Vec<(Option<i64>, Option<String>, String)> = sqlx::query_as(
         "select (bezug->>'zeile')::bigint, antwort, zustand from rueckfrage

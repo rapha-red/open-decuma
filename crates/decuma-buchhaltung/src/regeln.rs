@@ -329,6 +329,9 @@ pub async fn kategorien(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec
 }
 
 /// Kategorien kept in rule sets of their own, beside `KATEGORIEN`.
+/// The Steuerschlüssel of an expense without Vorsteuer.
+pub const VST_KEINE: &str = "VST_KEINE";
+
 pub const WEITERE_KATEGORIEN: [&str; 1] = ["ausgaben"];
 
 pub(crate) fn konten(v: &Version) -> Result<Vec<KontoRegel>, Error> {
