@@ -1409,7 +1409,7 @@ async fn search_stays_in_the_mandant() {
     for (text, art) in [
         ("Fremdlieferant Beispiel", "contact"),
         ("Übersetzungshonorare", "buchung"),
-        ("16.660,00", "buchung"),
+        ("16.660,00", "beleg"),
         ("Okapi", "beleg"),
         ("OK-4711", "beleg"),
         ("Lektoratsleistung Zebra", "invoice"),
