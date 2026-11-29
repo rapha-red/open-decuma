@@ -1541,6 +1541,7 @@ export const S = {
   'su.g.invoice': { de: 'Rechnungen', en: 'Invoices' },
   'su.g.contact': { de: 'Kontakte', en: 'Contacts' },
   'su.g.buchung': { de: 'Buchungen', en: 'Buchungen' },
+  'su.g.bank_transaction': { de: 'Bankumsätze', en: 'Bank transactions' },
   'su.g.knowledge': { de: 'Wissen', en: 'Knowledge' },
   'log.title': { de: 'Verlauf', en: 'Verlauf' },
   'log.zeit': { de: 'Zeit', en: 'Time' },

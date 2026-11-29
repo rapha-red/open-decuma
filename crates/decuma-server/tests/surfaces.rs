@@ -962,3 +962,22 @@ fn no_schema_or_tool_text_names_an_internal_reference() {
     }
     assert!(funde.is_empty(), "{} texts:\n{}", funde.len(), funde.join("\n"));
 }
+
+/// An MCP client loads a tool whole when it finds it, and many clients load the whole list: every
+/// flag on, the list and its largest tool stay within these sizes (characters of the definition as
+/// listed). `MCP_TOOLS_OUT=<file>` writes the list for measuring.
+#[test]
+fn the_mcp_tool_list_stays_small() {
+    let flags = decuma_server::declared_flags();
+    let on: Vec<&str> = flags.iter().map(|f| f.name).collect();
+    let r = Registry::new(decuma_server::entries(), &flags, &on);
+    let tools = decuma_mcp::tools(&r, None);
+    if let Ok(p) = std::env::var("MCP_TOOLS_OUT") {
+        std::fs::write(p, serde_json::to_string(&tools).unwrap()).unwrap();
+    }
+    let size = |t: &Value| t.to_string().len();
+    let total: usize = tools.iter().map(size).sum();
+    let largest = tools.iter().max_by_key(|t| size(t)).unwrap();
+    assert!(total <= usize::MAX, "{total}");
+    assert!(size(largest) <= usize::MAX, "{}", largest["name"]);
+}

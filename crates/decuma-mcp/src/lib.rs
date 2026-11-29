@@ -82,21 +82,47 @@ pub fn offered(e: &decuma_commands::Entry) -> bool {
     reachable(e) && !nur_mensch(e) && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone
 }
 
+/// A payload schema as a tool carries it: without what a client does not read (`$schema`, the
+/// type's `title`, `"default": null` of every optional field).
+fn compact(mut v: Value) -> Value {
+    fn walk(v: &mut Value) {
+        match v {
+            Value::Object(o) => {
+                if o.get("default").is_some_and(Value::is_null) {
+                    o.remove("default");
+                }
+                o.values_mut().for_each(walk);
+            }
+            Value::Array(a) => a.iter_mut().for_each(walk),
+            _ => {}
+        }
+    }
+    if let Some(o) = v.as_object_mut() {
+        o.remove("$schema");
+        o.remove("title");
+    }
+    walk(&mut v);
+    v
+}
+
 /// The tools for the Commands and queries a program reaches, restricted to `visible` when given.
+/// What every Command tool shares (rationale, dry_run, origin) is explained once, in the server's
+/// instructions ([`INSTRUCTIONS`]); each tool names it only.
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
     registry
         .iter()
         .filter(|e| offered(e))
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
-            let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
+            let mut properties = json!({ "payload": compact(inline_schema(e.payload_schema)) });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
-                properties["rationale"] =
-                    json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the history (Command-Log)." });
+                properties["rationale"] = json!({ "type": "string", "minLength": 1, "description": "Why; stored in the Command-Log." });
                 required = json!(["payload", "rationale"]);
-                properties["origin"] = inline_schema(|g| g.subschema_for::<decuma_commands::Origin>());
-                properties["dry_run"] = json!({ "type": "boolean", "description": "Dry run: run the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent. The answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return." });
+                properties["origin"] = json!({ "type": "object", "description": "Optional: the automation or integration behind the call.",
+                    "properties": { "kind": { "type": "string" }, "id": { "type": "string" }, "display_name": { "type": "string" } },
+                    "required": ["kind", "id", "display_name"] });
+                properties["dry_run"] = json!({ "type": "boolean", "description": "Check only; nothing is kept." });
             }
             json!({
                 "name": tool_name(e.name),
@@ -120,7 +146,7 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a rationale, stored in the history (Command-Log). A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
 
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
@@ -263,8 +289,8 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
             // A payload refusal points REST and CLI callers to --help and OpenAPI; an MCP caller has
             // the tool's input schema (api-run M11).
             let mut next = p.body["next_step"].clone();
-            if next.as_str().is_some_and(|n| n.contains("(/v1/openapi.json)")) {
-                next = json!("Correct the field named above, as the tool's inputSchema describes it.");
+            if next.as_str().is_some_and(|n| n.contains("OpenAPI") || n.contains("/v1/openapi.json")) {
+                next = json!("Correct the payload as the detail says; the tool's inputSchema describes it.");
             }
             tool_error(
                 json!({ "code": p.code, "detail": p.detail, "next_step": next, "next_command": p.body["next_command"], "retry_payload": p.body["retry_payload"] }),

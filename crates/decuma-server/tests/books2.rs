@@ -777,6 +777,32 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
         .await;
     assert_eq!(v["bank_transaction_id"].as_str(), Some(u[0].as_str()), "{v}");
     assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 0);
+    // The inbox row, the Bankumsatz row and a search hit of its text name the open Rückfrage and
+    // the Command that answers it; a case id is no question id, and the refusal says where it is.
+    let q = &e["rows"][0]["question"];
+    assert_eq!(
+        (q["command"].as_str(), &q["question_id"], q["answers"].as_array().map(|a| a.len())),
+        (Some("bank_transaction.clarify"), &v["questions"][0]["question_id"], Some(3)),
+        "{e}"
+    );
+    let l = i.q(&t, &m, "bank_transaction.list", json!({})).await;
+    assert_eq!(l["rows"][0]["question"], *q, "{l}");
+    let s = i.q(&t, &m, "search", json!({ "text": "Kontoführung" })).await;
+    let hit = s["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["kind"] == "bank_transaction")
+        .unwrap_or(&Value::Null);
+    assert_eq!(
+        (hit["kind"].as_str(), hit["hits"][0]["id"].as_str(), hit["hits"][0]["next_command"].as_str()),
+        (Some("bank_transaction"), Some(u[0].as_str()), Some("bank_transaction.clarify")),
+        "{s}"
+    );
+    let (s, r) = i
+        .cmd(&t, &m, "question.answer", json!({ "question_id": e["rows"][0]["case_id"], "answer": "kein_beleg" }))
+        .await;
+    assert_eq!((s, r["next_command"].as_str()), (404, Some("case.get")), "{r}");
     let eb = json!({ "rationale": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" });
     let (s, r) = i
         .cmd(&t, &m, "bank_transaction.clarify", json!({ "bank_transaction_id": u[0], "answer": "kein_beleg", "category": "telefon_internet", "steuersatz": "19", "eigenbeleg": eb }))
@@ -801,6 +827,48 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
             .await["state"],
         "zugeordnet"
     );
+    i.ende().await;
+}
+
+/// A Buchung by hand of a payment whose Bankumsatz is still open warns with that Bankumsatz and the
+/// Command that links them, so the payment is not booked twice (kb
+/// banking/zahlungsabgleich-und-offene-posten.md, "Kontoauszug als Beleg": every bank Buchung refers
+/// to its single line); linked, nothing more is booked. Another amount does not warn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("hand@example.com", "juristische_person", "soll", false).await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-02-27", "-10.00", "Musterbank", "Kontoführung Februar")])
+        .await;
+    let post = |betrag: &str| {
+        json!({ "date": "2026-02-28", "text": "Kontoführung Februar", "rows": [
+            { "konto": "6855", "side": "debit", "amount": betrag }, { "konto": "1800", "side": "credit", "amount": betrag }],
+            "eigenbeleg": { "rationale": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" } })
+    };
+    let r = i.ok(&t, &m, "buchung.post", post("9.00")).await;
+    assert!(codes(&r).is_empty(), "{r}");
+    let r = i.ok(&t, &m, "buchung.post", post("10.00")).await;
+    assert_eq!(codes(&r), ["open_bank_transaction_same_amount"], "{r}");
+    let w = &r["warnings"][0];
+    assert!(
+        w["next_command"] == "bank_transaction.assign" && w["text"].as_str().unwrap().contains(u[0].as_str()),
+        "{r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[0], "zahlung_buchung_id": r["buchung_id"] }),
+    )
+    .await;
+    assert_eq!(
+        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+            .await["state"],
+        "zugeordnet"
+    );
+    assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 2);
     i.ende().await;
 }
 

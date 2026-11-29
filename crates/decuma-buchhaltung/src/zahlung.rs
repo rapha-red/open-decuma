@@ -1210,7 +1210,7 @@ pub struct ZahlungErfassen;
 
 impl Command for ZahlungErfassen {
     const NAME: &'static str = "payment.record";
-    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.";
+    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
@@ -1362,6 +1362,7 @@ impl Command for ZahlungErfassen {
         for (s, (_, b)) in st.iter_mut().zip(&posten) {
             s.betrag = *b;
         }
+        crate::abgleich::open_bank_transaction_warn(ctx, g.buchung_id).await?;
         Ok(ZahlungErfasst {
             buchung_id: g.buchung_id,
             nummer: g.nummer,
