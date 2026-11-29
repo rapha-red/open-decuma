@@ -1002,7 +1002,7 @@ impl I {
     }
     /// A Beleg read with these fields and this reading outcome beside them.
     async fn beleg_mit(&self, t: &str, m: &str, n: &str, felder: Value, outcome: Value) -> Value {
-        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&pdf(n)));
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(pdf(n)));
         self.fake.outcome(&hash, serde_json::from_value(outcome).unwrap());
         self.beleg_gelesen(t, m, n, felder).await
     }
