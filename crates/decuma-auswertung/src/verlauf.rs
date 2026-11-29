@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Warnung};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Origin, Warnung};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,6 +48,11 @@ pub struct Verlaufseintrag {
     pub begruendung: Option<String>,
     #[serde(rename = "warnings")]
     pub warnungen: Vec<Warnung>,
+    /// The origin the caller set (an automation, an integration), if any.
+    pub origin: Option<Origin>,
+    /// For the filters: the kind and id of the origin.
+    pub origin_kind: Option<String>,
+    pub origin_id: Option<String>,
 }
 
 /// Keys that name an object, in the order the first one becomes the entry's object.
@@ -104,11 +109,12 @@ type Row = (
     Value,
     Value,
     Option<String>,
+    Option<sqlx::types::Json<Origin>>,
 );
 
 async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintrag, Value, Value)>, Error> {
     let rows: Vec<Row> = sqlx::query_as(
-        "select seq, at, actor, command, payload, result, begruendung from command_log
+        "select seq, at, actor, command, payload, result, begruendung, origin from command_log
          where ($1::bigint is null or seq = $1) order by seq desc",
     )
     .bind(seq)
@@ -135,7 +141,8 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
     // history.get and left out of history.list.
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     let mut out = vec![];
-    for (seq, at, actor, command, payload, result, begruendung) in rows {
+    for (seq, at, actor, command, payload, result, begruendung, origin) in rows {
+        let origin = origin.map(|o| o.0);
         if !decuma_mandant::richtlinie::ist_lohn(&command)
             && (decuma_mandant::richtlinie::nennt(&payload, &verborgen)
                 || decuma_mandant::richtlinie::nennt(&result, &verborgen))
@@ -168,10 +175,15 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
                     None => sp.pick("a Regel", "eine Regel").to_string(),
                 },
             ),
-            Actor::Agent { id } => (Some(id.to_string()), format!("Agent {id}")),
+            Actor::Agent { id } => (Some(id.to_string()), sp.pick("an Agent", "ein Agent").to_string()),
             // The internal name of the system task stays in the log, not in the sentence.
             Actor::System { .. } => (None, "System".to_string()),
             Actor::Anonymous => (None, sp.pick("anonymous", "anonym").to_string()),
+        };
+        // A program is named by the origin its caller set; a person stays "du" or "eine Person".
+        let name = match &origin {
+            Some(o) if !matches!(actor, Actor::Human { .. }) => o.display_name.clone(),
+            _ => name,
         };
         let satz = decuma_commands::bezeichnung::bezeichnung_oder_aktion(&command, sp).to_string();
         // A Regel's run records its trigger as "Regel <id>: Event <id>, Tiefe <n>" (the engine's
@@ -216,6 +228,9 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
                 objekt_id,
                 begruendung,
                 warnungen,
+                origin_kind: origin.as_ref().map(|o| o.kind.clone()),
+                origin_id: origin.as_ref().map(|o| o.id.clone()),
+                origin,
             },
             payload,
             result,
@@ -227,7 +242,14 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
 const VERLAUF: Spalten = Spalten {
     text: &["satz", "rationale"],
     datum: Some("time"),
-    kategorien: &["actor_art", "actor_id", "objekt_art", "objekt_id"],
+    kategorien: &[
+        "actor_art",
+        "actor_id",
+        "objekt_art",
+        "objekt_id",
+        "origin_kind",
+        "origin_id",
+    ],
     sortierbar: &["time", "seq"],
     csv: Some(&[
         "seq",

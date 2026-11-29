@@ -114,6 +114,8 @@ struct Envelope {
     #[serde(default)]
     #[serde(rename = "rationale")]
     begruendung: Option<String>,
+    #[serde(default)]
+    origin: Option<decuma_commands::Origin>,
 }
 
 fn empty() -> Value {
@@ -276,6 +278,7 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
             Envelope {
                 payload: empty(),
                 begruendung: None,
+                origin: None,
             }
         } else {
             serde_json::from_slice(body).map_err(|e| {
@@ -316,6 +319,7 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
             payload: envelope.payload,
             idempotency_key,
             begruendung: envelope.begruendung,
+            origin: envelope.origin,
         };
         match kind {
             Kind::Command => api.exec.execute(call).await,
@@ -366,6 +370,7 @@ pub fn openapi(registry: &Registry) -> Value {
         .with(|s| s.definitions_path = "/components/schemas".into())
         .into_generator();
     let mut paths = Map::new();
+    let origin = g.subschema_for::<decuma_commands::Origin>().to_value();
     for e in registry.iter() {
         let payload = (e.payload_schema)(&mut g);
         let output = (e.output_schema)(&mut g);
@@ -404,7 +409,7 @@ pub fn openapi(registry: &Registry) -> Value {
             },
             "requestBody": { "required": false, "content": { "application/json": { "schema": {
                 "type": "object", "additionalProperties": false,
-                "properties": { "payload": payload, "rationale": { "type": "string", "description": "Why the Actor issues this; stored in the Command-Log." } }
+                "properties": { "payload": payload, "rationale": { "type": "string", "description": "Why the Actor issues this; stored in the Command-Log." }, "origin": origin.clone() }
             } } } },
             "responses": {
                 "200": { "description": "Result", "content": { "application/json": { "schema": output } } },

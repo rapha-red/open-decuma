@@ -117,6 +117,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
                 "agent-beispiel-{}",
                 payload["rows"][0]["amount"].as_str().unwrap()
             )),
+            ..Default::default()
         };
         match agent.command::<_, Value>(befehl, &payload, &opts).await {
             Ok(e) => {

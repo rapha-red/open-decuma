@@ -139,12 +139,26 @@ impl Client {
         begruendung: Option<String>,
         idempotency_key: Option<String>,
     ) -> Result<Value, Problem> {
+        self.call_mit_origin(kind, name, payload, begruendung, idempotency_key, None)
+            .await
+    }
+
+    /// [`Client::call`] with the caller's origin (`{kind, id, display_name}`, docs/sdk.md).
+    pub async fn call_mit_origin(
+        &self,
+        kind: Kind,
+        name: &str,
+        payload: Value,
+        begruendung: Option<String>,
+        idempotency_key: Option<String>,
+        origin: Option<Value>,
+    ) -> Result<Value, Problem> {
         let path = if kind == Kind::Command { "commands" } else { "queries" };
-        let mut req = self.send(
-            self.http
-                .post(format!("{}/v1/{path}/{name}", self.url))
-                .json(&json!({ "payload": payload, "rationale": begruendung })),
-        );
+        let mut body = json!({ "payload": payload, "rationale": begruendung });
+        if let Some(o) = origin {
+            body["origin"] = o;
+        }
+        let mut req = self.send(self.http.post(format!("{}/v1/{path}/{name}", self.url)).json(&body));
         if let Some(k) = idempotency_key {
             req = req.header("idempotency-key", k);
         }

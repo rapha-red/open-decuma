@@ -1551,3 +1551,67 @@ async fn search_keeps_payroll_to_who_sees_it() {
     let r = i.q(&ohne, &m, "search", json!({ "text": nr.to_string() })).await;
     assert!(!funde(&r), "no Lohnjournal without Sieht Lohn: {r}");
 }
+
+/// Origin (od-ext 2): a call over REST carries an origin that is stored with its entry; the
+/// Verlauf shows it, filters by its kind and id, and names a program by the origin's display name
+/// (a person stays "du"); a malformed origin is refused; the chain stays whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_verlauf_shows_and_filters_the_origin_a_caller_set() {
+    let i = start("2026-06-15T09:00:00Z").await;
+    let (t, m) = i.neu("origin@example.com", "juristische_person").await;
+    let mit = |origin: Value| {
+        let (t, m) = (t.clone(), m.clone());
+        let i = &i;
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/commands/cost_center.create", i.url))
+                .bearer_auth(&t)
+                .header("decuma-mandant", &m)
+                .json(&json!({ "payload": { "number": "901", "name": "Shop" }, "origin": origin }))
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let shop = json!({ "kind": "integration", "id": "shop-7", "display_name": "Shop-Anbindung" });
+    let (s, r) = mit(json!({ "kind": "integration", "id": "", "display_name": "x" })).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    assert_eq!(mit(shop.clone()).await.0, 200);
+    // A program of the installation with an origin of its own.
+    i.app
+        .exec
+        .execute(decuma_commands::Call {
+            actor: decuma_commands::Actor::System { name: "import".into() },
+            session: None,
+            address: None,
+            sprache: decuma_commands::Sprache::De,
+            target: decuma_commands::Target::Mandant(decuma_core::MandantId(m.parse().unwrap())),
+            name: "cost_center.create".into(),
+            payload: json!({ "number": "902", "name": "Import" }),
+            idempotency_key: None,
+            begruendung: Some("Import".into()),
+            origin: Some(decuma_commands::Origin {
+                kind: "automation".into(),
+                id: "nachtlauf".into(),
+                display_name: "Nächtlicher Import".into(),
+            }),
+        })
+        .await
+        .unwrap();
+    let liste = |f: Value| i.q(&t, &m, "history.list", json!({ "filter": f }));
+    let v = liste(json!({ "origin_kind": ["integration"] })).await;
+    assert_eq!(v["total"], 1, "{v}");
+    assert_eq!(
+        (&v["rows"][0]["origin"], &v["rows"][0]["actor"]["name"]),
+        (&shop, &json!("du"))
+    );
+    let v = liste(json!({ "origin_id": ["nachtlauf"] })).await;
+    assert_eq!(
+        (v["total"].as_i64(), v["rows"][0]["actor"]["name"].as_str()),
+        (Some(1), Some("Nächtlicher Import")),
+        "{v}"
+    );
+    assert_eq!(i.q(&t, &m, "history.check", json!({})).await["fault"], Value::Null);
+}

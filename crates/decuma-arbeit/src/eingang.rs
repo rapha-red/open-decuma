@@ -355,6 +355,7 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
         }),
         idempotency_key: Some(key.to_string()),
         begruendung: Some("Eingangs-Webhook".into()),
+        origin: None,
     };
     match exec.execute(call).await {
         Ok(v) => axum::Json(v).into_response(),
@@ -897,6 +898,7 @@ pub async fn zustellen(
         }),
         idempotency_key: None,
         begruendung: Some("E-Mail-Empfang".into()),
+        origin: None,
     })
     .await
 }

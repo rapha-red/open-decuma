@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
-use crate::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Target};
+use crate::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, Origin, Scope, Target};
 
 pub const FORMAT_VERSION: u32 = 1;
 
@@ -27,12 +27,13 @@ pub struct Fields<'a> {
     pub result: &'a Value,
     pub freigabeklasse: Option<Freigabeklasse>,
     pub begruendung: Option<&'a str>,
+    pub origin: Option<&'a Origin>,
 }
 
 /// SHA-256 over the RFC 8785 canonical JSON of the entry object.
 pub fn hash(target: Target, seq: i64, f: &Fields, prev: &[u8]) -> Vec<u8> {
     let (_, col, _) = target.sql();
-    let entry = json!({
+    let mut entry = json!({
         "v": FORMAT_VERSION,
         col: target.id(),
         "seq": seq,
@@ -45,6 +46,10 @@ pub fn hash(target: Target, seq: i64, f: &Fields, prev: &[u8]) -> Vec<u8> {
         "begruendung": f.begruendung,
         "prev": hex::encode(prev),
     });
+    // Only when set: an entry without one hashes as before the key existed.
+    if let Some(o) = f.origin {
+        entry["origin"] = json!(o);
+    }
     let canonical = serde_jcs::to_vec(&entry).expect("canonical JSON");
     Sha256::digest(&canonical).to_vec()
 }
@@ -70,8 +75,8 @@ pub(crate) async fn append(
     let h = hash(target, seq, f, &prev);
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into {prefix}command_log
-           ({col}, seq, at, actor, command, payload, result, freigabeklasse, begruendung, idempotency_key, prev_hash, hash)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"
+           ({col}, seq, at, actor, command, payload, result, freigabeklasse, begruendung, idempotency_key, prev_hash, hash, origin)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)"
     )))
     .bind(target.id())
     .bind(seq)
@@ -85,6 +90,7 @@ pub(crate) async fn append(
     .bind(idempotency_key)
     .bind(&prev)
     .bind(&h)
+    .bind(f.origin.map(sqlx::types::Json))
     .execute(&mut *db)
     .await?;
     Ok(seq)
@@ -125,20 +131,21 @@ type Row = (
     Option<String>,
     Vec<u8>,
     Vec<u8>,
+    Option<sqlx::types::Json<Origin>>,
 );
 
 /// Walks the chain of the target and reports the first broken link.
 pub async fn verify(db: &mut PgConnection, target: Target) -> Result<Verification, Error> {
     let (prefix, col, _) = target.sql();
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select seq, at, actor, command, payload, result, freigabeklasse, begruendung, prev_hash, hash
+        "select seq, at, actor, command, payload, result, freigabeklasse, begruendung, prev_hash, hash, origin
          from {prefix}command_log where {col} = $1 order by seq"
     )))
     .bind(target.id())
     .fetch_all(db)
     .await?;
     let mut prev = vec![0u8; 32];
-    for (i, (seq, at, actor, command, payload, result, klasse, begruendung, prev_hash, stored)) in
+    for (i, (seq, at, actor, command, payload, result, klasse, begruendung, prev_hash, stored, origin)) in
         rows.iter().enumerate()
     {
         let fault = |kind| {
@@ -166,6 +173,7 @@ pub async fn verify(db: &mut PgConnection, target: Target) -> Result<Verificatio
             result,
             freigabeklasse,
             begruendung: begruendung.as_deref(),
+            origin: origin.as_ref().map(|o| &o.0),
         };
         if hash(target, *seq, &f, prev_hash) != *stored {
             return fault(FaultKind::Content);

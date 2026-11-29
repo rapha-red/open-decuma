@@ -19,6 +19,7 @@ Each entry is hashed as this JSON object:
 | `freigabeklasse` | `ledger_write`, `filing`, `money`, `external_communication`, `bulk_correction`, `submission`, `administration`, or `null` (exports and Commands of persons) |
 | `begruendung` | string or `null` |
 | `prev` | the hash of the previous entry in lower-case hex; 64 zeros for the first entry |
+| `origin` | only when the caller set one: `{kind, id, display_name}` (strings), who or what the call came from beyond its Actor (an automation, an integration); an entry without an origin has no `origin` key, so its hash is the same as before the key existed |
 
 Amounts are strings (`"100.00"`), never JSON numbers with a fraction. The idempotency key is stored next to the entry and is not hashed.
 

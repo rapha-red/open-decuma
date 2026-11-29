@@ -960,6 +960,7 @@ pub async fn fristen_lauf(exec: &Executor) -> Result<(), Error> {
             payload: json!({}),
             idempotency_key: None,
             begruendung: Some("Fristen-Erinnerung".into()),
+            origin: None,
         };
         let due = exec.query(call(FristenFaellig::NAME)).await;
         if !matches!(&due, Ok(v) if v["count"].as_u64().unwrap_or(0) > 0) {
@@ -976,6 +977,7 @@ pub async fn fristen_lauf(exec: &Executor) -> Result<(), Error> {
                 payload: json!({}),
                 idempotency_key: None,
                 begruendung: Some("Fristen-Erinnerung".into()),
+                origin: None,
             })
             .await;
         if let Err(e) = r {

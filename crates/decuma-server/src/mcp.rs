@@ -169,6 +169,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
         name: &'a str,
         payload: Value,
         begruendung: Option<String>,
+        origin: Option<Value>,
     ) -> BoxFuture<'a, Result<Value, Problem>> {
         Box::pin(async move {
             let s = self.sprache;
@@ -195,6 +196,10 @@ impl decuma_mcp::Ruf for InProzess<'_> {
             } else {
                 scope
             };
+            let origin = origin
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|e| problem(decuma_commands::aus_serde(e)))?;
             let caller = zugang(self.app).mcp(self.headers, scope).await.map_err(problem)?;
             let call = Call {
                 actor: if installation {
@@ -214,6 +219,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
                 payload,
                 idempotency_key: None,
                 begruendung,
+                origin,
             };
             match kind {
                 Kind::Command => self.app.exec.execute(call).await,

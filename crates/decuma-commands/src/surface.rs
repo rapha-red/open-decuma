@@ -228,6 +228,7 @@ impl Command for BefehlPruefen {
                         payload: p.payload,
                         idempotency_key: None,
                         begruendung: p.begruendung,
+                        origin: None,
                     };
                     match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await {
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(

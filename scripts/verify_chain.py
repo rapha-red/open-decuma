@@ -2,7 +2,7 @@
 
 Input: JSON lines on stdin, one stored entry per line, in sequence order, with the fields
   mandant_id or account_id, seq, at, actor, command, payload, result, freigabeklasse,
-  begruendung, prev_hash (hex), hash (hex).
+  begruendung, prev_hash (hex), hash (hex), and origin when the entry has one.
 Output: one line per entry, "<seq> <computed hash hex> ok|<fault>"; exit code 1 at the first fault.
 """
 import hashlib
@@ -43,6 +43,9 @@ def entry_hash(row: dict) -> str:
         "begruendung": row["begruendung"],
         "prev": row["prev_hash"],
     }
+    # Hashed only when the caller set one, so entries without stay as they were.
+    if row.get("origin") is not None:
+        obj["origin"] = row["origin"]
     return hashlib.sha256(canonical(obj)).hexdigest()
 
 

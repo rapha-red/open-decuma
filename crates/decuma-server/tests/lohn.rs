@@ -3137,6 +3137,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
             payload: json!({ "url": format!("http://hook.test:{port}/h"), "events": ["buchung.posted"] }),
             idempotency_key: None,
             begruendung: None,
+            origin: None,
         })
         .await
         .unwrap();
@@ -3158,6 +3159,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         payload,
         idempotency_key: None,
         begruendung: None,
+        origin: None,
     };
     let url = format!("http://hook.test:{port}/h");
     let geteilt = hook

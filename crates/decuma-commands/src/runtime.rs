@@ -39,6 +39,7 @@ impl AgentToolbox {
             payload,
             idempotency_key: key,
             begruendung: rationale,
+            origin: None,
         }
     }
 }

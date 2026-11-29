@@ -6362,6 +6362,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/command.basis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The basis of a proposed Command in the Mandant's records: an active Regel that would issue exactly it, an identical earlier capture a person booked (same Geschäftspartner, Kategorie and Steuersatz), and for a Bankumsatz whether the Abgleich has exactly this one candidate. Read only, within the caller's rights. */
+        post: operations["command.basis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/command.check": {
         parameters: {
             query?: never;
@@ -11120,6 +11137,18 @@ export interface components {
             amount: string | number;
             bank_reference?: string | null;
         };
+        /** @description What the deterministic Abgleich says about a proposed `bank_transaction.assign`. */
+        BankMatch: {
+            /**
+             * Format: uint
+             * @description The candidates of the Bankumsatz by the rules of the Abgleich (none once it is linked).
+             */
+            candidates: number;
+            /** @description The proposal links exactly that candidate, nothing else. */
+            proposal_matches: boolean;
+            /** @description The only candidate, when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links). */
+            single_match?: components["schemas"]["Kandidat"] | null;
+        };
         /**
          * @description Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
          *     the e-mail answers go to.
@@ -11318,6 +11347,20 @@ export interface components {
             employee_id: string;
             /** @description The person's account for the transfer file of the net wages; null removes it. */
             iban?: string | null;
+        };
+        BasisPayload: {
+            /** @description A Mandant Command of the registry. */
+            command: string;
+            /**
+             * @description Its payload, as it would be sent.
+             * @default null
+             */
+            payload?: unknown;
+        };
+        BasisRule: {
+            name: string;
+            /** Format: uuid */
+            rule_id: string;
         };
         Basiszins: {
             /** Format: date */
@@ -12610,6 +12653,20 @@ export interface components {
         Codes: {
             /** @description Shown once; each works once in place of the code of the second factor. */
             codes: string[];
+        };
+        CommandBasis: {
+            /** @description For `bank_transaction.assign`: what the deterministic Abgleich says about it. */
+            bank_match?: components["schemas"]["BankMatch"] | null;
+            /**
+             * @description For `buchung.record`: the latest capture a person booked (or confirmed) with the same
+             *     Geschäftspartner (else Aussteller), the same Kategorien and Steuersätze, not reversed.
+             */
+            precedent?: components["schemas"]["Precedent"] | null;
+            /**
+             * @description An active Regel of the Mandant that issues exactly this Command with this payload, its
+             *     condition holding for the payload's own values.
+             */
+            rule?: components["schemas"]["BasisRule"] | null;
         };
         ContributionEstimate: {
             lines: components["schemas"]["ContributionEstimateLine"][];
@@ -19733,6 +19790,18 @@ export interface components {
              */
             bis?: string | null;
         };
+        /**
+         * @description Who or what a call comes from beyond its Actor, set by the caller (an automation, an
+         *     integration): stored and hashed with the log entry, shown and filtered in the Verlauf.
+         */
+        Origin: {
+            /** @description The name a person reads in the Verlauf, 1 to 120 characters. */
+            display_name: string;
+            /** @description The caller's own id of it, 1 to 200 characters. */
+            id: string;
+            /** @description What kind of caller, 1 to 40 of `a-z`, `0-9` and `_` (for example `automation`, `integration`). */
+            kind: string;
+        };
         PartnerAkte: {
             /** Format: date-time */
             archived_at?: string | null;
@@ -20126,6 +20195,17 @@ export interface components {
             /** Format: uuid */
             open_item_id: string;
             remainder: string | number;
+        };
+        Precedent: {
+            /** Format: uuid */
+            buchung_id?: string | null;
+            /**
+             * Format: int64
+             * @description The entry of the Command-Log (`history.get`).
+             */
+            seq: number;
+            /** Format: date-time */
+            time: string;
         };
         /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
         PrepaidPeriod: "payment" | "supply";
@@ -23474,6 +23554,11 @@ export interface components {
             objekt_art?: string | null;
             /** @description Every object the entry names ("Verlauf dieses Belegs" filters by one of them). */
             objekt_id: string[];
+            /** @description The origin the caller set (an automation, an integration), if any. */
+            origin?: components["schemas"]["Origin"] | null;
+            origin_id?: string | null;
+            /** @description For the filters: the kind and id of the origin. */
+            origin_kind?: string | null;
             payload: unknown;
             rationale?: string | null;
             result: unknown;
@@ -23508,6 +23593,11 @@ export interface components {
             objekt_art?: string | null;
             /** @description Every object the entry names ("Verlauf dieses Belegs" filters by one of them). */
             objekt_id: string[];
+            /** @description The origin the caller set (an automation, an integration), if any. */
+            origin?: components["schemas"]["Origin"] | null;
+            origin_id?: string | null;
+            /** @description For the filters: the kind and id of the origin. */
+            origin_kind?: string | null;
             rationale?: string | null;
             satz: string;
             /** Format: int64 */
@@ -25000,6 +25090,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AnpassenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25040,6 +25131,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UebernehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25080,6 +25172,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinladenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25120,6 +25213,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZugriffId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25160,6 +25254,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechtePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25200,6 +25295,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurLesenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25240,6 +25336,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BerufPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25277,6 +25374,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechtstexteAnnehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25314,6 +25412,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EmailTokenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25351,6 +25450,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurPasswort"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25388,6 +25488,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EmailPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25425,6 +25526,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurPasswort"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25462,6 +25564,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25499,6 +25602,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AccountRegistrierenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25536,6 +25640,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EmailPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25573,6 +25678,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinrichtungEmailPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25610,6 +25716,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZuruecksetzenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25647,6 +25754,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MitCodePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25684,6 +25792,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Code6"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25721,6 +25830,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurPasswort"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25758,6 +25868,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurPasswort"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25795,6 +25906,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DatenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25832,6 +25944,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NutzungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25869,6 +25982,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PasswortAendernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25909,6 +26023,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AndrohungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25949,6 +26064,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Antrag"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -25989,6 +26105,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SchluesselAnlegenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26029,6 +26146,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SchluesselIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26069,6 +26187,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RichtlinieSetzenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26109,6 +26228,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZellePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26149,6 +26269,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FertigstellenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26189,6 +26310,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AnlageNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26229,6 +26351,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbgangPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26269,6 +26392,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NutzungsdauerAendern"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26309,6 +26433,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GrundPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26349,6 +26474,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GrundPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26389,6 +26515,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Schliessung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26429,6 +26556,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BankkontoNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26469,6 +26597,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BankkontoAenderung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26511,6 +26640,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DateiImport"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26551,6 +26681,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SaldoPruefung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26591,6 +26722,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AnfangsdatumFestlegung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26631,6 +26763,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ProfilNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26671,6 +26804,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ProfilAenderung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26713,6 +26847,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbgleichZuordnenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26755,6 +26890,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PassendePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26797,6 +26933,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbgleichKlaerenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26837,6 +26974,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VorgelegtEntscheidung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26879,6 +27017,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Lieferung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26921,6 +27060,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Fetch"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -26961,6 +27101,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MarkPayoutPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27001,6 +27142,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmsatzPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27041,6 +27183,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BuchungstagFestlegung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27083,6 +27226,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmsatzId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27123,6 +27267,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EingangZuordnenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27165,6 +27310,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinliefernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27205,6 +27351,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27245,6 +27392,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZusammenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27285,6 +27433,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ReadAgainPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27327,6 +27476,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KorrekturPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27367,6 +27517,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BescheideIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27407,6 +27558,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErfassenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27447,6 +27599,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BetriebNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27487,6 +27640,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["TaetigkeitPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27527,6 +27681,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MitteilungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27567,6 +27722,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DatevNummernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27607,6 +27763,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BetriebSetTaxIdsPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27649,6 +27806,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KorrigierenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27691,6 +27849,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ManuelleBuchung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27733,6 +27892,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Erfassung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27775,6 +27935,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BuchungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27815,6 +27976,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PartnerId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27855,6 +28017,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GeschaeftspartnerEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27897,6 +28060,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ImportPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27937,6 +28101,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KuenstlerPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -27977,6 +28142,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PartnerBankDetails"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28017,6 +28183,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GeschaeftspartnerEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28057,6 +28224,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PostPrivateUse"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28097,6 +28265,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VorgangPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28137,6 +28306,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErledigenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28179,6 +28349,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EintragNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28221,6 +28392,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EintragId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28261,6 +28433,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KasseNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28303,6 +28476,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Sturz"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28343,6 +28517,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PruefungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28383,6 +28558,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschlussAngabePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28423,6 +28599,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BestaetigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28463,6 +28640,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BestaetigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28503,6 +28681,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelVormerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28543,6 +28722,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KostenstelleId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28583,6 +28763,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KostenstelleNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28623,6 +28804,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KostenstelleId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28663,6 +28845,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DatevExportPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28703,6 +28886,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DauerfristBeendenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28743,6 +28927,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DauerfristVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28783,6 +28968,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DauerfristExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28823,6 +29009,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DauerfristFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28863,6 +29050,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurJahr"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28903,6 +29091,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SteuerbescheinigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28943,6 +29132,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BuchenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -28983,6 +29173,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UnterschriebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29023,6 +29214,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BeschliessenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29063,6 +29255,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnEinstellungen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29103,6 +29296,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29143,6 +29337,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnfallId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29183,6 +29378,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AussetzenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29223,6 +29419,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnfallId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29263,6 +29460,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29303,6 +29501,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnungMarkieren"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29343,6 +29542,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnungSenden"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29383,6 +29583,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29423,6 +29624,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29463,6 +29665,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinspruchPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29503,6 +29706,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RecordPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29543,6 +29747,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EmpfangenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29583,6 +29788,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AdressePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29623,6 +29829,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbsenderPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29663,6 +29870,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ArbeitnehmerNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29703,6 +29911,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Austritt"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29743,6 +29952,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Bankverbindung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29783,6 +29993,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ArbeitnehmerAenderung"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29823,6 +30034,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EroeffnungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29863,6 +30075,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BescheideIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29903,6 +30116,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29943,6 +30157,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinspruchPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -29983,6 +30198,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstBescheidErfassen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30023,6 +30239,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30063,6 +30280,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstMeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30103,6 +30321,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30143,6 +30362,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30183,6 +30403,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30223,6 +30444,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30263,6 +30485,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KursEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30303,6 +30526,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30343,6 +30567,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30383,6 +30608,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30423,6 +30649,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30463,6 +30690,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EingangDateiPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30503,6 +30731,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MeldungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30543,6 +30772,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30583,6 +30813,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30623,6 +30854,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErtragAngabePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30663,6 +30895,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UebermittelnPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30703,6 +30936,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30743,6 +30977,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FragebogenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30783,6 +31018,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GruendungTage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30823,6 +31059,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GesellschafterNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30863,6 +31100,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Angaben"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30903,6 +31141,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GesellschafterlisteFiled"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30943,6 +31182,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Gesellschaftsvertrag"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -30983,6 +31223,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31023,6 +31264,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31063,6 +31305,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31103,6 +31346,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31143,6 +31387,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SetDays"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31185,6 +31430,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31225,6 +31471,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EingangEinstellungen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31265,6 +31512,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31305,6 +31553,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BerichtigungErhaltenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31345,6 +31594,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31387,6 +31637,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PrivatAngabePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31424,6 +31675,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31461,6 +31713,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["TeamAnnehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31501,6 +31754,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinladungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31538,6 +31792,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["TeamRegistrierenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31578,6 +31833,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinladungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31618,6 +31874,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinladungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31658,6 +31915,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31698,6 +31956,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["StornoPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31738,6 +31997,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31778,6 +32038,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31820,6 +32081,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungEinliefern"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31862,6 +32124,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusstellenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31902,6 +32165,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungMarkieren"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31942,6 +32206,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZustimmungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -31982,6 +32247,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungSenden"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32022,6 +32288,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["StornoPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32062,6 +32329,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32102,6 +32370,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AngabenSetzen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32142,6 +32411,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BankUndSteuerSetzen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32182,6 +32452,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BestaetigenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32222,6 +32493,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschlussJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32262,6 +32534,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["OffenlegungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32302,6 +32575,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FeststellungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32342,6 +32616,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusschuettungenVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32382,6 +32657,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusschuettungenExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32422,6 +32698,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusschuettungenFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32462,6 +32739,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZuflussPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32502,6 +32780,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32542,6 +32821,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32582,6 +32862,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32622,6 +32903,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32662,6 +32944,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KontenrahmenWahl"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32702,6 +32985,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KontoNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32742,6 +33026,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KrankenkasseNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32782,6 +33067,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechtsformPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32822,6 +33108,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DarlehenNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32862,6 +33149,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LstaZahlPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32902,6 +33190,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LstaVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32942,6 +33231,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LstaExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -32982,6 +33272,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LstaFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33022,6 +33313,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZeitraumPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33062,6 +33354,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MandantAnlegenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33102,6 +33395,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["NurPasswort"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33142,6 +33436,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33182,6 +33477,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["StammdatenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33222,6 +33518,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33262,6 +33559,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DifferenzPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33302,6 +33600,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegBelegPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33342,6 +33641,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegContactsPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33382,6 +33682,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegDateiPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33422,6 +33723,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegMeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33462,6 +33764,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZeilePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33502,6 +33805,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AnwendenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33542,6 +33846,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegZuordnenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33582,6 +33887,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegAnlegenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33622,6 +33928,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DateiEntfernenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33662,6 +33969,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegZuruecknehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33702,6 +34010,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SaldenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33742,6 +34051,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ChecklistePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33782,6 +34092,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KontoPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33822,6 +34133,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33862,6 +34174,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusBelegPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33902,6 +34215,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BeiseitePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33942,6 +34256,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["HinweisPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -33982,6 +34297,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34022,6 +34338,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GelesenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34059,6 +34376,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BenachrichtigungSetzenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34099,6 +34417,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZustimmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34139,6 +34458,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AufnehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34179,6 +34499,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZuruecklegenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34219,6 +34540,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AngabenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34261,6 +34583,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErlassenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34301,6 +34624,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34341,6 +34665,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34381,6 +34706,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["OrgankreisPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34421,6 +34747,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZugriffId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34463,6 +34790,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VerbindlichkeitPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34505,6 +34833,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZahlungEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34545,6 +34874,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ProviderNew"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34585,6 +34915,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MethodPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34625,6 +34956,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KirchensteuersatzPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34665,6 +34997,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RecordStepPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34705,6 +35038,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnZahlungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34745,6 +35079,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnZahlungZuruecknehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34785,6 +35120,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinstellungenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34825,6 +35161,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MonatPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34865,6 +35202,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbrechnenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34905,6 +35243,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PersonNeu"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34945,6 +35284,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PersonSetIdnrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -34985,6 +35325,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35027,6 +35368,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["StammPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35067,6 +35409,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ProduktId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35107,6 +35450,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ProduktEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35147,6 +35491,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ProduktEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35187,6 +35532,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FesthaltenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35224,6 +35570,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AboPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35261,6 +35608,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PushId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35301,6 +35649,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EingangAntwortPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35341,6 +35690,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RueckfrageId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35381,6 +35731,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AngebotId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35421,6 +35772,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AngebotEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35461,6 +35813,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["StatusPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35501,6 +35854,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AngebotEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35543,6 +35897,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusbuchenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35583,6 +35938,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenBelegPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35623,6 +35979,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenKlaerenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35663,6 +36020,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LaufId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35703,6 +36061,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35743,6 +36102,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenBeendenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35783,6 +36143,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenAusfuehrenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35823,6 +36184,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErgaenzenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35863,6 +36225,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenAendernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35903,6 +36266,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SerieEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35943,6 +36307,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SerieAusfuehrenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -35983,6 +36348,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SerieId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36023,6 +36389,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SerieId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36063,6 +36430,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SerieEingabe"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36103,6 +36471,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ReferenceRateInput"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36143,6 +36512,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AnfragePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36183,6 +36553,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AktivierenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36223,6 +36594,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErneutPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36263,6 +36635,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelAnlegenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36303,6 +36676,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelPausierenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36345,6 +36719,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZuruecknehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36385,6 +36760,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RuecknahmeVormerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36425,6 +36801,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelAendernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36462,6 +36839,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SitzungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36499,6 +36877,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36536,6 +36915,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AnmeldenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36573,6 +36953,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36613,6 +36994,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SonderbereichCancelPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36653,6 +37035,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SonderbereichRecordPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36693,6 +37076,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SvzPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36733,6 +37117,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EingereichtPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36773,6 +37158,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VorbereitenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36813,6 +37199,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinreichungAntwortPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36853,6 +37240,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinreichungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36893,6 +37281,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinreichungAendernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36933,6 +37322,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SvMeldungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -36973,6 +37363,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SvMeldungZuruecknehmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37013,6 +37404,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KeinBescheidPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37053,6 +37445,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbgleichenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37093,6 +37486,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZahlungsplanVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37133,6 +37527,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstimateInputPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37173,6 +37568,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Empfaenger"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37213,6 +37609,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinstellenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37255,6 +37652,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstJahr"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37295,6 +37693,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschnittPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37337,6 +37736,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmbuchenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37377,6 +37777,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErklaerungVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37417,6 +37818,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErklaerungExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37457,6 +37859,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErklaerungFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37497,6 +37900,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErklaerungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37537,6 +37941,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PartnerPruefenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37577,6 +37982,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37617,6 +38023,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37657,6 +38064,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37697,6 +38105,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookAnlegenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37737,6 +38146,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37777,6 +38187,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookPausierenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37817,6 +38228,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37857,6 +38269,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SendenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37897,6 +38310,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WebhookAendernPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37937,6 +38351,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Buchen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -37977,6 +38392,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FestschreibenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38017,6 +38433,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FestschreibenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38057,6 +38474,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BerichtigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38097,6 +38515,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmVermerkenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38137,6 +38556,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmExternPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38177,6 +38597,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmFreigebenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38217,6 +38638,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38332,6 +38754,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38369,6 +38792,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38409,6 +38833,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZugriffId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38449,6 +38874,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38489,6 +38915,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38526,6 +38953,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38563,6 +38991,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38600,6 +39029,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38640,6 +39070,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38680,6 +39111,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38720,6 +39152,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38760,6 +39193,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38800,6 +39234,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38840,6 +39275,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ArtenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38880,6 +39316,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschlussJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38920,6 +39357,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AttentionListPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -38960,6 +39398,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AutomatikListePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39000,6 +39439,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39040,6 +39480,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39080,6 +39521,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39120,6 +39562,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmsatzId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39160,6 +39603,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39200,6 +39644,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BelegId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39240,6 +39685,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39280,6 +39726,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BescheideIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39320,6 +39767,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BescheideIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39360,6 +39808,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39397,6 +39846,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ActivityGuidePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39437,6 +39887,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BuchungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39477,6 +39928,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PartnerId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39517,6 +39969,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KuenstlerLesenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39557,6 +40010,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39597,6 +40051,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EingangVorgangId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39637,6 +40092,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BuchPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39677,6 +40133,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39714,6 +40171,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KategorienPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39754,6 +40212,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KontenplanPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39794,6 +40253,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FeststellungsbeschlussPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39834,6 +40294,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschlussJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39874,6 +40335,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschlussJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39901,6 +40363,47 @@ export interface operations {
             };
         };
     };
+    "command.basis": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["BasisPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandBasis"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "command.check": {
         parameters: {
             query?: never;
@@ -39914,6 +40417,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BefehlPruefenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39954,6 +40458,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -39994,6 +40499,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MonatPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40034,6 +40540,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40074,6 +40581,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DauerfristJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40114,6 +40622,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["OffenlegungVorschlagPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40154,6 +40663,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RahmenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40194,6 +40704,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BescheinigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40234,6 +40745,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SteuerbescheinigungListePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40274,6 +40786,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BeschlussIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40314,6 +40827,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40354,6 +40868,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MahnfallId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40394,6 +40909,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40434,6 +40950,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EbilanzDateiPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40474,6 +40991,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40514,6 +41032,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ListPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40554,6 +41073,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40594,6 +41114,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnBetriebPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40634,6 +41155,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EntgeltbescheinigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40674,6 +41196,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErtragJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40714,6 +41237,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BescheideIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40754,6 +41278,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstJahr"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40794,6 +41319,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstMeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40834,6 +41360,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstMeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40874,6 +41401,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40914,6 +41442,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40954,6 +41483,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -40994,6 +41524,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EreignisHolenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41031,6 +41562,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41071,6 +41603,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KursListePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41111,6 +41644,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41151,6 +41685,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["HashPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41191,6 +41726,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41231,6 +41767,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41271,6 +41808,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FilingGetPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41311,6 +41849,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41351,6 +41890,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41388,6 +41928,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstJahr"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41425,6 +41966,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FormularPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41465,6 +42007,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41505,6 +42048,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FragebogenFilePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41545,6 +42089,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FristenListePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41585,6 +42130,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41625,6 +42171,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["StandPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41665,6 +42212,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41705,6 +42253,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41745,6 +42294,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SeqPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41785,6 +42335,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41825,6 +42376,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GetDays"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41865,6 +42417,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41905,6 +42458,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41945,6 +42499,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -41985,6 +42540,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42025,6 +42581,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42062,6 +42619,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42099,6 +42657,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["CodePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42136,6 +42695,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42173,6 +42733,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["TeamTokenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42213,6 +42774,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42253,6 +42815,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42293,6 +42856,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42333,6 +42897,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42373,6 +42938,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42413,6 +42979,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RechnungspruefungBelegPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42453,6 +43020,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BetriebPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42493,6 +43061,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42533,6 +43102,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LesenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42573,6 +43143,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42613,6 +43184,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZuflussPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42653,6 +43225,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KleinunternehmerJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42693,6 +43266,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42733,6 +43307,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BlattPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42773,6 +43348,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42813,6 +43389,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnkontoPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42853,6 +43430,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["BerechnenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42893,6 +43471,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZeitraumPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42933,6 +43512,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZeitraumPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -42973,6 +43553,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LstaListePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43013,6 +43594,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnVorschlagPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43053,6 +43635,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnsteuerbescheinigungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43093,6 +43676,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43130,6 +43714,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43170,6 +43755,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43210,6 +43796,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43250,6 +43837,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Datum"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43290,6 +43878,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UmstiegIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43330,6 +43919,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43370,6 +43960,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43410,6 +44001,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43450,6 +44042,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43487,6 +44080,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43524,6 +44118,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Anfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43564,6 +44159,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["KalenderPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43604,6 +44200,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PostenId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43644,6 +44241,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43684,6 +44282,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["OpeningEbilanzPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43724,6 +44323,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["OpeningBalanceSheetPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43764,6 +44364,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["JahrMeldungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43804,6 +44405,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43844,6 +44446,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["CalendarPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43884,6 +44487,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ChecklistPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43924,6 +44528,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnZahlungsdateiPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -43964,6 +44569,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MonatPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44004,6 +44610,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["LohnBetriebPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44044,6 +44651,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["UnsupportedPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44084,6 +44692,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DokumentePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44124,6 +44733,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MonatPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44164,6 +44774,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["MonatPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44204,6 +44815,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44244,6 +44856,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["PruefvermerkMeldungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44281,6 +44894,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44321,6 +44935,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AngebotId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44361,6 +44976,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44401,6 +45017,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["FixkostenId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44441,6 +45058,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44481,6 +45099,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SerieId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44521,6 +45140,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44561,6 +45181,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ReferenceRateListPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44601,6 +45222,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44641,6 +45263,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44681,6 +45304,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44721,6 +45345,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44761,6 +45386,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44801,6 +45427,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44841,6 +45468,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Berichtsabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44881,6 +45509,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelVorgangId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44921,6 +45550,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -44961,6 +45591,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45001,6 +45632,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45041,6 +45673,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VorschauPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45081,6 +45714,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["RegelId"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45121,6 +45755,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45161,6 +45796,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["TestenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45198,6 +45834,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["GueltigPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45235,6 +45872,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VersionenPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45275,6 +45913,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45315,6 +45954,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SuchePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45352,6 +45992,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45392,6 +46033,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SonderbereichListPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45429,6 +46071,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["DatumPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45469,6 +46112,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EinreichungIdPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45509,6 +46153,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45549,6 +46194,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["SvMeldungListePayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45589,6 +46235,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45629,6 +46276,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45669,6 +46317,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AusblickPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45709,6 +46358,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZahlungsplanJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45749,6 +46399,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["WirkungPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45789,6 +46440,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["EstJahr"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45829,6 +46481,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45869,6 +46522,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ErklaerungJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45909,6 +46563,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["VoranmeldungszeitraumVorschlagPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45949,6 +46604,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Listenabfrage"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -45989,6 +46645,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -46029,6 +46686,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -46069,6 +46727,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["AbschlussJahrPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -46109,6 +46768,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -46149,6 +46809,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
@@ -46189,6 +46850,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
+                    origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ZmPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;

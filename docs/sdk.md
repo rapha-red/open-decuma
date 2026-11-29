@@ -39,7 +39,7 @@ Every schema of the document has an explicit, stable name (`BefehlPruefung`, `Jo
 
 The result of a Command or query carries `warnings` (`{code, text, next_command?}`) when there are any; they never block, and `next_command` names the Command the text points to, the same in every language. In Rust every method returns `Outcome<T>` (`value` and `warnings`).
 
-Options of a Command call: `rationale` (why; stored in the Command-Log) and `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust).
+Options of a Command call: `rationale` (why; stored in the Command-Log), `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust) and `origin` `{kind, id, display_name}`: what the call comes from beyond the credential (an automation, an integration), stored with the entry, shown as the program's name in the Verlauf and a filter of `history.list` (`origin_kind`, `origin_id`; docs/app-contract.md, Verlauf).
 
 ## Tools: what may I call, would this call work
 

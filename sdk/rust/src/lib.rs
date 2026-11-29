@@ -25,7 +25,7 @@ pub mod types;
 use hmac::{KeyInit, Mac};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// The version of the OpenAPI document this SDK was generated from.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -47,6 +47,8 @@ pub struct Opts {
     pub idempotency_key: Option<String>,
     /// Why the Actor issues this; stored in the Command-Log.
     pub rationale: Option<String>,
+    /// What the call comes from beyond the credential, `{kind, id, display_name}`; shown in the Verlauf.
+    pub origin: Option<Value>,
 }
 
 /// The result of a Command or query with the warnings it carried. A result with a `warnings`
@@ -266,6 +268,9 @@ impl Client {
         let mut body = json!({ "payload": payload });
         if let Some(b) = &opts.rationale {
             body["rationale"] = json!(b);
+        }
+        if let Some(o) = &opts.origin {
+            body["origin"] = o.clone();
         }
         let mut r = self
             .request(reqwest::Method::POST, &format!("/v1/commands/{name}"))

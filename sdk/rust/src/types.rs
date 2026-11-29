@@ -2007,6 +2007,18 @@ pub struct BankEintrag {
     pub bank_reference: Option<String>,
 }
 
+/// What the deterministic Abgleich says about a proposed `bank_transaction.assign`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BankMatch {
+    /// The candidates of the Bankumsatz by the rules of the Abgleich (none once it is linked).
+    pub candidates: u64,
+    /// The proposal links exactly that candidate, nothing else.
+    pub proposal_matches: bool,
+    /// The only candidate, when its amount equals the Bankumsatz (what `bank_transaction.assign_matching` links).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub single_match: Option<Kandidat>,
+}
+
 /// Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
 /// the e-mail answers go to.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -2179,6 +2191,21 @@ pub struct Bankverbindung {
     /// The person's account for the transfer file of the net wages; null removes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BasisPayload {
+    /// A Mandant Command of the registry.
+    pub command: String,
+    /// Its payload, as it would be sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BasisRule {
+    pub name: String,
+    pub rule_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3554,6 +3581,21 @@ pub struct CodeStand {
 pub struct Codes {
     /// Shown once; each works once in place of the code of the second factor.
     pub codes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CommandBasis {
+    /// For `bank_transaction.assign`: what the deterministic Abgleich says about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_match: Option<BankMatch>,
+    /// For `buchung.record`: the latest capture a person booked (or confirmed) with the same
+    /// Geschäftspartner (else Aussteller), the same Kategorien and Steuersätze, not reversed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precedent: Option<Precedent>,
+    /// An active Regel of the Mandant that issues exactly this Command with this payload, its
+    /// condition holding for the payload's own values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<BasisRule>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10753,6 +10795,18 @@ pub struct OrgankreisPayload {
     pub bis: Option<chrono::NaiveDate>,
 }
 
+/// Who or what a call comes from beyond its Actor, set by the caller (an automation, an
+/// integration): stored and hashed with the log entry, shown and filtered in the Verlauf.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Origin {
+    /// The name a person reads in the Verlauf, 1 to 120 characters.
+    pub display_name: String,
+    /// The caller's own id of it, 1 to 200 characters.
+    pub id: String,
+    /// What kind of caller, 1 to 40 of `a-z`, `0-9` and `_` (for example `automation`, `integration`).
+    pub kind: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PartnerAkte {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11179,6 +11233,15 @@ pub struct PostenStand {
     pub amount: rust_decimal::Decimal,
     pub open_item_id: uuid::Uuid,
     pub remainder: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Precedent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    /// The entry of the Command-Log (`history.get`).
+    pub seq: i64,
+    pub time: chrono::DateTime<chrono::Utc>,
 }
 
 /// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
@@ -14647,6 +14710,14 @@ pub struct VerlaufDetail {
     pub objekt_art: Option<String>,
     /// Every object the entry names ("Verlauf dieses Belegs" filters by one of them).
     pub objekt_id: Vec<String>,
+    /// The origin the caller set (an automation, an integration), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_id: Option<String>,
+    /// For the filters: the kind and id of the origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_kind: Option<String>,
     pub payload: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rationale: Option<String>,
@@ -14688,6 +14759,14 @@ pub struct Verlaufseintrag {
     pub objekt_art: Option<String>,
     /// Every object the entry names ("Verlauf dieses Belegs" filters by one of them).
     pub objekt_id: Vec<String>,
+    /// The origin the caller set (an automation, an integration), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_id: Option<String>,
+    /// For the filters: the kind and id of the origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rationale: Option<String>,
     pub satz: String,
@@ -16882,6 +16961,8 @@ pub type ClosingProposalsPayload = AbschlussJahrPayload;
 pub type ClosingProposalsOutput = Vorschlaege;
 pub type ClosingWorkbookPayload = AbschlussJahrPayload;
 pub type ClosingWorkbookOutput = Arbeitsmappe;
+pub type CommandBasisPayload = BasisPayload;
+pub type CommandBasisOutput = CommandBasis;
 pub type CommandCheckPayload = BefehlPruefenPayload;
 pub type CommandCheckOutput = BefehlPruefung;
 pub type ConfirmationListPayload = Listenabfrage;
@@ -20079,6 +20160,10 @@ impl crate::Client {
         payload: &AbschlussJahrPayload,
     ) -> Result<crate::Outcome<Arbeitsmappe>, crate::Error> {
         self.query("closing.workbook", payload).await
+    }
+    /// The basis of a proposed Command in the Mandant's records: an active Regel that would issue exactly it, an identical earlier capture a person booked (same Geschäftspartner, Kategorie and Steuersatz), and for a Bankumsatz whether the Abgleich has exactly this one candidate. Read only, within the caller's rights.
+    pub async fn command_basis(&self, payload: &BasisPayload) -> Result<crate::Outcome<CommandBasis>, crate::Error> {
+        self.query("command.basis", payload).await
     }
     /// Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
     pub async fn command_check(
