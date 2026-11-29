@@ -476,7 +476,7 @@ pub(crate) async fn flag_hold(ctx: &mut Ctx, e: &crate::erfassung::Erfassung) ->
                 .zeilen
                 .iter()
                 .zip(&regeln)
-                .any(|(z, r)| r.as_ref().is_some_and(|r| empfaenger(r)) && z.steuer.is_some_and(|s| !s.is_zero()));
+                .any(|(z, r)| r.as_ref().is_some_and(&empfaenger) && z.steuer.is_some_and(|s| !s.is_zero()));
         if gezahlt_offen {
             return Ok(Some(hold_paid()));
         }
