@@ -347,6 +347,39 @@ fn unfit(field: &str) -> Error {
     .next_de("Antworte mit einer der Möglichkeiten oder mit einem passenden Wert (ein Datum, ein Betrag).")
 }
 
+/// A flag that decides whether or where an amount is declared holds the case like a gating finding
+/// (ADR 0039): no `case.ready`, so no Regel and no decision port acts on it. A tax shown without
+/// basis decides whether a Vorsteuer is declared (§ 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG); a
+/// Beleg that is no invoice, or describes the service too vaguely, whether a Vorsteuer is
+/// deductible (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2, § 14 Abs. 4 UStG); a picture differing from the
+/// data, which amounts; a useful life, the year of the expense. Paid and handwritten only point out.
+pub fn flag_gates(c: FlagCode) -> bool {
+    !matches!(c, FlagCode::AlreadyPaid | FlagCode::HandwrittenAddition)
+}
+
+/// The flags of a reading outcome (beside the fields or beside its question).
+pub fn flags_of(o: &ReadingOutcome) -> Vec<FlagCode> {
+    match o {
+        ReadingOutcome::Flagged { flags } => flags.iter().map(|f| f.code).collect(),
+        ReadingOutcome::Question(q) => q.flags.iter().map(|f| f.code).collect(),
+        _ => vec![],
+    }
+}
+
+/// The flags of the last reading of a Beleg, as committed (Event `beleg.reading_outcome`).
+pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagCode>, Error> {
+    let o: Option<Value> = sqlx::query_scalar(
+        "select payload->'outcome' from event where type = 'beleg.reading_outcome' and payload->>'beleg_id' = $1::text
+         order by seq desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(o.and_then(|o| serde_json::from_value::<ReadingOutcome>(o).ok())
+        .map(|o| flags_of(&o))
+        .unwrap_or_default())
+}
+
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Hint {
@@ -912,7 +945,8 @@ pub(crate) async fn answer(
     let (gesperrt, kein_vorschlag) = apply(ctx, &mut felder).await?;
     let begruendung = ctx.begruendung().map(str::to_owned);
     crate::eingang::belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?;
-    crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag).await?;
+    let flags = stored_flags(ctx, beleg).await?;
+    crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag, &flags).await?;
     // The choice shapes the Vorschlag: waiting books without Vorsteuer until the corrected invoice
     // (incoming_invoice.receive_amendment); without Vorsteuer for good books the gross amount.
     if bezug["question_kind"] == json!(QuestionKind::MissingSupplyDate) {

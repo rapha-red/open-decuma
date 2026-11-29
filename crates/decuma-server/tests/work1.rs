@@ -1113,6 +1113,121 @@ async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats
     i.ende().await;
 }
 
+/// A Kleinunternehmer gets the Kategorie proposal too (EX-021, EX-050): without Vorsteuer, the gross
+/// amount is the expense (kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Vorsteuer, § 15 UStG";
+/// § 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG).
+#[tokio::test]
+async fn a_kleinunternehmer_gets_the_proposal_without_vorsteuer() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("ku-vorschlag@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
+    let b = i.beleg_ohne_kategorie(&t, &m, "KU-1").await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["state"], "vorgeschlagen", "{v}");
+    let z = &v["proposal"]["erfassung"]["belegdaten"]["rows"][0];
+    assert_eq!(
+        (
+            z["category"].as_str(),
+            z["steuerschluessel"].as_str(),
+            z["brutto"].as_str(),
+            z["steuer"].is_null()
+        ),
+        (Some("buerobedarf"), Some("VST_KEINE"), Some("119.00"), true),
+        "{v}"
+    );
+    let gebucht = i.ok(&t, &m, "buchung.record", v["proposal"]["erfassung"].clone()).await;
+    assert!(gebucht["buchung_id"].is_string(), "{gebucht}");
+    i.ende().await;
+}
+
+/// A reading flag that decides whether an amount is declared holds the proposal (ADR 0039; EX-011):
+/// an Irish issuer showing German tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
+/// "Rückfragen bei einer Rechnung aus dem Ausland"; catalog ustva-rc-falscher-ausweis-001/-002)
+/// gets no Vorsteuer proposal, from the decision port or from a Kategorie the reader put on the
+/// line; no `case.ready`; the person picks among the § 13b / Erwerb Kategorien, which book
+/// RC_EU_19 on the net amount while unpaid and refuse once the shown tax is paid (base open).
+#[tokio::test]
+async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteuer() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("steuerausweis@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = |n: &str, kategorie: Option<&str>| {
+        let mut z =
+            json!({ "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") });
+        if let Some(k) = kategorie {
+            z["kategorie"] = f(k);
+        }
+        json!({ "belegart": f("rechnung"), "aussteller": f("Beispiel Software Ltd."), "issuer_ust_idnr": f("IE1234567AB"), // leakguard: allow
+            "belegdatum": f("2026-03-31"), "leistungsdatum": f("2026-03-31"), "rechnungsnummer": f(n),
+            "brutto": f("1190.00"), "leistung": f("Software licence March 2026"), "zeilen": [z] })
+    };
+    let flagged: decuma_ports::ReadingOutcome =
+        serde_json::from_value(json!({ "outcome": "flagged", "flags": [{ "code": "tax_shown_without_basis" }] }))
+            .unwrap();
+    let mut held = vec![];
+    for (n, kategorie) in [("BS-1", None), ("BS-2", Some("software_inland"))] {
+        i.entscheidung.danach(antwort(&[("software_inland", 0.97)]));
+        let bytes = pdf(n);
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
+        i.fake.outcome(&hash, flagged.clone());
+        let b = i.beleg_gelesen(&t, &m, n, felder(n, kategorie)).await;
+        let v = i.vorgang(&t, &m, &b).await;
+        assert!(v["proposal"].is_null(), "{n}: no Vorschlag from the shown tax: {v}");
+        assert_eq!(v["state"], "rueckfrage", "{n}: {v}");
+        let mut db = i.admin().await;
+        let bereit: i64 =
+            sqlx::query_scalar("select count(*) from event where type = 'case.ready' and payload->>'beleg_id' = $1")
+                .bind(b["beleg_id"].as_str().unwrap())
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(bereit, 0, "{n}: held, no Regel and no decision acts");
+        let r = &v["questions"][0];
+        assert_eq!(r["kind"], "kategorie_waehlen", "{v}");
+        let mut codes_r: Vec<&str> = r["antworten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["code"].as_str().unwrap())
+            .collect();
+        codes_r.sort();
+        assert_eq!(
+            codes_r,
+            ["plattform_eu", "software_eu", "wareneinkauf_eu", "werbung_eu"],
+            "{v}"
+        );
+        held.push((b.clone(), v));
+    }
+    assert!(i.entscheidung.gefragt().is_empty(), "the decision port is not asked");
+    // The person's Kategorie: § 13b on the net amount while unpaid, no Vorsteuer from the shown tax.
+    let (b, v) = &held[0];
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }),
+        )
+        .await;
+    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    let v = i.vorgang(&t, &m, b).await;
+    let e = v["proposal"]["erfassung"].clone();
+    let gebucht = i.ok(&t, &m, "buchung.record", e.clone()).await;
+    let g = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": gebucht["buchung_id"] }))
+        .await;
+    let s = g.to_string();
+    assert!(s.contains("RC_EU_19") && !s.contains("VST_19"), "{g}");
+    i.ende().await;
+}
+
 /// Two uncertain lines are one question (one open question per Beleg, #132): one choice per line
 /// with its closed set and the preselected Kategorie; the answer gives each line as an input.
 #[tokio::test]

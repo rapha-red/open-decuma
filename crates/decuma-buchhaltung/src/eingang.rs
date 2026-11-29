@@ -916,7 +916,7 @@ impl Command for Einliefern {
             let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
             belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
             if let Some(v) = vorgang {
-                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?;
+                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &[]).await?;
             }
             belegdaten = verlauf(ctx, beleg).await?.into_iter().next();
         } else if let Ok(port) = ctx.services.get::<Lesung>() {
@@ -1052,6 +1052,7 @@ pub(crate) async fn mit_port_lesen(
     }
     use crate::reading::ReadingOutcome as O;
     let outcome = outcome.unwrap_or_default();
+    let flags = crate::reading::flags_of(&outcome);
     match &outcome {
         O::NotABeleg { reason } => {
             ctx.warn(
@@ -1102,7 +1103,7 @@ pub(crate) async fn mit_port_lesen(
             O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
                 // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
                 // books it the way the answer says.
-                abschliessen(ctx, beleg, v, &felder, true, kein_vorschlag).await?;
+                abschliessen(ctx, beleg, v, &felder, true, kein_vorschlag, &flags).await?;
                 let wer = felder.empfaenger.as_ref().map(|x| x.wert.clone());
                 let (frage_de, frage_en) = match &wer {
                     Some(w) => (
@@ -1132,7 +1133,7 @@ pub(crate) async fn mit_port_lesen(
                     crate::reading::QuestionKind::MissingSupplyDate | crate::reading::QuestionKind::SupplyDate
                 ) && ohne_vorsteuer =>
             {
-                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?
+                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &flags).await?
             }
             O::Question(q) => {
                 // The case waits for the answer; it continues from there (reading::answer).
@@ -1140,7 +1141,7 @@ pub(crate) async fn mit_port_lesen(
                 crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
             }
             _ => {
-                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag).await?;
+                abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &flags).await?;
                 if felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) {
                     gutschrift_fragen(ctx, v, beleg, &felder).await?;
                 }
@@ -1334,7 +1335,10 @@ pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mu
 /// After the Belegdaten of a reading (port, structured E-Rechnung, or a person's answer to a
 /// reading question) were written: the Vorschlag (none when `kein_vorschlag`: an own invoice, a
 /// Mahnung, a credit note), the state, the duplicate by content, and `case.ready` unless a check
-/// holds the case for the person (`gesperrt`, ADR 0039) or a duplicate opened its Rückfrage.
+/// holds the case for the person (`gesperrt`, ADR 0039; also a gating flag of the reading,
+/// `reading::flag_gates`) or a duplicate opened its Rückfrage. A tax shown without basis gets no
+/// Vorschlag from the reading, whose tax would be Vorsteuer: an issuer from another EU state asks
+/// for the Kategorie among the § 13b and Erwerb ones (kategorie_vorschlag::steuerschuld_fragen).
 pub(crate) async fn abschliessen(
     ctx: &mut Ctx,
     beleg: Uuid,
@@ -1342,22 +1346,18 @@ pub(crate) async fn abschliessen(
     felder: &Felder,
     gesperrt: bool,
     kein_vorschlag: bool,
+    flags: &[crate::reading::FlagCode],
 ) -> Result<(), Error> {
+    let ohne_grundlage = !kein_vorschlag && flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis);
+    let gesperrt = gesperrt || flags.iter().any(|c| crate::reading::flag_gates(*c));
     let vorschlag = if kein_vorschlag {
         einnahme_vorschlag(ctx, beleg, felder).await?
+    } else if ohne_grundlage {
+        None
     } else {
         let mut vs = vorschlag_aus(beleg, felder);
-        // A Kleinunternehmer has no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG; kb
-        // umsatzsteuer/kleinunternehmer-19-ustg.md, "Vorsteuer, § 15 UStG"): a tax the invoice
-        // shows is part of the expense.
-        if let (Some(v), Some(d)) = (vs.as_mut(), felder.belegdatum.as_ref())
-            && crate::regeln::status(ctx, d.wert).await?.kleinunternehmer
-            && felder
-                .zeilen
-                .iter()
-                .any(|z| z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO))
-        {
-            crate::reading::without_vorsteuer(&mut v.erfassung);
+        if let Some(v) = vs.as_mut() {
+            ohne_vorsteuer_fuer_ku(ctx, felder, v).await?;
         }
         vs
     };
@@ -1373,10 +1373,29 @@ pub(crate) async fn abschliessen(
         None => "gelesen",
     };
     zustand_setzen(ctx, v, zustand).await?;
+    if ohne_grundlage {
+        crate::kategorie_vorschlag::steuerschuld_fragen(ctx, v, felder).await?;
+    }
     if let Some(andere) = inhaltsdublette(ctx, beleg, felder).await? {
         rueckfrage_dublette(ctx, v, andere).await?;
     } else if !gesperrt {
         ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
+    }
+    Ok(())
+}
+
+/// A Kleinunternehmer has no Vorsteuerabzug (§ 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG; kb
+/// umsatzsteuer/kleinunternehmer-19-ustg.md, "Vorsteuer, § 15 UStG"): a tax the invoice shows is
+/// part of the expense, the gross amount is booked with VST_KEINE.
+pub(crate) async fn ohne_vorsteuer_fuer_ku(ctx: &mut Ctx, felder: &Felder, v: &mut Vorschlag) -> Result<(), Error> {
+    if let Some(d) = felder.belegdatum.as_ref()
+        && crate::regeln::status(ctx, d.wert).await?.kleinunternehmer
+        && felder
+            .zeilen
+            .iter()
+            .any(|z| z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO))
+    {
+        crate::reading::without_vorsteuer(&mut v.erfassung);
     }
     Ok(())
 }
