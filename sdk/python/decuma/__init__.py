@@ -128,13 +128,22 @@ class Decuma(Methods):
             raise Problem(e.code, problem) from None
 
     def _call(
-        self, kind: str, name: str, payload: Any, headers: dict[str, str], rationale: str | None = None, origin: Any = None
+        self,
+        kind: str,
+        name: str,
+        payload: Any,
+        headers: dict[str, str],
+        rationale: str | None = None,
+        origin: Any = None,
+        dry_run: bool = False,
     ) -> Any:
         body: dict[str, Any] = {"payload": payload if payload is not None else {}}
         if rationale:
             body["rationale"] = rationale
         if origin:
             body["origin"] = origin
+        if dry_run:
+            body["dry_run"] = True
         text = self._send("POST", f"/v1/{kind}/{name}", body, headers)
         return json.loads(text, parse_float=Decimal) if text else None
 
@@ -150,6 +159,21 @@ class Decuma(Methods):
         """Any Command by name; the generated methods call this. `origin` is `{kind, id, display_name}`."""
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
         return self._call("commands", name, payload, headers, rationale, origin)
+
+    def dry_run(
+        self,
+        name: str,
+        payload: Any = None,
+        *,
+        idempotency_key: str | None = None,
+        rationale: str | None = None,
+        origin: Any = None,
+    ) -> Any:
+        """The dry run of a Command (docs/sdk.md): its checks and its handler, rolled back. Returns a
+        `BefehlPruefung`: `result`, the refusal's `code`, `detail` and `next_step`, and `output`, what
+        executing would return."""
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
+        return self._call("commands", name, payload, headers, rationale, origin, dry_run=True)
 
     def query(self, name: str, payload: Any = None) -> Any:
         """Any query by name; the generated methods call this."""

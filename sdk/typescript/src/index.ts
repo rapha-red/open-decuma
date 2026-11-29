@@ -123,11 +123,12 @@ export class Decuma {
     return res
   }
 
-  private async call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: CommandOptions = {}) {
+  private async call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: CommandOptions = {}, dryRun = false) {
     const extra: Record<string, string> = opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}
     const body: Record<string, unknown> = { payload: payload ?? {} }
     if (opts.rationale) body.rationale = opts.rationale
     if (opts.origin) body.origin = opts.origin
+    if (dryRun) body.dry_run = true
     const text = await (await this.send('POST', `/v1/${kind}/${name}`, body, extra)).text()
     return text ? JSON.parse(text) : null
   }
@@ -138,6 +139,14 @@ export class Decuma {
     ...[payload, opts]: Args<Payload<CmdOp<N>>, CommandOptions>
   ): Promise<Result<CmdOp<N>> & { warnings?: Warning[] }> {
     return this.call('commands', name, payload, opts)
+  }
+
+  /** The dry run of a Command (docs/sdk.md): its checks and its handler, rolled back; `output` is what executing would return. */
+  dryRun<N extends CommandName>(
+    name: N,
+    ...[payload, opts]: Args<Payload<CmdOp<N>>, CommandOptions>
+  ): Promise<Schemas['BefehlPruefung']> {
+    return this.call('commands', name, payload, opts, true)
   }
 
   /** A query by name; the result carries `warnings` when there are any. */

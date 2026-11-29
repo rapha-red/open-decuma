@@ -258,13 +258,13 @@ impl Client {
         })))
     }
 
-    /// Any Command by name; the generated methods call this.
-    pub async fn command<P: Serialize, R: DeserializeOwned>(
+    fn command_request<P: Serialize>(
         &self,
         name: &str,
         payload: &P,
         opts: &Opts,
-    ) -> Result<Outcome<R>, Error> {
+        dry_run: bool,
+    ) -> reqwest::RequestBuilder {
         let mut body = json!({ "payload": payload });
         if let Some(b) = &opts.rationale {
             body["rationale"] = json!(b);
@@ -272,13 +272,43 @@ impl Client {
         if let Some(o) = &opts.origin {
             body["origin"] = o.clone();
         }
+        if dry_run {
+            body["dry_run"] = json!(true);
+        }
         let mut r = self
             .request(reqwest::Method::POST, &format!("/v1/commands/{name}"))
             .json(&body);
         if let Some(k) = &opts.idempotency_key {
             r = r.header("Idempotency-Key", k);
         }
-        Ok(Self::send(r).await?.json().await?)
+        r
+    }
+
+    /// Any Command by name; the generated methods call this.
+    pub async fn command<P: Serialize, R: DeserializeOwned>(
+        &self,
+        name: &str,
+        payload: &P,
+        opts: &Opts,
+    ) -> Result<Outcome<R>, Error> {
+        Ok(Self::send(self.command_request(name, payload, opts, false))
+            .await?
+            .json()
+            .await?)
+    }
+
+    /// The dry run of a Command (docs/sdk.md): its checks and its handler, rolled back; `output` is
+    /// what executing would return, `result` `Abgelehnt` with `code` and `next_step` a refusal.
+    pub async fn dry_run<P: Serialize>(
+        &self,
+        name: &str,
+        payload: &P,
+        opts: &Opts,
+    ) -> Result<types::BefehlPruefung, Error> {
+        Ok(Self::send(self.command_request(name, payload, opts, true))
+            .await?
+            .json()
+            .await?)
     }
 
     /// Any query by name; the generated methods call this.

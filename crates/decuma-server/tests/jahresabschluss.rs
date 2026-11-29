@@ -1342,3 +1342,74 @@ async fn the_days_of_the_supply_without_vorsteuer_are_one_list_before_the_close(
     assert_eq!(l[0]["stand"], "hinweis", "{l:?}");
     assert!(l[0]["posten"].to_string().contains("folgende Geschäftsjahr"), "{l:?}");
 }
+
+/// The dry run of a Command (`dry_run: true`, od-ext tools point 1): the handler runs in a transaction that is
+/// rolled back. A Buchung in the locked 2026 shows the handler's refusal with its next step (command.check cannot
+/// see it); one in 2027 shows what executing returns; an invitation is not mailed; and nothing stays: rows, the
+/// head of the chain, Events and attempts are as before.
+#[tokio::test]
+async fn dry_run_shows_the_handler_and_keeps_nothing() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = gesperrt_2026(&i).await;
+    let mid = decuma_core::MandantId(m.parse().unwrap());
+    let stand = || async {
+        let mut tx = decuma_commands::begin(&i.app.exec.pool, decuma_commands::Target::Mandant(mid))
+            .await
+            .unwrap();
+        let mut n = vec![];
+        for sql in [
+            "select count(*) from buchung",
+            "select coalesce(max(seq), 0) from command_log",
+            "select count(*) from event",
+            "select count(*) from command_attempt",
+            "select count(*) from einladung",
+        ] {
+            n.push(sqlx::query_scalar::<_, i64>(sql).fetch_one(&mut *tx).await.unwrap());
+        }
+        n
+    };
+    let post = i.app.exec.services.get::<decuma_ports::Sammler>().unwrap();
+    let (vorher, mails) = (stand().await, post.liste().len());
+    let dry = |name: &'static str, p: Value| {
+        let (i, t, m) = (&i, t.clone(), m.clone());
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/commands/{name}", i.url))
+                .bearer_auth(&t)
+                .header("decuma-mandant", &m)
+                .header("accept-language", "en")
+                .json(&json!({ "payload": p, "dry_run": true }))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(r.status(), 200);
+            r.json::<Value>().await.unwrap()
+        }
+    };
+    let buchung = |datum: &str| {
+        json!({ "date": datum, "text": "Muster", "rows": [
+            { "konto": "1800", "side": "debit", "amount": "100.00" },
+            { "konto": "4400", "side": "credit", "amount": "100.00" }],
+            "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Muster" } })
+    };
+    let r = dry("buchung.post", buchung("2026-12-01")).await;
+    assert_eq!(
+        (r["result"].as_str(), r["code"].as_str()),
+        (Some("abgelehnt"), Some("conflict")),
+        "{r}"
+    );
+    assert!(r["next_step"].as_str().unwrap().contains("year.start_amendment"), "{r}");
+    assert!(r.get("output").is_none(), "{r}");
+    let r = dry("buchung.post", buchung("2027-02-12")).await;
+    assert_eq!(r["result"], "ausfuehrbar", "{r}");
+    assert!(r["output"]["buchung_id"].is_string(), "{r}");
+    let r = dry("access.invite", json!({ "email": "probe@example.com" })).await;
+    assert_eq!(r["result"], "ausfuehrbar", "{r}");
+    assert_eq!(r["output"]["link"], "[secret]", "a dry run's link never existed: {r}");
+    assert_eq!(
+        (stand().await, post.liste().len()),
+        (vorher, mails),
+        "nothing stays, nothing is mailed"
+    );
+}

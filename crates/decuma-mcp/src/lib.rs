@@ -37,6 +37,7 @@ pub trait Ruf: Sync {
         payload: Value,
         begruendung: Option<String>,
         origin: Option<Value>,
+        dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>>;
 }
 
@@ -48,8 +49,9 @@ impl Ruf for Client {
         payload: Value,
         begruendung: Option<String>,
         origin: Option<Value>,
+        dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>> {
-        Box::pin(self.call_mit_origin(kind, name, payload, begruendung, None, origin))
+        Box::pin(self.call_mit_origin(kind, name, payload, begruendung, None, origin, dry_run))
     }
 }
 
@@ -94,6 +96,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
                     json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the history (Command-Log)." });
                 required = json!(["payload", "rationale"]);
                 properties["origin"] = inline_schema(|g| g.subschema_for::<decuma_commands::Origin>());
+                properties["dry_run"] = json!({ "type": "boolean", "description": "Dry run: run the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent. The answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return." });
             }
             json!({
                 "name": tool_name(e.name),
@@ -108,7 +111,10 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
 }
 
 async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
-    match ruf.rufen(Kind::Query, "access.commands", json!({}), None, None).await {
+    match ruf
+        .rufen(Kind::Query, "access.commands", json!({}), None, None, false)
+        .await
+    {
         Ok(v) => Ok(serde_json::from_value(v).map_err(|e| e.to_string())?),
         Err(p) => Err(format!("{}: {}", p.code, p.detail)),
     }
@@ -220,11 +226,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     let args = &params["arguments"];
     if let Some(fremd) = args.as_object().and_then(|a| {
         a.keys()
-            .find(|k| !["payload", "rationale", "origin"].contains(&k.as_str()))
+            .find(|k| !["payload", "rationale", "origin", "dry_run"].contains(&k.as_str()))
     }) {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("unknown argument {fremd} of {}: the arguments are payload, rationale and origin", entry.name),
+            "detail": format!("unknown argument {fremd} of {}: the arguments are payload, rationale, origin and dry_run", entry.name),
             "next_step": format!("Put the fields of {} under payload, as the tool's input schema shows.", entry.name)
         }));
     }
@@ -243,7 +249,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         }));
     }
     let origin = args.get("origin").filter(|o| !o.is_null()).cloned();
-    match ruf.rufen(entry.kind, entry.name, payload, begruendung, origin).await {
+    let dry_run = entry.kind == Kind::Command && args["dry_run"].as_bool() == Some(true);
+    match ruf
+        .rufen(entry.kind, entry.name, payload, begruendung, origin, dry_run)
+        .await
+    {
         Ok(v) => json!({
             "content": [{ "type": "text", "text": v.to_string() }],
             "structuredContent": { "result": v },

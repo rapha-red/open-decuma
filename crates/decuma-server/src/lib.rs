@@ -11,7 +11,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use decuma_api::{Api, Authenticate};
-use decuma_commands::{Actor, Call, Entry, Executor, Flag, Policy, Registry, Services, Target};
+use decuma_commands::{Actor, Call, DryRunServices, Entry, Executor, Flag, Policy, Registry, Services, Target};
 use decuma_core::{AccountId, MandantId, Uuid};
 use decuma_core::{Clock, SettableClock};
 use decuma_mandant::mandant::ObjekteLoeschen;
@@ -310,6 +310,65 @@ impl Clock for SystemClock {
     }
 }
 
+/// The services of a dry run (`dry_run: true`): mail is accepted and not sent, a transmission is
+/// handed over as by hand and not sent, and the ports that ask a provider (reading, decision,
+/// Hinweise, bank, USt-IdNr. confirmation) are taken away, so the handler answers as without
+/// one. Everything else (storage reads, settings, the clock zone) stays.
+pub fn dry_run_services(s: &Services) -> Services {
+    struct Ungesendet(bool);
+    impl Post for Ungesendet {
+        fn zustellt(&self) -> bool {
+            self.0
+        }
+        fn senden<'a>(&'a self, _: &'a decuma_ports::Nachricht) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    struct NichtGesendet(Arc<dyn Uebermittlungsweg>);
+    impl Uebermittlungsweg for NichtGesendet {
+        fn name(&self) -> &'static str {
+            self.0.name()
+        }
+        fn bezeichnung(&self) -> &'static str {
+            self.0.bezeichnung()
+        }
+        fn meldungsarten(&self) -> &'static [&'static str] {
+            self.0.meldungsarten()
+        }
+        fn pruefen<'a>(&'a self, stand: &'a serde_json::Value) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
+            self.0.pruefen(stand)
+        }
+        fn senden<'a>(
+            &'a self,
+            _: &'a serde_json::Value,
+            eingabeblatt: &'a serde_json::Value,
+        ) -> decuma_ports::BoxFuture<'a, decuma_ports::Sendung> {
+            Box::pin(async move {
+                decuma_ports::Sendung::Begonnen {
+                    protokoll: eingabeblatt.clone(),
+                }
+            })
+        }
+    }
+    let mut d = s
+        .clone()
+        .without::<Lesung>()
+        .without::<decuma_ports::Entscheidung>()
+        .without::<decuma_ports::Hinweisquelle>()
+        .without::<decuma_ports::bank::Bank>()
+        .without::<decuma_ports::UstIdPruefung>();
+    if let Ok(p) = s.get::<Postausgang>() {
+        d = d.with(Postausgang(Arc::new(Ungesendet(p.0.zustellt()))));
+    }
+    if let Ok(w) = s.get::<Uebermittlungswege>() {
+        let wege =
+            w.0.iter()
+                .map(|w| Arc::new(NichtGesendet(w.clone())) as Arc<dyn Uebermittlungsweg>);
+        d = d.with(Uebermittlungswege(wege.collect()));
+    }
+    d
+}
+
 #[derive(Clone)]
 pub struct App {
     pub exec: Executor,
@@ -325,6 +384,11 @@ impl App {
         policy: Arc<dyn Policy>,
         services: Services,
     ) -> Self {
+        // The dry run's ports, unless the installation brought its own (docs/ports.md).
+        let services = match services.get::<DryRunServices>() {
+            Ok(_) => services,
+            Err(_) => services.with(DryRunServices(dry_run_services)),
+        };
         let exec = Executor {
             registry: Arc::new(registry),
             pool: db,

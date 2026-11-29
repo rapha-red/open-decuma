@@ -139,11 +139,13 @@ impl Client {
         begruendung: Option<String>,
         idempotency_key: Option<String>,
     ) -> Result<Value, Problem> {
-        self.call_mit_origin(kind, name, payload, begruendung, idempotency_key, None)
+        self.call_mit_origin(kind, name, payload, begruendung, idempotency_key, None, false)
             .await
     }
 
-    /// [`Client::call`] with the caller's origin (`{kind, id, display_name}`, docs/sdk.md).
+    /// [`Client::call`] with the caller's origin (`{kind, id, display_name}`, docs/sdk.md) and, for
+    /// a Command, as its dry run.
+    #[allow(clippy::too_many_arguments)]
     pub async fn call_mit_origin(
         &self,
         kind: Kind,
@@ -152,11 +154,15 @@ impl Client {
         begruendung: Option<String>,
         idempotency_key: Option<String>,
         origin: Option<Value>,
+        dry_run: bool,
     ) -> Result<Value, Problem> {
         let path = if kind == Kind::Command { "commands" } else { "queries" };
         let mut body = json!({ "payload": payload, "rationale": begruendung });
         if let Some(o) = origin {
             body["origin"] = o;
+        }
+        if dry_run {
+            body["dry_run"] = json!(true);
         }
         let mut req = self.send(self.http.post(format!("{}/v1/{path}/{name}", self.url)).json(&body));
         if let Some(k) = idempotency_key {
@@ -200,6 +206,7 @@ const RESERVED: &[&str] = &[
     "payload-file",
     "rationale",
     "idempotency-key",
+    "dry-run",
     "mandant",
     "output",
     "url",
@@ -345,6 +352,14 @@ pub fn subcommands(registry: &Registry) -> Vec<clap::Command> {
                         .long("rationale")
                         .help("Why you issue this Command; stored in the history (Command-Log)"),
                 );
+                if e.scope != Scope::Installation && !e.public {
+                    cmd = cmd.arg(
+                        Arg::new("dry-run")
+                            .long("dry-run")
+                            .action(clap::ArgAction::SetTrue)
+                            .help("Run the checks and the handler, then roll back: nothing is kept, logged or sent"),
+                    );
+                }
             }
             if e.idempotent {
                 cmd = cmd.arg(
@@ -470,7 +485,11 @@ pub async fn run(registry: &Registry, name: &str, m: &ArgMatches, token: Option<
     client.sprache = sprache_aus_lang();
     let begruendung = m.try_get_one::<String>("rationale").ok().flatten().cloned();
     let key = m.try_get_one::<String>("idempotency-key").ok().flatten().cloned();
-    match client.call(entry.kind, name, payload, begruendung, key).await {
+    let dry_run = m.try_get_one::<bool>("dry-run").ok().flatten() == Some(&true);
+    match client
+        .call_mit_origin(entry.kind, name, payload, begruendung, key, None, dry_run)
+        .await
+    {
         Ok(mut v) => {
             if let Some(pfad) = m.try_get_one::<String>("out").ok().flatten() {
                 use base64::Engine;

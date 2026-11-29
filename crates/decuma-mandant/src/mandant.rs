@@ -2181,8 +2181,10 @@ pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> 
         .bind(mandant.to_string())
         .execute(ctx.db())
         .await?;
-    let objekte = ctx.services.get::<ObjekteLoeschen>()?;
-    (objekte.0)(mandant).await?;
+    if !ctx.dry_run {
+        let objekte = ctx.services.get::<ObjekteLoeschen>()?;
+        (objekte.0)(mandant).await?;
+    }
     let tombstone: Uuid = sqlx::query_scalar("select decuma_delete('mandant', $1, $2, $3)")
         .bind(mandant.0)
         .bind(serde_json::to_string(&ctx.actor).map_err(internal)?)

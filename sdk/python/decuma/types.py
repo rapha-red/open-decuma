@@ -1343,6 +1343,7 @@ class BefehlPruefung(TypedDict):
     code: NotRequired[str | None]
     detail: NotRequired[str | None]
     next_step: NotRequired[str | None]
+    output: NotRequired[Any]
     result: BefehlPruefenErgebnis
 
 

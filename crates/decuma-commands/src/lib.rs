@@ -919,7 +919,20 @@ pub fn commands() -> Vec<Entry> {
 #[derive(Clone, Default)]
 pub struct Services(std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>);
 
+/// How the installation's services look in a dry run ([`Executor::dry_run`]): the server registers
+/// one that swaps every port with an outside effect (mail, reading, decision, bank, USt-IdNr.
+/// confirmation, transmission) for a form that sends nothing. An installation that registers a
+/// port of its own with an outside effect registers its own function too. Without it, a dry run is
+/// refused.
+#[derive(Clone, Copy)]
+pub struct DryRunServices(pub fn(&Services) -> Services);
+
 impl Services {
+    /// Without the service of type `T` (a dry run takes a port away).
+    pub fn without<T: 'static>(mut self) -> Self {
+        self.0.remove(&std::any::TypeId::of::<T>());
+        self
+    }
     pub fn with<T: Send + Sync + 'static>(mut self, service: T) -> Self {
         self.0.insert(std::any::TypeId::of::<T>(), Arc::new(service));
         self
@@ -965,6 +978,9 @@ pub struct Ctx {
     pub idempotency_key: Option<String>,
     /// The origin the caller set ([`Origin`]); logged with every entry of this call.
     pub origin: Option<Origin>,
+    /// True in a dry run ([`Executor::dry_run`]): the transaction is rolled back, so a handler that
+    /// writes outside it (object storage, a transaction of its own) skips that write.
+    pub dry_run: bool,
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
@@ -1514,7 +1530,6 @@ impl Executor {
     }
 
     async fn try_execute(&self, entry: &Entry, call: &Call, now: DateTime<Utc>) -> Result<Value, Error> {
-        let (prefix, col, _) = call.target.sql();
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
         if let Some(o) = &call.origin {
@@ -1525,59 +1540,13 @@ impl Executor {
             chain::lock(&mut tx, call.target).await?;
         }
         let payload = redact(&call.payload, entry.secret);
-        if let Some(key) = &call.idempotency_key {
-            if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
-                return Err(Error::new(
-                    Code::Validation,
-                    format!("{} takes no Idempotency-Key: only Commands that are safe to repeat by key take one", entry.name),
-                )
-                .de(format!("{} nimmt keinen Idempotency-Key: nur Commands, die sich per Schlüssel sicher wiederholen lassen, nehmen einen.", entry.name))
-                .next("Send the call without the Idempotency-Key header; the Commands that take one list it as a parameter in the OpenAPI document (/v1/openapi.json).")
-                .next_de("Sende den Aufruf ohne den Header Idempotency-Key; welche Commands einen nehmen, steht als Parameter im OpenAPI-Dokument (/v1/openapi.json)."));
-            }
-            let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "select payload, result from {prefix}command_log
-                 where {col} = $1 and command = $2 and idempotency_key = $3 and actor = $4"
-            )))
-            .bind(call.target.id())
-            .bind(entry.name)
-            .bind(key)
-            .bind(sqlx::types::Json(&call.actor))
-            .fetch_optional(&mut *tx)
-            .await?;
-            if let Some((first_payload, result)) = first {
-                return if first_payload == payload {
-                    Ok(wiederholt(result, call.sprache))
-                } else {
-                    Err(Error::new(
-                        Code::IdempotencyConflict,
-                        "the idempotency key was used with another payload",
-                    )
-                    .de("Der Idempotency-Key wurde schon mit anderen Angaben benutzt."))
-                };
-            }
+        if let Some(first) = wiederholung(&mut tx, entry, call, &payload).await? {
+            return Ok(first);
         }
-        pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await?;
-        let mut ctx = Ctx {
-            tx,
-            registry: self.registry.clone(),
-            policy: self.policy.clone(),
-            services: self.services.clone(),
-            pool: self.pool.clone(),
-            actor: call.actor.clone(),
-            target: call.target,
-            now,
-            session: call.session,
-            address: call.address.clone(),
-            sprache: call.sprache,
-            log: true,
-            idempotency_key: call.idempotency_key.clone(),
-            origin: call.origin.clone(),
-            events: Vec::new(),
-            warnungen: Vec::new(),
-            begruendung: call.begruendung.clone(),
-            memo: None,
-        };
+        if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await? == Decision::AskHuman {
+            return Err(needs_confirmation(entry, &call.payload));
+        }
+        let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
         let Ctx {
             mut tx,
@@ -1609,6 +1578,128 @@ impl Executor {
         }
         tx.commit().await?;
         Ok(out)
+    }
+
+    fn ctx(
+        &self,
+        tx: Transaction<'static, Postgres>,
+        call: &Call,
+        now: DateTime<Utc>,
+        services: Arc<Services>,
+        dry_run: bool,
+    ) -> Ctx {
+        Ctx {
+            tx,
+            registry: self.registry.clone(),
+            policy: self.policy.clone(),
+            services,
+            pool: self.pool.clone(),
+            actor: call.actor.clone(),
+            target: call.target,
+            now,
+            session: call.session,
+            address: call.address.clone(),
+            sprache: call.sprache,
+            log: true,
+            idempotency_key: call.idempotency_key.clone(),
+            origin: call.origin.clone(),
+            dry_run,
+            events: Vec::new(),
+            warnungen: Vec::new(),
+            begruendung: call.begruendung.clone(),
+            memo: None,
+        }
+    }
+
+    /// The dry run of a Command (`dry_run: true` on REST and MCP): the checks of executing it
+    /// (payload, marks, second factor, Freigaberichtlinie, Begründung), then, unless one of them
+    /// refuses, its handler in a transaction that is always rolled back, with the ports in their
+    /// dry-run form ([`DryRunServices`]: no mail, no provider call, no transmission). Nothing is
+    /// logged, no Event or confirmation is written, no idempotency key is used. The answer is a
+    /// [`surface::Pruefung`]: what executing would answer now, with the handler's `output` (its
+    /// warnings inside) or its refusal. When the policy asks a person, the handler still runs, so
+    /// the answer says `braucht_menschen` and what the confirmed Command would do or refuse.
+    pub async fn dry_run(&self, mut call: Call) -> Result<Value, Error> {
+        let entry = self.lookup(&call, Kind::Command)?;
+        // Sign-in and registration count failed attempts; a dry run must not bypass that.
+        if matches!(call.actor, Actor::Anonymous) || entry.scope == Scope::Installation {
+            return Err(Error::new(
+                Code::Validation,
+                format!(
+                    "{} has no dry run: it needs a signed-in caller on a Mandant or Account",
+                    entry.name
+                ),
+            )
+            .de(format!(
+                "{} hat keinen Probelauf: er braucht eine Anmeldung auf einem Mandanten oder Account.",
+                entry.name
+            ))
+            .next("Execute it without dry_run.")
+            .next_de("Führe ihn ohne dry_run aus."));
+        }
+        if let Some(o) = &call.origin {
+            origin_pruefen(o)?;
+        }
+        betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
+        betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
+        let dry = self.services.get::<DryRunServices>().map_err(|_| {
+            Error::new(Code::NotAllowed, "this installation offers no dry run of handlers")
+                .de("Diese Installation bietet keinen Probelauf.")
+                .next("Check the call with command.check.")
+                .next_de("Prüfe den Aufruf mit command.check.")
+        })?;
+        let services = Arc::new((dry.0)(&self.services));
+        let now = truncate(self.clock.now());
+        let mut nachfrage = None;
+        let res = async {
+            let mut tx = begin(&self.pool, call.target).await?;
+            let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
+            if let Some(o) = &call.origin {
+                origin_reserviert(&mut tx, call.target, o).await?;
+            }
+            chain::lock(&mut tx, call.target).await?;
+            let payload = redact(&call.payload, entry.secret);
+            if let Some(first) = wiederholung(&mut tx, entry, &call, &payload).await? {
+                return Ok(first);
+            }
+            if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await? == Decision::AskHuman {
+                nachfrage = Some(needs_confirmation(entry, &call.payload));
+            }
+            let mut ctx = self.ctx(tx, &call, now, services, true);
+            let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
+            let Ctx { tx, warnungen, .. } = ctx;
+            tx.rollback().await?;
+            // A secret the handler made (a key, a link) never existed: it is not shown.
+            Ok(with_warnings(redact(&out, entry.secret), warnungen))
+        }
+        .await;
+        tracing::info!(command = entry.name, actor = call.actor.kind(), "dry run");
+        let sprache = call.sprache;
+        let pruefung = |e: &Error, output| surface::Pruefung {
+            ergebnis: if e.code == Code::NeedsHuman {
+                surface::Ergebnis::BrauchtMenschen
+            } else {
+                surface::Ergebnis::Abgelehnt
+            },
+            freigabeklasse: entry.freigabeklasse,
+            code: Some(e.code.as_str().into()),
+            detail: Some(e.detail(sprache).into()),
+            next_step: Some(e.next_step(sprache).into()).filter(|s: &String| !s.is_empty()),
+            output,
+        };
+        let p = match (res, nachfrage) {
+            (Ok(out), Some(n)) => pruefung(&n, Some(out)),
+            (Ok(out), None) => surface::Pruefung {
+                ergebnis: surface::Ergebnis::Ausfuehrbar,
+                freigabeklasse: entry.freigabeklasse,
+                code: None,
+                detail: None,
+                next_step: None,
+                output: Some(out),
+            },
+            (Err(e), _) => pruefung(&e, None),
+        };
+        serde_json::to_value(p).map_err(internal)
     }
 
     async fn record_attempt(&self, entry: &Entry, call: &Call, now: DateTime<Utc>, e: &Error) {
@@ -1669,6 +1760,7 @@ impl Executor {
             log: false,
             idempotency_key: None,
             origin: None,
+            dry_run: false,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,
@@ -1818,7 +1910,7 @@ pub(crate) async fn pruefen(
     access: Access,
     call: &Call,
     entry: &Entry,
-) -> Result<(), Error> {
+) -> Result<Decision, Error> {
     let durch_richtlinie = entry.human_inhaber_only
         && entry.freigabeklasse == Some(Freigabeklasse::Filing)
         && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
@@ -1844,8 +1936,9 @@ pub(crate) async fn pruefen(
         .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
         .await?;
     (entry.validate)(&call.payload)?;
+    // The caller turns it into `needs_human` (needs_confirmation); the dry run runs the handler on.
     if entscheidung == Decision::AskHuman {
-        return Err(needs_confirmation(entry, &call.payload));
+        return Ok(Decision::AskHuman);
     }
     if matches!(call.actor, Actor::Agent { .. }) && call.begruendung.as_deref().is_none_or(|b| b.trim().is_empty()) {
         return Err(Error::new(
@@ -1856,10 +1949,10 @@ pub(crate) async fn pruefen(
         .next("Say in begruendung why you issue this Command; it is stored in the Verlauf.")
         .next_de("Schreib in begruendung, warum du diesen Befehl gibst; das steht im Verlauf."));
     }
-    Ok(())
+    Ok(Decision::Allow)
 }
 
-fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
+pub(crate) fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
     let e = Error::new(
         Code::NeedsHuman,
         format!("This needs the confirmation of a human ({})", entry.name),
@@ -1998,6 +2091,48 @@ fn with_warnings(out: Value, warnungen: Vec<Warnung>) -> Value {
         }
     }
     out
+}
+
+/// Idempotency (step 2 of execution): the first result of this key for this Command and Actor, a
+/// conflict when the key came with another payload, a refusal when the Command takes no key.
+async fn wiederholung(
+    tx: &mut PgConnection,
+    entry: &Entry,
+    call: &Call,
+    payload: &Value,
+) -> Result<Option<Value>, Error> {
+    let Some(key) = &call.idempotency_key else {
+        return Ok(None);
+    };
+    let (prefix, col, _) = call.target.sql();
+    if !entry.idempotent || matches!(call.actor, Actor::Anonymous) {
+        return Err(Error::new(
+            Code::Validation,
+            format!("{} takes no Idempotency-Key: only Commands that are safe to repeat by key take one", entry.name),
+        )
+        .de(format!("{} nimmt keinen Idempotency-Key: nur Commands, die sich per Schlüssel sicher wiederholen lassen, nehmen einen.", entry.name))
+        .next("Send the call without the Idempotency-Key header; the Commands that take one list it as a parameter in the OpenAPI document (/v1/openapi.json).")
+        .next_de("Sende den Aufruf ohne den Header Idempotency-Key; welche Commands einen nehmen, steht als Parameter im OpenAPI-Dokument (/v1/openapi.json)."));
+    }
+    let first: Option<(Value, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select payload, result from {prefix}command_log
+         where {col} = $1 and command = $2 and idempotency_key = $3 and actor = $4"
+    )))
+    .bind(call.target.id())
+    .bind(entry.name)
+    .bind(key)
+    .bind(sqlx::types::Json(&call.actor))
+    .fetch_optional(&mut *tx)
+    .await?;
+    match first {
+        None => Ok(None),
+        Some((first_payload, result)) if first_payload == *payload => Ok(Some(wiederholt(result, call.sprache))),
+        Some(_) => Err(Error::new(
+            Code::IdempotencyConflict,
+            "the idempotency key was used with another payload",
+        )
+        .de("Der Idempotency-Key wurde schon mit anderen Angaben benutzt.")),
+    }
 }
 
 /// The first result of a repeated idempotency key, with the warning `dublette` that this request

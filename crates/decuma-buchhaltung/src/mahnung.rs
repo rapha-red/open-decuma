@@ -1162,6 +1162,10 @@ async fn zahlung_pruefen(ctx: &mut Ctx, f: &Mahnfall) -> Result<(), Error> {
         .map(|r| r.betrieb_id)
         .ok_or_else(|| internal("case without Rechnung"))?;
     let vorgang = Uuid::new_v4();
+    // A dry run answers as the Command would, without raising the Rückfrage.
+    if ctx.dry_run {
+        return Err(zahlung_wartet(vorgang));
+    }
     let actor = actor_json(ctx)?;
     let m = ctx.target.id();
     let mut tx = decuma_commands::begin(&ctx.pool, ctx.target).await?;

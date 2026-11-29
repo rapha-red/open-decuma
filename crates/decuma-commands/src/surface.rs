@@ -183,12 +183,17 @@ pub struct Pruefung {
     pub code: Option<String>,
     pub detail: Option<String>,
     pub next_step: Option<String>,
+    /// Only in the dry run of a Command (`dry_run: true`): what its handler returned, with its
+    /// `warnings`, in a transaction rolled back after it; absent when it was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
 }
 
 /// Query: the dry run of a Command. Runs the same checks as executing it (payload, the mark
 /// "human Inhaber only", second factor, Freigaberichtlinie, the Agent's Begründung) without its
 /// handler: nothing changes, nothing is logged, no confirmation is queued. The handler's own
-/// refusals (a closed period, a missing Beleg) show only when the Command is executed.
+/// refusals (a closed period, a missing Beleg) show in the dry run of the Command itself
+/// (`dry_run: true`, [`crate::Executor::dry_run`]), which runs these checks first.
 pub struct BefehlPruefen;
 
 impl Command for BefehlPruefen {
@@ -230,7 +235,12 @@ impl Command for BefehlPruefen {
                         begruendung: p.begruendung,
                         origin: None,
                     };
-                    match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await {
+                    match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry)
+                        .await
+                        .and_then(|d| match d {
+                            crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
+                            crate::Decision::Allow => Ok(()),
+                        }) {
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
                             Code::NotAllowed,
                             format!("{} is not one of your tools", entry.name),
@@ -252,6 +262,7 @@ impl Command for BefehlPruefen {
                 code: None,
                 detail: None,
                 next_step: None,
+                output: None,
             },
             Err(e) => Pruefung {
                 ergebnis: if e.code == Code::NeedsHuman {
@@ -263,6 +274,7 @@ impl Command for BefehlPruefen {
                 code: Some(e.code.as_str().into()),
                 detail: Some(e.detail(sprache).into()),
                 next_step: Some(e.next_step(sprache).into()).filter(|s: &String| !s.is_empty()),
+                output: None,
             },
         })
     }

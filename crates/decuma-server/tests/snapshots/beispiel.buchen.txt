@@ -13,6 +13,8 @@ Options:
           json for scripts, text for people (default: text on a terminal) [possible values: json, text]
       --rationale <rationale>
           Why you issue this Command; stored in the history (Command-Log)
+      --dry-run
+          Run the checks and the handler, then roll back: nothing is kept, logged or sent
       --idempotency-key <idempotency-key>
           A repeated key runs the Command once
       --mandant <mandant>

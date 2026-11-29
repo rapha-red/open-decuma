@@ -140,6 +140,10 @@ impl Ablage {
         .bind(quality)
         .execute(ctx.db())
         .await?;
+        // A dry run rolls the row back; its object is not written either.
+        if ctx.dry_run {
+            return Ok(hash);
+        }
         let key = key(mandant, &hash);
         match self.store.head(&key).await {
             Ok(_) => {}

@@ -170,6 +170,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
         payload: Value,
         begruendung: Option<String>,
         origin: Option<Value>,
+        dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>> {
         Box::pin(async move {
             let s = self.sprache;
@@ -222,6 +223,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
                 origin,
             };
             match kind {
+                Kind::Command if dry_run => self.app.exec.dry_run(call).await,
                 Kind::Command => self.app.exec.execute(call).await,
                 Kind::Query => self.app.exec.query(call).await,
             }

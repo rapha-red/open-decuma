@@ -116,6 +116,9 @@ struct Envelope {
     begruendung: Option<String>,
     #[serde(default)]
     origin: Option<decuma_commands::Origin>,
+    /// A Command only: run it as a dry run ([`decuma_commands::Executor::dry_run`]).
+    #[serde(default)]
+    dry_run: bool,
 }
 
 fn empty() -> Value {
@@ -279,6 +282,7 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
                 payload: empty(),
                 begruendung: None,
                 origin: None,
+                dry_run: false,
             }
         } else {
             serde_json::from_slice(body).map_err(|e| {
@@ -322,7 +326,12 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
             origin: envelope.origin,
         };
         match kind {
+            Kind::Command if envelope.dry_run => api.exec.dry_run(call).await,
             Kind::Command => api.exec.execute(call).await,
+            Kind::Query if envelope.dry_run => Err(Error::new(Code::Validation, "a query has no dry run: it changes nothing")
+                .de("Eine Abfrage hat keinen Probelauf: sie ändert nichts.")
+                .next("Send the query without dry_run.")
+                .next_de("Sende die Abfrage ohne dry_run.")),
             Kind::Query => api.exec.query(call).await,
         }
     }
@@ -355,6 +364,16 @@ fn idempotency_key(v: &HeaderValue) -> Result<String, Error> {
 
 async fn openapi_route(State(api): State<Api>) -> Json<Value> {
     Json(openapi(&api.exec.registry))
+}
+
+/// The fields of a request body; a Command a signed-in caller sends also takes `dry_run`.
+fn body_properties(e: &Entry, payload: Value, origin: &Value) -> Value {
+    let mut p = json!({ "payload": payload, "rationale": { "type": "string", "description": "Why the Actor issues this; stored in the Command-Log." }, "origin": origin });
+    if e.kind == Kind::Command && e.scope != Scope::Installation && !e.public {
+        p["dry_run"] = json!({ "type": "boolean", "default": false,
+            "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below." });
+    }
+    p
 }
 
 pub fn path(e: &Entry) -> String {
@@ -409,7 +428,7 @@ pub fn openapi(registry: &Registry) -> Value {
             },
             "requestBody": { "required": false, "content": { "application/json": { "schema": {
                 "type": "object", "additionalProperties": false,
-                "properties": { "payload": payload, "rationale": { "type": "string", "description": "Why the Actor issues this; stored in the Command-Log." }, "origin": origin.clone() }
+                "properties": body_properties(e, payload.to_value(), &origin)
             } } } },
             "responses": {
                 "200": { "description": "Result", "content": { "application/json": { "schema": output } } },
