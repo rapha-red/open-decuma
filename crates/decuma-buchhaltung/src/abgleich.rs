@@ -1854,7 +1854,7 @@ pub struct Zuordnen;
 
 impl Command for Zuordnen {
     const NAME: &'static str = "bank_transaction.assign";
-    const DESCRIPTION: &'static str = "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
+    const DESCRIPTION: &'static str = "Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
