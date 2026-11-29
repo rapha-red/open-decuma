@@ -54,12 +54,13 @@ pub fn hash(target: Target, seq: i64, f: &Fields, prev: &[u8]) -> Vec<u8> {
     Sha256::digest(&canonical).to_vec()
 }
 
-/// Appends the entry after the current head of the chain; the caller holds the lock.
+/// Appends the entry after the current head of the chain; the caller holds the lock. With an
+/// idempotency key, its payload hash ([`crate::payload_hash`]) is stored next to it.
 pub(crate) async fn append(
     db: &mut PgConnection,
     target: Target,
     f: &Fields<'_>,
-    idempotency_key: Option<&str>,
+    idempotency: Option<(&str, Vec<u8>)>,
 ) -> Result<i64, Error> {
     let (prefix, col, _) = target.sql();
     let head: Option<(i64, Vec<u8>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -75,8 +76,8 @@ pub(crate) async fn append(
     let h = hash(target, seq, f, &prev);
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into {prefix}command_log
-           ({col}, seq, at, actor, command, payload, result, freigabeklasse, begruendung, idempotency_key, prev_hash, hash, origin)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)"
+           ({col}, seq, at, actor, command, payload, result, freigabeklasse, begruendung, idempotency_key, prev_hash, hash, origin, payload_hash)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"
     )))
     .bind(target.id())
     .bind(seq)
@@ -87,10 +88,11 @@ pub(crate) async fn append(
     .bind(f.result)
     .bind(f.freigabeklasse.map(|k| serde_json::to_value(k).unwrap().as_str().unwrap().to_string()))
     .bind(f.begruendung)
-    .bind(idempotency_key)
+    .bind(idempotency.as_ref().map(|(k, _)| *k))
     .bind(&prev)
     .bind(&h)
     .bind(f.origin.map(sqlx::types::Json))
+    .bind(idempotency.map(|(_, h)| h))
     .execute(&mut *db)
     .await?;
     Ok(seq)
