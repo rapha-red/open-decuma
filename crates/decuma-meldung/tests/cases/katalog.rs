@@ -218,6 +218,10 @@ struct Vorgang {
     #[serde(default)]
     #[allow(dead_code)]
     gesamtbetrag_danach: Option<Betrag>,
+    /// The same per rate (not built: refused, ustva-kor-gutschrift-14-2-012).
+    #[serde(default)]
+    #[allow(dead_code)]
+    gesamtbetrag_danach_je_steuersatz: Option<BTreeMap<String, Betrag>>,
     #[serde(default)]
     vereinbart_am: Option<NaiveDate>,
     #[serde(default)]

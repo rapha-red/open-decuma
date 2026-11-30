@@ -2524,6 +2524,13 @@ async fn an_objection_under_ist_and_paid_at_once() {
                 // The check „Umsatzsteuer nicht fällig“ counts the reduction.
                 assert_eq!(i.konto_saldo(&t, &m, "3811", "2026-04-30").await, -d(steuer));
                 if variante == "offen" {
+                    i.ok(
+                        &t,
+                        &m,
+                        "master_data.set_from",
+                        json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" }),
+                    )
+                    .await;
                     // Betriebseinnahme is what was paid, never the reduction: nothing so far.
                     let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
                     assert!(
@@ -2637,7 +2644,7 @@ async fn an_objection_under_ist_and_paid_at_once() {
             _ => {
                 let (st, e) = i.cmd(&t, &m, w, einspruch("1665.00", "2026-04-15", None)).await;
                 assert_eq!(st, 403, "{e}");
-                assert!(e.to_string().contains("per rate"), "{e}");
+                assert!(e.to_string().contains("jedes Steuersatzes"), "{e}");
                 assert_eq!(i.kz(&t, &m, "ustva-2026-04", "69").await, None);
             }
         }

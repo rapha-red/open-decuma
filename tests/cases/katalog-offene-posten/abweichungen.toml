@@ -457,3 +457,18 @@ herleitung = "Not expressible without the database runner: the objection with an
 id = "op-gutschrift-003"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: the objection with a total reduced to 1,070.00 books § 14c USt 112.15 and USt 7 percent 7.85 against the Forderung 120.00 (a Verrechnung on the open item, rest 1,070.00), Kennzahl 86 -112.15 / -7.85 and 69 -112.15 in the receipt period; proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
+
+[[abweichung]]
+id = "op-gutschrift-004"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: one Buchung on the repayment day, § 14c USt 112.15 and USt 7 percent 7.85 an Bank 120.00, the bank movement imported before is matched to it; proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variant sofort)."
+
+[[abweichung]]
+id = "op-gutschrift-005"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: without excess_repaid_on the objection to a credit note paid at once is refused (next step: repay, then record with the day); proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variant sofort)."
+
+[[abweichung]]
+id = "op-gutschrift-006"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: received in a later Voranmeldungszeitraum than the repayment it is refused, next step book by hand (gutschrift::received_after_repayment_period); proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variants sofort and zurueck)."
