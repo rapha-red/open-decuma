@@ -2133,6 +2133,7 @@ class CommandBasis(TypedDict):
 
 
 class ConfirmPaymentsPayload(TypedDict):
+    complete: NotRequired[bool | None]
     from: str
     payment_provider_id: str
     to: str
@@ -6605,6 +6606,7 @@ class PaymentProvider(TypedDict):
 
 
 class PaymentsConfirmed(TypedDict):
+    complete: bool
     confirmed_at: str
     from: str
     payment_provider_id: str
@@ -6629,6 +6631,10 @@ class PayoutToReview(TypedDict):
     amount: Decimal | str
     bank_transaction_id: str
     counted_on: str
+
+
+class PayoutUnmarked(TypedDict):
+    bank_transaction_id: str
 
 
 class PayrollDocument(TypedDict):
@@ -8720,6 +8726,10 @@ class UmstiegZuruecknehmenPayload(TypedDict):
     umstieg_id: str
 
 
+class UnmarkPayload(TypedDict):
+    bank_transaction_id: str
+
+
 class UnpaidSection(TypedDict):
     "An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,\nwith no payment recorded in or before it."
     date: str
@@ -10023,6 +10033,8 @@ BankTransactionSetPostingDatePayload = BuchungstagFestlegung
 BankTransactionSetPostingDateOutput = VorgelegtEntschieden
 BankTransactionUnassignPayload = UmsatzId
 BankTransactionUnassignOutput = Geloest
+BankTransactionUnmarkPayoutPayload = UnmarkPayload
+BankTransactionUnmarkPayoutOutput = PayoutUnmarked
 BelegAssignPayload = EingangZuordnenPayload
 BelegAssignOutput = EingangZugeordnet
 BelegDeliverPayload = EinliefernPayload
@@ -11205,6 +11217,10 @@ class Methods:
     def bank_transaction_unassign(self, payload: UmsatzId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geloest:
         "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen."
         return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_unmark_payout(self, payload: UnmarkPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutUnmarked:
+        "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only."
+        return self.command("bank_transaction.unmark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_assign(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZugeordnet:
         "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed."

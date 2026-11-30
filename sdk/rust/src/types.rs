@@ -3778,6 +3778,9 @@ pub struct CommandBasis {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfirmPaymentsPayload {
+    /// false takes an earlier statement about these days back; default true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complete: Option<bool>,
     /// The first and the last day of the period (a Voranmeldungszeitraum or several).
     pub from: chrono::NaiveDate,
     pub payment_provider_id: uuid::Uuid,
@@ -11444,6 +11447,7 @@ pub struct PaymentProvider {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PaymentsConfirmed {
+    pub complete: bool,
     pub confirmed_at: chrono::DateTime<chrono::Utc>,
     pub from: chrono::NaiveDate,
     pub payment_provider_id: uuid::Uuid,
@@ -11478,6 +11482,11 @@ pub struct PayoutToReview {
     pub bank_transaction_id: uuid::Uuid,
     /// The day it counted as received so far.
     pub counted_on: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayoutUnmarked {
+    pub bank_transaction_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15137,6 +15146,11 @@ pub struct UmstiegZuruecknehmenPayload {
     pub umstieg_id: uuid::Uuid,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnmarkPayload {
+    pub bank_transaction_id: uuid::Uuid,
+}
+
 /// An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,
 /// with no payment recorded in or before it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17036,6 +17050,8 @@ pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
 pub type BankTransactionSetPostingDateOutput = VorgelegtEntschieden;
 pub type BankTransactionUnassignPayload = UmsatzId;
 pub type BankTransactionUnassignOutput = Geloest;
+pub type BankTransactionUnmarkPayoutPayload = UnmarkPayload;
+pub type BankTransactionUnmarkPayoutOutput = PayoutUnmarked;
 pub type BelegAssignPayload = EingangZuordnenPayload;
 pub type BelegAssignOutput = EingangZugeordnet;
 pub type BelegDeliverPayload = EinliefernPayload;
@@ -18429,6 +18445,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Geloest>, crate::Error> {
         self.command("bank_transaction.unassign", payload, opts).await
+    }
+    /// Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.
+    pub async fn bank_transaction_unmark_payout(
+        &self,
+        payload: &UnmarkPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PayoutUnmarked>, crate::Error> {
+        self.command("bank_transaction.unmark_payout", payload, opts).await
     }
     /// Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed.
     pub async fn beleg_assign(
