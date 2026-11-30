@@ -38,11 +38,13 @@
   }
   // Directly to ELSTER (flag eric): its way, the answer, and an attempt nobody knows the end of.
   let weg = $state('von_hand')
+  let nichtVonHand = $state(false)
+  const absender = $derived((m?.stand as { declarant?: { name: string | null; street: string | null; postcode: string | null; city: string | null; steuernummer: string | null; recipient: { number: string; name: string | null } | null } } | undefined)?.declarant)
   let antwort = $state<string | null>(null)
   let unklar = $state<{ attempt_id: string } | null>(null)
   const direkt = $derived(m?.wege.some((w) => w.weg === 'eric') ?? false)
   async function uebermitteln() {
-    const r = await ausfuehren('filing.transmit', { meldung: id, weg })
+    const r = await ausfuehren('filing.transmit', { meldung: id, weg, not_filed_by_hand: nichtVonHand })
     antwort = r.state === 'abgelehnt' ? t('fr.eric.abgelehnt', { grund: r.reason ?? '' }) : r.state === 'test_accepted' ? t('fr.eric.test', { ticket: r.transferticket ?? '' }) : null
   }
   async function tun(fn: () => Promise<unknown>) {
@@ -179,7 +181,8 @@
           </div>
         </section>
       {:else if direkt && !blatt.outdated}
-        <div class="actions left"><button type="button" class="btn primary large" disabled={busy} onclick={() => ((weg = 'eric'), tun(uebermitteln))}>{t('fr.eric.senden')}</button></div>
+        {#if m.release?.uebermittlung?.state === 'begonnen'}<label class="check"><input type="checkbox" bind:checked={nichtVonHand} /> <span>{t('fr.eric.nicht_von_hand')}</span></label>{/if}
+        <div class="actions left"><button type="button" class="btn primary large" disabled={busy || (m.release?.uebermittlung?.state === 'begonnen' && !nichtVonHand)} onclick={() => ((weg = 'eric'), tun(uebermitteln))}>{t('fr.eric.senden')}</button></div>
       {/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
@@ -222,6 +225,18 @@
           </li>
         </ul>
       </section>
+
+      {#if absender}
+        <section data-testid="absender">
+          <h2 class="label"><span>{t('fr.absender')}</span></h2>
+          <dl class="facts">
+            <div class="fact"><dt>{t('fr.absender.name')}</dt><dd>{absender.name ?? t('fr.absender.fehlt')}</dd></div>
+            <div class="fact"><dt>{t('fr.absender.adresse')}</dt><dd>{[absender.street, [absender.postcode, absender.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || t('fr.absender.fehlt')}</dd></div>
+            <div class="fact"><dt>{t('fr.absender.nummer')}</dt><dd class="mono">{absender.steuernummer ?? t('fr.absender.fehlt')}</dd></div>
+            <div class="fact"><dt>{t('fr.absender.amt')}</dt><dd>{absender.recipient ? [absender.recipient.name, absender.recipient.number].filter(Boolean).join(', ') : t('fr.absender.fehlt')}</dd></div>
+          </dl>
+        </section>
+      {/if}
 
       <Pruefvermerk meldung={id} />
 

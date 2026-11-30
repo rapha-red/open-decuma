@@ -1816,6 +1816,9 @@ impl Command for Freigeben {
 pub struct UebermittelnPayload {
     pub meldung: String,
     pub weg: String,
+    /// A person confirms that she did not file it by hand, after the input sheet was opened.
+    #[serde(default)]
+    pub not_filed_by_hand: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1955,6 +1958,16 @@ impl Command for Uebermitteln {
                     ),
                 )
             })?;
+        if let Some(done) = crate::eric::settle(ctx, &s.meldung).await? {
+            let f = s.freigabe.as_ref().ok_or_else(|| internal("release"))?;
+            return Ok(Uebermittelt {
+                uebermittlung_id: done.id,
+                zustand: done.state.into(),
+                transferticket: done.transferticket,
+                grund: done.reason,
+                eingabeblatt: blatt(&s, f, true)?,
+            });
+        }
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
@@ -1972,16 +1985,9 @@ impl Command for Uebermitteln {
         };
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
-        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
         if let Some(mode) = weg.electronic() {
             let heute = ctx.heute();
-            let nr =
-                crate::elster::steuernummer(ctx, f.stand["steuernummer"].as_str().unwrap_or_default(), s.z.bis).await?;
-            let sender = crate::elster::sender(ctx).await?;
-            let werte: BTreeMap<String, String> = serde_json::from_value(f.stand["werte"].clone()).map_err(internal)?;
-            let zeitraum = f.stand["zeitraum"].as_str().unwrap_or_default();
-            let datensatz = crate::elster::ustva(&s.b.def, &werte, zeitraum, &nr, heute, &sender, mode)
-                .map_err(crate::eric::no_data_set)?;
+            let datensatz = crate::elster::ustva(&s.b.def, &f.stand, heute, mode).map_err(crate::eric::no_data_set)?;
             let done = crate::eric::transmit(
                 ctx,
                 weg,
@@ -1998,6 +2004,7 @@ impl Command for Uebermitteln {
                     stammdaten: stammdaten(&s),
                     eingabeblatt: blatt_json,
                     datensatz,
+                    not_filed_by_hand: p.not_filed_by_hand,
                 },
             )
             .await?;
@@ -2098,7 +2105,7 @@ impl Command for Vermerken {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
+        crate::eric::nothing_open(ctx, &s.meldung).await?;
         let Some(f) = &s.freigabe else {
             return Err(conflict(
                 "this Meldung has no Freigabe",
@@ -2202,6 +2209,7 @@ impl Command for ExternErfassen {
                 "Berichtigung prüfen und freigeben",
             ));
         }
+        crate::eric::nothing_open(ctx, &s.meldung).await?;
         let def = &s.b.def;
         let mut werte = BTreeMap::new();
         for (kz, wert) in &p.werte {

@@ -591,7 +591,7 @@ async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
             .await?
             .as_deref(),
     );
-    let stand = json!({
+    let mut stand = json!({
         "v": 1,
         "meldungsart": MELDUNGSART,
         "formular": { "kennung": FORMULAR, "gueltig_ab": j.def.gueltig_ab },
@@ -603,6 +603,9 @@ async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
         "werte": werte,
         "meldezeilen": meldezeilen,
     });
+    if let Some(d) = crate::elster::declarant(ctx, None, p.bis, true).await? {
+        stand["declarant"] = d;
+    }
     let hash = crate::hash(&stand);
     let f = Fakten::laden(ctx, &meldung, gesendet, version, &hash).await?;
     let mut frist =
@@ -1216,6 +1219,9 @@ pub struct ZmTransmitPayload {
     /// The way; von_hand when absent.
     #[serde(default)]
     pub weg: Option<String>,
+    /// A person confirms that she did not file it by hand, after the input sheet was opened.
+    #[serde(default)]
+    pub not_filed_by_hand: bool,
 }
 
 pub struct Uebermitteln;
@@ -1228,12 +1234,21 @@ impl Command for Uebermitteln {
     type Output = Begonnen;
     async fn handle(p: ZmTransmitPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
         let s = stand(ctx, &p.meldung).await?;
+        if let Some(done) = crate::eric::settle(ctx, &s.meldung).await? {
+            let f = s.f.freigabe.as_ref().ok_or_else(angaben::nicht_freigegeben)?;
+            return Ok(Begonnen {
+                uebermittlung_id: done.id,
+                state: done.state.into(),
+                transferticket: done.transferticket,
+                reason: done.reason,
+                eingabeblatt: blatt(&s, f),
+            });
+        }
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
         let f = s.f.gueltige(&s.hash).ok_or_else(angaben::keine_gueltige)?;
         let b = blatt(&s, f);
-        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
         let weg = p.weg.as_deref().unwrap_or("von_hand");
         if weg != "von_hand" {
             let weg = crate::befehle::wege(ctx)
@@ -1248,8 +1263,7 @@ impl Command for Uebermitteln {
             let mode = weg
                 .electronic()
                 .ok_or_else(|| validation("this way sends no data set", "Dieser Weg sendet keinen Datensatz."))?;
-            let sender = crate::elster::sender(ctx).await?;
-            let datensatz = crate::elster::zm(&f.stand, &sender, mode).map_err(crate::eric::no_data_set)?;
+            let datensatz = crate::elster::zm(&f.stand, mode).map_err(crate::eric::no_data_set)?;
             let released_by: serde_json::Value = sqlx::query_scalar("select actor from meldung_freigabe where id = $1")
                 .bind(f.id)
                 .fetch_one(ctx.db())
@@ -1270,6 +1284,7 @@ impl Command for Uebermitteln {
                     stammdaten: f.stammdaten.clone(),
                     eingabeblatt: serde_json::to_value(&b).map_err(internal)?,
                     datensatz,
+                    not_filed_by_hand: p.not_filed_by_hand,
                 },
             )
             .await?;
@@ -1340,7 +1355,7 @@ impl Command for Vermerken {
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
+        crate::eric::nothing_open(ctx, &s.meldung).await?;
         let f = s.f.freigabe.as_ref().ok_or_else(angaben::nicht_freigegeben)?;
         if s.f.gueltige(&s.hash).is_none() {
             return Err(angaben::verfallen());
@@ -1427,6 +1442,7 @@ impl Command for ExternErfassen {
             ));
         }
         let s = stand(ctx, &p.meldung).await?;
+        crate::eric::nothing_open(ctx, &s.meldung).await?;
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }

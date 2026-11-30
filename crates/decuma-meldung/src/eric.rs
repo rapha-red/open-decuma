@@ -3,6 +3,7 @@
 //! unknown one by a person.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -13,6 +14,7 @@ use decuma_ports::{Auftrag, Sendung, Uebermittlungsweg};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use sqlx::{Connection, PgConnection, Row as _};
 
 use crate::{angaben, conflict, internal, tx, validation};
 
@@ -129,7 +131,7 @@ impl Command for CertificateSet {
         let who = account(ctx)?;
         decuma_mandant::account::passwort_bestaetigen(ctx, who, &p.password.0).await?;
         tresor::pruefen(ctx)?;
-        let Some(notice_url) = ctx.services.get::<Installed>()?.0.notice_url() else {
+        let Some(notice_url) = ctx.services.get::<Installed>()?.worker.notice_url() else {
             return Err(conflict(
                 "this installation shows no privacy notice of the tax administration yet (DECUMA_ERIC_NOTICE_URL)",
                 "Diese Installation zeigt den Datenschutzhinweis der Finanzverwaltung noch nicht.",
@@ -269,7 +271,7 @@ impl Command for Status {
     type Payload = Leer;
     type Output = ElsterStatus;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<ElsterStatus, Error> {
-        let eric = ctx.services.get::<Installed>()?.0.clone();
+        let eric = ctx.services.get::<Installed>()?.worker.clone();
         let release = release(&eric).await;
         let certificate = match certificate(ctx).await? {
             None => None,
@@ -361,6 +363,8 @@ pub struct Job {
     pub stammdaten: Value,
     pub eingabeblatt: Value,
     pub datensatz: DataSet,
+    /// A person confirmed that she did not file it by hand.
+    pub not_filed_by_hand: bool,
 }
 
 pub struct Done {
@@ -383,69 +387,151 @@ pub fn no_data_set(why: String) -> Error {
 struct Last {
     id: Uuid,
     freigabe_id: Uuid,
+    meldungsart: String,
+    version: i32,
+    hash: Vec<u8>,
     mode: String,
     /// accepted, rejected, unknown, arrived or not_arrived.
     outcome: String,
     transferticket: Option<String>,
     protocol: Option<Value>,
     file: Option<Vec<u8>>,
+    /// Its version is recorded as transmitted.
+    filed: bool,
 }
 
-const STATE: &str = "coalesce(z.outcome, r.outcome, 'unknown')";
+/// What the ELSTER server accepted stays accepted, whatever a person recorded meanwhile.
+const STATE: &str =
+    "case when r.outcome = 'accepted' then 'accepted' else coalesce(z.outcome, r.outcome, 'unknown') end";
 
 async fn attempts(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Last>, Error> {
-    type Row = (
-        Uuid,
-        Uuid,
-        String,
-        String,
-        Option<String>,
-        Option<Value>,
-        Option<Vec<u8>>,
-    );
-    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select a.id, a.freigabe_id, a.mode, {STATE}, coalesce(z.transferticket, r.transferticket), r.protocol, r.protocol_file
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "select a.id, a.freigabe_id, a.meldungsart, a.version, a.hash, a.mode, {STATE} as outcome,
+                coalesce(r.transferticket, z.transferticket) as transferticket, r.protocol, r.protocol_file,
+                exists(select 1 from uebermittelt t where t.meldung = a.meldung and t.version = a.version) as filed
            from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
            left join eric_attempt_resolution z on z.attempt_id = a.id
-          where a.meldung = $1 order by a.started_at, a.id"
+          where a.meldung = $1 order by a.attempt_no"
     )))
     .bind(meldung)
     .fetch_all(ctx.db())
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| Last {
-            id: r.0,
-            freigabe_id: r.1,
-            mode: r.2,
-            outcome: r.3,
-            transferticket: r.4,
-            protocol: r.5,
-            file: r.6,
+    rows.into_iter()
+        .map(|r| {
+            Ok(Last {
+                id: r.try_get("id")?,
+                freigabe_id: r.try_get("freigabe_id")?,
+                meldungsart: r.try_get("meldungsart")?,
+                version: r.try_get("version")?,
+                hash: r.try_get("hash")?,
+                mode: r.try_get("mode")?,
+                outcome: r.try_get("outcome")?,
+                transferticket: r.try_get("transferticket")?,
+                protocol: r.try_get("protocol")?,
+                file: r.try_get("protocol_file")?,
+                filed: r.try_get("filed")?,
+            })
         })
-        .collect())
+        .collect::<Result<_, sqlx::Error>>()
+        .map_err(Error::from)
 }
 
-/// Refuses while a transmission of this Meldung may have left and nobody resolved it, on every way:
-/// a second one would file twice.
-pub async fn nothing_unknown(ctx: &mut Ctx, meldung: &str) -> Result<(), Error> {
-    let all = attempts(ctx, meldung).await?;
-    match all.iter().find(|a| a.outcome == "unknown" && a.mode == "live") {
+/// The live attempt of this Meldung that stands in the way of any other: it may have arrived, or it
+/// arrived and its version is not recorded. Whatever its Freigabe and the values now.
+fn open_attempt(all: Vec<Last>) -> Option<Last> {
+    all.into_iter()
+        .find(|a| a.mode == "live" && !a.filed && matches!(a.outcome.as_str(), "unknown" | "accepted" | "arrived"))
+}
+
+fn unknown(a: &Last) -> Error {
+    conflict(
+        format!(
+            "it is not known whether an earlier transmission of this Meldung arrived (attempt {})",
+            a.id
+        ),
+        "Es ist nicht bekannt, ob eine frühere Übermittlung dieser Meldung angekommen ist.",
+        "Look in Mein ELSTER whether it arrived and record it (filing.resolve_attempt); nothing is sent again before.",
+        "In Mein ELSTER nachsehen, ob sie angekommen ist, und das Ergebnis eintragen; vorher wird nichts erneut gesendet",
+    )
+}
+
+/// First step of transmitting on any way: an accepted attempt whose Command did not get to record it
+/// is recorded now, with the state that was sent, and nothing else is sent; an unknown one refuses.
+pub async fn settle(ctx: &mut Ctx, meldung: &str) -> Result<Option<Done>, Error> {
+    let Some(a) = open_attempt(attempts(ctx, meldung).await?) else {
+        return Ok(None);
+    };
+    if a.outcome == "unknown" {
+        return Err(unknown(&a));
+    }
+    let ticket = a
+        .transferticket
+        .clone()
+        .ok_or_else(|| internal("an accepted attempt without Transferticket"))?;
+    let job = stored(ctx, meldung, a.freigabe_id, &a.meldungsart, a.version, a.hash).await?;
+    file(ctx, &job, &ticket, a.protocol, a.file).await.map(Some)
+}
+
+/// The same question before a person records a filing by hand or elsewhere.
+pub async fn nothing_open(ctx: &mut Ctx, meldung: &str) -> Result<(), Error> {
+    match open_attempt(attempts(ctx, meldung).await?) {
         None => Ok(()),
+        Some(a) if a.outcome == "unknown" => Err(unknown(&a)),
         Some(a) => Err(conflict(
             format!(
-                "it is not known whether an earlier transmission of this Meldung arrived (attempt {})",
-                a.id
+                "ELSTER accepted an earlier transmission of this Meldung (Transferticket {})",
+                a.transferticket.unwrap_or_default()
             ),
-            "Es ist nicht bekannt, ob eine frühere Übermittlung dieser Meldung angekommen ist.",
-            "Look in Mein ELSTER whether it arrived and record it (filing.resolve_attempt); nothing is sent again before.",
-            "In Mein ELSTER nachsehen, ob sie angekommen ist, und das Ergebnis eintragen; vorher wird nichts erneut gesendet",
+            "ELSTER hat eine frühere Übermittlung dieser Meldung angenommen.",
+            "Record it first: transmit the Meldung (filing.transmit, zusammenfassende_meldung.transmit); nothing is sent again.",
+            "Meldung noch einmal übermitteln: Es wird nur das Ergebnis übernommen, nichts erneut gesendet",
         )),
     }
 }
 
-/// A way that sends itself. The attempt is committed before anything can leave and its result right
-/// after, each in a transaction of its own, so neither a crash nor a failing Command loses it.
+/// The transmission as it was released, from the stored Freigabe.
+async fn stored(
+    ctx: &mut Ctx,
+    meldung: &str,
+    freigabe_id: Uuid,
+    art: &str,
+    version: i32,
+    hash: Vec<u8>,
+) -> Result<Job, Error> {
+    let (stand, stammdaten): (Value, Value) =
+        sqlx::query_as("select stand, stammdaten from meldung_freigabe where id = $1")
+            .bind(freigabe_id)
+            .fetch_one(ctx.db())
+            .await?;
+    let meldungsart = [crate::MELDUNGSART, crate::zm::MELDUNGSART]
+        .into_iter()
+        .find(|m| *m == art)
+        .ok_or_else(|| internal("meldungsart"))?;
+    let (von, bis) = period_of(&stand)?;
+    Ok(Job {
+        meldung: meldung.into(),
+        meldungsart,
+        von,
+        bis,
+        version,
+        freigabe_id,
+        released_by: Value::Null,
+        hash,
+        stand,
+        stammdaten,
+        eingabeblatt: Value::Null,
+        datensatz: DataSet {
+            datenart: String::new(),
+            xml: String::new(),
+        },
+        not_filed_by_hand: false,
+    })
+}
+
+/// A way that sends itself; call [`settle`] first. The intent is committed here, in a transaction of
+/// its own while the lock of the Mandant is held, before anything that outlives this Command starts;
+/// the result is committed by the task that sends. So neither a caller who hangs up, nor a crash, nor
+/// a failing Command loses it, and no second Command finds the Meldung untouched.
 pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) -> Result<Done, Error> {
     let mode = weg.electronic().unwrap_or(Mode::Test);
     if job.released_by["kind"] != "human" {
@@ -456,33 +542,52 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             "Ein Mensch gibt die Meldung frei",
         ));
     }
-    for a in attempts(ctx, &job.meldung).await? {
-        if a.freigabe_id != job.freigabe_id {
-            continue;
-        }
-        match (a.outcome.as_str(), a.mode.as_str()) {
-            // Accepted, but the Command that sent it did not get to record it.
-            ("accepted" | "arrived", "live") => {
-                let ticket = a.transferticket.clone().unwrap_or_default();
-                return file(ctx, &job, &ticket, a.protocol, a.file).await;
-            }
-            ("accepted" | "unknown" | "arrived", _) => {
-                return Err(conflict(
-                    "this Freigabe was already used for a test transmission",
-                    "Diese Freigabe wurde schon für eine Testübermittlung verwendet.",
-                    "Release the Meldung again.",
-                    "erneut freigeben",
-                ));
-            }
-            _ => {}
-        }
+    let person = matches!(ctx.actor, Actor::Human { .. }) && !ctx.nested;
+    if ctx.nested || (mode == Mode::Live && !person) {
+        return Err(Error::new(
+            Code::NeedsHuman,
+            "a person starts the transmission on this way, each on its own (no batch, no confirmation, no program)",
+        )
+        .de("Diese Übermittlung startet ein Mensch, jede einzeln.")
+        .next(format!(
+            "Nothing was sent. A person transmits it on the Freigabe screen: #/steuern/{}/freigabe",
+            job.meldung
+        ))
+        .next_de(format!(
+            "Nichts wurde gesendet. Ein Mensch übermittelt im Freigabe-Bildschirm: #/steuern/{}/freigabe",
+            job.meldung
+        )));
     }
-    if mode == Mode::Live
-        && !release(&ctx.services.get::<Installed>()?.0)
-            .await
-            .as_deref()
-            .is_some_and(new_enough)
+    let earlier = attempts(ctx, &job.meldung).await?;
+    if earlier
+        .iter()
+        .any(|a| a.freigabe_id == job.freigabe_id && !matches!(a.outcome.as_str(), "rejected" | "not_arrived"))
     {
+        return Err(conflict(
+            "this Freigabe was already used for a transmission",
+            "Diese Freigabe wurde schon für eine Übermittlung verwendet.",
+            "Release the Meldung again.",
+            "erneut freigeben",
+        ));
+    }
+    let by_hand: bool = sqlx::query_scalar(
+        "select exists(select 1 from uebermittlung u left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
+          where u.meldung = $1 and u.version = $2 and u.weg = 'von_hand' and e.uebermittlung_id is null)",
+    )
+    .bind(&job.meldung)
+    .bind(job.version)
+    .fetch_one(ctx.db())
+    .await?;
+    if by_hand && !(job.not_filed_by_hand && person) {
+        return Err(conflict(
+            "the input sheet of this Meldung was opened and may have been filed by hand",
+            "Das Eingabeblatt dieser Meldung wurde geöffnet; vielleicht ist sie schon von Hand abgegeben.",
+            "A person confirms that it was not filed by hand (not_filed_by_hand: true), or enters its Transferticket.",
+            "Bestätige, dass du sie nicht von Hand abgegeben hast, oder trag das Transferticket ein",
+        ));
+    }
+    let installed = ctx.services.get::<Installed>()?;
+    if mode == Mode::Live && !release(&installed.worker).await.as_deref().is_some_and(new_enough) {
         return Err(conflict(
             "the official library is missing or older than the minimum release",
             "Die amtliche Bibliothek fehlt oder ist älter als die Mindestversion.",
@@ -523,21 +628,68 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             .await?
             .ok_or_else(no_certificate)?,
     };
+    // The slot before the intent: who gets none recorded nothing.
+    let slot = tokio::time::timeout(Duration::from_secs(5), installed.slots.clone().acquire_owned())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(|| {
+            conflict(
+                "too many transmissions at once; nothing was sent",
+                "Gerade laufen zu viele Übermittlungen; es wurde nichts gesendet.",
+                "Try again in a minute.",
+                "in einer Minute erneut versuchen",
+            )
+        })?;
+    let mandant = MandantId(ctx.target.id());
+    let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
+    let mut intent = decuma_commands::begin(&ctx.pool, ctx.target).await?;
+    sqlx::query(
+        "insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode, attempt_no, dataset_sha256,
+           certificate_id, actor, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+    )
+    .bind(mandant.0)
+    .bind(id)
+    .bind(&job.meldung)
+    .bind(job.meldungsart)
+    .bind(job.version)
+    .bind(job.freigabe_id)
+    .bind(&job.hash)
+    .bind(mode.as_str())
+    .bind(earlier.len() as i32 + 1)
+    .bind(Sha256::digest(job.datensatz.xml.as_bytes()).to_vec())
+    .bind(certificate_id)
+    .bind(&actor)
+    .bind(ctx.now)
+    .execute(&mut *intent)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(d) if d.is_unique_violation() => conflict(
+            "another transmission of this Meldung has just begun; nothing was sent",
+            "Eine andere Übermittlung dieser Meldung hat gerade begonnen; es wurde nichts gesendet.",
+            "Look at the Meldung again.",
+            "Meldung neu ansehen",
+        ),
+        _ => Error::from(e),
+    })?;
+    intent.commit().await?;
     // Its own task: a caller who hangs up does not stop a transmission half way.
     let sending = Sending {
         pool: ctx.pool.clone(),
-        mandant: MandantId(ctx.target.id()),
+        mandant,
         id,
-        mode,
-        certificate_id,
         lock: format!("elster_certificate:{}", hex::encode(&fingerprint)),
-        actor: serde_json::to_value(&ctx.actor).map_err(internal)?,
         now: ctx.now,
         job,
         certificate,
         weg,
     };
-    let (job, sendung) = tokio::spawn(sending.run()).await.map_err(internal)??;
+    let (job, sendung) = tokio::spawn(async move {
+        let _slot = slot;
+        sending.run().await
+    })
+    .await
+    .map_err(internal)??;
     match sendung {
         Sendung::Angenommen {
             transferticket,
@@ -592,10 +744,7 @@ struct Sending {
     pool: sqlx::PgPool,
     mandant: MandantId,
     id: Uuid,
-    mode: Mode,
-    certificate_id: Uuid,
     lock: String,
-    actor: Value,
     now: DateTime<Utc>,
     job: Job,
     certificate: Certificate,
@@ -603,49 +752,82 @@ struct Sending {
 }
 
 impl Sending {
+    /// Sends and records. Whatever fails before `senden` is recorded as rejected: nothing left.
     async fn run(self) -> Result<(Job, Sendung), Error> {
-        let j = &self.job;
-        // The connection the result needs is taken before anything leaves; its lock serialises the
-        // certificate, also where two Mandanten hold the same one.
-        // ponytail: two connections per transmission of a pool of ten; a queue if many transmit at once.
-        let mut after = decuma_commands::begin(&self.pool, decuma_commands::Target::Mandant(self.mandant)).await?;
-        sqlx::query("select set_config('lock_timeout', '170s', true)")
-            .execute(&mut *after)
-            .await?;
-        sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(&self.lock)
-            .execute(&mut *after)
-            .await?;
-        let mut before = decuma_commands::begin(&self.pool, decuma_commands::Target::Mandant(self.mandant)).await?;
-        sqlx::query(
-            "insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode, dataset_sha256,
-               certificate_id, actor, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-        )
-        .bind(self.mandant.0)
-        .bind(self.id)
-        .bind(&j.meldung)
-        .bind(j.meldungsart)
-        .bind(j.version)
-        .bind(j.freigabe_id)
-        .bind(&j.hash)
-        .bind(self.mode.as_str())
-        .bind(Sha256::digest(j.datensatz.xml.as_bytes()).to_vec())
-        .bind(self.certificate_id)
-        .bind(&self.actor)
-        .bind(self.now)
-        .execute(&mut *before)
-        .await?;
-        before.commit().await?;
-        let sendung = self
-            .weg
-            .senden(Auftrag {
-                stand: &j.stand,
-                eingabeblatt: &j.eingabeblatt,
-                datensatz: Some(&j.datensatz),
-                zertifikat: Some(&self.certificate),
-            })
-            .await;
-        let (outcome, ticket, reason, protocol, file) = match &sendung {
+        let sendung = match self.hold().await {
+            // The connection holds the certificate's lock until it is closed below.
+            Ok(lock) => {
+                let j = &self.job;
+                let sendung = self
+                    .weg
+                    .senden(Auftrag {
+                        stand: &j.stand,
+                        eingabeblatt: &j.eingabeblatt,
+                        datensatz: Some(&j.datensatz),
+                        zertifikat: Some(&self.certificate),
+                    })
+                    .await;
+                let recorded = self.record(&sendung).await;
+                let _ = lock.close().await;
+                recorded?;
+                sendung
+            }
+            Err(grund) => {
+                let sendung = Sendung::Abgelehnt {
+                    grund: grund.into(),
+                    protokoll: json!({ "way": "eric", "sent": false }),
+                };
+                self.record(&sendung).await?;
+                sendung
+            }
+        };
+        Ok((self.job, sendung))
+    }
+
+    /// A connection of its own, outside the pool, with the lock that serialises this certificate, also
+    /// where two Mandanten hold the same one.
+    async fn hold(&self) -> Result<PgConnection, &'static str> {
+        let options = self.pool.connect_options();
+        let mut c = PgConnection::connect_with(&options)
+            .await
+            .map_err(|_| "no connection to the database; nothing was sent")?;
+        let locked = async {
+            sqlx::query("select set_config('lock_timeout', '30s', false), set_config('decuma.mandant_id', $1, false)")
+                .bind(self.mandant.to_string())
+                .execute(&mut c)
+                .await?;
+            sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+                .bind(&self.lock)
+                .execute(&mut c)
+                .await?;
+            sqlx::query_scalar::<_, bool>("select exists(select 1 from eric_attempt_resolution where attempt_id = $1)")
+                .bind(self.id)
+                .fetch_one(&mut c)
+                .await
+        }
+        .await;
+        match locked {
+            Ok(false) => Ok(c),
+            Ok(true) => Err("a person resolved this attempt already; nothing was sent"),
+            Err(_) => Err("the certificate is in use; nothing was sent"),
+        }
+    }
+
+    /// Writes the result, each try on a fresh connection; a lost one leaves the attempt unknown.
+    async fn record(&self, sendung: &Sendung) -> Result<(), Error> {
+        for wait in [0, 1, 2, 5, 10, 20] {
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+            match self.write(sendung).await {
+                Ok(()) => return Ok(()),
+                Err(e) => tracing::warn!(attempt = %self.id, error = %e, "result of a transmission not written yet"),
+            }
+        }
+        tracing::error!(attempt = %self.id, "result of a transmission not written; the attempt stays unknown");
+        Err(internal("the result of a transmission was not written"))
+    }
+
+    async fn write(&self, sendung: &Sendung) -> Result<(), sqlx::Error> {
+        let (outcome, ticket, reason, protocol, file) = match sendung {
             Sendung::Angenommen {
                 transferticket,
                 protokoll,
@@ -655,9 +837,14 @@ impl Sending {
             Sendung::Unklar { grund, protokoll } => ("unknown", None, Some(grund), protokoll, None),
             Sendung::Begonnen { protokoll } => ("rejected", None, None, protokoll, None),
         };
+        let mut c = PgConnection::connect_with(&self.pool.connect_options()).await?;
+        sqlx::query("select set_config('decuma.mandant_id', $1, false)")
+            .bind(self.mandant.to_string())
+            .execute(&mut c)
+            .await?;
         sqlx::query(
             "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, reason, protocol, protocol_file, at)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)",
+             values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (attempt_id) do nothing",
         )
         .bind(self.mandant.0)
         .bind(self.id)
@@ -667,10 +854,9 @@ impl Sending {
         .bind(protocol)
         .bind(file)
         .bind(self.now)
-        .execute(&mut *after)
+        .execute(&mut c)
         .await?;
-        after.commit().await?;
-        Ok((self.job, sendung))
+        c.close().await
     }
 }
 
@@ -732,7 +918,16 @@ async fn file(
         .bind(j.version)
         .bind(id)
         .execute(ctx.db())
-        .await?;
+        .await
+        .map_err(|e| match &e {
+            sqlx::Error::Database(d) if d.is_unique_violation() => conflict(
+                "this version of the Meldung is already recorded as transmitted",
+                "Diese Version der Meldung ist schon als übermittelt vermerkt.",
+                "Look at the Meldung again.",
+                "Meldung neu ansehen",
+            ),
+            _ => Error::from(e),
+        })?;
     event(ctx, j, id, "angenommen", Some(ticket));
     Ok(Done {
         id,
@@ -788,10 +983,10 @@ impl Command for Attempts {
             Vec<u8>,
         );
         let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "select a.id, a.mode, {STATE}, coalesce(z.transferticket, r.transferticket), r.reason, a.started_at, a.dataset_sha256
+            "select a.id, a.mode, {STATE}, coalesce(r.transferticket, z.transferticket), r.reason, a.started_at, a.dataset_sha256
                from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
                left join eric_attempt_resolution z on z.attempt_id = a.id
-              where a.meldung = $1 order by a.started_at, a.id"
+              where a.meldung = $1 order by a.attempt_no"
         )))
         .bind(&p.meldung)
         .fetch_all(ctx.db())
@@ -850,34 +1045,24 @@ impl Command for ResolveAttempt {
     type Output = Resolved;
     async fn handle(p: ResolvePayload, ctx: &mut Ctx) -> Result<Resolved, Error> {
         account(ctx)?;
-        type Row = (
-            Uuid,
-            String,
-            i32,
-            String,
-            Vec<u8>,
-            Value,
-            Value,
-            String,
-            DateTime<Utc>,
-            bool,
-        );
-        let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "select a.freigabe_id, a.meldungsart, a.version, a.mode, a.hash, f.stand, f.stammdaten, {STATE}, a.started_at, r.attempt_id is not null
-               from eric_attempt a join meldung_freigabe f on f.id = a.freigabe_id
-               left join eric_attempt_result r on r.attempt_id = a.id
-               left join eric_attempt_resolution z on z.attempt_id = a.id
-              where a.id = $1 and a.meldung = $2"
-        )))
+        let row: Option<(DateTime<Utc>, bool)> = sqlx::query_as(
+            "select a.started_at, r.attempt_id is not null from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
+              where a.id = $1 and a.meldung = $2",
+        )
         .bind(p.attempt_id)
         .bind(&p.meldung)
         .fetch_optional(ctx.db())
         .await?;
-        let Some((freigabe_id, art, version, mode, hash, stand, stammdaten, state, started, answered)) = row else {
+        let Some((started, answered)) = row else {
             return Err(Error::new(Code::NotFound, "no such transmission of this Meldung")
                 .de("Diese Übermittlung gibt es nicht."));
         };
-        if state != "unknown" {
+        let all = attempts(ctx, &p.meldung).await?;
+        let a = all
+            .into_iter()
+            .find(|a| a.id == p.attempt_id)
+            .ok_or_else(|| internal("attempt"))?;
+        if a.outcome != "unknown" {
             return Err(conflict(
                 "the outcome of this transmission is known",
                 "Das Ergebnis dieser Übermittlung steht fest.",
@@ -885,6 +1070,7 @@ impl Command for ResolveAttempt {
                 "nichts zu tun",
             ));
         }
+        // Longer than any transmission waits and runs together.
         if !answered && ctx.now - started < chrono::Duration::minutes(10) {
             return Err(conflict(
                 "this transmission may still be running",
@@ -916,29 +1102,8 @@ impl Command for ResolveAttempt {
         .execute(ctx.db())
         .await?;
         // The state it was sent with is recorded, also when a value changed since.
-        if let Some(t) = ticket.filter(|_| mode == "live") {
-            let meldungsart = [crate::MELDUNGSART, crate::zm::MELDUNGSART]
-                .into_iter()
-                .find(|m| *m == art)
-                .ok_or_else(|| internal("meldungsart"))?;
-            let (von, bis) = period_of(&stand)?;
-            let job = Job {
-                meldung: p.meldung.clone(),
-                meldungsart,
-                von,
-                bis,
-                version,
-                freigabe_id,
-                released_by: Value::Null,
-                hash,
-                stand,
-                stammdaten,
-                eingabeblatt: Value::Null,
-                datensatz: DataSet {
-                    datenart: String::new(),
-                    xml: String::new(),
-                },
-            };
+        if let Some(t) = ticket.filter(|_| a.mode == "live" && !a.filed) {
+            let job = stored(ctx, &p.meldung, a.freigabe_id, &a.meldungsart, a.version, a.hash).await?;
             file(ctx, &job, &t, None, None).await?;
         }
         Ok(Resolved {

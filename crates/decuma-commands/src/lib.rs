@@ -1101,6 +1101,9 @@ pub struct Ctx {
     pub dry_run: bool,
     /// The batch this Command is an item of; logged with every entry of the call.
     batch: Option<Uuid>,
+    /// True while a Command runs inside another one ([`Ctx::ausfuehren`]: a confirmation, a Regel, a
+    /// batch): what leaves the installation for good runs only as a call of its own.
+    pub nested: bool,
     /// The running Command's [`Command::BOOKS_BELEGE`].
     books_belege: bool,
     events: Vec<(String, Value)>,
@@ -1275,7 +1278,9 @@ impl Ctx {
         }
         let logged = redact(&payload, entry.secret);
         let outer = std::mem::replace(&mut self.books_belege, entry.books_belege);
+        let outer_nested = std::mem::replace(&mut self.nested, true);
         let out = (entry.run)(payload, self).await;
+        self.nested = outer_nested;
         self.books_belege = outer;
         let out = out?;
         chain::append(
@@ -1778,7 +1783,7 @@ impl Executor {
             chain::lock(&mut tx, call.target).await?;
         }
         let payload = redact(&call.payload, entry.secret);
-        let geprueft = pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await?;
+        let geprueft = pruefen(self.policy.as_ref(), &self.pool, &self.services, &mut tx, access, call, entry).await?;
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         ctx.books_belege = entry.books_belege;
         if let Geprueft::Wiederholung(first) = geprueft {
@@ -1828,7 +1833,7 @@ impl Executor {
                 },
                 call.idempotency_key
                     .as_deref()
-                    .map(|k| (k, payload_hash(k, &call.payload))),
+                    .map(|k| (k, payload_digest(&self.services, entry, k, &call.payload))),
             )
             .await?;
             outbox::insert(&mut tx, target, log_seq, now, events).await?;
@@ -1862,6 +1867,7 @@ impl Executor {
             origin: call.origin.clone(),
             dry_run,
             batch: None,
+            nested: false,
             books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -1943,7 +1949,7 @@ impl Executor {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
             chain::lock(&mut tx, call.target).await?;
-            let geprueft = pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await?;
+            let geprueft = pruefen(self.policy.as_ref(), &self.pool, &self.services, &mut tx, access, &call, entry).await?;
             let mut ctx = self.ctx(tx, &call, now, services, true);
             ctx.books_belege = entry.books_belege;
             if let Geprueft::Wiederholung(first) = geprueft {
@@ -2053,6 +2059,7 @@ impl Executor {
             origin: None,
             dry_run: false,
             batch: None,
+            nested: false,
             books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -2212,6 +2219,7 @@ pub(crate) enum Geprueft {
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
     pool: &PgPool,
+    services: &Services,
     db: &mut PgConnection,
     access: Access,
     call: &Call,
@@ -2265,7 +2273,7 @@ pub(crate) async fn pruefen(
         .next("Say in begruendung why you issue this Command; it is stored in the Verlauf.")
         .next_de("Schreib in begruendung, warum du diesen Befehl gibst; das steht im Verlauf."));
     }
-    let frueher = match wiederholung(&mut *db, entry, call).await {
+    let frueher = match wiederholung(&mut *db, services, entry, call).await {
         Ok(Some(first)) => return Ok(Geprueft::Wiederholung(first)),
         // A failed read is no refusal of the key: nothing more runs in this transaction.
         Err(e) if e.code == Code::Internal => return Err(e),
@@ -2434,10 +2442,50 @@ pub(crate) fn payload_hash(key: &str, payload: &Value) -> Vec<u8> {
     h.finalize().to_vec()
 }
 
+/// Fields no unkeyed hash of a payload covers: guessable, so a hash would give them away offline.
+const CREDENTIALS: &[&str] = &[
+    "password",
+    "new_password",
+    "pin",
+    "code",
+    "token",
+    "einrichtungscode",
+    "secret",
+];
+
+/// What is stored of the payload of an idempotency key. A Command with secret fields gets a MAC
+/// under the instance key; without one the credentials stay out of the hash, so a repeat with
+/// another password answers the first result (which holds no secret) and changes nothing.
+pub(crate) fn payload_digest(services: &Services, entry: &Entry, key: &str, payload: &Value) -> Vec<u8> {
+    if entry.secret.is_empty() {
+        return payload_hash(key, payload);
+    }
+    let mac = services.get::<tresor::Tresor>().ok().and_then(|t| {
+        let mut data = key.as_bytes().to_vec();
+        data.push(0);
+        data.extend(serde_jcs::to_vec(payload).expect("canonical JSON"));
+        t.mac("idempotency", &data)
+    });
+    mac.unwrap_or_else(|| {
+        let open: Vec<&str> = entry
+            .secret
+            .iter()
+            .copied()
+            .filter(|f| CREDENTIALS.contains(f))
+            .collect();
+        payload_hash(key, &redact(payload, &open))
+    })
+}
+
 /// Idempotency (after the checks, before the handler): the first result of this key for this
 /// Command and Actor, a conflict when the key came with another payload, a refusal when the
 /// Command takes no key.
-async fn wiederholung(tx: &mut PgConnection, entry: &Entry, call: &Call) -> Result<Option<Value>, Error> {
+async fn wiederholung(
+    tx: &mut PgConnection,
+    services: &Services,
+    entry: &Entry,
+    call: &Call,
+) -> Result<Option<Value>, Error> {
     let Some(key) = &call.idempotency_key else {
         return Ok(None);
     };
@@ -2462,7 +2510,8 @@ async fn wiederholung(tx: &mut PgConnection, entry: &Entry, call: &Call) -> Resu
     .fetch_optional(&mut *tx)
     .await?;
     let gleich = |logged: &Value, hash: &Option<Vec<u8>>| match hash {
-        Some(h) => *h == payload_hash(key, &call.payload),
+        // The second: an entry from before the MAC.
+        Some(h) => *h == payload_digest(services, entry, key, &call.payload) || *h == payload_hash(key, &call.payload),
         // An entry from before the hash was stored.
         None => *logged == redact(&call.payload, entry.secret),
     };

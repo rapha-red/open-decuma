@@ -94,9 +94,9 @@ pub struct Answer {
     pub transferticket: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_answer: Option<String>,
-    /// The protocol PDF, base64.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub protocol_pdf: Option<String>,
+    /// The protocol PDFs, base64, in the order the library made them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protocol_pdfs: Vec<String>,
 }
 
 impl Answer {
@@ -107,7 +107,7 @@ impl Answer {
             findings: vec![],
             transferticket: None,
             server_answer: None,
-            protocol_pdf: None,
+            protocol_pdfs: vec![],
         }
     }
     pub fn with(outcome: Outcome, code: impl Into<String>, text: impl Into<String>) -> Self {
@@ -162,6 +162,43 @@ pub fn with_id(xml: &str, id: &str) -> String {
     ["HerstellerID", "Kz09"].iter().fold(xml.to_string(), |x, t| {
         x.replace(&format!("<{t}>{PLACEHOLDER}</{t}>"), &format!("<{t}>{id}</{t}>"))
     })
+}
+
+/// Takes the sender's number out of its two fields again; a figure that happens to be equal stays.
+pub fn without_id(xml: &str, id: &str) -> String {
+    let mut out = xml.to_string();
+    for t in ["HerstellerID", "Kz09"] {
+        // `>id</`, between an opening and a closing tag of that local name, with any prefix.
+        let mut from = 0;
+        while let Some(i) = out[from..].find(&format!("{t}>{id}</")).map(|i| i + from) {
+            let at = i + t.len() + 1;
+            let closing = out[at + id.len() + 2..].split('>').next().unwrap_or_default();
+            if closing.rsplit(':').next() == Some(t) {
+                out.replace_range(at..at + id.len(), PLACEHOLDER);
+            }
+            from = at;
+        }
+    }
+    out
+}
+
+/// No other process of this user reads the memory or the environment of this one, and it writes no
+/// core dump. For the server that holds the certificate during a call, and for the worker.
+#[cfg(target_os = "linux")]
+pub fn not_dumpable() -> bool {
+    // SAFETY: a plain system call.
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn not_dumpable() -> bool {
+    false
+}
+
+#[cfg(unix)]
+pub fn own_uid() -> u32 {
+    // SAFETY: no arguments, cannot fail.
+    unsafe { libc::geteuid() }
 }
 
 pub fn id_ok(id: &str) -> bool {
@@ -232,11 +269,12 @@ pub fn findings(xml: &str) -> Vec<Finding> {
 
 pub const RC_OK: i32 = 0;
 pub const RC_PLAUSIBILITY: i32 = 610001002;
-/// Return codes of a transmission that prove it did not leave: wrong PIN, unusable certificate, no
-/// connection to the proxy or the server. Closed; a code not listed may have left.
+/// Return codes of a transmission that prove it did not leave: wrong PIN, unreadable or unusable
+/// signing key, no connection to the proxy or the server. Closed; a code not listed may have left.
+/// Not listed: errors of the encryption key (610201114, 610201222), which the answer needs too.
 const NOT_SENT: &[i32] = &[
-    610201106, 610201107, 610201111, 610201112, 610201113, 610201114, 610201203, 610201205, 610201221, 610201222,
-    610101276, 610101278, 610101280, 610101284,
+    610201106, 610201107, 610201111, 610201112, 610201113, 610201203, 610201205, 610201221, 610101276, 610101278,
+    610101280, 610101284,
 ];
 /// The server answered with an error in the transfer header or the header of the one data block.
 const REFUSED: &[i32] = &[610101210, 610101292];
@@ -331,6 +369,14 @@ mod tests {
         let x = with_id(&xml(""), "12345");
         assert!(x.contains("<HerstellerID>12345</HerstellerID>") && x.contains("<Kz09>12345</Kz09>"));
         assert!(x.contains("<Name>00000</Name>"));
+        let back = without_id(
+            "<e:HerstellerID>12345</e:HerstellerID><Kz09>12345</Kz09><Kz81>12345</Kz81>",
+            "12345",
+        );
+        assert_eq!(
+            back,
+            "<e:HerstellerID>00000</e:HerstellerID><Kz09>00000</Kz09><Kz81>12345</Kz81>"
+        );
         assert!(!id_ok("00000") && !id_ok("1234a") && id_ok("12345"));
         assert!(datenart_ok("UStVA_2026") && !datenart_ok("../x") && !datenart_ok(""));
     }
@@ -367,7 +413,9 @@ mod tests {
             "no connection"
         );
         assert_eq!(classify(610201106, "t", "", "").outcome, Outcome::Rejected, "PIN");
-        for rc in [610101271, 610101279, 610101283, 610101200, 610001001, 610201125, 1] {
+        for rc in [
+            610101271, 610101279, 610101283, 610101200, 610001001, 610201125, 610201114, 610201222, 1,
+        ] {
             assert_eq!(classify(rc, "t", "", "").outcome, Outcome::Unknown, "{rc}");
         }
         let pl = "<r:FehlerRegelpruefung><r:FachlicheFehlerId>110085064</r:FachlicheFehlerId><r:Text>Kz83</r:Text></r:FehlerRegelpruefung>";

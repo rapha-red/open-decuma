@@ -552,7 +552,10 @@ pub(crate) async fn berechnen(
         }
     }
     let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
-    let stand = stand_json(&def, steuernummer, z, nummer, &werte);
+    let mut stand = stand_json(&def, steuernummer, z, nummer, &werte);
+    if let Some(d) = elster::declarant(ctx, steuernummer.as_deref(), z.bis, false).await? {
+        stand["declarant"] = d;
+    }
     let hash = hash(&stand);
     Ok(Berechnet {
         version,

@@ -53,7 +53,20 @@ pub trait Eric: Send + Sync {
 
 /// The installed worker, as a service of the command layer.
 #[derive(Clone)]
-pub struct Installed(pub Arc<dyn Eric>);
+pub struct Installed {
+    pub worker: Arc<dyn Eric>,
+    /// Transmissions under way; taken before the intent is recorded.
+    pub slots: Arc<tokio::sync::Semaphore>,
+}
+
+impl Installed {
+    pub fn new(worker: Arc<dyn Eric>) -> Self {
+        Self {
+            worker,
+            slots: Arc::new(tokio::sync::Semaphore::new(2)),
+        }
+    }
+}
 
 fn text(a: &Answer) -> String {
     let t: Vec<String> = a.findings.iter().map(|f| format!("{}: {}", f.code, f.text)).collect();
@@ -111,12 +124,14 @@ impl Uebermittlungsweg for Way {
                     pin: z.pin.clone(),
                 })
                 .await;
+            // The first file is the protocol; a further one stays beside the answer.
+            let (first, more) = match answer.protocol_pdfs.split_first() {
+                Some((f, m)) => (Some(f), m),
+                None => (None, &[][..]),
+            };
+            let datei = first.and_then(|p| base64::engine::general_purpose::STANDARD.decode(p).ok());
             let protokoll = json!({ "way": "eric", "mode": mode, "findings": answer.findings,
-                "server_answer": answer.server_answer, "transferticket": answer.transferticket });
-            let datei = answer
-                .protocol_pdf
-                .as_ref()
-                .and_then(|p| base64::engine::general_purpose::STANDARD.decode(p).ok());
+                "server_answer": answer.server_answer, "transferticket": answer.transferticket, "more_files": more });
             match (answer.outcome, &answer.transferticket) {
                 (Outcome::Accepted, Some(t)) => Sendung::Angenommen {
                     transferticket: t.clone(),
@@ -143,8 +158,14 @@ pub struct Worker {
     id: String,
     mode: Mode,
     notice: Option<String>,
-    slots: tokio::sync::Semaphore,
+    /// Sending, and checking (`version`, `validate`): a queue of one never holds up the other.
+    send: tokio::sync::Semaphore,
+    check: tokio::sync::Semaphore,
+    /// How long a call waits for its slot.
+    wait: Duration,
     limit: Duration,
+    /// The release, read once: the library of a running server does not change.
+    release: tokio::sync::OnceCell<Answer>,
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -172,14 +193,21 @@ impl Worker {
                 program.display()
             ));
         }
+        if !decuma_eric_worker::not_dumpable() {
+            return Err("the process memory cannot be protected (PR_SET_DUMPABLE)".into());
+        }
+        sweep();
         Ok(Self {
             program,
             home,
             id,
             mode: Mode::from_switch(get(MODE).as_deref())?,
             notice: get(NOTICE_URL),
-            slots: tokio::sync::Semaphore::new(2),
+            send: tokio::sync::Semaphore::new(2),
+            check: tokio::sync::Semaphore::new(2),
+            wait: Duration::from_secs(15),
             limit: Duration::from_secs(150),
+            release: tokio::sync::OnceCell::new(),
         })
     }
 
@@ -227,10 +255,29 @@ impl Eric for Worker {
     }
     fn call(&self, r: Request) -> BoxFuture<'_, Answer> {
         Box::pin(async move {
+            if matches!(r, Request::Version) {
+                let read = || async {
+                    let a = self.once(Request::Version).await;
+                    if a.outcome == Outcome::Version { Ok(a) } else { Err(a) }
+                };
+                return match self.release.get_or_try_init(read).await {
+                    Ok(a) => a.clone(),
+                    Err(a) => a,
+                };
+            }
+            self.once(r).await
+        })
+    }
+}
+
+impl Worker {
+    fn once(&self, r: Request) -> BoxFuture<'_, Answer> {
+        Box::pin(async move {
             let sends = matches!(r, Request::Send { .. });
             let setup = |t: &str| Answer::with(Outcome::Setup, "worker", t);
-            let Ok(_slot) = self.slots.acquire().await else {
-                return setup("the installation is stopping");
+            let slots = if sends { &self.send } else { &self.check };
+            let Ok(Ok(_slot)) = tokio::time::timeout(self.wait, slots.acquire()).await else {
+                return setup("the installation is busy; try again in a minute");
             };
             let Ok(request) = serde_json::to_string(&r) else {
                 return setup("request");
@@ -256,13 +303,42 @@ impl Eric for Worker {
 /// answer, a crash, a timeout, and when the call itself is dropped.
 struct PrivateDir(PathBuf);
 
+/// The directory of this service in the temporary directory: ours alone (mode 0700, own user, no
+/// link), so that nobody else can put anything below it.
+fn service_dir() -> Option<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let d = std::env::temp_dir().join(format!("decuma-eric-{}", decuma_eric_worker::own_uid()));
+    let _ = std::fs::DirBuilder::new().mode(0o700).create(&d);
+    let m = std::fs::symlink_metadata(&d).ok()?;
+    (m.is_dir() && m.mode() & 0o077 == 0 && m.uid() == decuma_eric_worker::own_uid()).then_some(d)
+}
+
+/// Removes what a killed server left behind: directories of processes that no longer exist.
+fn sweep() {
+    for e in service_dir()
+        .into_iter()
+        .flat_map(std::fs::read_dir)
+        .flatten()
+        .flatten()
+    {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let gone = name
+            .split_once('-')
+            .is_some_and(|(pid, _)| pid.parse::<u32>().is_ok() && !std::path::Path::new("/proc").join(pid).exists());
+        if gone {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 impl PrivateDir {
     /// One that exists already is never used.
     fn new() -> Option<Self> {
         use std::os::unix::fs::DirBuilderExt;
+        let base = service_dir()?;
         (0..100).find_map(|_| {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let d = std::env::temp_dir().join(format!("decuma-eric-{}-{n}", std::process::id()));
+            let d = base.join(format!("{}-{n}", std::process::id()));
             std::fs::DirBuilder::new().mode(0o700).create(&d).ok().map(|()| Self(d))
         })
     }
@@ -345,7 +421,9 @@ impl Eric for Fake {
                     }
                     next(&self.answers).unwrap_or(Answer {
                         transferticket: Some(format!("et-fake-{n}")),
-                        protocol_pdf: Some(base64::engine::general_purpose::STANDARD.encode(b"%PDF-fake")),
+                        protocol_pdfs: [&b"%PDF-fake"[..], b"%PDF-zwei"]
+                            .map(|p| base64::engine::general_purpose::STANDARD.encode(p))
+                            .to_vec(),
                         ..Answer::of(Outcome::Accepted)
                     })
                 }
@@ -371,8 +449,11 @@ mod tests {
             id: "12345".into(),
             mode: Mode::Test,
             notice: None,
-            slots: tokio::sync::Semaphore::new(2),
+            send: tokio::sync::Semaphore::new(2),
+            check: tokio::sync::Semaphore::new(2),
+            wait: Duration::from_millis(200),
             limit: Duration::from_millis(1500),
+            release: tokio::sync::OnceCell::new(),
         };
         (w, dir)
     }
@@ -427,7 +508,7 @@ mod tests {
         assert!(t.contains("\n700\n"), "{t}");
         let dir = t
             .lines()
-            .find(|l| l.contains("decuma-eric-") && l.starts_with('/'))
+            .find(|l| l.contains("/decuma-eric-") && l.starts_with('/'))
             .unwrap();
         assert!(!std::path::Path::new(dir).exists(), "{dir}");
     }
@@ -458,6 +539,32 @@ mod tests {
                 "{body}: {dir}"
             );
         }
+    }
+
+    /// Checks that hang do not hold up sending; a call without a slot is refused in bounded time; a
+    /// release is asked once.
+    #[tokio::test]
+    async fn slots_are_apart_and_the_wait_is_bounded() {
+        let count = PrivateDir::new().unwrap();
+        let n = count.0.join("n");
+        let (w, _dir) = script(
+            "slots",
+            &format!(
+                "r=$(cat); case $r in *version*) echo x >> {}; echo '{{\"outcome\":\"version\",\"version\":\"44.1\"}}';; *validate*) exec sleep 20;; *) echo '{{\"outcome\":\"rejected\"}}';; esac",
+                n.display()
+            ),
+        );
+        for _ in 0..3 {
+            assert_eq!(w.call(Request::Version).await.outcome, Outcome::Version);
+        }
+        assert_eq!(std::fs::read_to_string(&n).unwrap().lines().count(), 1);
+        let v = || Request::Validate {
+            datenart: "ZMDO".into(),
+            xml: "<x/>".into(),
+        };
+        let (a, b, c, s) = tokio::join!(w.call(v()), w.call(v()), w.call(v()), w.call(send()));
+        assert_eq!(s.outcome, Outcome::Rejected);
+        assert!([a, b, c].iter().any(|x| x.findings[0].text.contains("busy")));
     }
 
     #[test]

@@ -388,7 +388,7 @@ fn with_eric(services: Services, worker: Arc<dyn decuma_ports::eric::Eric>) -> S
     wege.push(Arc::new(decuma_ports::eric::Way(worker.clone())));
     services
         .with(Uebermittlungswege(wege))
-        .with(decuma_ports::eric::Installed(worker))
+        .with(decuma_ports::eric::Installed::new(worker))
 }
 
 #[derive(Clone)]

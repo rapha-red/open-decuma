@@ -51,7 +51,11 @@ pub fn confine() -> bool {
         };
         // SAFETY: a plain system call on a local value.
         unsafe { libc::setrlimit(what, &l) == 0 }
-    }) && unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) == 0 }
+    }) && not_dumpable()
+        // SAFETY: plain system calls.
+        && unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 }
+        // Without the server nobody reads the answer; what left then is unknown either way.
+        && unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == 0 }
 }
 
 /// The library's log is written here only: our own directory nobody else can read.
@@ -65,15 +69,21 @@ fn private_directory() -> Result<PathBuf, &'static str> {
     Ok(dir)
 }
 
-/// Removes what the library wrote; the caller removes the directory itself.
+/// Removes what the library wrote; the caller removes the directory itself. Only below a directory
+/// that was private and empty when the worker started.
 pub fn clear_directory() {
     let Ok(dir) = private_directory() else { return };
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        // The names of the library's own log files; anything else is not ours to delete.
-        if e.file_name().to_string_lossy().starts_with("eric.log") {
-            let _ = std::fs::remove_file(e.path());
-        }
+        let _ = match e.file_type() {
+            Ok(t) if t.is_dir() => std::fs::remove_dir_all(e.path()),
+            _ => std::fs::remove_file(e.path()),
+        };
     }
+}
+
+/// Whether the working directory is ours alone and holds nothing yet.
+pub fn empty_directory() -> bool {
+    private_directory().is_ok_and(|d| std::fs::read_dir(d).is_ok_and(|mut e| e.next().is_none()))
 }
 
 struct Library {
@@ -160,7 +170,7 @@ impl Library {
             for (t, p) in read.iter_mut().zip([a, b]) {
                 let c = call!(self, "EricRueckgabepufferInhalt", fn(Buffer) -> *const c_char, p);
                 if !c.is_null() {
-                    *t = CStr::from_ptr(c).to_string_lossy().replace(&self.id, PLACEHOLDER);
+                    *t = without_id(&CStr::from_ptr(c).to_string_lossy(), &self.id);
                 }
                 call!(self, "EricRueckgabepufferFreigeben", fn(Buffer) -> c_int, p);
             }
@@ -258,7 +268,7 @@ impl Library {
         if rc != RC_OK {
             return Ok(Answer::with(Outcome::Rejected, rc.to_string(), self.error_text(rc)));
         }
-        let mut pdf: Vec<u8> = Vec::new();
+        let mut pdfs: Vec<Vec<u8>> = Vec::new();
         let print = Print {
             version: 4,
             preview: 0,
@@ -266,7 +276,7 @@ impl Library {
             file: std::ptr::null(),
             footer: std::ptr::null(),
             callback: Some(take_pdf),
-            data: (&raw mut pdf).cast(),
+            data: (&raw mut pdfs).cast(),
         };
         let signature = Signature {
             version: 3,
@@ -283,9 +293,10 @@ impl Library {
             Ok((rc, x, server)) => classify(rc, &self.error_text(rc), &x, &server),
             Err(e) => Answer::with(Outcome::Unknown, "library", e),
         };
-        if !pdf.is_empty() {
-            a.protocol_pdf = Some(base64::engine::general_purpose::STANDARD.encode(&pdf));
-        }
+        a.protocol_pdfs = pdfs
+            .iter()
+            .map(|p| base64::engine::general_purpose::STANDARD.encode(p))
+            .collect();
         Ok(a)
     }
 }
@@ -295,7 +306,7 @@ extern "C" fn take_pdf(_: *const c_char, data: *const u8, n: u32, to: *mut c_voi
         return 1;
     }
     // SAFETY: `to` is the Vec of `send`, alive during the call; `data` holds `n` bytes.
-    unsafe { (*to.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, n as usize)) };
+    unsafe { (*to.cast::<Vec<Vec<u8>>>()).push(std::slice::from_raw_parts(data, n as usize).to_vec()) };
     0
 }
 
@@ -309,6 +320,9 @@ fn setup(text: impl Into<String>) -> Answer {
 
 /// Checks the request, then runs it; the checks need no library.
 pub fn run(r: Request) -> Answer {
+    if !empty_directory() {
+        return setup("the working directory is not private and empty");
+    }
     let checked = match &r {
         Request::Version => Ok(()),
         Request::Validate { datenart, xml } => {

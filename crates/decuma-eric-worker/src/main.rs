@@ -13,6 +13,7 @@ fn main() {
     if !library::confine() {
         std::process::exit(3);
     }
+    let own_directory = library::empty_directory();
     let mut text = String::new();
     let read = std::io::stdin().take(MAX_REQUEST + 1).read_to_string(&mut text);
     let answer = match read {
@@ -22,7 +23,9 @@ fn main() {
         },
         _ => Answer::with(Outcome::Setup, "request", "the request is too large or no text"),
     };
-    library::clear_directory();
+    if own_directory {
+        library::clear_directory();
+    }
     let out = serde_json::to_string(&answer).unwrap_or_default();
     let written = std::io::stdout().write_all(out.as_bytes()).is_ok();
     std::process::exit(if written { 0 } else { 4 });

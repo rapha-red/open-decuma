@@ -9,8 +9,8 @@ use std::fmt::Write;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_commands::{Ctx, Error};
-use decuma_ports::eric::{DataSet, Mode, PLACEHOLDER};
-use serde_json::Value;
+use decuma_ports::eric::{DataSet, Installed, Mode, PLACEHOLDER};
+use serde_json::{Value, json};
 
 use crate::formular::Definition;
 use crate::{conflict, internal};
@@ -25,30 +25,47 @@ const ORDER: &[&str] = &[
     "85", "86", "87", "89", "91", "93", "90", "94", "95", "96", "98",
 ];
 
-/// Name and address of the Mandant, the declarant and sender.
-#[derive(Clone, Debug)]
-pub struct Sender {
-    pub name: String,
-    pub street: String,
-    pub postcode: String,
-    pub city: String,
-}
-
-pub async fn sender(ctx: &mut Ctx) -> Result<Sender, Error> {
-    let (name, street, postcode, city): (String, Option<String>, Option<String>, Option<String>) =
-        sqlx::query_as("select anzeigename, strasse, plz, ort from mandant")
+/// Who declares, to whom: the part of the Meldungsstand only an electronic way transmits, so shown and
+/// hashed with the values. None where this installation has no such way. What the master data does
+/// not hold is null; the writer refuses it.
+pub async fn declarant(ctx: &mut Ctx, eingabe: Option<&str>, am: NaiveDate, zm: bool) -> Result<Option<Value>, Error> {
+    if ctx.services.get::<Installed>().is_err() {
+        return Ok(None);
+    }
+    type Row = (String, String, Option<String>, Option<String>, Option<String>);
+    let (display, art, street, postcode, city): Row =
+        sqlx::query_as("select anzeigename, mandantenart, strasse, plz, ort from mandant")
             .fetch_one(ctx.db())
             .await?;
-    Ok(Sender {
-        name,
-        street: street.unwrap_or_default(),
-        postcode: postcode.unwrap_or_default(),
-        city: city.unwrap_or_default(),
-    })
+    // A Person declares under her own name; with more than one nobody guesses which.
+    let name = if art == "natuerliche_person" {
+        let p: Vec<(String, String)> = sqlx::query_as("select vorname, nachname from person limit 2")
+            .fetch_all(ctx.db())
+            .await?;
+        (p.len() == 1).then(|| format!("{} {}", p[0].0.trim(), p[0].1.trim()))
+    } else {
+        Some(display)
+    };
+    let mut d = json!({ "name": name, "street": street, "postcode": postcode, "city": city });
+    if zm {
+        d["recipient"] = json!({ "number": "BF", "name": "Bundeszentralamt für Steuern" });
+    } else {
+        let nr = match eingabe {
+            Some(e) => steuernummer(ctx, e, am).await.ok(),
+            None => None,
+        };
+        let fa = decuma_mandant::steuernummer::finanzaemter(ctx).await?;
+        d["recipient"] = match nr.as_deref().and_then(|n| n.get(..4)) {
+            Some(b) => json!({ "number": b, "name": fa.iter().find(|f| f.bufa == b).map(|f| f.name.clone()) }),
+            None => Value::Null,
+        };
+        d["steuernummer"] = json!(nr);
+    }
+    Ok(Some(d))
 }
 
 /// The 13-digit Steuernummer of the released one (kb foundation/steuernummer-elster-format.md).
-pub async fn steuernummer(ctx: &mut Ctx, eingabe: &str, am: NaiveDate) -> Result<String, Error> {
+async fn steuernummer(ctx: &mut Ctx, eingabe: &str, am: NaiveDate) -> Result<String, Error> {
     let mut stamm = Vec::new();
     for feld in ["finanzamt_land", "bundesfinanzamtsnummer"] {
         let w: Option<Value> = sqlx::query_scalar(
@@ -82,33 +99,47 @@ pub async fn steuernummer(ctx: &mut Ctx, eingabe: &str, am: NaiveDate) -> Result
 }
 
 fn esc(s: &str) -> String {
-    let s: String = s.chars().filter(|c| !c.is_control()).collect();
-    s.trim()
-        .replace('&', "&amp;")
+    s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
 
-/// `<name>text</name>`, cut to the length of the field; nothing for an empty text.
-fn leaf(out: &mut String, name: &str, text: &str, max: usize) {
-    let t: String = text.trim().chars().take(max).collect();
-    if !t.trim().is_empty() {
-        let _ = write!(out, "<{name}>{}</{name}>", esc(&t));
+/// `<name>text</name>` with the text as released: one that does not fit the field is refused, not cut.
+fn leaf(out: &mut String, name: &str, text: &str, max: usize) -> Result<(), String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Err(format!("{name} is missing in the master data"));
     }
+    if t.chars().count() > max || t.chars().any(char::is_control) {
+        return Err(format!("{name} does not fit its field of {max} characters"));
+    }
+    let _ = write!(out, "<{name}>{}</{name}>", esc(t));
+    Ok(())
 }
 
-fn envelope(verfahren: &str, art: &str, empfaenger: (&str, &str), s: &Sender, mode: Mode, body: &str) -> String {
+fn text<'a>(d: &'a Value, key: &str) -> &'a str {
+    d[key].as_str().unwrap_or_default()
+}
+
+fn envelope(
+    verfahren: &str,
+    art: &str,
+    empfaenger: (&str, &str),
+    name: &str,
+    mode: Mode,
+    body: &str,
+) -> Result<String, String> {
     let marker = match mode {
         Mode::Test => format!("<Testmerker>{TESTMERKER}</Testmerker>"),
         Mode::Live => String::new(),
     };
     let mut lieferant = String::new();
-    leaf(&mut lieferant, "DatenLieferant", &s.name, 45);
-    format!(
+    leaf(&mut lieferant, "DatenLieferant", name, 256)?;
+    Ok(format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><Elster xmlns="http://www.elster.de/elsterxml/schema/v11"><TransferHeader version="11"><Verfahren>{verfahren}</Verfahren><DatenArt>{art}</DatenArt><Vorgang>send-Auth</Vorgang>{marker}<HerstellerID>{PLACEHOLDER}</HerstellerID>{lieferant}<Datei><Verschluesselung>CMSEncryptedData</Verschluesselung><Kompression>GZIP</Kompression><TransportSchluessel/></Datei></TransferHeader><DatenTeil><Nutzdatenblock><NutzdatenHeader version="11"><NutzdatenTicket>1</NutzdatenTicket><Empfaenger id="{}">{}</Empfaenger></NutzdatenHeader><Nutzdaten>{body}</Nutzdaten></Nutzdatenblock></DatenTeil></Elster>"#,
         empfaenger.0, empfaenger.1
-    )
+    ))
 }
 
 /// Year and period code: `2026-01` is 01, a quarter 41 to 44.
@@ -117,23 +148,21 @@ fn period(zeitraum: &str) -> Option<(&str, String)> {
     Some((y, z.strip_prefix('Q').map_or(z.to_string(), |q| format!("4{q}"))))
 }
 
-/// The Umsatzsteuer-Voranmeldung. `werte` is `werte` of the released Meldungsstand; a value of a
-/// Kennzahl without a place in the record is refused, never left out.
-pub fn ustva(
-    def: &Definition,
-    werte: &BTreeMap<String, String>,
-    zeitraum: &str,
-    steuernummer: &str,
-    erstellt: NaiveDate,
-    s: &Sender,
-    mode: Mode,
-) -> Result<DataSet, String> {
-    let (jahr, z) = period(zeitraum).ok_or("the period is not readable")?;
+/// The Umsatzsteuer-Voranmeldung from its released Meldungsstand; a value of a Kennzahl without a
+/// place in the record is refused, never left out.
+pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -> Result<DataSet, String> {
+    let (jahr, z) = period(text(stand, "zeitraum")).ok_or("the period is not readable")?;
     if jahr != def.gueltig_ab.year().to_string() {
         return Err(format!("no data set of the form year {jahr}"));
     }
+    let werte: BTreeMap<String, String> = serde_json::from_value(stand["werte"].clone()).map_err(|e| e.to_string())?;
+    let d = &stand["declarant"];
+    let steuernummer = text(d, "steuernummer");
+    if steuernummer.len() != 13 || !steuernummer.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("the Steuernummer has no 13-digit form yet (Land or number of the Finanzamt)".into());
+    }
     let mut kz: Vec<(usize, &str, String)> = vec![];
-    for (k, w) in werte {
+    for (k, w) in &werte {
         let f = def
             .felder
             .iter()
@@ -157,36 +186,36 @@ pub fn ustva(
     if !kz.iter().any(|k| k.1 == "83") {
         return Err("Kennzahl 83 is missing".into());
     }
-    let mut lieferant = String::new();
-    leaf(&mut lieferant, "Name", &s.name, 45);
-    leaf(&mut lieferant, "Strasse", &s.street, 30);
-    leaf(&mut lieferant, "PLZ", &s.postcode, 12);
-    leaf(&mut lieferant, "Ort", &s.city, 30);
     let mut unternehmer = String::new();
-    leaf(&mut unternehmer, "Bezeichnung", &s.name, 50);
-    leaf(&mut unternehmer, "Str", &s.street, 33);
-    leaf(&mut unternehmer, "Ort", &s.city, 34);
-    if s.postcode.len() == 5 && s.postcode.bytes().all(|b| b.is_ascii_digit()) {
-        leaf(&mut unternehmer, "PLZ", &s.postcode, 5);
+    leaf(&mut unternehmer, "Bezeichnung", text(d, "name"), 50)?;
+    leaf(&mut unternehmer, "Str", text(d, "street"), 33)?;
+    leaf(&mut unternehmer, "Ort", text(d, "city"), 34)?;
+    let plz = text(d, "postcode").trim();
+    if plz.len() != 5 || !plz.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("the postcode is missing or has not five digits".into());
     }
+    leaf(&mut unternehmer, "PLZ", plz, 5)?;
     let kz: String = kz
         .iter()
         .map(|(_, n, w)| format!("<Kz{n}>{}</Kz{n}>", esc(w)))
         .collect();
     let body = format!(
-        r#"<Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>{}</Erstellungsdatum><DatenLieferant>{lieferant}</DatenLieferant><Steuerfall><Unternehmer>{unternehmer}</Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer><Kz09>{PLACEHOLDER}</Kz09>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"#,
+        r#"<Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>{}</Erstellungsdatum><Steuerfall><Unternehmer>{unternehmer}</Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer><Kz09>{PLACEHOLDER}</Kz09>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"#,
         erstellt.format("%Y%m%d")
     );
-    let fa = steuernummer.get(..4).ok_or("the Steuernummer is too short")?;
+    let fa = text(&d["recipient"], "number");
+    if !steuernummer.starts_with(fa) || fa.len() != 4 {
+        return Err("the Finanzamt of the Steuernummer is not known".into());
+    }
     Ok(DataSet {
         datenart: format!("UStVA_{jahr}"),
-        xml: envelope("ElsterAnmeldung", "UStVA", ("F", fa), s, mode, &body),
+        xml: envelope("ElsterAnmeldung", "UStVA", ("F", fa), text(d, "name"), mode, &body)?,
     })
 }
 
 /// The Zusammenfassende Meldung from its released Meldungsstand. The choices of § 18a Abs. 1 Satz 2
 /// UStG (`anzeige`, `widerruf`) are never made here.
-pub fn zm(stand: &Value, s: &Sender, mode: Mode) -> Result<DataSet, String> {
+pub fn zm(stand: &Value, mode: Mode) -> Result<DataSet, String> {
     let zeitraum = stand["zeitraum"].as_str().unwrap_or_default();
     let (jahr, z) = zeitraum.split_once('-').ok_or("the period is not readable")?;
     // A quarter is 1 to 4, a month 21 to 32.
@@ -214,14 +243,12 @@ pub fn zm(stand: &Value, s: &Sender, mode: Mode) -> Result<DataSet, String> {
         );
     }
     let ustid = stand["ust_idnr"].as_str().ok_or("the own USt-IdNr. is missing")?;
+    let d = &stand["declarant"];
     let mut a = String::new();
-    leaf(&mut a, "name", &s.name, 100);
-    leaf(&mut a, "strasse", &s.street, 30);
-    leaf(&mut a, "plz", &s.postcode, 12);
-    leaf(&mut a, "ort", &s.city, 30);
-    if s.street.trim().is_empty() || s.city.trim().is_empty() {
-        return Err("street and city of the master data are missing".into());
-    }
+    leaf(&mut a, "name", text(d, "name"), 100)?;
+    leaf(&mut a, "strasse", text(d, "street"), 30)?;
+    leaf(&mut a, "plz", text(d, "postcode"), 12)?;
+    leaf(&mut a, "ort", text(d, "city"), 30)?;
     let meldeart = if stand["berichtigung"].as_bool() == Some(true) {
         11
     } else {
@@ -233,7 +260,7 @@ pub fn zm(stand: &Value, s: &Sender, mode: Mode) -> Result<DataSet, String> {
     );
     Ok(DataSet {
         datenart: "ZMDO".into(),
-        xml: envelope("ElsterExtern", "ZMDO", ("L", "BF"), s, mode, &body),
+        xml: envelope("ElsterExtern", "ZMDO", ("L", "BF"), text(d, "name"), mode, &body)?,
     })
 }
 
@@ -242,13 +269,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn muster() -> Sender {
-        Sender {
-            name: "Muster & <Söhne> GmbH".into(),
-            street: "Musterstrasse 1".into(),
-            postcode: "12345".into(),
-            city: "Musterstadt".into(),
-        }
+    fn muster(recipient: &str, steuernummer: &str) -> Value {
+        json!({ "name": "Muster & <Söhne> GmbH", "street": "Musterstrasse 1", "postcode": "12345", "city": "Musterstadt",
+            "steuernummer": steuernummer, "recipient": { "number": recipient } })
     }
 
     fn definition() -> Definition {
@@ -272,17 +295,17 @@ mod tests {
     }
 
     /// The values of the Meldungsstand in the order of the record, nothing else; the Testmerker only
-    /// in a test case; a name cannot end its element.
+    /// in a test case; a name cannot end its element; what does not fit or is missing is refused.
     #[test]
     fn ustva_golden() {
-        let w: BTreeMap<String, String> = [("81", "1000"), ("66", "50.00"), ("83", "140.00"), ("10", "1")]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
         let nr = format!("{}0{}", 9198, "11310010");
         let tag = NaiveDate::from_ymd_opt(2026, 2, 10).unwrap();
-        let d = |z: &str, m| ustva(&definition(), &w, z, &nr, tag, &muster(), m);
-        let test = d("2026-01", Mode::Test).unwrap();
+        let stand = |z: &str| {
+            json!({ "zeitraum": z, "declarant": muster("9198", &nr),
+                "werte": { "81": "1000", "66": "50.00", "83": "140.00", "10": "1" } })
+        };
+        let d = |s: &Value, m| ustva(&definition(), s, tag, m);
+        let test = d(&stand("2026-01"), Mode::Test).unwrap();
         golden(
             "ustva-2026-eric.xml",
             &test
@@ -292,32 +315,48 @@ mod tests {
         );
         assert_eq!(test.datenart, "UStVA_2026");
         assert!(decuma_ports::eric::sendable(&test.xml, Mode::Test, Mode::Test).is_ok());
-        let live = d("2026-Q1", Mode::Live).unwrap();
+        let live = d(&stand("2026-Q1"), Mode::Live).unwrap();
         assert!(decuma_ports::eric::sendable(&live.xml, Mode::Live, Mode::Live).is_ok());
         assert!(live.xml.contains("<Zeitraum>41</Zeitraum>"));
         assert!(live.xml.contains("Muster &amp; &lt;Söhne&gt; GmbH"));
-        assert!(d("2025-01", Mode::Test).is_err(), "another form year");
-        let mut ohne = w.clone();
-        ohne.remove("83");
-        assert!(ustva(&definition(), &ohne, "2026-01", &nr, tag, &muster(), Mode::Test).is_err());
-        ohne.insert("fremd".into(), "1".into());
-        assert!(ustva(&definition(), &ohne, "2026-01", &nr, tag, &muster(), Mode::Test).is_err());
+        assert!(d(&stand("2025-01"), Mode::Test).is_err(), "another form year");
+        for (path, value) in [
+            ("/werte/83", Value::Null),
+            ("/werte/fremd", json!("1")),
+            ("/declarant/name", json!("x".repeat(51))),
+            ("/declarant/street", json!("")),
+            ("/declarant/city", json!("Muster\u{7}stadt")),
+            ("/declarant/postcode", json!("1234")),
+            ("/declarant/steuernummer", Value::Null),
+            ("/declarant/recipient/number", json!("9181")),
+            ("/declarant", Value::Null),
+        ] {
+            let mut s = stand("2026-01");
+            let (parent, key) = path.rsplit_once('/').unwrap();
+            let o = s.pointer_mut(parent).unwrap().as_object_mut().unwrap();
+            if value.is_null() && parent == "/werte" {
+                o.remove(key);
+            } else {
+                o.insert(key.into(), value);
+            }
+            assert!(d(&s, Mode::Test).is_err(), "{path}");
+        }
     }
 
     #[test]
     fn zm_golden() {
         let (de, fr) = (format!("DE{}", "123456789"), format!("FR{}", "12345678901")); // leakguard: allow (synthetic)
-        let stand = json!({ "zeitraum": "2026-Q4", "ust_idnr": de, "berichtigung": false,
+        let stand = json!({ "zeitraum": "2026-Q4", "ust_idnr": de, "berichtigung": false, "declarant": muster("BF", ""),
             "meldezeilen": { format!("{fr}:S"): "9100", format!("{fr}:L"): "-200" } });
-        let t = zm(&stand, &muster(), Mode::Test).unwrap();
+        let t = zm(&stand, Mode::Test).unwrap();
         golden("zmdo-eric.xml", &t.xml.replace(&de, "DEID").replace(&fr, "FRID"));
         let mut monat = stand.clone();
         monat["zeitraum"] = json!("2026-03");
         monat["berichtigung"] = json!(true);
-        let x = zm(&monat, &muster(), Mode::Live).unwrap().xml;
+        let x = zm(&monat, Mode::Live).unwrap().xml;
         assert!(x.contains("<quart>23</quart>") && x.contains(r#"meldeart="11""#) && !x.contains("Testmerker"));
         let mut leer = stand.clone();
         leer["meldezeilen"] = json!({});
-        assert!(zm(&leer, &muster(), Mode::Test).is_err(), "no Nullmeldung");
+        assert!(zm(&leer, Mode::Test).is_err(), "no Nullmeldung");
     }
 }

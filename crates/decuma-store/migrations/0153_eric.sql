@@ -23,13 +23,15 @@ create table eric_attempt (
   freigabe_id uuid not null references meldung_freigabe,
   hash bytea not null check (length(hash) = 32),
   mode text not null check (mode in ('test', 'live')),
+  -- The number of the attempt of this Meldung: two Commands that saw the same attempts cannot both begin one.
+  attempt_no int not null check (attempt_no >= 1),
   -- The data set as handed to the worker, with the placeholder in place of the sender's number.
   dataset_sha256 bytea not null check (length(dataset_sha256) = 32),
   certificate_id uuid not null,
   actor jsonb not null,
-  started_at timestamptz not null
+  started_at timestamptz not null,
+  unique (mandant_id, meldung, attempt_no)
 );
-create index on eric_attempt (mandant_id, meldung, started_at);
 select decuma_mandant_table('eric_attempt');
 select decuma_insert_only('eric_attempt');
 
