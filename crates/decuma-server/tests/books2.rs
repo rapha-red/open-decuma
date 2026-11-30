@@ -521,11 +521,22 @@ async fn name_only_candidates_with_another_amount_leave_the_match_unambiguous() 
 #[tokio::test(flavor = "multi_thread")]
 async fn one_item_claimed_by_several_lines_is_no_match() {
     let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("beidseitig@example.com", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("beidseitig@example.com", "juristische_person", "soll", false)
+        .await;
     let k = i.bankkonto(&t, &m).await;
     for (nr, brutto) in [("AB-1", "119.00"), ("AB-2", "357.00"), ("AB-3", "238.00")] {
-        i.erfassen(&t, &m, nr, "2026-11-20", "buerobedarf", brutto, Some("19"), "noch_offen")
-            .await;
+        i.erfassen(
+            &t,
+            &m,
+            nr,
+            "2026-11-20",
+            "buerobedarf",
+            brutto,
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
     }
     let u = i
         .liefern(
@@ -545,7 +556,9 @@ async fn one_item_claimed_by_several_lines_is_no_match() {
         )
         .await;
     for x in &u {
-        let a = i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": x })).await;
+        let a = i
+            .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": x }))
+            .await;
         assert_eq!(
             (a["candidates"].as_array().unwrap().len(), a["matches"].as_bool()),
             (1, Some(false)),

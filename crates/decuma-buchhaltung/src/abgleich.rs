@@ -212,9 +212,12 @@ const MAX_DAYS_BEFORE_INVOICE: i64 = 14;
 
 /// Whether the payer quoted the number of the candidate.
 fn quotes_number(k: &Kandidat) -> bool {
-    k.gruende
-        .iter()
-        .any(|g| matches!(g.code.as_str(), "rechnungsnummer" | "ende_zu_ende" | "anzahlungsrechnung"))
+    k.gruende.iter().any(|g| {
+        matches!(
+            g.code.as_str(),
+            "rechnungsnummer" | "ende_zu_ende" | "anzahlungsrechnung"
+        )
+    })
 }
 
 /// Whether a Posten with the amount of a line may be its match: the number quoted, or another

@@ -742,10 +742,16 @@ pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
 /// more) are withdrawn; any other stays open and is named.
 pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     use crate::reading::QuestionKind as Q;
-    let answered: Vec<String> = [Q::SupplyDate, Q::TaxAmount, Q::Category, Q::MissingSupplyDate, Q::DocumentKind]
-        .iter()
-        .filter_map(|q| json!(q).as_str().map(String::from))
-        .collect();
+    let answered: Vec<String> = [
+        Q::SupplyDate,
+        Q::TaxAmount,
+        Q::Category,
+        Q::MissingSupplyDate,
+        Q::DocumentKind,
+    ]
+    .iter()
+    .filter_map(|q| json!(q).as_str().map(String::from))
+    .collect();
     sqlx::query(
         "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
          where vorgang_id = $1 and zustand = 'offen'
@@ -1249,12 +1255,16 @@ pub(crate) async fn mit_port_lesen(
             .is_ok_and(|s| s.kleinunternehmer);
         let ohne_vorsteuer = !crate::supply_date::vorsteuer_possible(&felder, ku);
         let recipient_owed_day = ohne_vorsteuer
+            && !kein_vorschlag
             && matches!(
                 &outcome,
-                O::Filled | O::Flagged { .. } | O::Question(crate::reading::ReadingQuestion {
-                    kind: crate::reading::QuestionKind::MissingSupplyDate | crate::reading::QuestionKind::SupplyDate,
-                    ..
-                })
+                O::Filled
+                    | O::Flagged { .. }
+                    | O::Question(crate::reading::ReadingQuestion {
+                        kind: crate::reading::QuestionKind::MissingSupplyDate
+                            | crate::reading::QuestionKind::SupplyDate,
+                        ..
+                    })
             )
             && felder.leistungsdatum.is_none()
             && crate::reading::recipient_may_owe(ctx, &felder).await?;
@@ -2090,7 +2100,7 @@ type VorgangRow = (
 
 impl Felder {
     /// The gross amount: as read for the whole Beleg, else the sum of its lines.
-    pub(crate) fn brutto_gesamt(&self) -> Option<Betrag> {
+    pub fn brutto_gesamt(&self) -> Option<Betrag> {
         self.brutto.as_ref().map(|b| b.wert).or_else(|| {
             let z: Vec<Betrag> = self
                 .zeilen

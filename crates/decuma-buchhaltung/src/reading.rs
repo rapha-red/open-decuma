@@ -385,7 +385,12 @@ pub(crate) async fn total_in_euro(ctx: &mut Ctx, f: &Felder) -> Result<Option<Be
     let Some(total) = f.brutto_gesamt() else {
         return Ok(None);
     };
-    let Some(w) = f.waehrung.as_ref().map(|w| w.wert.trim().to_uppercase()).filter(|w| w != "EUR") else {
+    let Some(w) = f
+        .waehrung
+        .as_ref()
+        .map(|w| w.wert.trim().to_uppercase())
+        .filter(|w| w != "EUR")
+    else {
         return Ok(Some(total));
     };
     let Some(supply) = f.leistungsdatum.as_ref().map(|d| d.wert) else {
@@ -2033,17 +2038,13 @@ pub(crate) async fn recipient_may_owe(ctx: &mut Ctx, f: &Felder) -> Result<bool,
 }
 
 /// Opens that question.
-pub(crate) async fn ask_recipient_owed_day(
-    ctx: &mut Ctx,
-    vorgang: Uuid,
-    beleg: Uuid,
-    f: &Felder,
-) -> Result<(), Error> {
+pub(crate) async fn ask_recipient_owed_day(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Felder) -> Result<(), Error> {
     let c = recipient_owed_day_choices(f.belegdatum.as_ref().map(|d| d.wert));
     let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
     let mut bezug = choices_bezug(&c, None, None);
     bezug["frage_en"] = json!("No time of the supply was found on the pages. When was the service performed?");
-    bezug["frage_de"] = json!("Auf den Seiten wurde kein Leistungszeitpunkt gefunden. Wann wurde die Leistung erbracht?");
+    bezug["frage_de"] =
+        json!("Auf den Seiten wurde kein Leistungszeitpunkt gefunden. Wann wurde die Leistung erbracht?");
     bezug["beleg_id"] = json!(beleg);
     bezug["question_kind"] = json!(QuestionKind::MissingSupplyDate);
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
@@ -2059,7 +2060,12 @@ pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool
             .fetch_optional(ctx.db())
             .await?;
     let Some(beleg) = beleg else { return Ok(false) };
-    let Some(f) = crate::eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder) else {
+    let Some(f) = crate::eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .next()
+        .map(|d| d.felder)
+    else {
         return Ok(false);
     };
     let tag = crate::rechnungspruefung::pruef_tag(&f, ctx.heute());

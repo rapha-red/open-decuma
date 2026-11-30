@@ -409,7 +409,11 @@ impl BelegdatenEingabe {
             {
                 return Err(validation(
                     format!("the period of the supply ends ({b}) before it begins ({a})"),
-                    format!("Der Leistungszeitraum endet ({}) vor seinem Beginn ({}).", DE.tag(b), DE.tag(a)),
+                    format!(
+                        "Der Leistungszeitraum endet ({}) vor seinem Beginn ({}).",
+                        DE.tag(b),
+                        DE.tag(a)
+                    ),
                 ));
             }
             *day = day.or(to);
@@ -469,13 +473,17 @@ impl BelegdatenEingabe {
                     format!("{field} was read as {} and needs a look before it is booked", r.wert),
                     format!(
                         "{} wurde als {} gelesen und braucht einen Blick auf den Beleg, bevor gebucht wird.",
-                        if field == "belegdatum" { "Das Belegdatum" } else { "Der Tag der Leistung" },
+                        if field == "belegdatum" {
+                            "Das Belegdatum"
+                        } else {
+                            "Der Tag der Leistung"
+                        },
                         DE.tag(r.wert)
                     ),
                 )
                 .next("Check it on the Beleg and send it (retry_payload holds the value read).")
                 .next_de("Prüfe es am Beleg und bestätige oder ändere es.")
-                .retry(serde_json::json!({ "belegdaten": { field: r.wert } })));
+                .retry(serde_json::json!({ "belegdaten": { (field): r.wert } })));
             }
         }
         macro_rules! text {
@@ -492,22 +500,49 @@ impl BelegdatenEingabe {
         }
         macro_rules! value {
             ($f:ident) => {
-                take(stringify!($f), &mut self.$f, &read.$f, |x| format!("{x:?}"), |a, b| a == b, &mut overrides);
+                take(
+                    stringify!($f),
+                    &mut self.$f,
+                    &read.$f,
+                    |x| format!("{x:?}"),
+                    |a, b| a == b,
+                    &mut overrides,
+                );
             };
         }
         let day = |x: &NaiveDate| x.to_string();
         // A period in the payload is the day.
         if self.supply_to.is_none() && self.leistungsdatum.is_none() {
             (self.supply_from, self.supply_to) = (
-                read.supply_from.as_ref().filter(|x| x.zustand == Zustand::Gelesen).map(|x| x.wert),
-                read.supply_to.as_ref().filter(|x| x.zustand == Zustand::Gelesen).map(|x| x.wert),
+                read.supply_from
+                    .as_ref()
+                    .filter(|x| x.zustand == Zustand::Gelesen)
+                    .map(|x| x.wert),
+                read.supply_to
+                    .as_ref()
+                    .filter(|x| x.zustand == Zustand::Gelesen)
+                    .map(|x| x.wert),
             );
         }
         let stated = self.leistungsdatum.is_some();
         if stated || self.supply_to.is_none() {
-            take("leistungsdatum", &mut self.leistungsdatum, &read.leistungsdatum, day, |a, b| a == b, &mut overrides);
+            take(
+                "leistungsdatum",
+                &mut self.leistungsdatum,
+                &read.leistungsdatum,
+                day,
+                |a, b| a == b,
+                &mut overrides,
+            );
         }
-        take("belegdatum", &mut self.belegdatum, &read.belegdatum, day, |a, b| a == b, &mut overrides);
+        take(
+            "belegdatum",
+            &mut self.belegdatum,
+            &read.belegdatum,
+            day,
+            |a, b| a == b,
+            &mut overrides,
+        );
         value!(belegart);
         text!(aussteller, aussteller);
         text!(aussteller_anschrift, aussteller_anschrift);
@@ -568,9 +603,8 @@ impl BelegdatenEingabe {
         // The amounts are the read ones: then they are in the read currency, and the total holds.
         let as_read = self.zeilen.len() == read.zeilen.len()
             && self.zeilen.iter().zip(&read.zeilen).all(|(z, r)| {
-                let same = |a: &Option<Betrag>, b: &Option<Feld<Betrag>>| {
-                    a.is_none() || b.as_ref().map(|x| x.wert) == *a
-                };
+                let same =
+                    |a: &Option<Betrag>, b: &Option<Feld<Betrag>>| a.is_none() || b.as_ref().map(|x| x.wert) == *a;
                 (z.netto.is_some() || z.brutto.is_some()) && same(&z.netto, &r.netto) && same(&z.brutto, &r.brutto)
             });
         let foreign = read.waehrung.as_ref().is_some_and(|w| w.wert != "EUR");
@@ -1280,19 +1314,11 @@ pub(crate) async fn erfassen(
             .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         // § 13b Abs. 3 UStG: more than a year without billing in between.
-        if empfaenger
-            && let (Some(from), Some(to)) = (
-                z.supply_from.or(d.supply_from),
-                z.supply_to.or(d.supply_to),
-            )
-        {
+        if empfaenger && let (Some(from), Some(to)) = (z.supply_from.or(d.supply_from), z.supply_to.or(d.supply_to)) {
             let net = z.netto.or(z.brutto).unwrap_or_default();
             regeln::dauerleistung_13b(&regel, net, from, to, tage.rechnung, &Default::default())?;
             // Without a full deduction a section over the turn of the year is not booked unasked.
-            if status.kleinunternehmer
-                && chrono::Datelike::year(&from) != chrono::Datelike::year(&to)
-                && !day_stated
-            {
+            if status.kleinunternehmer && chrono::Datelike::year(&from) != chrono::Datelike::year(&to) && !day_stated {
                 return Err(validation(
                     format!("line {n}: the section from {from} to {to} runs over the turn of the year and you do not deduct the tax you owe: confirm the day that counts"),
                     format!("Zeile {n}: Der Abschnitt vom {} bis {} reicht über den Jahreswechsel, und du ziehst die geschuldete Steuer nicht ab: Bestätige den Tag, der zählt.", DE.tag(from), DE.tag(to)),
@@ -2899,10 +2925,12 @@ async fn umrechnen(
             "monat": k.monat, "kurs": k.kurs.normalize().to_string(),
         }));
     }
-    let k = rates
-        .first()
-        .cloned()
-        .ok_or_else(|| validation("a capture has one line per tax rate", "Eine Erfassung hat eine Zeile je Steuersatz."))?;
+    let k = rates.first().cloned().ok_or_else(|| {
+        validation(
+            "a capture has one line per tax rate",
+            "Eine Erfassung hat eine Zeile je Steuersatz.",
+        )
+    })?;
     // Lines of several sections have rates of their own: the total is their sum.
     if rates.iter().all(|r| r.kurs == k.kurs) {
         um(&mut d.brutto, &k);

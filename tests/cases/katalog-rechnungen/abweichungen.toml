@@ -232,8 +232,8 @@ herleitung = "Not built yet: decided in the kb after the last port, its build is
 
 [[abweichung]]
 id = "re-lesen-019"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without a reader: the printed dispatch date of shipped goods is read as the day of the supply (reading contract, ADR 0045); without one the day is asked (supply_date::question). The periods of the numbers 1 and 2 are those of any day of the supply (catalog ustva-vst-029)."
 
 [[abweichung]]
 id = "re-lesen-020"

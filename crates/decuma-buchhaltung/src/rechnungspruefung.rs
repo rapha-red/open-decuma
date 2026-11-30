@@ -643,8 +643,30 @@ impl OwnSigns {
 /// The words of a name in lower case without its Rechtsform, and the Rechtsform.
 fn name_words(name: &str) -> (Vec<String>, Vec<String>) {
     const FORMS: [&str; 24] = [
-        "gmbh", "ug", "haftungsbeschränkt", "ag", "kg", "ohg", "gbr", "egbr", "partg", "partgmbb", "mbb", "se", "eg",
-        "ev", "kgaa", "ek", "ltd", "limited", "inc", "llc", "sarl", "sas", "srl", "bv",
+        "gmbh",
+        "ug",
+        "haftungsbeschränkt",
+        "ag",
+        "kg",
+        "ohg",
+        "gbr",
+        "egbr",
+        "partg",
+        "partgmbb",
+        "mbb",
+        "se",
+        "eg",
+        "ev",
+        "kgaa",
+        "ek",
+        "ltd",
+        "limited",
+        "inc",
+        "llc",
+        "sarl",
+        "sas",
+        "srl",
+        "bv",
     ];
     name.to_lowercase()
         .replace(['.', '(', ')'], "")
@@ -848,9 +870,7 @@ pub(crate) async fn open_recipient_question(
 pub fn own_number_is_recipients(f: &mut Felder, own: &OwnSigns) {
     let text = |x: &Option<crate::eingang::Feld<String>>| x.as_ref().map(|x| x.wert.trim().to_string());
     let issuer = text(&f.aussteller).filter(|x| !x.is_empty());
-    if own.number(text(&f.issuer_ust_idnr).as_deref()) != RecipientNumber::Own
-        || issuer.is_none_or(|i| own.named(&i))
-    {
+    if own.number(text(&f.issuer_ust_idnr).as_deref()) != RecipientNumber::Own || issuer.is_none_or(|i| own.named(&i)) {
         return;
     }
     let recipient = text(&f.empfaenger).filter(|x| !x.is_empty());

@@ -64,7 +64,10 @@ pub fn unknown_allowed(sitz: Sitz, total: Betrag, limit: Betrag, kategorie: &str
     sitz == Sitz::Inland
         && total <= limit
         && !property
-        && matches!(kategorie, "erloes_inland_19" | "erloes_inland_7" | "erloes_kleinunternehmer")
+        && matches!(
+            kategorie,
+            "erloes_inland_19" | "erloes_inland_7" | "erloes_kleinunternehmer"
+        )
 }
 
 fn doppelt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {

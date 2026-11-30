@@ -2029,14 +2029,24 @@ async fn a_capture_completes_from_the_reading() {
     .await;
     let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
     let q = &v["questions"][0];
-    let codes: Vec<&str> = q["antworten"].as_array().unwrap().iter().filter_map(|a| a["code"].as_str()).collect();
+    let codes: Vec<&str> = q["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|a| a["code"].as_str())
+        .collect();
     assert_eq!(
         (q["kind"].as_str(), codes),
         (Some("empfaenger_weicht_ab"), vec!["for_us", "nicht_fuer_uns"]),
         "{v}"
     );
-    i.ok(&t, &m, "question.answer", json!({ "question_id": q["question_id"], "answer": "for_us" }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "for_us" }),
+    )
+    .await;
     let r = i
         .ok(
             &t,
@@ -2057,7 +2067,11 @@ async fn a_capture_completes_from_the_reading() {
     let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
     let x = &d["belegdaten"]["felder"];
     assert_eq!(
-        (&x["leistungsdatum"]["wert"], &x["zeilen"][0]["netto"]["wert"], &x["rechnungsnummer"]["wert"]),
+        (
+            &x["leistungsdatum"]["wert"],
+            &x["zeilen"][0]["netto"]["wert"],
+            &x["rechnungsnummer"]["wert"]
+        ),
         (&json!("2026-03-09"), &json!("100.00"), &json!("R-2")),
         "{d}"
     );

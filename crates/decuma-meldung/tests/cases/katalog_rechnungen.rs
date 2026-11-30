@@ -1243,7 +1243,10 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             let k = Some(partner::Kundenart::Unbekannt);
             soll(
                 "the careful side: dunned like a consumer, owed an invoice like a business",
-                (partner::Kundenart::as_consumer(k), partner::Kundenart::rechnungspflicht(k)),
+                (
+                    partner::Kundenart::as_consumer(k),
+                    partner::Kundenart::rechnungspflicht(k),
+                ),
                 (true, true),
             )
         }
@@ -2372,7 +2375,8 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     Some("fremde") => txt("DE111111111"),    // leakguard: allow
                     _ => None,
                 };
-                let german = !matches!(s(b, "art"), Some(a) if a.contains("ohne Steuer") || a.contains("Kleinunternehmers"));
+                let german =
+                    !matches!(s(b, "art"), Some(a) if a.contains("ohne Steuer") || a.contains("Kleinunternehmers"));
                 let gross = s(b, "brutto").or(s(b, "netto")).unwrap_or("1190.00");
                 let f = Felder {
                     belegart: Some(Feld {
@@ -2406,15 +2410,12 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                         (q.is_some(), q.and_then(|q| q.proposal)),
                         (
                             x.get("rueckfrage").and_then(Value::as_bool) == Some(true),
-                            (s(x, "vorschlag") == Some("Wir sind gemeint")).then_some(EmpfaengerAntwort::WirSindGemeint),
+                            (s(x, "vorschlag") == Some("Wir sind gemeint"))
+                                .then_some(EmpfaengerAntwort::WirSindGemeint),
                         ),
                     )?;
-                    let finding = rp::recipient_finding(
-                        name,
-                        None,
-                        f.recipient_ust_idnr.as_ref().map(|x| x.wert.as_str()),
-                        &own,
-                    );
+                    let finding =
+                        rp::recipient_finding(name, None, f.recipient_ust_idnr.as_ref().map(|x| x.wert.as_str()), &own);
                     soll(
                         &format!("Beleg {n}: warning"),
                         finding == rp::EmpfaengerBefund::OwnNumber,
@@ -2459,7 +2460,12 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 } else {
                     tag(b, "spaetestens")?
                 };
-                let l = latest_possession(tag(b, "leistungsdatum")?, tag(b, "rechnungsdatum")?, latest, tag(b, "zahlung").ok());
+                let l = latest_possession(
+                    tag(b, "leistungsdatum")?,
+                    tag(b, "rechnungsdatum")?,
+                    latest,
+                    tag(b, "zahlung").ok(),
+                );
                 let frage = x.get("frage").and_then(Value::as_bool) == Some(true);
                 soll(&format!("Beleg {n}"), l != L::Decided, frage)?;
                 if s(x, "ohne_kenntnis_bestaetigbar") == Some("keiner") {

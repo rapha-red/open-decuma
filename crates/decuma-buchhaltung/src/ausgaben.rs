@@ -317,10 +317,7 @@ mod tests {
     #[test]
     fn rechnet_um_und_waehlt_den_monat() {
         assert_eq!(umrechnen(b("100.00"), b("1.1202")), b("89.27"));
-        assert_eq!(
-            kursmonat(false, false, d("2026-10-15"), None),
-            Ok(d("2026-10-01"))
-        );
+        assert_eq!(kursmonat(false, false, d("2026-10-15"), None), Ok(d("2026-10-01")));
         assert_eq!(
             kursmonat(false, false, d("2026-10-15"), Some(d("2026-09-20"))),
             Ok(d("2026-09-01"))

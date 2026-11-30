@@ -189,10 +189,13 @@ mod tests {
             leistungsdatum: g(d("2026-03-15")),
             supply_from: g(d("2026-03-15")),
             supply_to: g(d("2026-04-14")),
-            zeilen: vec![Default::default(), crate::eingang::ZeileFelder {
-                supply_to: g(d("2026-03-31")),
-                ..Default::default()
-            }],
+            zeilen: vec![
+                Default::default(),
+                crate::eingang::ZeileFelder {
+                    supply_to: g(d("2026-03-31")),
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         };
         from_reading(&mut s, false);
