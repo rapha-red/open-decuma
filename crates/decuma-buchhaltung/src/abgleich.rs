@@ -2377,7 +2377,7 @@ impl Command for Klaeren {
                     gesellschafter_id: None,
                     erstattet: None,
                     prepaid_period: None,
-                    paid_in_advance: paid_in_advance,
+                    paid_in_advance,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

@@ -50,6 +50,7 @@ struct KFall {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct KGegeben {
+    #[serde(default)]
     mandant: Mandant,
     #[serde(default)]
     vorgaenge: Vec<Vorgang>,
@@ -107,10 +108,12 @@ struct KGegeben {
     warenbezuege: Vec<toml::Value>,
 }
 
-#[derive(Deserialize, serde::Serialize)]
+#[derive(Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Mandant {
+    #[serde(default)]
     art: String,
+    #[serde(default)]
     besteuerung: String,
     #[serde(default)]
     zeitraumart: String,

@@ -2108,7 +2108,7 @@ fn prepaid_other_hint(ctx: &mut Ctx) {
     );
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IssuerAnswerId {
     pub question_id: Uuid,
