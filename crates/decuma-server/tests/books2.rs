@@ -1067,7 +1067,7 @@ async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
     i.ok(&t, &m, "buchung.post", post("9.00", "2026-02-28")).await;
     i.ok(&t, &m, "payment.record", zahlen(0)).await;
     let mut gelesen = vec![];
-    for (runde, tag) in [(1, "2026-03-11"), (2, "2026-03-16")] {
+    for (runde, tag) in [(1, "2026-03-03"), (2, "2026-03-04")] {
         bank_reads(&log);
         i.ok(&t, &m, "buchung.post", post("9.00", "2026-02-28")).await;
         let a = bank_reads(&log);
@@ -1094,10 +1094,10 @@ async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
         "(statements, rows) of a miss, a hit and a payment, before and after"
     );
     // Four open lines of one amount within five days, one further away: three warnings, nearest first.
-    let tage = ["2026-03-12", "2026-03-13", "2026-03-15", "2026-03-18", "2026-03-19"];
+    let tage = ["2026-03-06", "2026-03-10", "2026-03-12", "2026-03-13", "2026-03-17"];
     let zeilen: Vec<_> = tage.map(|d| (d, "-33.00", "Musterbank", "Gebühr")).to_vec();
     i.liefern(&t, &m, &k, &zeilen).await;
-    let r = i.ok(&t, &m, "buchung.post", post("33.00", "2026-03-13")).await;
+    let r = i.ok(&t, &m, "buchung.post", post("33.00", "2026-03-12")).await;
     let texte: Vec<&str> = r["warnings"]
         .as_array()
         .unwrap()
@@ -1105,7 +1105,7 @@ async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
         .map(|w| w["text"].as_str().unwrap())
         .collect();
     assert_eq!(texte.len(), 3, "{r}");
-    for (text, tag) in texte.iter().zip(["13.03.2026", "12.03.2026", "15.03.2026"]) {
+    for (text, tag) in texte.iter().zip(["12.03.2026", "13.03.2026", "10.03.2026"]) {
         assert!(text.contains(tag), "{text}");
     }
     i.ende().await;

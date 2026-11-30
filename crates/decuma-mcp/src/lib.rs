@@ -181,14 +181,17 @@ fn name_shapes(v: &mut Value, shapes: &[(&str, Value)], own: &str) {
 /// What every Command tool shares (rationale, dry_run, origin) is explained once, in the server's
 /// instructions ([`INSTRUCTIONS`]); each tool names it only.
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
+    // A shape is named only by a tool the caller has.
+    let sees = |n: &str| visible.is_none_or(|v| v.iter().any(|x| x == n));
     let shapes: Vec<(&str, Value)> = NAMED
         .iter()
+        .filter(|n| sees(n))
         .filter_map(|n| Some((*n, compact(inline_schema(registry.get(n)?.payload_schema)))))
         .collect();
     registry
         .iter()
         .filter(|e| offered(e))
-        .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
+        .filter(|e| sees(e.name))
         .map(|e| {
             let mut payload = compact(inline_schema(e.payload_schema));
             if let Some(c) = e.columns {
