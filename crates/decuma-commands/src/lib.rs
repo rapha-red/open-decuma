@@ -1165,7 +1165,6 @@ impl Ctx {
             m.insert(key, Arc::new(v));
         }
     }
-    /// The Begründung the caller gave, if any (it is written to the Command-Log).
     /// Checks this call as an item of the batch, and its log entries name it.
     async fn in_batch(&mut self, entry: &Entry, payload: &Value, b: &batch::Batch) -> Result<(), Error> {
         let check = entry.batch.ok_or_else(|| batch::excluded(entry.name, entry.name))?;
@@ -1184,6 +1183,7 @@ impl Ctx {
         }
     }
 
+    /// The Begründung the caller gave, if any (it is written to the Command-Log).
     pub fn begruendung(&self) -> Option<&str> {
         self.begruendung.as_deref()
     }

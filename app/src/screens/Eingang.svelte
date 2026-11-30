@@ -62,7 +62,10 @@
     const n = ++runde
     // Another filter is another list: what was chosen in the one before is chosen no more.
     const f = JSON.stringify([p.q, p.von, p.bis, p.filter])
-    if (f !== gefiltert) wahl = []
+    if (f !== gefiltert) {
+      wahl = []
+      vorschlaege = []
+    }
     gefiltert = f
     const zustand = p.filter?.state
     const stand = Array.isArray(zustand) ? zustand : zustand ? [zustand] : []

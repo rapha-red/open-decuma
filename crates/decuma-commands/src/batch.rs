@@ -136,17 +136,17 @@ pub(crate) struct Batch {
     current: Mutex<(Option<String>, Option<Option<Uuid>>)>,
 }
 
-/// The Mandanten with a running batch: one at a time, so that a batch is no way to take the
+/// The Mandanten with a running batch, and those with a running dry run of one: one of each at a time, so that a batch is no way to take the
 /// installation's whole capacity or around its rate limit.
 // ponytail: of this process, as the rate limiter; several servers on one database each allow one.
-static RUNNING: Mutex<BTreeSet<Uuid>> = Mutex::new(BTreeSet::new());
+static RUNNING: Mutex<BTreeSet<(Uuid, bool)>> = Mutex::new(BTreeSet::new());
 
-struct Running(Uuid);
+struct Running((Uuid, bool));
 
 impl Running {
-    fn start(target: Uuid) -> Result<Self, Error> {
-        if RUNNING.lock().expect("the running batches").insert(target) {
-            return Ok(Running(target));
+    fn start(target: Uuid, dry: bool) -> Result<Self, Error> {
+        if RUNNING.lock().expect("the running batches").insert((target, dry)) {
+            return Ok(Running((target, dry)));
         }
         Err(crate::conflict(
             "another batch of this Mandant is running",
@@ -250,6 +250,10 @@ impl Executor {
             return Err(Error::new(Code::NotAllowed, "only a person or a program sends a batch")
                 .de("Gesammelt führt nur ein Mensch oder ein Programm aus."));
         }
+        // Who has no access to the Mandant hears that, and nothing of it is taken (a slot least of all).
+        let mut tx = crate::begin(&self.pool, call.target).await?;
+        self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        drop(tx);
         let p: Payload = serde_json::from_value(call.payload.clone()).map_err(crate::aus_serde)?;
         if p.items.is_empty() || p.items.len() > MAX_ITEMS {
             return Err(validation(
@@ -296,7 +300,7 @@ impl Executor {
                 ));
             }
         }
-        let _running = Running::start(call.target.id())?;
+        let _running = Running::start(call.target.id(), dry)?;
         let batch = Batch::new();
         let mut results = Vec::with_capacity(p.items.len());
         let mut shared: Vec<SharedWarning> = vec![];
@@ -422,5 +426,21 @@ fn collect(shared: &mut Vec<SharedWarning>, out: &Value, position: usize) {
                 positions: vec![position],
             }),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_batch_and_one_dry_run_of_a_mandant_at_a_time() {
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        let run = Running::start(a, false).unwrap();
+        assert_eq!(Running::start(a, false).err().unwrap().code, Code::Conflict);
+        let _dry = Running::start(a, true).unwrap();
+        let _other = Running::start(b, false).unwrap();
+        drop(run);
+        assert!(Running::start(a, false).is_ok());
     }
 }

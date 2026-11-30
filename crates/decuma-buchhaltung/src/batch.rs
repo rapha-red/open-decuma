@@ -93,7 +93,8 @@ async fn open_questions(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Vec<Open>, Er
 }
 
 impl Open {
-    /// The facts all questions of one answer share: kind, issuer, text and answers. A refusal for
+    /// The facts all questions of one answer share: kind, issuer, text and answers (the issuer by name and by what
+    /// identifies it). A refusal for
     /// every other kind (the recipient of an invoice among them), for a Beleg from an unauthenticated
     /// mail and where more than this question is open on the case: those need a look at the page or
     /// are a judgement of their own.
@@ -129,6 +130,8 @@ impl Open {
         Ok(json!({
             "kind": self.kind,
             "issuer": issuer.ok_or_else(single)?,
+            "issuer_key": crate::reading::issuer_key(&self.data),
+            "issuer_ust_idnr": self.data.issuer_ust_idnr.as_ref().map(|x| &x.wert),
             "question": self.about["frage_en"],
             "answers": answers,
         }))

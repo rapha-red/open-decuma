@@ -7931,6 +7931,13 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
     let human = Actor::Human {
         account_id: decuma_core::AccountId(account),
     };
+    // Who has no access hears not_found, and takes no slot from who has.
+    let stranger = Actor::Human {
+        account_id: decuma_core::AccountId(Uuid::new_v4()),
+    };
+    let (a, b) = tokio::join!(send(stranger, true), send(human.clone(), true));
+    assert_eq!(a.unwrap_err().code.as_str(), "not_found");
+    assert_eq!(b.unwrap()["done"], 2);
     let (a, b) = tokio::join!(send(human.clone(), true), send(human, true));
     let codes = [&a, &b].map(|r| r.as_ref().err().map(|e| e.code.as_str()));
     assert!(codes.contains(&Some("conflict")) && codes.contains(&None), "{codes:?}");
