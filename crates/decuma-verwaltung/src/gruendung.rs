@@ -1180,9 +1180,12 @@ impl Command for EroeffnungsbilanzBuchen {
     const NAME: &'static str = "eroeffnungsbilanz.post";
     const DESCRIPTION: &'static str = "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// Books the open case of the founding document.
+    const BOOKS_BELEGE: bool = true;
     type Payload = EroeffnungPayload;
     type Output = EroeffnungGebucht;
     async fn handle(p: EroeffnungPayload, ctx: &mut Ctx) -> Result<EroeffnungGebucht, Error> {
+        ctx.check_books_belege();
         let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
         let schon: bool = sqlx::query_scalar(
             "select exists(select 1 from buchung b where b.betrieb_id = $1 and b.erfassung ? 'eroeffnungsbilanz'

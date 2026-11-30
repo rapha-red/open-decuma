@@ -679,8 +679,9 @@ pub trait Command: Send + Sync + 'static {
     /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
     const RUN_BY: RunBy = RunBy::Anyone;
     /// Can book a capture or Belege: its handler can reach the booking of a capture, a Buchung by
-    /// hand with Belege, a recurring expense's rate with a Beleg, or the booking that waited for an
-    /// exchange rate, also through a Command it runs as another Actor. A policy that checks what a
+    /// hand with Belege, a recurring expense's rate (its contract is the Beleg), the booking that
+    /// waited for an exchange rate, or an open case's Buchung, also through a Command it runs as
+    /// another Actor; or it makes a document the evidence of what is booked later. A policy that checks what a
     /// Command books (the invoice check of its case) knows by this mark which Commands to read; a
     /// path from an unmarked Command fails the tests ([`Ctx::check_books_belege`]).
     const BOOKS_BELEGE: bool = false;

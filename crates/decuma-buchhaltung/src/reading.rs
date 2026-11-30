@@ -706,8 +706,8 @@ fn hold_check() -> Error {
         "the reading of this Beleg left a point that decides how it is booked (see its Hinweise); it is booked only after you checked it",
         "Beim Lesen dieses Belegs ist ein Punkt offen geblieben, der entscheidet, wie er gebucht wird (siehe seine Hinweise); gebucht wird er erst, wenn du ihn geprüft hast.",
     )
-    .next("A person of the Mandant checks the Beleg against its Hinweise and confirms or corrects its Belegdaten (beleg_data.correct); then book it.")
-    .next_de("Ein Mensch des Mandanten prüft den Beleg anhand seiner Hinweise und bestätigt oder korrigiert seine Belegdaten; dann wird er gebucht.")
+    .next("Check the Beleg against its Hinweise and confirm or correct its Belegdaten (beleg_data.correct); then book it.")
+    .next_de("Prüfe den Beleg anhand seiner Hinweise und bestätige oder korrigiere seine Belegdaten; dann buche ihn.")
 }
 
 fn hold_tax_shown() -> Error {

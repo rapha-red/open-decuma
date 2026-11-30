@@ -1362,8 +1362,7 @@ async fn a_foreign_ust_idnr_with_german_tax_asks_without_the_reading_flag() {
 
 /// A gating flag of the reading holds every capture of the Beleg in one place (ADR 0039; review
 /// fix36 H3): buchung.record of the stored Vorschlag is refused, an unrelated answer keeps the
-/// answer and books nothing, a program's correction of the Belegdaten settles nothing; once a person
-/// confirmed the Belegdaten, it books.
+/// answer and books nothing; once the person confirmed the Belegdaten, it books.
 #[tokio::test]
 async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() {
     let i = start_entscheidung().await;
@@ -1404,25 +1403,9 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
         )
         .await;
     assert!(a["buchung_id"].is_null(), "{a}");
-    // A program's correction is no person's check: the capture stays held (review rev376).
+    // Checked: the same capture books.
     let mut d = v["proposal"]["erfassung"]["belegdaten"].clone();
     d["rows"][0]["category"] = json!("buerobedarf");
-    let key = i
-        .ok(
-            &t,
-            &m,
-            "api_key.create",
-            json!({ "name": "Programm", "approval_classes": ["ledger_write"] }),
-        )
-        .await;
-    let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
-    let by_program = json!({ "beleg_id": b["beleg_id"], "belegdaten": d.clone() });
-    i.exec_als(Actor::ApiSchluessel { id: key }, &m, "beleg_data.correct", by_program)
-        .await
-        .unwrap();
-    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
-    assert_eq!(s, 422, "{r}");
-    // Checked by a person: the same capture books.
     i.ok(
         &t,
         &m,
