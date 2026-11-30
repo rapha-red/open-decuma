@@ -246,13 +246,11 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                 "bank_transaction.list",
                 Some(json!({ "filter": { "state": ["offen"] } })),
             ),
-            "organkreis_beantworten" => {
-                item(AttentionKind::Filing, String::new(), "organkreis.answer", None).person(t(
-                    sp,
-                    "Whether the Unternehmen belongs to an Organkreis is answered by the person in the app.",
-                    "Ob das Unternehmen zu einem Organkreis gehört, beantwortet die Person in der App.",
-                ))
-            }
+            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.answer", None).person(t(
+                sp,
+                "Whether the Unternehmen belongs to an Organkreis is the person's answer; ask them, then record it.",
+                "Ob das Unternehmen zu einem Organkreis gehört, beantwortet die Person; frag sie und erfasse dann die Antwort.",
+            )),
             "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "master_data.set", None),
             _ => item(AttentionKind::Filing, String::new(), lesen, p.clone()),
         };

@@ -1824,6 +1824,57 @@ async fn attention_ranks_by_urgency_and_names_the_next_command() {
     i.ende().await;
 }
 
+/// What the person answered about the Organkreis a program with "Buchen" records (API first), and
+/// the Verlauf names it; a program without it does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_with_ledger_write_records_the_organkreis_answer() {
+    let i = start("2026-04-02T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("organkreis-key@example.com").await;
+    let mut keys = vec![];
+    for classes in [json!(["ledger_write"]), json!(["filing"])] {
+        let k = i
+            .ok(
+                &t,
+                &m,
+                "api_key.create",
+                json!({ "name": "Agent", "approval_classes": classes }),
+            )
+            .await;
+        keys.push(k["token"].as_str().unwrap().to_string());
+    }
+    let answer = json!({ "answer": "ja", "ab": "2026-01-01" });
+    let post = |key: String| {
+        let (i, answer) = (&i, answer.clone());
+        async move { i.post("/v1/commands/organkreis.answer", &key, None, answer).await }
+    };
+    let (st, r) = post(keys[1].clone()).await;
+    assert_eq!(st, 403, "{r}");
+    assert_eq!(i.q(&t, &m, "tax.settings", json!({})).await["organkreis"], "nein");
+    let (st, r) = post(keys[0].clone()).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(i.q(&t, &m, "tax.settings", json!({})).await["organkreis"], "ja");
+    let h = i.q(&t, &m, "history.list", json!({ "per_page": 200 })).await;
+    let by = |kind: &str| {
+        h["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["command"] == "organkreis.answer" && x["actor"].to_string().contains(kind))
+    };
+    assert!(by("api_schluessel"), "{h}");
+    let registry = decuma_server::registry("").unwrap();
+    let client = Client::new(&i.url, Some(keys[0].clone()), None);
+    let tools = decuma_mcp::handle(
+        &registry,
+        &client,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+    )
+    .await
+    .unwrap();
+    assert!(tools["result"]["tools"].to_string().contains("organkreis_answer"));
+    i.ende().await;
+}
+
 /// A Command only a person runs (the year lock, ADR 0042) or only the installation runs is no tool
 /// of a program: neither in MCP tools/list nor in access.commands; the dry run answers needs_human.
 #[tokio::test(flavor = "multi_thread")]
