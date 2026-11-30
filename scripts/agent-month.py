@@ -212,7 +212,7 @@ def run(url):
     j = agent.tool("journal.list", {"von": "2026-01-01", "bis": "2026-01-31"}, step="journal read")
     assert j["total"] == 4, j
 
-    # The Voranmeldung of January asks one fact first: the agent answers what attention.list names.
+    # The Voranmeldung of January asks one fact first: the agent records the person's answer to what attention.list names.
     items = agent.tool("attention.list", {}, step="attention")["items"]
     assert (items[0]["reference"], items[0]["next_command"]) == ("ustva-2026-01", "organkreis.answer"), items[0]
     agent.tool(items[0]["next_command"], {"answer": "nein"}, "Die Gesellschaft gehört keinem Organkreis an", "attention: filing")
