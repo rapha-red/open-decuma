@@ -142,7 +142,8 @@ fn objekte(basis: &str) -> String {
     )
 }
 
-// $12: the payroll rows hidden from the caller (`richtlinie::lohn_verborgen`): the Lohnjournal of a run.
+// $12: the payroll rows hidden from the caller (`richtlinie::lohn_verborgen`): the Lohnjournal of a run,
+// and the amount of a payroll Buchung a Beleg is linked to.
 const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         array[f->'rechnungsnummer'->>'wert'] as refs, b.nummer as nr,
         concat_ws(' ', f->'aussteller'->>'wert', f->'rechnungsnummer'->>'wert', f->'belegart'->>'wert') as hay,
@@ -151,7 +152,7 @@ const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         coalesce((f->'brutto'->>'wert')::numeric,
                  (select sum(z.betrag) from buchungszeile z where z.seite = 'soll' and z.buchung_id =
                     (select bb.buchung_id from buchung_beleg bb join buchung u on u.id = bb.buchung_id
-                      where bb.beleg_id = b.id order by u.nummer limit 1))) as betrag, b.nummer as ord,
+                      where bb.beleg_id = b.id and not u.id = any($12) order by u.nummer limit 1))) as betrag, b.nummer as ord,
         '#/belege/' || b.id as href
       from beleg b
       left join lateral (select d.felder as f from belegdaten d where d.beleg_id = b.id
