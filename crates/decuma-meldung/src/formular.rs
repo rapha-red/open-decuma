@@ -818,7 +818,7 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_of: Option<Uuid>) ->
             format!("{CONTRACT_OPEN}:{id}"),
             match sp {
                 Sprache::De => format!(
-                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit dem Zahlungsdienstleister sagt. Davon hängt der Zeitraum ab. Beantworte die Frage zum Vertrag (payment_provider.set_contract); bis dahin ist keine Freigabe möglich."
+                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit dem Zahlungsdienstleister sagt. Davon hängt der Zeitraum ab. Beantworte die Frage zum Vertrag; bis dahin ist keine Freigabe möglich."
                 ),
                 Sprache::En => format!(
                     "For the payout of {d}, what the contract with the payment provider says is open; it decides the period. A person answers it (payment_provider.set_contract); until then no Freigabe is possible."

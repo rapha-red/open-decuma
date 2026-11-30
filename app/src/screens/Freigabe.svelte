@@ -210,7 +210,7 @@
           {#each fehlgeschlagen.filter((p) => p.code.startsWith('payment_provider_contract:')).map((p) => p.code.split(':')[1]).filter((x, i, l) => l.indexOf(x) === i) as anbieter (anbieter)}
             <div class="actions left" data-testid="provider-contract">{#each ['collects', 'buys_claim', 'platform_is_customer'] as const as c (c)}<button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_contract', { payment_provider_id: anbieter, contract: c }))}>{t(`fr.contract.${c}`)}</button>{/each}</div>
           {/each}
-          {#if !fehlgeschlagen.some((p) => p.code === 'payout_receipt_day')}
+          {#if !fehlgeschlagen.some((p) => p.code === 'payout_receipt_day' || p.code.startsWith('payment_provider_contract:'))}
             {#each fehlgeschlagen.filter((p) => p.code.startsWith('provider_payments_unconfirmed:')) as p (p.code)}
               <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.confirm_payments', { payment_provider_id: p.code.split(':')[1], from: m!.period.von, to: m!.period.bis }))} data-testid="provider-payments">{t('fr.provider_payments')}</button></div>
             {/each}
