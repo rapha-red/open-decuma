@@ -4389,3 +4389,199 @@ async fn no_way_around_the_day_of_a_payout() {
     }
     i.ende().await;
 }
+
+/// The small rules around a payout's day, each named when it no longer holds (review, number 20).
+#[tokio::test(flavor = "multi_thread")]
+async fn each_rule_of_the_payout_day_holds() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("regeln@example.org", "juristische_person", "ist", false)
+        .await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let konto = i.bankkonto(&t, &m).await;
+    let mut posten = vec![];
+    for nr in ["RE-601", "RE-602", "RE-603"] {
+        let (s, p) = i
+            .erfassen(
+                &t,
+                &m,
+                nr,
+                "2026-05-01",
+                "erloes_inland_19",
+                "100.00",
+                None,
+                "noch_offen",
+            )
+            .await;
+        assert_eq!(s, 200, "{p}");
+        posten.push(p["buchung_id"].clone());
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-05-28", "119.00", "Muster Pay", "Auszahlung RE-601"),
+                ("2026-06-29", "119.00", "Muster Pay", "Auszahlung RE-602"),
+            ],
+        )
+        .await;
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay", "seat": "inland" }),
+        )
+        .await;
+    let provider = &p["payment_provider_id"];
+    for x in &u {
+        i.ok(
+            &t,
+            &m,
+            "bank_transaction.mark_payout",
+            json!({ "bank_transaction_id": x, "payment_provider_id": provider }),
+        )
+        .await;
+    }
+    let contract = async |c: &str| {
+        i.ok(
+            &t,
+            &m,
+            "payment_provider.set_contract",
+            json!({ "payment_provider_id": provider, "contract": c }),
+        )
+        .await
+    };
+    let mut wrong = vec![];
+    // Recorded at the provider only when it collects.
+    let record = json!({ "posten": [{ "open_item_id": posten[2] }], "date": "2026-05-20", "weg": "payment_provider", "payment_provider_id": provider });
+    if i.cmd(&t, &m, "payment.record", record.clone()).await.0 == 200 {
+        wrong.push("f: a payment at a provider whose contract is open");
+    }
+    // Candidates that fit are not linked by the collective Command.
+    if i.cmd(&t, &m, "bank_transaction.assign_matching", json!({})).await.0 != 200 {
+        wrong.push("h: the collective Command stops at a payout");
+    }
+    let g = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await;
+    if !g["assignments"].as_array().unwrap().is_empty() {
+        wrong.push("h: a payout linked by the collective Command");
+        i.cmd(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[0] }),
+        )
+        .await;
+        i.cmd(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[1] }),
+        )
+        .await;
+    }
+    // A day only a person states.
+    contract("buys_claim").await;
+    let (_, e) = i
+        .cmd(
+            &key,
+            &m,
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u[1], "posten": [posten[1]], "receipt_day": "2026-06-29" }),
+        )
+        .await;
+    if e["code"] != "needs_human" {
+        wrong.push("a: a key states the day");
+        i.cmd(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[1] }),
+        )
+        .await;
+    }
+    // Payments recorded under another answer are not taken.
+    contract("collects").await;
+    let (s, pay) = i.cmd(&t, &m, "payment.record", record).await;
+    if s != 200 {
+        wrong.push("a payment at a provider that collects");
+    }
+    contract("buys_claim").await;
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u[1], "provider_payments": [pay["buchung_id"]] }),
+        )
+        .await;
+    if s == 200 {
+        wrong.push("b: a payment on a day the contract does not count");
+        i.cmd(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[1] }),
+        )
+        .await;
+    }
+    // Only a period that is over is confirmed.
+    contract("collects").await;
+    let confirm = |to: &str| json!({ "payment_provider_id": provider, "from": "2026-05-01", "to": to });
+    if i.cmd(&t, &m, "payment_provider.confirm_payments", confirm("2026-08-31"))
+        .await
+        .0
+        == 200
+    {
+        wrong.push("d: a period that is not over");
+    }
+    i.ok(&t, &m, "payment_provider.confirm_payments", confirm("2026-07-31"))
+        .await;
+    // An advance holds the later periods, confirmed or not.
+    if !offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day")
+        .await
+        .is_empty()
+    {
+        wrong.push("a confirmed period held");
+    }
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.mark_payout",
+        json!({ "bank_transaction_id": u[0], "payment_provider_id": provider, "advance": {} }),
+    )
+    .await;
+    if offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day").await.len() != 1 {
+        wrong.push("c: an advance without its arrival");
+    }
+    // A transmitted period is not held.
+    i.ok(
+        &t,
+        &m,
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-07", "transmitted_on": "2026-08-03", "transferticket": "et-juli", "werte": { "83": "0.00" } }),
+    )
+    .await;
+    if !offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day")
+        .await
+        .is_empty()
+    {
+        wrong.push("g: a transmitted period held");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
