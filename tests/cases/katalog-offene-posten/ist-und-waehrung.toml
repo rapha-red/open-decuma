@@ -88,10 +88,10 @@ gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollverst
 
 [[fall]]
 id = "op-waehrung-007"
-quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitte „Ergebnis“ (zweiter Punkt) und „Offene Punkte“"
-norm = "§ 16 Abs. 6 Satz 1 und 2 UStG"
-erwartet_status = "nicht_berechenbar"
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", zahlungsmonat = "2026-11" } }
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Kursmonat bei Steuerschuld des Empfängers“"
+norm = "§ 16 Abs. 6 Satz 1 und 2, § 13b Abs. 1 und 4, § 20 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines in einem anderen EU-Staat ansässigen Unternehmers, § 13b Abs. 1 UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", zahlungsmonat = "2026-11" }, kurs = { monat = "2026-10", ein_euro_in_usd = "1.1202", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" } }
+erwartet = { kursmonat = "2026-10", zeitraum = "2026-10", bemessungsgrundlage_eur = "89.27", rechnung = "100,00 / 1,1202 = 89,2698" }
 
 [[fall]]
 id = "op-waehrung-008"
@@ -162,3 +162,31 @@ quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in f
 norm = "§ 256a Satz 2 HGB; § 6 Abs. 1 Nr. 2 EStG"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", kontenrahmen = "SKR04", abschlussstichtag = "2026-12-31" }, konto = { waehrung = "USD", bestand_usd = "11500.00", euro_saldo = "10000.00", anschaffungskosten_des_bestands_eur = "10000.00" }, kurs = { tag = "2026-12-31", ein_euro_in_usd = "1.1000", quelle = "EZB-Referenzkurs" } }
 erwartet = { stichtagswert_eur = "10454.55", vorschlag = { soll = [{ konto = "Bank (Konto in US-Dollar)", betrag = "454.55" }], haben = [{ konto = "4840 Ertrag aus der Umrechnung zum Abschlussstichtag", betrag = "454.55" }] }, gebucht = "erst nach Bestätigung durch eine Person", steuerbilanz = { status = "gefragt" } }
+
+[[fall]]
+id = "op-waehrung-019"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Kursmonat bei Steuerschuld des Empfängers“"
+norm = "§ 16 Abs. 6 Satz 1, § 13b Abs. 4 Satz 2 UStG; Abschnitt 13.5 Abs. 7 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Ausland ansässigen Unternehmers, § 13b UStG, Abo im Voraus bezahlt", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-10", zahlungsmonat = "2026-09" }, kurs = { monat = "2026-09", ein_euro_in_usd = "1.1513", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" } }
+erwartet = { kursmonat = "2026-09", zeitraum = "2026-09", bemessungsgrundlage_eur = "86.86", rechnung = "100,00 / 1,1513 = 86,8583" }
+
+[[fall]]
+id = "op-waehrung-020"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Kursmonat bei Steuerschuld des Empfängers“ (Kursmonat und Voranmeldungszeitraum)"
+norm = "§ 13b Abs. 2 Nr. 1, § 16 Abs. 6 Satz 1 UStG"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Eingangsrechnung eines im Drittland ansässigen Unternehmers, § 13b Abs. 2 Nr. 1 UStG", waehrung = "USD", betrag_netto = "100.00", leistungsmonat = "2026-09", rechnungsdatum = "2026-10-05" }, kurs = { monat = "2026-09", ein_euro_in_usd = "1.1513", quelle = "BMF, Umsatzsteuer-Umrechnungskurse 2026" } }
+erwartet = { kursmonat = "2026-09", zeitraum = "2026-10", bemessungsgrundlage_eur = "86.86", rechnung = "100,00 / 1,1513 = 86,8583" }
+
+[[fall]]
+id = "op-waehrung-021"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Posten, der in Euro erfasst wurde, obwohl die Rechnung auf fremde Währung lautet“"
+norm = "§ 16 Abs. 6 Satz 1 und 3 UStG; § 277 Abs. 5 Satz 2 HGB"
+gegeben = { belastung_eur = "91.50", ursprungsbetrag = "100.00 USD", posten = [{ nr = 1, gebucht_eur = "89.27", rechnung = "100.00 USD", kurs = "1.1202" }, { nr = 2, gebucht_eur = "91.50", rechnung = "100.00 USD", kurs = "1.1202" }, { nr = 3, gebucht_eur = "89.27", rechnung = "89.27 EUR" }] }
+erwartet = { ergebnis = [{ nr = 1, nachtrag = "zulässig", kursaufwand = "2.23", offen = "0.00" }, { nr = 2, nachtrag = "abgelehnt: gebuchter Betrag entspricht nicht 89,27; Erfassung berichtigen" }, { nr = 3, nachtrag = "entfällt", kursaufwand = "0.00", kosten_des_geldverkehrs = "2.23", offen = "0.00" }] }
+
+[[fall]]
+id = "op-waehrung-022"
+quelle_kb = "kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Nach Gewinnermittlung und Besteuerung“ (Beispiel Istversteuerung)"
+norm = "§ 16 Abs. 6 Satz 2 UStG; § 277 Abs. 5 Satz 2 HGB"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat" }, beleg = { art = "Ausgangsrechnung, steuerpflichtige Inlandsleistung", waehrung = "USD", entgelt = "1000.00", steuer = "190.00", leistungsmonat = "2026-06" }, kurse = [{ monat = "2026-06", ein_euro_in_usd = "1.1518" }, { monat = "2026-08", ein_euro_in_usd = "1.1593" }], zahlung = { datum = "2026-08-14", gutschrift_eur = "1020.00", art = "voller Betrag von 1.190,00 USD" } }
+erwartet = { umsatzsteuer = [{ zeitraum = "2026-08", kennzahl = "81", bemessungsgrundlage = "862.59", steuer = "163.89" }], buchung = { soll = [{ konto = "Bank", betrag = "1020.00" }, { konto = "Kursaufwand bei der Zahlung", betrag = "13.17" }, { konto = "Umsatzsteuer nicht fällig", betrag = "164.96" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "1033.17" }, { konto = "Umsatzsteuer", betrag = "163.89" }, { konto = "Kursertrag bei der Zahlung", betrag = "1.07" }] } }

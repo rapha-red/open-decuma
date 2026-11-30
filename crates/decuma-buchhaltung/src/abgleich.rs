@@ -1404,8 +1404,8 @@ async fn an_posten(
                             format!("kursdifferenz applies to a Posten booked from a foreign currency; Posten {} is in euro", p.nummer),
                             format!("Eine Kursdifferenz gibt es nur bei einem Posten aus fremder Währung; der Posten {} ist in Euro.", p.nummer),
                         )
-                        .next("Choose rest_offen or bankgebuehr.")
-                        .next_de("Wähle Rest bleibt offen oder Bankgebühr."));
+                        .next("Is the invoice in a foreign currency, add it first (buchung.add_currency); is it in euro, choose bankgebuehr for a surplus the bank charged, else rest_offen.")
+                        .next_de("Lautet die Rechnung auf eine fremde Währung, ergänze sie zuerst an der Buchung; lautet sie auf Euro, wähle für einen Mehrbetrag der Bank Bankgebühr, sonst Rest bleibt offen."));
                     }
                 }
                 // Less came in, or more went out, than the Posten: a loss; else a gain.

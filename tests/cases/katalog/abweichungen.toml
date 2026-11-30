@@ -74,3 +74,18 @@ herleitung = "Not expressible without the database: a Kleinunternehmer's own inv
 id = "ustva-rc-falscher-ausweis-003"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: the later payment above the booked net amount is linked by bank_transaction.assign, which opens the question whether the tax shown is refunded (rueckfrage ueberzahlung, tax_shown_paid, the period of the payment blocked); not refunded is refused; proved by crates/decuma-server/tests/work1.rs a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteuer."
+
+[[abweichung]]
+id = "ustva-rc-guthaben-001"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: the question per issuer (what prepaid credits are for; not supplied before the month before the invoice) and its remembered answer. Until then a document without a day of the supply is refused at the capture and nothing is declared."
+
+[[abweichung]]
+id = "ustva-rc-guthaben-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: the question per issuer (what prepaid credits are for; not supplied before the month before the invoice) and its remembered answer. Until then a document without a day of the supply is refused at the capture and nothing is declared."
+
+[[abweichung]]
+id = "ustva-rc-ohne-zeitpunkt-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: the question per issuer (what prepaid credits are for; not supplied before the month before the invoice) and its remembered answer. Until then a document without a day of the supply is refused at the capture and nothing is declared."

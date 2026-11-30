@@ -99,7 +99,7 @@
       zahlungsziel_tage: f.zahlungsziel_tage === '' ? undefined : Number(f.zahlungsziel_tage),
       customer_number: p || f.customer_number.trim() ? f.customer_number.trim() : undefined,
       cash_discount_percent: opt(f.cash_discount_percent.replace(',', '.')),
-      kundenart: rolle === 'kunde' ? (f.kundenart as 'unternehmer' | 'verbraucher' | 'juristische_person_ohne_unternehmen') : undefined,
+      kundenart: rolle === 'kunde' ? (f.kundenart as 'unternehmer' | 'verbraucher' | 'juristische_person_ohne_unternehmen' | 'unbekannt') : undefined,
       // "kein Nachweis" removes a stored proof; a kind without its date is not sent.
       ...(drittlandUnternehmer && nachweis.kind && nachweis.date ? { business_status_proof: { kind: nachweis.kind as 'authority_certificate' | 'other', date: nachweis.date } } : drittlandUnternehmer && !nachweis.kind ? { business_status_proof: null } : {}),
       leitweg_id: rolle === 'kunde' ? opt(f.leitweg_id) : undefined,
@@ -178,7 +178,7 @@
       <div class="paar">
         <label class="field"><span>{t('gp.nummer')}</span><input bind:value={f.number} autocomplete="off" /></label>
         {#if rolle === 'kunde'}
-          <label class="field"><span>{t('gp.kundenart')}</span><select bind:value={f.kundenart}><option value="unternehmer">{t('gp.kundenart.unternehmer')}</option><option value="verbraucher">{t('gp.kundenart.verbraucher')}</option><option value="juristische_person_ohne_unternehmen">{t('lo.kundenart.jp')}</option></select></label>
+          <label class="field"><span>{t('gp.kundenart')}</span><select bind:value={f.kundenart}><option value="unternehmer">{t('gp.kundenart.unternehmer')}</option><option value="verbraucher">{t('gp.kundenart.verbraucher')}</option><option value="juristische_person_ohne_unternehmen">{t('lo.kundenart.jp')}</option><option value="unbekannt">{t('gp.kundenart.unbekannt')}</option></select></label>
         {/if}
       </div>
       <label class="field"><span>{t('gp.strasse')}</span><input bind:value={f.street} autocomplete="off" /></label>

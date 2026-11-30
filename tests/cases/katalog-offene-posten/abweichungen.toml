@@ -472,3 +472,8 @@ herleitung = "Not expressible without the database runner: without excess_repaid
 id = "op-gutschrift-006"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: received in a later Voranmeldungszeitraum than the repayment it is refused, next step book by hand (gutschrift::received_after_repayment_period); proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variants sofort and zurueck)."
+
+[[abweichung]]
+id = "op-waehrung-022"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: an own invoice in a foreign currency under Istversteuerung is captured when it is paid (rate of that month); the rate of the payment month for one captured before is not computed."

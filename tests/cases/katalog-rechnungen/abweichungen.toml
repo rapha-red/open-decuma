@@ -239,8 +239,3 @@ herleitung = "Not built yet: decided in the kb after the last port, its build is
 id = "re-lesen-020"
 urteil = "nicht_gebaut"
 herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
-
-[[abweichung]]
-id = "re-ausgang-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."

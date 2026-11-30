@@ -1216,6 +1216,37 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         // in another EU state (re-ausgang-019): the Kategorie of the invoice rule, its key and note.
         // The Zusammenfassende Meldung of a Kleinunternehmer is refused (zm.rs, § 18a Abs. 4 UStG)
         // and the USt-IdNr. is not demanded on his Rechnung: both are Commands, not this rule.
+        "re-ausgang-020" => {
+            for b in liste(g, "rechnungen") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let leistung = s(b, "leistung").unwrap_or_default();
+                let kategorie = match leistung {
+                    "Gebäudereinigung" => "erloes_kunde_schuldet_steuer",
+                    _ => "erloes_inland_19",
+                };
+                let sitz = match s(b, "sitz") {
+                    Some("Inland") => partner::Sitz::Inland,
+                    _ => partner::Sitz::Eu,
+                };
+                soll(
+                    &format!("Rechnung {n}"),
+                    partner::unknown_allowed(
+                        sitz,
+                        betrag(s(b, "gesamt").unwrap_or_default()),
+                        betrag("250"),
+                        kategorie,
+                        leistung.starts_with("Grundstück"),
+                    ),
+                    nr(e, n)?.get("unbekannt_zulaessig").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            let k = Some(partner::Kundenart::Unbekannt);
+            soll(
+                "the careful side: dunned like a consumer, owed an invoice like a business",
+                (partner::Kundenart::as_consumer(k), partner::Kundenart::rechnungspflicht(k)),
+                (true, true),
+            )
+        }
         "re-ausgang-018" | "re-ausgang-019" => {
             use decuma_buchhaltung::partner::{Kundenart, ProduktArt, Sitz};
             use decuma_buchhaltung::rechnung::{Ableitung, ServiceKind};

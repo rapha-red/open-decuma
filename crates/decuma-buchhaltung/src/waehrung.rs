@@ -520,6 +520,135 @@ impl Command for KursErfassen {
     }
 }
 
+/// The amounts of one captured line as the invoice states them in its currency.
+#[derive(Clone, Copy, Debug, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "CurrencyRow")]
+#[serde(deny_unknown_fields)]
+pub struct CurrencyRow {
+    /// The Entgelt.
+    pub netto: Betrag,
+    /// The tax, where the line was captured with tax.
+    #[serde(default)]
+    pub steuer: Option<Betrag>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CurrencyAdd {
+    pub buchung_id: Uuid,
+    /// ISO 4217 code of the invoice.
+    pub currency: String,
+    /// The month whose rate converts the invoice (YYYY-MM), § 16 Abs. 6 UStG.
+    pub month: String,
+    /// One per captured line, in their order.
+    pub rows: Vec<CurrencyRow>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct CurrencyAdded {
+    pub buchung_id: Uuid,
+    pub currency: String,
+    pub month: String,
+    pub exchange_rate: Betrag,
+}
+
+/// Whether Entgelt and tax of an invoice, each divided by the rate, give the booked euro amounts to
+/// the cent (kb umsatzsteuer/waehrungsumrechnung.md, "Kursdifferenz bei der Zahlung"; catalog
+/// op-waehrung-021).
+pub fn gives_booked(row: CurrencyRow, rate: Betrag, net_euro: Betrag, tax_euro: Option<Betrag>) -> bool {
+    crate::ausgaben::umrechnen(row.netto, rate) == net_euro
+        && row.steuer.map(|s| crate::ausgaben::umrechnen(s, rate)) == tax_euro.filter(|t| !t.is_zero())
+}
+
+/// `buchung.add_currency`: the currency of an invoice that was captured in euro.
+pub struct CurrencyAddCommand;
+
+impl Command for CurrencyAddCommand {
+    const NAME: &'static str = "buchung.add_currency";
+    const DESCRIPTION: &'static str = "Add the currency, amounts and rate month of an invoice in a foreign currency that was captured in euro, when Entgelt and tax divided by the rate give the booked amounts to the cent (else correct the capture). The payment may then leave an exchange difference (bank_transaction.assign, difference kursdifferenz). Nothing is booked.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = CurrencyAdd;
+    type Output = CurrencyAdded;
+    async fn handle(p: CurrencyAdd, ctx: &mut Ctx) -> Result<CurrencyAdded, Error> {
+        waehrung_pruefen(&p.currency)?;
+        let monat: NaiveDate = format!("{}-01", p.month)
+            .parse()
+            .map_err(|_| validation("month is YYYY-MM", "Der Monat hat die Form JJJJ-MM."))?;
+        let captured: Option<Option<Value>> = sqlx::query_scalar(
+            "select erfassung from buchung b where id = $1 and storno_von is null
+               and not exists (select 1 from buchung s where s.storno_von = b.id)",
+        )
+        .bind(p.buchung_id)
+        .fetch_optional(ctx.db())
+        .await?;
+        let captured = captured.ok_or_else(|| crate::not_found("Buchung", "Diese Buchung"))?;
+        let captured = captured.and_then(|v| serde_json::from_value::<crate::erfassung::Erfassung>(v).ok());
+        let Some(captured) = captured.filter(|e| e.belegdaten.waehrung.as_deref().is_none_or(|w| w == "EUR")) else {
+            return Err(validation(
+                "only a Buchung captured in euro takes the currency of its invoice later",
+                "Nur eine in Euro erfasste Buchung nimmt die Währung ihrer Rechnung nachträglich auf.",
+            ));
+        };
+        if der_buchung(ctx, p.buchung_id).await?.is_some() {
+            return Err(Error::new(Code::Conflict, "this Buchung has its currency already")
+                .de("Diese Buchung hat ihre Währung schon."));
+        }
+        let Some(k) = finden(ctx, &p.currency, monat).await? else {
+            return Err(validation(
+                format!("no rate for {} {}", p.currency, p.month),
+                format!("Für {} im {} fehlt der Kurs.", p.currency, crate::DE.monat(monat)),
+            )
+            .next("Enter the published rate (exchange_rate.record), then add the currency again.")
+            .next_de("Trag den veröffentlichten Kurs ein und ergänze die Währung dann erneut."));
+        };
+        let zeilen = &captured.belegdaten.zeilen;
+        let euro = |z: &crate::erfassung::ZeileErfassung| match (z.netto, z.brutto, z.steuer, z.steuersatz) {
+            (Some(n), _, t, _) => Some((n, t)),
+            (None, Some(b), Some(t), _) => Some((b - t, Some(t))),
+            (None, Some(b), None, Some(r)) if !r.is_zero() => {
+                let t = crate::regeln::steuer_aus_brutto(b, r);
+                Some((b - t, Some(t)))
+            }
+            (None, Some(b), None, _) => Some((b, None)),
+            _ => None,
+        };
+        let fits = zeilen.len() == p.rows.len()
+            && zeilen
+                .iter()
+                .zip(&p.rows)
+                .all(|(z, r)| euro(z).is_some_and(|(n, t)| gives_booked(*r, k.kurs, n, t)));
+        if !fits {
+            return Err(validation(
+                format!("the amounts at the rate {} do not give the booked euro amounts", k.kurs.normalize()),
+                format!(
+                    "Die Beträge ergeben mit dem Kurs {} nicht die gebuchten Eurobeträge.",
+                    k.kurs.normalize().to_string().replace('.', ",")
+                ),
+            )
+            .next("Correct the capture with the currency of the invoice (beleg_data.correct with korrektur_buchen: true); the amount the card was charged is no base.")
+            .next_de("Korrigiere die Erfassung mit der Währung der Rechnung; der abgebuchte Betrag ist keine Bemessungsgrundlage."));
+        }
+        let betraege: Vec<Value> = p
+            .rows
+            .iter()
+            .zip(zeilen)
+            .enumerate()
+            .map(|(i, (r, z))| {
+                let (n, t) = euro(z).unwrap_or_default();
+                json!({ "zeile": i + 1, "netto": r.netto, "steuer": r.steuer, "netto_euro": n, "steuer_euro": t,
+                        "monat": k.monat, "kurs": k.kurs.normalize().to_string() })
+            })
+            .collect();
+        eintragen(ctx, p.buchung_id, &k, Value::Array(betraege)).await?;
+        Ok(CurrencyAdded {
+            buchung_id: p.buchung_id,
+            currency: p.currency,
+            month: p.month,
+            exchange_rate: k.kurs,
+        })
+    }
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct KursListePayload {

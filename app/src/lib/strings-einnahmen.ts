@@ -46,6 +46,7 @@ export const EINNAHMEN = {
   'gp.bank.gespeichert': { de: 'Bankverbindung gespeichert', en: 'Bank account saved' },
   'gp.kundenart': { de: 'Kunde ist', en: 'Kunde is' },
   'gp.kundenart.unternehmer': { de: 'ein Unternehmen', en: 'a business' },
+  'gp.kundenart.unbekannt': { de: 'nicht bekannt (Inland, bis 250 €)', en: 'not known (Germany, up to €250)' },
   'gp.kundenart.verbraucher': { de: 'eine Privatperson', en: 'a consumer' },
   'gp.pruefen': { de: 'Prüfen', en: 'Check' },
   'gp.pruefung.bestaetigt': { de: 'Bestätigt.', en: 'Confirmed.' },
