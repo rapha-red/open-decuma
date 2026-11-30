@@ -235,17 +235,30 @@ impl I {
         t
     }
     async fn gmbh(&self, email: &str) -> (String, String) {
+        let p = json!({ "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" });
+        self.mandant(email, p).await
+    }
+    async fn natuerlich(&self, email: &str) -> (String, String) {
+        let p = json!({ "display_name": "Muster e. K.", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Erika", "last_name": "Muster" }] });
+        self.mandant(email, p).await
+    }
+    async fn mandant(&self, email: &str, payload: Value) -> (String, String) {
         let t = self.account(email).await;
         let (s, r) = self
-            .post(
-                "/v1/commands/mandant.create",
-                &t,
-                None,
-                json!({ "payload": { "display_name": "Muster GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
-            )
+            .post("/v1/commands/mandant.create", &t, None, json!({ "payload": payload }))
             .await;
         assert_eq!(s, 200, "{r}");
-        (t, r["mandant_id"].as_str().unwrap().into())
+        let m: String = r["mandant_id"].as_str().unwrap().into();
+        if let Some(person) = r["persons"].get(0) {
+            self.ok(
+                &t,
+                &m,
+                "betrieb.create",
+                json!({ "name": "Muster e. K.", "person_id": person, "taetigkeitsart": "gewerbebetrieb" }),
+            )
+            .await;
+        }
+        (t, m)
     }
     /// Invites `email` with `rechte` and lets the person register through the link.
     async fn mitglied(&self, t: &str, m: &str, email: &str, rechte: Value) -> (String, String) {
@@ -2279,6 +2292,274 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
                     assert_eq!(kz("ustva-2026-04").await, (None, None, None));
                     assert_eq!(kz("ustva-2026-05").await, (s("-112.15"), s("-112"), s("-7.85")));
                 }
+            }
+        }
+    }
+    i.ende().await;
+}
+
+impl I {
+    /// A customer's credit note of 2026-03-03 over a supply of 2026-02-27, 7 percent, showing 190.00
+    /// tax on 1,000.00, with the excess declared (Kennzahl 69 112.15 in March): the Buchung. `zwei`
+    /// adds a position of 500.00 at 19 percent.
+    async fn declared_credit_note(&self, t: &str, m: &str, n: &str, paid: &str, zwei: bool) -> Value {
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        let mut zeilen = vec![
+            json!({ "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }),
+        ];
+        let mut rows = vec![json!({ "category": "erloes_inland_7", "brutto": "1190.00" })];
+        if zwei {
+            zeilen.push(
+                json!({ "netto": f("500.00"), "steuersatz": f("19"), "steuer": f("95.00"), "brutto": f("595.00") }),
+            );
+            rows.push(json!({ "category": "erloes_inland_19", "brutto": "595.00" }));
+        }
+        let felder = json!({ "belegart": f("credit_note"), "aussteller": f("Handel Muster AG"), "belegdatum": f("2026-03-03"),
+            "leistungsdatum": f("2026-02-27"), "rechnungsnummer": f("GS-1"),
+            "brutto": f(if zwei { "1785.00" } else { "1190.00" }), "zeilen": zeilen });
+        let b = self.beleg_gelesen(t, m, n, felder).await;
+        for (art, antwort) in [
+            ("credit_note_kind", "bills_own_supply"),
+            ("self_billing_agreement", "agreed"),
+        ] {
+            let v = self.vorgang(t, m, &b).await;
+            let q = v["questions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|q| q["kind"] == art && q["state"] == "offen")
+                .unwrap_or_else(|| panic!("{art}: {v}"))
+                .clone();
+            self.ok(
+                t,
+                m,
+                "question.answer",
+                json!({ "question_id": q["question_id"], "answer": antwort }),
+            )
+            .await;
+        }
+        self.ok(t, m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": paid, "self_billing_tax": "declare_excess",
+            "belegdaten": { "issuer": "Handel Muster AG", "belegdatum": "2026-03-03", "leistungsdatum": "2026-02-27", "rows": rows } }))
+            .await
+    }
+    /// (Kennzahl 69, 86, tax of 86) of a Voranmeldung.
+    async fn kz_gutschrift(&self, t: &str, m: &str, p: &str) -> (Option<String>, Option<String>, Option<String>) {
+        (
+            self.kz(t, m, p, "69").await,
+            self.kz(t, m, p, "86").await,
+            self.kz(t, m, p, "z14.steuer").await,
+        )
+    }
+    /// Soll minus Haben of a Konto up to a day.
+    async fn konto_saldo(&self, t: &str, m: &str, konto: &str, bis: &str) -> rust_decimal::Decimal {
+        self.q(t, m, "konto.ledger_sheet", json!({ "konto": konto, "bis": bis }))
+            .await["closing_balance"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+    /// One bank movement of 2026-05-10; the balance continues from 10,000.00.
+    async fn umsatz(&self, t: &str, m: &str, konto: &Value, betrag: &str, saldo: &str) -> Value {
+        let r = self
+            .ok(t, m, "bank_transaction.deliver", json!({ "bank_account_id": konto,
+                "opening_balance": { "amount": "10000.00", "date": "2026-05-10" },
+                "closing_balance": { "amount": saldo, "date": "2026-05-10" },
+                "umsaetze": [{ "posting_date": "2026-05-10", "amount": betrag, "name": "Handel Muster AG", "remittance_info": "Rueckzahlung" }] }))
+            .await;
+        r["bank_transaction_ids"][0].clone()
+    }
+}
+
+/// The objection to a credit note whose excess was declared, under Istversteuerung and paid at once
+/// (kb skonto-anzahlung-forderungsausfall.md, Nummer 5, Punkt 5c; catalog ustva-kor-gutschrift-
+/// 14-2-010, -011, -013, op-gutschrift-004 to -006): not yet paid only Kennzahl 69 falls and the later
+/// payment is taxed out of the new total, the check of the Konten „nicht fällig“ stays level; paid in
+/// full both fall on the repayment day, matched to the imported movement; partly above the new total
+/// and a receipt in a later period than the repayment are left to the person.
+#[tokio::test]
+async fn an_objection_under_ist_and_paid_at_once() {
+    let i = start().await;
+    let s = |x: &str| Some(x.to_string());
+    let minder = (s("-112.15"), s("-112"), s("-7.85"));
+    let d = |x: &str| x.parse::<rust_decimal::Decimal>().unwrap();
+    for (variante, art) in [
+        ("offen", "ist"),
+        ("teil", "ist"),
+        ("bezahlt", "ist"),
+        ("ueber", "ist"),
+        ("ueber", "soll"),
+        ("zurueck", "ist"),
+        ("zurueck", "soll"),
+        ("sofort", "ist"),
+        ("sofort", "soll"),
+        ("zwei", "soll"),
+    ] {
+        let (t, m) = match variante {
+            "offen" => i.natuerlich(&format!("gs-{variante}-{art}@example.com")).await,
+            _ => i.gmbh(&format!("gs-{variante}-{art}@example.com")).await,
+        };
+        i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": art, "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+        let bank = i
+            .ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE{}{:018}", "00", 1), "opening_balance": "10000.00", "opened_on": "2026-01-01" }))
+            .await["bank_account_id"]
+            .clone();
+        let paid = if variante == "sofort" { "bank" } else { "noch_offen" };
+        let n = format!("{variante}-{art}");
+        let r = i.declared_credit_note(&t, &m, &n, paid, variante == "zwei").await;
+        let einspruch = |total: &str, zugang: &str, rueck: Option<&str>| json!({ "buchung_id": r["buchung_id"], "reached_customer_on": zugang, "total_after_objection": total, "excess_repaid_on": rueck });
+        let zahlen = async |betrag: &str, tag: &str| {
+            i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": r["buchung_id"], "amount": betrag }], "date": tag, "weg": "bank" })).await
+        };
+        let w = "credit_note.record_objection";
+        match variante {
+            "offen" | "teil" => {
+                if variante == "teil" {
+                    zahlen("500.00", "2026-03-20").await;
+                }
+                assert_eq!(i.kz(&t, &m, "ustva-2026-03", "69").await, s("112.15"));
+                let o = i.ok(&t, &m, w, einspruch("1070.00", "2026-04-15", None)).await;
+                assert_eq!(o["tax_reduction"], "7.85", "{o}");
+                assert_eq!(
+                    i.kz_gutschrift(&t, &m, "ustva-2026-04").await,
+                    (s("-112.15"), None, None)
+                );
+                let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
+                assert!(
+                    !april["checks"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false),
+                    "{april}"
+                );
+                let (rest, steuer, umsatz) = if variante == "teil" {
+                    ("570.00", "37.29", "532")
+                } else {
+                    ("1070.00", "70", "1000")
+                };
+                let op = i
+                    .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
+                    .await;
+                assert_eq!(op["remainder"], json!(rest), "{op}");
+                // The check „Umsatzsteuer nicht fällig“ counts the reduction.
+                assert_eq!(i.konto_saldo(&t, &m, "3811", "2026-04-30").await, -d(steuer));
+                if variante == "offen" {
+                    // Betriebseinnahme is what was paid, never the reduction: nothing so far.
+                    let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+                    assert!(
+                        !e["rows"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|z| [15, 17].contains(&z["nr"].as_u64().unwrap()) && z["wert"] != "0.00"),
+                        "{e}"
+                    );
+                    zahlen(rest, "2026-05-12").await;
+                    assert_eq!(
+                        i.kz_gutschrift(&t, &m, "ustva-2026-05").await,
+                        (None, s(umsatz), s(steuer))
+                    );
+                    continue;
+                }
+                let v = i.q(&t, &m, "closing.proposals", json!({ "year": 2026 })).await;
+                let c = v["checks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|p| p["schluessel"] == "umsatzsteuer_nicht_faellig")
+                    .cloned();
+                assert_eq!(c.unwrap()["stand"], "geprueft", "{v}");
+                zahlen(rest, "2026-05-12").await;
+                assert_eq!(
+                    i.kz_gutschrift(&t, &m, "ustva-2026-05").await,
+                    (None, s(umsatz), s(steuer))
+                );
+                assert!(i.konto_saldo(&t, &m, "3811", "2026-05-31").await.is_zero());
+            }
+            "bezahlt" => {
+                zahlen("1190.00", "2026-03-20").await;
+                assert_eq!(
+                    i.kz_gutschrift(&t, &m, "ustva-2026-03").await,
+                    (s("112.15"), s("1112"), s("77.85"))
+                );
+                assert_eq!(i.cmd(&t, &m, w, einspruch("1070.00", "2026-04-15", None)).await.0, 409);
+                i.ok(&t, &m, w, einspruch("1070.00", "2026-04-15", Some("2026-05-10")))
+                    .await;
+                assert_eq!(i.kz_gutschrift(&t, &m, "ustva-2026-04").await, (None, None, None));
+                assert_eq!(i.kz_gutschrift(&t, &m, "ustva-2026-05").await, minder);
+                let op = i
+                    .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
+                    .await;
+                assert_eq!(op["remainder"], json!("0.00"), "no refund left to book: {op}");
+            }
+            "ueber" => {
+                zahlen("1150.00", "2026-03-20").await;
+                let (st, e) = i
+                    .cmd(&t, &m, w, einspruch("1070.00", "2026-04-15", Some("2026-05-10")))
+                    .await;
+                assert_eq!(
+                    (st, e["error"]["code"].as_str().or(e["code"].as_str())),
+                    (403, Some("needs_human")),
+                    "{e}"
+                );
+            }
+            "zurueck" => {
+                // Repaid as a returned payment of the open item before the objection is recorded.
+                zahlen("1190.00", "2026-03-20").await;
+                let u = i.umsatz(&t, &m, &bank, "-120.00", "9880.00").await;
+                i.ok(
+                    &t,
+                    &m,
+                    "bank_transaction.assign",
+                    json!({ "bank_transaction_id": u, "posten": [r["buchung_id"]] }),
+                )
+                .await;
+                let (st, e) = i.cmd(&t, &m, w, einspruch("1070.00", "2026-06-15", None)).await;
+                assert_eq!(st, 403, "{e}");
+                let o = i.ok(&t, &m, w, einspruch("1070.00", "2026-04-15", None)).await;
+                assert_eq!(o["date"], "2026-05-10", "{o}");
+                assert_eq!(i.kz_gutschrift(&t, &m, "ustva-2026-04").await, (None, None, None));
+                assert_eq!(i.kz_gutschrift(&t, &m, "ustva-2026-05").await, minder);
+                let op = i
+                    .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
+                    .await;
+                assert_eq!(op["remainder"], json!("0.00"), "{op}");
+            }
+            "sofort" => {
+                let u = i.umsatz(&t, &m, &bank, "-120.00", "9880.00").await;
+                let (st, e) = i.cmd(&t, &m, w, einspruch("1070.00", "2026-04-15", None)).await;
+                assert_eq!(st, 409, "{e}");
+                let (st, e) = i
+                    .cmd(&t, &m, w, einspruch("1070.00", "2026-06-15", Some("2026-05-10")))
+                    .await;
+                assert_eq!(st, 403, "received in a later period than the repayment: {e}");
+                let vor = i.konto_saldo(&t, &m, "1800", "2026-05-31").await;
+                let o = i
+                    .ok(&t, &m, w, einspruch("1070.00", "2026-04-15", Some("2026-05-10")))
+                    .await;
+                assert_eq!(
+                    (o["date"].as_str(), &o["bank_transaction_id"]),
+                    (Some("2026-05-10"), &u),
+                    "{o}"
+                );
+                assert_eq!(i.kz_gutschrift(&t, &m, "ustva-2026-04").await, (None, None, None));
+                assert_eq!(i.kz_gutschrift(&t, &m, "ustva-2026-05").await, minder);
+                assert_eq!(
+                    i.konto_saldo(&t, &m, "1800", "2026-05-31").await,
+                    vor - d("120"),
+                    "one Buchung"
+                );
+                let b = i
+                    .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u }))
+                    .await;
+                assert!(b.to_string().contains(o["buchung_id"].as_str().unwrap()), "{b}");
+            }
+            _ => {
+                let (st, e) = i.cmd(&t, &m, w, einspruch("1665.00", "2026-04-15", None)).await;
+                assert_eq!(st, 403, "{e}");
+                assert!(e.to_string().contains("per rate"), "{e}");
+                assert_eq!(i.kz(&t, &m, "ustva-2026-04", "69").await, None);
             }
         }
     }
