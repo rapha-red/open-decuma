@@ -3125,6 +3125,20 @@ async fn payroll_rows_only_with_sieht_lohn() {
         );
     }
     assert!(fehler.is_empty(), "{}", fehler.join("\n"));
+    // A bank document linked to a payroll payment carries no amount of it in the search.
+    let bank: i64 = sqlx::query_scalar(
+        "select y.nummer from beleg y join buchung_beleg x on x.beleg_id = y.id
+         join lohn_zahlung z on z.buchung_id = x.buchung_id
+         where exists (select 1 from bankumsatz u where u.beleg_id = y.id) limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+        let p = json!({ "text": bank.to_string(), "kind": "beleg" });
+        let (_, r) = i.q(wer, &m, "search", p).await;
+        assert_eq!(r["groups"][0]["hits"][0]["amount"].is_string(), sieht, "{r}");
+    }
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
         let (i, m) = (&i, m.clone());
