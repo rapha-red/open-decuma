@@ -189,6 +189,8 @@ pub fn ist_lohn(name: &str) -> bool {
         || name.starts_with("sv_meldung.")
         || name.starts_with("krankenkasse.")
         || name.starts_with("employee.")
+        // Entries of the Command-Log keep the name of their day (ADR 0048).
+        || name.starts_with("arbeitnehmer.")
         || name.starts_with("entgeltbescheinigung.")
         || name.starts_with("contribution_estimate.")
 }
@@ -499,6 +501,25 @@ fn uuids(v: &serde_json::Value, f: &mut impl FnMut(Uuid) -> bool) -> bool {
         serde_json::Value::String(s) => s.parse::<Uuid>().is_ok_and(f),
         serde_json::Value::Array(a) => a.iter().any(|x| uuids(x, f)),
         serde_json::Value::Object(o) => o.values().any(|x| uuids(x, f)),
+        _ => false,
+    }
+}
+
+/// Whether a payload or result names (in any string, spaces and case aside) one of these accounts
+/// ([`lohn_ibans_verborgen`]): a bank line paying an employee that has no id in it.
+pub fn nennt_iban(v: &serde_json::Value, ibans: &std::collections::BTreeSet<String>) -> bool {
+    match v {
+        _ if ibans.is_empty() => false,
+        serde_json::Value::String(s) => {
+            let s: String = s
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .flat_map(char::to_uppercase)
+                .collect();
+            ibans.iter().any(|i| s.contains(i))
+        }
+        serde_json::Value::Array(a) => a.iter().any(|x| nennt_iban(x, ibans)),
+        serde_json::Value::Object(o) => o.values().any(|x| nennt_iban(x, ibans)),
         _ => false,
     }
 }
