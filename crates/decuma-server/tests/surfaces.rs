@@ -1035,8 +1035,30 @@ fn a_named_shape_is_a_tool_of_the_caller() {
     let both = assign(&["bank_transaction.assign", "buchung.record"]);
     assert!(both.contains("the tool buchung_record"), "{both}");
     let alone = assign(&["bank_transaction.assign"]);
-    assert!(
-        !alone.contains("buchung_record") && alone.contains("\"belegdaten\""),
-        "{alone}"
+    assert!(!alone.contains("buchung_record"), "{alone}");
+    // The whole shape, its required fields included, as the tool itself carries it.
+    let all = decuma_mcp::tools(&r, None);
+    let payload = |t: &Value| t["inputSchema"]["properties"]["payload"].clone();
+    let own = payload(all.iter().find(|t| t["name"] == "buchung_record").unwrap());
+    let nested = payload(&serde_json::from_str(&alone).unwrap())["properties"]["erfassung"].clone();
+    assert_eq!(own["required"], json!(["belegdaten"]), "{own}");
+    assert_eq!(
+        (
+            &nested["properties"],
+            &nested["required"],
+            &nested["additionalProperties"]
+        ),
+        (&own["properties"], &own["required"], &own["additionalProperties"])
     );
+}
+
+/// Every list query names its columns (a tool schema then says what `filter` takes); that each
+/// filter named is accepted is checked in books2 against an instance.
+#[test]
+fn every_list_query_names_its_columns() {
+    for e in decuma_server::entries() {
+        let mut g = schemars::SchemaGenerator::default();
+        let s = (e.payload_schema)(&mut g).as_value().to_string();
+        assert_eq!(s.contains("Listenabfrage"), e.columns.is_some(), "{}: {s}", e.name);
+    }
 }

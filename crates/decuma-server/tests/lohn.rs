@@ -2969,7 +2969,92 @@ async fn payroll_bank_lines_in_search_and_logged_warnings() {
             assert_eq!((s, r.to_string().contains(&offen)), (200, sieht), "{text}: {r}");
         }
     }
+    // By the IBAN of the employee's account and the bank's reference: no hit, and none counted.
+    sqlx::query(
+        "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
+             'kennung', '\\x' || repeat('cd', 32), 'position', 901, 'bankreferenz', 'REF-LOHN-4711'))).*
+         from bankumsatz u where u.id = $1::uuid",
+    )
+    .bind(&offen)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let iban: String = sqlx::query_scalar("select iban from bankumsatz where id = $1::uuid")
+        .bind(&offen)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for text in [iban.as_str(), "REF-LOHN-4711"] {
+        for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+            let p = json!({ "text": text, "kind": "bank_transaction" });
+            let (s, r) = i.q(wer, &m, "search", p).await;
+            let groups = r["groups"].as_array().unwrap();
+            let n: i64 = groups.iter().map(|g| g["count"].as_i64().unwrap()).sum();
+            assert!(s == 200 && (n > 0) == sieht, "{text}: {n} {r}");
+        }
+    }
+    // An open Rückfrage on the case of a payroll line: named in the rows of who sees payroll, null on
+    // the neutral row of who does not; its case is not found.
+    let (umsatz, fall): (String, String) =
+        sqlx::query_as("select umsatz_id::text, vorgang_id::text from bankumsatz_vorgang limit 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let frage: String = sqlx::query_scalar(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         select mandant_id, gen_random_uuid(), vorgang_id, 'bankumsatz_ohne_beleg', '[\"beleg_folgt\", \"kein_beleg\"]', 'offen', '2000-01-01'
+         from bankumsatz_vorgang where vorgang_id = $1::uuid returning id::text",
+    )
+    .bind(&fall)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+        let liste = json!({ "per_page": 500 });
+        let row = |v: &Value, k: &str, id: &str| {
+            let rows = v["rows"].as_array().unwrap();
+            rows.iter().find(|z| z[k] == id).cloned()
+        };
+        let (_, l) = i.q(wer, &m, "bank_transaction.list", liste.clone()).await;
+        let z = row(&l, "bank_transaction_id", &umsatz).expect("the line stays as a neutral row");
+        let id = z["question"]["question_id"].as_str();
+        assert_eq!(id, sieht.then_some(frage.as_str()), "{z}");
+        assert!(sieht || z["question"].is_null(), "{z}");
+        let (_, l) = i.q(wer, &m, "inbox.list", liste).await;
+        let z = row(&l, "case_id", &fall);
+        let id = z.as_ref().and_then(|z| z["question"]["question_id"].as_str());
+        assert_eq!(id, sieht.then_some(frage.as_str()), "{z:?}");
+        assert!(sieht || !l.to_string().contains(&frage), "{l}");
+        let (s, v) = i.q(wer, &m, "case.get", json!({ "case_id": fall })).await;
+        let gestellt = v["questions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|q| q["question_id"] == frage.as_str() && q["command"] == "bank_transaction.clarify");
+        assert_eq!((s, gestellt), (if sieht { 200 } else { 404 }, sieht), "{v}");
+    }
     let code = "open_bank_transaction_same_amount";
+    // In a dry run too: silent for a payroll line, said for the other one.
+    for wer in [&t, &ohne, &schluessel] {
+        for (summe, warnt) in [(betrag.as_str(), false), ("123.45", true)] {
+            let zeilen = json!([{ "konto": "6855", "side": "debit", "amount": summe },
+                                { "konto": "1800", "side": "credit", "amount": summe }]);
+            let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Entgelt" });
+            let p = json!({ "date": tag, "text": "Entgelt", "rows": zeilen, "eigenbeleg": eigen });
+            let r = i
+                .http
+                .post(format!("{}/v1/commands/buchung.post", i.url))
+                .bearer_auth(wer)
+                .header("decuma-mandant", &m)
+                .json(&json!({ "dry_run": true, "rationale": "Probe", "payload": p }))
+                .send()
+                .await
+                .unwrap();
+            let r: Value = r.json().await.unwrap();
+            assert_eq!(r["result"], "ausfuehrbar", "{r}");
+            assert_eq!(r.to_string().contains(code), warnt, "{summe}: {r}");
+        }
+    }
     let hand = |wer: String, betrag: String| {
         let (i, m, tag) = (&i, &m, tag.clone());
         async move {

@@ -746,6 +746,16 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]), b("8.40"));
+    // Its line carries that Rückfrage in the search: question.answer, not bank_transaction.clarify.
+    let s = i
+        .q(
+            &t,
+            &m,
+            "search",
+            json!({ "text": "AR-500", "kind": "bank_transaction" }),
+        )
+        .await;
+    assert_eq!(s["groups"][0]["hits"][0]["next_command"], "question.answer", "{s}");
     let mar = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert!(
         !mar["checks"]
@@ -1108,6 +1118,65 @@ async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
     for (text, tag) in texte.iter().zip(["12.03.2026", "13.03.2026", "10.03.2026"]) {
         assert!(text.contains(tag), "{text}");
     }
+    i.ende().await;
+}
+
+/// Every filter a list names in its tool schema is accepted by that list.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_named_filter_of_a_list_is_accepted() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("listen@example.com", "juristische_person", "soll", false)
+        .await;
+    let mut n = 0;
+    for e in i.app.exec.registry.iter().filter(|e| e.columns.is_some()) {
+        let mandant = (e.scope == decuma_commands::Scope::Mandant).then_some(m.as_str());
+        for k in e.columns.unwrap().kategorien {
+            let (s, r) = i
+                .post(
+                    &format!("/v1/queries/{}", e.name),
+                    Some(&t),
+                    mandant,
+                    json!({ "filter": { *k: [] } }),
+                )
+                .await;
+            assert_eq!(s, 200, "{} {k}: {r}", e.name);
+            n += 1;
+        }
+    }
+    assert!(n > 20, "{n}");
+    i.ende().await;
+}
+
+/// A payment recorded by hand while its Bankumsatz is open warns as a Buchung by hand does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_by_hand_of_an_open_bankumsatz_warns() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("zahlung@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    // Two lines of the amount, so the Abgleich leaves both to a person.
+    let l = ("2026-03-06", "-119.00", "Unbekannt", "Ohne Nummer");
+    i.liefern(&t, &m, &k, &[l, l]).await;
+    let (_, e) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-9",
+            "2026-03-02",
+            "buerobedarf",
+            "100.00",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    let p = json!({ "posten": [{ "open_item_id": e["buchung_id"] }], "date": "2026-03-05", "weg": "bank" });
+    let r = i.ok(&t, &m, "payment.record", p).await;
+    assert!(
+        codes(&r).contains(&"open_bank_transaction_same_amount".to_string()),
+        "{r}"
+    );
     i.ende().await;
 }
 

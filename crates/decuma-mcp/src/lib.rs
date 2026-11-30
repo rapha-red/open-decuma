@@ -82,6 +82,9 @@ pub fn offered(e: &decuma_commands::Entry) -> bool {
     reachable(e) && !nur_mensch(e) && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone
 }
 
+/// How the pattern of a decimal amount begins (rust_decimal in schemars).
+const DECIMAL: &str = r"^-?\d+(\.\d+)?";
+
 /// A payload schema as a tool carries it: without what a client does not read (`$schema`, the
 /// type's `title`, `"default": null` of every optional field, the width of an integer, line breaks of
 /// a description, the description of an optional field's type where the field has its own).
@@ -107,9 +110,46 @@ fn compact(mut v: Value) -> Value {
                     }
                 }
                 o.values_mut().for_each(walk);
+                // What JSON Schema already says otherwise: the default of an absent switch or list,
+                // the type of a constant, and the pattern of a decimal (INSTRUCTIONS).
+                if o.get("default").is_some_and(|d| *d == json!(false) || *d == json!([])) {
+                    o.remove("default");
+                }
+                if (o.contains_key("const") || o.contains_key("enum")) && o.get("type").is_some_and(Value::is_string) {
+                    o.remove("type");
+                }
+                if o.get("pattern")
+                    .and_then(Value::as_str)
+                    .is_some_and(|p| p.starts_with(DECIMAL))
+                {
+                    o.remove("pattern");
+                }
+                or_null(o);
             }
             Value::Array(a) => a.iter_mut().for_each(walk),
             _ => {}
+        }
+    }
+    /// `anyOf: [X, null]` of an optional field, written as X that may be null.
+    fn or_null(o: &mut serde_json::Map<String, Value>) {
+        let null = json!({ "type": "null" });
+        let Some([Value::Object(x), n]) = o.get("anyOf").and_then(Value::as_array).map(Vec::as_slice) else {
+            return;
+        };
+        if *n != null || x.contains_key("const") || x.contains_key("enum") {
+            return;
+        }
+        let mut x = x.clone();
+        if let Some(Value::Array(a)) = x.get_mut("oneOf") {
+            a.push(null);
+        } else if let Some(Value::String(t)) = x.get("type") {
+            x.insert("type".into(), json!([t, "null"]));
+        } else {
+            return;
+        }
+        o.remove("anyOf");
+        for (k, v) in x {
+            o.entry(k).or_insert(v);
         }
     }
     if let Some(o) = v.as_object_mut() {
@@ -230,7 +270,7 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). An amount is a decimal with a point, as a string (\"1234.50\"). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
 
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
