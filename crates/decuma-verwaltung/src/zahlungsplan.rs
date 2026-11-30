@@ -492,8 +492,8 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
 
     // A payment of or to the Finanzamt for a Voranmeldung filed elsewhere and not recorded here: the
     // bank line is the evidence (vw-zahl-023). Booked ones stay in the plan of their year.
-    let gebucht: Vec<(String, Betrag, NaiveDate, Option<String>)> = sqlx::query_as(
-        "select s.schluessel, u.betrag, u.buchungstag, u.verwendungszweck from steuerzahlung s join bankumsatz u on u.id = s.bankumsatz_id
+    let gebucht: Vec<(String, Betrag, NaiveDate)> = sqlx::query_as(
+        "select s.schluessel, u.betrag, u.buchungstag from steuerzahlung s join bankumsatz u on u.id = s.bankumsatz_id
           where s.art = 'bank' and extract(year from u.buchungstag)::int = $1",
     )
     .bind(jahr)
@@ -502,12 +502,18 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     let bekannt: Vec<String> = sqlx::query_scalar("select distinct meldung from uebermittelt")
         .fetch_all(ctx.db())
         .await?;
-    let mut bank: Vec<(String, Betrag, NaiveDate, i32, u32)> = vec![];
-    for (schluessel, b, tag, text) in gebucht {
-        if let Some((y, m)) = zahlung::umsatzsteuer_monat(text.as_deref().unwrap_or_default()) {
-            bank.push((schluessel, b, tag, y, m));
+    let mut bank: Vec<(String, Betrag, NaiveDate, String)> = vec![];
+    for (schluessel, b, tag) in gebucht {
+        if let Some(p) = bank_period(&schluessel) {
+            let p = p.to_string();
+            bank.push((schluessel, b, tag, p));
         }
     }
+    let vaz: Vec<(NaiveDate, Option<String>)> = sqlx::query_as(
+        "select gueltig_ab, wert #>> '{}' from stammdaten_stand where feld = 'voranmeldungszeitraum' order by gueltig_ab desc",
+    )
+    .fetch_all(ctx.db())
+    .await?;
     for u in decuma_buchhaltung::abgleich::offene(ctx).await? {
         let amt = norm(u.name.as_deref().unwrap_or_default()).contains("finanz")
             || norm(u.name.as_deref().unwrap_or_default()).contains("bundeskasse")
@@ -515,20 +521,27 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         if u.buchungstag.year() != jahr || !amt {
             continue;
         }
-        if let Some((y, m)) = zahlung::umsatzsteuer_monat(&u.verwendungszweck)
-            && !bekannt.contains(&format!("ustva-{y}-{m:02}"))
+        // By the Zeitraumart of the year the text names; the filing itself is not recorded here.
+        let read = |quarterly: bool| {
+            zahlung::umsatzsteuer_zeitraum(&u.verwendungszweck, quarterly).filter(|p| {
+                let end = p[..4].parse().ok().and_then(|y| NaiveDate::from_ymd_opt(y, 12, 31));
+                let art = vaz.iter().find(|v| Some(v.0) <= end).and_then(|v| v.1.as_deref());
+                (art == Some("quartal")) == quarterly
+            })
+        };
+        if let Some(p) = read(false).or(read(true))
+            && !bekannt.contains(&format!("ustva-{p}"))
         {
-            bank.push((
-                format!("bank-{}-{y}-{m:02}", u.umsatz_id),
-                u.betrag,
-                u.buchungstag,
-                y,
-                m,
-            ));
+            bank.push((format!("bank-{}-{p}", u.umsatz_id), u.betrag, u.buchungstag, p));
         }
     }
-    for (schluessel, b, tag, y, m) in bank {
-        let k = format!("{} {y}", MONATE[m as usize - 1]);
+    for (schluessel, b, tag, p) in bank {
+        let (y, rest) = p.split_once('-').unwrap_or_default();
+        let k = match rest.parse::<usize>() {
+            Ok(m) => format!("{} {y}", MONATE[m - 1]),
+            Err(_) => format!("{}. Quartal {y}", rest.trim_start_matches('Q')),
+        };
+        let y = y.parse().unwrap_or_else(|_| tag.year());
         zeilen.push(zeile(
             schluessel,
             "umsatzsteuer",
@@ -1068,57 +1081,56 @@ async fn buchen(
         }
         (None, Some(k)) if z.art == "bank" => {
             let k = kplan.konto_der_regel(&k)?;
-            // The claims and debts of the opening values on the Umsatzsteuer Konten, as far as they are open.
+            // The claim (or debt) of the opening values: the net of every Umsatzsteuer Konto (kb, "Anfangsbestand auf
+            // mehreren Umsatzsteuerkonten"; § 16 Abs. 2 Satz 1, § 18 Abs. 1 Satz 3 UStG), never booked against one
+            // of them. Not what is not due yet or deductible in the following year.
             let ab = journal::eroeffnung(ctx, b, Some(datum)).await?;
             let steuerkonten: Vec<String> = kplan
                 .konten
                 .values()
-                .filter(|x| x.art == "steuer" && x.nummer != k)
+                .filter(|x| {
+                    x.art == "steuer" && !["nicht fällig", "Folgejahr"].iter().any(|w| x.bezeichnung.contains(w))
+                })
                 .map(|x| x.nummer.clone())
                 .collect();
             let offen: Vec<(String, Betrag)> = sqlx::query_as(
                 "select l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end)
                    from buchungszeile l join buchung b on b.id = l.buchung_id
-                  where b.betrieb_id = $1 and l.konto = any($2) and l.steuerschluessel is null and b.datum between $3 and $4
-                  group by 1 order by 1",
+                  where b.betrieb_id = $1 and l.konto = any($2) and b.datum = $3 and b.erfassung -> 'saldenvortrag' is not null
+                    and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+                  group by 1 having sum(case when l.seite = 'soll' then l.betrag else -l.betrag end) <> 0 order by 1",
             )
             .bind(b)
             .bind(&steuerkonten)
             .bind(ab)
-            .bind(datum)
             .fetch_all(ctx.db())
             .await?;
             let erstattung = betrag < Betrag::ZERO;
-            let offen: Vec<(String, Betrag)> = offen
-                .into_iter()
-                .map(|(k, s)| (k, if erstattung { s } else { -s }))
-                .filter(|(_, s)| ab.is_some() && *s > Betrag::ZERO)
-                .collect();
-            if offen.len() > 1 {
+            let period = bank_period(&z.schluessel).unwrap_or_default().to_string();
+            let net: Betrag = offen.iter().map(|x| x.1).sum();
+            let net = if erstattung { net } else { -net };
+            // ponytail: the Konto of the Umsatzsteuer of earlier years is not in the Kontenrahmen yet; the person names it.
+            if !offen.is_empty() && !period.starts_with(&datum.format("%Y-").to_string()) {
+                let k: Vec<&str> = offen.iter().map(|x| x.0.as_str()).collect();
                 return Err(validation(
-                    "several Umsatzsteuer Konten carry an opening balance; which one this amount settles is yours to say",
-                    "Mehrere Umsatzsteuerkonten haben einen Anfangsbestand; welchen dieser Betrag ausgleicht, sagst du.",
+                    format!("the opening values hold the Umsatzsteuer of the year before on {} (net {net}); this amount belongs to the Konto of the Umsatzsteuer of that year", k.join(", ")),
+                    format!("Die Umsatzsteuer des Vorjahres steht im Anfangsbestand auf {} (Saldo {}); dieser Betrag gehört auf das Konto für die Umsatzsteuer des Vorjahres.", k.join(", "), decuma_commands::Sprache::De.eur(net)),
                 )
-                .next("Give the Konto (konto) and a Begründung.")
-                .next_de("Gib das Konto mit einer Begründung an."));
+                .next("Give that Konto (konto) and a Begründung, and rebook the opening balances to it (buchung.post).")
+                .next_de("Gib dieses Konto mit einer Begründung an und buche die Anfangsbestände dorthin um."));
             }
-            let (anfang, bestand) = offen.into_iter().next().unwrap_or((k.clone(), Betrag::ZERO));
             let gebucht: bool = sqlx::query_scalar(
                 "select exists(select 1 from buchungszeile l join buchung x on x.id = l.buchung_id
                   where x.betrieb_id = $1 and l.steuerschluessel is not null
-                    and to_char(l.meldedatum, 'YYYY-MM') = right($2, 7))",
+                    and (to_char(l.meldedatum, 'YYYY-MM') = $2 or to_char(l.meldedatum, 'YYYY-\"Q\"Q') = $2))",
             )
             .bind(b)
-            .bind(&z.schluessel)
+            .bind(&period)
             .fetch_one(ctx.db())
             .await?;
-            let g = zahlung::gegenkonto(betrag.abs(), bestand, gebucht);
+            let g = zahlung::gegenkonto(betrag.abs(), net, gebucht);
             let seite = if erstattung { Seite::Haben } else { Seite::Soll };
-            for (k, x) in [(anfang, g.anfangsbestand), (k, g.vorauszahlungen)] {
-                if !x.is_zero() {
-                    zeilen.push(zeile(k, seite, x));
-                }
-            }
+            zeilen.push(zeile(k, seite, betrag.abs()));
             if g.rueckfrage {
                 let v = decuma_buchhaltung::eingang::vorgang_anlegen(ctx, b).await?;
                 decuma_buchhaltung::reading::ask(
@@ -1820,4 +1832,9 @@ impl Command for AusblickLesen {
     async fn handle(p: AusblickPayload, ctx: &mut Ctx) -> Result<Ausblick, Error> {
         ausblick(ctx, p).await
     }
+}
+
+/// The period in the key of a row from a bank line (`bank-<bank_transaction_id>-2026-04`).
+fn bank_period(key: &str) -> Option<&str> {
+    key.strip_prefix("bank-").filter(|k| k.len() == 44)?.get(37..)
 }

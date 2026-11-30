@@ -127,19 +127,28 @@ fn proportional(amount: Betrag, weights: &[Betrag]) -> Vec<Betrag> {
 
 /// What was paid per line at each event, gross (kb, "Rechnung mit mehreren Steuersätzen"): a payment
 /// is split over the lines as they are open on its day and never split again; a correction first lowers
-/// the open rest of its own line; what exceeds it is set off against the open rest of the other lines
+/// the open rest of its own line; money back before a correction is of its lines, in proportion of what
+/// they were corrected by (ja-euer-035); what exceeds the open rest is set off against the open rest of the other lines
 /// (money back of the one, payment of the other), as far as they are open.
 pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
     let mut open = gross.to_vec();
     let mut paid = vec![Betrag::ZERO; gross.len()];
     let mut out = vec![];
-    for e in events {
+    for (nr, e) in events.iter().enumerate() {
         let mut now = vec![Betrag::ZERO; gross.len()];
         match e {
             Event::Paid(b) => {
                 let sum: Betrag = open.iter().copied().sum();
                 if *b < Betrag::ZERO {
-                    let w = if paid.iter().all(Betrag::is_zero) { gross } else { &paid };
+                    let corrected = events[nr..].iter().find_map(|x| match x {
+                        Event::Reduced(je) => Some(je.iter().zip(&paid).map(|(c, p)| *c.min(p)).collect::<Vec<_>>()),
+                        _ => None,
+                    });
+                    let w = match &corrected {
+                        Some(c) if c.iter().copied().sum::<Betrag>() >= -*b => c,
+                        _ if paid.iter().all(Betrag::is_zero) => gross,
+                        _ => &paid,
+                    };
                     now = proportional(*b, w);
                 } else if *b > sum {
                     // Overpaid: the excess in proportion of the invoice.
@@ -583,4 +592,26 @@ pub fn buchfuehrungsgrenze_text(jahr: i32, u: &[Ueberschritten]) -> Option<(Stri
     en += "For a Gewerbebetrieb the Finanzamt may therefore require you to keep books and prepare annual accounts, from the Wirtschaftsjahr after its notice. Merchants (Kaufleute) have limits of their own under the Handelsgesetzbuch. If you received a notice of the Finanzamt, enter the date it was announced.";
     de += "Bei einem Gewerbebetrieb kann das Finanzamt deshalb verlangen, dass du Bücher führst und Abschlüsse machst, ab dem Wirtschaftsjahr nach seiner Mitteilung. Für Kaufleute gelten eigene Grenzen nach dem Handelsgesetzbuch. Hast du eine Mitteilung des Finanzamts erhalten, trag das Datum ihrer Bekanntgabe ein.";
     Some((en, de))
+}
+
+/// Money back after a correction of a paid invoice (kb jahresabschluss/euer-und-anlage-aveuer.md, "Rückzahlung des
+/// Lieferanten nach der Korrektur einer bezahlten Rechnung", 1 and 2): the corrected lines only.
+#[test]
+fn money_back_is_of_the_corrected_lines() {
+    let x = |t: &str| -> Betrag { t.parse().unwrap() };
+    for (je, back, soll) in [
+        (["0.00", "214.00"], "214.00", ["0.00", "-214.00"]),
+        (["119.00", "107.00"], "113.00", ["-59.50", "-53.50"]),
+    ] {
+        let paid = settle(
+            &[x("1190.00"), x("1070.00")],
+            &[
+                Event::Paid(x("2260.00")),
+                Event::Paid(-x(back)),
+                Event::Reduced(je.map(x).to_vec()),
+            ],
+        );
+        assert_eq!(paid[1], soll.map(x));
+        assert!(paid[2].iter().copied().sum::<Betrag>().is_zero(), "{paid:?}");
+    }
 }

@@ -537,25 +537,69 @@ mod tests {
     }
 }
 
-/// The month of a Voranmeldung a payment of the Finanzamt names in its text ("UMS.ST 04/2026 ERSTATT."):
-/// (year, month). Only a text that names the Umsatzsteuer.
-// ponytail: months only ("MM/YYYY"); a quarter is asked once a Finanzamt's wording for it is known.
-pub fn umsatzsteuer_monat(text: &str) -> Option<(i32, u32)> {
+/// The period of a Voranmeldung a payment of the Finanzamt names in its text ("UMS.ST 04/2026 ERSTATT."), as
+/// the Meldungen name it: a two-digit month for a monthly filer (MM/YYYY, MMYY), the quarter as 41 to 44 with
+/// the year or in words for a quarterly one. Everything else is read by a person (kb verwaltung/steuerzahlungen-
+/// und-vorauszahlungen.md, "Zeitraum im Verwendungszweck"; one digit may mean a month or a quarter). Only a text
+/// that names the Umsatzsteuer.
+pub fn umsatzsteuer_zeitraum(text: &str, quarterly: bool) -> Option<String> {
     let t = text.to_uppercase();
     if !["UMS.ST", "UMSATZST", "UST"].iter().any(|w| t.contains(w)) {
         return None;
     }
-    t.split(|c: char| !(c.is_ascii_digit() || c == '/')).find_map(|w| {
-        let (m, y) = w.split_once('/')?;
-        let (m, y): (u32, i32) = (m.parse().ok()?, (y.len() == 4).then(|| y.parse().ok())??);
-        (1..=12).contains(&m).then_some((y, m))
+    let words: Vec<&str> = t.split_whitespace().collect();
+    let year = |y: &str| {
+        (y.len() == 4)
+            .then(|| y.parse::<i32>().ok())
+            .flatten()
+            .filter(|y| (2000..2100).contains(y))
+    };
+    words.iter().enumerate().find_map(|(i, w)| {
+        let digits = |x: &str| x.bytes().all(|b| b.is_ascii_digit());
+        let (p, y) = match w.split_once('/') {
+            Some((p, y)) if p.len() == 2 && digits(p) => (p.parse::<u32>().ok()?, year(y)?),
+            None if w.len() == 4 && digits(w) && !w.starts_with("20") => {
+                (w[..2].parse().ok()?, year(&format!("20{}", &w[2..]))?)
+            }
+            None if quarterly => {
+                let q = w.strip_suffix('.').and_then(|q| q.parse::<u32>().ok())?;
+                let named = words
+                    .get(i + 1)
+                    .is_some_and(|x| matches!(*x, "VIERTELJAHR" | "QUARTAL"));
+                (named.then_some(q + 40)?, year(words.get(i + 2)?)?)
+            }
+            _ => return None,
+        };
+        match p {
+            1..=12 if !quarterly => Some(format!("{y}-{p:02}")),
+            41..=44 if quarterly => Some(format!("{y}-Q{}", p - 40)),
+            _ => None,
+        }
     })
+}
+
+#[test]
+fn the_period_of_a_payment_of_the_finanzamt() {
+    for (quarterly, text, soll) in [
+        (false, "UMS.ST 04/2026 ERSTATT.", Some("2026-04")),
+        (false, "USt 1026", Some("2026-10")),
+        (true, "UMS.ST 42/2026", Some("2026-Q2")),
+        (true, "Umsatzsteuer 1. Vierteljahr 2026", Some("2026-Q1")),
+        (true, "UMS.ST 04/2026", None),
+        (false, "UMS.ST 1/2026", None),
+        (false, "UMS.ST 42/2026", None),
+        (true, "VZ 1/2026", None),
+        (false, "ESt 4126", None),
+        (true, "UMS.ST 2026", None),
+    ] {
+        assert_eq!(umsatzsteuer_zeitraum(text, quarterly).as_deref(), soll, "{text}");
+    }
 }
 
 /// Where an amount of the Finanzamt for a Voranmeldung filed outside the product is booked (kb
 /// verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Erstattung oder Zahlung zu einer außerhalb des
 /// Programms abgegebenen Anmeldung"; catalog vw-zahl-023): against the opening claim up to its balance,
-/// the rest on the prepayments, never income; asked when neither a claim nor Vorgänge are there.
+/// the rest on the prepayments, never income; asked when a part is covered neither by a claim nor by Vorgänge.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Gegenkonto {
     pub anfangsbestand: Betrag,
@@ -568,6 +612,6 @@ pub fn gegenkonto(betrag: Betrag, anfangsbestand: Betrag, vorgaenge_gebucht: boo
     Gegenkonto {
         anfangsbestand: auf,
         vorauszahlungen: betrag - auf,
-        rueckfrage: betrag > auf && !vorgaenge_gebucht && auf.is_zero(),
+        rueckfrage: betrag > auf && !vorgaenge_gebucht,
     }
 }

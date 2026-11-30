@@ -184,7 +184,7 @@ async fn ausgleiche(ctx: &mut Ctx) -> Result<Vec<Ausgleich>, Error> {
              or (z.weg = 'verrechnung' and coalesce(b.erfassung->>'refund', b.erfassung->>'erstattung', '') = 'true'),
            case when z.weg = 'erlass' then (b.erfassung->>'business_reason')::boolean end,
            exists(select 1 from buchung s where s.storno_von = b.id), coalesce(b.erfassung ? 'umstieg', false)
-         from zahlung z join buchung b on b.id = z.buchung_id order by z.datum, b.nummer, z.id",
+         from zahlung z join buchung b on b.id = z.buchung_id order by z.datum, z.betrag >= 0, b.nummer, z.id",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -700,6 +700,56 @@ pub async fn rechnen_bis(
     .await?
     .into_iter()
     .collect();
+    // An own Anzahlung on goods or a service paid before its Anzahlungsrechnung (kb, "Geleistete Anzahlung, bevor
+    // eine Anzahlungsrechnung vorliegt"; § 11 Abs. 2 Satz 1 EStG; ja-euer-033): an expense of the year of the
+    // payment. With the invoice of the same year split as that invoice; else gross in the line of the later
+    // expense, and the invoice changes nothing. On an asset nothing before the invoice.
+    let vorab: Vec<(Uuid, NaiveDate, String, Betrag, Option<Uuid>)> = sqlx::query_as(
+        "select g.id, g.datum, l.konto, l.betrag,
+           (select i.id from buchung i where i.vorgang_id = g.vorgang_id and i.id <> g.id and i.erfassung ? 'prepayment_for'
+              and i.erfassung->>'prepayment_for' is not null and i.storno_von is null
+              and not exists (select 1 from buchung s where s.storno_von = i.id) order by i.nummer limit 1)
+         from buchung g join buchungszeile l on l.buchung_id = g.id and l.seite = 'soll'
+         where g.erfassung->>'prepayment_gross' in ('goods', 'service') and g.betrieb_id = $1 and g.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = g.id)",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    for (id, tag, konto, betrag, rechnung) in vorab.into_iter().filter(|v| voll(&v.1)) {
+        let verrechnet = rechnung.and_then(|i| {
+            ausgleiche
+                .iter()
+                .find(|z| !z.storniert && z.posten == i && z.konto == konto)
+                .map(|z| (i, z.datum))
+        });
+        if verrechnet.is_some_and(|v| v.1.year() == tag.year()) {
+            continue;
+        }
+        if let Some((i, am)) = verrechnet
+            && let Some(e) = ereignisse.get_mut(&i)
+        {
+            e.retain(|e| e.0 != am);
+        }
+        let schluessel = format!("prepayment.{id}");
+        match zeile_von(&schluessel, &None) {
+            Some(n) => posten.push(einzeln(n, betrag, tag)),
+            None if tag.year() == jahr => rueckfragen.push(Frage {
+                schluessel: format!("zeile.{schluessel}"),
+                frage: tx(
+                    sp,
+                    format!("On {tag} you paid {betrag} in advance without an invoice: to which line of the Anlage EÜR does the later expense belong?"),
+                    format!(
+                        "Am {} hast du {} im Voraus ohne Rechnung bezahlt: Zu welcher Zeile der Anlage EÜR gehört die spätere Ausgabe?",
+                        decuma_commands::Sprache::De.tag(tag),
+                        decuma_commands::Sprache::De.eur(betrag)
+                    ),
+                ),
+                norm: "§ 11 Abs. 2 Satz 1 EStG".into(),
+            }),
+            None => {}
+        }
+    }
     let kurs: Vec<String> = ["6881", "4847"]
         .iter()
         .filter_map(|k| plan.konto_der_regel(k).ok())

@@ -14,7 +14,7 @@
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { cent, dezimal, kategorien, fragtErhalten, fragtLeistung, fragtVorab, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, kategorien, fragtErhalten, fragtLeistung, fragtVorab, fragtArt, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -36,6 +36,7 @@
   let zeilen = $state<Zeile[]>([leereZeile()])
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
+  let art = $state<'goods' | 'service' | undefined>(undefined)
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
   let busy = $state(false)
@@ -97,6 +98,7 @@
         prepayment_for: belegId && f.anzahlung ? f.bestellt : undefined,
         deducted_on_invoice: cent(f.abgesetzt) ? dezimal(cent(f.abgesetzt)!) : undefined,
         prepaid_period: vorab,
+        supply_kind: art,
         gift: zeilen.some((z) => z.kategorie === 'geschenk') ? { recipient: f.geschenkAn.trim(), scatter_items: f.streu } : undefined,
         typical_work_clothing: zeilen.some((z) => z.kategorie === 'kleidung') ? (f.berufskleidung ?? undefined) : undefined,
       }
@@ -157,6 +159,7 @@
         <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
       {#if !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
+      {#if fragtArt(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="supply-kind"><button type="button" class="btn small" aria-pressed={art === 'service'} onclick={() => (art = 'service')}>{t('art.dienstleistung')}</button><button type="button" class="btn small" aria-pressed={art === 'goods'} onclick={() => (art = 'goods')}>{t('art.ware')}</button></div>{/if}
       {#if fragtVorab(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
       {#if mitVorsteuer(zeilen, liste) && (f.erhalten || fragtErhalten(error))}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>

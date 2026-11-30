@@ -113,6 +113,8 @@ pub fn days_differ(vaz: &str, from: NaiveDate, to: NaiveDate, possession: NaiveD
 pub struct Question {
     pub proposal: NaiveDate,
     pub only_same_month: bool,
+    /// The proposal is the stated end of a period, not the Belegdatum.
+    pub period_end: bool,
 }
 
 /// `grenze`: the limit of a small-amount invoice on that day (rechnungspruefung::kleinbetrag_grenze).
@@ -122,6 +124,7 @@ pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Optio
     Question {
         proposal: belegdatum,
         only_same_month: !klein,
+        period_end: false,
     }
 }
 
@@ -129,7 +132,12 @@ impl Question {
     /// The refusal that asks; nothing of the Vorsteuer is booked until the person answers.
     pub fn error(&self, n: usize, bezeichnung: &str) -> decuma_commands::Error {
         let (p, p_de) = (self.proposal, crate::DE.tag(self.proposal));
-        let (nur, nur_de) = if self.only_same_month {
+        let (what, what_de) = if self.period_end {
+            ("the end of the period stated", "das angegebene Ende des Zeitraums")
+        } else {
+            ("the invoice date", "das Belegdatum")
+        };
+        let (nur, nur_de) = if self.only_same_month && !self.period_end {
             (
                 "; it holds only when the supply was made in that month",
                 "; er gilt nur, wenn die Leistung in diesem Monat erbracht wurde",
@@ -142,10 +150,10 @@ impl Question {
             format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung; er bestimmt den Zeitraum für „{bezeichnung}“."),
         )
         .next(format!(
-            "Proposal: {p}, the invoice date{nur}. Confirm it as leistungsdatum (retry_payload; several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
+            "Proposal: {p}, {what}{nur}. Confirm it as leistungsdatum (retry_payload; several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
         ))
         .next_de(format!(
-            "Vorschlag: {p_de}, das Belegdatum{nur_de}. Bestätige ihn als Leistungsdatum (mehrere Belege auf einmal: Rechnungseingang bestätigen) oder trag den Tag der Leistung ein."
+            "Vorschlag: {p_de}, {what_de}{nur_de}. Bestätige ihn als Leistungsdatum (mehrere Belege auf einmal: Rechnungseingang bestätigen) oder trag den Tag der Leistung ein."
         ))
         .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": p } }))
     }

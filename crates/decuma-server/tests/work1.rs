@@ -1663,6 +1663,34 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
     let (s, r) = record("P-4", "buerobedarf", Value::Null).await;
     assert_eq!(s, 200, "{r}");
     assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_none());
+    // Only the end is stated (number 7): asked with it as the proposal; a caller's own supply_to is the day.
+    let x = xml
+        .replace("RE-2026-0100", "P-5")
+        .replace("<cbc:StartDate>2026-03-15</cbc:StartDate>", "")
+        .replace("2026-04-14", "2026-03-31");
+    let d = i
+        .ok(
+            &t,
+            &m,
+            "file.store",
+            json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(x) }),
+        )
+        .await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    let z = &b["belegdaten"]["felder"]["zeilen"][0];
+    let p = |supply_to: Value| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "rechnungsnummer": "P-5", "rechnung_erhalten_am": "2026-03-25", "supply_to": supply_to,
+            "rows": [{ "category": "software_inland", "netto": z["netto"]["wert"], "steuersatz": "19", "steuer": z["steuer"]["wert"] }] } })
+    };
+    let (s, r) = i.cmd(&t, &m, "buchung.record", p(Value::Null)).await;
+    assert_eq!(
+        (s, r["retry_payload"]["belegdaten"]["leistungsdatum"].as_str()),
+        (422, Some("2026-03-31")),
+        "{r}"
+    );
+    i.ok(&t, &m, "buchung.record", p(json!("2026-03-31"))).await;
+    assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_some());
     i.ende().await;
 }
 

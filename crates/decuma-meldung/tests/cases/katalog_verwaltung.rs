@@ -746,7 +746,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 );
                 let claim = s(soll_, &["haben"]).is_some_and(|h| h.contains("Anfangsbestand"));
                 let frage = soll_["rueckfrage"].as_bool().unwrap_or(false);
-                let ok = z::umsatzsteuer_monat(&s(x, &["zweck"]).unwrap_or_default()).is_some()
+                let ok = z::umsatzsteuer_zeitraum(&s(x, &["zweck"]).unwrap_or_default(), false).is_some()
                     && k.rueckfrage == frage
                     && (if claim { k.anfangsbestand } else { k.vorauszahlungen }) == b_(soll_, "betrag");
                 if !ok {

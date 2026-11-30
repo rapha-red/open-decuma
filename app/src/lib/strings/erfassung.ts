@@ -10,6 +10,8 @@ export const ERFASSUNG = {
   'lesen.erneut.nichts': { de: 'Der Beleg konnte wieder nicht gelesen werden.', en: 'The Beleg could not be read again.' },
   'leistung.vorschlag': { de: 'Belegdatum als Tag der Leistung übernehmen', en: 'Use the invoice date as the day of the supply' },
   'leistung.vorschlag.tip': { de: 'Nur wenn die Leistung an diesem Tag erbracht wurde. Sonst trag den Tag der Leistung ein.', en: 'Only if the supply was made on that day. Otherwise enter the day of the supply.' },
+  'art.dienstleistung': { de: 'Dienstleistung', en: 'Service' },
+  'art.ware': { de: 'Ware', en: 'Goods' },
   'vorab.zahlung': { de: 'Zeitraum der Zahlung', en: 'Period of the payment' },
   'vorab.leistung': { de: 'Zeitraum der Leistung', en: 'Period of the supply' },
   'besitz.leistung': { de: 'Tag der Leistung', en: 'Day of the supply' },

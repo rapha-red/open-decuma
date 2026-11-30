@@ -1546,6 +1546,7 @@ pub(crate) async fn erfassen(
                     let mut q = crate::supply_date::question(r, d.belegart, brutto, grenze);
                     if let Some(end) = d.read_period_end {
                         q.proposal = end;
+                        q.period_end = true;
                     }
                     return Err(q.error(n, &regel.bezeichnung));
                 }

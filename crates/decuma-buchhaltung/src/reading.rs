@@ -152,8 +152,8 @@ impl FindingCode {
                 "Es wurde mehr bezahlt, als die Rechnung verlangt. Vorschlag: Trinkgeld für das Personal (Aufwand ohne Vorsteuer, als eigene Zeile); bestätige es oder sag, wofür der Mehrbetrag ist.",
             ),
             FindingCode::TipRecipientMissing => (
-                "With the printed tip the bill exceeds the limit of a Kleinbetragsrechnung and names no recipient. Until it is clear who the recipient is, there is no Vorsteuer: ask the restaurant for a bill with your name.",
-                "Mit dem gedruckten Trinkgeld liegt die Rechnung über der Grenze der Kleinbetragsrechnung und nennt keinen Rechnungsempfänger. Bis der Empfänger geklärt ist, gibt es keine Vorsteuer: Lass dir eine Rechnung auf deinen Namen geben.",
+                "With the printed tip the bill exceeds the limit of a Kleinbetragsrechnung and names no recipient. Until it is clear who the recipient is, there is no Vorsteuer. Enter the recipient only if the name stands on the bill; else ask the restaurant for a corrected bill with your name and file it.",
+                "Mit dem gedruckten Trinkgeld liegt die Rechnung über der Grenze der Kleinbetragsrechnung und nennt keinen Rechnungsempfänger. Bis der Empfänger geklärt ist, gibt es keine Vorsteuer. Trag den Empfänger nur ein, wenn der Name auf der Rechnung steht; sonst lass dir eine berichtigte Rechnung auf deinen Namen geben und lege sie ab.",
             ),
             FindingCode::ServiceChargeRate => (
                 "The service charge shows only the higher rate although the bill has food at the lower one; it shares the rates of food and drinks. Check the rate, or ask the restaurant for a corrected bill.",
