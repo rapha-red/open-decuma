@@ -1098,7 +1098,7 @@ mod tests {
     #[test]
     fn how_far_an_open_payout_holds_the_periods() {
         let t = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
-        let o = |credit, earliest, advance| Unsettled {
+        let o = |credit, earliest, advance: Option<Advance>| Unsettled {
             umsatz_id: Uuid::nil(),
             credit,
             linked: None,
