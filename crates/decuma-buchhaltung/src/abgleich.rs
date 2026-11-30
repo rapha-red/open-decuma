@@ -979,6 +979,9 @@ pub(crate) async fn fixkosten_zuordnen(ctx: &mut Ctx) -> Result<(), Error> {
                 erfassung: None,
                 fixkosten_lauf_id: Some(lauf),
                 differenz: None,
+                customer_paid_on: None,
+                receipt_day: None,
+                provider_payments: None,
             },
         )
         .await?;
@@ -1132,6 +1135,18 @@ pub struct Abgleich {
     /// to it in the order of the bank (booking day, file, position in the file).
     #[serde(rename = "balance_after", alias = "saldo_danach")]
     pub saldo_danach: Betrag,
+    /// It is marked as the payout of a payment provider.
+    pub payout: Option<PayoutOf>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PayoutOf {
+    pub payment_provider_id: Uuid,
+    pub name: String,
+    /// What the contract with the provider says; null: not answered.
+    pub contract: Option<crate::zahlungsdienstleister::ProviderContract>,
+    /// Under Istversteuerung the day of receipt is needed with the link.
+    pub day_needed: bool,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1211,7 +1226,19 @@ impl Command for BankumsatzLesen {
         .bind(u.umsatz_id)
         .fetch_one(ctx.db())
         .await?;
+        let payout = match crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await? {
+            Some(a) => Some(PayoutOf {
+                day_needed: crate::zahlungsdienstleister::payout_day(ctx, &a, u.buchungstag, None, None)
+                    .await
+                    .is_err(),
+                payment_provider_id: a.payment_provider_id,
+                name: a.name,
+                contract: a.contract,
+            }),
+            None => None,
+        };
         Ok(Abgleich {
+            payout,
             saldo_danach,
             bankkonto: KontoKurz {
                 bankkonto_id: u.bankkonto_id,
@@ -1283,6 +1310,15 @@ pub struct ZuordnenPayload {
     #[serde(default)]
     #[serde(rename = "difference")]
     pub differenz: Option<Differenz>,
+    /// A payout of a payment provider: the day the customers' payments arrived there by its report.
+    #[serde(default)]
+    pub customer_paid_on: Option<NaiveDate>,
+    /// The same, when the contract leaves the day open: the day a person states.
+    #[serde(default)]
+    pub receipt_day: Option<NaiveDate>,
+    /// The same: the payments recorded before (payment.record, weg payment_provider) it carries.
+    #[serde(default)]
+    pub provider_payments: Option<Vec<Uuid>>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1306,19 +1342,7 @@ pub struct BookedDifference {
 }
 
 pub(crate) async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, eigene: bool) -> Result<(), Error> {
-    sqlx::query(
-        "insert into zuordnung (mandant_id, id, umsatz_id, buchung_id, betrag, eigene_buchung, angelegt_am)
-         values ($1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(ctx.target.id())
-    .bind(Uuid::new_v4())
-    .bind(u.umsatz_id)
-    .bind(buchung)
-    .bind(u.betrag)
-    .bind(eigene)
-    .bind(ctx.now)
-    .execute(ctx.db())
-    .await?;
+    link(ctx, u, buchung, u.betrag, eigene).await?;
     // Its Vorgang (a Bankumsatz without candidate) is settled by the link.
     let vorgaenge: Vec<(Uuid, String)> = sqlx::query_as(
         "select v.id, v.zustand from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
@@ -1335,6 +1359,25 @@ pub(crate) async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, ei
     Ok(())
 }
 
+/// A row of the Abgleich: `betrag` is what the Buchung moves on the Bankkonto (zero: a payment at a
+/// provider its payout carries).
+async fn link(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, betrag: Betrag, eigene: bool) -> Result<(), Error> {
+    sqlx::query(
+        "insert into zuordnung (mandant_id, id, umsatz_id, buchung_id, betrag, eigene_buchung, angelegt_am)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(u.umsatz_id)
+    .bind(buchung)
+    .bind(betrag)
+    .bind(eigene)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
 fn voll_zugeordnet() -> Error {
     konflikt(
         "this Bankumsatz is linked in full already",
@@ -1342,6 +1385,36 @@ fn voll_zugeordnet() -> Error {
     )
     .next("Undo the link first (bank_transaction.unassign).")
     .next_de("Zuordnung lösen")
+}
+
+/// The fee the bank or a provider kept, as the Kategorie bankgebuehren books it.
+async fn gebuehr_zeilen(ctx: &mut Ctx, tag: NaiveDate, betrag: Betrag) -> Result<Vec<journal::Zeile>, Error> {
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, tag, true).await?;
+    let (_, kats) = regeln::kategorien(ctx, tag).await?;
+    let k = kats
+        .iter()
+        .find(|k| k.schluessel == "bankgebuehren")
+        .ok_or_else(|| not_found("Kategorie", "Die Kategorie bankgebuehren"))?;
+    let key = k.steuerschluessel.values().next().cloned().unwrap_or_default();
+    Ok(journal::ableiten(
+        &plan,
+        &Basis {
+            konto: plan.konto_der_regel(&k.konto)?,
+            seite: Seite::Soll,
+            betrag,
+            ist_brutto: true,
+            steuer: None,
+            schluessel: key,
+            vorsteuer_abziehbar: false,
+            kostenstelle_id: None,
+        },
+        &Tage {
+            leistung: Some(tag),
+            ..Default::default()
+        },
+    )?
+    .zeilen)
 }
 
 /// Links a Bankumsatz to Offene Posten: posts the payment Buchung (or, opposite to the Posten,
@@ -1352,6 +1425,7 @@ async fn an_posten(
     u: &Bankumsatz,
     ids: &[Uuid],
     differenz: Option<Differenz>,
+    (customer_paid_on, receipt_day): (Option<NaiveDate>, Option<NaiveDate>),
 ) -> Result<Zugeordnet, Error> {
     if ids.is_empty() {
         return Err(validation(
@@ -1359,12 +1433,13 @@ async fn an_posten(
             "Nenne mindestens einen Offenen Posten.",
         ));
     }
-    // The payout of a payment provider: under Istversteuerung its method decides the day of receipt.
+    // The payout of a payment provider: under Istversteuerung the contract decides the day of receipt.
     let anbieter = crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await?;
-    if let Some(a) = &anbieter {
-        let ist = regeln::status(ctx, u.buchungstag).await?.ist;
-        crate::zahlungsdienstleister::receipt_day(&a.name, a.receipt_method, ist, u.buchungstag)?;
-    }
+    let apart = match &anbieter {
+        Some(a) => crate::zahlungsdienstleister::apart(ctx, a, u.buchungstag, customer_paid_on, receipt_day).await?,
+        None => None,
+    };
+    let tag = apart.as_ref().map_or(u.buchungstag, |(_, t)| *t);
     let mut gebuehr_betrag = None;
     let mut posten = Vec::new();
     for id in ids {
@@ -1400,9 +1475,18 @@ async fn an_posten(
         }
         (d, _) => d,
     };
+    if apart.is_some() && (!passend || art == Art::Verbindlichkeit || differenz == Some(Differenz::Skonto)) {
+        return Err(validation(
+            "a payout with its day pays Forderungen; a Skonto is recorded with the payment",
+            "Eine Auszahlung mit ihrem Tag begleicht Forderungen; ein Skonto erfasst du mit der Zahlung.",
+        )
+        .next("Record the payment on its day (payment.record, weg payment_provider), then link the payout to it (provider_payments).")
+        .next_de("Erfasse die Zahlung mit ihrem Tag und ordne ihr die Auszahlung zu."));
+    }
     if let [p] = posten.as_slice()
         && p.ausfall.is_some()
         && passend
+        && apart.is_none()
     {
         let (id, _) = crate::ausfall::nachzahlung(
             ctx,
@@ -1557,34 +1641,8 @@ async fn an_posten(
                     .next("Choose rest_offen, or link the excess as an overpayment.")
                     .next_de("Wähle Rest bleibt offen, oder ordne den Mehrbetrag als Überzahlung zu."));
                 }
-                let diff = gebuehr;
                 gebuehr_betrag = Some(gebuehr);
-                let b = betrieb(ctx, None).await?;
-                let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
-                let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
-                let k = kats
-                    .iter()
-                    .find(|k| k.schluessel == "bankgebuehren")
-                    .ok_or_else(|| not_found("Kategorie", "Die Kategorie bankgebuehren"))?;
-                let key = k.steuerschluessel.values().next().cloned().unwrap_or_default();
-                let a = journal::ableiten(
-                    &plan,
-                    &Basis {
-                        konto: plan.konto_der_regel(&k.konto)?,
-                        seite: Seite::Soll,
-                        betrag: diff,
-                        ist_brutto: true,
-                        steuer: None,
-                        schluessel: key,
-                        vorsteuer_abziehbar: false,
-                        kostenstelle_id: None,
-                    },
-                    &Tage {
-                        leistung: Some(u.buchungstag),
-                        ..Default::default()
-                    },
-                )?;
-                extra = a.zeilen;
+                extra = gebuehr_zeilen(ctx, u.buchungstag, gebuehr).await?;
             }
             _ if !diff.is_zero() => {
                 let (en, de) = if diff > Betrag::ZERO {
@@ -1641,24 +1699,49 @@ async fn an_posten(
     let text = format!("{} {}", u.name.clone().unwrap_or_default(), u.verwendungszweck)
         .trim()
         .to_string();
-    let g = zahlung::buchen(
-        ctx,
-        &teil,
-        u.buchungstag,
-        Weg::Bank,
-        &konto,
-        Some(u.bankkonto_id),
-        extra,
-        vec![u.beleg_id],
-        text,
-    )
-    .await?;
-    verknuepfen(ctx, u, g.buchung_id, true).await?;
+    let buchung_id = match (&anbieter, &apart) {
+        // The payments on their day at the provider, then the payout on the day of the credit.
+        (Some(a), Some((transit, tag))) => {
+            let g = zahlung::buchen(
+                ctx,
+                &teil,
+                *tag,
+                Weg::PaymentProvider,
+                transit,
+                None,
+                vec![],
+                vec![u.beleg_id],
+                text,
+            )
+            .await?;
+            let gesamt = teile.iter().map(|(_, b)| *b).sum();
+            let id = crate::zahlungsdienstleister::book_payout(ctx, a, u, &konto, gesamt, extra).await?;
+            verknuepfen(ctx, u, id, true).await?;
+            link(ctx, u, g.buchung_id, Betrag::ZERO, true).await?;
+            id
+        }
+        _ => {
+            let g = zahlung::buchen(
+                ctx,
+                &teil,
+                u.buchungstag,
+                Weg::Bank,
+                &konto,
+                Some(u.bankkonto_id),
+                extra,
+                vec![u.beleg_id],
+                text,
+            )
+            .await?;
+            verknuepfen(ctx, u, g.buchung_id, true).await?;
+            g.buchung_id
+        }
+    };
     if let (Some(a), Some(f)) = (&anbieter, gebuehr_betrag) {
         crate::zahlungsdienstleister::gebuehr_fragen(ctx, a, u.umsatz_id, u.buchungstag, f).await?;
     }
     if let ([(p, _)], true) = (teile.as_slice(), passend) {
-        crate::ausfall::rest_offen_melden(ctx, p.posten_id, u.buchungstag).await?;
+        crate::ausfall::rest_offen_melden(ctx, p.posten_id, tag).await?;
     }
     let ueber = passend && teile.last().is_some_and(|(p, b)| *b > p.rest);
     if ueber {
@@ -1728,7 +1811,7 @@ async fn an_posten(
     }
     Ok(Zugeordnet {
         umsatz_id: u.umsatz_id,
-        buchung_id: g.buchung_id,
+        buchung_id,
         posten: st,
         difference,
     })
@@ -1802,19 +1885,77 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         p.umbuchung_umsatz_id.is_some(),
         p.erfassung.is_some(),
         p.fixkosten_lauf_id.is_some(),
+        p.provider_payments.is_some(),
     ]
     .iter()
     .filter(|x| **x)
     .count();
     if n != 1 {
         return Err(validation(
-            "give exactly one of posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung, fixkosten_lauf_id",
-            "Gib genau eines an: posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung, fixkosten_lauf_id.",
+            "give exactly one of posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung, fixkosten_lauf_id, provider_payments",
+            "Gib genau eines an: posten, zahlung_buchung_id, umbuchung_umsatz_id, erfassung, fixkosten_lauf_id, provider_payments.",
         ));
     }
     let (konto, _) = l.konto(u.bankkonto_id);
+    let tage = (p.customer_paid_on, p.receipt_day);
+    let anbieter = crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await?;
+    if anbieter.is_none() && (tage != (None, None) || p.provider_payments.is_some()) {
+        return Err(validation(
+            "customer_paid_on, receipt_day and provider_payments are for a payout of a payment provider",
+            "Der Tag der Zahlung beim Anbieter gehört zu einer Auszahlung eines Zahlungsdienstleisters.",
+        )
+        .next("Mark the credit as a payout first (bank_transaction.mark_payout).")
+        .next_de("Markiere die Gutschrift zuerst als Auszahlung."));
+    }
     if let Some(ids) = &p.posten {
-        return an_posten(ctx, &l, &u, ids, p.differenz).await;
+        return an_posten(ctx, &l, &u, ids, p.differenz, tage).await;
+    }
+    if let (Some(ids), Some(a)) = (&p.provider_payments, &anbieter) {
+        let gesamt = crate::zahlungsdienstleister::recorded_payments(ctx, a, u.buchungstag, ids).await?;
+        let gebuehr = gesamt - u.betrag;
+        let extra = match p.differenz {
+            _ if gebuehr.is_zero() => vec![],
+            Some(Differenz::Bankgebuehr) if gebuehr > Betrag::ZERO => {
+                gebuehr_zeilen(ctx, u.buchungstag, gebuehr).await?
+            }
+            _ => {
+                return Err(validation(
+                    format!("the payments are {gesamt}, the payout {}", u.betrag),
+                    format!(
+                        "Die Zahlungen ergeben {}, die Auszahlung {}.",
+                        DE.eur(gesamt),
+                        DE.eur(u.betrag)
+                    ),
+                )
+                .next("Name every payment the payout carries; difference bankgebuehr takes the fee the provider kept.")
+                .next_de(
+                    "Nenne jede Zahlung der Auszahlung; was der Anbieter einbehielt, ist die Differenz Bankgebühr.",
+                ));
+            }
+        };
+        let difference = extra.first().map(|z| BookedDifference {
+            kind: Differenz::Bankgebuehr,
+            amount: gebuehr,
+            konto: z.konto.clone(),
+        });
+        let id = crate::zahlungsdienstleister::book_payout(ctx, a, &u, &konto, gesamt, extra).await?;
+        verknuepfen(ctx, &u, id, true).await?;
+        for b in ids {
+            link(ctx, &u, *b, Betrag::ZERO, false).await?;
+        }
+        if gebuehr > Betrag::ZERO {
+            crate::zahlungsdienstleister::gebuehr_fragen(ctx, a, u.umsatz_id, u.buchungstag, gebuehr).await?;
+        }
+        return Ok(Zugeordnet {
+            umsatz_id: u.umsatz_id,
+            buchung_id: id,
+            posten: vec![],
+            difference,
+        });
+    }
+    // A capture paid by bank counts on the day of the credit: not for a payout under Istversteuerung.
+    if let (Some(a), true) = (&anbieter, p.erfassung.is_some()) {
+        crate::zahlungsdienstleister::payout_day(ctx, a, u.buchungstag, None, None).await?;
     }
     if let Some(lauf) = p.fixkosten_lauf_id {
         let id = mit_fixkosten(ctx, &u, konto, lauf, false).await?;
@@ -1933,7 +2074,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
                 "Die Erfassung wurde zur Rückfrage, nicht zur Buchung; beantworte sie zuerst.",
             )
         })?;
-        return an_posten(ctx, &l, &u, &[id], differenz).await;
+        return an_posten(ctx, &l, &u, &[id], differenz, tage).await;
     }
     e.bezahlt = Some(Bezahlt::Bank);
     let id = mit_erfassung(ctx, &u, e, konto).await?;
@@ -2030,6 +2171,9 @@ fn auftrag(umsatz_id: Uuid, k: &Kandidat) -> ZuordnenPayload {
         erfassung: None,
         fixkosten_lauf_id: k.lauf_id,
         differenz: None,
+        customer_paid_on: None,
+        receipt_day: None,
+        provider_payments: None,
     }
 }
 
@@ -2069,6 +2213,7 @@ pub async fn bank_match(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<BankMatch, 
             && p.zahlung_buchung_id == a.zahlung_buchung_id
             && p.umbuchung_umsatz_id == a.umbuchung_umsatz_id
             && p.fixkosten_lauf_id == a.fixkosten_lauf_id
+            && (p.customer_paid_on, p.receipt_day, p.provider_payments) == (None, None, None)
     });
     Ok(BankMatch {
         candidates: kandidaten.len(),
@@ -2120,6 +2265,16 @@ impl Command for PassendeZuordnen {
                 if a.umbuchung_umsatz_id.is_some() {
                     let l2 = lage(ctx).await?;
                     if !l2.offen(l2.umsatz(a.umsatz_id)?) {
+                        continue;
+                    }
+                }
+                // A payout of a payment provider whose day the credit does not carry waits for its day.
+                if let Some(pr) = crate::zahlungsdienstleister::der_auszahlung(ctx, a.umsatz_id).await? {
+                    let credit = l.umsatz(a.umsatz_id)?.buchungstag;
+                    if crate::zahlungsdienstleister::payout_day(ctx, &pr, credit, None, None)
+                        .await
+                        .is_err()
+                    {
                         continue;
                     }
                 }

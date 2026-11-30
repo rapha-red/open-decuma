@@ -106,6 +106,22 @@ struct KGegeben {
     ereignisse: Vec<toml::Value>,
     #[serde(default)]
     warenbezuege: Vec<toml::Value>,
+    /// Payments through a provider counted on the day of the payout so far (ustva-ist-014).
+    #[serde(default)]
+    zahlungen: Vec<ProviderPayment>,
+    /// Answers about an Organschaft (ustva-organ-001).
+    #[serde(default)]
+    lagen: Vec<toml::Value>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct ProviderPayment {
+    nr: u32,
+    netto: Betrag,
+    steuer: Betrag,
+    kunde: NaiveDate,
+    bank: NaiveDate,
 }
 
 #[derive(Default, Deserialize, serde::Serialize)]
@@ -150,6 +166,12 @@ struct Mandant {
     ust_idnr_gegenueber_lieferer_verwendet: Option<bool>,
     #[serde(default)]
     verzicht_auf_erwerbsschwelle: Option<bool>,
+    /// What the contract with the payment provider says, and the day counted before.
+    #[serde(default)]
+    dienstleister: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    bisheriger_tag: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -258,10 +280,17 @@ struct Vorgang {
     #[serde(default)]
     #[allow(dead_code)]
     skonto: Option<Betrag>,
+    /// What the contract with the payment provider says.
+    #[serde(default)]
+    dienstleister: Option<String>,
+    /// The order of a direct debit: never the receipt.
+    #[serde(default)]
+    #[allow(dead_code)]
+    auftrag_der_lastschrift: Option<NaiveDate>,
     #[serde(default)]
     zahlung_des_kunden_an_zahlungsdienstleister: Option<KZahlung>,
+    /// The payout of a payment through a provider.
     #[serde(default)]
-    /// A payment through a provider: the credit to the own Bankkonto is the receipt the product records.
     gutschrift_der_auszahlung_auf_bankkonto: Option<Auszahlung>,
     #[serde(default)]
     auslaendische_steuer: Option<Betrag>,
@@ -833,19 +862,18 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         // A supplier's Anzahlungsrechnung (ustva-vst-007): booked as captured, its payment decides
         // the Vorsteuer (zahlung::zaehlt); the Endrechnung carries the rest.
-        // A payment through a provider: the bank credit is marked as the provider's payout
-        // (bank_transaction.mark_payout); the provider of the case has no receipt method yet.
-        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some()
-            && let Some(a) = &v.gutschrift_der_auszahlung_auf_bankkonto
-        {
-            decuma_buchhaltung::zahlungsdienstleister::receipt_day(
-                "the payment provider",
-                None,
+        let receipt = match (
+            &v.zahlung_des_kunden_an_zahlungsdienstleister,
+            &v.gutschrift_der_auszahlung_auf_bankkonto,
+        ) {
+            (Some(paid), Some(a)) => Some(provider_receipt(
+                v.dienstleister.as_deref(),
                 g.besteuerungsart.as_deref() == Some("ist"),
+                paid.datum,
                 a.datum,
-            )
-            .map_err(|e| format!("refused: {}", e.message))?;
-        }
+            )?),
+            _ => None,
+        };
         let ort = ort_schluessel(r, g.kleinunternehmer, v)?;
         let Some(mut key) = (if ort.is_some() { ort } else { schluessel(v)? }) else {
             continue;
@@ -975,9 +1003,9 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                     datum: z.datum,
                     betrag: Some(z.brutto),
                 })
-                .chain(v.gutschrift_der_auszahlung_auf_bankkonto.as_ref().map(|a| Zahlung {
+                .chain(receipt.map(|datum| Zahlung {
                     storniert: None,
-                    datum: a.datum,
+                    datum,
                     betrag: None,
                 }))
                 .collect(),
@@ -1151,6 +1179,87 @@ fn kennung(d: NaiveDate, quartal: bool) -> String {
         format!("{}-Q{}", d.year(), d.month0() / 3 + 1)
     } else {
         format!("{}-{:02}", d.year(), d.month())
+    }
+}
+
+/// The receipt of a payment through a provider, as bank_transaction.assign decides it.
+fn provider_receipt(
+    contract: Option<&str>,
+    ist: bool,
+    paid: NaiveDate,
+    credit: NaiveDate,
+) -> Result<NaiveDate, String> {
+    use decuma_buchhaltung::zahlungsdienstleister::{PayoutDays, ProviderContract, receipt_day};
+    let contract = contract
+        .is_some_and(|c| c.starts_with("zieht die Entgelte"))
+        .then_some(ProviderContract::Collects);
+    receipt_day(
+        "the payment provider",
+        contract,
+        ist,
+        PayoutDays {
+            credit,
+            customer_paid_on: Some(paid),
+            stated: None,
+            same_period: (paid.year(), paid.month()) == (credit.year(), credit.month()),
+        },
+    )
+    .map_err(|e| format!("refused: {}", e.message))
+}
+
+/// Payments counted on the day of the payout, linked again on their day at the provider (the
+/// reversal keeps the deciding day, journal::storno): each period as transmitted, as it is now, and
+/// the difference a person releases (ustva-ist-014).
+fn payout_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let mut g = abbilden(r, k)?;
+    let mut vorher = g.clone();
+    for z in &k.gegeben.zahlungen {
+        let tag = provider_receipt(k.gegeben.mandant.dienstleister.as_deref(), true, z.kunde, z.bank)?;
+        let buchung = |zahlung| Buchung {
+            schluessel: "UST_19".into(),
+            netto: Some(z.netto),
+            tag: Some(z.kunde),
+            zahlung,
+            ..Default::default()
+        };
+        let pay = |datum, storniert| Zahlung {
+            storniert,
+            datum,
+            betrag: Some(z.netto + z.steuer),
+        };
+        vorher.buchung.push(buchung(vec![pay(z.bank, None)]));
+        g.buchung.push(buchung(vec![
+            pay(z.bank, NaiveDate::from_ymd_opt(2026, 4, 10)),
+            pay(tag, None),
+        ]));
+    }
+    let mut diff = vec![];
+    for e in k.erwartet["ergebnis"].as_array().ok_or("ergebnis")? {
+        let s = |n: &str| e.get(n).and_then(|x| x.as_str());
+        let p = s("zeitraum").ok_or("zeitraum")?;
+        let wert = |g: &Gegeben, f: &str| -> Result<Betrag, String> {
+            Ok(melden(r, k, g, p)?
+                .and_then(|l| l.ergebnis.wert(f).map(|w| w.gemeldet))
+                .unwrap_or_default())
+        };
+        let jetzt = wert(&g, "81")?;
+        if s("kz_81_richtig").map(betrag) != Some(jetzt) {
+            diff.push(format!("{p}: Kz 81 {jetzt}"));
+        }
+        if let Some(u) = s("kz_81_uebermittelt") {
+            let unterschied = wert(&g, "83")? - wert(&vorher, "83")?;
+            if betrag(u) != wert(&vorher, "81")? || s("steuer_unterschied").map(betrag) != Some(unterschied) {
+                diff.push(format!(
+                    "{p}: transmitted {} difference {unterschied}",
+                    wert(&vorher, "81")?
+                ));
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
     }
 }
 
@@ -1995,6 +2104,9 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if !k.gegeben.ereignisse.is_empty() {
         return verzicht_fall(k);
+    }
+    if !k.gegeben.zahlungen.is_empty() {
+        return payout_day_fall(r, k);
     }
     if let Some(x) = erwerb_ku_fall(k) {
         return x;

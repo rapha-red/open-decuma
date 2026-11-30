@@ -88,6 +88,8 @@ pub enum Weg {
     Bank,
     Bar,
     PrivatAusgelegt,
+    /// The customer's payment arrived at a payment provider; the payout to the bank follows.
+    PaymentProvider,
 }
 
 impl Weg {
@@ -96,6 +98,7 @@ impl Weg {
             Weg::Bank => "bank",
             Weg::Bar => "bar",
             Weg::PrivatAusgelegt => "privat_ausgelegt",
+            Weg::PaymentProvider => "payment_provider",
         }
     }
 }
@@ -1230,13 +1233,17 @@ pub struct PostenBetrag {
 #[serde(deny_unknown_fields)]
 pub struct ZahlungEingabe {
     pub posten: Vec<PostenBetrag>,
-    /// The day the money moved (for a receipt the day of the credit).
+    /// The day the money moved (for a receipt the day of the credit; weg payment_provider: the day
+    /// the customer's payment arrived at the provider by its report).
     #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub weg: Weg,
     #[serde(default)]
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
+    /// With weg payment_provider.
+    #[serde(default)]
+    pub payment_provider_id: Option<Uuid>,
     #[serde(default)]
     pub text: Option<String>,
     /// `skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,
@@ -1305,7 +1312,7 @@ pub struct ZahlungErfassen;
 
 impl Command for ZahlungErfassen {
     const NAME: &'static str = "payment.record";
-    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.";
+    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt, payment_provider): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
@@ -1334,6 +1341,10 @@ impl Command for ZahlungErfassen {
                 let (konto, bankkonto) = match p.weg {
                     Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
                     Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
+                    Weg::PaymentProvider => (
+                        crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum).await?,
+                        None,
+                    ),
                     Weg::PrivatAusgelegt => {
                         return Err(validation(
                             "revenue is not paid out privately; choose bank or bar",
@@ -1393,6 +1404,16 @@ impl Command for ZahlungErfassen {
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
             Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
+            Weg::PaymentProvider if art.eingang() => (
+                crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum).await?,
+                None,
+            ),
+            Weg::PaymentProvider => {
+                return Err(validation(
+                    "weg payment_provider is for a payment received",
+                    "Über einen Zahlungsdienstleister erfasst du hier nur Einnahmen.",
+                ));
+            }
             Weg::PrivatAusgelegt if art.eingang() => {
                 return Err(validation(
                     "revenue is not paid out privately; choose bank or bar",

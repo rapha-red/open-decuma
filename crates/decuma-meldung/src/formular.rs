@@ -767,26 +767,46 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
     }
 }
 
-/// A payout of a payment provider without a receipt method under Istversteuerung, credited in the
-/// period: which day is the receipt the sources leave open (kb umsatzsteuer/soll-und-istversteuerung.md,
-/// "Vereinnahmung über Zahlungsdienstleister und Marktplätze"); the period waits for the person's
-/// choice (ADR 0039, catalog ustva-ist-011).
-pub fn auszahlung_offen(sp: Sprache, datum: NaiveDate) -> Pruefung {
-    let d = datum.format("%d.%m.%Y");
+/// A payout of a payment provider under Istversteuerung whose payments may belong to the period: the
+/// contract is open, or the day each payment arrived at the provider is missing (kb
+/// umsatzsteuer/soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister und
+/// Marktplätze", Regel 4; catalog ustva-ist-013).
+pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool) -> Pruefung {
+    let d = credit.format("%d.%m.%Y");
+    let (code, text) = if contract_known {
+        (
+            "payout_receipt_day",
+            match sp {
+                Sprache::De => format!(
+                    "Bei der Auszahlung vom {d} fehlt der Tag, an dem die Zahlungen beim Anbieter eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
+                ),
+                Sprache::En => format!(
+                    "The payout of {d} lacks the day its payments arrived at the provider. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
+                ),
+            },
+        )
+    } else {
+        (
+            CONTRACT_OPEN,
+            match sp {
+                Sprache::De => format!(
+                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit dem Zahlungsdienstleister sagt. Davon hängt der Zeitraum ab. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
+                ),
+                Sprache::En => format!(
+                    "For the payout of {d}, what the contract with the payment provider says is open; it decides the period. A person answers the question in the inbox (payment_provider.set_contract); until then no Freigabe is possible."
+                ),
+            },
+        )
+    };
     Pruefung {
-        code: "payout_receipt_method".into(),
+        code: code.into(),
         kennzahl: None,
         ok: false,
-        text: match sp {
-            Sprache::De => format!(
-                "Für die Auszahlung vom {d} ist noch nicht festgelegt, welcher Tag als Vereinnahmung gilt. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
-            ),
-            Sprache::En => format!(
-                "For the payout of {d}, which day counts as the receipt is not chosen yet. Answer the question in the inbox (question.answer); until then no Freigabe is possible."
-            ),
-        },
+        text,
     }
 }
+
+pub const CONTRACT_OPEN: &str = "payment_provider_contract";
 
 /// The fee of a payment provider in another EU member state without a tax treatment, booked in the
 /// period: tax-free (no entry) or § 13b UStG (Kennzahl 46, 47 and 67) is open until the person

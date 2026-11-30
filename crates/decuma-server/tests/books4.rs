@@ -3435,12 +3435,12 @@ async fn offen(i: &I, t: &str, m: &str, meldung: &str, code: &str) -> Vec<Value>
         .collect()
 }
 
-/// A payout of a payment provider in another EU member state under Istversteuerung (catalogs
-/// ustva-ist-011 and ustva-rc-zahlungsgebuehr-001, kb soll-und-istversteuerung.md "Vereinnahmung
-/// über Zahlungsdienstleister", saas-erloese-und-stripe.md): the marked credit asks once for the
-/// provider's receipt method and blocks its period; linking it waits for the method. Linked with
-/// the fee as difference, the fee asks how it is taxed and blocks Kennzahl 46, 47 and 67 only
-/// (81 shown); "§ 13b" books 46, 47 and 67. The method is not changed later.
+/// Payouts of a payment provider under Istversteuerung (catalogs ustva-ist-011, -013, -014, op-ist-005
+/// and ustva-rc-zahlungsgebuehr-001; kb soll-und-istversteuerung.md "Vereinnahmung über
+/// Zahlungsdienstleister"): the marked credit asks what the contract says, once per provider, and the
+/// Voranmeldungen it may concern wait. A provider that collects: the payment counts on the day of its
+/// report, the payout books the fee only, and the fee asks how it is taxed. Payments recorded at the
+/// provider before the payout settle the Posten. A changed answer is kept beside the first.
 #[tokio::test(flavor = "multi_thread")]
 async fn payout_of_a_payment_provider() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -3448,25 +3448,23 @@ async fn payout_of_a_payment_provider() {
         .mandant("auszahlung@example.org", "juristische_person", "ist", false)
         .await;
     let konto = i.bankkonto(&t, &m).await;
-    let (s, p) = i
-        .erfassen(
-            &t,
-            &m,
-            "RE-200",
-            "2026-07-01",
-            "erloes_inland_19",
-            "1000.00",
-            None,
-            "noch_offen",
-        )
-        .await;
-    assert_eq!(s, 200, "{p}");
+    let mut posten = vec![];
+    for (nr, netto) in [("RE-200", "1000.00"), ("RE-201", "100.00")] {
+        let (s, p) = i
+            .erfassen(&t, &m, nr, "2026-06-01", "erloes_inland_19", netto, None, "noch_offen")
+            .await;
+        assert_eq!(s, 200, "{p}");
+        posten.push(p["buchung_id"].clone());
+    }
     let u = i
         .liefern(
             &t,
             &m,
             &konto,
-            &[("2026-07-15", "1155.30", "Muster Pay Ltd", "Auszahlung 7")],
+            &[
+                ("2026-07-02", "1155.30", "Muster Pay Ltd", "Auszahlung 7"),
+                ("2026-07-20", "116.00", "Muster Pay Ltd", "Auszahlung 8"),
+            ],
         )
         .await;
     let a = i
@@ -3477,64 +3475,125 @@ async fn payout_of_a_payment_provider() {
             json!({ "name": "Muster Pay Ltd", "seat": "eu" }),
         )
         .await;
-    let r = i
-        .ok(
-            &t,
-            &m,
-            "bank_transaction.mark_payout",
-            json!({ "bank_transaction_id": u[0], "payment_provider_id": a["payment_provider_id"] }),
-        )
-        .await;
+    let provider = &a["payment_provider_id"];
+    let mark = |n: usize| json!({ "bank_transaction_id": u[n], "payment_provider_id": provider });
+    let r = i.ok(&t, &m, "bank_transaction.mark_payout", mark(0)).await;
     assert!(r["question_id"].is_string(), "{r}");
-    assert_eq!(
-        offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method").await.len(),
-        1
-    );
-    let zuordnen = json!({ "bank_transaction_id": u[0], "posten": [p["buchung_id"]], "difference": "bankgebuehr" });
+    let r2 = i.ok(&t, &m, "bank_transaction.mark_payout", mark(1)).await;
+    assert_eq!(r2["question_id"], r["question_id"], "one question per provider");
+    for (va, n) in [("ustva-2026-06", 2), ("ustva-2026-07", 2)] {
+        assert_eq!(
+            offen(&i, &t, &m, va, "payment_provider_contract").await.len(),
+            n,
+            "{va}"
+        );
+    }
+    let mut zuordnen = json!({ "bank_transaction_id": u[0], "posten": [posten[0]], "difference": "bankgebuehr", "customer_paid_on": "2026-06-30" });
     let (s, e) = i.cmd(&t, &m, "bank_transaction.assign", zuordnen.clone()).await;
     assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
     i.ok(
         &t,
         &m,
         "question.answer",
-        json!({ "question_id": r["question_id"], "answer": "bank_credit" }),
+        json!({ "question_id": r["question_id"], "answer": "collects" }),
     )
     .await;
     let l = i.q(&t, &m, "payment_provider.list", json!({})).await;
-    assert_eq!(l["rows"][0]["receipt_method"], "bank_credit", "{l}");
-    assert!(
-        offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_method")
-            .await
-            .is_empty()
-    );
-    i.ok(&t, &m, "bank_transaction.assign", zuordnen).await;
-    let fee = rueckfragen(&i, "provider_fee").await;
-    assert_eq!(fee.len(), 1);
-    assert_eq!(
-        offen(&i, &t, &m, "ustva-2026-07", "provider_fee").await,
-        [json!("46"), json!("47"), json!("67")]
-    );
-    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
+    assert_eq!(l["rows"][0]["contract"], "collects", "{l}");
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-06", "payout_receipt_day").await.len(), 2);
+    zuordnen.as_object_mut().unwrap().remove("customer_paid_on");
+    let (s, e) = i.cmd(&t, &m, "bank_transaction.assign", zuordnen.clone()).await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    zuordnen["customer_paid_on"] = json!("2026-06-30");
+    i.ok(&t, &m, "bank_transaction.assign", zuordnen.clone()).await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "81").await["exakt"]), b("1000.00"));
+    // Payment recorded before the payout: the Posten is settled, the payout books the fee.
+    let pay = i
+        .ok(
+            &t,
+            &m,
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": posten[1] }], "date": "2026-06-29", "weg": "payment_provider", "payment_provider_id": provider }),
+        )
+        .await;
+    assert_eq!(dec(&pay["posten"][0]["remainder"]), b("0.00"));
     i.ok(
         &t,
         &m,
-        "question.answer",
-        json!({ "question_id": fee[0].0, "answer": "reverse_charge" }),
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[1], "provider_payments": [pay["buchung_id"]], "difference": "bankgebuehr" }),
     )
     .await;
-    assert!(offen(&i, &t, &m, "ustva-2026-07", "provider_fee").await.is_empty());
-    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "46").await["exakt"]), b("34.70"));
-    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "47").await["exakt"]), b("6.59"));
-    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "67").await["exakt"]), b("6.59"));
-    let (s, e) = i
-        .cmd(
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "81").await["exakt"]), b("1100.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("0.00"));
+    for va in ["ustva-2026-06", "ustva-2026-07"] {
+        assert!(offen(&i, &t, &m, va, "payout_receipt_day").await.is_empty(), "{va}");
+    }
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let transit: (i64, Option<decuma_core::Betrag>) = sqlx::query_as(
+        "select count(*), sum(case when seite = 'soll' then betrag else -betrag end) from buchungszeile where konto = '1460'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(transit, (4, Some(b("0.00"))), "the payouts empty the Geldtransit Konto");
+    let fee = rueckfragen(&i, "provider_fee").await;
+    assert_eq!(fee.len(), 2);
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-07", "provider_fee").await.len(), 6);
+    for f in &fee {
+        i.ok(
             &t,
             &m,
-            "payment_provider.set_receipt_method",
-            json!({ "payment_provider_id": a["payment_provider_id"], "receipt_method": "customer_payment" }),
+            "question.answer",
+            json!({ "question_id": f.0, "answer": "reverse_charge" }),
         )
         .await;
-    assert_eq!(s, 409, "{e}");
+    }
+    assert!(offen(&i, &t, &m, "ustva-2026-07", "provider_fee").await.is_empty());
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "46").await["exakt"]), b("37.70"));
+    // Ending the link reverses the payout and the payment it booked.
+    let x = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[0] }),
+        )
+        .await;
+    assert_eq!(x["storno_ids"].as_array().unwrap().len(), 2, "{x}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "81").await["exakt"]), b("100.00"));
+    // A changed answer: kept beside the first, the payout then counts with the platform's payment.
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.set_contract",
+            json!({ "payment_provider_id": provider, "contract": "platform_is_customer" }),
+        )
+        .await;
+    assert_eq!(p["contract_answers"].as_array().unwrap().len(), 2, "{p}");
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[0], "posten": [posten[0]], "difference": "bankgebuehr" }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
+    // Back to a provider that collects: the payout is named for review, nothing is recomputed.
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.set_contract",
+            json!({ "payment_provider_id": provider, "contract": "collects" }),
+        )
+        .await;
+    assert_eq!(p["payouts_to_review"][0]["counted_on"], "2026-07-02", "{p}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day").await.len(), 1);
     i.ende().await;
 }
 

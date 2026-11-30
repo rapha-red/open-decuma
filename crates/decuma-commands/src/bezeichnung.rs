@@ -199,9 +199,9 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Zahlungsdienstleister angelegt",
     ),
     (
-        "payment_provider.set_receipt_method",
-        "Receipt method chosen",
-        "Methode der Vereinnahmung festgelegt",
+        "payment_provider.set_contract",
+        "Contract with a payment provider answered",
+        "Vertrag mit einem Zahlungsdienstleister beantwortet",
     ),
     (
         "bank_transaction.unassign",

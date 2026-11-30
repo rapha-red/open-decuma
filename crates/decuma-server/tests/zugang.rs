@@ -1390,12 +1390,12 @@ async fn run_by_is_enforced_by_the_executor() {
         }
     }
     assert!(geprueft >= 10, "{geprueft}");
-    // The election behind payment_provider.set_receipt_method is closed on its side door too.
+    // The answer behind payment_provider.set_contract is closed on its side door too.
     let mut call = Call {
         name: "payment_provider.create".into(),
         address: None,
         sprache: Default::default(),
-        payload: json!({ "name": "Zahldienst Muster", "seat": "eu", "receipt_method": "bank_credit" }),
+        payload: json!({ "name": "Zahldienst Muster", "seat": "eu", "contract": "collects" }),
         actor: Actor::ApiSchluessel { id: key },
         target: Target::Mandant(mid),
         begruendung: None,
@@ -1403,12 +1403,7 @@ async fn run_by_is_enforced_by_the_executor() {
         session: None,
         origin: None,
     };
-    let e = i
-        .app
-        .exec
-        .execute(call.clone())
-        .await
-        .expect_err("the election by a key");
+    let e = i.app.exec.execute(call.clone()).await.expect_err("the answer by a key");
     assert_eq!(e.code, Code::NeedsHuman, "{e:?}");
     call.payload = json!({ "name": "Zahldienst Muster", "seat": "eu" });
     i.app.exec.execute(call).await.unwrap();

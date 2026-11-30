@@ -192,11 +192,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: events other than payments of one Forderung."
 
 [[abweichung]]
-id = "op-ist-005"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."
-
-[[abweichung]]
 id = "op-ist-006"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug."

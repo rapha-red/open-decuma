@@ -3827,8 +3827,8 @@ impl Command for RueckfrageBeantworten {
         if art.starts_with("kleinunternehmer_") {
             crate::kleinunternehmer::beantworten(ctx, p.rueckfrage_id, &art, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
-        } else if art == crate::zahlungsdienstleister::METHODE_RUECKFRAGE {
-            crate::zahlungsdienstleister::methode_beantworten(ctx, p.rueckfrage_id, &p.antwort).await?;
+        } else if art == crate::zahlungsdienstleister::CONTRACT_QUESTION {
+            crate::zahlungsdienstleister::answer_contract(ctx, p.rueckfrage_id, &p.antwort).await?;
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == crate::zahlungsdienstleister::GEBUEHR_RUECKFRAGE {
             buchung_id = crate::zahlungsdienstleister::gebuehr_beantworten(ctx, p.rueckfrage_id, &p.antwort).await?;

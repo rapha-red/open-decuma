@@ -10,6 +10,7 @@
   import { t, datum } from '../lib/i18n.svelte'
   import { href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
+  import { heute } from '../lib/mandant'
   import { cent, geld, dezimal, kategorien, type Kategorie } from '../lib/buch'
   import { liste } from '../lib/liste'
   import type { Abgleich, Kandidat, Posten } from '../lib/bank'
@@ -29,6 +30,9 @@
   /** Chosen rows: `posten:<id>` (several), or one `zahlung:<id>`, `umbuchung:<id>`. */
   let wahl = $state<string[]>([])
   let differenz = $state('rest_offen')
+  // A payout of a payment provider: the day its payments arrived there, or the day a person states.
+  let customerPaidOn = $state('')
+  let receiptDay = $state('')
   let erlassGrund = $state('')
   let erlassBetrieblich = $state(false)
   let andere = $state<Posten[]>([])
@@ -78,6 +82,9 @@
   /** Positive: less than the remainders (the rest stays open or is a fee); negative: more. */
   const diff = $derived(posten.length ? posten.reduce((s, p) => s + (reste.get(p) ?? 0), 0) - offen : 0)
 
+  // The contract leaves the day open: a bought claim, or an advance paid out before the payment arrived.
+  const askDay = $derived(a?.payout?.day_needed && (a.payout.contract === 'buys_claim' || (a.payout.contract === 'collects' && customerPaidOn > a.umsatz.posting_date)))
+
   async function zuordnen() {
     busy = true
     error = null
@@ -85,7 +92,7 @@
     try {
       const [art, id] = wahl[0].split(':')
       const p: Parameters<typeof command<'bank_transaction.assign'>>[1] =
-        art === 'fixkosten' ? { bank_transaction_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { bank_transaction_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { bank_transaction_id: umsatzId, transfer_bank_transaction_id: id } : { bank_transaction_id: umsatzId, posten, difference: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined }
+        art === 'fixkosten' ? { bank_transaction_id: umsatzId, fixkosten_lauf_id: id } : art === 'zahlung' ? { bank_transaction_id: umsatzId, zahlung_buchung_id: id } : art === 'umbuchung' ? { bank_transaction_id: umsatzId, transfer_bank_transaction_id: id } : { bank_transaction_id: umsatzId, posten, difference: diff > 0 ? (differenz === 'bankgebuehr' ? 'bankgebuehr' : 'rest_offen') : undefined, customer_paid_on: customerPaidOn || undefined, receipt_day: (askDay && receiptDay) || undefined }
       const r = await command('bank_transaction.assign', p, { idempotencyKey: crypto.randomUUID() })
       // Rest erlassen: the payment leaves the rest open, then the rest is waived for good. A
       // refused waiver leaves the payment linked and the rest open; its refusal is shown.
@@ -184,10 +191,10 @@
         {#if a.question.proposal}{@const vs = a.question.proposal}
           <p class="quiet small" data-testid="vorschlag-grund">{t('rueckfrage.vorschlag', { was: (vs.answer === 'beleg_folgt' ? null : vs.kategorie_text) ?? a.question.antworten.find((x) => x.code === vs.answer)?.text ?? vs.answer, grund: vs.reason })}</p>
         {/if}
-        <div class="actions left">
+        {#if a.question.command === 'bank_transaction.clarify'}<div class="actions left">
           {#each a.question.antworten as x (x.code)}<button type="button" class={a.question.proposal?.answer === x.code ? 'btn primary' : 'btn'} aria-pressed={antwort === x.code || a.question.proposal?.answer === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
           {#if betrag < 0 && a.question.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class="btn" aria-pressed={antwort === 'anzahlung'} disabled={busy} onclick={() => frage('anzahlung')}>{t('abgleich.anzahlung')}</button>{/if}
-        </div>
+        </div>{/if}
       </div>
       {#if antwort}
         <form id="klaeren" onsubmit={(e) => klaeren(antwort!, e)}>
@@ -272,6 +279,10 @@
               {/each}
             </ul>
           </details>
+        {/if}
+        {#if a.payout?.day_needed && posten.length}
+          <label class="field"><span>{t('abgleich.payout.paid_on', { name: a.payout.name })}</span><input type="date" bind:value={customerPaidOn} max={heute()} data-testid="customer-paid-on" /></label>
+          {#if askDay}<label class="field"><span>{t('abgleich.payout.day')}</span><input type="date" bind:value={receiptDay} max={heute()} data-testid="receipt-day" /></label>{/if}
         {/if}
         {#if diff > 0}
           <Choice

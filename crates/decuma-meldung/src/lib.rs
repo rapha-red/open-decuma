@@ -493,22 +493,26 @@ pub(crate) async fn berechnen(
             ),
         });
     }
-    // A payout without receipt method (Ist) or a provider's fee not classified, credited in the period.
-    let anbieter: Vec<(String, NaiveDate, Option<String>)> = sqlx::query_as(
-        "select r.art, u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
-         where r.art in ('payout_receipt_method', 'provider_fee') and r.zustand = 'offen' and u.buchungstag between $1 and $2",
+    // A payout whose payments have no settled day of receipt (Ist): the customer paid before the
+    // credit, so a credit of the next period may carry a payment of this one.
+    let next = z.bis + (z.bis - z.von) + chrono::Days::new(1);
+    for o in decuma_buchhaltung::zahlungsdienstleister::unsettled(ctx, None, z.von, next).await? {
+        ergebnis
+            .pruefungen
+            .push(formular::payout_open(ctx.sprache, o.credit, o.contract_known));
+    }
+    // A provider's fee not classified, credited in the period.
+    let anbieter: Vec<(NaiveDate, Option<String>)> = sqlx::query_as(
+        "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+         where r.art = 'provider_fee' and r.zustand = 'offen' and u.buchungstag between $1 and $2",
     )
     .bind(z.von)
     .bind(z.bis)
     .fetch_all(ctx.db())
     .await?;
-    for (art, d, betrag) in anbieter {
-        if art == "provider_fee" {
-            let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
-            ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
-        } else {
-            ergebnis.pruefungen.push(formular::auszahlung_offen(ctx.sprache, d));
-        }
+    for (d, betrag) in anbieter {
+        let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
+        ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
     }
     // A month of an unentgeltliche Wertabgabe ended in the period and not booked: the period is not
     // complete (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Verteilung Nr. 3).
