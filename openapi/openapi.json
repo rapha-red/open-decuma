@@ -10734,7 +10734,7 @@
                 "type": "null"
               }
             ],
-            "description": "An active Regel of the Mandant that issues exactly this Command with this payload, its\ncondition holding for the payload's own values."
+            "description": "An active Regel of the Mandant that issues exactly this Command with this payload for a\nstored Event of its trigger, its condition holding for that Event's values."
           }
         },
         "type": "object"

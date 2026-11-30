@@ -12762,8 +12762,8 @@ export interface components {
              */
             precedent?: components["schemas"]["Precedent"] | null;
             /**
-             * @description An active Regel of the Mandant that issues exactly this Command with this payload, its
-             *     condition holding for the payload's own values.
+             * @description An active Regel of the Mandant that issues exactly this Command with this payload for a
+             *     stored Event of its trigger, its condition holding for that Event's values.
              */
             rule?: components["schemas"]["BasisRule"] | null;
         };

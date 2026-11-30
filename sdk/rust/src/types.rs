@@ -3681,8 +3681,8 @@ pub struct CommandBasis {
     /// Geschäftspartner (else Aussteller), the same Kategorien and Steuersätze, not reversed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precedent: Option<Precedent>,
-    /// An active Regel of the Mandant that issues exactly this Command with this payload, its
-    /// condition holding for the payload's own values.
+    /// An active Regel of the Mandant that issues exactly this Command with this payload for a
+    /// stored Event of its trigger, its condition holding for that Event's values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<BasisRule>,
 }
