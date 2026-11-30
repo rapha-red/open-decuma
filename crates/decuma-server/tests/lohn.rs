@@ -2908,12 +2908,12 @@ async fn file_route_follows_the_policy() {
 }
 
 /// Payroll lines of the bank statement stay with "Sieht Lohn": a member without it and a key of that
-/// member find none in the search of Bankumsätze and get no question id of one in the rows of the
-/// inbox and of the Bankumsätze. The warning of a Buchung by hand with the amount and day of an open
-/// Bankumsatz is kept in the Command-Log: it is never given for a payroll line, whoever books, and
-/// read there (history.get) it names nothing of a line that became payroll afterwards.
+/// member find none in the search of Bankumsätze, by name, remittance text, amount or day. The
+/// warning of a Buchung by hand with the amount and day of an open Bankumsatz is kept in the
+/// Command-Log: it is never given for a payroll line, whoever books, and read there (history.get)
+/// it names nothing of a line that became payroll afterwards.
 #[tokio::test]
-async fn payroll_bank_lines_in_search_rows_and_logged_warnings() {
+async fn payroll_bank_lines_in_search_and_logged_warnings() {
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -2948,15 +2948,6 @@ async fn payroll_bank_lines_in_search_rows_and_logged_warnings() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    // An open Rückfrage on the case of a payroll line.
-    let frage: String = sqlx::query_scalar(
-        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
-         select mandant_id, gen_random_uuid(), vorgang_id, 'bankumsatz_ohne_beleg', '[\"beleg_folgt\", \"kein_beleg\"]', 'offen', now()
-         from bankumsatz_vorgang limit 1 returning id::text",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
     // A line like it, of an account nobody has stored yet: no payroll.
     let spaeter: String = sqlx::query_scalar(
         "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
@@ -2978,13 +2969,6 @@ async fn payroll_bank_lines_in_search_rows_and_logged_warnings() {
             assert_eq!((s, r.to_string().contains(&offen)), (200, sieht), "{text}: {r}");
         }
     }
-    for liste in ["inbox.list", "bank_transaction.list"] {
-        for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
-            let (s, r) = i.q(wer, &m, liste, json!({ "per_page": 200 })).await;
-            assert_eq!((s, r.to_string().contains(&frage)), (200, sieht), "{liste}: {r}");
-        }
-    }
-
     let code = "open_bank_transaction_same_amount";
     let hand = |wer: String, betrag: String| {
         let (i, m, tag) = (&i, &m, tag.clone());

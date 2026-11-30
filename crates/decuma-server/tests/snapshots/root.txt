@@ -194,9 +194,9 @@ Commands:
   beleg.merge
           Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their cases are closed.
   beleg.read_again
-          Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.
+          Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal.
   beleg_data.correct
-          Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
+          Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
   bescheid.comparison
           The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which.
   bescheid.confirm
@@ -284,7 +284,7 @@ Commands:
   command.basis
           The basis of a proposed Command in the Mandant's records: an active Regel that would issue exactly it, an identical earlier capture a person booked (same Geschäftspartner, Kategorie and Steuersatz), and for a Bankumsatz whether the Abgleich has exactly this one candidate.
   command.check
-          Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
+          May I run this Command? Checks, without executing it, whether a Command with this payload would execute for you now, needs a human, or is refused: your rights, the Freigaberichtlinie and the form of the payload.
   confirmation.accept
           Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
   confirmation.list

@@ -2473,7 +2473,7 @@ pub struct BelegMitInhalt {
     pub size: i64,
 }
 
-/// One itemised position as the person states it (eingang::PositionFelder).
+/// One itemised position as the person states it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegPositionInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4378,6 +4378,9 @@ pub struct EingangRueckfrage {
     /// A question whose answers are choices: each answer code with the inputs it takes
     /// (`question.answer` `inputs`).
     pub choices: Vec<ChoiceOut>,
+    /// The Command that answers it (question.answer with question_id and an answer code, or the
+    /// Command that takes the details of the answer).
+    pub command: String,
     /// kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
     /// exchange_rate.record and this rueckfrage_id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10952,6 +10955,17 @@ pub struct OpenPart {
     pub person: Option<u32>,
 }
 
+/// The open Rückfrage of a row: answered with `command` (question.answer takes `question_id` and
+/// one of `answers`; bank_transaction.clarify the Bankumsatz and one of `answers`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenQuestion {
+    /// The answer codes.
+    pub answers: Vec<String>,
+    pub command: String,
+    pub kind: String,
+    pub question_id: uuid::Uuid,
+}
+
 /// The fields every report result carries.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OpeningBalanceSheet {
@@ -11414,7 +11428,7 @@ pub struct PositionEingabe {
 }
 
 /// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
-/// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+/// the lines per rate; it books nothing itself, the checks read it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PositionFelder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12962,7 +12976,7 @@ pub struct SeiteInfo {
     pub size: i64,
 }
 
-/// Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+/// The person's choice on a self-billing credit note that shows more tax than the
 /// Mandant owes (`buchung.record` `self_billing_tax`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SelfBillingTax {
@@ -13784,7 +13798,8 @@ pub struct SuchePayload {
     /// Hits per kind, default 5, at most 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub je_art: Option<i64>,
-    /// Only this kind (page, beleg, invoice, contact, buchung, knowledge): "Alle n anzeigen".
+    /// Only this kind (page, beleg, invoice, contact, buchung, bank_transaction, knowledge): "Alle n
+    /// anzeigen".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// At least two characters.
@@ -14289,6 +14304,10 @@ pub struct Treffer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
     pub kind: String,
+    /// A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify
+    /// with this id as bank_transaction_id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_command: Option<String>,
     pub zeile: String,
 }
 
@@ -14522,6 +14541,10 @@ pub struct Umsatzzeile {
     /// The line's place in its file.
     pub position: i32,
     pub posting_date: chrono::NaiveDate,
+    /// The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its
+    /// answer codes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<OpenQuestion>,
     pub remittance_info: String,
     /// A returned payment: the reason the bank gives (camt RtrInf).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15269,6 +15292,9 @@ pub struct Vorgangszeile {
     /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quelle: Option<String>,
+    /// The open Rückfrage: its id, answer codes and the Command that answers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<OpenQuestion>,
     pub question_open: bool,
     pub state: String,
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
@@ -17924,7 +17950,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Bankprofil>, crate::Error> {
         self.command("bank_profile.update", payload, opts).await
     }
-    /// Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
+    /// Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
     pub async fn bank_transaction_assign(
         &self,
         payload: &AbgleichZuordnenPayload,
@@ -17940,7 +17966,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Passende>, crate::Error> {
         self.command("bank_transaction.assign_matching", payload, opts).await
     }
-    /// Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
+    /// Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.
     pub async fn bank_transaction_clarify(
         &self,
         payload: &AbgleichKlaerenPayload,
@@ -18012,7 +18038,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<EingangZugeordnet>, crate::Error> {
         self.command("beleg.assign", payload, opts).await
     }
-    /// Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.
+    /// Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg. Checks duplicates by file and content, opens a case and reads it: an E-Rechnung (XML, or a PDF with embedded XML) from its structure, anything else through the reading port if one is configured. Returns the case, its state and the Belegdaten read.
     pub async fn beleg_deliver(
         &self,
         payload: &EinliefernPayload,
@@ -18036,7 +18062,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Zusammengefuehrt>, crate::Error> {
         self.command("beleg.merge", payload, opts).await
     }
-    /// Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them.
+    /// Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal. A value read wrong is corrected with beleg_data.correct instead. A new reading by a program keeps the holds of the earlier one; only a person releases them.
     pub async fn beleg_read_again(
         &self,
         payload: &ReadAgainPayload,
@@ -18044,7 +18070,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ReadAgain>, crate::Error> {
         self.command("beleg.read_again", payload, opts).await
     }
-    /// Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.
+    /// Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.
     pub async fn beleg_data_correct(
         &self,
         payload: &KorrekturPayload,
@@ -18117,7 +18143,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<JournalKorrigiert>, crate::Error> {
         self.command("buchung.correct", payload, opts).await
     }
-    /// Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.
+    /// Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. A payment the bank statement shows is booked from its Bankumsatz instead (bank_transaction.assign, or bank_transaction.clarify when it has no Beleg); warnings name an open Bankumsatz of the same amount and a period already filed.
     pub async fn buchung_post(
         &self,
         payload: &ManuelleBuchung,
@@ -18309,7 +18335,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<KostenstelleId>, crate::Error> {
         self.command("cost_center.delete", payload, opts).await
     }
-    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays.
+    /// Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG) with the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays.
     pub async fn credit_note_record_objection(
         &self,
         payload: &ObjectionPayload,
@@ -18681,7 +18707,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<JahrMeldungBegonnen>, crate::Error> {
         self.command("feststellungserklaerung.transmit", payload, opts).await
     }
-    /// Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64.
+    /// Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64. Stored unchanged in the Belegablage; returns its SHA-256 hash. Step 1 of 2: then put it into the inbox with beleg.deliver (pages: [hash]), which reads it. A picture is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality.
     pub async fn file_store(
         &self,
         payload: &EingangDateiPayload,
@@ -19262,7 +19288,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<UmstiegZugeordnet>, crate::Error> {
         self.command("migration.accept_difference", payload, opts).await
     }
-    /// Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one.
+    /// Only when moving from a previous program (an Umstieg): add a document exported by that program (PDF, PNG, JPEG or XML) to the Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one. To upload a new Beleg or invoice, use file.store and beleg.deliver.
     pub async fn migration_add_beleg(
         &self,
         payload: &UmstiegBelegPayload,
@@ -19502,7 +19528,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Ausgebucht>, crate::Error> {
         self.command("payable.write_off", payload, opts).await
     }
-    /// Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.
+    /// Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.
     pub async fn payment_record(
         &self,
         payload: &ZahlungEingabe,
@@ -19662,7 +19688,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PushId>, crate::Error> {
         self.command("push.unsubscribe", payload, opts).await
     }
-    /// Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold.
+    /// Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.
     pub async fn question_answer(
         &self,
         payload: &EingangAntwortPayload,
@@ -20361,7 +20387,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Umsatzliste>, crate::Error> {
         self.query("bank_transaction.list", payload).await
     }
-    /// Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.
+    /// Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.
     pub async fn beleg_get(&self, payload: &BelegId) -> Result<crate::Outcome<Beleg>, crate::Error> {
         self.query("beleg.get", payload).await
     }
@@ -20413,7 +20439,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ListeAnyValue>, crate::Error> {
         self.query("business_partner.list", payload).await
     }
-    /// Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.
+    /// Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step.
     pub async fn case_get(&self, payload: &EingangVorgangId) -> Result<crate::Outcome<Vorgang>, crate::Error> {
         self.query("case.get", payload).await
     }
@@ -20464,7 +20490,7 @@ impl crate::Client {
     pub async fn command_basis(&self, payload: &BasisPayload) -> Result<crate::Outcome<CommandBasis>, crate::Error> {
         self.query("command.basis", payload).await
     }
-    /// Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
+    /// May I run this Command? Checks, without executing it, whether a Command with this payload would execute for you now, needs a human, or is refused: your rights, the Freigaberichtlinie and the form of the payload. It does not run the Command's own checks (a closed period, a missing Beleg, a wrong amount): for these send the Command itself with dry_run: true.
     pub async fn command_check(
         &self,
         payload: &BefehlPruefenPayload,
@@ -21266,7 +21292,7 @@ impl crate::Client {
     pub async fn schedule_due(&self, payload: &Leer) -> Result<crate::Outcome<SerieFaellig>, crate::Error> {
         self.query("schedule.due", payload).await
     }
-    /// One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).
+    /// One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).
     pub async fn search(&self, payload: &SuchePayload) -> Result<crate::Outcome<SucheAusgabe>, crate::Error> {
         self.query("search", payload).await
     }

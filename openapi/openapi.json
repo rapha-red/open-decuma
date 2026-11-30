@@ -7309,7 +7309,7 @@
       },
       "BelegPositionInput": {
         "additionalProperties": false,
-        "description": "One itemised position as the person states it (eingang::PositionFelder).",
+        "description": "One itemised position as the person states it.",
         "properties": {
           "brutto": {
             "default": null,
@@ -7397,7 +7397,7 @@
           },
           {
             "const": "credit_note",
-            "description": "A credit note: the correction of a received invoice or a self-billing Gutschrift of § 14\nAbs. 2 Satz 5 UStG (gutschrift::classify); held for the person, nothing proposed to book.",
+            "description": "A credit note: the correction of a received invoice or a self-billing Gutschrift of § 14\nAbs. 2 Satz 5 UStG; held for the person, nothing proposed to book.",
             "type": "string"
           },
           {
@@ -12605,6 +12605,10 @@
             },
             "type": "array"
           },
+          "command": {
+            "description": "The Command that answers it (question.answer with question_id and an answer code, or the\nCommand that takes the details of the answer).",
+            "type": "string"
+          },
           "currency": {
             "description": "kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with\nexchange_rate.record and this rueckfrage_id.",
             "type": [
@@ -12688,6 +12692,7 @@
           "kind",
           "question",
           "antworten",
+          "command",
           "state",
           "rows",
           "free_text",
@@ -31892,6 +31897,35 @@
         ],
         "type": "object"
       },
+      "OpenQuestion": {
+        "description": "The open Rückfrage of a row: answered with `command` (question.answer takes `question_id` and\none of `answers`; bank_transaction.clarify the Bankumsatz and one of `answers`).",
+        "properties": {
+          "answers": {
+            "description": "The answer codes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "command": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "kind",
+          "answers",
+          "command"
+        ],
+        "type": "object"
+      },
       "OpeningBalanceSheet": {
         "description": "The fields every report result carries.",
         "properties": {
@@ -33302,7 +33336,7 @@
       },
       "PositionFelder": {
         "additionalProperties": false,
-        "description": "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it (reading::reading_checks).",
+        "description": "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it.",
         "properties": {
           "brutto": {
             "anyOf": [
@@ -37696,7 +37730,7 @@
         "type": "object"
       },
       "SelfBillingTax": {
-        "description": "Rule 5: the person's choice on a self-billing credit note that shows more tax than the\nMandant owes (`buchung.record` `self_billing_tax`).",
+        "description": "The person's choice on a self-billing credit note that shows more tax than the\nMandant owes (`buchung.record` `self_billing_tax`).",
         "oneOf": [
           {
             "const": "object",
@@ -40063,7 +40097,7 @@
           },
           "kind": {
             "default": null,
-            "description": "Only this kind (page, beleg, invoice, contact, buchung, knowledge): \"Alle n anzeigen\".",
+            "description": "Only this kind (page, beleg, invoice, contact, buchung, bank_transaction, knowledge): \"Alle n\nanzeigen\".",
             "type": [
               "string",
               "null"
@@ -41502,6 +41536,13 @@
           "kind": {
             "type": "string"
           },
+          "next_command": {
+            "description": "A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify\nwith this id as bank_transaction_id).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "zeile": {
             "type": "string"
           }
@@ -42239,6 +42280,17 @@
           "posting_date": {
             "format": "date",
             "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its\nanswer codes."
           },
           "remittance_info": {
             "type": "string"
@@ -44310,6 +44362,17 @@
               "null"
             ]
           },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The open Rückfrage: its id, answer codes and the Command that answers it."
+          },
           "question_open": {
             "type": "boolean"
           },
@@ -45790,7 +45853,7 @@
           },
           {
             "const": "anzahlung",
-            "description": "An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received\n(crate::anzahlung); posten_id is the Rechnung.",
+            "description": "An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received;\nposten_id is the Rechnung.",
             "type": "string"
           }
         ]
@@ -52217,7 +52280,7 @@
             "cookie": []
           }
         ],
-        "summary": "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).",
+        "summary": "Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).",
         "tags": [
           "bank_transaction"
         ],
@@ -52411,7 +52474,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).",
+        "summary": "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.",
         "tags": [
           "bank_transaction"
         ],
@@ -53284,7 +53347,7 @@
             "cookie": []
           }
         ],
-        "summary": "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.",
+        "summary": "Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg. Checks duplicates by file and content, opens a case and reads it: an E-Rechnung (XML, or a PDF with embedded XML) from its structure, anything else through the reading port if one is configured. Returns the case, its state and the Belegdaten read.",
         "tags": [
           "beleg"
         ],
@@ -53575,7 +53638,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them.",
+        "summary": "Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal. A value read wrong is corrected with beleg_data.correct instead. A new reading by a program keeps the holds of the earlier one; only a person releases them.",
         "tags": [
           "beleg"
         ],
@@ -53672,7 +53735,7 @@
             "cookie": []
           }
         ],
-        "summary": "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.",
+        "summary": "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.",
         "tags": [
           "beleg_data"
         ],
@@ -54545,7 +54608,7 @@
             "cookie": []
           }
         ],
-        "summary": "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.",
+        "summary": "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. A payment the bank statement shows is booked from its Bankumsatz instead (bank_transaction.assign, or bank_transaction.clarify when it has no Beleg); warnings name an open Bankumsatz of the same amount and a period already filed.",
         "tags": [
           "buchung"
         ],
@@ -56873,7 +56936,7 @@
             "cookie": []
           }
         ],
-        "summary": "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays.",
+        "summary": "Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG) with the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays.",
         "tags": [
           "credit_note"
         ],
@@ -61335,7 +61398,7 @@
             "cookie": []
           }
         ],
-        "summary": "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64.",
+        "summary": "Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64. Stored unchanged in the Belegablage; returns its SHA-256 hash. Step 1 of 2: then put it into the inbox with beleg.deliver (pages: [hash]), which reads it. A picture is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality.",
         "tags": [
           "file"
         ],
@@ -68178,7 +68241,7 @@
             "cookie": []
           }
         ],
-        "summary": "Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one.",
+        "summary": "Only when moving from a previous program (an Umstieg): add a document exported by that program (PDF, PNG, JPEG or XML) to the Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one. To upload a new Beleg or invoice, use file.store and beleg.deliver.",
         "tags": [
           "migration"
         ],
@@ -71078,7 +71141,7 @@
             "cookie": []
           }
         ],
-        "summary": "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.",
+        "summary": "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.",
         "tags": [
           "payment"
         ],
@@ -72998,7 +73061,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold.",
+        "summary": "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.",
         "tags": [
           "question"
         ],
@@ -82084,7 +82147,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.",
+        "summary": "Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.",
         "tags": [
           "beleg"
         ],
@@ -82907,7 +82970,7 @@
             "cookie": []
           }
         ],
-        "summary": "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.",
+        "summary": "Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step.",
         "tags": [
           "case"
         ],
@@ -83647,7 +83710,7 @@
             "cookie": []
           }
         ],
-        "summary": "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.",
+        "summary": "May I run this Command? Checks, without executing it, whether a Command with this payload would execute for you now, needs a human, or is refused: your rights, the Freigaberichtlinie and the form of the payload. It does not run the Command's own checks (a closed period, a missing Beleg, a wrong amount): for these send the Command itself with dry_run: true.",
         "tags": [
           "command"
         ],
@@ -94863,7 +94926,7 @@
             "cookie": []
           }
         ],
-        "summary": "One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).",
+        "summary": "One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).",
         "tags": [
           "search"
         ],
