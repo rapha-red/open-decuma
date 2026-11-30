@@ -17,10 +17,9 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
   await page.getByRole('link', { name: 'Schlüssel erstellen' }).first().click()
   const sheet = page.getByRole('dialog', { name: 'Schlüssel erstellen' })
   await sheet.getByLabel('Bezeichnung').fill('Eigener Agent')
-  // Least privilege: what an agent's bookkeeping needs, said in words, with an expiry; more is marked.
-  await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(2)
+  // Least privilege: booking only, every class said in words, with an expiry; more is marked.
+  await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(1)
   await expect(sheet.getByRole('checkbox', { name: 'Buchen' })).toBeChecked()
-  await expect(sheet.getByRole('checkbox', { name: 'Verwaltung' })).toBeChecked()
   await expect(sheet.getByRole('checkbox', { name: 'Verwaltung' })).toHaveAccessibleDescription(/wohin Geld gezahlt wird/)
   const bis = sheet.getByLabel('Gültig bis')
   const vorschlag = await bis.inputValue()

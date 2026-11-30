@@ -17,8 +17,8 @@
   in90.setUTCDate(in90.getUTCDate() + 90)
 
   let name = $state('')
-  // What an agent that keeps the books needs; each class says below what it lets the key do.
-  let klassen = $state<Schemas['Freigabeklasse'][]>(['ledger_write', 'administration'])
+  // Least privilege (ADR 0052): booking only; every other class, administration first, is a choice.
+  let klassen = $state<Schemas['Freigabeklasse'][]>(['ledger_write'])
   let bis = $state(in90.toISOString().slice(0, 10))
   let geheim = $state<string | null>(null)
   let kopiert = $state(false)
