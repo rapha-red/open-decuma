@@ -2292,7 +2292,7 @@ impl Command for IssuerAnswerList {
         );
         let rows: Vec<Row> = sqlx::query_as(
             "select id, vorgang_id, bezug->>'issuer_name', antwort, beantwortet_am, (bezug->>'revoked_at')::timestamptz
-             from rueckfrage where art = $1 and zustand = 'beantwortet' and bezug ? 'issuer'
+             from rueckfrage where art = $1 and zustand = 'beantwortet' and jsonb_typeof(bezug->'issuer') = 'object'
              order by beantwortet_am desc, id",
         )
         .bind(QUESTION)

@@ -162,7 +162,7 @@ async fn aus_zeile(ctx: &mut Ctx, z: Zeile) -> Result<PaymentProvider, Error> {
         filed_periods: vec![],
         created_at: z.4,
     };
-    for o in unsettled(ctx, Some(p.payment_provider_id), NaiveDate::MIN, NaiveDate::MAX).await? {
+    for o in unsettled(ctx, Some(p.payment_provider_id)).await? {
         if let Some(amount) = o.linked {
             p.payouts_to_review.push(PayoutToReview {
                 bank_transaction_id: o.umsatz_id,
@@ -171,16 +171,16 @@ async fn aus_zeile(ctx: &mut Ctx, z: Zeile) -> Result<PaymentProvider, Error> {
             });
         }
     }
-    let mut tage: Vec<NaiveDate> = p.payouts_to_review.iter().map(|x| x.counted_on).collect();
-    // The customer paid before the payout: the period before may miss the payment.
-    for d in tage.clone() {
-        tage.extend(period(ctx, d).await?.and_then(|(von, _)| von.pred_opt()));
+    // No source bounds how long a provider holds a payment: every transmitted period up to the credit.
+    if let Some(last) = p.payouts_to_review.iter().map(|x| x.counted_on).max() {
+        p.filed_periods = sqlx::query_scalar(
+            "select u.meldung from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+             where u.meldungsart = 'umsatzsteuer_voranmeldung' and u.von <= $1 group by u.meldung, u.von order by u.von",
+        )
+        .bind(last)
+        .fetch_all(ctx.db())
+        .await?;
     }
-    p.filed_periods = journal::festgeschrieben(ctx, &tage)
-        .await?
-        .into_iter()
-        .map(|(m, _)| m)
-        .collect();
     Ok(p)
 }
 
@@ -197,10 +197,13 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<PaymentProvider, Er
 
 /// The provider whose payout a Bankumsatz is, if it is marked as one.
 pub(crate) async fn der_auszahlung(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option<PaymentProvider>, Error> {
-    let id: Option<Uuid> = sqlx::query_scalar("select zahlungsdienstleister_id from auszahlung where umsatz_id = $1")
-        .bind(umsatz)
-        .fetch_optional(ctx.db())
-        .await?;
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "select zahlungsdienstleister_id from auszahlung where umsatz_id = $1
+           and coalesce((select m.marked from payout_mark m where m.umsatz_id = $1 order by m.nr desc limit 1), true)",
+    )
+    .bind(umsatz)
+    .fetch_optional(ctx.db())
+    .await?;
     match id {
         Some(id) => Ok(Some(lesen(ctx, id).await?)),
         None => Ok(None),
@@ -241,75 +244,164 @@ impl Unsettled {
             return true;
         }
         let back = von <= self.credit && self.earliest.is_none_or(|e| bis >= e);
-        back && !(complete && self.contract_known)
+        // A payout linked on the day of its credit is assigned: no report settles its day (Regel 9).
+        back && !(complete && self.contract_known && self.linked.is_none())
     }
 }
 
-/// The payouts credited from `von` to `bis` without a settled day (Regel 4): not linked, or linked on
-/// the day of the credit, unless the platform is the customer. A payment recorded by hand on the day
-/// of the report (linked as it stands) is settled, except on the day of the available balance.
-pub async fn unsettled(
-    ctx: &mut Ctx,
-    provider: Option<Uuid>,
-    von: NaiveDate,
-    bis: NaiveDate,
-) -> Result<Vec<Unsettled>, Error> {
-    type Row = (
-        Uuid,
-        NaiveDate,
-        Betrag,
-        bool,
-        Option<String>,
-        Option<NaiveDate>,
-        bool,
-        Option<NaiveDate>,
-        Uuid,
-    );
+/// Istversteuerung of a Mandant that is no Kleinunternehmer on that day.
+async fn ist(ctx: &mut Ctx, tag: NaiveDate) -> Result<bool, Error> {
+    let s = regeln::status(ctx, tag).await?;
+    Ok(s.ist && !s.kleinunternehmer)
+}
+
+/// Whether the period has a day under Istversteuerung of a Mandant that is no Kleinunternehmer.
+pub async fn ist_in(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<bool, Error> {
+    Ok(ist(ctx, von).await? || ist(ctx, bis).await?)
+}
+
+/// Whether a credit may carry a payment of a day under Istversteuerung: on its day, or in the
+/// Voranmeldungszeitraum before (a change of the Besteuerungsart between both).
+async fn ist_reach(ctx: &mut Ctx, credit: NaiveDate) -> Result<bool, Error> {
+    if ist(ctx, credit).await? {
+        return Ok(true);
+    }
+    match period(ctx, credit).await?.and_then(|(von, _)| von.pred_opt()) {
+        Some(before) => ist(ctx, before).await,
+        None => Ok(false),
+    }
+}
+
+/// The payouts without a settled day (Regel 4): not linked, or linked on a day the contract does not
+/// count by the newest answer. A link of the time before the contract question to a payment recorded by
+/// hand is settled for the day of the customer's payment only.
+pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unsettled>, Error> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: Uuid,
+        credit: NaiveDate,
+        betrag: Betrag,
+        name: String,
+        provider: Uuid,
+        contract: Option<String>,
+        links: i64,
+        by_hand: bool,
+        old_day: Option<String>,
+        days: Vec<NaiveDate>,
+        advance: bool,
+        advance_paid_on: Option<NaiveDate>,
+        basis: Option<String>,
+        basis_paid_on: Option<NaiveDate>,
+        basis_stated: Option<NaiveDate>,
+    }
     let rows: Vec<Row> = sqlx::query_as(
-        "select u.id, u.buchungstag, u.betrag, l.n > 0, c.contract, l.earliest, v.umsatz_id is not null, v.customer_paid_on, p.id
+        "select u.id, u.buchungstag as credit, u.betrag, p.name, p.id as provider, p.vereinnahmung as old_day,
+           coalesce((select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1),
+             case when p.vereinnahmung = 'customer_payment' then 'collects' end) as contract,
+           l.links, l.by_hand, l.days, v.umsatz_id is not null as advance, v.customer_paid_on as advance_paid_on,
+           k.contract as basis, k.customer_paid_on as basis_paid_on, k.stated as basis_stated
          from auszahlung a join bankumsatz u on u.id = a.umsatz_id
          join zahlungsdienstleister p on p.id = a.zahlungsdienstleister_id
-         left join lateral (select coalesce(
-             (select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1),
-             case when p.vereinnahmung = 'customer_payment' then 'collects' end) as contract) c on true
          left join lateral (select x.umsatz_id, x.customer_paid_on from payout_advance x where x.umsatz_id = u.id order by x.nr desc limit 1) v on true
-         cross join lateral (select count(*) as n,
-             (select min(least(b.datum, (select (d.felder->'leistungsdatum'->>'wert')::date from buchung_beleg g join belegdaten d on d.beleg_id = g.beleg_id
-                  where g.buchung_id = b.id order by d.nr desc limit 1)))
-                from zuordnung q join zahlung z on z.buchung_id = q.buchung_id join buchung b on b.id = z.posten_id
-                where q.umsatz_id = u.id and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = q.id)) as earliest,
-             coalesce(bool_or(exists(select 1 from zahlung z where z.buchung_id = o.buchung_id and z.weg = 'payment_provider')), false) as settled,
-             coalesce(bool_and(not o.eigene_buchung), false) as by_hand
-           from zuordnung o where o.umsatz_id = u.id
+         left join lateral (select x.contract, x.customer_paid_on, x.stated from payout_basis x where x.umsatz_id = u.id order by x.nr desc limit 1) k on true
+         cross join lateral (select count(*) as links,
+             coalesce(bool_and(not o.eigene_buchung), false) as by_hand,
+             coalesce(array_agg(z.datum) filter (where z.weg = 'payment_provider'), '{}') as days
+           from zuordnung o left join zahlung z on z.buchung_id = o.buchung_id
+           where o.umsatz_id = u.id
              and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)
              and not exists (select 1 from buchung s where s.storno_von = o.buchung_id)) l
-         where u.buchungstag between $1 and $2
-           and ($3::uuid is null or p.id = $3)
-           and c.contract is distinct from 'platform_is_customer'
-           and not l.settled and not (l.by_hand and p.vereinnahmung is distinct from 'available_balance')
+         where ($1::uuid is null or p.id = $1)
+           and coalesce((select m.marked from payout_mark m where m.umsatz_id = u.id order by m.nr desc limit 1), true)
          order by u.buchungstag, u.id",
     )
-    .bind(von.max(NaiveDate::from_ymd_opt(1, 1, 1).unwrap_or(von)))
-    .bind(bis.min(NaiveDate::from_ymd_opt(9999, 12, 31).unwrap_or(bis)))
     .bind(provider)
     .fetch_all(ctx.db())
     .await?;
     let mut out = vec![];
-    for (umsatz_id, credit, betrag, linked, contract, earliest, advance, customer_paid_on, provider) in rows {
-        if regeln::status(ctx, credit).await?.ist {
+    for r in rows {
+        if !ist_reach(ctx, r.credit).await? {
+            continue;
+        }
+        let contract = r.contract.as_deref().and_then(ProviderContract::aus);
+        let platform = contract == Some(ProviderContract::PlatformIsCustomer);
+        let mut settled = match (r.links > 0, r.days.is_empty()) {
+            (false, _) => platform,
+            (true, true) => platform || r.by_hand && r.old_day.as_deref() == Some("customer_payment"),
+            (true, false) => true,
+        };
+        // Linked with days: each is the one the newest answer gives.
+        for day in &r.days {
+            let customer_paid_on = r.basis_paid_on.or(r.basis_stated.is_none().then_some(*day));
+            let same = match customer_paid_on {
+                Some(d) => same_period(ctx, r.credit, d).await?,
+                None => false,
+            };
+            let days = PayoutDays {
+                credit: r.credit,
+                customer_paid_on,
+                // A stated day assesses the contract of its time.
+                stated: r.basis_stated.filter(|_| r.basis == r.contract),
+                same_period: same,
+            };
+            settled &= receipt_day(&r.name, contract, true, days).is_ok_and(|d| d == *day);
+        }
+        if !settled {
             out.push(Unsettled {
-                umsatz_id,
-                credit,
-                linked: linked.then_some(betrag),
+                umsatz_id: r.id,
+                credit: r.credit,
+                linked: (r.links > 0).then_some(r.betrag),
                 contract_known: contract.is_some(),
-                earliest: earliest.filter(|_| linked),
+                // No day of an order is recorded, and a customer may pay with the order (Regel 9).
+                earliest: None,
                 // The customer's payment for a bought claim may come after its price (Regel 3).
-                advance: (advance || contract.as_deref() == Some("buys_claim")).then_some(Advance { customer_paid_on }),
-                payment_provider_id: provider,
+                advance: (r.advance || contract == Some(ProviderContract::BuysClaim)).then_some(Advance {
+                    customer_paid_on: r.advance_paid_on,
+                }),
+                payment_provider_id: r.provider,
             });
         }
     }
     Ok(out)
+}
+
+/// Records what a link of a payout rests on.
+pub(crate) async fn basis(
+    ctx: &mut Ctx,
+    p: &PaymentProvider,
+    umsatz: Uuid,
+    customer_paid_on: Option<NaiveDate>,
+    stated: Option<NaiveDate>,
+) -> Result<(), Error> {
+    sqlx::query(
+        "insert into payout_basis (mandant_id, id, umsatz_id, contract, customer_paid_on, stated, recorded_at)
+         values ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(umsatz)
+    .bind(p.contract.map(ProviderContract::as_str))
+    .bind(customer_paid_on)
+    .bind(stated)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// Under Istversteuerung a marked payout is linked with the day of its payments (posten with
+/// customer_paid_on, or provider_payments), never by a payment recorded by bank, a capture or "kein Beleg":
+/// those count on the day of the credit. A platform that is the customer pays with the credit.
+pub(crate) async fn refuse_credit_day(ctx: &mut Ctx, p: &PaymentProvider, credit: NaiveDate) -> Result<(), Error> {
+    if p.contract == Some(ProviderContract::PlatformIsCustomer) || !ist_reach(ctx, credit).await? {
+        return Ok(());
+    }
+    Err(validation(
+        format!("this credit is a payout of {}: its payments count on the day they arrived there, which this way does not take", p.name),
+        format!("Diese Gutschrift ist eine Auszahlung von {}: Die Zahlungen zählen an dem Tag, an dem sie dort eingegangen sind; auf diesem Weg lässt er sich nicht angeben.", p.name),
+    )
+    .next("Capture the invoice as noch_offen, then link the payout to its Posten with customer_paid_on, or record each payment (payment.record, weg payment_provider) and link with provider_payments. Not a payout: a person unmarks it (bank_transaction.unmark_payout).")
+    .next_de("Erfasse die Rechnung als noch offen und ordne die Auszahlung dann ihrem Posten mit dem Tag aus dem Bericht zu. Ist es keine Auszahlung, nimm die Markierung zurück."))
 }
 
 /// The providers that collect or whose contract is open, and whether their customer payments from
@@ -320,8 +412,8 @@ pub async fn payments_complete(
     bis: NaiveDate,
 ) -> Result<Vec<(Uuid, String, bool)>, Error> {
     Ok(sqlx::query_as(
-        "select p.id, p.name, exists(select 1 from provider_payments_confirmed k
-             where k.zahlungsdienstleister_id = p.id and k.von <= $1 and k.bis >= $2)
+        "select p.id, p.name, coalesce((select k.complete and k.von <= $1 and k.bis >= $2 from provider_payments_confirmed k
+             where k.zahlungsdienstleister_id = p.id and k.von <= $2 and k.bis >= $1 order by k.nr desc limit 1), false)
          from zahlungsdienstleister p
          where (select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1)
            is distinct from 'platform_is_customer'
@@ -400,16 +492,26 @@ pub fn receipt_day(
             .next("Take the day from the contract and the provider's statement; a person gives it as receipt_day (bank_transaction.assign).")
             .next_de("Nimm den Tag aus dem Vertrag und der Abrechnung und gib ihn an."))
     };
+    let outside = || {
+        Err(validation(
+            "the stated day lies after the payout and the customer's payment",
+            "Der angegebene Tag liegt nach der Auszahlung und der Zahlung des Kunden.",
+        )
+        .next("Give a day no later than the payout (bought claim, advance: no later than the customer's payment, with customer_paid_on).")
+        .next_de("Gib einen Tag an, der nicht nach der Auszahlung oder der Zahlung des Kunden liegt."))
+    };
+    let between = |day: NaiveDate, last: NaiveDate| if day <= last { Ok(day) } else { outside() };
     match (contract, d.customer_paid_on) {
         _ if !ist => Ok(d.customer_paid_on.unwrap_or(d.credit)),
-        (Some(PlatformIsCustomer), _) => Ok(d.stated.unwrap_or(d.credit)),
+        (Some(PlatformIsCustomer), _) => between(d.stated.unwrap_or(d.credit), d.credit),
         (_, Some(paid)) if d.same_period => Ok(paid),
         (Some(Collects), Some(paid)) if paid <= d.credit => Ok(paid),
-        (Some(Collects), Some(_)) => match d.stated {
-            Some(day) => Ok(day),
+        (Some(Collects), Some(paid)) => match d.stated {
+            Some(day) if (d.credit..=paid).contains(&day) => Ok(day),
+            Some(_) => outside(),
             None => ask_day(
-                "the payout was credited in an earlier Voranmeldungszeitraum than the customer's payment arrived at the provider (an advance); which day counts as the receipt is not determined",
-                format!("Die Auszahlung von {provider} kam in einem früheren Voranmeldungszeitraum als die Zahlung des Kunden beim Anbieter (Vorschuss). Welcher Tag zählt, steht nicht fest."),
+                "the payout was credited in an earlier Voranmeldungszeitraum than the customer's payment arrived at the provider (an advance): state the day of receipt",
+                format!("Die Auszahlung von {provider} kam in einem früheren Voranmeldungszeitraum als die Zahlung des Kunden beim Anbieter (Vorschuss). Gib den Tag der Vereinnahmung an."),
             ),
         },
         (Some(Collects), None) => Err(validation(
@@ -418,11 +520,11 @@ pub fn receipt_day(
         )
         .next("Give customer_paid_on, the day of the provider's report, with the link; payments of several days: record each one (payment.record, weg payment_provider), then link the payout to them (bank_transaction.assign with provider_payments).")
         .next_de("Gib den Tag aus dem Bericht des Anbieters an. Enthält die Auszahlung Zahlungen mehrerer Tage, erfasse jede mit ihrem Tag und ordne die Auszahlung ihnen zu.")),
-        (Some(BuysClaim), _) => match d.stated {
-            Some(day) => Ok(day),
+        (Some(BuysClaim), paid) => match d.stated {
+            Some(day) => between(day, paid.map_or(d.credit, |p| p.max(d.credit))),
             None => ask_day(
-                "the provider buys the claim; whether the purchase price or the customer's payment counts as the receipt is not determined when they lie in different Voranmeldungszeiträume",
-                format!("{provider} kauft deine Forderungen. Ob der Kaufpreis oder die Zahlung des Kunden als Vereinnahmung zählt, steht nicht fest, wenn sie in verschiedenen Voranmeldungszeiträumen liegen. Für noch nicht erbrachte Leistungen nennt Abschnitt 13.1 Abs. 4 und 5 UStAE die Zahlung des Kunden."),
+                "the provider buys the claim; the purchase price and the customer's payment lie in different Voranmeldungszeiträume: state the day of receipt",
+                format!("{provider} kauft deine Forderungen. Liegen Kaufpreis und Zahlung des Kunden in verschiedenen Voranmeldungszeiträumen, gib den Tag der Vereinnahmung an. Für noch nicht erbrachte Leistungen nennt Abschnitt 13.1 Abs. 4 und 5 UStAE die Zahlung des Kunden."),
             ),
         },
         (None, _) => Err(validation(
@@ -455,9 +557,9 @@ pub(crate) async fn payout_day(
             "Der Tag liegt in der Zukunft.",
         ));
     }
-    let ist = regeln::status(ctx, credit).await?.ist
+    let ist = ist_reach(ctx, credit).await?
         || match customer_paid_on {
-            Some(d) => regeln::status(ctx, d).await?.ist,
+            Some(d) => self::ist(ctx, d).await?,
             None => false,
         };
     let same_period = match customer_paid_on {
@@ -599,7 +701,7 @@ pub(crate) async fn payment_konto(ctx: &mut Ctx, id: Option<Uuid>, tag: NaiveDat
             "Der Tag liegt in der Zukunft.",
         ));
     }
-    if regeln::status(ctx, tag).await?.ist && p.contract != Some(ProviderContract::Collects) {
+    if ist(ctx, tag).await? && p.contract != Some(ProviderContract::Collects) {
         return Err(validation(
             format!("a payment is recorded on the day it arrived at {} only when the provider collects for you", p.name),
             format!("Den Tag des Eingangs bei {} erfasst du nur, wenn der Anbieter für dich einzieht.", p.name),
@@ -932,6 +1034,63 @@ pub struct PayoutMarked {
     pub question_id: Option<Uuid>,
 }
 
+async fn mark(ctx: &mut Ctx, umsatz: Uuid, marked: bool) -> Result<(), Error> {
+    sqlx::query("insert into payout_mark (mandant_id, id, umsatz_id, marked, recorded_at, actor) values ($1, $2, $3, $4, $5, $6)")
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(umsatz)
+        .bind(marked)
+        .bind(ctx.now)
+        .bind(crate::actor_json(ctx)?)
+        .execute(ctx.db())
+        .await?;
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UnmarkPayload {
+    pub bank_transaction_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PayoutUnmarked {
+    pub bank_transaction_id: Uuid,
+}
+
+pub struct UnmarkPayout;
+
+impl Command for UnmarkPayout {
+    const NAME: &'static str = "bank_transaction.unmark_payout";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
+        "without the mark the credit counts on its own day",
+        "ohne die Markierung zählt die Gutschrift an ihrem eigenen Tag.",
+    ));
+    const DESCRIPTION: &'static str = "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = UnmarkPayload;
+    type Output = PayoutUnmarked;
+    async fn handle(p: UnmarkPayload, ctx: &mut Ctx) -> Result<PayoutUnmarked, Error> {
+        if der_auszahlung(ctx, p.bank_transaction_id).await?.is_none() {
+            return Err(not_found("payout", "Diese Auszahlung"));
+        }
+        let l = crate::abgleich::lage(ctx).await?;
+        if !l.zugeordnet(p.bank_transaction_id).is_zero() {
+            return Err(validation(
+                "this Bankumsatz is linked; undo that link first",
+                "Dieser Bankumsatz ist zugeordnet; löse die Zuordnung zuerst.",
+            )
+            .next("bank_transaction.unassign")
+            .next_de("Zuordnung lösen"));
+        }
+        mark(ctx, p.bank_transaction_id, false).await?;
+        Ok(PayoutUnmarked {
+            bank_transaction_id: p.bank_transaction_id,
+        })
+    }
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConfirmPaymentsPayload {
@@ -939,10 +1098,14 @@ pub struct ConfirmPaymentsPayload {
     /// The first and the last day of the period (a Voranmeldungszeitraum or several).
     pub from: NaiveDate,
     pub to: NaiveDate,
+    /// false takes an earlier statement about these days back; default true.
+    #[serde(default)]
+    pub complete: Option<bool>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct PaymentsConfirmed {
+    pub complete: bool,
     pub payment_provider_id: Uuid,
     pub from: NaiveDate,
     pub to: NaiveDate,
@@ -971,8 +1134,8 @@ impl Command for ConfirmPayments {
             ));
         }
         sqlx::query(
-            "insert into provider_payments_confirmed (mandant_id, id, zahlungsdienstleister_id, von, bis, confirmed_at, actor)
-             values ($1, $2, $3, $4, $5, $6, $7)",
+            "insert into provider_payments_confirmed (mandant_id, id, zahlungsdienstleister_id, von, bis, confirmed_at, actor, complete)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
@@ -981,9 +1144,11 @@ impl Command for ConfirmPayments {
         .bind(p.to)
         .bind(ctx.now)
         .bind(crate::actor_json(ctx)?)
+        .bind(p.complete.unwrap_or(true))
         .execute(ctx.db())
         .await?;
         Ok(PaymentsConfirmed {
+            complete: p.complete.unwrap_or(true),
             payment_provider_id: p.payment_provider_id,
             from: p.from,
             to: p.to,
@@ -1023,6 +1188,20 @@ impl Command for MarkPayout {
                     format!("Dieser Bankumsatz ist schon als Auszahlung von {} markiert.", a.name),
                 ));
             }
+        } else if let Some(before) =
+            sqlx::query_scalar::<_, Uuid>("select zahlungsdienstleister_id from auszahlung where umsatz_id = $1")
+                .bind(u.umsatz_id)
+                .fetch_optional(ctx.db())
+                .await?
+        {
+            // Unmarked before: the mark of the same provider counts again.
+            if before != pr.payment_provider_id {
+                return Err(validation(
+                    "this Bankumsatz was marked as a payout of another provider before",
+                    "Dieser Bankumsatz war schon als Auszahlung eines anderen Zahlungsdienstleisters markiert.",
+                ));
+            }
+            mark(ctx, u.umsatz_id, true).await?;
         } else {
             sqlx::query("insert into auszahlung (mandant_id, id, umsatz_id, zahlungsdienstleister_id, erfasst_am) values ($1, $2, $3, $4, $5)")
                 .bind(ctx.target.id())
@@ -1043,7 +1222,7 @@ impl Command for MarkPayout {
                 .execute(ctx.db())
                 .await?;
         }
-        let ist = regeln::status(ctx, u.buchungstag).await?.ist;
+        let ist = ist_reach(ctx, u.buchungstag).await?;
         let question: Option<Uuid> = sqlx::query_scalar(
             "select id from rueckfrage where art = $1 and zustand = 'offen' and bezug->>'payment_provider_id' = $2 limit 1",
         )

@@ -1722,14 +1722,7 @@ impl Command for Freigeben {
                 "Steuernummer in Konto > Unternehmen eintragen",
             ));
         }
-        if let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) {
-            return Err(conflict(
-                format!("a check of the Formulardefinition fails: {}", pr.text),
-                format!("Eine Prüfung der Formulardefinition schlägt fehl: {}", pr.text),
-                "Correct the Buchungen behind the Kennzahl, then release.",
-                "Buchungen hinter der Kennzahl korrigieren, dann freigeben",
-            ));
-        }
+        checks_pass(&s)?;
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
@@ -1879,6 +1872,54 @@ pub struct Uebermittelt {
     pub eingabeblatt: EingabeblattAusgabe,
 }
 
+/// The checks hold the Freigabe, and the Übermittlung of a Freigabe given before one opened: an open
+/// question changes no value, so the hash alone does not see it.
+fn checks_pass(s: &Stand) -> Result<(), Error> {
+    let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) else {
+        return Ok(());
+    };
+    // These ask for a fact, not for a Buchung behind a value.
+    let code = pr.code.split(':').next().unwrap_or_default();
+    if [
+        "payout_receipt_day",
+        crate::formular::CONTRACT_OPEN,
+        "provider_payments_unconfirmed",
+    ]
+    .contains(&code)
+    {
+        return Err(conflict(
+            pr.text.clone(),
+            pr.text.clone(),
+            "Give what the check asks for, then go on.",
+            "Das Verlangte angeben, dann weiter",
+        ));
+    }
+    Err(conflict(
+        format!("a check of the Formulardefinition fails: {}", pr.text),
+        format!("Eine Prüfung der Formulardefinition schlägt fehl: {}", pr.text),
+        "Correct the Buchungen behind the Kennzahl, then release.",
+        "Buchungen hinter der Kennzahl korrigieren, dann freigeben",
+    ))
+}
+
+/// The Freigabe an Übermittlung acts on: valid for the values, and no check opened since.
+fn valid_release(s: &Stand) -> Result<crate::FreigabeRow, Error> {
+    let f = match (&s.freigabe, s.freigabe_zustand) {
+        (Some(f), Some("gueltig")) => f.clone(),
+        (Some(_), Some("verfallen")) => return Err(verfallen()),
+        _ => {
+            return Err(conflict(
+                "this Meldung has no valid Freigabe",
+                "Diese Meldung hat keine gültige Freigabe.",
+                "Release the Meldung first.",
+                "erst freigeben",
+            ));
+        }
+    };
+    checks_pass(s)?;
+    Ok(f)
+}
+
 fn verfallen() -> Error {
     conflict(
         "a value changed since the Freigabe; the Freigabe verfiel and the input sheet is outdated",
@@ -2006,18 +2047,7 @@ impl Command for Uebermitteln {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        let f = match (&s.freigabe, s.freigabe_zustand) {
-            (Some(f), Some("gueltig")) => f.clone(),
-            (Some(_), Some("verfallen")) => return Err(verfallen()),
-            _ => {
-                return Err(conflict(
-                    "this Meldung has no valid Freigabe",
-                    "Diese Meldung hat keine gültige Freigabe.",
-                    "Release the Meldung first.",
-                    "erst freigeben",
-                ));
-            }
-        };
+        let f = valid_release(&s)?;
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
         weg.pruefen(&f.stand).await.map_err(|g| {
@@ -2098,17 +2128,7 @@ impl Command for Vermerken {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        let Some(f) = &s.freigabe else {
-            return Err(conflict(
-                "this Meldung has no Freigabe",
-                "Diese Meldung ist nicht freigegeben.",
-                "Release the Meldung first.",
-                "erst freigeben",
-            ));
-        };
-        if s.freigabe_zustand != Some("gueltig") {
-            return Err(verfallen());
-        }
+        let f = valid_release(&s)?;
         let u = crate::uebermittlung(ctx, f.id)
             .await?
             .filter(|u| u.zustand == "begonnen")

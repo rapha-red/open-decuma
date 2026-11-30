@@ -1725,6 +1725,7 @@ async fn an_posten(
             let gesamt = teile.iter().map(|(_, b)| *b).sum();
             let id = crate::zahlungsdienstleister::book_payout(ctx, a, u, &konto, gesamt, extra).await?;
             verknuepfen(ctx, u, id, true).await?;
+            crate::zahlungsdienstleister::basis(ctx, a, u.umsatz_id, customer_paid_on, receipt_day).await?;
             link(ctx, u, g.buchung_id, Betrag::ZERO, true).await?;
             id
         }
@@ -1915,6 +1916,9 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         .next("Mark the credit as a payout first (bank_transaction.mark_payout).")
         .next_de("Markiere die Gutschrift zuerst als Auszahlung."));
     }
+    if let (Some(a), true) = (&anbieter, p.erfassung.is_some() || p.zahlung_buchung_id.is_some()) {
+        crate::zahlungsdienstleister::refuse_credit_day(ctx, a, u.buchungstag).await?;
+    }
     if let Some(ids) = &p.posten {
         return an_posten(ctx, &l, &u, ids, p.differenz, tage).await;
     }
@@ -1948,6 +1952,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         });
         let id = crate::zahlungsdienstleister::book_payout(ctx, a, &u, &konto, gesamt, extra).await?;
         verknuepfen(ctx, &u, id, true).await?;
+        crate::zahlungsdienstleister::basis(ctx, a, u.umsatz_id, None, None).await?;
         for b in ids {
             link(ctx, &u, *b, Betrag::ZERO, false).await?;
         }
@@ -1960,10 +1965,6 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             posten: vec![],
             difference,
         });
-    }
-    // A capture paid by bank counts on the day of the credit: not for a payout under Istversteuerung.
-    if let (Some(a), true) = (&anbieter, p.erfassung.is_some()) {
-        crate::zahlungsdienstleister::payout_day(ctx, a, u.buchungstag, None, None).await?;
     }
     if let Some(lauf) = p.fixkosten_lauf_id {
         let id = mit_fixkosten(ctx, &u, konto, lauf, false).await?;
@@ -2493,6 +2494,9 @@ impl Command for Klaeren {
                 id
             }
             Antwort::KeinBeleg => {
+                if let Some(a) = crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await? {
+                    crate::zahlungsdienstleister::refuse_credit_day(ctx, &a, u.buchungstag).await?;
+                }
                 let kategorie = p.kategorie.clone().ok_or_else(|| {
                     validation("kein_beleg needs a kategorie", "Kein Beleg braucht eine Kategorie.")
                         .next("Choose a Kategorie from category.list.")

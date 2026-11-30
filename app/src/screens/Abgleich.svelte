@@ -112,6 +112,19 @@
     }
   }
 
+  async function unmark() {
+    busy = true
+    error = null
+    try {
+      await command('bank_transaction.unmark_payout', { bank_transaction_id: umsatzId })
+      await laden()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+  }
+
   let loesenFrage = $state(false)
   let begruendung = $state('')
   async function loesen() {
@@ -328,6 +341,8 @@
         {/if}
       </section>
     {/if}
+
+    {#if a.payout && !zugeordnet.length}<p><button type="button" class="btn small" disabled={busy} onclick={unmark} data-testid="unmark-payout">{t('abgleich.payout.unmark', { name: a.payout.name })}</button></p>{/if}
 
     <Warnungen {warnungen} />
     <Refusal {error} />

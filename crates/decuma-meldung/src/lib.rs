@@ -498,22 +498,21 @@ pub(crate) async fn berechnen(
     {
         use decuma_buchhaltung::zahlungsdienstleister as zd;
         let providers = zd::payments_complete(ctx, z.von, z.bis).await?;
-        if !providers.is_empty()
-            && !zd::filed(ctx, z.von, z.bis).await?
-            && (regeln::status(ctx, z.von).await?.ist || regeln::status(ctx, z.bis).await?.ist)
-        {
-            for o in zd::unsettled(ctx, None, NaiveDate::MIN, NaiveDate::MAX).await? {
+        if !providers.is_empty() && !zd::filed(ctx, z.von, z.bis).await? && zd::ist_in(ctx, z.von, z.bis).await? {
+            for o in zd::unsettled(ctx, None).await? {
                 let complete = providers.iter().any(|p| p.0 == o.payment_provider_id && p.2);
                 if o.holds(z.von, z.bis, complete) {
-                    ergebnis
-                        .pruefungen
-                        .push(formular::payout_open(ctx.sprache, o.credit, o.contract_known));
+                    ergebnis.pruefungen.push(formular::payout_open(
+                        ctx.sprache,
+                        o.credit,
+                        (!o.contract_known).then_some(o.payment_provider_id),
+                    ));
                 }
             }
-            for (_, name, _) in providers.iter().filter(|p| !p.2) {
+            for (id, name, _) in providers.iter().filter(|p| !p.2) {
                 ergebnis
                     .pruefungen
-                    .push(formular::provider_payments_unconfirmed(ctx.sprache, name));
+                    .push(formular::provider_payments_unconfirmed(ctx.sprache, *id, name));
             }
         }
     }

@@ -799,11 +799,12 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
 /// contract is open, or the day each payment arrived at the provider is missing (kb
 /// umsatzsteuer/soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister und
 /// Marktplätze", Regel 4; catalog ustva-ist-013).
-pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool) -> Pruefung {
+/// `contract_of`: the provider whose contract is open.
+pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_of: Option<Uuid>) -> Pruefung {
     let d = credit.format("%d.%m.%Y");
-    let (code, text) = if contract_known {
-        (
-            "payout_receipt_day",
+    let (code, text) = match contract_of {
+        None => (
+            "payout_receipt_day".to_string(),
             match sp {
                 Sprache::De => format!(
                     "Bei der Auszahlung vom {d} fehlt der Tag, an dem die Zahlungen beim Anbieter eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
@@ -812,19 +813,18 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool) -> Prue
                     "The payout of {d} lacks the day its payments arrived at the provider. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
                 ),
             },
-        )
-    } else {
-        (
-            CONTRACT_OPEN,
+        ),
+        Some(id) => (
+            format!("{CONTRACT_OPEN}:{id}"),
             match sp {
                 Sprache::De => format!(
-                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit dem Zahlungsdienstleister sagt. Davon hängt der Zeitraum ab. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
+                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit dem Zahlungsdienstleister sagt. Davon hängt der Zeitraum ab. Beantworte die Frage zum Vertrag (payment_provider.set_contract); bis dahin ist keine Freigabe möglich."
                 ),
                 Sprache::En => format!(
-                    "For the payout of {d}, what the contract with the payment provider says is open; it decides the period. A person answers the question in the inbox (payment_provider.set_contract); until then no Freigabe is possible."
+                    "For the payout of {d}, what the contract with the payment provider says is open; it decides the period. A person answers it (payment_provider.set_contract); until then no Freigabe is possible."
                 ),
             },
-        )
+        ),
     };
     Pruefung {
         code: code.into(),
@@ -836,9 +836,9 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool) -> Prue
 
 /// Before each Voranmeldung under Istversteuerung with a payment provider: the provider's report of the
 /// period, or a person's word that every customer payment of it is recorded (Regel 9).
-pub fn provider_payments_unconfirmed(sp: Sprache, name: &str) -> Pruefung {
+pub fn provider_payments_unconfirmed(sp: Sprache, id: Uuid, name: &str) -> Pruefung {
     Pruefung {
-        code: "provider_payments_unconfirmed".into(),
+        code: format!("provider_payments_unconfirmed:{id}"),
         kennzahl: None,
         ok: false,
         text: match sp {

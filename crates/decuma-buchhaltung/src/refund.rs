@@ -126,11 +126,12 @@ pub(crate) async fn candidates(ctx: &mut Ctx, l: &Lage, u: &Bankumsatz) -> Resul
     if u.betrag <= Betrag::ZERO || !l.zugeordnet(u.umsatz_id).is_zero() {
         return Ok(out);
     }
+    let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     let same = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if !a.trim().is_empty() && a.trim().eq_ignore_ascii_case(b.trim()));
     for v in l
         .umsaetze
         .iter()
-        .filter(|v| v.betrag < Betrag::ZERO && v.buchungstag <= u.buchungstag)
+        .filter(|v| v.betrag < Betrag::ZERO && v.buchungstag <= u.buchungstag && !hidden.contains_key(&v.umsatz_id))
         .filter(|v| same(&u.iban, &v.iban) || same(&u.name, &v.name))
     {
         if let Some(p) = payment(ctx, l, v.umsatz_id).await?
@@ -197,7 +198,9 @@ pub(crate) async fn book(
             "Eine Erstattung ist eine Gutschrift.",
         ));
     }
-    let p = match of {
+    // A payroll line hidden from the caller is refused as one that is no payment (ADR 0040).
+    let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let p = match of.filter(|id| !hidden.contains_key(id)) {
         Some(of) => payment(ctx, l, of).await?.map(|p| (of, p)),
         None => None,
     };

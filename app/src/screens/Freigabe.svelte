@@ -5,7 +5,7 @@
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
-  import { command, ohneBefehle, query } from '../lib/api'
+  import { command, ohneBefehle } from '../lib/api'
   import { app, berater } from '../lib/app.svelte'
   import Pruefvermerk from '../lib/Pruefvermerk.svelte'
   import { seg } from '../lib/router.svelte'
@@ -81,14 +81,12 @@
     }
   }
 
-  // Payments through providers (Istversteuerung): the person confirms the period is complete by their reports.
-  async function zahlungenBestaetigen() {
+  // Payments through providers (Istversteuerung): the contract, or that the period is complete by the report.
+  async function anbieterSetzen(f: () => Promise<unknown>) {
     busy = true
     error = null
     try {
-      const p = (await query('payment_provider.list', {})).rows
-      for (const r of p.filter((x) => x.contract !== 'platform_is_customer' && fehlgeschlagen.some((f) => f.code === 'provider_payments_unconfirmed' && f.text.includes(x.name))))
-        await command('payment_provider.confirm_payments', { payment_provider_id: r.payment_provider_id, from: m!.period.von, to: m!.period.bis })
+      await f()
       await laden()
     } catch (e) {
       error = e
@@ -209,7 +207,14 @@
         <h2 class="label"><span class="term" use:tip={t('fr.pruefungen.tip')}>{t('fr.pruefungen')}</span></h2>
         {#if fehlgeschlagen.length}
           <ul class="plain">{#each fehlgeschlagen as p, i (i)}<li class="status attn">{p.text}</li>{/each}</ul>
-          {#if fehlgeschlagen.some((p) => p.code === 'provider_payments_unconfirmed')}<div class="actions left"><button type="button" class="btn" disabled={busy} onclick={zahlungenBestaetigen} data-testid="provider-payments">{t('fr.provider_payments')}</button></div>{/if}
+          {#each fehlgeschlagen.filter((p) => p.code.startsWith('payment_provider_contract:')).map((p) => p.code.split(':')[1]).filter((x, i, l) => l.indexOf(x) === i) as anbieter (anbieter)}
+            <div class="actions left" data-testid="provider-contract">{#each ['collects', 'buys_claim', 'platform_is_customer'] as const as c (c)}<button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_contract', { payment_provider_id: anbieter, contract: c }))}>{t(`fr.contract.${c}`)}</button>{/each}</div>
+          {/each}
+          {#if !fehlgeschlagen.some((p) => p.code === 'payout_receipt_day')}
+            {#each fehlgeschlagen.filter((p) => p.code.startsWith('provider_payments_unconfirmed:')) as p (p.code)}
+              <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.confirm_payments', { payment_provider_id: p.code.split(':')[1], from: m!.period.von, to: m!.period.bis }))} data-testid="provider-payments">{t('fr.provider_payments')}</button></div>
+            {/each}
+          {/if}
         {:else}
           <p class="status an">{t('fr.pruefungen.ok', { n: m.checks.length })}</p>
         {/if}

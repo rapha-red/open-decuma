@@ -199,6 +199,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Zahlungsdienstleister angelegt",
     ),
     (
+        "bank_transaction.unmark_payout",
+        "Mark as payout taken back",
+        "Markierung als Auszahlung zurückgenommen",
+    ),
+    (
         "payment_provider.confirm_payments",
         "Customer payments of a period confirmed",
         "Kundenzahlungen eines Zeitraums bestätigt",

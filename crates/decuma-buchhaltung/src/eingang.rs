@@ -3371,6 +3371,19 @@ impl Command for OhneBuchungErledigen {
                 "Beim Grund sonstiges sagt eine Notiz, warum.",
             ));
         }
+        let contract: bool = sqlx::query_scalar(
+            "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'offen')",
+        )
+        .bind(p.vorgang_id)
+        .bind(crate::zahlungsdienstleister::CONTRACT_QUESTION)
+        .fetch_one(ctx.db())
+        .await?;
+        if contract {
+            return Err(Error::new(Code::Conflict, "the question about the contract with a payment provider is answered, not closed")
+                .de("Die Frage zum Vertrag mit einem Zahlungsdienstleister wird beantwortet, nicht geschlossen.")
+                .next("A person answers it (question.answer or payment_provider.set_contract); a credit that is no payout is unmarked (bank_transaction.unmark_payout).")
+                .next_de("Beantworte die Frage, oder nimm die Markierung als Auszahlung zurück."));
+        }
         let g = json(&grund)?;
         erledigen(ctx, p.vorgang_id, g.as_str().unwrap_or_default(), notiz).await?;
         Ok(VorgangZustand {
