@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Konto > Automatisierung > Schnittstellen: tabs for the API-Schlüssel, the webhooks (outbound and
+  // Konto > API & Agenten (Automatisierung > Schnittstellen): tabs for the API-Schlüssel, the guided
+  // page that connects an agent, the webhooks (outbound and
   // the inbound address), the Ereignisse with their deliveries, and how to connect CLI and MCP.
   // Technical lists: no export menu.
   import { reiter } from '../lib/reiter'
@@ -12,11 +13,12 @@
   import { begriff } from '../lib/begriff'
   import Table, { type Col } from '../lib/Table.svelte'
   import Schluessel from './Schluessel.svelte'
+  import Agent from './Agent.svelte'
   import Webhooks from './Webhooks.svelte'
   import { query, type Schemas } from '../lib/api'
 
   const s = $derived(seg())
-  const TABS = ['schluessel', 'webhooks', 'ereignisse', 'cli']
+  const TABS = ['schluessel', 'agent', 'webhooks', 'ereignisse', 'cli']
   const tab = $derived(TABS.includes(s[3]) ? s[3] : 'schluessel')
   const STATUS = ['zugestellt', 'fehlgeschlagen', 'offen', 'ohne_webhook']
   const cols: Col<Schemas['Ereigniszeile']>[] = [
@@ -46,7 +48,9 @@
 <nav class="tabs sub" use:reiter aria-label={t('schnittstellen.titel')}>
   {#each TABS as k (k)}<a href={`#/konto/automatisierung/schnittstellen/${k}`} aria-current={tab === k ? 'page' : undefined} use:tip={t(`schnittstellen.tab.${k}.tip` as Key)}>{t(`schnittstellen.tab.${k}` as Key)}</a>{/each}
 </nav>
-{#if tab === 'webhooks'}
+{#if tab === 'agent'}
+  <Agent />
+{:else if tab === 'webhooks'}
   <Webhooks />
 {:else if tab === 'ereignisse'}
   <p class="lead">{t('ereignis.lead')}</p>

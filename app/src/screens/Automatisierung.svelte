@@ -61,7 +61,7 @@
   const policyNeu = () => query('approval_policy.table', {}).then((x) => (tabelle = x), () => {})
   policyNeu()
   const allein = $derived(tabelle ? tabelle.rows.flatMap((z) => Object.values(z.cells)).filter((c) => c.entscheidung === 'darf_allein').length : 0)
-  const TABS = ['schluessel', 'webhooks', 'ereignisse', 'cli']
+  const TABS = ['schluessel', 'agent', 'webhooks', 'ereignisse', 'cli']
 </script>
 
 {#if s[2] === 'schnittstellen'}

@@ -91,7 +91,7 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
 
   // Konto with Verwalten: Unternehmen and Automatisierung, no Team.
   await b.p.goto('/#/konto/unternehmen')
-  await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'Du'])
+  await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'API & Agenten', 'Du'])
   await foto(b.p, 'konto', projekt)
   await b.close()
 

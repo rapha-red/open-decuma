@@ -2,7 +2,8 @@
   // "Zu erledigen": the open Vorgänge, Rückfragen first with their typed answers one tap away. An
   // answer that completes the Vorschlag books at once and the toast offers "Rückgängig".
   import { command, query, type Schemas } from '../lib/api'
-  import { zaehlen } from '../lib/app.svelte'
+  import { verwaltet, zaehlen } from '../lib/app.svelte'
+  import { liste } from '../lib/liste'
   import { t } from '../lib/i18n.svelte'
   import { href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -31,6 +32,9 @@
     }
   }
   laden()
+  // Nothing to do and no API-Schlüssel yet: the empty state points to "Agent verbinden".
+  let ohneSchluessel = $state(false)
+  if (verwaltet()) liste('api_key.list', { pro: 1 }).then((r) => (ohneSchluessel = !r.gesamt), () => {})
   bestaetigungenLaden().catch((e) => (error = e))
 
   // Bestätigungen of a Regel the Freigaberichtlinie did not let it run alone: a person accepts or
@@ -73,6 +77,7 @@
   {#if !error}<p class="quiet" role="status">{t('erl.lade')}</p>{/if}
 {:else if !zeilen.length && !regeln.length}
   <Empty title={t('erledigen.leer.titel')} text={t('erledigen.leer.text')}><a class="btn" href="#/startseite/scannen">{t('eingang.hochladen')}</a></Empty>
+  {#if ohneSchluessel}<p class="quiet">{t('erledigen.agent')} <a href="#/konto/automatisierung/schnittstellen/agent">{t('schnittstellen.tab.agent')}</a></p>{/if}
 {:else}
   {@const oben = zeilen.find((z) => z.question_open)?.case_id}
   <h2 class="list-head"><span use:tip={t('erl.titel.tip')}>{t('erl.titel')}</span> · {offenGesamt()}</h2>

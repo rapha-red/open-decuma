@@ -119,6 +119,7 @@ export const ROUTES = [
   '/konto/automatisierung/freigaberichtlinie',
   '/konto/automatisierung/schnittstellen/:tab',
   '/konto/automatisierung/schnittstellen/schluessel/neu',
+  '/konto/automatisierung/schnittstellen/agent/neu',
   '/konto/automatisierung/schnittstellen/webhooks/neu',
   '/lohn/:tab',
   '/lohn/:tab/:id',

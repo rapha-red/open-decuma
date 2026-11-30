@@ -30,6 +30,7 @@
           ['#/konto/unternehmen', app.mandant?.mandantenart === 'natuerliche_person' ? t('konto.tab.privat') : t('konto.tab.unternehmen'), null],
           ['#/konto/team', t('konto.tab.team'), null],
           ['#/konto/automatisierung', t('konto.tab.automatisierung'), null],
+          ['#/konto/automatisierung/schnittstellen', t('konto.tab.api'), null],
         ] as Zeile[])
       : []),
     // the Konto pages of an extension (a hosted build's Tarif), the Inhaber's like the tab
