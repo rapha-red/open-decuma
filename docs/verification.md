@@ -67,7 +67,7 @@ How to run the oracles locally: `scripts/orakel/README.md`; `DECUMA_ORAKEL=1 car
 
 Recorded run, E-Rechnung (2026-11-24, synthetic data of the kb's worked example; files written by the case suite to `target/orakel/`, golden hashes in `tests/cases/golden/`): KoSIT validator 1.6.3 with the XRechnung 3.0.2 validator configuration 2026-08-31, run in the container eclipse-temurin 21 JRE without network; Mustang CLI 2.26.0 with its veraPDF for the PDF. Result: 16 XML files accepted (standard invoice UBL and CII, ZUGFeRD EN 16931 XML, Kleinunternehmer UBL and CII, reverse charge UBL and CII, innergemeinschaftliche Lieferung, export G, export without the seller's USt-IdNr. as E, not taxable abroad as category O in UBL and CII, Gutschrift 381, Storno 384), 2 mutations rejected as expected (tax amount 210.50: BR-CO-14, BR-CO-17, BR-S-09; BT-29 removed: BR-CO-26); the ZUGFeRD PDF/A-3 (`zugferd-standard.pdf`) accepted by Mustang with veraPDF. The validator's first run of category O found BR-DE-14 (the VAT breakdown needs a rate); the writer now gives it rate 0 while the positions carry none (BR-O-05).
 
-Recorded run, level-3 gate (2026-11-30; ERiC 44.3.6.0 Linux x86_64, library version 44.3.4.0; EricBearbeiteVorgang with ERIC_VALIDIERE + ERIC_PRUEFE_HINWEISE, no certificate, empty network namespace, nothing sent; `Heute` 2027-04-15; every record of the case suite; commit @COMMIT@). Form year 2027 of the Umsatzsteuer: skipped (needs ERiC 45).
+Recorded run, level-3 gate (2026-11-30; ERiC 44.3.6.0 Linux x86_64, library version 44.3.4.0; EricBearbeiteVorgang with ERIC_VALIDIERE + ERIC_PRUEFE_HINWEISE, no certificate, empty network namespace, nothing sent; `Heute` 2027-04-15; every record of the case suite; commit 3d76cdf5b). Form year 2027 of the Umsatzsteuer: skipped (needs ERiC 45).
 
 | Datenart, form year | Records | Accepted | Hinweise | Seeded error |
 |---|---|---|---|---|
@@ -76,6 +76,8 @@ Recorded run, level-3 gate (2026-11-30; ERiC 44.3.6.0 Linux x86_64, library vers
 | E-Bilanz, taxonomy 6.9 (seven Jahresabschlüsse, one Eröffnungsbilanz) | 8 | 8 | none | stichtag not the Bilanzstichtag: 170205022 |
 | ElsterFSE KapG 202401 | 3 | 3 | none | FragebogenTyp removed: 180000001 |
 | ElsterFSE EUn 202401 | 7 | 7 | none | FragebogenTyp removed: 180000001 |
+
+Summary line of the run: `level 3: 323 accepted, 0 rejected, 0 skipped, 0 seeded errors not rejected; commit 3d76cdf5b, ERiC 44.3.6.0 (library 44.3.4.0), run on 2026-11-30, Heute 2027-04-15, no network, nothing sent`.
 
 The official samples (UStVA 2025 and 2026 with Dauerfristverlängerung and Sondervorauszahlung, ZMDO 5, KapG, EUn, E-Bilanz) are accepted and their changed versions rejected by the same run. Stage 2 against stage 3: no difference on the records; on the changed samples ERiC reads the Kennzahlen in any order (the schema does not), ends at a structural error before the rules of the context (170125118 instead of 170205021), and adds the formal code kontextLeer, which stage 2 does not interpret. What the run found and is fixed: the E-Bilanz left out Mussfelder of the GCD and GAAP modules (170155092) and wrote positions foreign to a Körperschaft (170185126), so every E-Bilanz before it would have been rejected; test data carried Steuernummern without a valid check digit. An Eröffnungsbilanz whose Zeitraum begins and ends on the Stichtag is accepted; one with the Bundesfinanzamtsnummer alone is accepted too, whatever the entity identifier, and a Jahresabschluss without the Steuernummer is rejected (170205025; ja-ebilanz-040).
 
