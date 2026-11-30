@@ -911,7 +911,7 @@ pub(crate) async fn erfassen(
         None => None,
     };
     if let Some(v) = &vorab {
-        e.prepayment_for = e.prepayment_for.or(Some(v.kind));
+        e.prepayment_for = e.prepayment_for.or(v.kind);
         e.bezahlt = Some(Bezahlt::NochOffen);
     }
     let day_stated =
@@ -2273,7 +2273,11 @@ pub(crate) async fn erfassen(
     }
     if let Some(v) = vorab {
         let p = zahlung::einer(ctx, buchung_id).await?;
-        let tag = v.datum.max(d.rechnung_erhalten_am.unwrap_or(belegdatum));
+        // An expense of the same books: taken off with the Buchung of the invoice.
+        let tag = match v.kind {
+            Some(_) => v.datum.max(d.rechnung_erhalten_am.unwrap_or(belegdatum)),
+            None => v.datum.max(belegdatum),
+        };
         zahlung::buchen(
             ctx,
             &[zahlung::Teil {
@@ -2286,7 +2290,10 @@ pub(crate) async fn erfassen(
             None,
             vec![],
             vec![],
-            format!("Anzahlung verrechnet mit {}", p.text),
+            match v.kind {
+                Some(_) => format!("Anzahlung verrechnet mit {}", p.text),
+                None => format!("Zahlung vor der Rechnung verrechnet mit {}", p.text),
+            },
         )
         .await?;
     }

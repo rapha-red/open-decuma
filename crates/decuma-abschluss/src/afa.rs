@@ -181,6 +181,77 @@ pub fn plan_voll(
     out
 }
 
+/// How the Abschreibung of a movable asset is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verfahren {
+    /// § 7 Abs. 1 EStG.
+    Linear,
+    /// In falling yearly amounts (§ 7 Abs. 2 EStG): this percentage of each book value.
+    Declining(Betrag),
+}
+
+/// One year of the plan of an asset whose price was reduced after the year of its delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReducedYear {
+    pub jahr: i32,
+    /// The negative addition of the Anlage AVEÜR.
+    pub addition: Betrag,
+    pub afa: Betrag,
+    pub buchwert: Betrag,
+    /// The part of the reduction above the book value: profit of the year.
+    pub excess: Betrag,
+}
+
+/// The plan of calendar years with reductions of the price, each counted as at the beginning of the
+/// year it arises in, earlier years untouched (kb jahresabschluss/euer-und-anlage-aveuer.md, "Minderung
+/// des Preises eines Anlageguts"; R 7.3 Abs. 4 Satz 2, R 7.4 Abs. 9 Satz 3 EStR by analogy): linear, the
+/// book value left over the months of useful life left; declining, the same percentage of it.
+pub fn plan_reduced(
+    a: &Linear,
+    v: Verfahren,
+    reductions: &[(i32, Betrag)],
+    bis: i32,
+    r: Rundung,
+) -> Vec<ReducedYear> {
+    let mut out: Vec<ReducedYear> = vec![];
+    if a.jahre == 0 {
+        return out;
+    }
+    let erstes = a.lieferung.year();
+    let vorher = monat_im_wj(a.lieferung, 1);
+    let mut rest = a.anschaffungskosten;
+    let mut monate = a.jahre * 12;
+    let mut jahresbetrag = a.anschaffungskosten / Betrag::from(a.jahre);
+    for jahr in erstes..=bis {
+        let m: Betrag = reductions.iter().filter(|x| x.0 == jahr).map(|x| x.1).sum();
+        let addition = m.min(rest);
+        rest -= addition;
+        let zwoelf = if jahr == erstes { 12 - vorher } else { 12 };
+        if !m.is_zero() && monate > 0 {
+            jahresbetrag = rest / Betrag::from(monate) * Betrag::from(12);
+        }
+        let jahres = match v {
+            Verfahren::Linear => jahresbetrag,
+            Verfahren::Declining(p) => rest * p / Betrag::ONE_HUNDRED,
+        };
+        let afa = if (a.voll_im_ersten_jahr && a.jahre == 1) || (monate <= zwoelf && v == Verfahren::Linear) {
+            rest
+        } else {
+            runden(jahres * Betrag::from(zwoelf) / Betrag::from(12), r).min(rest)
+        };
+        rest -= afa;
+        monate = monate.saturating_sub(zwoelf);
+        out.push(ReducedYear {
+            jahr,
+            addition: -addition,
+            afa,
+            buchwert: rest,
+            excess: m - addition,
+        });
+    }
+    out
+}
+
 /// The Abschreibung of a year by the plan, zero outside it.
 pub fn im_jahr(plan: &[PlanJahr], jahr: i32) -> Betrag {
     plan.iter().find(|p| p.jahr == jahr).map_or(Betrag::ZERO, |p| p.afa)

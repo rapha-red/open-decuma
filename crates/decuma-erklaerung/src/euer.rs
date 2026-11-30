@@ -97,6 +97,147 @@ pub fn paid(amount: Betrag, how: Settlement) -> Betrag {
     }
 }
 
+/// What happened to an invoice of several lines on a day (the sides as for one's own debt; a claim
+/// alike).
+#[derive(Clone, Debug)]
+pub enum Event {
+    /// Money, or an Aufrechnung; negative: money back.
+    Paid(Betrag),
+    /// No payment: what each line no longer owes (as many as lines).
+    Reduced(Vec<Betrag>),
+    /// No payment and no line named: in proportion of what is open.
+    ReducedAll(Betrag),
+}
+
+/// `amount` over `weights`, the last line with a weight takes the rest of the rounding.
+fn proportional(amount: Betrag, weights: &[Betrag]) -> Vec<Betrag> {
+    let sum: Betrag = weights.iter().copied().sum();
+    let mut out = vec![Betrag::ZERO; weights.len()];
+    let Some(last) = weights.iter().rposition(|w| !w.is_zero()).filter(|_| !sum.is_zero()) else {
+        return out;
+    };
+    let mut rest = amount;
+    for (i, w) in weights.iter().enumerate().take(last) {
+        out[i] = (amount * w / sum).round_dp(2);
+        rest -= out[i];
+    }
+    out[last] = rest;
+    out
+}
+
+/// What was paid per line at each event, gross (kb, "Rechnung mit mehreren Steuersätzen"): a payment
+/// is split over the lines as they are open on its day and never split again; a correction first lowers
+/// the open rest of its own line; what exceeds it is set off against the open rest of the other lines
+/// (money back of the one, payment of the other), as far as they are open.
+pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
+    let mut open = gross.to_vec();
+    let mut paid = vec![Betrag::ZERO; gross.len()];
+    let mut out = vec![];
+    for e in events {
+        let mut now = vec![Betrag::ZERO; gross.len()];
+        match e {
+            Event::Paid(b) => {
+                let sum: Betrag = open.iter().copied().sum();
+                if *b < Betrag::ZERO {
+                    let w = if paid.iter().all(Betrag::is_zero) { gross } else { &paid };
+                    now = proportional(*b, w);
+                } else if *b > sum {
+                    // Overpaid: the excess in proportion of the invoice.
+                    now = open.clone();
+                    for (n, x) in now.iter_mut().zip(proportional(*b - sum, gross)) {
+                        *n += x;
+                    }
+                } else {
+                    now = proportional(*b, &open);
+                }
+                for (i, x) in now.iter().enumerate() {
+                    open[i] = (open[i] - *x).max(Betrag::ZERO);
+                }
+            }
+            Event::ReducedAll(b) => {
+                for (o, x) in open.iter_mut().zip(proportional(*b, &open.clone())) {
+                    *o = (*o - x).max(Betrag::ZERO);
+                }
+            }
+            Event::Reduced(je) => {
+                for (i, b) in je.iter().enumerate() {
+                    let own = (*b).min(open[i]);
+                    open[i] -= own;
+                    let others: Vec<Betrag> = open
+                        .iter()
+                        .enumerate()
+                        .map(|(j, o)| if i == j { Betrag::ZERO } else { *o })
+                        .collect();
+                    let excess = (*b - own).min(others.iter().copied().sum()).min(paid[i]);
+                    for (j, x) in proportional(excess, &others).into_iter().enumerate() {
+                        now[j] += x;
+                        open[j] -= x;
+                    }
+                    now[i] -= excess;
+                }
+            }
+        }
+        for (p, x) in paid.iter_mut().zip(&now) {
+            *p += *x;
+        }
+        out.push(now);
+    }
+    out
+}
+
+/// The counter Konto of a taken-over settlement row (kb, "Aus einem übernommenen Journal").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Counter {
+    /// Bank, Kasse, Geldtransit, a payment provider's or a private Konto.
+    Money,
+    /// Aufwand or Wareneingang.
+    Expense,
+    /// Forderungsverlust.
+    BadDebt,
+    InputTax,
+    OutputTax,
+    Revenue,
+    /// Erlösschmälerung or Skonto granted.
+    RevenueReduction,
+    /// Debitor against Kreditor.
+    OtherParty,
+    FixedAsset,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Imported {
+    Payment,
+    /// No payment.
+    Reduction,
+    /// The cost of an asset is lowered, no payment.
+    CostReduction,
+    /// Counts as a payment.
+    SetOff,
+    /// The person is asked.
+    Ask,
+}
+
+/// The kind of a taken-over settlement of a Kreditor (else of a Debitor) from its counter Konto.
+pub fn imported_settlement(kreditor: bool, c: Counter) -> Imported {
+    match (kreditor, c) {
+        (_, Counter::Money) => Imported::Payment,
+        (_, Counter::OtherParty) => Imported::SetOff,
+        (true, Counter::Expense | Counter::InputTax) => Imported::Reduction,
+        (true, Counter::FixedAsset) => Imported::CostReduction,
+        (true, Counter::Revenue) => Imported::SetOff,
+        (false, Counter::RevenueReduction | Counter::BadDebt | Counter::OutputTax) => Imported::Reduction,
+        (false, Counter::Expense) => Imported::SetOff,
+        _ => Imported::Ask,
+    }
+}
+
+/// A payment in another euro amount than the item was booked with (a foreign currency): the declared
+/// tax stays, the rest of the money is the Entgelt (kb, "Kursdifferenz").
+pub fn at_paid_euro(tax: Betrag, money: Betrag) -> (Betrag, Betrag) {
+    (money - tax, tax)
+}
+
 /// One payment as the report reads it: the line of the net amount (15, 16, 12, 18, 19, 40, ...),
 /// the tax and its line (17 for collected Umsatzsteuer, 58 for paid Vorsteuer), the day and the
 /// ten-day mark.
@@ -119,6 +260,8 @@ pub struct Anlagegut {
     pub gruppe: Option<String>,
     /// Movable (lines 40 to 63) or intangible (34 to 39).
     pub beweglich: bool,
+    /// Reductions of the price after the year of delivery: (year, amount).
+    pub reductions: Vec<(i32, Betrag)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -138,6 +281,9 @@ pub struct Aveuer {
     /// Line 63 (movable) and 37 (intangible): the sums of the Abschreibung, independent of the group.
     pub zeile_63: Betrag,
     pub zeile_37: Betrag,
+    /// Reductions above the book value of their asset: profit of the year.
+    #[serde(skip)]
+    pub excess: Betrag,
 }
 
 /// The Anlage AVEÜR of `jahr` from the Anlagenverzeichnis (GWG are not entered).
@@ -155,6 +301,19 @@ pub fn aveuer(jahr: i32, anlagen: &[Anlagegut], r: Rundung) -> Aveuer {
             g.linear.anschaffungskosten
         } else {
             Betrag::ZERO
+        };
+        let (beginn, zugang, x) = if g.reductions.iter().any(|m| m.0 <= jahr) {
+            let p = afa::plan_reduced(&g.linear, afa::Verfahren::Linear, &g.reductions, jahr, r);
+            let vor = p.iter().find(|y| y.jahr == jahr - 1).map_or(Betrag::ZERO, |y| y.buchwert);
+            match p.last() {
+                Some(y) => {
+                    a.excess += y.excess;
+                    (vor, y.addition, y.afa)
+                }
+                None => (beginn, zugang, x),
+            }
+        } else {
+            (beginn, zugang, x)
         };
         let e = a
             .gruppen

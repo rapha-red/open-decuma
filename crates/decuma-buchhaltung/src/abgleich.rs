@@ -2236,9 +2236,13 @@ pub struct KlaerenPayload {
     /// paid in advance, so the payment decides the period.
     #[serde(default)]
     pub paid_in_advance: bool,
-    /// The same: the last day of the service instead; paid before it, the payment decides.
+    /// The same: the last day of the service instead; paid before it, the payment decides. With
+    /// beleg_folgt and a category: the day of the supply.
     #[serde(default)]
     pub supply_to: Option<NaiveDate>,
+    /// With beleg_folgt and a category: where the supplier sits. Only a supplier at home can be waited for.
+    #[serde(default)]
+    pub supplier_seat: Option<crate::partner::Sitz>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2256,7 +2260,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
-    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
+    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case; or with category, supplier_seat, supply_to and eigenbeleg, the expense of a supplier at home, booked gross without Vorsteuer now; capturing the invoice into the same case moves its tax to the Vorsteuer in the period of the invoice). privat: a Privateinlage of a natürliche Person.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;
@@ -2309,7 +2313,18 @@ impl Command for Klaeren {
             Antwort::BelegFolgt => {
                 let id = match p.prepayment_for {
                     Some(pf) => Some(crate::anzahlung::vorab_buchen(ctx, &u, &konto, vorgang, pf).await?),
-                    None => None,
+                    None => match &p.kategorie {
+                        Some(kategorie) => {
+                            let f = crate::anzahlung::Follows {
+                                kategorie,
+                                seat: p.supplier_seat,
+                                supply_to: p.supply_to,
+                                eigenbeleg: eb()?,
+                            };
+                            Some(crate::anzahlung::folgt_buchen(ctx, &u, &konto, vorgang, f).await?)
+                        }
+                        None => None,
+                    },
                 };
                 // The Vorgang waits for the Beleg, also with the Anzahlung booked.
                 eingang::zustand_setzen(ctx, vorgang, "neu").await?;

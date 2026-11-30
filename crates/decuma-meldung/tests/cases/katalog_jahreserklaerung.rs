@@ -1239,6 +1239,7 @@ fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Erg
                 },
                 gruppe: None,
                 beweglich: true,
+                reductions: vec![],
             });
             0
         } else {
@@ -1423,6 +1424,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 },
                 gruppe: None,
                 beweglich: true,
+                reductions: vec![],
             }];
             let r = decuma_buchhaltung::anlage::Rundung::Kaufmaennisch;
             let (x, y) = (eu::aveuer(2026, &a, r), eu::aveuer(2027, &a, r));
@@ -1797,6 +1799,175 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                     if !ok {
                         diff.push(format!("{k} {key}: engine {:?} {ist:?}, expected {w}", erg.zeilen));
                     }
+                }
+            }
+        }
+        // The price of an asset reduced after the year of its delivery (kb, "Minderung des Preises
+        // eines Anlageguts"); the rows of the database: work1.rs.
+        "ja-euer-027" => {
+            use chrono::Datelike;
+            use decuma_abschluss::afa::{Verfahren, plan_reduced};
+            let r = decuma_buchhaltung::anlage::Rundung::Kaufmaennisch;
+            let v = arr(g, "vorgaenge");
+            for (i, (name, jahre, art)) in [
+                ("gut_a", 5, Verfahren::Linear),
+                ("gut_b", 3, Verfahren::Linear),
+                ("gut_c", 1, Verfahren::Linear),
+                ("gut_d", 10, Verfahren::Declining(Betrag::from(30))),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (kauf, nachlass) = (&v[2 * i], &v[2 * i + 1]);
+                let a = Linear {
+                    anschaffungskosten: b(kauf, "netto").unwrap(),
+                    lieferung: d(s(kauf, "datum").unwrap()),
+                    jahre,
+                    voll_im_ersten_jahr: jahre == 1,
+                };
+                let m = [(
+                    d(s(nachlass, "datum").unwrap()).year(),
+                    b(nachlass, "netto").unwrap(),
+                )];
+                let p = plan_reduced(&a, art, &m, 2030, r);
+                for (k, soll) in e[name].as_table().unwrap() {
+                    let jahr: i32 = k.rsplit('_').next().unwrap().parse().unwrap();
+                    let y = p.iter().find(|y| y.jahr == jahr).unwrap();
+                    let ist = match k.as_str() {
+                        _ if k.starts_with("afa") => y.afa,
+                        _ if k.starts_with("zugang") => y.addition,
+                        _ if k.starts_with("buchwert") => y.buchwert,
+                        _ => y.excess,
+                    };
+                    if soll.as_str().and_then(|x| x.parse().ok()) != Some(ist) {
+                        diff.push(format!("{name} {k}: engine {ist}, expected {soll}"));
+                    }
+                }
+            }
+        }
+        // A fully deducted small asset: the reduction lowers Zeile 37 of its year (product rule).
+        "ja-euer-028" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize, k: &str| b(&v[i], k).unwrap();
+            let tag = |i: usize| d(s(&v[i], "datum").unwrap());
+            let p = [
+                einzel(58, w(0, "vorsteuer"), Betrag::ZERO, None, tag(0)),
+                einzel(58, -w(1, "vorsteuer"), Betrag::ZERO, None, tag(1)),
+            ];
+            let alt = eu::berechnen(2026, &f26(), &p, &[(37, w(0, "netto"))]);
+            let neu = eu::berechnen(2027, &f26(), &p, &[(37, -w(1, "netto"))]);
+            gleich(&mut diff, &e["jahr_2026"], "zeile_37", z0(&alt, 37));
+            gleich(&mut diff, &e["jahr_2026"], "zeile_58", z0(&alt, 58));
+            gleich(&mut diff, &e["jahr_2027"], "wirkung_auf_den_gewinn", z0(&neu, 98));
+            gleich(&mut diff, &e["jahr_2027"], "davon_steuer", -z0(&neu, 58));
+        }
+        // The withheld fee of the bank and the euro that flowed.
+        "ja-euer-029" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize, k: &str| b(&v[i], k).unwrap();
+            let tag = |i: usize| d(s(&v[i], "datum").unwrap());
+            let brutto = w(0, "gutschrift") + w(0, "entgelt_der_bank");
+            let (n, u) = eu::teilen("1000.00".parse().unwrap(), "190.00".parse().unwrap(), brutto);
+            let p = [
+                einzel(15, n, u, Some(17), tag(0)),
+                einzel(61, w(0, "entgelt_der_bank"), Betrag::ZERO, None, tag(0)),
+            ];
+            let erg = eu::berechnen(2026, &f26(), &p, &[]);
+            let x = &e["vorgang_1"];
+            gleich(&mut diff, x, "zeile_15", z0(&erg, 15));
+            gleich(&mut diff, x, "zeile_17", z0(&erg, 17));
+            gleich(&mut diff, x, "bankentgelt", z0(&erg, 61));
+            let (n, u) = eu::at_paid_euro(Betrag::ZERO, w(1, "belastung"));
+            gleich(&mut diff, &e["vorgang_2"], "ausgabe", n + u);
+            let (n, u) = eu::at_paid_euro("204.70".parse().unwrap(), w(2, "belastung"));
+            gleich(&mut diff, &e["vorgang_3"], "ausgabe", n);
+            gleich(&mut diff, &e["vorgang_3"], "zeile_58", u);
+        }
+        // Anzahlungen count on the day of the payment, their set-off not again (the set-off lowers the
+        // lines of the Schlussrechnung before its payments count).
+        "ja-euer-030" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize, k: &str| b(&v[i], k).unwrap();
+            let tag = |i: usize| d(s(&v[i], "datum").unwrap());
+            let (netto, steuer) = (Betrag::from(2000), Betrag::from(380));
+            let paid = eu::settle(
+                &[netto + steuer],
+                &[
+                    eu::Event::Reduced(vec![w(0, "netto") + w(0, "steuer")]),
+                    eu::Event::Paid(w(1, "betrag")),
+                ],
+            );
+            let (n, u) = eu::teilen(netto, steuer, paid[1][0]);
+            let p = [
+                einzel(15, w(0, "netto"), w(0, "steuer"), Some(17), tag(0)),
+                einzel(15, n, u, Some(17), tag(1)),
+                einzel(52, w(2, "netto"), w(2, "vorsteuer"), Some(58), tag(2)),
+                einzel(58, w(3, "vorsteuer"), Betrag::ZERO, None, tag(3)),
+            ];
+            for (jahr, k) in [(2026, "jahr_2026"), (2027, "jahr_2027")] {
+                let erg = eu::berechnen(jahr, &f26(), &p, &[]);
+                for key in e[k].as_table().unwrap().keys() {
+                    let z = key.strip_prefix("zeile_").map_or(34, |z| z.parse().unwrap());
+                    gleich(&mut diff, &e[k], key, z0(&erg, z));
+                }
+            }
+        }
+        "ja-euer-031" => {
+            use eu::{Counter as C, Imported as I};
+            for (z, soll) in arr(g, "zeilen").iter().zip(arr(e, "art")) {
+                let (debit, credit) = (s(z, "soll").unwrap(), s(z, "haben").unwrap());
+                let kreditor = debit == "Kreditor";
+                let c = match if kreditor { credit } else { debit } {
+                    "Bank" => C::Money,
+                    "Aufwand" => C::Expense,
+                    "Erlösschmälerung" => C::RevenueReduction,
+                    "Forderungsverlust" => C::BadDebt,
+                    "Umsatzerlös" => C::Revenue,
+                    "Debitor" => C::OtherParty,
+                    "Bestandskonto Anlagevermögen" => C::FixedAsset,
+                    _ => C::Other,
+                };
+                let ist = match eu::imported_settlement(kreditor, c) {
+                    I::Payment => "Zahlung",
+                    I::Reduction => "Minderung",
+                    I::CostReduction => "Minderung der Anschaffungskosten",
+                    I::SetOff => "Aufrechnung",
+                    I::Ask => "Rückfrage",
+                };
+                if s(soll, "art") != Some(ist) {
+                    diff.push(format!("{debit} an {credit}: engine {ist}, expected {soll}"));
+                }
+            }
+        }
+        // Two rates, part paid, one line corrected away: per line what was paid.
+        "ja-euer-032" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize| b(&v[i], "betrag").unwrap();
+            let x = |t: &str| -> Betrag { t.parse().unwrap() };
+            let paid = eu::settle(
+                &[x("1190.00"), x("1070.00")],
+                &[
+                    eu::Event::Paid(w(1)),
+                    eu::Event::Reduced(vec![Betrag::ZERO, w(2)]),
+                    eu::Event::Paid(w(3)),
+                ],
+            );
+            let teil = |l: usize, nr: usize| {
+                let (n, u) = [("1000.00", "190.00"), ("1000.00", "70.00")][l];
+                eu::teilen(x(n), x(u), paid[nr][l])
+            };
+            let plus = |a: (Betrag, Betrag), c: (Betrag, Betrag)| (a.0 + c.0, a.1 + c.1);
+            for (k, a19, a7) in [
+                ("jahr_2026", teil(0, 0), teil(1, 0)),
+                ("jahr_2027", plus(teil(0, 1), teil(0, 2)), plus(teil(1, 1), teil(1, 2))),
+            ] {
+                let j = &e[k];
+                gleich(&mut diff, j, "netto_19", a19.0);
+                gleich(&mut diff, j, "vorsteuer_19", a19.1);
+                gleich(&mut diff, j, "netto_7", a7.0);
+                gleich(&mut diff, j, "vorsteuer_7", a7.1);
+                if j.get("wirkung_auf_den_gewinn").is_some() {
+                    gleich(&mut diff, j, "wirkung_auf_den_gewinn", -(a19.0 + a19.1 + a7.0 + a7.1));
                 }
             }
         }
