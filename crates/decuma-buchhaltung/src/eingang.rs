@@ -422,6 +422,10 @@ pub struct Felder {
     /// The itemised positions as printed, when the reader gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub positions: Vec<PositionFelder>,
+    /// Several sections on one Beleg that states one total for them (usage in arrears and the next
+    /// month's base fee): their periods, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supply_sections: Vec<SupplySection>,
     /// The day the goods were sent, as printed ("Versandt am"), and what that day means.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispatched_on: Option<Feld<NaiveDate>>,
@@ -452,6 +456,13 @@ pub struct Felder {
     /// ...).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SupplySection {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
 }
 
 /// What a printed dispatch day is about.
@@ -1957,6 +1968,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistung: f.leistung.as_ref().map(|x| x.wert.clone()),
                 zeilen,
                 positions: None,
+                supply_sections: f.supply_sections.clone(),
             },
             erstattung: false,
             refunded_on: None,

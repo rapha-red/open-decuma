@@ -309,6 +309,10 @@ pub struct BelegdatenEingabe {
     /// those of the record before; a correction states them, e.g. that a position is a drink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<PositionEingabe>>,
+    /// Several sections on one Beleg with one total for them: refused with the question for the amount
+    /// per section unless every section leads to the same period.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supply_sections: Vec<eingang::SupplySection>,
 }
 
 /// The latest provable day an invoice was in possession, with its evidence.
@@ -437,6 +441,9 @@ impl BelegdatenEingabe {
         amounts: bool,
     ) -> Result<Vec<(&'static str, String, String)>, Error> {
         let mut overrides = vec![];
+        if self.supply_sections.is_empty() && self.leistungsdatum.is_none() && self.zeilen.len() < 2 {
+            self.supply_sections = read.supply_sections.clone();
+        }
         fn take<T: Clone + PartialEq + std::fmt::Debug>(
             field: &'static str,
             mine: &mut Option<T>,
@@ -680,6 +687,7 @@ impl BelegdatenEingabe {
                     drink: p.drink,
                 })
                 .collect(),
+            supply_sections: self.supply_sections.clone(),
             dispatched_on: None,
             dispatch: None,
             order_email: None,
@@ -1424,6 +1432,52 @@ pub(crate) async fn erfassen(
             .filter(|_| k.richtung != "ausgabe")
             .or(z.leistungsdatum)
             .or(tage.leistung);
+        // Several sections under one total (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Mehrere
+        // Abschnitte auf einer Rechnung", Nummer 3; catalog ustva-rc-mehrere-003): never split by days,
+        // the last day of all only when every section leads to the same period and month of the rate.
+        if leistung.is_none() && k.richtung == "ausgabe" && d.supply_sections.len() > 1 {
+            let mut periods = std::collections::BTreeSet::new();
+            for s in &d.supply_sections {
+                let a = journal::ableiten(
+                    &plan,
+                    &Basis {
+                        konto: plan.konto_der_regel(k.konto_fuer(&key))?,
+                        seite,
+                        betrag,
+                        ist_brutto,
+                        steuer: steuer_getippt,
+                        schluessel: key.clone(),
+                        vorsteuer_abziehbar: abziehbar,
+                        kostenstelle_id: None,
+                    },
+                    &Tage {
+                        leistung: Some(if paid_before { s.to.min(belegdatum) } else { s.to }),
+                        rechnung: if paid_before { Some(belegdatum) } else { tage.rechnung },
+                        ..tage
+                    },
+                )?;
+                periods.insert(
+                    a.zeilen
+                        .iter()
+                        .find_map(|z| z.meldedatum)
+                        .map(|m| DE.monat(m)),
+                );
+            }
+            if periods.len() > 1 {
+                let list: Vec<String> = d
+                    .supply_sections
+                    .iter()
+                    .map(|s| format!("{} bis {}", DE.tag(s.from), DE.tag(s.to)))
+                    .collect();
+                return Err(validation(
+                    format!("line {n}: one total for several sections that lead to different periods ({})", list.join(", ")),
+                    format!("Zeile {n}: Ein Gesamtbetrag für mehrere Abschnitte, die in verschiedene Zeiträume fallen ({}).", list.join(", ")),
+                )
+                .next("Give one row per section with its amount, supply_from and supply_to.")
+                .next_de("Welcher Betrag entfällt auf welchen Abschnitt? Erfasse je Abschnitt eine Zeile mit Betrag und Zeitraum."));
+            }
+            leistung = d.supply_sections.iter().map(|s| s.to).max();
+        }
         // Tax the recipient owes hangs on the supply, not on the printed date (kb umsatzsteuer/
         // reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt").
         if empfaenger && leistung.is_none() && erstattet.is_none() {

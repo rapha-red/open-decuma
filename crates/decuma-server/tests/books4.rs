@@ -2494,6 +2494,31 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
     i.ende().await;
 }
 
+/// One total for March usage and the April base fee (catalog ustva-rc-mehrere-003): an EU provider's
+/// sections lead to two periods, so the amount per section is asked; a third-country provider's both
+/// lead to April.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_total_for_several_sections_is_asked() {
+    let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("abschnitte@example.org", "juristische_person", "soll", false)
+        .await;
+    for (nr, kategorie, status) in [("AB-1", "software_eu", 422), ("AB-2", "software_drittland", 200)] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let (st, r) = i
+            .cmd(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "issuer": "Beispiel Software", "belegdatum": "2026-04-01", "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": nr,
+                "supply_sections": [{ "from": "2026-03-01", "to": "2026-03-31" }, { "from": "2026-04-01", "to": "2026-04-30" }],
+                "rows": [{ "category": kategorie, "netto": "60.00", "steuersatz": "19" }] } }))
+            .await;
+        assert_eq!(st, status, "{nr}: {r}");
+        if status == 422 {
+            assert!(r["next_step"].as_str().unwrap().contains("section"), "{r}");
+        }
+    }
+    i.ende().await;
+}
+
 /// An expense paid before its invoice (catalog re-eingang-034; kb buchfuehrung/belegfunktion-und-
 /// aufbewahrung.md, "Ausgabe bezahlt, Rechnung folgt"): gross without Vorsteuer in May, the invoice of
 /// July takes the tax to the Vorsteuer in July and owes nothing more; never for a supplier abroad or a
