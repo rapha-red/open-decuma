@@ -2,6 +2,7 @@
 import { test, expect, a11y, api, link, neueAdresse, konto, anmelden, totp, keinQuerscrollen, PASSWORT } from './hilfe'
 import { S } from '../src/lib/strings'
 import type { Page } from '@playwright/test'
+import jsQR from 'jsqr'
 
 const hash = (url: string) => '/' + new URL(url).hash
 
@@ -174,6 +175,22 @@ test('Zweiter Faktor: 8 Codes einmal, falscher Code abgelehnt, Wiederherstellung
   await page.getByRole('button', { name: 'Weiter' }).click()
   const geheimnis = (await page.getByTestId('totp-geheimnis').innerText()).trim()
   await a11y(page)
+  // The drawn matrix, decoded like an authenticator app does: issuer, address as label, secret.
+  const bild = await page.locator('.qr svg').evaluate(async (svg: SVGSVGElement) => {
+    const img = new Image()
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.outerHTML.replace('<svg', '<svg width="600" height="600"'))
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = c.height = 600
+    const x = c.getContext('2d')!
+    x.drawImage(img, 0, 0, 600, 600)
+    return [...x.getImageData(0, 0, 600, 600).data]
+  })
+  const gelesen = jsQR(Uint8ClampedArray.from(bild), 600, 600)?.data
+  expect(gelesen).toBe(`otpauth://totp/Decuma:${encodeURIComponent(email)}?secret=${geheimnis}&issuer=Decuma`)
+  const oeffnen = page.getByRole('link', { name: 'In der Authenticator-App öffnen' })
+  await expect(oeffnen).toBeVisible({ visible: page.viewportSize()!.width <= 760 })
+  expect(await page.locator('.otp-link a').getAttribute('href')).toBe(gelesen)
   await page.getByLabel('Code', { exact: true }).fill('000000')
   await page.getByRole('button', { name: 'Bestätigen' }).click()
   await expect(page.locator('.refusal[data-code="validation"]')).toBeVisible()
