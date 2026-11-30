@@ -144,12 +144,16 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
     // Bankumsatz to one) only with "Sieht Lohn"; the payroll Commands themselves are refused by
     // history.get and left out of history.list.
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    // Nor the lines of a bank delivery that pay an employee and became no Bankumsatz.
+    let ibans = decuma_mandant::richtlinie::lohn_ibans_verborgen(ctx).await?;
     let mut out = vec![];
     for (seq, at, actor, command, payload, result, begruendung, origin) in rows {
         let origin = origin.map(|o| o.0);
         if !decuma_mandant::richtlinie::ist_lohn(&command)
             && (decuma_mandant::richtlinie::nennt(&payload, &verborgen)
-                || decuma_mandant::richtlinie::nennt(&result, &verborgen))
+                || decuma_mandant::richtlinie::nennt(&result, &verborgen)
+                || decuma_mandant::richtlinie::nennt_iban(&payload, &ibans)
+                || decuma_mandant::richtlinie::nennt_iban(&result, &ibans))
         {
             continue;
         }
