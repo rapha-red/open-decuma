@@ -211,6 +211,10 @@ pub struct AbgleichKlaerenPayload {
     pub category: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eigenbeleg: Option<EigenbelegEingabe>,
+    /// With kein_beleg and a Kategorie whose tax the recipient owes (§ 13b UStG): the service was
+    /// paid in advance, so the payment decides the period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_in_advance: Option<bool>,
     /// With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.
     /// It is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into
     /// the same Vorgang later moves its tax share to the Vorsteuer.
@@ -218,6 +222,9 @@ pub struct AbgleichKlaerenPayload {
     pub prepayment_for: Option<PrepaymentFor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<rust_decimal::Decimal>,
+    /// The same: the last day of the service instead; paid before it, the payment decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_to: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7781,6 +7788,30 @@ pub enum Intervall {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssuerAnswer {
+    pub answer: String,
+    pub answered_at: chrono::DateTime<chrono::Utc>,
+    pub case_id: uuid::Uuid,
+    /// The issuer as the Beleg names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
+    /// The question it was given to: the id to revoke it by.
+    pub question_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssuerAnswerId {
+    pub question_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssuerAnswers {
+    pub rows: Vec<IssuerAnswer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungBegonnen {
     /// What to enter in the portal, in the order of the scheme.
     pub eingabeblatt: Vec<JahrMeldungBlattzeile>,
@@ -10275,6 +10306,9 @@ pub struct Meldung {
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuernummer: Option<String>,
+    /// Invoices that are here while their supply ends after the period, unpaid by its end: paid in
+    /// the period after all (link the bank line), the paid part counts in it.
+    pub unpaid_sections: Vec<UnpaidSection>,
     pub version: i32,
     pub versions: Vec<MeldungVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10306,11 +10340,17 @@ pub struct MeldungBlattzeile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MeldungExternPayload {
+    /// Without a Transferticket: what shows the filing and its values (the copy of the filing, the
+    /// adviser's report, a statement of the Finanzamt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
     /// SHA-256 hex of the portal's protocol stored through POST /v1/files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log: Option<String>,
     pub meldung: String,
-    pub transferticket: String,
+    /// The Transferticket; without it `evidence` is needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
     pub transmitted_on: chrono::NaiveDate,
     /// Kennzahl to value as transmitted: full euros for a Bemessungsgrundlage, cents otherwise.
     pub werte: std::collections::BTreeMap<String, String>,
@@ -10402,7 +10442,9 @@ pub struct MeldungVersion {
     pub log: Option<String>,
     /// uebermittelt or berichtigt.
     pub state: String,
-    pub transferticket: String,
+    /// Null: recorded as filed outside with another evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
     pub transmitted_on: chrono::NaiveDate,
     pub version: i32,
     pub weg: String,
@@ -14935,6 +14977,22 @@ pub struct UmstiegZuruecknehmenPayload {
     pub umstieg_id: uuid::Uuid,
 }
 
+/// An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,
+/// with no payment recorded in or before it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnpaidSection {
+    /// The invoice date.
+    pub date: chrono::NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_number: Option<String>,
+    pub open_item_id: uuid::Uuid,
+    pub remainder: rust_decimal::Decimal,
+    /// The last day of the supply or section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_to: Option<chrono::NaiveDate>,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnsupportedCase {
     pub key: String,
@@ -17061,6 +17119,8 @@ pub type InvoiceDetailsSetSenderIdentityPayload = BankUndSteuerSetzen;
 pub type InvoiceDetailsSetSenderIdentityOutput = Rechnungsangaben;
 pub type InvoiceReceiptConfirmPayload = BestaetigenPayload;
 pub type InvoiceReceiptConfirmOutput = Bestaetigt;
+pub type IssuerAnswerRevokePayload = IssuerAnswerId;
+pub type IssuerAnswerRevokeOutput = IssuerAnswerId;
 pub type JahresabschlussPreparePayload = AbschlussJahrPayload;
 pub type JahresabschlussPrepareOutput = Gespeichert;
 pub type JahresabschlussRecordDisclosurePayload = OffenlegungPayload;
@@ -17574,6 +17634,8 @@ pub type InvoiceDetailsGetPayload = BetriebPayload;
 pub type InvoiceDetailsGetOutput = Rechnungsangaben;
 pub type InvoiceReceiptPendingPayload = Leer;
 pub type InvoiceReceiptPendingOutput = OffeneListe;
+pub type IssuerAnswerListPayload = Leer;
+pub type IssuerAnswerListOutput = IssuerAnswers;
 pub type JahresabschlussGetPayload = LesenPayload;
 pub type JahresabschlussGetOutput = JahresabschlussAusgabe;
 pub type JournalListPayload = Listenabfrage;
@@ -18129,7 +18191,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Passende>, crate::Error> {
         self.command("bank_transaction.assign_matching", payload, opts).await
     }
-    /// Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.
+    /// Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.
     pub async fn bank_transaction_clarify(
         &self,
         payload: &AbgleichKlaerenPayload,
@@ -18894,7 +18956,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<MeldungVermerkt>, crate::Error> {
         self.command("filing.mark_as_transmitted", payload, opts).await
     }
-    /// Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.
+    /// Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket (or, without it, the evidence of the filing), the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.
     pub async fn filing_record_external(
         &self,
         payload: &MeldungExternPayload,
@@ -19231,6 +19293,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Bestaetigt>, crate::Error> {
         self.command("invoice_receipt.confirm", payload, opts).await
+    }
+    /// Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays.
+    pub async fn issuer_answer_revoke(
+        &self,
+        payload: &IssuerAnswerId,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<IssuerAnswerId>, crate::Error> {
+        self.command("issuer_answer.revoke", payload, opts).await
     }
     /// Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here.
     pub async fn jahresabschluss_prepare(
@@ -19683,7 +19753,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
         self.command("opening_ebilanz.release", payload, opts).await
     }
-    /// Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
+    /// Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company.
     pub async fn organkreis_answer(
         &self,
         payload: &OrgankreisPayload,
@@ -19715,7 +19785,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ZahlungErfasst>, crate::Error> {
         self.command("payment.record", payload, opts).await
     }
-    /// Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider.
+    /// Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out.
     pub async fn payment_provider_create(
         &self,
         payload: &ProviderNew,
@@ -19723,7 +19793,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.create", payload, opts).await
     }
-    /// Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused.
+    /// Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back.
     pub async fn payment_provider_set_receipt_method(
         &self,
         payload: &MethodPayload,
@@ -21058,6 +21128,10 @@ impl crate::Client {
     /// The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.
     pub async fn invoice_receipt_pending(&self, payload: &Leer) -> Result<crate::Outcome<OffeneListe>, crate::Error> {
         self.query("invoice_receipt.pending", payload).await
+    }
+    /// The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included.
+    pub async fn issuer_answer_list(&self, payload: &Leer) -> Result<crate::Outcome<IssuerAnswers>, crate::Error> {
+        self.query("issuer_answer.list", payload).await
     }
     /// Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
     pub async fn jahresabschluss_get(

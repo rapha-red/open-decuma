@@ -796,7 +796,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person. */
+        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person. */
         post: operations["bank_transaction.clarify"];
         delete?: never;
         options?: never;
@@ -2411,7 +2411,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values. */
+        /** Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket (or, without it, the evidence of the filing), the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values. */
         post: operations["filing.record_external"];
         delete?: never;
         options?: never;
@@ -3110,6 +3110,23 @@ export interface paths {
         put?: never;
         /** Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step. */
         post: operations["invoice_receipt.confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/issuer_answer.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays. */
+        post: operations["issuer_answer.revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4060,7 +4077,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
+        /** Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company. */
         post: operations["organkreis.answer"];
         delete?: never;
         options?: never;
@@ -4128,7 +4145,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider. */
+        /** Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out. */
         post: operations["payment_provider.create"];
         delete?: never;
         options?: never;
@@ -4145,7 +4162,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. */
+        /** Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back. */
         post: operations["payment_provider.set_receipt_method"];
         delete?: never;
         options?: never;
@@ -7553,6 +7570,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/issuer_answer.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included. */
+        post: operations["issuer_answer.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/jahresabschluss.get": {
         parameters: {
             query?: never;
@@ -9366,6 +9400,12 @@ export interface components {
             /** @default null */
             eigenbeleg?: components["schemas"]["EigenbelegEingabe"] | null;
             /**
+             * @description With kein_beleg and a Kategorie whose tax the recipient owes (§ 13b UStG): the service was
+             *     paid in advance, so the payment decides the period.
+             * @default false
+             */
+            paid_in_advance?: boolean;
+            /**
              * @description With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.
              *     It is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into
              *     the same Vorgang later moves its tax share to the Vorsteuer.
@@ -9374,6 +9414,12 @@ export interface components {
             prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
             /** @default null */
             steuersatz?: string | number | null;
+            /**
+             * Format: date
+             * @description The same: the last day of the service instead; paid before it, the payment decides.
+             * @default null
+             */
+            supply_to?: string | null;
         };
         AbgleichZugeordnet: {
             /** Format: uuid */
@@ -16851,6 +16897,29 @@ export interface components {
         };
         /** @enum {string} */
         Intervall: "monat" | "quartal" | "jahr";
+        IssuerAnswer: {
+            answer: string;
+            /** Format: date-time */
+            answered_at: string;
+            /** Format: uuid */
+            case_id: string;
+            /** @description The issuer as the Beleg names it. */
+            issuer?: string | null;
+            /**
+             * Format: uuid
+             * @description The question it was given to: the id to revoke it by.
+             */
+            question_id: string;
+            /** Format: date-time */
+            revoked_at?: string | null;
+        };
+        IssuerAnswerId: {
+            /** Format: uuid */
+            question_id: string;
+        };
+        IssuerAnswers: {
+            rows: components["schemas"]["IssuerAnswer"][];
+        };
         JahrMeldungBegonnen: {
             /** @description What to enter in the portal, in the order of the scheme. */
             eingabeblatt: components["schemas"]["JahrMeldungBlattzeile"][];
@@ -19339,6 +19408,11 @@ export interface components {
             stand_hash: string;
             state: string;
             steuernummer?: string | null;
+            /**
+             * @description Invoices that are here while their supply ends after the period, unpaid by its end: paid in
+             *     the period after all (link the bank line), the paid part counts in it.
+             */
+            unpaid_sections: components["schemas"]["UnpaidSection"][];
             /** Format: int32 */
             version: number;
             versions: components["schemas"]["MeldungVersion"][];
@@ -19368,12 +19442,22 @@ export interface components {
         };
         MeldungExternPayload: {
             /**
+             * @description Without a Transferticket: what shows the filing and its values (the copy of the filing, the
+             *     adviser's report, a statement of the Finanzamt).
+             * @default
+             */
+            evidence?: string;
+            /**
              * @description SHA-256 hex of the portal's protocol stored through POST /v1/files.
              * @default null
              */
             log?: string | null;
             meldung: string;
-            transferticket: string;
+            /**
+             * @description The Transferticket; without it `evidence` is needed.
+             * @default
+             */
+            transferticket?: string;
             /** Format: date */
             transmitted_on: string;
             /** @description Kennzahl to value as transmitted: full euros for a Bemessungsgrundlage, cents otherwise. */
@@ -19458,7 +19542,8 @@ export interface components {
             log?: string | null;
             /** @description uebermittelt or berichtigt. */
             state: string;
-            transferticket: string;
+            /** @description Null: recorded as filed outside with another evidence. */
+            transferticket?: string | null;
             /** Format: date */
             transmitted_on: string;
             /** Format: int32 */
@@ -23830,6 +23915,27 @@ export interface components {
         UmstiegZuruecknehmenPayload: {
             /** Format: uuid */
             umstieg_id: string;
+        };
+        /**
+         * @description An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,
+         *     with no payment recorded in or before it.
+         */
+        UnpaidSection: {
+            /**
+             * Format: date
+             * @description The invoice date.
+             */
+            date: string;
+            invoice_number?: string | null;
+            /** Format: uuid */
+            open_item_id: string;
+            remainder: string | number;
+            /**
+             * Format: date
+             * @description The last day of the supply or section.
+             */
+            supply_to?: string | null;
+            text: string;
         };
         UnsupportedCase: {
             key: string;
@@ -34278,6 +34384,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bestaetigt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "issuer_answer.revoke": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["IssuerAnswerId"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuerAnswerId"];
                 };
             };
             /** @description Problem */
@@ -45978,6 +46132,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OffeneListe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "issuer_answer.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuerAnswers"];
                 };
             };
             /** @description Problem */
