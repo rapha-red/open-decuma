@@ -19800,8 +19800,11 @@ export interface components {
          */
         OffenerBankumsatz: {
             amount: string | number;
-            /** Format: uuid */
-            bank_transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Absent on a line paying payroll for whoever lacks "Sieht Lohn".
+             */
+            bank_transaction_id?: string | null;
             /** Format: date */
             posting_date: string;
             zeile: string;
@@ -21581,10 +21584,13 @@ export interface components {
             actor: unknown;
             /** Format: date-time */
             am: string;
-            brutto: string | number;
+            brutto?: string | number | null;
             cases: components["schemas"]["Rueckgekehrt"][];
-            /** Format: uint */
-            count: number;
+            /**
+             * Format: uint
+             * @description Absent with `brutto` when it counts payroll, for whoever lacks "Sieht Lohn".
+             */
+            count?: number | null;
             rationale: string;
             /** Format: uuid */
             rollback_id: string;

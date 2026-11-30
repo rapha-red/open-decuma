@@ -6237,7 +6237,7 @@ class Offener(TypedDict):
 class OffenerBankumsatz(TypedDict):
     "A Bankumsatz of the period that is not resolved: its effect on the Meldung is unknown, it can\nhide Vorsteuer, tax as recipient of a service or, under Istversteuerung, received turnover.\nListed: every one with an unanswered or open Rückfrage \"Bankumsatz ohne Beleg\", and under\nIstversteuerung every incoming one not linked in full. Like an open Vorgang, each needs\nresolving or the person's reason at the Freigabe (`ohne_bankumsaetze`)."
     amount: Decimal | str
-    bank_transaction_id: str
+    bank_transaction_id: NotRequired[str | None]
     posting_date: str
     zeile: str
 
@@ -7362,9 +7362,9 @@ class Rueckgekehrt(TypedDict):
 class Ruecknahme(TypedDict):
     actor: Any
     am: str
-    brutto: Decimal | str
+    brutto: NotRequired[Decimal | str | None]
     cases: list[Rueckgekehrt]
-    count: int
+    count: NotRequired[int | None]
     rationale: str
     rollback_id: str
     uebersprungen: list[Any]

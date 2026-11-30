@@ -10796,7 +10796,9 @@ pub struct Offener {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OffenerBankumsatz {
     pub amount: rust_decimal::Decimal,
-    pub bank_transaction_id: uuid::Uuid,
+    /// Absent on a line paying payroll for whoever lacks "Sieht Lohn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_transaction_id: Option<uuid::Uuid>,
     pub posting_date: chrono::NaiveDate,
     pub zeile: String,
 }
@@ -12766,9 +12768,12 @@ pub struct Rueckgekehrt {
 pub struct Ruecknahme {
     pub actor: serde_json::Value,
     pub am: chrono::DateTime<chrono::Utc>,
-    pub brutto: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
     pub cases: Vec<Rueckgekehrt>,
-    pub count: u64,
+    /// Absent with `brutto` when it counts payroll, for whoever lacks "Sieht Lohn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
     pub rationale: String,
     pub rollback_id: uuid::Uuid,
     /// The skipped items not settled since (a Buchung reversed or corrected since is settled).
