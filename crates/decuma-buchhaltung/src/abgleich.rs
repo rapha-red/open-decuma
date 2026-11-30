@@ -206,6 +206,25 @@ fn norm(s: &str) -> String {
         .collect()
 }
 
+// ponytail: a plausibility span, no rule of law: a debit a few days before the invoice date is
+// usual, one weeks before it pays something else.
+const MAX_DAYS_BEFORE_INVOICE: i64 = 14;
+
+/// Whether the payer quoted the number of the candidate.
+fn quotes_number(k: &Kandidat) -> bool {
+    k.gruende
+        .iter()
+        .any(|g| matches!(g.code.as_str(), "rechnungsnummer" | "ende_zu_ende" | "anzahlungsrechnung"))
+}
+
+/// Whether a Posten with the amount of a line may be its match: the number quoted, or another
+/// reason beside the amount and a payment not weeks before the invoice.
+fn plausible(g: &[Grund], invoice: NaiveDate, paid: NaiveDate) -> bool {
+    g.iter()
+        .any(|g| matches!(g.code.as_str(), "rechnungsnummer" | "ende_zu_ende"))
+        || (g.iter().any(|g| g.code != "betrag") && (invoice - paid).num_days() <= MAX_DAYS_BEFORE_INVOICE)
+}
+
 impl Lage {
     pub fn zugeordnet(&self, u: Uuid) -> Betrag {
         self.links
@@ -234,8 +253,30 @@ impl Lage {
         self.zugeordnet(u.umsatz_id) != u.betrag
     }
 
-    /// The candidates of a Bankumsatz by the rules of the contract.
+    /// The candidates of a Bankumsatz by the rules of the contract. The match is unique on both
+    /// sides: of several open lines of the same amount that match one
+    /// candidate, only one that quotes its number keeps it.
     pub fn kandidaten(&self, u: &Bankumsatz) -> Vec<Kandidat> {
+        let mut out = self.kandidaten_der_zeile(u);
+        if let Some(k) = out.iter_mut().find(|k| k.passt && k.art != "umbuchung") {
+            let target = |x: &Kandidat| (x.art.clone(), x.posten_id, x.buchung_id, x.lauf_id);
+            let numbered = quotes_number(k);
+            let rival = self
+                .umsaetze
+                .iter()
+                .filter(|v| v.umsatz_id != u.umsatz_id && v.betrag == u.betrag && self.offen(v))
+                .filter_map(|v| {
+                    self.kandidaten_der_zeile(v)
+                        .into_iter()
+                        .find(|x| x.passt && target(x) == target(k))
+                })
+                .any(|x| !numbered || quotes_number(&x));
+            k.passt = !rival;
+        }
+        out
+    }
+
+    fn kandidaten_der_zeile(&self, u: &Bankumsatz) -> Vec<Kandidat> {
         let mut out = Vec::new();
         let betrag = u.betrag.abs();
         let vwz = norm(&u.verwendungszweck);
@@ -323,8 +364,8 @@ impl Lage {
                     datum: p.datum,
                     text: p.text.clone(),
                     betrag: p.rest,
+                    passt: p.rest == betrag && plausible(&g, p.datum, u.buchungstag),
                     gruende: g,
-                    passt: p.rest == betrag,
                 });
             }
         }
@@ -351,6 +392,7 @@ impl Lage {
             };
             if let Some(k) = out.iter_mut().find(|k| k.posten_id == Some(q.posten_id)) {
                 k.gruende.push(grund);
+                k.passt = k.betrag == betrag;
                 continue;
             }
             let mut g = gruende(q, q.rest);
@@ -497,19 +539,15 @@ impl Lage {
         {
             out.retain(|k| !(k.art == "posten" && k.gruende.len() == 1 && k.gruende[0].code == "betrag"));
         }
-        // Unambiguous (D-367 (2)): the one candidate with the amount to the cent, or of several with
-        // it the one whose Rechnungsnummer the payer quoted. Candidates by name only, with another
+        // Unambiguous (D-367 (2)): the one candidate with the amount to the cent and a second reason
+        // (the amount alone is only a candidate), or of several the one whose Rechnungsnummer the
+        // payer quoted. Candidates by name only, with another
         // amount, never block it; two of the same amount without a number stay ambiguous.
         let betrag_gleich: Vec<usize> = (0..out.len()).filter(|&i| out[i].passt).collect();
         let mit_nummer: Vec<usize> = betrag_gleich
             .iter()
             .copied()
-            .filter(|&i| {
-                out[i]
-                    .gruende
-                    .iter()
-                    .any(|g| g.code == "rechnungsnummer" || g.code == "ende_zu_ende")
-            })
+            .filter(|&i| quotes_number(&out[i]))
             .collect();
         let eindeutig = match (betrag_gleich.as_slice(), mit_nummer.as_slice()) {
             ([i], _) | (_, [i]) => Some(*i),
@@ -1923,7 +1961,7 @@ pub struct PassendeZuordnen;
 
 impl Command for PassendeZuordnen {
     const NAME: &'static str = "bank_transaction.assign_matching";
-    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.";
+    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = PassendePayload;
     type Output = Passende;

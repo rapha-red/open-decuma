@@ -134,3 +134,10 @@ quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „P
 norm = "§ 3a Abs. 2, § 14a Abs. 1 Satz 1 bis 3, § 18a Abs. 4, § 19 Abs. 1 Satz 1 und 2, Abs. 2 UStG"
 gegeben = { mandant = { art = "Einzelunternehmen", besteuerung = "Kleinunternehmer (§ 19 UStG)" }, empfaenger = "Unternehmer in Österreich, verwendet seine USt-IdNr.", leistung = "Grafikdesign", leistung_ausgefuehrt = "2026-05-12", netto = "800.00" }
 erwartet = { ort = "Österreich, im Inland nicht steuerbar", kategorie_kleinunternehmer_erloes = false, steuerbetrag = "keiner", pflichthinweis = "Steuerschuldnerschaft des Leistungsempfängers", rechnung_spaetestens = "2026-06-15", ust_idnr_pflicht = false, hinweis_kleinunternehmerbefreiung = false, im_gesamtumsatz = false, zusammenfassende_meldung = false }
+
+[[fall]]
+id = "re-ausgang-020"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kundenart unbekannt auf einer kleinen Inlandsrechnung“"
+norm = "§ 14 Abs. 2 Satz 2, § 13b Abs. 5, § 3a Abs. 1 und 2, § 9 Abs. 1 UStG; § 33 Satz 1 und 4 UStDV; § 286 Abs. 3, § 288 Abs. 1, 2 und 5 BGB"
+gegeben = { rechnungen = [{ nr = 1, sitz = "Inland", gesamt = "119.00", leistung = "Beratung, 19 %" }, { nr = 2, sitz = "Inland", gesamt = "250.00", leistung = "Beratung, 19 %" }, { nr = 3, sitz = "Inland", gesamt = "250.01", leistung = "Beratung, 19 %" }, { nr = 4, sitz = "Inland", gesamt = "119.00", leistung = "Gebäudereinigung" }, { nr = 5, sitz = "unbekannt", gesamt = "119.00", leistung = "elektronische Leistung" }, { nr = 6, sitz = "Inland", gesamt = "119.00", leistung = "Grundstücksvermietung mit Verzicht auf die Steuerbefreiung" }] }
+erwartet = { ergebnis = [{ nr = 1, unbekannt_zulaessig = true, netto = "100.00", steuer = "19.00", kennzahl = "81", rechnung = "sonstige Rechnung", verzug_allein_nach_30_tagen = false, pauschale_40 = false, prozentpunkte = "5" }, { nr = 2, unbekannt_zulaessig = true }, { nr = 3, unbekannt_zulaessig = false }, { nr = 4, unbekannt_zulaessig = false }, { nr = 5, unbekannt_zulaessig = false }, { nr = 6, unbekannt_zulaessig = false }] }

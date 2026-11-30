@@ -273,6 +273,10 @@ pub struct BelegdatenEingabe {
     /// warning, never a refusal.
     #[serde(default)]
     pub issuer_ust_idnr: Option<String>,
+    /// Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared
+    /// with the Mandant's own when the name differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipient_ust_idnr: Option<String>,
     // Internal: Books 4
     /// Invoice datum: the recipient's name.
     #[serde(default)]
@@ -337,6 +341,7 @@ impl BelegdatenEingabe {
             aussteller_anschrift: feld(&self.aussteller_anschrift),
             aussteller_steuernummer: feld(&self.aussteller_steuernummer),
             issuer_ust_idnr: feld(&self.issuer_ust_idnr.as_deref().map(crate::partner::normalisieren)),
+            recipient_ust_idnr: feld(&self.recipient_ust_idnr.as_deref().map(crate::partner::normalisieren)),
             empfaenger: feld(&self.empfaenger),
             empfaenger_anschrift: feld(&self.empfaenger_anschrift),
             leistung: feld(&self.leistung),
@@ -667,13 +672,17 @@ pub(crate) async fn erfassen(
         Umgerechnet::KursFehlt(x) => return Ok(x),
     };
     // An invoice made out to someone other than the Mandant (verdict 7a): asked, never decided.
-    let befund = match d.empfaenger.as_deref().filter(|x| !x.trim().is_empty()) {
-        Some(x) if e.eigenbeleg.is_none() => {
-            empfaenger_befund(ctx, betrieb, x, d.empfaenger_anschrift.as_deref()).await?
-        }
-        _ => crate::rechnungspruefung::EmpfaengerBefund::Passt,
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    let befund = if e.eigenbeleg.is_none() {
+        crate::rechnungspruefung::recipient_finding(
+            d.empfaenger.as_deref(),
+            d.empfaenger_anschrift.as_deref(),
+            d.recipient_ust_idnr.as_deref(),
+            &own,
+        )
+    } else {
+        crate::rechnungspruefung::EmpfaengerBefund::Passt
     };
-    let weicht_ab = befund == crate::rechnungspruefung::EmpfaengerBefund::AndererEmpfaenger;
     // An answer counts also when the reading asked it (a reader that saw another recipient).
     let empfaenger_antwort = empfaenger_antwort(ctx, &e).await?;
     let heute = ctx.heute();
@@ -1591,45 +1600,70 @@ pub(crate) async fn erfassen(
                 &format!("The name of the recipient \"{wer}\" is incomplete; at your address it names you, Vorsteuer is taken."),
                 &format!("Der Name des Empfängers „{wer}“ ist unvollständig; mit deiner Anschrift nennt er dich, die Vorsteuer wird abgezogen."),
             ),
+            B::OwnNumber => ctx.warn(
+                "recipient_inexact",
+                &format!("The invoice names \"{wer}\" beside your own number; it still names you, Vorsteuer is taken. Ask the issuer to correct the name."),
+                &format!("Die Rechnung nennt „{wer}“ mit deiner eigenen Nummer; sie nennt dich trotzdem, die Vorsteuer wird abgezogen. Lass den Namen vom Aussteller berichtigen."),
+            ),
             _ => {}
         }
     }
-    if weicht_ab {
-        use crate::rechnungspruefung::{EMPFAENGER_RUECKFRAGE, EmpfaengerAntwort as A};
+    // First who owes the tax, then the recipient (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md,
+    // "Falscher oder ungenauer Rechnungsempfänger").
+    if vorsteuer_aus_rechnung
+        && befund.asks()
+        && empfaenger_antwort.is_none()
+        && crate::rechnungspruefung::ausland_moeglich(&felder)
+        && let Some(r) = aussteller_pruefen(ctx, &e, &d, &felder, vorgang, beleg, belegdatum, brutto_summe).await?
+    {
+        return Ok(Erfasst {
+            buchung_id: None,
+            nummer: None,
+            vorgang_id: vorgang,
+            beleg_id: beleg,
+            belegdaten_id,
+            rueckfrage_id: Some(r),
+        });
+    }
+    let expense = richtung.as_deref() == Some("ausgabe");
+    if expense && e.eigenbeleg.is_none() {
+        use crate::rechnungspruefung::{self as rp, EmpfaengerAntwort as A, RecipientAsk};
         let wer = d.empfaenger.clone().unwrap_or_default();
+        let grenze = rp::kleinbetrag_grenze(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
+        let ask = rp::recipient_ask(
+            &felder,
+            Some(brutto_summe),
+            grenze,
+            !vorsteuer_aus_rechnung,
+            false,
+            d.empfaenger.as_deref(),
+            &own,
+        );
         match empfaenger_antwort {
-            None if vorsteuer_aus_rechnung => {
-                sqlx::query("update vorgang set vorschlag = $2 where id = $1")
-                    .bind(vorgang)
-                    .bind(json(&Vorschlag {
-                        herkunft: vec![],
-                        grund: None,
-                        satz: eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None),
-                        erfassung: e.clone(),
-                    })?)
-                    .execute(ctx.db())
-                    .await?;
-                let r = eingang::rueckfrage_anlegen(
-                    ctx,
-                    vorgang,
-                    EMPFAENGER_RUECKFRAGE,
-                    &A::CODES,
-                    serde_json::json!({
-                        "frage_de": format!("Die Rechnung nennt „{wer}“ als Empfänger, nicht dich. Was trifft zu?"),
-                        "frage_en": format!("The invoice names \"{wer}\" as recipient, not you. Which applies?"),
-                        "empfaenger": wer,
-                    }),
-                )
-                .await?;
-                return Ok(Erfasst {
-                    buchung_id: None,
-                    nummer: None,
-                    vorgang_id: vorgang,
-                    beleg_id: beleg,
-                    belegdaten_id,
-                    rueckfrage_id: Some(r),
-                });
+            None => {
+                if let RecipientAsk::Ask(q) = ask {
+                    sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                        .bind(vorgang)
+                        .bind(json(&Vorschlag {
+                            herkunft: vec![],
+                            grund: None,
+                            satz: eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None),
+                            erfassung: e.clone(),
+                        })?)
+                        .execute(ctx.db())
+                        .await?;
+                    let r = rp::open_recipient_question(ctx, vorgang, Some(beleg), d.empfaenger.as_deref(), q).await?;
+                    return Ok(Erfasst {
+                        buchung_id: None,
+                        nummer: None,
+                        vorgang_id: vorgang,
+                        beleg_id: beleg,
+                        belegdaten_id,
+                        rueckfrage_id: Some(r),
+                    });
+                }
             }
+            Some(A::ForUs) => {}
             Some(A::WirSindGemeint) => ctx.warn(
                 "empfaenger_weicht_ab",
                 &format!("The invoice names \"{wer}\" as recipient; you answered that you are meant. Vorsteuer is taken."),
@@ -1646,7 +1680,6 @@ pub(crate) async fn erfassen(
                     "Die Leistung war nicht für diesen Betrieb: kein Beleg des Betriebs, es wird nichts gebucht.",
                 ));
             }
-            None => {}
         }
     }
 
@@ -1872,30 +1905,6 @@ pub(crate) async fn erfassen(
         belegdaten_id,
         rueckfrage_id: None,
     })
-}
-
-/// The recipient named on the invoice against the Mandant's or the Betrieb's name and the
-/// Mandant's Anschrift of the master data.
-async fn empfaenger_befund(
-    ctx: &mut Ctx,
-    betrieb: Uuid,
-    empfaenger: &str,
-    anschrift: Option<&str>,
-) -> Result<crate::rechnungspruefung::EmpfaengerBefund, Error> {
-    type Row = (String, String, Option<String>, Option<String>, Option<String>);
-    let (a, b, strasse, plz, ort): Row = sqlx::query_as(
-        "select m.anzeigename, b.bezeichnung, m.strasse, m.plz, m.ort from mandant m join betrieb b on b.mandant_id = m.mandant_id where b.id = $1",
-    )
-    .bind(betrieb)
-    .fetch_one(ctx.db())
-    .await?;
-    let eigene = [strasse, plz, ort].into_iter().flatten().collect::<Vec<_>>().join(" ");
-    Ok(crate::rechnungspruefung::empfaenger_befund(
-        empfaenger,
-        anschrift,
-        &[&a, &b],
-        Some(eigene.as_str()),
-    ))
 }
 
 /// The issuer's seat and the e-invoice format before German tax from an invoice is taken as

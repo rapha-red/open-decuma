@@ -224,3 +224,28 @@ herleitung = "Not expressible without the database: a program's correction or an
 id = "re-lesen-016"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: a Buchung of an E-Rechnung with more Vorsteuer than its structured part shows is refused, also from a person (reading::vorsteuer_ceiling); proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."
+
+[[abweichung]]
+id = "re-eingang-033"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+
+[[abweichung]]
+id = "re-eingang-034"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+
+[[abweichung]]
+id = "re-lesen-019"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+
+[[abweichung]]
+id = "re-lesen-020"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+
+[[abweichung]]
+id = "re-ausgang-020"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."

@@ -269,6 +269,9 @@ fn ubl(k: &K) -> Felder {
         ])
         .and_then(feld),
         aussteller_steuernummer: k.erst(&format!("{sp}PartyTaxScheme/CompanyID")).and_then(feld),
+        recipient_ust_idnr: k
+            .erst(&format!("{bp}PartyTaxScheme/CompanyID"))
+            .and_then(|n| feld(crate::partner::normalisieren(&n))),
         empfaenger: k
             .erst(&format!("{bp}PartyLegalEntity/RegistrationName"))
             .or(k.erst(&format!("{bp}PartyName/Name")))
@@ -323,6 +326,9 @@ fn cii(k: &K) -> Felder {
         aussteller_steuernummer: k
             .erst(&format!("{ag}SellerTradeParty/SpecifiedTaxRegistration/ID"))
             .and_then(feld),
+        recipient_ust_idnr: k
+            .erst(&format!("{ag}BuyerTradeParty/SpecifiedTaxRegistration/ID"))
+            .and_then(|n| feld(crate::partner::normalisieren(&n))),
         empfaenger: k.erst(&format!("{ag}BuyerTradeParty/Name")).and_then(feld),
         empfaenger_anschrift: adresse([
             a("BuyerTradeParty", "LineOne"),

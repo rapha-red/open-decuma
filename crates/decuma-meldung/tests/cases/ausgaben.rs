@@ -302,7 +302,8 @@ fn reading(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     let mut felder: decuma_buchhaltung::eingang::Felder =
         serde_json::from_value(als_feld(&g.felder)).map_err(|x| format!("felder: {x}"))?;
     let limit = grenze(r, "kleinbetragsrechnung", "gesamtbetrag")?;
-    rd::kind_by_total(&mut felder, limit);
+    let total = felder.brutto_gesamt();
+    rd::kind_by_total(&mut felder, limit, total, false);
     let c = rd::CheckContext {
         today: chrono::NaiveDate::from_ymd_opt(2026, 4, 2).unwrap(),
         rates: r.schluessel.iter().filter_map(|k| k.satz).collect(),

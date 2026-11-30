@@ -260,6 +260,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Notice of the duty to keep books recorded",
         "Mitteilung über die Buchführungspflicht eingetragen",
     ),
+    ("mandant.set_brands", "Own brands set", "Eigene Marken eingetragen"),
     (
         "betrieb.set_activity",
         "Beginning or end of activity set",
