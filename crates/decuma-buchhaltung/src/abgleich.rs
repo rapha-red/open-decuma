@@ -104,6 +104,8 @@ pub(crate) struct Lage {
     vorgaenge: Vec<(Uuid, Uuid, bool)>,
     /// Expected expenses of recurring expenses not completed yet.
     fixkosten: Vec<crate::fixkosten::Offen>,
+    /// Buchungen converted from another currency: the currency and the gross amount in it.
+    original: std::collections::HashMap<Uuid, (String, Betrag)>,
 }
 
 type LinkRow = (
@@ -188,6 +190,13 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     .fetch_all(ctx.db())
     .await?;
     let fixkosten = crate::fixkosten::offene(ctx).await?;
+    let original: Vec<(Uuid, String, Betrag)> = sqlx::query_as(
+        "select u.buchung_id, u.waehrung, sum(coalesce((z->>'brutto')::numeric,
+            (z->>'netto')::numeric + coalesce((z->>'steuer')::numeric, 0), 0))
+         from umrechnung u, jsonb_array_elements(u.betraege) z group by u.buchung_id, u.waehrung",
+    )
+    .fetch_all(ctx.db())
+    .await?;
     Ok(Lage {
         umsaetze,
         posten,
@@ -196,6 +205,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
         frei,
         vorgaenge,
         fixkosten,
+        original: original.into_iter().map(|(b, w, x)| (b, (w, x))).collect(),
     })
 }
 
@@ -327,6 +337,16 @@ impl Lage {
                 g.push(Grund {
                     code: "name".into(),
                     text: format!("Name {} passt", u.name.clone().unwrap_or_default()),
+                });
+            }
+            // The statement names the amount in the currency of the invoice.
+            if let (Some(o), Some((w, x))) = (&u.original, self.original.get(&p.buchung_id))
+                && &o.currency == w
+                && o.amount == *x
+            {
+                g.push(Grund {
+                    code: "original_amount".into(),
+                    text: format!("Ursprungsbetrag {} {w} wie die Rechnung", o.amount),
                 });
             }
             if let Some(iban) = &u.iban
