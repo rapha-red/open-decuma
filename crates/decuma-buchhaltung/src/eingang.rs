@@ -1852,6 +1852,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 supply_to: f.supply_to.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
+                received_latest: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
                 waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
                 skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
