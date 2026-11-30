@@ -2611,6 +2611,65 @@ async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
     i.ende().await;
 }
 
+/// Money back after the correction of a paid invoice with two rates (catalog ja-euer-035, number 1): the bank line
+/// on the invoice closes with the booked correction, and the Einnahmenüberschussrechnung counts it on the corrected
+/// line only.
+#[tokio::test]
+async fn money_back_after_the_correction_of_a_paid_invoice() {
+    let i = start().await;
+    i.clock.set("2026-11-20T09:00:00Z".parse().unwrap());
+    let (t, m) = i.natuerlich("zurueck-korrektur@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" })).await;
+    let bank = i
+        .ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE{}{:018}", "00", 1), "opening_balance": "10000.00", "opened_on": "2026-01-01" }))
+        .await["bank_account_id"]
+        .clone();
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let b = i.beleg(&t, &m, "ZK-1", "0.00").await;
+    let o = i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": "Papier Muster KG",
+        "belegdatum": "2026-11-03", "leistungsdatum": "2026-11-03", "rechnung_erhalten_am": "2026-11-03", "rechnungsnummer": "ZK-1",
+        "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }, { "category": "buerobedarf", "netto": "1000.00", "steuersatz": "7" }] } })).await["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": o, "amount": "2260.00" }], "date": "2026-11-17", "weg": "bank" }),
+    )
+    .await;
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-12-04"),
+        "rechnungsnummer": f("ZG-1"), "corrects_invoice_number": f("ZK-1"), "brutto": f("214.00"),
+        "zeilen": [{ "netto": f("200.00"), "steuersatz": f("7"), "steuer": f("14.00"), "brutto": f("214.00") }] });
+    i.clock.set("2026-12-14T09:00:00Z".parse().unwrap());
+    let c = i.beleg_gelesen(&t, &m, "ZG-1", gs).await;
+    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": c["beleg_id"], "erstattung": true, "refunded_on": "2026-12-10", "paid": "noch_offen", "belegdaten": {
+        "rows": [{ "category": "buerobedarf", "netto": "200.00", "steuersatz": "7" }] } })).await;
+    let u = i.umsatz(&t, &m, &bank, "214.00", "10214.00").await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u, "posten": [o] }),
+    )
+    .await;
+    let op = i.q(&t, &m, "open_item.get", json!({ "open_item_id": o })).await;
+    assert_eq!(op["remainder"], json!("0.00"), "{op}");
+    let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    let zeile = |nr: u64| {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["nr"] == nr)
+            .map(|z| z["wert"].clone())
+    };
+    assert_eq!(
+        (zeile(52), zeile(58)),
+        (Some(json!("1800.00")), Some(json!("246.00"))),
+        "{e}"
+    );
+    i.ende().await;
+}
+
 /// A customer's self-billing credit note showing 19 percent on a 7 percent supply (kb skonto-
 /// anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 5; catalog re-eingang-032,
 /// ustva-kor-gutschrift-14-2-002, ustva-ku-020): booking it is refused until the person objects or
