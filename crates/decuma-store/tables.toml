@@ -57,6 +57,8 @@ zuordnung = "a link between a Bankumsatz and a Buchung; it ends by a row of zuor
 zuordnung_loesung = "Zuordnung lösen is a fact with its Storno"
 bankumsatz_vorgang = "the Vorgang of a Bankumsatz is a fact"
 auszahlung = "the marker of a bank credit as a payment provider's payout is a fact, once per line"
+provider_payments_confirmed = "a statement that a period is complete stays"
+payout_advance = "a recorded advance stays; the newest counts"
 zahlungsdienstleister_vertrag = "an answer about the contract with a payment provider stays; the newest counts"
 umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsatz is a fact"
 # Lohn 1 (ADR 0040)
@@ -199,6 +201,8 @@ berichtigung_erwartet = "the reference seed waits for no corrected invoice"
 oauth_token = "only an app a person connected over OAuth writes it"
 zahlungsdienstleister = "the reference seed takes no payment through a payment provider"
 auszahlung = "the reference seed takes no payment through a payment provider"
+provider_payments_confirmed = "the reference seed takes no payment through a payment provider"
+payout_advance = "the reference seed takes no payment through a payment provider"
 zahlungsdienstleister_vertrag = "the reference seed takes no payment through a payment provider"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.

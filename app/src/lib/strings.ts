@@ -1091,6 +1091,7 @@ export const S = {
   'fr.hash.tip': { de: 'Der Fingerabdruck der Werte (SHA-256). Er steht später auch auf dem Eingabeblatt.', en: 'The fingerprint of the values (SHA-256). It also appears on the input sheet later.' },
   'fr.pruefungen': { de: 'Prüfungen des Formulars', en: 'Checks of the form' },
   'fr.pruefungen.ok': { de: 'Alle {n} Prüfungen bestanden', en: 'All {n} checks passed' },
+  'fr.provider_payments': { de: 'Alle Kundenzahlungen sind erfasst', en: 'All customer payments are recorded' },
   'fr.pruefungen.tip': { de: 'Summen, Vorzeichen und Pflichtangaben nach der Formulardefinition. Eine fehlgeschlagene Prüfung hält die Freigabe an.', en: 'Sums, signs and required statements by the Formulardefinition. A failed check holds the Freigabe.' },
   'fr.differenz': { de: 'gerundet um {betrag}', en: 'rounded by {betrag}' },
   'fr.offen.ohne': { de: 'Ich gebe ohne diese Vorgänge frei. Buche ich sie später, gebe ich eine Berichtigung frei.', en: 'I release without these Vorgänge. If I book them later, I release a Berichtigung.' },

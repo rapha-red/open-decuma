@@ -493,13 +493,29 @@ pub(crate) async fn berechnen(
             ),
         });
     }
-    // A payout whose payments have no settled day of receipt (Ist): the customer paid before the
-    // credit, so a credit of the next period may carry a payment of this one.
-    let next = z.bis + (z.bis - z.von) + chrono::Days::new(1);
-    for o in decuma_buchhaltung::zahlungsdienstleister::unsettled(ctx, None, z.von, next).await? {
-        ergebnis
-            .pruefungen
-            .push(formular::payout_open(ctx.sprache, o.credit, o.contract_known));
+    // Payments through a provider under Ist, in a period not transmitted yet: their days must be
+    // known (kb soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister", Regeln 4, 9, 10).
+    {
+        use decuma_buchhaltung::zahlungsdienstleister as zd;
+        let providers = zd::payments_complete(ctx, z.von, z.bis).await?;
+        if !providers.is_empty()
+            && !zd::filed(ctx, z.von, z.bis).await?
+            && (regeln::status(ctx, z.von).await?.ist || regeln::status(ctx, z.bis).await?.ist)
+        {
+            for o in zd::unsettled(ctx, None, NaiveDate::MIN, NaiveDate::MAX).await? {
+                let complete = providers.iter().any(|p| p.0 == o.payment_provider_id && p.2);
+                if o.holds(z.von, z.bis, complete) {
+                    ergebnis
+                        .pruefungen
+                        .push(formular::payout_open(ctx.sprache, o.credit, o.contract_known));
+                }
+            }
+            for (_, name, _) in providers.iter().filter(|p| !p.2) {
+                ergebnis
+                    .pruefungen
+                    .push(formular::provider_payments_unconfirmed(ctx.sprache, name));
+            }
+        }
     }
     // A provider's fee not classified, credited in the period.
     let anbieter: Vec<(NaiveDate, Option<String>)> = sqlx::query_as(

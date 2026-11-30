@@ -253,8 +253,24 @@ pub fn supply_kind(category: Option<&str>, units: &[String]) -> SupplyKind {
     let all = |list: &[&str]| !units.is_empty() && units.iter().all(|u| list.contains(&u.as_str()));
     match category {
         Some(
-            "software_inland" | "software_eu" | "software_drittland" | "telefon_internet" | "miete_mit_ust"
-            | "miete_ohne_ust" | "beratung" | "werbung" | "werbung_eu" | "werbung_drittland",
+            "software_inland"
+            | "software_eu"
+            | "software_drittland"
+            | "telefon_internet"
+            | "miete_mit_ust"
+            | "miete_ohne_ust"
+            | "beratung"
+            | "werbung"
+            | "werbung_eu"
+            | "werbung_drittland"
+            | "buchfuehrung"
+            | "jahresabschluss"
+            | "plattform_eu"
+            | "plattform_drittland"
+            | "bankgebuehren"
+            | "fortbildung"
+            | "porto"
+            | "versicherung",
         ) => SupplyKind::LastDay,
         Some("wareneinkauf_eu") => SupplyKind::Goods,
         _ if all(&["KWH"]) || all(&["HUR", "DAY", "WEE", "MON", "ANN"]) => SupplyKind::LastDay,

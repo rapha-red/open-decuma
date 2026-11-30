@@ -215,6 +215,34 @@ pub struct Unsettled {
     pub linked: Option<Betrag>,
     /// The contract is answered; only the day is missing.
     pub contract_known: bool,
+    /// The earliest known day of the linked Posten (supply or invoice): no customer paid before it.
+    pub earliest: Option<NaiveDate>,
+    pub advance: Option<Advance>,
+    pub payment_provider_id: Uuid,
+}
+
+/// A payout credited before its customer payments arrived at the provider (or that may be: a bought
+/// claim), with the day they arrived, when known.
+#[derive(Clone, Copy, Debug)]
+pub struct Advance {
+    pub customer_paid_on: Option<NaiveDate>,
+}
+
+impl Unsettled {
+    /// Whether a period not transmitted yet waits for this payout (kb soll-und-istversteuerung.md,
+    /// "Vereinnahmung über Zahlungsdienstleister und Marktplätze", Regeln 4, 9 and 10: product rules;
+    /// a transmitted period is never blocked, Regel 7 corrects it). `complete`: the provider's report
+    /// of the whole period is recorded, or a person confirmed it.
+    pub fn holds(&self, von: NaiveDate, bis: NaiveDate, complete: bool) -> bool {
+        if let Some(a) = self.advance
+            && bis >= self.credit
+            && a.customer_paid_on.is_none_or(|d| von <= d)
+        {
+            return true;
+        }
+        let back = von <= self.credit && self.earliest.is_none_or(|e| bis >= e);
+        back && !(complete && self.contract_known)
+    }
 }
 
 /// The payouts credited from `von` to `bis` without a settled day (Regel 4): not linked, or linked on
@@ -226,15 +254,30 @@ pub async fn unsettled(
     von: NaiveDate,
     bis: NaiveDate,
 ) -> Result<Vec<Unsettled>, Error> {
-    type Row = (Uuid, NaiveDate, Betrag, bool, Option<String>);
+    type Row = (
+        Uuid,
+        NaiveDate,
+        Betrag,
+        bool,
+        Option<String>,
+        Option<NaiveDate>,
+        bool,
+        Option<NaiveDate>,
+        Uuid,
+    );
     let rows: Vec<Row> = sqlx::query_as(
-        "select u.id, u.buchungstag, u.betrag, l.n > 0, c.contract
+        "select u.id, u.buchungstag, u.betrag, l.n > 0, c.contract, l.earliest, v.umsatz_id is not null, v.customer_paid_on, p.id
          from auszahlung a join bankumsatz u on u.id = a.umsatz_id
          join zahlungsdienstleister p on p.id = a.zahlungsdienstleister_id
          left join lateral (select coalesce(
              (select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1),
              case when p.vereinnahmung = 'customer_payment' then 'collects' end) as contract) c on true
+         left join lateral (select x.umsatz_id, x.customer_paid_on from payout_advance x where x.umsatz_id = u.id order by x.nr desc limit 1) v on true
          cross join lateral (select count(*) as n,
+             (select min(least(b.datum, (select (d.felder->'leistungsdatum'->>'wert')::date from buchung_beleg g join belegdaten d on d.beleg_id = g.beleg_id
+                  where g.buchung_id = b.id order by d.nr desc limit 1)))
+                from zuordnung q join zahlung z on z.buchung_id = q.buchung_id join buchung b on b.id = z.posten_id
+                where q.umsatz_id = u.id and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = q.id)) as earliest,
              coalesce(bool_or(exists(select 1 from zahlung z where z.buchung_id = o.buchung_id and z.weg = 'payment_provider')), false) as settled,
              coalesce(bool_and(not o.eigene_buchung), false) as by_hand
            from zuordnung o where o.umsatz_id = u.id
@@ -252,17 +295,54 @@ pub async fn unsettled(
     .fetch_all(ctx.db())
     .await?;
     let mut out = vec![];
-    for (umsatz_id, credit, betrag, linked, contract) in rows {
+    for (umsatz_id, credit, betrag, linked, contract, earliest, advance, customer_paid_on, provider) in rows {
         if regeln::status(ctx, credit).await?.ist {
             out.push(Unsettled {
                 umsatz_id,
                 credit,
                 linked: linked.then_some(betrag),
                 contract_known: contract.is_some(),
+                earliest: earliest.filter(|_| linked),
+                // The customer's payment for a bought claim may come after its price (Regel 3).
+                advance: (advance || contract.as_deref() == Some("buys_claim")).then_some(Advance { customer_paid_on }),
+                payment_provider_id: provider,
             });
         }
     }
     Ok(out)
+}
+
+/// The providers that collect or whose contract is open, and whether their customer payments from
+/// `von` to `bis` are confirmed as recorded.
+pub async fn payments_complete(
+    ctx: &mut Ctx,
+    von: NaiveDate,
+    bis: NaiveDate,
+) -> Result<Vec<(Uuid, String, bool)>, Error> {
+    Ok(sqlx::query_as(
+        "select p.id, p.name, exists(select 1 from provider_payments_confirmed k
+             where k.zahlungsdienstleister_id = p.id and k.von <= $1 and k.bis >= $2)
+         from zahlungsdienstleister p
+         where (select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1)
+           is distinct from 'platform_is_customer'
+         order by p.name, p.id",
+    )
+    .bind(von)
+    .bind(bis)
+    .fetch_all(ctx.db())
+    .await?)
+}
+
+/// Whether the Voranmeldung of the period was transmitted (or recorded as filed elsewhere).
+pub async fn filed(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+         where u.meldungsart = 'umsatzsteuer_voranmeldung' and u.von = $1 and u.bis = $2)",
+    )
+    .bind(von)
+    .bind(bis)
+    .fetch_one(ctx.db())
+    .await?)
 }
 
 /// The Voranmeldungszeitraum that holds `tag`; none without one (then the calendar year compares).
@@ -830,6 +910,17 @@ pub struct MarkPayoutPayload {
     #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Uuid,
     pub payment_provider_id: Uuid,
+    /// The payout is an advance: credited before the customers' payments arrived at the provider.
+    #[serde(default)]
+    pub advance: Option<AdvanceInput>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AdvanceInput {
+    /// The day they arrived, when known.
+    #[serde(default)]
+    pub customer_paid_on: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -839,6 +930,66 @@ pub struct PayoutMarked {
     pub payment_provider_id: Uuid,
     /// The Rückfrage about the contract (Istversteuerung, not answered yet).
     pub question_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmPaymentsPayload {
+    pub payment_provider_id: Uuid,
+    /// The first and the last day of the period (a Voranmeldungszeitraum or several).
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PaymentsConfirmed {
+    pub payment_provider_id: Uuid,
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    pub confirmed_at: DateTime<Utc>,
+}
+
+pub struct ConfirmPayments;
+
+impl Command for ConfirmPayments {
+    const NAME: &'static str = "payment_provider.confirm_payments";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
+        "the statement that a period is complete decides what is declared in it",
+        "die Angabe, dass ein Zeitraum vollständig ist, bestimmt, was darin gemeldet wird.",
+    ));
+    const DESCRIPTION: &'static str = "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = ConfirmPaymentsPayload;
+    type Output = PaymentsConfirmed;
+    async fn handle(p: ConfirmPaymentsPayload, ctx: &mut Ctx) -> Result<PaymentsConfirmed, Error> {
+        lesen(ctx, p.payment_provider_id).await?;
+        if p.to < p.from || p.to >= ctx.heute() {
+            return Err(validation(
+                "the period must be over: give its first and last day, the last one before today",
+                "Der Zeitraum muss abgelaufen sein: Gib seinen ersten und letzten Tag an.",
+            ));
+        }
+        sqlx::query(
+            "insert into provider_payments_confirmed (mandant_id, id, zahlungsdienstleister_id, von, bis, confirmed_at, actor)
+             values ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(p.payment_provider_id)
+        .bind(p.from)
+        .bind(p.to)
+        .bind(ctx.now)
+        .bind(crate::actor_json(ctx)?)
+        .execute(ctx.db())
+        .await?;
+        Ok(PaymentsConfirmed {
+            payment_provider_id: p.payment_provider_id,
+            from: p.from,
+            to: p.to,
+            confirmed_at: ctx.now,
+        })
+    }
 }
 
 pub struct MarkPayout;
@@ -878,6 +1029,16 @@ impl Command for MarkPayout {
                 .bind(Uuid::new_v4())
                 .bind(u.umsatz_id)
                 .bind(pr.payment_provider_id)
+                .bind(ctx.now)
+                .execute(ctx.db())
+                .await?;
+        }
+        if let Some(a) = &p.advance {
+            sqlx::query("insert into payout_advance (mandant_id, id, umsatz_id, customer_paid_on, recorded_at) values ($1, $2, $3, $4, $5)")
+                .bind(ctx.target.id())
+                .bind(Uuid::new_v4())
+                .bind(u.umsatz_id)
+                .bind(a.customer_paid_on)
                 .bind(ctx.now)
                 .execute(ctx.db())
                 .await?;
@@ -932,6 +1093,46 @@ impl Command for MarkPayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regeln 9 and 10 (catalog ustva-ist-016): which periods not transmitted yet wait.
+    #[test]
+    fn how_far_an_open_payout_holds_the_periods() {
+        let t = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+        let o = |credit, earliest, advance| Unsettled {
+            umsatz_id: Uuid::nil(),
+            credit,
+            linked: None,
+            contract_known: advance.is_none(),
+            earliest,
+            advance,
+            payment_provider_id: Uuid::nil(),
+        };
+        let waits = |o: &Unsettled, reports: &[u32], filed: &[u32], until: u32| -> Vec<u32> {
+            (1..=until)
+                .filter(|m| !filed.contains(m))
+                .filter(|m| {
+                    let von = t(*m, 1);
+                    let bis = crate::supply_date::credit_counts_with(von);
+                    o.holds(von, bis, reports.contains(m))
+                })
+                .collect()
+        };
+        let p = o(t(4, 2), Some(t(2, 20)), None);
+        assert_eq!(waits(&p, &[], &[1], 6), [2, 3, 4]);
+        assert_eq!(waits(&p, &[2], &[1], 6), [3, 4]);
+        assert!(waits(&p, &[2, 3, 4], &[1], 6).is_empty());
+        assert_eq!(waits(&p, &[], &[1, 2], 6), [3, 4]);
+        let known = o(
+            t(4, 28),
+            None,
+            Some(Advance {
+                customer_paid_on: Some(t(6, 5)),
+            }),
+        );
+        assert_eq!(waits(&known, &[], &[1, 2, 3], 8), [4, 5, 6]);
+        let unknown = o(t(4, 28), None, Some(Advance { customer_paid_on: None }));
+        assert_eq!(waits(&unknown, &[], &[1, 2, 3], 6), [4, 5, 6]);
+    }
 
     #[test]
     fn the_contract_decides_the_receipt_day_under_ist() {

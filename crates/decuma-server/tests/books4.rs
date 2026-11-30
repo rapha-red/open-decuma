@@ -3529,6 +3529,18 @@ async fn payout_of_a_payment_provider() {
     for va in ["ustva-2026-06", "ustva-2026-07"] {
         assert!(offen(&i, &t, &m, va, "payout_receipt_day").await.is_empty(), "{va}");
     }
+    // Before each Voranmeldung a person confirms the provider's payments of the period (Regel 9).
+    let open = "provider_payments_unconfirmed";
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-06", open).await.len(), 1);
+    i.ok(
+        &t,
+        &m,
+        "payment_provider.confirm_payments",
+        json!({ "payment_provider_id": provider, "from": "2026-06-01", "to": "2026-06-30" }),
+    )
+    .await;
+    assert!(offen(&i, &t, &m, "ustva-2026-06", open).await.is_empty());
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-07", open).await.len(), 1);
     let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
         .await
         .unwrap();

@@ -5,7 +5,7 @@
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
-  import { command, ohneBefehle } from '../lib/api'
+  import { command, ohneBefehle, query } from '../lib/api'
   import { app, berater } from '../lib/app.svelte'
   import Pruefvermerk from '../lib/Pruefvermerk.svelte'
   import { seg } from '../lib/router.svelte'
@@ -76,6 +76,22 @@
       error = e
       // a changed Meldungsstand: show the values as they are now
       m = await meldungLesen(id).catch(() => m)
+    } finally {
+      busy = false
+    }
+  }
+
+  // Payments through providers (Istversteuerung): the person confirms the period is complete by their reports.
+  async function zahlungenBestaetigen() {
+    busy = true
+    error = null
+    try {
+      const p = (await query('payment_provider.list', {})).rows
+      for (const r of p.filter((x) => x.contract !== 'platform_is_customer' && fehlgeschlagen.some((f) => f.code === 'provider_payments_unconfirmed' && f.text.includes(x.name))))
+        await command('payment_provider.confirm_payments', { payment_provider_id: r.payment_provider_id, from: m!.period.von, to: m!.period.bis })
+      await laden()
+    } catch (e) {
+      error = e
     } finally {
       busy = false
     }
@@ -192,7 +208,8 @@
       <section class="pruefungen">
         <h2 class="label"><span class="term" use:tip={t('fr.pruefungen.tip')}>{t('fr.pruefungen')}</span></h2>
         {#if fehlgeschlagen.length}
-          <ul class="plain">{#each fehlgeschlagen as p (p.code + p.kennzahl)}<li class="status attn">{p.text}</li>{/each}</ul>
+          <ul class="plain">{#each fehlgeschlagen as p, i (i)}<li class="status attn">{p.text}</li>{/each}</ul>
+          {#if fehlgeschlagen.some((p) => p.code === 'provider_payments_unconfirmed')}<div class="actions left"><button type="button" class="btn" disabled={busy} onclick={zahlungenBestaetigen} data-testid="provider-payments">{t('fr.provider_payments')}</button></div>{/if}
         {:else}
           <p class="status an">{t('fr.pruefungen.ok', { n: m.checks.length })}</p>
         {/if}

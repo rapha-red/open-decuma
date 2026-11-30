@@ -199,6 +199,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Zahlungsdienstleister angelegt",
     ),
     (
+        "payment_provider.confirm_payments",
+        "Customer payments of a period confirmed",
+        "Kundenzahlungen eines Zeitraums bestätigt",
+    ),
+    (
         "payment_provider.set_contract",
         "Contract with a payment provider answered",
         "Vertrag mit einem Zahlungsdienstleister beantwortet",

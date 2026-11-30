@@ -129,6 +129,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<abgleich::Klaeren>(),
         entry::<zahlungsdienstleister::Create>(),
         entry::<zahlungsdienstleister::SetContract>(),
+        entry::<zahlungsdienstleister::ConfirmPayments>(),
         entry::<zahlungsdienstleister::List>(),
         entry::<zahlungsdienstleister::MarkPayout>(),
         entry::<zahlung::ZahlungErfassen>(),

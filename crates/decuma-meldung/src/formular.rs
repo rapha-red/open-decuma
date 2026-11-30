@@ -834,6 +834,24 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool) -> Prue
     }
 }
 
+/// Before each Voranmeldung under Istversteuerung with a payment provider: the provider's report of the
+/// period, or a person's word that every customer payment of it is recorded (Regel 9).
+pub fn provider_payments_unconfirmed(sp: Sprache, name: &str) -> Pruefung {
+    Pruefung {
+        code: "provider_payments_unconfirmed".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Sind alle Zahlungen deiner Kunden über {name} in diesem Zeitraum erfasst? Prüfe es am Bericht des Anbieters und bestätige es; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "Are all customer payments through {name} of this period recorded? Check the provider's report and confirm it (payment_provider.confirm_payments, a person); until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
 pub const CONTRACT_OPEN: &str = "payment_provider_contract";
 
 /// The fee of a payment provider in another EU member state without a tax treatment, booked in the
