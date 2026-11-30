@@ -2508,7 +2508,8 @@ async fn an_e_rechnung_over_a_period_asks_goods_or_service() {
     ))
     .unwrap()
     .replace("2026-11-24", "2026-03-24")
-    .replace("2026-12-08", "2026-04-08");
+    .replace("2026-12-08", "2026-04-08")
+    .replace("Beispiel Handel GmbH", "Muster GmbH");
     let (a, e) = (xml.find("<cac:Delivery>").unwrap(), "</cac:Delivery>");
     let z = xml.find(e).unwrap() + e.len();
     let period = "<cac:InvoicePeriod><cbc:StartDate>2026-03-15</cbc:StartDate><cbc:EndDate>2026-04-14</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>";

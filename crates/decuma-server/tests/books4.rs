@@ -4054,7 +4054,7 @@ async fn the_day_of_a_credit_decides_the_deduction() {
             &t,
             &m,
             "buchung.record",
-            json!({ "beleg_id": b, "paid": "noch_offen", "belegdaten": { "issuer": "Guthaben Muster Ltd", "belegdatum": "2026-03-12",
+            json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "issuer": "Guthaben Muster Ltd", "belegdatum": "2026-03-12",
                 "rechnungsnummer": nr, "prepaid_credit": true, "leistungsdatum": credited,
                 "rows": [{ "category": "software_eu", "netto": "50.00" }] } }),
         )
