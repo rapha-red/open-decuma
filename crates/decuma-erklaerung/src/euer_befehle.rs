@@ -396,7 +396,7 @@ pub async fn rechnen_bis(
             .is_some_and(|b| b.2.iter().all(|x| x.0 == *konto || !basis(x.4.as_deref())));
         for id in m {
             let Some((datum, _, l)) = je.get(&id) else { continue };
-            let mut x = haben(l, |k, _| k == konto);
+            let mut x = haben(l, |k, _| k == konto.as_str());
             if x.is_zero() && allein {
                 x = haben(l, |_, r| basis(r));
                 anlage_gemindert.insert(id);
@@ -406,7 +406,7 @@ pub async fn rechnen_bis(
             }
             if datum.year() <= lief.year() {
                 *ak -= x;
-            } else if datum.year() == jahr || (beh == "anlage" && datum.year() < jahr) {
+            } else if datum.year() == jahr || (beh.as_str() == "anlage" && datum.year() < jahr) {
                 unsupported = Some(not_computed(
                     "the price of an asset was reduced after the year of its delivery; how it changes the Abschreibung is not computed by this product",
                     "Der Preis eines Anlageguts wurde nach dem Jahr seiner Lieferung gemindert; wie sich die Abschreibung dadurch ändert, rechnet dieses Produkt nicht.",
@@ -474,7 +474,7 @@ pub async fn rechnen_bis(
                 }
                 let art = kontoart(k);
                 // The refund of a price that is an asset's cost lowers that cost, no expense.
-                if art != "ertrag" && art != "aufwand" || anlage_gemindert.contains(id) {
+                if (art != "ertrag" && art != "aufwand") || anlage_gemindert.contains(id) {
                     continue;
                 }
                 // Typical work clothing (the person's answer at capture) is an Arbeitsmittel; only a
