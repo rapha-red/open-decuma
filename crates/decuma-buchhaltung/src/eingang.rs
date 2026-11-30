@@ -2982,7 +2982,11 @@ impl Command for BelegeListe {
         .fetch_all(ctx.db())
         .await?;
         // The money side of the Buchungen: what the Beleg was about; the Posten say whether it is paid.
-        let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.7.first().copied()).collect();
+        // A payroll Buchung shows nothing without "Sieht Lohn".
+        let gebucht: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|r| r.7.iter().find(|b| !verborgen.contains(b)).copied())
+            .collect();
         let mut geld = Default::default();
         let mut posten = vec![];
         if !gebucht.is_empty() {
@@ -3000,7 +3004,10 @@ impl Command for BelegeListe {
                         f.belegart.as_ref().map(|x| x.wert)
                     };
                     let rechnungsartig = !matches!(art, Some(Belegart::Eigenbeleg | Belegart::Kontoauszug));
-                    let buchung = buchungen.first().filter(|_| rechnungsartig);
+                    let buchung = buchungen
+                        .iter()
+                        .find(|b| !verborgen.contains(b))
+                        .filter(|_| rechnungsartig);
                     let bewegt = buchung.and_then(|b| geld.get(b));
                     let brutto = f.brutto_gesamt();
                     let betrag_gebucht = bewegt.map(|g| g.0.max(g.1)).filter(|b| !b.is_zero());

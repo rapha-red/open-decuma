@@ -1927,6 +1927,9 @@ impl Command for PassendeZuordnen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = PassendePayload;
     type Output = Passende;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: PassendePayload, ctx: &mut Ctx) -> Result<Passende, Error> {
         betrieb(ctx, None).await?;
         let mut out = Vec::new();

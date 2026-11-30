@@ -321,7 +321,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<Regel, Error> {
 
 /// A team member sets up only what they could run themselves: the Regel acts later as a Regel,
 /// past the member's rights ("Sieht Lohn", Freigabe, Verwalten).
-pub(crate) async fn im_rahmen(ctx: &mut Ctx, r: &RegelDaten) -> Result<(), Error> {
+async fn im_rahmen(ctx: &mut Ctx, r: &RegelDaten) -> Result<(), Error> {
     let registry = ctx.registry.clone();
     match registry.get(&r.aktion.command) {
         Some(e) => decuma_mandant::richtlinie::im_rahmen(ctx, e, &r.aktion.payload).await,
@@ -806,8 +806,8 @@ impl Command for Verlauf {
     async fn handle(p: RegelId, ctx: &mut Ctx) -> Result<Vec<Tat>, Error> {
         lesen(ctx, p.regel_id).await?;
         let muster = format!("Regel {}:%", p.regel_id);
-        let log: Vec<(i64, DateTime<Utc>, String, Value)> = sqlx::query_as(
-            "select seq, at, command, jsonb_build_object('payload', payload) || result from command_log
+        let log: Vec<(i64, DateTime<Utc>, String, Value, Value)> = sqlx::query_as(
+            "select seq, at, command, result, payload from command_log
              where (actor->>'kind' = 'regel' and actor->>'id' = $1) or begruendung like $2",
         )
         .bind(p.regel_id.to_string())
@@ -830,8 +830,10 @@ impl Command for Verlauf {
         };
         let mut out: Vec<Tat> = log
             .into_iter()
-            .filter(|(_, _, c, r)| !c.starts_with("confirmation.") && !c.starts_with("rule.") && darf(c, r))
-            .map(|(seq, at, command, r)| Tat {
+            .filter(|(_, _, c, r, p)| {
+                !c.starts_with("confirmation.") && !c.starts_with("rule.") && darf(c, r) && darf(c, p)
+            })
+            .map(|(seq, at, command, r, _)| Tat {
                 at,
                 aktion: aktion_wort(&command, ctx.sprache).into(),
                 command,

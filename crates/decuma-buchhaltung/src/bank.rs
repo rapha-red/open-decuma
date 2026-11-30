@@ -1595,6 +1595,9 @@ impl Command for BankdateiImportieren {
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiImport;
     type Output = Import;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: DateiImport, ctx: &mut Ctx) -> Result<Import, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
@@ -1726,6 +1729,9 @@ impl Command for BankumsaetzeEinliefern {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Lieferung;
     type Output = Import;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: Lieferung, ctx: &mut Ctx) -> Result<Import, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
@@ -1905,6 +1911,9 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchungstagFestlegung;
     type Output = VorgelegtEntschieden;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: BuchungstagFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "buchungstag_fehlt").await?;
@@ -1966,6 +1975,9 @@ impl Command for BankimportAnfangsdatumFestlegen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnfangsdatumFestlegung;
     type Output = VorgelegtEntschieden;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: AnfangsdatumFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "anfangsdatum_fehlt").await?;
@@ -2111,6 +2123,9 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VorgelegtEntscheidung;
     type Output = VorgelegtEntschieden;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: VorgelegtEntscheidung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "bankumsaetze_vorgelegt").await?;

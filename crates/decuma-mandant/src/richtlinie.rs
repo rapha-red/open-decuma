@@ -546,6 +546,26 @@ pub async fn ohne_lohnvorlagen(ctx: &mut Ctx, mut v: serde_json::Value) -> Resul
     Ok(v)
 }
 
+/// A stored result without the list entries that name a payroll row, unless the Actor of the
+/// context has "Sieht Lohn".
+pub async fn ohne_lohnzeilen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<serde_json::Value, Error> {
+    fn weg(v: &mut serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) {
+        match v {
+            serde_json::Value::Array(a) => {
+                a.retain(|x| !nennt(x, verborgen));
+                a.iter_mut().for_each(|x| weg(x, verborgen));
+            }
+            serde_json::Value::Object(o) => o.values_mut().for_each(|x| weg(x, verborgen)),
+            _ => {}
+        }
+    }
+    let verborgen = lohn_verborgen(ctx).await?;
+    if !verborgen.is_empty() {
+        weg(&mut v, &verborgen);
+    }
+    Ok(v)
+}
+
 /// For a team member without "Sieht Lohn": a payload naming a hidden payroll row (any id in it)
 /// is refused as `not_found`, as its read is; every Command taking a Buchung, Beleg or
 /// Bankumsatz by id passes here (step 4 of the executor).
