@@ -18,7 +18,7 @@ use serde::Deserialize;
 use crate::regeln::Regeln;
 use crate::{Fall, Gedeckt};
 
-#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gegeben {
     /// `2026-03` or `2026-Q1`.
