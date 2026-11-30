@@ -527,7 +527,6 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             .and_then(|m| s(m, "besteuerung"))
             .is_some_and(|x| x.contains("Istversteuerung"));
         let einnahme = s(beleg, "art").is_some_and(|x| x.starts_with("Ausgangsrechnung"));
-        let empfaenger = s(beleg, "art").is_some_and(|x| x.contains("13b"));
         let leistung = monat(s(beleg, "leistungsmonat")?)?;
         let zahlung = s(beleg, "zahlungsmonat").and_then(monat);
         let kurse: Vec<(NaiveDate, decuma_core::Betrag)> = g
@@ -550,7 +549,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             })
             .collect();
         let rechne = |ist: bool, zahlung: Option<NaiveDate>| -> Result<(NaiveDate, decuma_core::Betrag), String> {
-            let m = a::kursmonat(einnahme, ist, empfaenger, leistung, zahlung).map_err(|x| format!("{x:?}"))?;
+            let m = a::kursmonat(einnahme, ist, leistung, zahlung).map_err(|x| format!("{x:?}"))?;
             let kurs = kurse
                 .iter()
                 .find(|(k, _)| *k == m)

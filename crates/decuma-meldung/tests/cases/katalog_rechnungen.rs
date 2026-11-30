@@ -2417,6 +2417,26 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        "re-eingang-033" => {
+            use decuma_buchhaltung::regeln::{LatestPossession as L, latest_possession};
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                // The supplier's direct debit is no evidence: the day it came into Decuma is the latest.
+                let latest = if s(b, "nachweis").is_some_and(|x| x.starts_with("Lastschrift")) {
+                    tag(b, "eingang_in_decuma")?
+                } else {
+                    tag(b, "spaetestens")?
+                };
+                let l = latest_possession(tag(b, "leistungsdatum")?, tag(b, "rechnungsdatum")?, latest, tag(b, "zahlung").ok());
+                let frage = x.get("frage").and_then(Value::as_bool) == Some(true);
+                soll(&format!("Beleg {n}"), l != L::Decided, frage)?;
+                if s(x, "ohne_kenntnis_bestaetigbar") == Some("keiner") {
+                    soll(&format!("Beleg {n}"), l, L::DayNeeded)?;
+                }
+            }
+            Ok(())
+        }
         "re-eingang-036" => {
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;

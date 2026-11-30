@@ -533,12 +533,12 @@ async fn one_item_claimed_by_several_lines_is_no_match() {
             &m,
             &k,
             &[
+                // Weeks before the invoice.
+                ("2026-08-20", "-424.83", "Aussteller AB-2", "Abo"),
                 // Two plausible lines of one supplier claim one item.
                 ("2026-08-20", "-141.61", "Aussteller AB-1", "Abo"),
                 ("2026-11-20", "-141.61", "Aussteller AB-1", "Abo"),
                 ("2026-12-01", "-141.61", "Aussteller AB-1", "Abo"),
-                // Weeks before the invoice.
-                ("2026-08-20", "-424.83", "Aussteller AB-2", "Abo"),
                 // The amount alone.
                 ("2026-12-01", "-283.22", "Jemand anderes", "Abo"),
             ],

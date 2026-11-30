@@ -319,6 +319,16 @@ pub struct ZeileFelder {
     pub steuer: Option<Feld<Betrag>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<Feld<Betrag>>,
+    /// The line's own day of the supply, when it differs from the Beleg's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistungsdatum: Option<Feld<NaiveDate>>,
+    /// The line's own period of the supply, where the Beleg states an amount of its own for it
+    /// (usage of the past month, the next month's base fee). Several periods under one total are
+    /// not split: leave them out and ask (`missing_supply_date`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_from: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_to: Option<Feld<NaiveDate>>,
 }
 
 /// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
@@ -349,6 +359,13 @@ pub struct Felder {
     pub belegdatum: Option<Feld<NaiveDate>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<Feld<NaiveDate>>,
+    /// The period the Beleg prints for the supply (first day and last day, on any page or annex): the
+    /// reading sets the Leistungsdatum to the last day. Not a planned period, and not the month that
+    /// is only the subject of the work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_from: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_to: Option<Feld<NaiveDate>>,
     /// The time of the supply as the Beleg names it when it names only the calendar month
     /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1729,7 +1746,9 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 brutto: z.brutto.as_ref().map(|x| x.wert),
                 steuerschluessel: None,
                 kostenstelle_id: None,
-                leistungsdatum: None,
+                leistungsdatum: z.leistungsdatum.as_ref().map(|x| x.wert),
+                supply_from: z.supply_from.as_ref().map(|x| x.wert),
+                supply_to: z.supply_to.as_ref().map(|x| x.wert),
                 mitbenutzung: None,
                 wirtschaftsgut: None,
                 ..Default::default()
@@ -1761,7 +1780,10 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 belegart: f.belegart.as_ref().map(|x| x.wert),
                 aussteller: f.aussteller.as_ref().map(|x| x.wert.clone()),
                 belegdatum: f.belegdatum.as_ref().map(|x| x.wert),
-                leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert),
+                // A section over the turn of the year: its day is derived, or asked, at the capture.
+                leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
+                supply_from: f.supply_from.as_ref().map(|x| x.wert),
+                supply_to: f.supply_to.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
@@ -1790,6 +1812,11 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             prepaid_period: None,
         },
     })
+}
+
+fn over_the_year(f: &Felder) -> bool {
+    use chrono::Datelike;
+    matches!((&f.supply_from, &f.supply_to), (Some(a), Some(b)) if a.wert.year() != b.wert.year())
 }
 
 /// A kind of Beleg the reading proposes no Buchung for: a Mahnung is no invoice and no new
