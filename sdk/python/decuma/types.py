@@ -6186,6 +6186,7 @@ class ObjectionPayload(TypedDict):
 
 class ObjectionRecorded(TypedDict):
     amount: Decimal | str
+    bank_transaction_id: NotRequired[str | None]
     base_reduction: Decimal | str
     buchung_id: str
     date: str
@@ -11001,11 +11002,11 @@ class Methods:
         return self.command("beleg.merge", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_read_again(self, payload: ReadAgainPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ReadAgain:
-        "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal."
+        "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them."
         return self.command("beleg.read_again", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_data_correct(self, payload: KorrekturPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungKorrigiert:
-        "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes."
+        "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent."
         return self.command("beleg_data.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bescheid_confirm(self, payload: BescheideIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
@@ -11137,7 +11138,7 @@ class Methods:
         return self.command("cost_center.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def credit_note_record_objection(self, payload: ObjectionPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ObjectionRecorded:
-        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays."
+        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays."
         return self.command("credit_note.record_objection", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:
@@ -11805,7 +11806,7 @@ class Methods:
         return self.command("push.unsubscribe", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_answer(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beantwortet:
-        "Answer a question with one of its typed answers; an answer that completes the proposal books it at once."
+        "Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold."
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
