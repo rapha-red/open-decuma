@@ -1007,9 +1007,9 @@ fn the_mcp_tool_list_stays_small() {
     // receipt and the currency of a euro capture: 641,000 and 19,632; under 18,000 again after the compaction
     // of nullable fields, constants, defaults and decimals and shorter texts. No shape repeats inside
     // buchung_record, so a `$defs` of its own would save next to nothing; the sections under one total, the share
-    // of a deduction and goods or service added 400.
+    // of a deduction and goods or service added 600.
     assert!(total <= 650_000, "{total}");
-    assert!(size(largest) <= 18_400, "{}: {}", largest["name"], size(largest));
+    assert!(size(largest) <= 18_700, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
     let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];

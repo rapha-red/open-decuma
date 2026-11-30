@@ -1631,7 +1631,8 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
     ))
     .unwrap()
     .replace("2026-11-24", "2026-03-24")
-    .replace("2026-12-08", "2026-04-08");
+    .replace("2026-12-08", "2026-04-08")
+    .replace("Beispiel Handel GmbH", "Muster GmbH");
     let (a, e) = (
         xml.find("<cac:Delivery>").unwrap(),
         xml.find("</cac:Delivery>").unwrap() + "</cac:Delivery>".len(),
@@ -1659,13 +1660,9 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
     assert_eq!(s, 422, "{r}");
     assert!(r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
     let (s, r) = record("P-3", "buerobedarf", json!("service")).await;
-    assert_eq!(s, 200, "{r}");
+    assert!(s == 200 && r["buchung_id"].is_string(), "{r}");
     let (s, r) = record("P-4", "buerobedarf", Value::Null).await;
-    let dbg: Vec<(Value, Option<Value>)> = sqlx::query_as("select actor, erfassung from buchung")
-        .fetch_all(&mut i.admin().await)
-        .await
-        .unwrap();
-    assert_eq!(s, 200, "{r} {dbg:?}");
+    assert_eq!(s, 200, "{r}");
     assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_none());
     // Only the end is stated (number 7): asked with it as the proposal; a caller's own supply_to is the day.
     let x = xml

@@ -7735,7 +7735,7 @@
             ]
           },
           "supply_sections": {
-            "description": "Several sections on one Beleg with one total for them: refused with the question for the amount\nper section unless every section leads to the same period.",
+            "description": "Several sections under one total: asked unless all lead to the same period.",
             "items": {
               "$ref": "#/components/schemas/SupplySection"
             },
@@ -14873,7 +14873,7 @@
                 "type": "null"
               }
             ],
-            "description": "With tax-free turnovers (master data exempt_turnover): how much of the tax the recipient owes\non this supply is deducted; asked for a section over the turn of the year."
+            "description": "With exempt_turnover: how much of the tax the recipient owes is deducted, when asked."
           },
           "paid": {
             "anyOf": [
@@ -14965,7 +14965,7 @@
                 "type": "null"
               }
             ],
-            "description": "What an E-Rechnung with a period bills, where its category does not say it and the days of the\nperiod lead to different periods of the Vorsteuer: for a service the last day counts; for goods\ngive the day of the delivery as leistungsdatum."
+            "description": "What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum."
           },
           "text": {
             "default": null,
