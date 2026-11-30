@@ -30,6 +30,7 @@ import collections
 import ctypes
 import datetime
 import glob
+import hashlib
 import json
 import os
 import re
@@ -39,6 +40,14 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+
+# The release every oracle and the test transmission use; the one place to change with a new release
+# (README, "A new release of ERiC").
+RELEASE = "45.2.6.0"
+DOKU_SHA256 = "2ebe351667ed5b320c9dd00eec4cc08eacc0d119d985e33ff2025e495fc98507"  # ERiC-<release>-Dokumentation.zip
+JAR_SHA256 = "f444804ff6865ac01d499dc43eab410ea3e2ca26799909e73388b7844e8eb3b7"  # ERiC-<release>-Linux-x86_64.jar
+BIBLIOTHEK_SHA256 = "13fe8c2fc8b7232358d7bc3b59d39d45b8a226fc3fe74cbc79f062f7541b7a89"  # lib/libericapi.so of the jar
+DOKU_URL = f"https://download.elster.de/download/eric/eric_{RELEASE.split('.')[0]}/ERiC-{RELEASE}-Dokumentation.zip"
 
 STUFE = "stage 3 ERiC plausibility (ERIC_VALIDIERE)"
 OHNE_ID = STUFE + ": {} files skipped (needs Hersteller-ID)"
@@ -69,6 +78,11 @@ time_t time(time_t*t){struct timespec s;clock_gettime(CLOCK_REALTIME,&s);if(t)*t
 def vorhanden():
     home = os.environ.get("DECUMA_ERIC_HOME", "")
     return bool(os.environ.get("DECUMA_ELSTER_HERSTELLER_ID")) and os.path.isfile(os.path.join(home, "lib", "libericapi.so"))
+
+
+def gepinnt():
+    """The library named by DECUMA_ERIC_HOME is the pinned release."""
+    return hashlib.sha256(lesen(os.path.join(os.environ["DECUMA_ERIC_HOME"], "lib", "libericapi.so"))).hexdigest() == BIBLIOTHEK_SHA256
 
 
 def ohne_netz():
