@@ -292,7 +292,10 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     for (n, v) in [
         ("fiscalPreviousYearBegin", vorjahr.as_ref().map(|v| v.0.as_str())),
         ("fiscalPreviousYearEnd", vorjahr.as_ref().map(|v| v.1.as_str())),
-        ("balSheetClosingDatePreviousYear", vorjahr.as_ref().map(|v| v.1.as_str())),
+        (
+            "balSheetClosingDatePreviousYear",
+            vorjahr.as_ref().map(|v| v.1.as_str()),
+        ),
     ] {
         oder(w, &format!("genInfo.report.period.{n}"), v);
     }

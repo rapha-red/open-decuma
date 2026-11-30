@@ -1825,10 +1825,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                     jahre,
                     voll_im_ersten_jahr: jahre == 1,
                 };
-                let m = [(
-                    d(s(nachlass, "datum").unwrap()).year(),
-                    b(nachlass, "netto").unwrap(),
-                )];
+                let m = [(d(s(nachlass, "datum").unwrap()).year(), b(nachlass, "netto").unwrap())];
                 let p = plan_reduced(&a, art, &m, 2030, r);
                 for (k, soll) in e[name].as_table().unwrap() {
                     let jahr: i32 = k.rsplit('_').next().unwrap().parse().unwrap();
@@ -3447,7 +3444,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 let vor = arr(x, "vorjahr");
                 let leer = |k| s(x, k).filter(|v| !v.is_empty());
                 let i = Instanz {
-                    art: if eb { Bilanzart::Eroeffnungsbilanz } else { Bilanzart::Jahresabschluss },
+                    art: if eb {
+                        Bilanzart::Eroeffnungsbilanz
+                    } else {
+                        Bilanzart::Jahresabschluss
+                    },
                     stammdaten: Stammdaten {
                         name: "Muster GmbH",
                         strasse: s(x, "strasse").unwrap(),

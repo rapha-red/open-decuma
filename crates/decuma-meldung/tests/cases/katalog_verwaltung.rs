@@ -3935,7 +3935,9 @@ fn merkmale(f: &Value) -> Result<(), String> {
                 let hint = m::w_idnr_hint(jahr, nr.as_deref())
                     .filter(|_| !bilanz)
                     .map_or("keiner", |h| h.0);
-                if s(soll_, &["wert"]).as_deref() != Some(wert.as_str()) || s(soll_, &["hinweis"]).as_deref() != Some(hint) {
+                if s(soll_, &["wert"]).as_deref() != Some(wert.as_str())
+                    || s(soll_, &["hinweis"]).as_deref() != Some(hint)
+                {
                     diff.push(format!("nr {}: {wert} {hint}", x["nr"]));
                 }
             }

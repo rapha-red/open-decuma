@@ -1388,7 +1388,9 @@ pub(crate) async fn erfassen(
                 regeln::YearTurn::Share => {
                     return Err(validation(
                         format!("line {n}: how much of the tax of this service you deduct is not stated"),
-                        format!("Zeile {n}: Es ist nicht angegeben, wie viel der Steuer auf diese Leistung du abziehst."),
+                        format!(
+                            "Zeile {n}: Es ist nicht angegeben, wie viel der Steuer auf diese Leistung du abziehst."
+                        ),
                     )
                     .next("Give input_tax_share: full, partial or none.")
                     .next_de("Gib an, ob du die Steuer voll, anteilig oder nicht abziehst."));
@@ -1456,12 +1458,7 @@ pub(crate) async fn erfassen(
                         ..tage
                     },
                 )?;
-                periods.insert(
-                    a.zeilen
-                        .iter()
-                        .find_map(|z| z.meldedatum)
-                        .map(|m| DE.monat(m)),
-                );
+                periods.insert(a.zeilen.iter().find_map(|z| z.meldedatum).map(|m| DE.monat(m)));
             }
             if periods.len() > 1 {
                 let list: Vec<String> = d

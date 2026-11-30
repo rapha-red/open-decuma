@@ -817,7 +817,7 @@ pub(crate) async fn folgt_buchen(
             vorsteuer_abziehbar: false,
             kostenstelle_id: None,
         },
-        &journal::Tage {
+        &regeln::Tage {
             leistung: Some(supply_to),
             ..Default::default()
         },
@@ -839,7 +839,9 @@ pub(crate) async fn folgt_buchen(
             vorgang: Some(vorgang),
             storno_von: None,
             korrektur_von: None,
-            erfassung: Some(serde_json::json!({ INVOICE_FOLLOWS: { "category": f.kategorie, "supply_to": supply_to } })),
+            erfassung: Some(
+                serde_json::json!({ INVOICE_FOLLOWS: { "category": f.kategorie, "supply_to": supply_to } }),
+            ),
         },
     )
     .await?;

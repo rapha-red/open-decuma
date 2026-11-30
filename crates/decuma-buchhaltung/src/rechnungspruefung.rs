@@ -933,11 +933,10 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
     let betriebe: Vec<(String, Option<String>)> = sqlx::query_as("select bezeichnung, steuernummer from betrieb")
         .fetch_all(ctx.db())
         .await?;
-    let people: Vec<String> = sqlx::query_scalar(
-        "select name from gesellschafter union select vorname || ' ' || nachname from person",
-    )
-    .fetch_all(ctx.db())
-    .await?;
+    let people: Vec<String> =
+        sqlx::query_scalar("select name from gesellschafter union select vorname || ' ' || nachname from person")
+            .fetch_all(ctx.db())
+            .await?;
     let mut names = vec![name];
     let mut steuernummern: Vec<String> = steuernummer.into_iter().collect();
     for (b, s) in betriebe {

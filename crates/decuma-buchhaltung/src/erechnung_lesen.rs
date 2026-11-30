@@ -308,7 +308,11 @@ fn lines_per_position(
     }
     let mut out = vec![];
     for z in breakdown {
-        let (x, t, r) = (z.netto.as_ref()?.wert, z.steuer.as_ref()?.wert, z.steuersatz.as_ref()?.wert);
+        let (x, t, r) = (
+            z.netto.as_ref()?.wert,
+            z.steuer.as_ref()?.wert,
+            z.steuersatz.as_ref()?.wert,
+        );
         let own: Vec<_> = lines.iter().filter(|l| l.0 == r).collect();
         if own.iter().map(|l| l.3).sum::<Betrag>() != x {
             return None;
@@ -679,7 +683,12 @@ mod tests {
             )
             .map(|z| {
                 z.iter()
-                    .map(|z| (z.steuer.as_ref().unwrap().wert.to_string(), z.leistungsdatum.as_ref().unwrap().wert.to_string()))
+                    .map(|z| {
+                        (
+                            z.steuer.as_ref().unwrap().wert.to_string(),
+                            z.leistungsdatum.as_ref().unwrap().wert.to_string(),
+                        )
+                    })
                     .collect::<Vec<_>>()
             })
         };

@@ -518,7 +518,13 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         if let Some((y, m)) = zahlung::umsatzsteuer_monat(&u.verwendungszweck)
             && !bekannt.contains(&format!("ustva-{y}-{m:02}"))
         {
-            bank.push((format!("bank-{}-{y}-{m:02}", u.umsatz_id), u.betrag, u.buchungstag, y, m));
+            bank.push((
+                format!("bank-{}-{y}-{m:02}", u.umsatz_id),
+                u.betrag,
+                u.buchungstag,
+                y,
+                m,
+            ));
         }
     }
     for (schluessel, b, tag, y, m) in bank {
@@ -1053,7 +1059,11 @@ async fn buchen(
     let mut aufloesung = None;
     match (konto, regel(&z.steuerart)) {
         (Some(k), _) if z.art == "bank" => {
-            let seite = if betrag > Betrag::ZERO { Seite::Soll } else { Seite::Haben };
+            let seite = if betrag > Betrag::ZERO {
+                Seite::Soll
+            } else {
+                Seite::Haben
+            };
             zeilen.push(zeile(k, seite, betrag.abs()));
         }
         (None, Some(k)) if z.art == "bank" => {
@@ -1187,7 +1197,11 @@ async fn buchen(
     }
     zeilen.push(zeile(
         bank.into(),
-        if betrag > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
+        if betrag > Betrag::ZERO {
+            Seite::Haben
+        } else {
+            Seite::Soll
+        },
         betrag.abs(),
     ));
     let neu = |text: String, zeilen| Neu {
@@ -1266,12 +1280,13 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
     }
     if z.art == "bank" {
         if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
-            return Err(
-                Error::new(Code::NeedsHuman, "a person confirms the amount the bank shows for a Voranmeldung filed elsewhere")
-                    .de("Den Betrag laut Bank zu einer außerhalb abgegebenen Voranmeldung bestätigt ein Mensch.")
-                    .next("Ask a person of the Mandant to reconcile this row.")
-                    .next_de("Bitte eine Person, diese Zeile abzugleichen."),
-            );
+            return Err(Error::new(
+                Code::NeedsHuman,
+                "a person confirms the amount the bank shows for a Voranmeldung filed elsewhere",
+            )
+            .de("Den Betrag laut Bank zu einer außerhalb abgegebenen Voranmeldung bestätigt ein Mensch.")
+            .next("Ask a person of the Mandant to reconcile this row.")
+            .next_de("Bitte eine Person, diese Zeile abzugleichen."));
         }
         if p.bankumsatz_id.is_none() {
             return Err(validation(

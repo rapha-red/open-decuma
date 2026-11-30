@@ -2508,6 +2508,7 @@ async fn buchen_mit_beleg(
         deducted_on_invoice: None,
         e_rechnung_weg: None,
         self_billing_tax: None,
+        input_tax_share: None,
         beleg_id: Some(beleg),
         eigenbeleg: None,
         vorgang_id: None,

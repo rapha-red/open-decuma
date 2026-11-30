@@ -2538,7 +2538,12 @@ async fn an_expense_whose_invoice_follows() {
     .await;
     let k = i.bankkonto(&t, &m).await;
     let u = i
-        .liefern(&t, &m, &k, &[("2026-05-18", "-238.00", "Beratung Muster KG", "Beratung Mai")])
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-05-18", "-238.00", "Beratung Muster KG", "Beratung Mai")],
+        )
         .await;
     let vorgang = i
         .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
@@ -2556,8 +2561,13 @@ async fn an_expense_whose_invoice_follows() {
         let (st, r) = i.cmd(&t, &m, "bank_transaction.clarify", antwort(seat, supply)).await;
         assert_eq!(st, 422, "{r}");
     }
-    i.ok(&t, &m, "bank_transaction.clarify", antwort(json!("inland"), "2026-05-18"))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.clarify",
+        antwort(json!("inland"), "2026-05-18"),
+    )
+    .await;
     assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await);
     let t = i.uhr("2026-07-06T10:00:00Z", mail).await;
     let bel = i.beleg(&t, &m, "RF-1").await;
@@ -2570,7 +2580,10 @@ async fn an_expense_whose_invoice_follows() {
     assert_eq!(i.posten(&t, &m, &e["buchung_id"]).await["remainder"], "0.00");
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "66").await["exakt"]), b("38.00"));
     assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await, "never back into May");
-    let konto = i.q(&t, &m, "buchung.get", json!({ "buchung_id": e["buchung_id"] })).await["rows"][0]["konto"].clone();
+    let konto = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": e["buchung_id"] }))
+        .await["rows"][0]["konto"]
+        .clone();
     let konto = konto.as_str().unwrap();
     i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": format!("zeile.{konto}"), "wert": "53", "reason": "Angabe der Inhaberin" })).await;
     let zeile = async |nr: u64| {
@@ -2585,7 +2598,16 @@ async fn an_expense_whose_invoice_follows() {
     assert_eq!((zeile(53).await, zeile(58).await), (b("200.00"), b("38.00")));
     // 119.00 received less 1.50 the bank kept.
     let (s, p) = i
-        .erfassen(&t, &m, "AR-9", "2026-07-01", "erloes_inland_19", "100.00", Some("19"), "noch_offen")
+        .erfassen(
+            &t,
+            &m,
+            "AR-9",
+            "2026-07-01",
+            "erloes_inland_19",
+            "100.00",
+            Some("19"),
+            "noch_offen",
+        )
         .await;
     assert_eq!(s, 200, "{p}");
     let u = i

@@ -304,7 +304,10 @@ pub fn aveuer(jahr: i32, anlagen: &[Anlagegut], r: Rundung) -> Aveuer {
         };
         let (beginn, zugang, x) = if g.reductions.iter().any(|m| m.0 <= jahr) {
             let p = afa::plan_reduced(&g.linear, afa::Verfahren::Linear, &g.reductions, jahr, r);
-            let vor = p.iter().find(|y| y.jahr == jahr - 1).map_or(Betrag::ZERO, |y| y.buchwert);
+            let vor = p
+                .iter()
+                .find(|y| y.jahr == jahr - 1)
+                .map_or(Betrag::ZERO, |y| y.buchwert);
             match p.last() {
                 Some(y) => {
                     a.excess += y.excess;

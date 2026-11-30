@@ -1960,8 +1960,13 @@ async fn the_euer_counts_only_what_was_paid() {
         "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }, { "category": "buerobedarf", "netto": "1000.00", "steuersatz": "7" }] } })).await["buchung_id"].clone();
     let (vor52, vor58) = (zeile(52).await, zeile(58).await);
     zahlen(&zwei, "1130.00", "2026-11-17", None).await;
-    let plus = |a: &str, x: &str| (a.parse::<decuma_core::Betrag>().unwrap() + x.parse::<decuma_core::Betrag>().unwrap()).to_string();
-    assert_eq!((zeile(52).await, zeile(58).await), (plus(&vor52, "1000.00"), plus(&vor58, "130.00")));
+    let plus = |a: &str, x: &str| {
+        (a.parse::<decuma_core::Betrag>().unwrap() + x.parse::<decuma_core::Betrag>().unwrap()).to_string()
+    };
+    assert_eq!(
+        (zeile(52).await, zeile(58).await),
+        (plus(&vor52, "1000.00"), plus(&vor58, "130.00"))
+    );
     i.ende().await;
 }
 

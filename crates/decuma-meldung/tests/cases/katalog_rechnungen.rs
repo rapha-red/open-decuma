@@ -2483,12 +2483,23 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     continue;
                 };
                 let m = x.get("mit_rechnung").ok_or("mit_rechnung")?;
-                let tax = decuma_buchhaltung::regeln::steuer_aus_brutto(betrag(s(b, "betrag").ok_or("betrag")?), betrag("19"));
+                let tax = decuma_buchhaltung::regeln::steuer_aus_brutto(
+                    betrag(s(b, "betrag").ok_or("betrag")?),
+                    betrag("19"),
+                );
                 soll(&format!("Nr. {n}: tax"), Some(tax), s(m, "vorsteuer").map(betrag))?;
                 // Prepaid (no expense yet): payment and invoice; else the later of supply and possession.
                 let possession = tag(r, "erhalten")?;
-                let day = if refused.is_some() { possession } else { possession.max(supply) };
-                soll(&format!("Nr. {n}: period"), Some(day.format("%Y-%m").to_string().as_str()), s(m, "zeitraum"))?;
+                let day = if refused.is_some() {
+                    possession
+                } else {
+                    possession.max(supply)
+                };
+                soll(
+                    &format!("Nr. {n}: period"),
+                    Some(day.format("%Y-%m").to_string().as_str()),
+                    s(m, "zeitraum"),
+                )?;
             }
             Ok(())
         }
@@ -2739,7 +2750,10 @@ fn trinkgeld_fall(g: &Value, e: &Value, limit: Betrag) -> Result<(), String> {
     let zeile = |brutto: Betrag, satz: &str| ZeileFelder {
         kategorie: Some(feld("bewirtung".to_string())),
         steuersatz: Some(feld(betrag(satz))),
-        steuer: Some(feld(decuma_buchhaltung::regeln::steuer_aus_brutto(brutto, betrag(satz)))),
+        steuer: Some(feld(decuma_buchhaltung::regeln::steuer_aus_brutto(
+            brutto,
+            betrag(satz),
+        ))),
         brutto: Some(feld(brutto)),
         ..Default::default()
     };
@@ -2818,12 +2832,18 @@ fn trinkgeld_fall(g: &Value, e: &Value, limit: Betrag) -> Result<(), String> {
             f.belegart = Some(feld(Belegart::Rechnung));
             let total = f.brutto_gesamt();
             rd::kind_by_total(&mut f, limit, total, false);
-            soll(&wort, f.belegart.as_ref().map(|b| b.wert), Some(Belegart::Kleinbetragsrechnung))?;
+            soll(
+                &wort,
+                f.belegart.as_ref().map(|b| b.wert),
+                Some(Belegart::Kleinbetragsrechnung),
+            )?;
         }
         if let Some(t) = s(x, "trinkgeld") {
             soll(&wort, f.tip.as_ref().map(|t| t.wert).unwrap_or_default(), betrag(t))?;
         }
-        let v = vorschlag_aus(decuma_core::Uuid::nil(), &f).ok_or("no proposal")?.erfassung;
+        let v = vorschlag_aus(decuma_core::Uuid::nil(), &f)
+            .ok_or("no proposal")?
+            .erfassung;
         soll(&format!("{wort}: occasion"), v.bewirtung.is_some(), true)?;
         // Per line: the Vorsteuer of its rate, none on the tip; the rest 70 and 30.
         let (mut vst, mut ab, mut nicht, mut gesamt) = (Betrag::ZERO, Betrag::ZERO, Betrag::ZERO, Betrag::ZERO);
@@ -2839,7 +2859,12 @@ fn trinkgeld_fall(g: &Value, e: &Value, limit: Betrag) -> Result<(), String> {
             nicht += na;
             gesamt += brutto;
         }
-        for (k, ist) in [("vorsteuer", vst), ("abziehbar", ab), ("nicht_abziehbar", nicht), ("verbindlichkeit", gesamt)] {
+        for (k, ist) in [
+            ("vorsteuer", vst),
+            ("abziehbar", ab),
+            ("nicht_abziehbar", nicht),
+            ("verbindlichkeit", gesamt),
+        ] {
             if let Some(w) = s(x, k) {
                 soll(&format!("{wort}: {k}"), ist, betrag(w))?;
             }
@@ -2991,14 +3016,22 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         wert: NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
                         zustand: gelesen,
                     }),
-                    dispatched_on: Some(Feld { wert: day, zustand: gelesen }),
-                    dispatch: Some(Feld { wert: kind, zustand: gelesen }),
+                    dispatched_on: Some(Feld {
+                        wert: day,
+                        zustand: gelesen,
+                    }),
+                    dispatch: Some(Feld {
+                        wert: kind,
+                        zustand: gelesen,
+                    }),
                     ..Default::default()
                 };
                 decuma_buchhaltung::supply_date::from_reading(&mut f, false);
                 soll(
                     &format!("Beleg {n}"),
-                    f.leistungsdatum.map_or("offen".to_string(), |d| d.wert.to_string()).as_str(),
+                    f.leistungsdatum
+                        .map_or("offen".to_string(), |d| d.wert.to_string())
+                        .as_str(),
                     s(nr(e, n)?, "tag_der_leistung").unwrap_or("offen"),
                 )?;
             }

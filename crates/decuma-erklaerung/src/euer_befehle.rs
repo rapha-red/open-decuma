@@ -222,7 +222,12 @@ const SKONTO: [&str; 4] = ["5731", "5736", "4731", "4736"];
 
 /// The lines of an invoice that share a Steuerschlüssel, as one line of `eu::settle`: the groups and
 /// their gross. One group where the lines do not add up to what is owed.
-fn gruppen(l: &Buchungszeilen, owed: Betrag, schuld: bool, konto: impl Fn(&str) -> bool) -> (Vec<Option<String>>, Vec<Betrag>) {
+fn gruppen(
+    l: &Buchungszeilen,
+    owed: Betrag,
+    schuld: bool,
+    konto: impl Fn(&str) -> bool,
+) -> (Vec<Option<String>>, Vec<Betrag>) {
     let mut g: BTreeMap<Option<String>, Betrag> = BTreeMap::new();
     for x in l.iter().filter(|x| !konto(&x.0)) {
         let soll = if x.1 == "soll" { x.2 } else { -x.2 };
@@ -269,7 +274,12 @@ pub const SETTLEMENT: &str = "settlement.";
 
 /// The counter Konto of a taken-over settlement by its function (kb
 /// accounting/konten-je-funktion-skr03-skr04.md; `skr04` is the SKR04 number of the function).
-fn counter(k: &decuma_buchhaltung::journal::Konto, own_account: bool, input_tax: bool, output_tax: bool) -> eu::Counter {
+fn counter(
+    k: &decuma_buchhaltung::journal::Konto,
+    own_account: bool,
+    input_tax: bool,
+    output_tax: bool,
+) -> eu::Counter {
     use eu::Counter as C;
     let nr = k.skr04.as_deref().unwrap_or(&k.nummer);
     let position = k.position.as_deref().unwrap_or_default();
@@ -286,10 +296,7 @@ fn counter(k: &decuma_buchhaltung::journal::Konto, own_account: bool, input_tax:
         C::OutputTax
     } else if position.starts_with("aktiva.A") {
         C::FixedAsset
-    } else if matches!(
-        nr,
-        "4710" | "4711" | "4720" | "4721" | "4730" | "4731" | "4736"
-    ) {
+    } else if matches!(nr, "4710" | "4711" | "4720" | "4721" | "4730" | "4731" | "4736") {
         C::RevenueReduction
     } else if matches!(nr, "6930" | "6931" | "6936") {
         C::BadDebt
@@ -479,7 +486,11 @@ pub async fn rechnen_bis(
                             });
                         }
                         // Open: the own Forderung counts as received, the debt not as paid.
-                        if schuld { eu::Settlement::Reduction } else { eu::Settlement::Paid }
+                        if schuld {
+                            eu::Settlement::Reduction
+                        } else {
+                            eu::Settlement::Paid
+                        }
                     }
                 },
             }
@@ -546,7 +557,10 @@ pub async fn rechnen_bis(
                         .collect()
                 })
             });
-            e.push((z.datum, je_gruppe.map_or(eu::Event::ReducedAll(offen), eu::Event::Reduced)));
+            e.push((
+                z.datum,
+                je_gruppe.map_or(eu::Event::ReducedAll(offen), eu::Event::Reduced),
+            ));
         }
     }
     // The assets of the Anlagenverzeichnis. Their cost does not follow the payment: what reduces
@@ -773,7 +787,8 @@ pub async fn rechnen_bis(
                 let schuld = l
                     .iter()
                     .any(|x| rolle(&x.0).as_deref() == Some("verbindlichkeiten") && x.1 == "haben")
-                    || l.iter().any(|x| rolle(&x.0).as_deref() == Some("forderungen") && x.1 == "haben");
+                    || l.iter()
+                        .any(|x| rolle(&x.0).as_deref() == Some("forderungen") && x.1 == "haben");
                 let (g, gross) = gruppen(l, brutto, schuld, &personenkonto);
                 keys = g;
                 let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().unzip();
@@ -789,7 +804,9 @@ pub async fn rechnen_bis(
         // An own Anzahlung on goods or a service counts in the line of the later expense.
         let ausgabe = match erfassung.as_ref().map(|e| &e["prepayment_for"]).and_then(Value::as_str) {
             Some("goods" | "service") => {
-                let rows = erfassung.as_ref().and_then(|e| e["belegdaten"]["rows"].as_array().cloned());
+                let rows = erfassung
+                    .as_ref()
+                    .and_then(|e| e["belegdaten"]["rows"].as_array().cloned());
                 let kat: BTreeSet<String> = rows
                     .unwrap_or_default()
                     .iter()

@@ -781,7 +781,13 @@ async fn at_payment_month(
             .filter_map(|r| r[k].as_str()?.parse::<Betrag>().ok())
             .sum()
     };
-    let gross = |net: Betrag, tax: Betrag, brutto: Betrag| if tax.is_zero() && net.is_zero() { (brutto, tax) } else { (net, tax) };
+    let gross = |net: Betrag, tax: Betrag, brutto: Betrag| {
+        if tax.is_zero() && net.is_zero() {
+            (brutto, tax)
+        } else {
+            (net, tax)
+        }
+    };
     // Captured gross: the tax is not stated apart, both parts share one factor.
     let (mut foreign, mut booked) = (
         gross(sum("netto"), sum("steuer"), sum("brutto")),

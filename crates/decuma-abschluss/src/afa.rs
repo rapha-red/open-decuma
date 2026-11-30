@@ -206,13 +206,7 @@ pub struct ReducedYear {
 /// year it arises in, earlier years untouched (kb jahresabschluss/euer-und-anlage-aveuer.md, "Minderung
 /// des Preises eines Anlageguts"; R 7.3 Abs. 4 Satz 2, R 7.4 Abs. 9 Satz 3 EStR by analogy): linear, the
 /// book value left over the months of useful life left; declining, the same percentage of it.
-pub fn plan_reduced(
-    a: &Linear,
-    v: Verfahren,
-    reductions: &[(i32, Betrag)],
-    bis: i32,
-    r: Rundung,
-) -> Vec<ReducedYear> {
+pub fn plan_reduced(a: &Linear, v: Verfahren, reductions: &[(i32, Betrag)], bis: i32, r: Rundung) -> Vec<ReducedYear> {
     let mut out: Vec<ReducedYear> = vec![];
     if a.jahre == 0 {
         return out;
