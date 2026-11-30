@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::eingang::{Belegart, Feld, Felder, Zustand};
-use crate::supply_date::{IssuerAnswer, IssuerFacts, Remembered, remembered};
+use crate::supply_date::{IssuerAnswer, IssuerFacts, Remembered, category_by_booking, remembered};
 
 /// The Rückfrage a reading question opens.
 pub const QUESTION: &str = "reading_question";
@@ -2126,6 +2126,31 @@ pub(crate) async fn apply_issuer_answer(ctx: &mut Ctx, f: &mut Felder) -> Result
     let Some(belegdatum) = f.belegdatum.clone() else {
         return Ok(Applied::Ask(None));
     };
+    // A Kategorie not read: the one a person always booked for the issuer, and the proposal.
+    if f.zeilen.iter().all(|z| z.kategorie.is_none()) {
+        let wert = |x: &Option<Feld<String>>| x.as_ref().map(|x| x.wert.clone());
+        let (u, n) = (wert(&f.issuer_ust_idnr), wert(&f.aussteller));
+        let booked = crate::erfassung::booked_by_person(ctx, u.as_deref(), n.as_deref()).await?;
+        let categories: Vec<&str> = booked
+            .iter()
+            .flat_map(|v| v["rows"].as_array().into_iter().flatten())
+            .filter_map(|z| z["category"].as_str())
+            .collect();
+        if let Some(k) = category_by_booking(&categories) {
+            let mut with = f.clone();
+            for z in &mut with.zeilen {
+                z.kategorie = Some(Feld {
+                    wert: k.clone(),
+                    zustand: Zustand::BittePruefen,
+                });
+            }
+            let applied = Box::pin(apply_issuer_answer(ctx, &mut with)).await?;
+            if matches!(applied, Applied::Holds(_)) {
+                *f = with;
+            }
+            return Ok(applied);
+        }
+    }
     let facts = issuer_facts(ctx, f).await?;
     let standing = standing_answers(ctx).await?;
     let pairs: Vec<_> = standing.iter().map(|(_, s, a)| (s.clone(), *a)).collect();

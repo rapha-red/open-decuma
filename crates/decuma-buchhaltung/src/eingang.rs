@@ -384,7 +384,8 @@ pub struct Felder {
     /// (issuer_answer.list), not from the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_answer: Option<Feld<Uuid>>,
-    /// An E-Rechnung: the unit codes of its positions (BT-130), each once.
+    /// The units of the positions, each once: the codes of an E-Rechnung (BT-130), else as printed
+    /// (Stunde, Tag, Woche, Monat, Jahr, kWh).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

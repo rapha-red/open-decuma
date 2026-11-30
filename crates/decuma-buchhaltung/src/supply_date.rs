@@ -237,7 +237,14 @@ pub fn remembered(standing: &[(IssuerFacts, IssuerAnswer)], f: &IssuerFacts, ful
     }
 }
 
-/// Goods or a service, per line of an E-Rechnung whose supply is a period (kb buchfuehrung/
+/// The Kategorie of a Beleg that names none, by what persons booked for the issuer: the one Kategorie
+/// of all of them (kb, "Rechnung ohne Leistungszeitpunkt", Nummer 3a; ustva-rc-ohne-zeitpunkt-005).
+pub fn category_by_booking(booked: &[&str]) -> Option<String> {
+    let (first, rest) = booked.split_first()?;
+    rest.iter().all(|k| k == first).then(|| first.to_string())
+}
+
+/// Goods or a service, per line of an invoice whose supply is a period (kb buchfuehrung/
 /// belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 1c, "Ware oder sonstige Leistung"):
 /// the Kategorie, then electricity by its unit, then a unit of time (BT-130); else open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,7 +280,13 @@ pub fn supply_kind(category: Option<&str>, units: &[String]) -> SupplyKind {
             | "versicherung",
         ) => SupplyKind::LastDay,
         Some("wareneinkauf_eu") => SupplyKind::Goods,
-        _ if all(&["KWH"]) || all(&["HUR", "DAY", "WEE", "MON", "ANN"]) => SupplyKind::LastDay,
+        _ if all(&["KWH", "kWh"])
+            || all(&[
+                "HUR", "DAY", "WEE", "MON", "ANN", "Stunde", "Tag", "Woche", "Monat", "Jahr",
+            ]) =>
+        {
+            SupplyKind::LastDay
+        }
         _ => SupplyKind::Open,
     }
 }

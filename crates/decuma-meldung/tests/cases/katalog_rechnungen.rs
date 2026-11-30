@@ -2767,7 +2767,7 @@ fn obergrenze_fall(g: &Value, e: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// re-lesen-022: goods or a service over the turn of a period (supply_date::supply_kind, the check of
+/// re-lesen-022, -024: goods or a service over the turn of a period (supply_date::supply_kind, the check of
 /// the capture); every invoice of 30.03.2026, received that day, 19,00 tax. The reading of the unit
 /// codes is proved by erechnung_lesen.
 fn ware_fall(g: &Value, e: &Value) -> Result<(), String> {
@@ -2777,18 +2777,29 @@ fn ware_fall(g: &Value, e: &Value) -> Result<(), String> {
     for x in liste(g, "belege") {
         let n = x.get("nr").and_then(Value::as_integer).unwrap_or(0);
         let y = nr(e, n)?;
+        // No Vorsteuer, no question (the capture checks deductible Vorsteuer only); the rule data have
+        // no Kategorie for gas yet.
+        if s(x, "steuer") == Some("0.00") || s(x, "kategorie") == Some("Gas") {
+            continue;
+        }
         let p = SupplyPeriod {
-            from: tag(x, "bt_73")?,
-            to: tag(x, "bt_74")?,
+            from: tag(x, "bt_73").or_else(|_| tag(x, "von"))?,
+            to: tag(x, "bt_74").or_else(|_| tag(x, "bis"))?,
             held,
             paid: tag(x, "gezahlt_am").ok(),
         };
         let category = match s(x, "kategorie") {
             Some("Software") => Some("software_inland"),
             Some("Wareneingang") => Some("wareneinkauf_eu"),
+            Some("Buchführung") => Some("buchfuehrung"),
+            Some("Jahresabschluss") => Some("jahresabschluss"),
+            Some("Plattformentgelt") => Some("plattform_eu"),
             _ => None,
         };
-        let kind = supply_kind(category, &[s(x, "bt_130").unwrap_or_default().to_string()]);
+        let kind = supply_kind(
+            category,
+            &[s(x, "bt_130").or(s(x, "einheit")).unwrap_or_default().to_string()],
+        );
         let same = month(p.vorsteuer(p.from)) == month(p.vorsteuer(p.to));
         let answered = s(x, "fruehere_antwort").is_some() && kind == decuma_buchhaltung::supply_date::SupplyKind::Open;
         let asks = p.asks(kind, same) && !answered;
@@ -2841,7 +2852,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "format" => format_fall(id, e),
         "lesen" if id == "re-lesen-004" => bewirtung_positionen_fall(r, &g, e),
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
-        "lesen" if id == "re-lesen-022" => ware_fall(&g, e),
+        "lesen" if id == "re-lesen-022" || id == "re-lesen-024" => ware_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
 }

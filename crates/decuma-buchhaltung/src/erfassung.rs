@@ -46,7 +46,7 @@ pub struct ZeileErfassung {
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
-    /// An E-Rechnung over a period: the line is a service (true), so its last day counts; a person's
+    /// An invoice over a period: the line is a service (true), so its last day counts; a person's
     /// answer holds for the issuer's later invoices of the Kategorie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_service: Option<bool>,
@@ -710,23 +710,24 @@ impl BelegdatenEingabe {
     }
 }
 
-struct EInvoicePeriod {
+/// The units of the positions and the period as read from the Beleg.
+#[derive(Default)]
+struct ReadPeriod {
     units: Vec<String>,
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
 }
 
-/// The unit codes and the period of an E-Rechnung as read; none: the Beleg is none.
-async fn e_invoice_period(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<EInvoicePeriod>, Error> {
+async fn read_period(ctx: &mut Ctx, beleg: Uuid) -> Result<ReadPeriod, Error> {
     let f: Option<serde_json::Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 and felder ? 'units' order by nr limit 1",
+        "select felder from belegdaten where beleg_id = $1 and (felder ? 'units' or felder ? 'supply_to') order by nr limit 1",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
     .await?;
-    Ok(f.map(|f| {
+    Ok(f.map_or_else(ReadPeriod::default, |f| {
         let day = |k: &str| f[k]["wert"].as_str().and_then(|d| d.parse().ok());
-        EInvoicePeriod {
+        ReadPeriod {
             units: serde_json::from_value(f["units"].clone()).unwrap_or_default(),
             from: day("supply_from"),
             to: day("supply_to"),
@@ -734,24 +735,44 @@ async fn e_invoice_period(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<EInvoiceP
     }))
 }
 
-/// Whether a person said "a service" for a line of this issuer and Kategorie before (kb, Nummer 1c).
-async fn service_before(ctx: &mut Ctx, d: &BelegdatenEingabe, kategorie: &str) -> Result<bool, Error> {
+/// The Belegdaten a person booked for this issuer: the same USt-IdNr., else the same name.
+pub(crate) async fn booked_by_person(
+    ctx: &mut Ctx,
+    ust_idnr: Option<&str>,
+    name: Option<&str>,
+) -> Result<Vec<serde_json::Value>, Error> {
     let rows: Vec<serde_json::Value> = sqlx::query_scalar(
         "select b.erfassung->'belegdaten' from buchung b
-         where b.erfassung->'belegdaten'->'rows' @> $1 and b.actor->>'kind' = 'human' and b.storno_von is null
+         where b.erfassung ? 'belegdaten' and b.actor->>'kind' = 'human' and b.storno_von is null
            and not exists (select 1 from buchung s where s.storno_von = b.id)",
     )
-    .bind(serde_json::json!([{ "category": kategorie, "is_service": true }]))
     .fetch_all(ctx.db())
     .await?;
-    let key = |x: &str| x.to_lowercase().replace(' ', "");
-    let id = |u: &Option<String>| u.as_deref().map(key);
-    Ok(rows.into_iter().any(|v| {
-        let of = |f: &str| v[f].as_str().map(str::to_string);
-        match (id(&of("issuer_ust_idnr")), id(&d.issuer_ust_idnr)) {
-            (Some(a), Some(b)) => a == b,
-            _ => d.aussteller.is_some() && id(&of("issuer")) == id(&d.aussteller),
-        }
+    let key = |x: &str| -> String {
+        x.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let same = |v: &serde_json::Value, f: &str, x: &str| v[f].as_str().is_some_and(|y| key(y) == key(x));
+    Ok(rows
+        .into_iter()
+        .filter(|v| match (v["issuer_ust_idnr"].is_string(), ust_idnr) {
+            (true, Some(u)) => same(v, "issuer_ust_idnr", u),
+            _ => name.is_some_and(|n| same(v, "issuer", n)),
+        })
+        .collect())
+}
+
+/// Whether a person said "a service" for a line of this issuer and Kategorie before (kb, Nummer 1c).
+async fn service_before(ctx: &mut Ctx, d: &BelegdatenEingabe, kategorie: &str) -> Result<bool, Error> {
+    let booked = booked_by_person(ctx, d.issuer_ust_idnr.as_deref(), d.aussteller.as_deref()).await?;
+    Ok(booked.iter().any(|v| {
+        v["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|z| z["category"] == kategorie && z["is_service"] == true)
     }))
 }
 
@@ -1485,8 +1506,13 @@ pub(crate) async fn erfassen(
             .next_de(format!("Vorschlag: {}, wenn die Leistung im Monat der Rechnung erbracht wurde; bestätige ihn, oder gib den Tag oder den Zeitraum der Leistung an.", DE.tag(belegdatum)))
             .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": belegdatum } })));
         }
-        if let (true, Some(b), None) = (abziehbar && regel.vorsteuer_aus_rechnung(), e.beleg_id, erstattet)
-            && let Some(read) = e_invoice_period(ctx, b).await?
+        if let (true, Some(b), None, None) = (
+                abziehbar && regel.vorsteuer_aus_rechnung(),
+                e.beleg_id,
+                erstattet,
+                e.prepayment_for,
+            )
+            && let read = read_period(ctx, b).await?
             && let (Some(from), Some(to)) = (
                 z.supply_from.or(d.supply_from).or(read.from),
                 z.supply_to.or(d.supply_to).or(read.to),

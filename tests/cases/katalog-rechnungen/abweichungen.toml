@@ -244,3 +244,13 @@ herleitung = "Not built yet: decided in the kb after the last port, its build is
 id = "re-lesen-021"
 urteil = "nicht_vergleichbar"
 herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, different months asked. Not built: one line per position with its own period (number 10, asked instead), the proposal of the end day (7), goods over the turn of a period (12)."
+
+[[abweichung]]
+id = "re-eingang-039"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+
+[[abweichung]]
+id = "re-lesen-023"
+urteil = "nicht_gebaut"
+herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
