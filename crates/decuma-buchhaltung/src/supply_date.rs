@@ -91,6 +91,7 @@ pub fn service_category(category: &str) -> bool {
         "beratung",
         "buchfuehrung",
         "jahresabschluss",
+        "plattform",
         "werbung",
     ]
     .iter()

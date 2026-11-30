@@ -144,12 +144,17 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
                         Event::Reduced(je) => Some(je.iter().zip(&paid).map(|(c, p)| *c.min(p)).collect::<Vec<_>>()),
                         _ => None,
                     });
-                    let w = match &corrected {
-                        Some(c) if c.iter().copied().sum::<Betrag>() >= -*b => c,
-                        _ if paid.iter().all(Betrag::is_zero) => gross,
-                        _ => &paid,
+                    now = match &corrected {
+                        Some(c) if c.iter().copied().sum::<Betrag>() >= -*b => proportional(*b, c),
+                        // More than corrected: the corrected lines whole, the rest by what is paid (asked).
+                        Some(c) => {
+                            let rest: Vec<Betrag> = paid.iter().zip(c).map(|(p, c)| p - c).collect();
+                            let over = proportional(*b + c.iter().copied().sum::<Betrag>(), &rest);
+                            over.iter().zip(c).map(|(o, c)| o - c).collect()
+                        }
+                        None if paid.iter().all(Betrag::is_zero) => proportional(*b, gross),
+                        None => proportional(*b, &paid),
                     };
-                    now = proportional(*b, w);
                 } else if *b > sum {
                     // Overpaid: the excess in proportion of the invoice.
                     now = open.clone();
@@ -193,6 +198,33 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
         out.push(now);
     }
     out
+}
+
+/// Money back that no correction shares out: the correction names no line, or less than came back (kb,
+/// "Rückzahlung des Lieferanten", 3 and 4): asked. A payment sent back without a correction is none.
+pub fn return_open(events: &[Event]) -> bool {
+    let back: Betrag = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Paid(b) if *b < Betrag::ZERO => Some(-*b),
+            _ => None,
+        })
+        .sum();
+    let Some(first) = events
+        .iter()
+        .position(|e| matches!(e, Event::Paid(b) if *b < Betrag::ZERO))
+    else {
+        return false;
+    };
+    let (mut lines, mut whole) = (Betrag::ZERO, false);
+    for e in &events[first..] {
+        match e {
+            Event::Reduced(je) => lines += je.iter().copied().sum::<Betrag>(),
+            Event::ReducedAll(_) => whole = true,
+            Event::Paid(_) => {}
+        }
+    }
+    whole || !lines.is_zero() && lines < back
 }
 
 /// The counter Konto of a taken-over settlement row (kb, "Aus einem übernommenen Journal").
@@ -601,7 +633,7 @@ fn money_back_is_of_the_corrected_lines() {
     let x = |t: &str| -> Betrag { t.parse().unwrap() };
     for (je, back, soll) in [
         (["0.00", "214.00"], "214.00", ["0.00", "-214.00"]),
-        (["119.00", "107.00"], "113.00", ["-59.50", "-53.50"]),
+        (["59.50", "53.50"], "113.00", ["-59.50", "-53.50"]),
     ] {
         let paid = settle(
             &[x("1190.00"), x("1070.00")],
@@ -612,6 +644,15 @@ fn money_back_is_of_the_corrected_lines() {
             ],
         );
         assert_eq!(paid[1], soll.map(x));
+        assert!(!return_open(&[
+            Event::Paid(-x(back)),
+            Event::Reduced(je.map(x).to_vec())
+        ]));
         assert!(paid[2].iter().copied().sum::<Betrag>().is_zero(), "{paid:?}");
     }
+    // Without lines, or more than corrected: asked; sent back without a correction: not.
+    let back = || Event::Paid(x("-224.00"));
+    assert!(return_open(&[back(), Event::ReducedAll(x("224.00"))]));
+    assert!(return_open(&[back(), Event::Reduced(vec![x("0.00"), x("214.00")])]));
+    assert!(!return_open(&[back()]));
 }

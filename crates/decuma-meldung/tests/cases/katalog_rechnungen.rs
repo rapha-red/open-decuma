@@ -2372,7 +2372,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 let name = s(b, "empfaenger").filter(|n| *n != "keiner");
                 // Recorded as a Beschäftigte after an earlier answer.
                 own.people.truncate(1);
-                if s(b, "person").is_some_and(|p| p.contains("festgehalten")) {
+                if s(b, "person").or(name).is_some_and(|p| p.contains("festgehalten")) {
                     own.people.extend(name.map(String::from));
                 }
                 let number = match s(b, "ust_idnr_empfaenger") {

@@ -578,24 +578,6 @@ pub fn umsatzsteuer_zeitraum(text: &str, quarterly: bool) -> Option<String> {
     })
 }
 
-#[test]
-fn the_period_of_a_payment_of_the_finanzamt() {
-    for (quarterly, text, soll) in [
-        (false, "UMS.ST 04/2026 ERSTATT.", Some("2026-04")),
-        (false, "USt 1026", Some("2026-10")),
-        (true, "UMS.ST 42/2026", Some("2026-Q2")),
-        (true, "Umsatzsteuer 1. Vierteljahr 2026", Some("2026-Q1")),
-        (true, "UMS.ST 04/2026", None),
-        (false, "UMS.ST 1/2026", None),
-        (false, "UMS.ST 42/2026", None),
-        (true, "VZ 1/2026", None),
-        (false, "ESt 4126", None),
-        (true, "UMS.ST 2026", None),
-    ] {
-        assert_eq!(umsatzsteuer_zeitraum(text, quarterly).as_deref(), soll, "{text}");
-    }
-}
-
 /// Where an amount of the Finanzamt for a Voranmeldung filed outside the product is booked (kb
 /// verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Erstattung oder Zahlung zu einer außerhalb des
 /// Programms abgegebenen Anmeldung"; catalog vw-zahl-023): against the opening claim up to its balance,

@@ -2596,6 +2596,25 @@ async fn an_expense_whose_invoice_follows() {
             .unwrap_or_default()
     };
     assert_eq!((zeile(53).await, zeile(58).await), (b("200.00"), b("38.00")));
+    // ja-euer-033, number 4: an Anzahlung whose invoice does not come counts gross in the year of the payment,
+    // once the person said which line the later expense belongs to.
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-06-18", "-59.50", "Werkzeug Muster", "Anzahlung")])
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.clarify",
+        json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "prepayment_for": "goods" }),
+    )
+    .await;
+    let r = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    let text = r.to_string();
+    let at = text.find("zeile.prepayment.").unwrap_or_else(|| panic!("{r}"));
+    let frage = &text[at..at + "zeile.prepayment.".len() + 36];
+    assert_eq!(zeile(52).await, b("0"));
+    i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": frage, "wert": "52", "reason": "Angabe der Inhaberin" })).await;
+    assert_eq!(zeile(52).await, b("59.50"));
     // 119.00 received less 1.50 the bank kept.
     let (s, p) = i
         .erfassen(

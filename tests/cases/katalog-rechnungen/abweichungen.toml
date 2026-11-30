@@ -229,3 +229,23 @@ herleitung = "Not expressible without the database: a Buchung of an E-Rechnung w
 id = "re-lesen-021"
 urteil = "nicht_vergleichbar"
 herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, one line per position with its own period (number 10), different months asked, the end day as the proposal (7), none for a beginning alone (8). goods over the turn of a period (11, 12): supply_date::days_differ with the category and the units (BT-130), asked by the capture; proved by crates/decuma-server/tests/work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."
+
+[[abweichung]]
+id = "re-eingang-039"
+urteil = "nicht_gebaut"
+herleitung = "Built: an invoice to follow is refused for these categories, the Bankumsatz waits for the Beleg. Not built: the mark of the waiting Bankumsatz and its Buchung as not deductible at the closing of the year."
+
+[[abweichung]]
+id = "re-lesen-022"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the capture asks (supply_date::days_differ and service_category with the units of the structured part); proved by crates/decuma-server/tests/work1.rs a_period_of_an_e_rechnung_asks_goods_or_service."
+
+[[abweichung]]
+id = "re-lesen-023"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the three answers to the question for the recipient; until then the hold says that the name is entered only when it stands on the bill."
+
+[[abweichung]]
+id = "re-lesen-024"
+urteil = "nicht_gebaut"
+herleitung = "Built for the E-Rechnung with the categories of the product (no category of energy). Not built: the same question for a printed period, which counts with its last day until then (the latest period of the Vorsteuer)."

@@ -754,6 +754,21 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The period in the text of a payment; number 10 proposes by the amounts filed, which is not built.
+        "vw-zahl-025" => {
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let quarterly = s(x, &["zeitraumart"]).is_some_and(|a| a.contains("viertel"));
+                let ist = z::umsatzsteuer_zeitraum(&s(x, &["zweck"]).unwrap_or_default(), quarterly);
+                if ist != s(soll_, &["zeitraum"]) {
+                    diff.push(format!("nr {}: {ist:?}", x["nr"]));
+                }
+            }
+        }
         // The Bescheid hint of a natürliche Person only with a Betrieb: Einkommensteuer, the Gewerbesteuer
         // with a Gewerbebetrieb (vw-zahl-021).
         "vw-zahl-021" => {

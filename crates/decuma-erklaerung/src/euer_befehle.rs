@@ -842,6 +842,12 @@ pub async fn rechnen_bis(
                 let (g, gross) = gruppen(l, brutto, schuld, &personenkonto);
                 keys = g;
                 let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().unzip();
+                if eu::return_open(&ev) && tage.iter().any(|t| t.year() == jahr) {
+                    unsupported = Some(not_computed(
+                        "money came back after a correction that does not say which lines it is of, or more than was corrected",
+                        "Nach einer Rechnungskorrektur kam Geld zurück, und die Korrektur sagt nicht, zu welchen Zeilen es gehört, oder es ist mehr als korrigiert wurde.",
+                    ));
+                }
                 eu::settle(&gross, &ev)
                     .into_iter()
                     .zip(tage)
