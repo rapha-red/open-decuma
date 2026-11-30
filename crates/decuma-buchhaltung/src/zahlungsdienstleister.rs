@@ -1122,6 +1122,11 @@ mod tests {
         assert_eq!(waits(&p, &[2], &[1], 6), [3, 4]);
         assert!(waits(&p, &[2, 3, 4], &[1], 6).is_empty());
         assert_eq!(waits(&p, &[], &[1, 2], 6), [3, 4]);
+        // Linked on the day of its credit: the confirmation of the period does not settle its day.
+        let mut on_credit = o(t(4, 2), None, None);
+        on_credit.linked = Some(Betrag::ONE);
+        on_credit.earliest = Some(t(2, 20));
+        assert_eq!(waits(&on_credit, &[2, 3, 4], &[1], 6), [2, 3, 4]);
         let known = o(
             t(4, 28),
             None,
@@ -1156,5 +1161,22 @@ mod tests {
         assert_eq!(r(Some(BuysClaim), true, Some(t(3, 31)), Some(t(3, 31))), Some(t(3, 31)));
         assert_eq!(r(Some(PlatformIsCustomer), true, None, None), Some(t(4, 2)));
         assert_eq!(r(Some(PlatformIsCustomer), true, None, Some(t(3, 30))), Some(t(3, 30)));
+        // A stated day lies between the possible days.
+        assert_eq!(r(Some(PlatformIsCustomer), true, None, Some(t(4, 9))), None);
+        assert_eq!(r(Some(BuysClaim), true, None, Some(t(7, 1))), None);
+        assert_eq!(r(Some(BuysClaim), true, Some(t(3, 31)), Some(t(5, 1))), None);
+        assert_eq!(r(Some(BuysClaim), true, Some(t(5, 4)), Some(t(5, 4))), Some(t(5, 4)));
+        assert_eq!(r(Some(Collects), true, Some(t(5, 4)), Some(t(6, 1))), None);
+        assert_eq!(r(Some(Collects), true, Some(t(5, 4)), Some(t(5, 4))), Some(t(5, 4)));
+        // A refusal says what to give, no legal open point.
+        for c in [None, Some(Collects), Some(BuysClaim)] {
+            for paid in [None, Some(t(5, 4))] {
+                if let Err(e) = receipt_day("P", c, true, days(paid, None)) {
+                    assert!(
+                        !format!("{e:?}").contains("steht nicht fest") && !format!("{e:?}").contains("not determined")
+                    );
+                }
+            }
+        }
     }
 }

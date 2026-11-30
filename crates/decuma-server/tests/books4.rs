@@ -3430,7 +3430,7 @@ async fn offen(i: &I, t: &str, m: &str, meldung: &str, code: &str) -> Vec<Value>
         .as_array()
         .unwrap()
         .iter()
-        .filter(|p| p["code"] == code && p["ok"] == false)
+        .filter(|p| p["code"].as_str().unwrap().split(':').next() == Some(code) && p["ok"] == false)
         .map(|p| p["kennzahl"].clone())
         .collect()
 }
@@ -3967,7 +3967,7 @@ async fn an_earlier_receipt_day_is_asked_again() {
         .unwrap();
     let broken: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
     assert_eq!(broken, before);
-    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill.clone()))
         .execute(&mut owner)
         .await
         .unwrap();
@@ -3986,6 +3986,19 @@ async fn an_earlier_receipt_day_is_asked_again() {
             .unwrap()
     };
     let (old, new) = ("payout_receipt_method", "payment_provider_contract");
+    // A second run asks nothing again (15); no day of an order is known, so every period before waits (10).
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, String>(read)
+            .fetch_all(&mut admin)
+            .await
+            .unwrap(),
+        after
+    );
+    assert_eq!(offen(&i, ta, a, "ustva-2026-03", new).await.len(), 1);
     assert_eq!(
         (
             of(a, new, "offen").await,
@@ -4083,6 +4096,296 @@ async fn the_day_of_a_credit_decides_the_deduction() {
         .unwrap();
         assert_eq!(counts.map(|d| d.to_string()).as_deref(), Some("2026-03-31"));
         assert_eq!((vorsteuer, recorded.as_deref()), (nr == "G-2", Some(day)), "{nr}");
+    }
+    i.ende().await;
+}
+
+/// The ways around the day of a payout under Istversteuerung (review): a payment recorded by bank, a
+/// capture or "kein Beleg" on a marked payout is refused; closing the case leaves the contract question
+/// open; only a person takes the mark back; a Kleinunternehmer is not asked; a payout after the change to
+/// Soll still needs its day; a corrected contract names links made under the other answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_way_around_the_day_of_a_payout() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("umweg@example.org", "juristische_person", "ist", false).await;
+    let konto = i.bankkonto(&t, &m).await;
+    let mut posten = vec![];
+    for nr in ["RE-401", "RE-402", "RE-403"] {
+        let (s, p) = i
+            .erfassen(
+                &t,
+                &m,
+                nr,
+                "2026-06-01",
+                "erloes_inland_19",
+                "100.00",
+                None,
+                "noch_offen",
+            )
+            .await;
+        assert_eq!(s, 200, "{p}");
+        posten.push(p["buchung_id"].clone());
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-07-02", "119.00", "Muster Pay", "Auszahlung 1"),
+                ("2026-07-03", "119.00", "Muster Pay", "Auszahlung 2"),
+                ("2026-07-06", "77.00", "Muster Pay", "Auszahlung 3"),
+            ],
+        )
+        .await;
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay", "seat": "inland" }),
+        )
+        .await;
+    let provider = &p["payment_provider_id"];
+    let mut q = Value::Null;
+    for x in &u {
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_transaction.mark_payout",
+                json!({ "bank_transaction_id": x, "payment_provider_id": provider }),
+            )
+            .await;
+        q = r["question_id"].clone();
+    }
+    // 6a: the question is answered, not closed.
+    let case: String = {
+        let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        sqlx::query_scalar("select vorgang_id::text from rueckfrage where id = $1::uuid")
+            .bind(q.as_str().unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap()
+    };
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "case.resolve_without_buchung",
+            json!({ "case_id": case, "reason": "kein_geschaeftsvorfall" }),
+        )
+        .await;
+    assert_eq!(s, 409, "{e}");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q, "answer": "collects" }),
+    )
+    .await;
+    // 2: a payment recorded by bank on the day of the credit.
+    let pay = i
+        .ok(
+            &t,
+            &m,
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": posten[0] }], "date": "2026-07-02", "weg": "bank", "bank_account_id": konto }),
+        )
+        .await;
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u[0], "zahlung_buchung_id": pay["buchung_id"] }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    // 12: a capture, with the day or without; "kein Beleg".
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u[2], "customer_paid_on": "2026-06-30", "erfassung": { "eigenbeleg": { "rationale": "x", "empfaenger": "y", "zweck": "z" },
+                "belegdaten": { "belegdatum": "2026-07-06", "rows": [{ "category": "erloes_inland_19", "brutto": "77.00", "steuersatz": "19" }] } } }),
+        )
+        .await;
+    assert!(
+        s == 422 && e["next_step"].as_str().unwrap().contains("noch offen"),
+        "{e}"
+    );
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "bank_transaction.clarify",
+            json!({ "bank_transaction_id": u[2], "answer": "kein_beleg", "category": "erloes_inland_19", "steuersatz": "19",
+                "eigenbeleg": { "rationale": "x", "empfaenger": "y", "zweck": "z" } }),
+        )
+        .await;
+    assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{e}");
+    // 1: a payout linked on the credit is not settled by the confirmation of the period.
+    i.ok(
+        &t,
+        &m,
+        "payment_provider.set_contract",
+        json!({ "payment_provider_id": provider, "contract": "platform_is_customer" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[1], "posten": [posten[1]] }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "payment_provider.set_contract",
+        json!({ "payment_provider_id": provider, "contract": "collects" }),
+    )
+    .await;
+    for (from, to) in [("2026-06-01", "2026-06-30"), ("2026-07-01", "2026-07-31")] {
+        i.ok(
+            &t,
+            &m,
+            "payment_provider.confirm_payments",
+            json!({ "payment_provider_id": provider, "from": from, "to": to }),
+        )
+        .await;
+        assert_eq!(
+            offen(&i, &t, &m, &format!("ustva-{}", &from[..7]), "payout_receipt_day")
+                .await
+                .len(),
+            1
+        );
+    }
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.unassign",
+        json!({ "bank_transaction_id": u[1] }),
+    )
+    .await;
+    // 5: a link with a stated day under one answer, then another answer.
+    i.ok(
+        &t,
+        &m,
+        "payment_provider.set_contract",
+        json!({ "payment_provider_id": provider, "contract": "buys_claim" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[1], "posten": [posten[1]], "receipt_day": "2026-07-03" }),
+    )
+    .await;
+    let p = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.set_contract",
+            json!({ "payment_provider_id": provider, "contract": "collects" }),
+        )
+        .await;
+    assert_eq!(p["payouts_to_review"][0]["bank_transaction_id"], json!(u[1]), "{p}");
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day").await.len(), 1);
+    // 6b: a wrong mark is taken back, by a person.
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.unmark_payout",
+        json!({ "bank_transaction_id": u[2] }),
+    )
+    .await;
+    let g = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[2] }))
+        .await;
+    assert!(g["payout"].is_null(), "{g}");
+    // 18: the confirmation can be taken back.
+    let open = "provider_payments_unconfirmed";
+    assert!(offen(&i, &t, &m, "ustva-2026-06", open).await.is_empty());
+    i.ok(
+        &t,
+        &m,
+        "payment_provider.confirm_payments",
+        json!({ "payment_provider_id": provider, "from": "2026-06-01", "to": "2026-06-30", "complete": false }),
+    )
+    .await;
+    assert_eq!(offen(&i, &t, &m, "ustva-2026-06", open).await.len(), 1);
+
+    // 4: Ist until June, Soll after; the credit of July needs the day. 9: no question for a Kleinunternehmer.
+    for (email, ku, from_july) in [
+        ("wechsel", false, json!({ "besteuerungsart": "soll" })),
+        ("klein", true, json!({})),
+    ] {
+        let (t, m) = i
+            .mandant(&format!("{email}@example.org"), "juristische_person", "ist", ku)
+            .await;
+        if !from_july.as_object().unwrap().is_empty() {
+            i.ok(
+                &t,
+                &m,
+                "master_data.set_from",
+                json!({ "valid_from": "2026-07-01", "besteuerungsart": "soll" }),
+            )
+            .await;
+        }
+        let konto = i.bankkonto(&t, &m).await;
+        let (s, posten) = i
+            .erfassen(
+                &t,
+                &m,
+                "RE-501",
+                "2026-06-01",
+                if ku {
+                    "erloes_kleinunternehmer"
+                } else {
+                    "erloes_inland_19"
+                },
+                "119.00",
+                None,
+                "noch_offen",
+            )
+            .await;
+        assert_eq!(s, 200, "{posten}");
+        let gross = if ku { "119.00" } else { "141.61" };
+        let u = i
+            .liefern(&t, &m, &konto, &[("2026-07-02", gross, "Muster Pay", "Auszahlung")])
+            .await;
+        let p = i
+            .ok(
+                &t,
+                &m,
+                "payment_provider.create",
+                json!({ "name": "Muster Pay", "seat": "inland" }),
+            )
+            .await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_transaction.mark_payout",
+                json!({ "bank_transaction_id": u[0], "payment_provider_id": p["payment_provider_id"] }),
+            )
+            .await;
+        assert_eq!(r["question_id"].is_string(), !ku, "{email} {r}");
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "bank_transaction.assign",
+                json!({ "bank_transaction_id": u[0], "posten": [posten["buchung_id"]] }),
+            )
+            .await;
+        assert_eq!(s, if ku { 200 } else { 422 }, "{email} {e}");
     }
     i.ende().await;
 }
