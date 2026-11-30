@@ -253,6 +253,19 @@ impl Executor {
         // Who has no access to the Mandant hears that, and nothing of it is taken (a slot least of all).
         let mut tx = crate::begin(&self.pool, call.target).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
+        // The policy refuses the batch as a whole here; what it would ask a person, it asks per item.
+        // The payload stays out: the rows of an item are judged with the item.
+        let own = self.lookup(&call, Kind::Command)?;
+        self.policy
+            .decide(
+                &mut tx,
+                &call.actor,
+                call.target,
+                own,
+                &Value::Null,
+                call.origin.as_ref(),
+            )
+            .await?;
         drop(tx);
         let p: Payload = serde_json::from_value(call.payload.clone()).map_err(crate::aus_serde)?;
         if p.items.is_empty() || p.items.len() > MAX_ITEMS {

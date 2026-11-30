@@ -7881,19 +7881,14 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
             json!({ "name": "Nur lesen", "approval_classes": [] }),
         )
         .await;
-    let v = send(
-        Actor::ApiSchluessel {
-            id: key["id"].as_str().unwrap().parse().unwrap(),
-        },
-        false,
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        first(&v),
-        [is("refused", "not_allowed"), is("refused", "not_allowed")],
-        "{v}"
-    );
+    // A right the batch itself needs is refused for it as a whole, before any item.
+    let key = Actor::ApiSchluessel {
+        id: key["id"].as_str().unwrap().parse().unwrap(),
+    };
+    for dry in [false, true] {
+        let e = send(key.clone(), dry).await.unwrap_err();
+        assert_eq!(e.code.as_str(), "not_allowed");
+    }
     let e = send(Actor::Regel { id: Uuid::new_v4() }, false).await.unwrap_err();
     assert_eq!(e.code.as_str(), "not_allowed");
     let rule = json!({ "rule": { "name": "x", "kind": "automatisierung", "trigger": "case.ready",
@@ -7911,12 +7906,8 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
         json!({ "access_id": access, "nur_lesen": true }),
     )
     .await;
-    let v = i.ok(&tm, &m, "command.batch", call.clone()).await;
-    assert_eq!(
-        first(&v),
-        [is("refused", "not_allowed"), is("refused", "not_allowed")],
-        "{v}"
-    );
+    let (s, r) = i.cmd(&tm, &m, "command.batch", call.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     let n: i64 = sqlx::query_scalar("select count(*) from buchung")
         .fetch_one(&mut db)
         .await
