@@ -422,6 +422,14 @@ pub struct Felder {
     /// The itemised positions as printed, when the reader gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub positions: Vec<PositionFelder>,
+    /// The day the goods were sent, as printed ("Versandt am"), and what that day means.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatched_on: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<Feld<Dispatch>>,
+    /// The mail address the order came from, as printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_email: Option<Feld<String>>,
     /// A tip for the staff outside the tax lines; `brutto` is the total without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tip: Option<Feld<Betrag>>,
@@ -444,6 +452,22 @@ pub struct Felder {
     /// ...).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
+}
+
+/// What a printed dispatch day is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Dispatch {
+    /// Goods sent on that day, delivered by the dispatch (§ 3 Abs. 6 UStG).
+    Goods,
+    /// Expected or latest dispatch.
+    Planned,
+    /// The document was sent, or a service.
+    Document,
+    /// Goods with installation or assembly, or on approval.
+    Installation,
+    /// The date of a delivery note alone.
+    DeliveryNote,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -1902,6 +1926,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             deducted_on_invoice: None,
             e_rechnung_weg: None,
             self_billing_tax: None,
+            input_tax_share: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,

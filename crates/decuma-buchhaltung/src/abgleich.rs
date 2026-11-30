@@ -1243,6 +1243,7 @@ fn neutral(u: &mut Bankumsatz) {
     u.iban = None;
     u.verwendungszweck = "Lohnzahlung".into();
     u.ende_zu_ende_referenz = None;
+    u.original = None;
 }
 
 // ---------- linking ----------
@@ -2383,6 +2384,7 @@ impl Command for Klaeren {
                     deducted_on_invoice: None,
                     e_rechnung_weg: None,
                     self_billing_tax: None,
+                    input_tax_share: None,
                     beleg_id: None,
                     eigenbeleg: Some(eb()?),
                     vorgang_id: Some(vorgang),

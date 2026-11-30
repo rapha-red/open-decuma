@@ -50,6 +50,16 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
             .filter_map(|z| z.leistungsdatum.clone())
             .max_by_key(|d| d.wert);
     }
+    // The dispatch of goods is the day of their supply (Abschnitt 14.5 Abs. 16 Nr. 2 Satz 2 and 3 UStAE;
+    // kb Nummer 1b; catalog re-lesen-019); never a planned one, of the document, with installation.
+    if f.leistungsdatum.is_none()
+        && !e_invoice
+        && f.dispatch
+            .as_ref()
+            .is_some_and(|d| d.wert == crate::eingang::Dispatch::Goods)
+    {
+        f.leistungsdatum = f.dispatched_on.clone();
+    }
     if f.leistungsdatum.is_some() {
         return;
     }

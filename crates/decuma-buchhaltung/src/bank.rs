@@ -1125,6 +1125,7 @@ impl VorgelegteZeile {
             self.iban = None;
             self.verwendungszweck = "Lohnzahlung".into();
             self.ende_zu_ende_referenz = None;
+            self.original = None;
         }
         self
     }

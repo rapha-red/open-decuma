@@ -564,7 +564,8 @@ pub struct OwnSigns {
     pub address: Option<String>,
     pub ust_idnr: Option<String>,
     pub steuernummern: Vec<String>,
-    /// Gesellschafter, the Inhaber and Beschäftigte.
+    /// Gesellschafter and the Inhaber; never employees, whose names a member without "Sieht Lohn"
+    /// could test with a Beleg.
     pub people: Vec<String>,
 }
 
@@ -578,6 +579,16 @@ pub enum RecipientNumber {
 }
 
 impl OwnSigns {
+    /// Whether an address is at an own mail domain (a brand that is a domain).
+    pub fn mail(&self, address: Option<&str>) -> bool {
+        let Some((_, domain)) = address.and_then(|a| a.trim().rsplit_once('@')) else {
+            return false;
+        };
+        self.brands
+            .iter()
+            .any(|b| b.contains('.') && b.trim().trim_start_matches('@').eq_ignore_ascii_case(domain))
+    }
+
     /// A USt-IdNr. is compared with the own USt-IdNr.; a Steuernummer (digits) only shows the
     /// Mandant when equal: the same number is written in several formats.
     pub fn number(&self, printed: Option<&str>) -> RecipientNumber {
@@ -806,6 +817,13 @@ pub fn recipient_ask(
 ) -> RecipientAsk {
     let number = f.recipient_ust_idnr.as_ref().map(|n| n.wert.as_str());
     let own_number = own.number(number) == RecipientNumber::Own;
+    // Ordered from an address of the own mail domain: a sign of the Mandant (kb umsatzsteuer/
+    // rechnungsanforderungen-vorsteuer.md; catalog re-eingang-037).
+    if own.mail(f.order_email.as_ref().map(|m| m.wert.as_str()))
+        && recipient_scope(f, total, limit, kleinunternehmer, abroad) == RecipientScope::ForUs
+    {
+        return RecipientAsk::Nothing;
+    }
     match recipient_scope(f, total, limit, kleinunternehmer, abroad) {
         RecipientScope::TaxCaseFirst => RecipientAsk::TaxCaseFirst,
         RecipientScope::ForUs if for_us_open(name, number, own) => RecipientAsk::Ask(RecipientQuestion {
@@ -916,7 +934,7 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
         .fetch_all(ctx.db())
         .await?;
     let people: Vec<String> = sqlx::query_scalar(
-        "select name from gesellschafter union select name from arbeitnehmer union select vorname || ' ' || nachname from person",
+        "select name from gesellschafter union select vorname || ' ' || nachname from person",
     )
     .fetch_all(ctx.db())
     .await?;

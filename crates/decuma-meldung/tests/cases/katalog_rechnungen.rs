@@ -2964,6 +2964,46 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "eingang" => eingang_fall(r, id, &g, e),
         "format" => format_fall(id, e),
         "lesen" if id == "re-lesen-004" => bewirtung_positionen_fall(r, &g, e),
+        "lesen" if id == "re-lesen-019" => {
+            use decuma_buchhaltung::eingang::{Dispatch, Feld, Felder, Zustand};
+            for b in liste(&g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let print = s(b, "aufdruck").ok_or("aufdruck")?;
+                let kind = if print.starts_with("voraussichtlich") {
+                    Dispatch::Planned
+                } else if print.starts_with("Rechnung") {
+                    Dispatch::Document
+                } else if print.starts_with("Lieferschein") {
+                    Dispatch::DeliveryNote
+                } else if s(b, "art").is_some_and(|a| a.contains("Montage")) {
+                    Dispatch::Installation
+                } else {
+                    Dispatch::Goods
+                };
+                let day = print
+                    .split_whitespace()
+                    .last()
+                    .and_then(|d| NaiveDate::parse_from_str(d, "%d.%m.%Y").ok())
+                    .ok_or("day")?;
+                let gelesen = Zustand::Gelesen;
+                let mut f = Felder {
+                    belegdatum: Some(Feld {
+                        wert: NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
+                        zustand: gelesen,
+                    }),
+                    dispatched_on: Some(Feld { wert: day, zustand: gelesen }),
+                    dispatch: Some(Feld { wert: kind, zustand: gelesen }),
+                    ..Default::default()
+                };
+                decuma_buchhaltung::supply_date::from_reading(&mut f, false);
+                soll(
+                    &format!("Beleg {n}"),
+                    f.leistungsdatum.map_or("offen".to_string(), |d| d.wert.to_string()).as_str(),
+                    s(nr(e, n)?, "tag_der_leistung").unwrap_or("offen"),
+                )?;
+            }
+            Ok(())
+        }
         "lesen" if id == "re-lesen-020" => {
             let (_, _, v) = r
                 .roh

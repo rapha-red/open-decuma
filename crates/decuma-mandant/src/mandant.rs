@@ -1020,6 +1020,10 @@ pub struct AbPayload {
     /// second year after it (§ 1a Abs. 4 Satz 3 UStG).
     #[serde(default)]
     pub erwerbsschwelle: Option<Erwerbsschwelle>,
+    /// Whether there are tax-free turnovers without the deduction of Vorsteuer (§ 15 Abs. 2 Satz 1
+    /// Nr. 1 UStG).
+    #[serde(default)]
+    pub exempt_turnover: Option<bool>,
 }
 
 // kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
@@ -1457,6 +1461,7 @@ impl Command for StammdatenAbSetzen {
             ("fehlbetrag_festgestellt", json!(p.fehlbetrag_festgestellt)),
             ("requested_returns", json!(p.requested_returns)),
             ("erwerbsschwelle", json!(p.erwerbsschwelle)),
+            ("exempt_turnover", json!(p.exempt_turnover)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -2014,7 +2019,7 @@ impl Command for BrandsSet {
     const NAME: &'static str = "mandant.set_brands";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.";
+    const DESCRIPTION: &'static str = "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too.";
     type Payload = BrandsPayload;
     type Output = Brands;
     async fn handle(p: BrandsPayload, ctx: &mut Ctx) -> Result<Brands, Error> {

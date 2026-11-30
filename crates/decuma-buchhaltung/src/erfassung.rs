@@ -679,6 +679,9 @@ impl BelegdatenEingabe {
                     drink: p.drink,
                 })
                 .collect(),
+            dispatched_on: None,
+            dispatch: None,
+            order_email: None,
             tip: None,
             tip_evidence: None,
             amount_charged: None,
@@ -820,6 +823,10 @@ pub struct Erfassung {
     /// capture is refused, a Kleinunternehmer can only object.
     #[serde(default)]
     pub self_billing_tax: Option<crate::gutschrift::Choice>,
+    /// With tax-free turnovers (master data exempt_turnover): how much of the tax the recipient owes
+    /// on this supply is deducted; asked for a section over the turn of the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_tax_share: Option<regeln::InputTaxShare>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -1340,13 +1347,52 @@ pub(crate) async fn erfassen(
             let net = z.netto.or(z.brutto).unwrap_or_default();
             regeln::dauerleistung_13b(&regel, net, from, to, tage.rechnung, &Default::default())?;
             // Without a full deduction a section over the turn of the year is not booked unasked.
-            if status.kleinunternehmer && chrono::Datelike::year(&from) != chrono::Datelike::year(&to) && !day_stated {
+            let turn = if chrono::Datelike::year(&from) != chrono::Datelike::year(&to) && !day_stated {
+                let ku = status.kleinunternehmer
+                    || regeln::status(ctx, from).await?.kleinunternehmer
+                    || regeln::status(ctx, to).await?.kleinunternehmer;
+                let exempt: Option<bool> = sqlx::query_scalar::<_, Value>(
+                    "select wert from stammdaten_stand where feld = 'exempt_turnover' and gueltig_ab <= $1 order by gueltig_ab desc limit 1",
+                )
+                .bind(to)
+                .fetch_optional(ctx.db())
+                .await?
+                .and_then(|v| v.as_bool());
+                let booked: bool = sqlx::query_scalar(
+                    "select exists(select 1 from buchungszeile where steuerschluessel = 'FREI_OHNE_VST')",
+                )
+                .fetch_one(ctx.db())
+                .await?;
+                regeln::year_turn(ku, mb.is_some() || !abziehbar, exempt, booked, e.input_tax_share)
+            } else {
+                regeln::YearTurn::Nothing
+            };
+            match turn {
+                regeln::YearTurn::MasterDatum => {
+                    return Err(validation(
+                        "tax-free turnovers without the deduction of Vorsteuer are booked; whether you have such turnovers is not stated",
+                        "Es sind steuerfreie Umsätze ohne Vorsteuerabzug gebucht; ob du solche Umsätze hast, ist nicht angegeben.",
+                    )
+                    .next("State it in the master data (master_data.set_from, exempt_turnover), then capture again.")
+                    .next_de("Gib es in den Stammdaten an und erfasse dann erneut."));
+                }
+                regeln::YearTurn::Share => {
+                    return Err(validation(
+                        format!("line {n}: how much of the tax of this service you deduct is not stated"),
+                        format!("Zeile {n}: Es ist nicht angegeben, wie viel der Steuer auf diese Leistung du abziehst."),
+                    )
+                    .next("Give input_tax_share: full, partial or none.")
+                    .next_de("Gib an, ob du die Steuer voll, anteilig oder nicht abziehst."));
+                }
+                _ => {}
+            }
+            if turn == regeln::YearTurn::LastDay {
                 return Err(validation(
                     format!("line {n}: the section from {from} to {to} runs over the turn of the year and you do not deduct the tax you owe: confirm the day that counts"),
                     format!("Zeile {n}: Der Abschnitt vom {} bis {} reicht über den Jahreswechsel, und du ziehst die geschuldete Steuer nicht ab: Bestätige den Tag, der zählt.", DE.tag(from), DE.tag(to)),
                 )
-                .next(format!("Proposal: {to}, the last day of the section; confirm it as leistungsdatum."))
-                .next_de(format!("Vorschlag: {}, der letzte Tag des Abschnitts; bestätige ihn als Leistungsdatum.", DE.tag(to)))
+                .next(format!("Proposal: {to}, the last day of the section; confirm it as leistungsdatum. If a part belongs to the old year, capture two rows with your own amounts, each with its leistungsdatum."))
+                .next_de(format!("Vorschlag: {}, der letzte Tag des Abschnitts; bestätige ihn als Leistungsdatum. Gehört ein Teil in das alte Jahr, erfasse zwei Zeilen mit deinen Beträgen, jede mit ihrem Leistungsdatum.", DE.tag(to)))
                 .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": to } })));
             }
         }
@@ -1397,9 +1443,12 @@ pub(crate) async fn erfassen(
                 (None, Some(r)) => {
                     let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
                     let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, r).await?;
-                    return Err(
-                        crate::supply_date::question(r, d.belegart, brutto, grenze).error(n, &regel.bezeichnung)
-                    );
+                    // Only the end of a period is stated: that day is the proposal (kb Nummer 1c).
+                    let mut q = crate::supply_date::question(r, d.belegart, brutto, grenze);
+                    if let (None, Some(end)) = (d.supply_from, d.supply_to) {
+                        q.proposal = end;
+                    }
+                    return Err(q.error(n, &regel.bezeichnung));
                 }
                 // Paid in cash or privately on the Beleg: kb rule 6 decides the period (no question; the
                 // Tage below cap the supply at the day Beleg and payment are both given).

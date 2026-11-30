@@ -78,9 +78,9 @@ herleitung = "Not expressible without the database: the later payment above the 
 [[abweichung]]
 id = "ustva-rc-abschnitt-006"
 urteil = "nicht_vergleichbar"
-herleitung = "A table of effects per answer, not a Meldung. Built for a Kleinunternehmer: asked before anything is booked, proposal the last day (erfassung); the part of the old year entered by the person is not built, it stays asked."
+herleitung = "A table of effects per answer, not a Meldung. Built: asked before anything is booked, proposal the last day; the part of the old year as a row of its own with the amount and the day the person gives (erfassung)."
 
 [[abweichung]]
 id = "ustva-rc-abschnitt-007"
 urteil = "nicht_vergleichbar"
-herleitung = "Facts per Eingangsleistung, not a Meldung. Built: the question for a Kleinunternehmer; a line with partly deductible Vorsteuer is refused anyway. Not built: the status of both calendar years and the master datum on exempt turnover."
+herleitung = "Facts per Eingangsleistung, not a Meldung: the table runs in crates/decuma-buchhaltung/src/regeln.rs (the_turn_of_the_year_is_asked_per_supply)."

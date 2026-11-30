@@ -226,11 +226,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: a Buchung of an E-Rechnung with more Vorsteuer than its structured part shows is refused, also from a person (reading::vorsteuer_ceiling); proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."
 
 [[abweichung]]
-id = "re-lesen-019"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without a reader: the printed dispatch date of shipped goods is read as the day of the supply (reading contract, ADR 0045); without one the day is asked (supply_date::question). The periods of the numbers 1 and 2 are those of any day of the supply (catalog ustva-vst-029)."
-
-[[abweichung]]
 id = "re-lesen-021"
 urteil = "nicht_vergleichbar"
 herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, different months asked. Not built: one line per position with its own period (number 10, asked instead), the proposal of the end day (7), goods over the turn of a period (12)."

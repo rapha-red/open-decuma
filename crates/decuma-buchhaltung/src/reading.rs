@@ -1844,10 +1844,16 @@ pub const SUPPLY_DATE_WARNING: (&str, &str) = (
 pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
     let datum = f.belegdatum.as_ref()?.wert;
     let q = crate::supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), f.brutto_gesamt(), grenze);
+    // Only the end of a period is stated: that day (kb Nummer 1c); only its beginning: none.
+    let proposal = match (&f.supply_from, &f.supply_to) {
+        (None, Some(end)) => Some(end.wert),
+        (Some(_), None) => None,
+        _ => Some(q.proposal),
+    };
     let tag = ChoiceInput {
         field: "leistungsdatum".into(),
         input: ChoiceInputKind::Date,
-        proposal: Some(q.proposal.to_string()),
+        proposal: proposal.map(|p| p.to_string()),
         options: vec![],
     };
     if !q.only_same_month {
