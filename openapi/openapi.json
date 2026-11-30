@@ -14541,7 +14541,7 @@
             ]
           },
           "release": {
-            "description": "The release of the installed library; none when it does not answer.",
+            "description": "The major release of the installed library; none when it does not answer.",
             "type": [
               "string",
               "null"

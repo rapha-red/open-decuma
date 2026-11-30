@@ -14310,7 +14310,7 @@ export interface components {
             /** @description test (nothing is filed) or live. */
             mode: string;
             notice_url?: string | null;
-            /** @description The release of the installed library; none when it does not answer. */
+            /** @description The major release of the installed library; none when it does not answer. */
             release?: string | null;
         };
         EmailEinstellungen: {

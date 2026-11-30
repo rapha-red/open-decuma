@@ -5082,7 +5082,7 @@ pub struct ElsterStatus {
     pub mode: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice_url: Option<String>,
-    /// The release of the installed library; none when it does not answer.
+    /// The major release of the installed library; none when it does not answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<String>,
 }

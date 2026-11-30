@@ -2341,13 +2341,17 @@ async fn a_resolved_attempt_is_not_sent() {
         .unwrap();
     let person = async {
         let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
-        let id: Uuid = loop {
+        // The intent is there before anything waits for the certificate.
+        let mut begun = None::<Uuid>;
+        for _ in 0..250 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             let a = sqlx::query_scalar("select id from eric_attempt").fetch_optional(&mut db);
-            match a.await.unwrap() {
-                Some(id) => break id,
-                None => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+            begun = a.await.unwrap();
+            if begun.is_some() {
+                break;
             }
-        };
+        }
+        assert!(begun.is_some(), "no intent while the transmission waits");
         sqlx::query(
             "insert into eric_attempt_resolution (mandant_id, attempt_id, outcome, actor, at)
              select mandant_id, id, 'not_arrived', '{}', now() from eric_attempt",
@@ -2356,9 +2360,8 @@ async fn a_resolved_attempt_is_not_sent() {
         .await
         .unwrap();
         other.close().await.unwrap();
-        id
     };
-    let ((s, r), _) = tokio::join!(i.eric(&t, &m), person);
+    let ((s, r), ()) = tokio::join!(i.eric(&t, &m), person);
     assert_eq!((s, r["state"].as_str()), (200, Some("abgelehnt")), "{r}");
     assert!(gesendet(&fake).is_empty(), "a resolved attempt was sent");
     // Without a result and started a moment ago: it may still run.
@@ -2478,6 +2481,7 @@ async fn the_way_eric_is_a_persons_and_declares_what_was_released() {
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     i.ok(&t, &m, "master_data.set", json!({ "city": "Beispielstadt" }))
         .await;
+    i.clock.set("2026-04-02T09:01:00Z".parse().unwrap());
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert_eq!(l["release"]["state"], "verfallen", "another address is another release");
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
