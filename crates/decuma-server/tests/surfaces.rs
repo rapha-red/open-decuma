@@ -1004,10 +1004,11 @@ fn the_mcp_tool_list_stays_small() {
     // 2026-11-29: 840,774 characters and 22,781 for the largest before the compaction (ADR 0018),
     // 606,337 and 17,649 (buchung_record) after. 2026-11-30, with the rules of § 14c, Bewirtung and
     // useful life in the capture: 630,000 and 17,870; with the period of supply per line, the latest
-    // receipt and the currency of a euro capture: 641,000 and 19,632.
-    // TODO: back under 18,000 with shared shapes in the tool list.
+    // receipt and the currency of a euro capture: 641,000 and 19,632; under 18,000 again after the compaction
+    // of nullable fields, constants, defaults and decimals and shorter texts. No shape repeats inside
+    // buchung_record, so a `$defs` of its own would save next to nothing.
     assert!(total <= 650_000, "{total}");
-    assert!(size(largest) <= 19_700, "{}", largest["name"]);
+    assert!(size(largest) <= 18_000, "{}", largest["name"]);
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
     let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];

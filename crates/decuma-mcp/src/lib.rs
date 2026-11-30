@@ -87,7 +87,8 @@ const DECIMAL: &str = r"^-?\d+(\.\d+)?";
 
 /// A payload schema as a tool carries it: without what a client does not read (`$schema`, the
 /// type's `title`, `"default": null` of every optional field, the width of an integer, line breaks of
-/// a description, the description of an optional field's type where the field has its own).
+/// a description, the description of an optional field's type where the field has its own, the type
+/// beside a constant, a default of false or [], the pattern of a decimal).
 fn compact(mut v: Value) -> Value {
     fn walk(v: &mut Value) {
         match v {
