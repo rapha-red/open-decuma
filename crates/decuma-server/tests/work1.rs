@@ -3696,10 +3696,10 @@ async fn the_inbound_webhook_takes_each_request_once() {
     i.ende().await;
 }
 
-/// A policy of the installation (a plan's limit) refuses `email.receive`.
-struct MailLimit(Arc<dyn decuma_commands::Policy>);
+/// A limit of the installation (a plan's) refuses the Command `.1`, around the open policy.
+struct Limit(Arc<dyn decuma_commands::Policy>, &'static str);
 
-impl decuma_commands::Policy for MailLimit {
+impl decuma_commands::Policy for Limit {
     fn admit<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -3716,20 +3716,69 @@ impl decuma_commands::Policy for MailLimit {
         entry: &'a decuma_commands::Entry,
         payload: &'a Value,
     ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
-        if entry.name == "email.receive" {
+        self.0.decide(db, actor, target, entry, payload)
+    }
+    fn limit<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a decuma_commands::Entry,
+        payload: &'a Value,
+    ) -> decuma_commands::BoxFuture<'a, Result<(), decuma_commands::Error>> {
+        if entry.name == self.1 {
             return Box::pin(async {
                 Err(decuma_commands::Error::new(
                     decuma_commands::Code::NotAllowed,
-                    "the Tarif Basis allows 100 mails a month",
+                    "the Tarif Basis allows 100 of these a month",
                 )
-                .de("Der Tarif Basis erlaubt 100 E-Mails im Monat."))
+                .de("Der Tarif Basis erlaubt 100 davon im Monat."))
             });
         }
-        self.0.decide(db, actor, target, entry, payload)
+        self.0.limit(db, actor, target, entry, payload)
     }
 }
 
-/// A policy's refusal of a mail (fix41 item 10): the third-party sender hears a neutral 550, never
+/// `POST /v1/files` takes an Idempotency-Key like every Command (ADR 0054): at the limit the retry
+/// of a stored upload answers its first result, another file or key is refused.
+#[tokio::test]
+async fn a_repeated_upload_passes_the_limit() {
+    let i = start().await;
+    let (t, m) = i.gmbh("upload@example.com").await;
+    let post = async |url: &str, key: &str, body: Vec<u8>| {
+        let r = i
+            .http
+            .post(format!("{url}/v1/files"))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "application/pdf")
+            .header("idempotency-key", key)
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json::<Value>().await.unwrap())
+    };
+    let (s, first) = post(&i.url, "up-1", pdf("A")).await;
+    assert_eq!(s, 200, "{first}");
+    assert_eq!(post(&i.url, "", pdf("A")).await.0, 422, "an empty key");
+    let mut app = i.app.clone();
+    app.exec.policy = Arc::new(Limit(app.exec.policy.clone(), "file.store"));
+    let voll = crate::common::serve(&app).await;
+    let (s, again) = post(&voll, "up-1", pdf("A")).await;
+    assert_eq!(
+        (s, &again["hash"], &again["warnings"][0]["code"]),
+        (200, &first["hash"], &json!("dublette")),
+        "{again}"
+    );
+    for (key, body) in [("up-2", pdf("A")), ("up-1", pdf("B"))] {
+        let (s, r) = post(&voll, key, body).await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    }
+    i.ende().await;
+}
+
+/// A limit's refusal of a mail (fix41 item 10, ADR 0054): the third-party sender hears a neutral 550, never
 /// the policy's text (it can name the plan); the Mandant sees the mail as refused with the reason.
 #[tokio::test]
 async fn a_policy_refusal_of_a_mail_is_neutral_for_the_sender_and_listed_for_the_mandant() {
@@ -3740,7 +3789,7 @@ async fn a_policy_refusal_of_a_mail_is_neutral_for_the_sender_and_listed_for_the
         .unwrap()
         .to_string();
     let mut exec = i.app.exec.clone();
-    exec.policy = Arc::new(MailLimit(exec.policy.clone()));
+    exec.policy = Arc::new(Limit(exec.policy.clone(), "email.receive"));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     tokio::spawn(decuma_arbeit::smtp::dienen(l, exec));

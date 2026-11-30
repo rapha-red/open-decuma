@@ -1077,6 +1077,8 @@ impl Ctx {
     /// out with the outer Command's.
     /// `begruendung` replaces the outer Begründung for the inner entry (the origin of a confirmed
     /// Command).
+    /// A refusal can come after writes of the inner Command: a handler that catches it and goes on
+    /// runs this inside a savepoint and rolls back to it.
     pub async fn ausfuehren(&mut self, name: &str, payload: Value, begruendung: Option<&str>) -> Result<Value, Error> {
         let registry = self.registry.clone();
         let entry = registry
@@ -1260,7 +1262,8 @@ pub trait Policy: Send + Sync {
     /// stored Command (same Actor, target, Command, key and payload) passes: it is not asked then,
     /// and the first result comes back. Only for limits that count; what an Actor may do is refused
     /// by `admit` and `decide`, which every replay passes first. It only checks: it writes nothing.
-    /// A policy around another one hands this on.
+    /// Required, so that a policy around another one hands it on rather than dropping its limits; a
+    /// policy without limits answers `Ok(())`.
     fn limit<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -1268,10 +1271,7 @@ pub trait Policy: Send + Sync {
         target: Target,
         entry: &'a Entry,
         payload: &'a Value,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        let _ = (db, actor, target, entry, payload);
-        Box::pin(async { Ok(()) })
-    }
+    ) -> BoxFuture<'a, Result<(), Error>>;
     /// Whether the Freigaberichtlinie lets this Actor give the Freigabe of a filing (a Command
     /// marked "human Inhaber only" of Freigabeklasse `filing`) although it is no human of the
     /// Mandant. The rule is data (D-260); the shipped policy has no such row, so only a human of
@@ -1349,6 +1349,16 @@ impl Policy for HumansOnly {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -2005,10 +2015,12 @@ pub(crate) async fn pruefen(
         .next("Say in begruendung why you issue this Command; it is stored in the Verlauf.")
         .next_de("Schreib in begruendung, warum du diesen Befehl gibst; das steht im Verlauf."));
     }
-    let frueher = wiederholung(&mut *db, entry, call).await;
-    if let Ok(Some(first)) = frueher {
-        return Ok(Geprueft::Wiederholung(first));
-    }
+    let frueher = match wiederholung(&mut *db, entry, call).await {
+        Ok(Some(first)) => return Ok(Geprueft::Wiederholung(first)),
+        // A failed read is no refusal of the key: nothing more runs in this transaction.
+        Err(e) if e.code == Code::Internal => return Err(e),
+        r => r,
+    };
     // The limit before a key's own refusal: at the limit nothing says the key is in use.
     policy
         .limit(&mut *db, &call.actor, call.target, entry, &call.payload)

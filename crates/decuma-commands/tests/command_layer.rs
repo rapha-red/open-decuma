@@ -134,6 +134,33 @@ impl Command for BeispielInnen {
     }
 }
 
+/// Whether the Actor could run `beispiel.buchen` here (Ctx::darf).
+struct BeispielDarf;
+impl Command for BeispielDarf {
+    const NAME: &'static str = "beispiel.darf";
+    const DESCRIPTION: &'static str = "Sample Command that asks whether another could run.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Leer;
+    type Output = bool;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<bool, Error> {
+        ctx.darf("beispiel.buchen").await
+    }
+}
+
+/// A critical Command (ADR 0036).
+struct BeispielKritisch;
+impl Command for BeispielKritisch {
+    const NAME: &'static str = "beispiel.kritisch";
+    const DESCRIPTION: &'static str = "Sample Command that needs the second factor.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const ZWEITER_FAKTOR: bool = true;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
 /// A read-only Command whose output is the effect (an export).
 struct BeispielLesen;
 impl Command for BeispielLesen {
@@ -185,6 +212,16 @@ impl Policy for AllowAll {
         _: &'a serde_json::Value,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -256,6 +293,8 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielInstallation>(),
         entry::<BeispielInstallationAbfrage>(),
         entry::<BeispielInnen>(),
+        entry::<BeispielDarf>(),
+        entry::<BeispielKritisch>(),
         entry::<BeispielLesen>(),
         entry::<BeispielMemo>(),
     ]);
@@ -396,7 +435,10 @@ impl Policy for Kontingent {
             let used: i64 = sqlx::query_scalar("select count(*) from beispiel_buchung")
                 .fetch_one(d)
                 .await?;
-            if e.name.starts_with("beispiel.") && e.name != "beispiel.innen" && used >= self.max {
+            if e.name.starts_with("beispiel.")
+                && !["beispiel.innen", "beispiel.darf"].contains(&e.name)
+                && used >= self.max
+            {
                 return Err(Error::new(Code::NotAllowed, "limit reached"));
             }
             Ok(())
@@ -427,6 +469,16 @@ impl Policy for Verweigert {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Err(Error::new(Code::NotAllowed, "no right")) })
     }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// Admits no one, as for a revoked Zugriff.
@@ -444,6 +496,16 @@ impl Policy for Fremd {
         _: &'a serde_json::Value,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -522,6 +584,52 @@ async fn a_replay_passes_no_access_refusal() {
     h.db.drop().await.unwrap();
 }
 
+/// The second factor is asked again on a replay.
+#[tokio::test]
+async fn a_replay_needs_the_second_factor_as_it_is_now() {
+    let mut h = setup(kontingent(AllowAll, 1)).await;
+    let konto = format!(
+        "insert into account (account_id, email, passwort_hash, totp_aktiv, erstellt_am)
+         values ('{KONTO}', 'muster@example.com', 'x', true, now())"
+    );
+    h.admin.execute(sqlx::AssertSqlSafe(konto)).await.unwrap();
+    let mut c = call(human(), Target::Mandant(A), "beispiel.kritisch", json!({}));
+    (c.session, c.idempotency_key) = (Some(Uuid::new_v4()), Some("k1".into()));
+    h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(AllowAll, 0);
+    h.exec.execute(c.clone()).await.unwrap();
+    h.admin.execute("update account set totp_aktiv = false").await.unwrap();
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::SecondFactorRequired);
+    h.db.drop().await.unwrap();
+}
+
+/// On an Account as on a Mandant: the replay passes the limit, the same key of another Account or
+/// Actor does not.
+#[tokio::test]
+async fn a_replay_on_an_account_passes_the_limit() {
+    let mut h = setup(kontingent(AllowAll, 1)).await;
+    let mut c = call(human(), Target::Account(KONTO), "beispiel.konto", json!({}));
+    c.idempotency_key = Some("k1".into());
+    h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(AllowAll, 0);
+    let again = h.exec.execute(c.clone()).await.unwrap();
+    assert_eq!(again["warnings"][0]["code"], "dublette", "{again}");
+    let other = AccountId(Uuid::from_u128(0xd));
+    let mut other_account = c.clone();
+    other_account.target = Target::Account(other);
+    let mut other_actor = c;
+    other_actor.actor = Actor::Human { account_id: other };
+    let mut both = other_account.clone();
+    both.actor = other_actor.actor.clone();
+    for x in [other_account, other_actor, both] {
+        assert_eq!(
+            grund(h.exec.execute(x).await),
+            (Code::NotAllowed, "limit reached".into())
+        );
+    }
+    h.db.drop().await.unwrap();
+}
+
 /// The limit holds wherever a Command is checked: inside another Command, in the dry run and in
 /// `command.check`; a dry run stores nothing a later call could replay.
 #[tokio::test]
@@ -537,22 +645,28 @@ async fn the_limit_holds_inside_another_command_and_in_the_dry_run() {
         (&json!("abgelehnt"), &json!("not_allowed")),
         "{dry}"
     );
-    let check = call(
+    let pruefen = call(
         human(),
         Target::Mandant(A),
         "command.check",
-        json!({ "command": c.name, "payload": c.payload, "rationale": "Test" }),
+        json!({ "command": c.name, "payload": c.payload, "rationale": "Test", "idempotency_key": "k1" }),
     );
-    let check = h.exec.query(check).await.unwrap();
+    let check = h.exec.query(pruefen.clone()).await.unwrap();
     assert_eq!(check["code"], "not_allowed", "{check}");
+    let darf = call(human(), Target::Mandant(A), "beispiel.darf", json!({}));
+    assert_eq!(h.exec.execute(darf.clone()).await.unwrap(), json!(false));
     let system = Actor::System { name: "test".into() };
     let innen = call(system, Target::Mandant(A), "beispiel.innen", json!({}));
     assert_eq!(h.exec.execute(innen).await.unwrap_err().code, Code::NotAllowed);
-    // Stored, the dry run answers what executing answers: the first result.
+    // Stored, the dry run and command.check answer what executing answers: the first result.
     h.exec.policy = kontingent(AllowAll, 1);
+    assert_eq!(h.exec.execute(darf).await.unwrap(), json!(true));
     let first = h.exec.execute(c.clone()).await.unwrap();
     let dry = h.exec.dry_run(c).await.unwrap();
     assert_eq!(dry["output"]["number"], first["number"], "{dry}");
+    let check = h.exec.query(pruefen).await.unwrap();
+    assert_eq!(check["result"], "ausfuehrbar", "{check}");
+    assert!(check.get("output").is_none(), "the verdict only: {check}");
     h.db.drop().await.unwrap();
 }
 
@@ -1070,6 +1184,16 @@ impl Policy for Grenze {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         let klein = p["amount"].as_str().and_then(|a| a.parse::<f64>().ok()) < Some(1000.0);
         Box::pin(async move { Ok(if klein { Decision::Allow } else { Decision::AskHuman }) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
