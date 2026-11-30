@@ -6786,6 +6786,8 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
             .fetch_one(&mut db)
             .await
             .unwrap();
+    // (Inviting delivers the outbox.)
+    let (ohne, _) = i.mitglied(&t, &m, "basis-ohne@example.com", Value::Null).await;
     // Not delivered further: the Regel has not booked it yet.
     let b = i.beleg(&t, &m, "K-1", "121.00").await;
     let basis = |tk: String, p: Value| {
@@ -6830,7 +6832,6 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
     .execute(&mut db)
     .await
     .unwrap();
-    let (ohne, _) = i.mitglied(&t, &m, "basis-ohne@example.com", Value::Null).await;
     let (s, v) = basis(ohne.clone(), erfassung(&b, "K-1", "121.00")).await;
     assert_eq!((s, &v["rule"]["rule_id"]), (200, &json!(regel)), "{v}");
     assert!(v["precedent"].is_null(), "{v}");
