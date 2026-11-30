@@ -30,6 +30,7 @@
   let wahl = $state<string[]>([])
   let differenz = $state('rest_offen')
   let erlassGrund = $state('')
+  let erlassBetrieblich = $state(false)
   let andere = $state<Posten[]>([])
   let belege = $state<Schemas['Belegzeile'][]>([])
 
@@ -90,7 +91,7 @@
       // refused waiver leaves the payment linked and the rest open; its refusal is shown.
       let erlass: unknown = null
       if (diff > 0 && differenz === 'rest_erlassen') {
-        await command('open_item.write_off_remainder', { open_item_id: posten[0], date: a!.umsatz.posting_date, lieferant_verzichtet: betrag < 0 }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
+        await command('open_item.write_off_remainder', { open_item_id: posten[0], date: a!.umsatz.posting_date, lieferant_verzichtet: betrag < 0, business_reason: erlassBetrieblich || undefined }, { begruendung: erlassGrund.trim(), idempotencyKey: crypto.randomUUID() }).catch((e) => (erlass = e))
       }
       toast(t('abgleich.zugeordnet'))
       zaehlen()
@@ -281,6 +282,7 @@
           />
           {#if differenz === 'rest_erlassen' && posten.length === 1}
             <label class="field"><span>{t('abgleich.rest_erlassen.grund')}</span><textarea bind:value={erlassGrund} required rows="2" data-testid="erlass-grund"></textarea></label>
+            <label class="check"><input type="checkbox" bind:checked={erlassBetrieblich} /><span>{t('abgleich.rest_erlassen.betrieblich')}</span></label>
           {/if}
         {:else if diff < 0}
           <p class="note">{t('abgleich.mehr', { betrag: geld(-diff) })}</p>

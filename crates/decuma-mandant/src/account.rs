@@ -657,6 +657,27 @@ pub struct ZweiterFaktor {
     pub otpauth_url: String,
 }
 
+/// The set-up link of an authenticator app: issuer Decuma, the e-mail address as the label,
+/// percent-encoded.
+fn otpauth_url(email: &str, secret: &str) -> String {
+    let label: String = email
+        .bytes()
+        .map(|b| match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(b).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    format!("otpauth://totp/Decuma:{label}?secret={secret}&issuer=Decuma")
+}
+
+#[test]
+fn the_otpauth_label_is_the_percent_encoded_address() {
+    assert_eq!(
+        otpauth_url("erika+1&x@müller.example", "ABC"),
+        "otpauth://totp/Decuma:erika%2B1%26x%40m%C3%BCller.example?secret=ABC&issuer=Decuma"
+    );
+}
+
 pub struct ZweiterFaktorEinrichten;
 
 impl Command for ZweiterFaktorEinrichten {
@@ -696,7 +717,11 @@ impl Command for ZweiterFaktorEinrichten {
             .bind(&geheimnis)
             .execute(ctx.db())
             .await?;
-        let otpauth_url = format!("otpauth://totp/Decuma:{}?secret={geheimnis}&issuer=Decuma", account.0);
+        let email: String = sqlx::query_scalar("select email from account where account_id = $1")
+            .bind(account.0)
+            .fetch_one(ctx.db())
+            .await?;
+        let otpauth_url = otpauth_url(&email, &geheimnis);
         Ok(ZweiterFaktor { geheimnis, otpauth_url })
     }
 }

@@ -381,7 +381,7 @@ pub(crate) async fn nachzahlung(
 
 /// The Kleindifferenz parameter of the day (rule data `grenze` `kleindifferenz`, entry `angebot`):
 /// up to it the Abgleich offers `open_item.write_off_remainder`; it never clears anything by itself.
-pub(crate) async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Result<Betrag, Error> {
+pub async fn kleindifferenz_grenze(ctx: &mut Ctx, tag: NaiveDate) -> Result<Betrag, Error> {
     let v = crate::regeln::version(ctx, "grenze", "kleindifferenz", tag).await?;
     v.inhalt
         .iter()
@@ -419,6 +419,11 @@ pub struct ErlassenPayload {
     /// Verbindlichkeit: the person confirms that the supplier waived the rest.
     #[serde(default)]
     pub lieferant_verzichtet: bool,
+    /// Whether the waiver has a business reason (a rebate, goodwill, a dispute). Asked when the
+    /// profit is determined by an Einnahmenüberschussrechnung and the rest is above the small
+    /// difference of the Abgleich; a waiver for private reasons is not booked.
+    #[serde(default)]
+    pub business_reason: Option<bool>,
 }
 
 /// `open_item.write_off_remainder`.
@@ -466,6 +471,30 @@ impl Command for RestErlassen {
             )
             .next("Confirm that the supplier waived the rest (lieferant_verzichtet), or leave it open.")
             .next_de("Bestätige, dass der Lieferant auf den Rest verzichtet hat (lieferant_verzichtet), oder lass ihn offen."));
+        }
+        // A waiver for private reasons is a withdrawal or a contribution, never booked silently (kb
+        // jahresabschluss/euer-und-anlage-aveuer.md, "Ausgleich ohne Leistung").
+        let small = crate::ausgaben::rest_erlassen_anbieten(op.rest, kleindifferenz_grenze(ctx, p.datum).await?);
+        if p.business_reason == Some(false) {
+            return Err(Error::new(
+                Code::NeedsHuman,
+                "a rest waived for private reasons is not booked by this product",
+            )
+            .de("Einen Rest, auf den aus privaten Gründen verzichtet wird, bucht dieses Produkt nicht.")
+            .next("That depends on your case. Decuma does not decide it. Ask a tax adviser; until then the rest stays open.")
+            .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Lass dich steuerlich beraten; bis dahin bleibt der Rest offen."));
+        }
+        if p.business_reason.is_none()
+            && !small
+            && decuma_mandant::mandant::gewinnermittlung(ctx, p.datum).await?
+                == Some(decuma_mandant::mandant::Gewinnermittlung::Einnahmenueberschuss)
+        {
+            return Err(validation(
+                "say whether the rest is waived for a business reason or for private reasons",
+                "Gib an, ob auf den Rest aus betrieblichem oder aus privatem Grund verzichtet wird.",
+            )
+            .next("Send business_reason: true for a business reason (a rebate, goodwill, a dispute), false for private reasons.")
+            .next_de("Bestätige den betrieblichen Grund (etwa Nachlass, Kulanz, Streit), oder lass den Rest offen, wenn der Grund privat ist."));
         }
         if p.datum > ctx.heute() || p.datum < op.datum {
             return Err(validation(
@@ -542,7 +571,7 @@ impl Command for RestErlassen {
                 vorgang: None,
                 storno_von: None,
                 korrektur_von: None,
-                erfassung: None,
+                erfassung: p.business_reason.map(|b| serde_json::json!({ "business_reason": b })),
             },
         )
         .await?;

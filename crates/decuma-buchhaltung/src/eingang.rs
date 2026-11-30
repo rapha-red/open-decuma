@@ -372,6 +372,9 @@ pub struct Felder {
     /// ISO 4217 code of the amounts; absent is EUR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waehrung: Option<Feld<String>>,
+    /// The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_total_euro: Option<Feld<Betrag>>,
     /// full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_anschrift: Option<Feld<String>>,

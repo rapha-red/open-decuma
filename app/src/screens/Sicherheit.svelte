@@ -69,7 +69,8 @@
     const q = qrcode(0, 'M')
     q.addData(faktor.otpauth_url)
     q.make()
-    return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })
+    // ISO/IEC 18004: a quiet zone of four modules.
+    return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true })
   })
 
   const neueCodes = async () => {
@@ -164,6 +165,7 @@
       </form>
     {:else if offen === 'scannen' && faktor}
       <p>{t('faktor.scannen')}</p>
+      <p class="otp-link"><a class="btn" href={faktor.otpauth_url}>{t('faktor.oeffnen')}</a></p>
       <div class="qr-row">
         <div class="qr" role="img" aria-label={t('faktor.qr.alt')}>{@html qr}</div>
         <div>

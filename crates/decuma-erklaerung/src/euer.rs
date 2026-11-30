@@ -76,6 +76,27 @@ pub fn teilen(netto: Betrag, steuer: Betrag, zahlung: Betrag) -> (Betrag, Betrag
     (n, zahlung - n)
 }
 
+/// What settled (a part of) an open item (kb, "Was einen offenen Posten ausgleicht, ohne dass etwas
+/// geleistet wird, ist keine Zahlung"; § 11 Abs. 1 Satz 1, Abs. 2 Satz 1 EStG).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settlement {
+    /// Money, or the Aufrechnung with a due claim (H 11 "Aufrechnung" EStH): the whole amount.
+    Paid,
+    /// A correction of the open rest of the same invoice, a business waiver, an objection: nothing.
+    Reduction,
+    /// A payment less Skonto: only the money.
+    Discount { money: Betrag },
+}
+
+/// The part of `amount` settled that was paid.
+pub fn paid(amount: Betrag, how: Settlement) -> Betrag {
+    match how {
+        Settlement::Paid => amount,
+        Settlement::Reduction => Betrag::ZERO,
+        Settlement::Discount { money } => money,
+    }
+}
+
 /// One payment as the report reads it: the line of the net amount (15, 16, 12, 18, 19, 40, ...),
 /// the tax and its line (17 for collected Umsatzsteuer, 58 for paid Vorsteuer), the day and the
 /// ten-day mark.
