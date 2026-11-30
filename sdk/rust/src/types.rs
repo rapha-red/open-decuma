@@ -2277,6 +2277,9 @@ pub enum BefehlPruefenErgebnis {
 pub struct BefehlPruefenPayload {
     /// The Command, for example `buchung.record`.
     pub command: String,
+    /// The idempotency key the call would carry: a replay is checked as one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
     pub payload: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rationale: Option<String>,

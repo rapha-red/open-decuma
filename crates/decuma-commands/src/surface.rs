@@ -159,6 +159,9 @@ pub struct PruefenPayload {
     #[serde(default)]
     #[serde(rename = "rationale")]
     pub begruendung: Option<String>,
+    /// The idempotency key the call would carry: a replay is checked as one.
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -232,15 +235,15 @@ impl Command for BefehlPruefen {
                         target,
                         name: p.befehl.clone(),
                         payload: p.payload,
-                        idempotency_key: None,
+                        idempotency_key: p.idempotency_key,
                         begruendung: p.begruendung,
                         origin: None,
                     };
                     match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry)
                         .await
                         .and_then(|d| match d {
-                            crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
-                            crate::Decision::Allow => Ok(()),
+                            crate::Geprueft::Fragen => Err(crate::needs_confirmation(entry, &call.payload)),
+                            crate::Geprueft::Frei | crate::Geprueft::Wiederholung(_) => Ok(()),
                         }) {
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
                             Code::NotAllowed,

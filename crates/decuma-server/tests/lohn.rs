@@ -2878,8 +2878,30 @@ async fn file_route_follows_the_policy() {
         .unwrap()
         .trim_start_matches("/v1/files/")
         .to_string();
+    // A replay hands out the stored result only with today's rights (ADR 0054): with "Sieht Lohn",
+    // not once it is taken away, not after the revocation.
+    let replay = || {
+        let r = i
+            .http
+            .post(format!("{}/v1/commands/beleg.export_zip", i.url))
+            .bearer_auth(&mit)
+            .header("decuma-mandant", &m)
+            .header("idempotency-key", "zip-1")
+            .json(&json!({ "payload": {} }));
+        async move {
+            let r = r.send().await.unwrap();
+            let s = r.status().as_u16();
+            (s, r.json::<Value>().await.unwrap().get("download_url").is_some())
+        }
+    };
+    assert_eq!(replay().await, (200, true));
+    assert_eq!(replay().await, (200, true), "the first result");
+    let ohne_lohn = json!({ "access_id": zugriff_mit, "permissions": { "verwalten": true, "lohn": false } });
+    i.ok(&t, &m, "access.set_permissions", ohne_lohn).await;
+    assert_eq!(replay().await, (403, false), "payroll taken away");
     i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff })).await;
     i.ok(&t, &m, "access.revoke", json!({ "access_id": zugriff_mit })).await;
+    assert_eq!(replay().await, (404, false), "revoked");
     assert_eq!(status(ohne, beleg).await, 404, "revoked member");
     assert_eq!(status(mit, zip).await, 404, "a reference made before the revocation");
     i.ende().await;

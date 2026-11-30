@@ -1103,6 +1103,8 @@ impl Ctx {
     /// out with the outer Command's.
     /// `begruendung` replaces the outer Begründung for the inner entry (the origin of a confirmed
     /// Command).
+    /// A refusal can come after writes of the inner Command: a handler that catches it and goes on
+    /// runs this inside a savepoint and rolls back to it.
     pub async fn ausfuehren(&mut self, name: &str, payload: Value, begruendung: Option<&str>) -> Result<Value, Error> {
         let registry = self.registry.clone();
         let entry = registry
@@ -1131,11 +1133,11 @@ impl Ctx {
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
-        if policy
+        let entscheidung = policy
             .decide(&mut self.tx, &actor, self.target, entry, &payload)
-            .await?
-            == Decision::AskHuman
-        {
+            .await?;
+        policy.limit(&mut self.tx, &actor, self.target, entry, &payload).await?;
+        if entscheidung == Decision::AskHuman {
             return Err(needs_confirmation(entry, &payload));
         }
         let logged = redact(&payload, entry.secret);
@@ -1186,10 +1188,12 @@ impl Ctx {
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
-        let d = policy
-            .decide(&mut self.tx, &actor, self.target, entry, &serde_json::json!({}))
-            .await;
-        Ok(matches!(d, Ok(Decision::Allow)))
+        let p = serde_json::json!({});
+        let d = policy.decide(&mut self.tx, &actor, self.target, entry, &p).await;
+        Ok(
+            matches!(d, Ok(Decision::Allow))
+                && policy.limit(&mut self.tx, &actor, self.target, entry, &p).await.is_ok(),
+        )
     }
     /// Appends an entry with this Command's Actor, time and Begründung to the chain of another
     /// target (creating a Mandant is entry 1 of its chain). Switches the setting to it.
@@ -1279,6 +1283,21 @@ pub trait Policy: Send + Sync {
         entry: &'a Entry,
         payload: &'a Value,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
+    /// Whether a counted limit of the installation leaves room for this Command (ADR 0054), asked
+    /// after `decide` and validation, also before a person is asked. The one refusal a replay of a
+    /// stored Command (same Actor, target, Command, key and payload) passes: it is not asked then,
+    /// and the first result comes back. Only for limits that count; what an Actor may do is refused
+    /// by `admit` and `decide`, which every replay passes first. It only checks: it writes nothing.
+    /// Required, so that a policy around another one hands it on rather than dropping its limits; a
+    /// policy without limits answers `Ok(())`.
+    fn limit<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+        payload: &'a Value,
+    ) -> BoxFuture<'a, Result<(), Error>>;
     /// Whether the Freigaberichtlinie lets this Actor give the Freigabe of a filing (a Command
     /// marked "human Inhaber only" of Freigabeklasse `filing`) although it is no human of the
     /// Mandant. The rule is data (D-260); the shipped policy has no such row, so only a human of
@@ -1356,6 +1375,16 @@ impl Policy for HumansOnly {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -1508,7 +1537,7 @@ impl Executor {
         Ok(entry)
     }
 
-    /// Executes a Command: admit, lock the chain, idempotency, validate, policy, handler,
+    /// Executes a Command: admit, lock the chain, policy, validate, idempotency, limit, handler,
     /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
     pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
@@ -1576,10 +1605,11 @@ impl Executor {
             chain::lock(&mut tx, call.target).await?;
         }
         let payload = redact(&call.payload, entry.secret);
-        if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await? == Decision::AskHuman {
-            return Err(needs_confirmation(entry, &call.payload));
-        }
-        let first = wiederholung(&mut tx, entry, call).await?;
+        let first = match pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await? {
+            Geprueft::Frei => None,
+            Geprueft::Fragen => return Err(needs_confirmation(entry, &call.payload)),
+            Geprueft::Wiederholung(first) => Some(first),
+        };
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         if let Some(first) = first {
             return (entry.replayed)(first, &mut ctx).await;
@@ -1710,11 +1740,12 @@ impl Executor {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
             chain::lock(&mut tx, call.target).await?;
-            // Held for a person: the verdict only, never what the handler would return.
-            if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await? == Decision::AskHuman {
-                return Err(needs_confirmation(entry, &call.payload));
-            }
-            let first = wiederholung(&mut tx, entry, &call).await?;
+            let first = match pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await? {
+                Geprueft::Frei => None,
+                // Held for a person: the verdict only, never what the handler would return.
+                Geprueft::Fragen => return Err(needs_confirmation(entry, &call.payload)),
+                Geprueft::Wiederholung(first) => Some(first),
+            };
             let mut ctx = self.ctx(tx, &call, now, services, true);
             if let Some(first) = first {
                 return (entry.replayed)(first, &mut ctx).await;
@@ -1953,9 +1984,21 @@ fn run_by_pruefen(entry: &Entry, actor: &Actor) -> Result<(), Error> {
     })
 }
 
+/// What [`pruefen`] answers when nothing refuses.
+pub(crate) enum Geprueft {
+    /// The handler may run.
+    Frei,
+    /// The Freigaberichtlinie asks a person first.
+    Fragen,
+    /// A replay of a stored Command: its first result.
+    Wiederholung(Value),
+}
+
 /// Steps 3 and 4 of execution for a Command: the mark "human Inhaber only", the second factor,
-/// the Freigaberichtlinie's refusal, then validate, then its decision, and the Begründung an Agent owes for every write. Shared by
-/// [`Executor::execute`] and the dry run `command.check`, so both always answer alike.
+/// the Freigaberichtlinie's refusal, then validate, then its decision, and the Begründung an Agent
+/// owes for every write; then the replay of an idempotency key and, for anything but a replay, the
+/// limit (ADR 0054). Shared by [`Executor::execute`], its dry run and `command.check`, so all
+/// answer alike.
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
     pool: &PgPool,
@@ -1963,7 +2006,7 @@ pub(crate) async fn pruefen(
     access: Access,
     call: &Call,
     entry: &Entry,
-) -> Result<Decision, Error> {
+) -> Result<Geprueft, Error> {
     let durch_richtlinie = entry.human_inhaber_only
         && entry.freigabeklasse == Some(Freigabeklasse::Filing)
         && !matches!(call.actor, Actor::Human { .. } | Actor::Anonymous)
@@ -1989,9 +2032,12 @@ pub(crate) async fn pruefen(
         .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
         .await?;
     (entry.validate)(&call.payload)?;
-    // The caller turns it into `needs_human` (needs_confirmation); the dry run runs the handler on.
+    // The caller turns it into `needs_human` (needs_confirmation).
     if entscheidung == Decision::AskHuman {
-        return Ok(Decision::AskHuman);
+        policy
+            .limit(&mut *db, &call.actor, call.target, entry, &call.payload)
+            .await?;
+        return Ok(Geprueft::Fragen);
     }
     if matches!(call.actor, Actor::Agent { .. }) && call.begruendung.as_deref().is_none_or(|b| b.trim().is_empty()) {
         return Err(Error::new(
@@ -2002,7 +2048,18 @@ pub(crate) async fn pruefen(
         .next("Say in begruendung why you issue this Command; it is stored in the Verlauf.")
         .next_de("Schreib in begruendung, warum du diesen Befehl gibst; das steht im Verlauf."));
     }
-    Ok(Decision::Allow)
+    let frueher = match wiederholung(&mut *db, entry, call).await {
+        Ok(Some(first)) => return Ok(Geprueft::Wiederholung(first)),
+        // A failed read is no refusal of the key: nothing more runs in this transaction.
+        Err(e) if e.code == Code::Internal => return Err(e),
+        r => r,
+    };
+    // The limit before a key's own refusal: at the limit nothing says the key is in use.
+    policy
+        .limit(&mut *db, &call.actor, call.target, entry, &call.payload)
+        .await?;
+    frueher?;
+    Ok(Geprueft::Frei)
 }
 
 pub(crate) fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {

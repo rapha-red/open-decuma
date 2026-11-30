@@ -6767,6 +6767,14 @@
             "description": "The Command, for example `buchung.record`.",
             "type": "string"
           },
+          "idempotency_key": {
+            "default": null,
+            "description": "The idempotency key the call would carry: a replay is checked as one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "payload": true,
           "rationale": {
             "default": null,
@@ -80052,6 +80060,15 @@
       "post": {
         "operationId": "dateien.hochladen",
         "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
             "in": "header",

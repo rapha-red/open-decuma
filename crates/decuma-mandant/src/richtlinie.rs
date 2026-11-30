@@ -872,6 +872,18 @@ impl Policy for Richtlinie {
         })
     }
 
+    /// The open installation counts nothing.
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn freigabe_ohne_menschen<'a>(
         &'a self,
         db: &'a mut PgConnection,
