@@ -4601,7 +4601,7 @@ async fn export_without_payroll_holds_no_payroll() {
         .fetch_one(&mut *con)
         .await
         .unwrap();
-    let mut gepflanzt = vec![];
+    let (mut gepflanzt, mut nicht) = (vec![], vec![]);
     for t in zeilen.iter().filter(|t| *t != "mandant") {
         let spalten: Vec<(String, String, bool)> = sqlx::query_as(
             "select column_name::text, udt_name::text, is_nullable = 'NO' and column_default is null and is_identity = 'NO' and is_generated = 'NEVER'
@@ -4639,6 +4639,7 @@ async fn export_without_payroll_holds_no_payroll() {
                     "bytea" => "sha256(gen_random_uuid()::text::bytea)".into(),
                     "jsonb" => "'{}'".into(),
                     x if x.starts_with('_') => "'{}'".into(),
+                    "text" | "varchar" => "gen_random_uuid()::text".into(),
                     _ => "'x'".into(),
                 }
             };
@@ -4665,12 +4666,12 @@ async fn export_without_payroll_holds_no_payroll() {
             namen.join(", "),
             werte.join(", ")
         );
-        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone()))
-            .execute(&mut *con)
-            .await
-            .unwrap_or_else(|e| panic!("{sql}: {e}"));
-        gepflanzt.push(t.clone());
+        match sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone())).execute(&mut *con).await {
+            Ok(_) => gepflanzt.push(t.clone()),
+            Err(e) => nicht.push(format!("{sql}: {e}")),
+        }
     }
+    assert!(nicht.is_empty(), "{}", nicht.join("\n"));
     let r = i.ok(&ohne, &m, "mandant.export", json!({})).await;
     let (_, _, zip) = laden(ohne.clone(), url(&r)).await;
     let teil = zip_dateien(&zip);
