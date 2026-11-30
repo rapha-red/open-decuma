@@ -1422,7 +1422,7 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
             &t,
             &m,
             "question.answer",
-            json!({ "question_id": v2["questions"][0]["question_id"], "answer": "wir_sind_gemeint" }),
+            json!({ "question_id": v2["questions"][0]["question_id"], "answer": "for_us" }),
         )
         .await;
     assert!(a["buchung_id"].is_null(), "{a}");
@@ -1733,6 +1733,7 @@ async fn the_ceiling_of_an_e_rechnung_in_a_foreign_currency() {
         .unwrap()
         .replace("2026-11-20", leistung)
         .replace("RE-2026-0100", nr)
+        .replace("Beispiel Handel GmbH", "Muster GmbH")
         .replace("EUR", "CHF");
         if let Some(b) = bt111 {
             xml = xml

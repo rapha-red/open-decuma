@@ -1229,7 +1229,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
             json!({ "eigenbeleg": { "rationale": "Rechnung fehlt", "empfaenger": "Cloud SARL", "zweck": "Hosting" },
             "belegdaten": { "rows": [zeile("software_eu", json!({}))] } }),
             // The field in words, never its key (UI check).
-            "Leistungsdatum fehlt",
+            "kein Tag der Leistung",
         ),
     ];
     for (name, mut e, norm) in faelle.drain(..) {

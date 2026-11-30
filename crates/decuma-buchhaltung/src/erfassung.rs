@@ -435,7 +435,11 @@ impl BelegdatenEingabe {
     /// dates that decide a period are refused with it as the proposal. The lines come over whole
     /// (rows empty), or the amounts of a row that names none. A foreign currency only with amounts
     /// that are the read ones.
-    pub fn complete_from(&mut self, read: &Felder) -> Result<Vec<(&'static str, String, String)>, Error> {
+    pub fn complete_from(
+        &mut self,
+        read: &Felder,
+        amounts: bool,
+    ) -> Result<Vec<(&'static str, String, String)>, Error> {
         let mut overrides = vec![];
         fn take<T: Clone + PartialEq + std::fmt::Debug>(
             field: &'static str,
@@ -572,6 +576,10 @@ impl BelegdatenEingabe {
             supply_to: z.supply_to.as_ref().map(|x| x.wert),
             ..Default::default()
         };
+        // A customer's self-billing credit note: its total gives the amounts (gutschrift::gross_per_line).
+        if !amounts {
+            return Ok(overrides);
+        }
         if self.zeilen.is_empty() && read.zeilen.iter().all(sure) {
             self.zeilen = read.zeilen.iter().map(row).collect();
         } else if self.zeilen.len() == read.zeilen.len() {
@@ -2541,7 +2549,8 @@ impl Command for Erfassen {
         if let Some(b) = p.beleg_id {
             let read = eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder);
             if let Some(f) = read {
-                for (field, read, given) in p.belegdaten.complete_from(&f)? {
+                let amounts = crate::gutschrift::self_billing(ctx, b).await?.is_none();
+                for (field, read, given) in p.belegdaten.complete_from(&f, amounts)? {
                     ctx.warn(
                         "read_value_overridden",
                         &format!("{field}: the Beleg was read as {read}, captured is {given}; both stay in its history."),

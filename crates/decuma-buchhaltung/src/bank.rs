@@ -2218,6 +2218,7 @@ pub struct Bankumsatz {
     /// (`betrag`) came about.
     pub fremd: Option<Fremd>,
     /// The amount the statement names in the currency the payment was made in.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub original: Option<bankformat::Original>,
 }
 
