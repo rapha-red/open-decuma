@@ -2905,6 +2905,19 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    // An API-Schlüssel of that member acts within the member's rights.
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ohne, PASSWORT)
+        .await
+        .unwrap();
+    let k = i
+        .ok(
+            &ohne,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "administration"] }),
+        )
+        .await;
+    let schluessel = k["token"].as_str().unwrap().to_string();
     // What is payroll, read from the database itself: ids of the Buchungen (runs, payments, their
     // Stornos and Korrekturen, transitively) and of the Eigenbelege of the runs, and the names of
     // the persons employed. The seed holds a payment taken back, one recorded against a bank line
@@ -2944,11 +2957,22 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // An open Rückfrage on the case of a payroll line.
+    let frage: String = sqlx::query_scalar(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         select mandant_id, gen_random_uuid(), vorgang_id, 'bankumsatz_ohne_beleg', '[\"beleg_folgt\", \"kein_beleg\"]', 'offen', now()
+         from bankumsatz_vorgang where vorgang_id = $1::uuid returning id::text",
+    )
+    .bind(&fall)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let laeufe: Vec<String> = sqlx::query_scalar("select lohnzahlung::text from lohnlauf")
         .fetch_all(&pool)
         .await
         .unwrap();
     let mut geheim = ids;
+    geheim.push(frage.clone());
     // The names of the persons and the text of a run's Buchung ("Löhne und Gehälter" alone is
     // also the name of a Konto, which the reports show).
     geheim.extend(["Martin Muster", "Anna Beispiel", "Löhne und Gehälter 2026"].map(String::from));
@@ -3031,6 +3055,17 @@ async fn payroll_rows_only_with_sieht_lohn() {
             Write,
         ),
         ("beleg.assign", json!({ "beleg_id": lohn_beleg }), Write),
+        (
+            "bank_transaction.clarify",
+            json!({ "bank_transaction_id": offen, "answer": "beleg_folgt" }),
+            Write,
+        ),
+        (
+            "question.answer",
+            json!({ "question_id": frage, "answer": "kein_beleg" }),
+            Write,
+        ),
+        ("question.withdraw", json!({ "question_id": frage }), Write),
     ];
     // Every case is checked; the failures are listed together.
     let mut fehler: Vec<String> = vec![];
@@ -3048,15 +3083,23 @@ async fn payroll_rows_only_with_sieht_lohn() {
             }
         };
         if *e == Write {
-            let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
-            pruefe(
-                (so, vo["code"].as_str()) == (404, Some("not_found")),
-                format!("not_found for the member, got {so} {vo}"),
-            );
+            for wer in [&ohne, &schluessel] {
+                let (so, vo) = i.post(&path, Some(wer), Some(&m), p.clone()).await;
+                pruefe(
+                    (so, vo["code"].as_str()) == (404, Some("not_found")),
+                    format!("not_found for the member and their key, got {so} {vo}"),
+                );
+            }
             continue;
         }
         let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
         let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+        // The key reads what its member reads (a notification is a person's).
+        let (sk, vk) = i.post(&path, Some(&schluessel), Some(&m), p.clone()).await;
+        pruefe(
+            (sk == so || *name == "notification.list") && leak(&vk).is_none(),
+            format!("the key of the member: {sk} {:?}", leak(&vk)),
+        );
         match e {
             Refused => {
                 pruefe(
