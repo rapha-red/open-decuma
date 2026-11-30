@@ -119,6 +119,7 @@ impl Command for CertificateSet {
     const FLAG: Option<&'static str> = Some(FLAG);
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
+    const RUN_BY: RunBy = RunBy::Person;
     const ZWEITER_FAKTOR: bool = true;
     const SECRET: &'static [&'static str] = &["content", "pin", "password"];
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(PERSON);
@@ -211,6 +212,7 @@ impl Command for CertificateRemove {
     const FLAG: Option<&'static str> = Some(FLAG);
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
+    const RUN_BY: RunBy = RunBy::Person;
     const ZWEITER_FAKTOR: bool = true;
     const ANHALTEN: bool = true;
     const SECRET: &'static [&'static str] = &["password"];

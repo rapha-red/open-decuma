@@ -753,7 +753,22 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Meldung filed elsewhere recorded",
         "Extern abgegebene Meldung erfasst",
     ),
+    (
+        "elster.certificate_remove",
+        "ELSTER certificate removed",
+        "ELSTER-Zertifikat entfernt",
+    ),
+    (
+        "elster.certificate_set",
+        "ELSTER certificate stored",
+        "ELSTER-Zertifikat hinterlegt",
+    ),
     ("filing.release", "Meldung released", "Meldung freigegeben"),
+    (
+        "filing.resolve_attempt",
+        "Unknown transmission resolved",
+        "Unklare Übermittlung geklärt",
+    ),
     ("filing.transmit", "Übermittlung begun", "Übermittlung begonnen"),
     ("oauth.consent", "App connected", "App verbunden"),
     ("organkreis.answer", "Organkreis answered", "Organkreis beantwortet"),

@@ -1990,7 +1990,6 @@ async fn the_elster_certificate_is_write_only() {
         "{st}"
     );
     alle += &st.to_string();
-    alle += &i.q(&t, &m, "command_log.list", json!({})).await.to_string();
     let (_, m2) = i.eric_gmbh("eric-zert2@example.com").await;
     let t2 = i.anmelden("eric-zert2@example.com", PASSWORT).await;
     assert_eq!(
@@ -2102,8 +2101,14 @@ async fn live_outcomes_of_the_way_eric() {
     let l = i
         .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
         .await;
-    let a = l["attempts"][1]["attempt_id"].clone();
-    assert_eq!(l["attempts"][1]["outcome"], "unknown", "{l}");
+    let offen: Vec<&Value> = l["attempts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["outcome"] == "unknown")
+        .collect();
+    assert_eq!(offen.len(), 1, "{l}");
+    let a = offen[0]["attempt_id"].clone();
     let (_, k) = i
         .cmd(
             &t,

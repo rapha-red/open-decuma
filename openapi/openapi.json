@@ -4847,6 +4847,75 @@
         ],
         "type": "object"
       },
+      "Attempt": {
+        "properties": {
+          "attempt_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "dataset_sha256": {
+            "type": "string"
+          },
+          "mode": {
+            "description": "test or live.",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "accepted, rejected, unknown, arrived or not_arrived.",
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "transferticket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "attempt_id",
+          "mode",
+          "outcome",
+          "started_at",
+          "dataset_sha256"
+        ],
+        "type": "object"
+      },
+      "AttemptList": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/Attempt"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "attempts"
+        ],
+        "type": "object"
+      },
+      "AttemptsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "meldung": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung"
+        ],
+        "type": "object"
+      },
       "AttentionItem": {
         "properties": {
           "amount": {
@@ -10851,6 +10920,94 @@
         ],
         "type": "string"
       },
+      "CertificateInfo": {
+        "properties": {
+          "certificate_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The first 16 hex digits of the SHA-256 of the file, to recognise it.",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "The last transmission it was used for.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stored_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uses": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "certificate_id",
+          "fingerprint",
+          "stored_at",
+          "uses"
+        ],
+        "type": "object"
+      },
+      "CertificateRemovePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "Your own password, confirmed again.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "CertificateRemoved": {
+        "properties": {
+          "certificate_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificate_id"
+        ],
+        "type": "object"
+      },
+      "CertificateSetPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "The certificate file (PKCS#12, `.pfx`), base64.",
+            "type": "string"
+          },
+          "notice_acknowledged": {
+            "description": "You have read the privacy notice of the tax administration (`elster.status`, notice_url).",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "Your own password, confirmed again.",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The PIN of the certificate file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "pin",
+          "password",
+          "notice_acknowledged"
+        ],
+        "type": "object"
+      },
       "Checklist": {
         "properties": {
           "steps": {
@@ -12331,6 +12488,26 @@
         "required": [
           "kind",
           "felder"
+        ],
+        "type": "object"
+      },
+      "Duty": {
+        "properties": {
+          "code": {
+            "description": "privacy_notice, privacy_notice_acknowledged, minimum_release or log_information.",
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "met"
         ],
         "type": "object"
       },
@@ -14331,6 +14508,49 @@
           "kasse_id",
           "kind",
           "date"
+        ],
+        "type": "object"
+      },
+      "ElsterStatus": {
+        "properties": {
+          "certificate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificateInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duties": {
+            "description": "What using the official library asks of this installation, and whether it is there.",
+            "items": {
+              "$ref": "#/components/schemas/Duty"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "test (nothing is filed) or live.",
+            "type": "string"
+          },
+          "notice_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release": {
+            "description": "The release of the installed library; none when it does not answer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "duties"
         ],
         "type": "object"
       },
@@ -37799,6 +38019,53 @@
         ],
         "type": "object"
       },
+      "ResolvePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "arrived": {
+            "description": "Whether Mein ELSTER shows the transmission.",
+            "type": "boolean"
+          },
+          "attempt_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "transferticket": {
+            "default": null,
+            "description": "Its Transferticket, when it arrived.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "meldung",
+          "attempt_id",
+          "arrived"
+        ],
+        "type": "object"
+      },
+      "Resolved": {
+        "properties": {
+          "attempt_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "arrived or not_arrived.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempt_id",
+          "outcome"
+        ],
+        "type": "object"
+      },
       "Retrieval": {
         "properties": {
           "changed": {
@@ -42391,7 +42658,7 @@
             ]
           },
           "state": {
-            "description": "begonnen, angenommen or abgelehnt.",
+            "description": "begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a\nperson resolves it) and test_accepted (nothing is filed).",
             "type": "string"
           },
           "transferticket": {
@@ -47758,6 +48025,22 @@
           "eingabeblatt": {
             "$ref": "#/components/schemas/ZmEingabeblatt"
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted.",
+            "type": "string"
+          },
+          "transferticket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "uebermittlung_id": {
             "format": "uuid",
             "type": "string"
@@ -47765,6 +48048,7 @@
         },
         "required": [
           "uebermittlung_id",
+          "state",
           "eingabeblatt"
         ],
         "type": "object"
@@ -48084,6 +48368,26 @@
         "required": [
           "code",
           "text"
+        ],
+        "type": "object"
+      },
+      "ZmTransmitPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "meldung": {
+            "type": "string"
+          },
+          "weg": {
+            "default": null,
+            "description": "The way; von_hand when absent.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "meldung"
         ],
         "type": "object"
       },
@@ -60191,6 +60495,200 @@
         }
       }
     },
+    "/v1/commands/elster.certificate_remove": {
+      "post": {
+        "operationId": "elster.certificate_remove",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/CertificateRemovePayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateRemoved"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Removes the stored ELSTER certificate and its PIN for good. A person only, with her password confirmed again.",
+        "tags": [
+          "elster"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": "eric",
+          "humanOwnerOnly": true,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/elster.certificate_set": {
+      "post": {
+        "operationId": "elster.certificate_set",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/CertificateSetPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateInfo"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stores the Mandant's own ELSTER certificate file and its PIN, encrypted, for transmission; it replaces an earlier one. Neither is ever returned. A person only, with her password confirmed again.",
+        "tags": [
+          "elster"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": "eric",
+          "humanOwnerOnly": true,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
     "/v1/commands/email.receive": {
       "post": {
         "operationId": "email.receive",
@@ -62802,6 +63300,103 @@
         "x-decuma": {
           "approvalClass": "filing",
           "flag": null,
+          "humanOwnerOnly": true,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/filing.resolve_attempt": {
+      "post": {
+        "operationId": "filing.resolve_attempt",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ResolvePayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resolved"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Records what a person found out in Mein ELSTER about a transmission whose outcome is unknown: it arrived (with its Transferticket: the Meldung is transmitted), or it did not (it can be sent again). A person only.",
+        "tags": [
+          "filing"
+        ],
+        "x-decuma": {
+          "approvalClass": "filing",
+          "flag": "eric",
           "humanOwnerOnly": true,
           "idempotent": true,
           "kind": "command",
@@ -81361,7 +81956,7 @@
                     "$ref": "#/components/schemas/Origin"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/ZmPayload"
+                    "$ref": "#/components/schemas/ZmTransmitPayload"
                   },
                   "rationale": {
                     "description": "Why the Actor issues this; stored in the Command-Log.",
@@ -81404,7 +81999,7 @@
             "cookie": []
           }
         ],
-        "summary": "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.",
+        "summary": "Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.",
         "tags": [
           "zusammenfassende_meldung"
         ],
@@ -86276,6 +86871,89 @@
         }
       }
     },
+    "/v1/queries/elster.status": {
+      "post": {
+        "operationId": "elster.status",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElsterStatus"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The transmission with the own ELSTER certificate: test or live, the release of the official library, whether a certificate is stored and when it was used, and the duties of the installation with what is missing.",
+        "tags": [
+          "elster"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": "eric",
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/email_inbound.get": {
       "post": {
         "operationId": "email_inbound.get",
@@ -87681,6 +88359,89 @@
         "x-decuma": {
           "approvalClass": null,
           "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/filing.attempts": {
+      "post": {
+        "operationId": "filing.attempts",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AttemptsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptList"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The transmissions of a Meldung with the own ELSTER certificate, oldest first: test or live, the outcome, the Transferticket and the hash of the data set.",
+        "tags": [
+          "filing"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": "eric",
           "humanOwnerOnly": false,
           "idempotent": false,
           "kind": "query",
