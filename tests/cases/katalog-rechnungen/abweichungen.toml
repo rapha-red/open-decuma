@@ -228,4 +228,4 @@ herleitung = "Not expressible without the database: a Buchung of an E-Rechnung w
 [[abweichung]]
 id = "re-lesen-021"
 urteil = "nicht_vergleichbar"
-herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, different months asked. Not built: one line per position with its own period (number 10, asked instead), the proposal of the end day (7), goods over the turn of a period (12)."
+herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, one line per position with its own period (number 10), different months asked, the end day as the proposal (7), none for a beginning alone (8). Not built: goods over the turn of a period (12), the structured part does not say goods or service."

@@ -411,7 +411,8 @@ impl BelegdatenEingabe {
                     ),
                 ));
             }
-            *day = day.or(to);
+            // Only an end is no period (Abschnitt 14.5 Abs. 16 Nr. 4 Satz 6 UStAE): asked, the end as proposal.
+            *day = day.or(to.filter(|_| from.is_some()));
             Ok(())
         };
         day(self.supply_from, self.supply_to, &mut self.leistungsdatum)?;
