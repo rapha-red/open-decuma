@@ -2494,6 +2494,92 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
     i.ende().await;
 }
 
+/// An expense paid before its invoice (catalog re-eingang-034; kb buchfuehrung/belegfunktion-und-
+/// aufbewahrung.md, "Ausgabe bezahlt, Rechnung folgt"): gross without Vorsteuer in May, the invoice of
+/// July takes the tax to the Vorsteuer in July and owes nothing more; never for a supplier abroad or a
+/// supply still to come. In the Einnahmenüberschussrechnung of the same year the gross is split, and a
+/// fee the bank kept is an expense of its own (ja-euer-029).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expense_whose_invoice_follows() {
+    let i = start("2026-05-19T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mail = "rechnung-folgt@example.org";
+    let (t, m) = i.mandant(mail, "natuerliche_person", "soll", false).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-05-18", "-238.00", "Beratung Muster KG", "Beratung Mai")])
+        .await;
+    let vorgang = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await["case_id"]
+        .clone();
+    let antwort = |seat: Value, supply: &str| {
+        json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "category": "beratung", "supplier_seat": seat, "supply_to": supply,
+            "eigenbeleg": { "rationale": "Rechnung angefordert", "empfaenger": "Beratung Muster KG", "zweck": "Beratung im Mai" } })
+    };
+    for (seat, supply) in [
+        (Value::Null, "2026-05-18"),
+        (json!("eu"), "2026-05-18"),
+        (json!("inland"), "2026-09-30"),
+    ] {
+        let (st, r) = i.cmd(&t, &m, "bank_transaction.clarify", antwort(seat, supply)).await;
+        assert_eq!(st, 422, "{r}");
+    }
+    i.ok(&t, &m, "bank_transaction.clarify", antwort(json!("inland"), "2026-05-18"))
+        .await;
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await);
+    let t = i.uhr("2026-07-06T10:00:00Z", mail).await;
+    let bel = i.beleg(&t, &m, "RF-1").await;
+    let e = i
+        .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "case_id": vorgang, "belegdaten": {
+            "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-07-03", "leistungsdatum": "2026-05-18",
+            "rechnung_erhalten_am": "2026-07-06", "rechnungsnummer": "RF-1",
+            "rows": [{ "category": "beratung", "netto": "200.00", "steuersatz": "19" }] } }))
+        .await;
+    assert_eq!(i.posten(&t, &m, &e["buchung_id"]).await["remainder"], "0.00");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "66").await["exakt"]), b("38.00"));
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-05", "66").await, "never back into May");
+    let konto = i.q(&t, &m, "buchung.get", json!({ "buchung_id": e["buchung_id"] })).await["rows"][0]["konto"].clone();
+    let konto = konto.as_str().unwrap();
+    i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": format!("zeile.{konto}"), "wert": "53", "reason": "Angabe der Inhaberin" })).await;
+    let zeile = async |nr: u64| {
+        i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["nr"] == nr)
+            .map(|z| dec(&z["wert"]))
+            .unwrap_or_default()
+    };
+    assert_eq!((zeile(53).await, zeile(58).await), (b("200.00"), b("38.00")));
+    // 119.00 received less 1.50 the bank kept.
+    let (s, p) = i
+        .erfassen(&t, &m, "AR-9", "2026-07-01", "erloes_inland_19", "100.00", Some("19"), "noch_offen")
+        .await;
+    assert_eq!(s, 200, "{p}");
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-07-05", "117.50", "Kunde Muster", "AR-9")])
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[0], "posten": [p["buchung_id"]], "difference": "bankgebuehr" }),
+    )
+    .await;
+    assert_eq!(
+        (zeile(15).await, zeile(17).await, zeile(61).await),
+        (b("100.00"), b("19.00"), b("1.50"))
+    );
+    i.ende().await;
+}
+
 /// A Beleg is booked into the case it belongs to: named under another case that holds a Beleg of
 /// its own (by a capture or a manual Buchung), it is refused with its own case as the next step, and
 /// nothing is booked. (A case without a Beleg takes the one that arrives:

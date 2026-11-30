@@ -1950,6 +1950,18 @@ async fn the_euer_counts_only_what_was_paid() {
     assert_eq!(i.cmd_grund(&t, &m, w, erlass(json!(false))).await.0, 403);
     i.ok_grund(&t, &m, w, erlass(json!(true))).await;
     assert_eq!((zeile(15).await, zeile(17).await), ("800.00".into(), "152.00".into()));
+
+    // ja-euer-032: two rates, half paid, then the line at 7 percent falls away: what was paid on it is
+    // set off against the other line. The correction names its own line.
+    i.clock.set("2026-12-21T09:00:00Z".parse().unwrap());
+    let b = i.beleg(&t, &m, "EU-4", "0.00").await;
+    let zwei = i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": "Aussteller EU-4",
+        "belegdatum": "2026-11-03", "leistungsdatum": "2026-11-03", "rechnung_erhalten_am": "2026-11-03", "rechnungsnummer": "EU-4",
+        "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }, { "category": "buerobedarf", "netto": "1000.00", "steuersatz": "7" }] } })).await["buchung_id"].clone();
+    let (vor52, vor58) = (zeile(52).await, zeile(58).await);
+    zahlen(&zwei, "1130.00", "2026-11-17", None).await;
+    let plus = |a: &str, x: &str| (a.parse::<decuma_core::Betrag>().unwrap() + x.parse::<decuma_core::Betrag>().unwrap()).to_string();
+    assert_eq!((zeile(52).await, zeile(58).await), (plus(&vor52, "1000.00"), plus(&vor58, "130.00")));
     i.ende().await;
 }
 
