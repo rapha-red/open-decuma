@@ -1922,7 +1922,11 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     // The Storno of a declared excess after its Voranmeldungszeitraum (gutschrift::storno_guard).
     if k.id == "ustva-kor-gutschrift-14-2-009" {
-        let vaz = if k.gegeben.mandant.zeitraumart == "Kalendervierteljahr" { "quartal" } else { "monat" };
+        let vaz = if k.gegeben.mandant.zeitraumart == "Kalendervierteljahr" {
+            "quartal"
+        } else {
+            "monat"
+        };
         let tag = |n: usize| k.gegeben.vorgaenge[n].rechnungsdatum.ok_or("rechnungsdatum");
         let gesperrt = decuma_buchhaltung::gutschrift::excess_storno_blocked(vaz, tag(0)?, tag(1)?);
         return match (gesperrt, k.erwartet_ablehnung) {

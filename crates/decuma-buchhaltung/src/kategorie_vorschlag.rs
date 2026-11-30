@@ -355,10 +355,12 @@ pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
         return Ok(());
     };
     if let Some(name) = f.aussteller.as_ref().map(|a| a.wert.trim().to_string()) {
-        sqlx::query("update geschaeftspartner set seat_chosen = false where archiviert_am is null and lower(name) = lower($1)")
-            .bind(name)
-            .execute(ctx.db())
-            .await?;
+        sqlx::query(
+            "update geschaeftspartner set seat_chosen = false where archiviert_am is null and lower(name) = lower($1)",
+        )
+        .bind(name)
+        .execute(ctx.db())
+        .await?;
     }
     steuerschuld_fragen(ctx, vorgang, &f).await
 }

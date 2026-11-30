@@ -862,15 +862,36 @@ impl decuma_commands::Command for ObjectionRecord {
         // § 14c USt an Erlöse: the excess leaves Kennzahl 69 and the line without key that kept it
         // off the Erlös Konto is reversed (op-gutschrift-002).
         let mut zeilen = vec![
-            z(konto_von("UST_14C")?, Seite::Soll, mehr, Some("UST_14C"), Some(Rolle::Steuer), Some(tag)),
+            z(
+                konto_von("UST_14C")?,
+                Seite::Soll,
+                mehr,
+                Some("UST_14C"),
+                Some(Rolle::Steuer),
+                Some(tag),
+            ),
             z(erloes.clone(), Seite::Haben, mehr, None, None, None),
         ];
         // A reduced total: Entgelt and tax of the supply against the Forderung (op-gutschrift-003).
         if let Some(k) = key.as_deref() {
             let (b, t) = senkung;
-            zeilen.push(z(erloes.clone(), Seite::Soll, b, Some(k), Some(Rolle::Basis), Some(tag)));
+            zeilen.push(z(
+                erloes.clone(),
+                Seite::Soll,
+                b,
+                Some(k),
+                Some(Rolle::Basis),
+                Some(tag),
+            ));
             if t > Betrag::ZERO {
-                zeilen.push(z(konto_von(k)?, Seite::Soll, t, Some(k), Some(Rolle::Steuer), Some(tag)));
+                zeilen.push(z(
+                    konto_von(k)?,
+                    Seite::Soll,
+                    t,
+                    Some(k),
+                    Some(Rolle::Steuer),
+                    Some(tag),
+                ));
             }
             zeilen.push(z(geld.clone(), Seite::Haben, b + t, None, None, None));
         }

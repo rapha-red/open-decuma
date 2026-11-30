@@ -2233,7 +2233,11 @@ impl Command for BelegdatenKorrigieren {
             .next_de("Bestätige mit korrektur_buchen: true."));
         }
         let mut felder = p.belegdaten.felder();
-        let vorher = eingang::verlauf(ctx, p.beleg_id).await?.into_iter().next().map(|d| d.felder);
+        let vorher = eingang::verlauf(ctx, p.beleg_id)
+            .await?
+            .into_iter()
+            .next()
+            .map(|d| d.felder);
         if p.belegdaten.positions.is_none() {
             felder.positions = vorher.as_ref().map(|f| f.positions.clone()).unwrap_or_default();
         }

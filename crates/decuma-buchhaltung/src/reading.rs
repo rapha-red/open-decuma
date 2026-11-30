@@ -1307,7 +1307,11 @@ pub(crate) async fn food_hold_after_correction(
     }
     let mut pruef = f.clone();
     pruef.belegart = pruef.belegart.or(belegart);
-    if findings(ctx, &pruef).await?.iter().any(|x| x.code == FindingCode::BewirtungFoodStandardRate) {
+    if findings(ctx, &pruef)
+        .await?
+        .iter()
+        .any(|x| x.code == FindingCode::BewirtungFoodStandardRate)
+    {
         return Ok(());
     }
     let rest: Vec<String> = held.into_iter().filter(|h| h != code).collect();
