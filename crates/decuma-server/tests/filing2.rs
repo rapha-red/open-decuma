@@ -455,7 +455,7 @@ async fn zm_on_the_way_eric() {
         let email = format!("zm-eric-{settled}@example.com");
         i.clock.set("2026-11-20T09:00:00Z".parse().unwrap());
         let (t, m) = i.mandant(&email, false, "soll").await;
-        let address = json!({ "street": "Musterstrasse 1", "postcode": "12345", "city": "Musterstadt" });
+        let address = json!({ "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt" });
         i.ok(&t, &m, "master_data.set", address).await;
         let fr = i.eu_kunde(&t, &m, "FR", FR).await;
         i.leistung(&t, &m, &fr, "2026-10-15", "9100.00").await;
@@ -513,11 +513,10 @@ async fn zm_on_the_way_eric() {
             p["not_filed_by_hand"] = json!(true);
             let r = i.ok(&t, &m, "zusammenfassende_meldung.transmit", p).await;
             assert_eq!(r["state"], "angenommen", "{r}");
-            let s = fake.seen.lock().unwrap();
+            let last = fake.seen.lock().unwrap().last().cloned();
             assert!(
-                matches!(s.last(), Some(Seen::Send(_, d)) if d.datenart == "ZMDO" && d.xml.contains("<ort>Beispielstadt</ort>"))
+                matches!(last, Some(Seen::Send(_, d)) if d.datenart == "ZMDO" && d.xml.contains("<ort>Beispielstadt</ort>"))
             );
-            drop(s);
             let (s, _) = i.cmd(&t, &m, "zusammenfassende_meldung.transmit", eric).await;
             assert_eq!((s, sent()), (409, 1));
         }

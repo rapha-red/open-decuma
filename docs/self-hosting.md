@@ -260,7 +260,7 @@ The image and the repository never contain ERiC, the official ELSTER library (AD
 Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you can get:
 
 1. **Your own Hersteller-ID.** Register as a software developer with ELSTER (<https://www.elster.de/eportal/infoseite/entwickler>). The number is yours: the project has none to share, and test transmissions need it too.
-2. **The library.** Accept its licence in the developer area and download the Linux x86_64 package there. Unpack it outside every repository and image, owned by root and readable by the service user. Never use a beta. Keep at least the minimum release the tax administration names (43 since 27 April 2026); check the developer area regularly, every April the minimum rises.
+2. **The library.** Accept its licence in the developer area and download the Linux x86_64 package there. Unpack it outside every repository and image, owned by root and readable by the service user. Never use a beta. Sending needs release 45 or newer (the one this product is checked with; the tax administration takes 43 since 27 April 2026, an older one is refused by its server), all plugins and libraries from one package; check the developer area regularly, every April the minimum rises.
 
 | Variable | Meaning |
 |---|---|
@@ -272,7 +272,7 @@ Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you 
 | `DECUMA_ERIC_WORKER` | absolute path of `decuma-eric-worker` (default: next to `decuma`; the image has it) |
 | `DECUMA_SECRET_KEY` | required: it encrypts the certificates and PINs |
 
-In a container mount the library read-only (`-v /opt/eric:/opt/eric:ro`). The worker needs an outgoing connection to `datenannahme.elster.de:443` in `send` only; It runs under the user of the server: run it through your own wrapper as a separate user or in a sandbox (`DECUMA_ERIC_WORKER` may name a setuid-free wrapper such as a systemd unit or container call that passes standard input and output through); before `live` on an installation with more than your own Mandanten this is required. With the flag on the server process is not dumpable (no core dump, no debugger of the same user). During a call the library logs into a private temporary directory (`TMPDIR` of the server; a tmpfs is best) that is removed right after; what a killed server leaves in `decuma-eric-<uid>` is removed at the next start.
+In a container mount the library read-only (`-v /opt/eric:/opt/eric:ro`). The worker needs an outgoing connection to `datenannahme.elster.de:443` in `send` only. It runs under the user of the server: run it through your own wrapper as a separate user or in a sandbox (`DECUMA_ERIC_WORKER` may name a setuid-free wrapper such as a systemd unit or container call that passes standard input and output through); before `live` on an installation with more than your own Mandanten this is required. With the flag on the server process is not dumpable (no core dump, no debugger of the same user). During a call the library logs into a private temporary directory (`TMPDIR` of the server; a tmpfs is best) that is removed right after; what a killed server leaves in `decuma-eric-<uid>` is removed at the next start.
 
 Start with `test`, transmit once, then switch to `live` and restart. `elster.status` lists the duties of the licence and what is missing. A transmission whose outcome is unknown is never repeated: look in Mein ELSTER and record what you found (`filing.resolve_attempt`).
 

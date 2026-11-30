@@ -141,7 +141,7 @@ pub fn meldungsstand_pruefen(
     }
     // Synthetic declarant, an official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5).
     let stand = json!({ "zeitraum": zeitraum, "werte": werte, "declarant": {
-        "name": "Muster GmbH", "street": "Musterstrasse 1", "postcode": "12345", "city": "Musterstadt",
+        "name": "Muster GmbH", "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt",
         "steuernummer": format!("{}0{}", 9198, "11310010"), "recipient": { "number": "9198" } } });
     let erstellt = NaiveDate::from_ymd_opt(2027, 1, 15).ok_or("date")?;
     let d = decuma_meldung::elster::ustva(def, &stand, erstellt, decuma_ports::eric::Mode::Test)

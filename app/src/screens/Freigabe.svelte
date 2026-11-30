@@ -39,7 +39,7 @@
   // Directly to ELSTER (flag eric): its way, the answer, and an attempt nobody knows the end of.
   let weg = $state('von_hand')
   let nichtVonHand = $state(false)
-  const absender = $derived((m?.stand as { declarant?: { name: string | null; street: string | null; postcode: string | null; city: string | null; steuernummer: string | null; recipient: { number: string; name: string | null } | null } } | undefined)?.declarant)
+  const absender = $derived((m?.stand as { declarant?: { name: string | null; street: string | null; postal_code: string | null; city: string | null; steuernummer: string | null; recipient: { number: string; name: string | null } | null } } | undefined)?.declarant)
   let antwort = $state<string | null>(null)
   let unklar = $state<{ attempt_id: string } | null>(null)
   const direkt = $derived(m?.wege.some((w) => w.weg === 'eric') ?? false)
@@ -231,7 +231,7 @@
           <h2 class="label"><span>{t('fr.absender')}</span></h2>
           <dl class="facts">
             <div class="fact"><dt>{t('fr.absender.name')}</dt><dd>{absender.name ?? t('fr.absender.fehlt')}</dd></div>
-            <div class="fact"><dt>{t('fr.absender.adresse')}</dt><dd>{[absender.street, [absender.postcode, absender.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || t('fr.absender.fehlt')}</dd></div>
+            <div class="fact"><dt>{t('fr.absender.adresse')}</dt><dd>{[absender.street, [absender.postal_code, absender.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || t('fr.absender.fehlt')}</dd></div>
             <div class="fact"><dt>{t('fr.absender.nummer')}</dt><dd class="mono">{absender.steuernummer ?? t('fr.absender.fehlt')}</dd></div>
             <div class="fact"><dt>{t('fr.absender.amt')}</dt><dd>{absender.recipient ? [absender.recipient.name, absender.recipient.number].filter(Boolean).join(', ') : t('fr.absender.fehlt')}</dd></div>
           </dl>

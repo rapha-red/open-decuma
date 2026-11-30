@@ -23724,6 +23724,11 @@ export interface components {
         };
         UebermittelnPayload: {
             meldung: string;
+            /**
+             * @description A person confirms that she did not file it by hand, after the input sheet was opened.
+             * @default false
+             */
+            not_filed_by_hand?: boolean;
             weg: string;
         };
         Uebermittelt: {
@@ -25721,6 +25726,11 @@ export interface components {
         };
         ZmTransmitPayload: {
             meldung: string;
+            /**
+             * @description A person confirms that she did not file it by hand, after the input sheet was opened.
+             * @default false
+             */
+            not_filed_by_hand?: boolean;
             /**
              * @description The way; von_hand when absent.
              * @default null

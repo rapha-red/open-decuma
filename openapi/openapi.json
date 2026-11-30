@@ -42636,6 +42636,11 @@
           "meldung": {
             "type": "string"
           },
+          "not_filed_by_hand": {
+            "default": false,
+            "description": "A person confirms that she did not file it by hand, after the input sheet was opened.",
+            "type": "boolean"
+          },
           "weg": {
             "type": "string"
           }
@@ -48376,6 +48381,11 @@
         "properties": {
           "meldung": {
             "type": "string"
+          },
+          "not_filed_by_hand": {
+            "default": false,
+            "description": "A person confirms that she did not file it by hand, after the input sheet was opened.",
+            "type": "boolean"
           },
           "weg": {
             "default": null,

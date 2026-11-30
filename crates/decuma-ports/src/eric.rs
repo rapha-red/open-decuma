@@ -22,10 +22,11 @@ pub const WORKER: &str = "DECUMA_ERIC_WORKER";
 /// Where the operator publishes the privacy notice of the tax administration.
 pub const NOTICE_URL: &str = "DECUMA_ERIC_NOTICE_URL";
 
-/// The smallest release the tax administration still takes: "Die Mindestversionserhöhung (auf das
-/// ERiC 43 November-Release) ist am 27.04.2026 erfolgt" (ELSTER developer area, release page,
-/// retrieved 2026-11-24).
-pub const MIN_RELEASE: u32 = 43;
+/// The smallest release this product sends with: the one its data sets are checked with. The tax
+/// administration itself takes 43: "Die Mindestversionserhöhung (auf das ERiC 43 November-Release)
+/// ist am 27.04.2026 erfolgt" (ELSTER developer area, release page, retrieved 2026-11-24). Only the
+/// major number is comparable: each library carries the build it was last built in.
+pub const MIN_RELEASE: u32 = 45;
 
 /// A data set of a Datenart, with the placeholder in place of the sender's number.
 #[derive(Clone, Debug, PartialEq)]
@@ -394,7 +395,7 @@ impl Eric for Fake {
                 Request::Version => {
                     saw(Seen::Version);
                     Answer {
-                        version: Some("44.0.0.0".into()),
+                        version: Some("45.0.0.0".into()),
                         ..Answer::of(Outcome::Version)
                     }
                 }
@@ -550,7 +551,7 @@ mod tests {
         let (w, _dir) = script(
             "slots",
             &format!(
-                "r=$(cat); case $r in *version*) echo x >> {}; echo '{{\"outcome\":\"version\",\"version\":\"44.1\"}}';; *validate*) exec sleep 20;; *) echo '{{\"outcome\":\"rejected\"}}';; esac",
+                "r=$(cat); case $r in *version*) echo x >> {}; echo '{{\"outcome\":\"version\",\"version\":\"45.1\"}}';; *validate*) exec sleep 20;; *) echo '{{\"outcome\":\"rejected\"}}';; esac",
                 n.display()
             ),
         );

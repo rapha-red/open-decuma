@@ -14719,6 +14719,9 @@ pub struct Uebergangsbereich {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UebermittelnPayload {
     pub meldung: String,
+    /// A person confirms that she did not file it by hand, after the input sheet was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_filed_by_hand: Option<bool>,
     pub weg: String,
 }
 
@@ -16677,6 +16680,9 @@ pub struct ZmSchritt {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZmTransmitPayload {
     pub meldung: String,
+    /// A person confirms that she did not file it by hand, after the input sheet was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_filed_by_hand: Option<bool>,
     /// The way; von_hand when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weg: Option<String>,

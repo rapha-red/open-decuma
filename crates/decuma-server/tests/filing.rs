@@ -1905,7 +1905,7 @@ impl I {
             &t,
             &m,
             "master_data.set",
-            json!({ "steuernummer": nr, "street": "Musterstrasse 1", "postcode": "12345", "city": "Musterstadt" }),
+            json!({ "steuernummer": nr, "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt" }),
         )
         .await;
         self.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")

@@ -8461,6 +8461,7 @@ class Uebergangsbereich(TypedDict):
 
 class UebermittelnPayload(TypedDict):
     meldung: str
+    not_filed_by_hand: NotRequired[bool]
     weg: str
 
 
@@ -9645,6 +9646,7 @@ class ZmSchritt(TypedDict):
 
 class ZmTransmitPayload(TypedDict):
     meldung: str
+    not_filed_by_hand: NotRequired[bool]
     weg: NotRequired[str | None]
 
 

@@ -46,7 +46,7 @@ pub async fn declarant(ctx: &mut Ctx, eingabe: Option<&str>, am: NaiveDate, zm: 
     } else {
         Some(display)
     };
-    let mut d = json!({ "name": name, "street": street, "postcode": postcode, "city": city });
+    let mut d = json!({ "name": name, "street": street, "postal_code": postcode, "city": city });
     if zm {
         d["recipient"] = json!({ "number": "BF", "name": "Bundeszentralamt für Steuern" });
     } else {
@@ -190,17 +190,23 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
     leaf(&mut unternehmer, "Bezeichnung", text(d, "name"), 50)?;
     leaf(&mut unternehmer, "Str", text(d, "street"), 33)?;
     leaf(&mut unternehmer, "Ort", text(d, "city"), 34)?;
-    let plz = text(d, "postcode").trim();
+    let plz = text(d, "postal_code").trim();
     if plz.len() != 5 || !plz.bytes().all(|b| b.is_ascii_digit()) {
         return Err("the postcode is missing or has not five digits".into());
     }
     leaf(&mut unternehmer, "PLZ", plz, 5)?;
+    // Not required by the schema, but by the official check (110085075 to 110085078).
+    let mut lieferant = String::new();
+    leaf(&mut lieferant, "Name", text(d, "name"), 45)?;
+    leaf(&mut lieferant, "Strasse", text(d, "street"), 30)?;
+    leaf(&mut lieferant, "PLZ", plz, 12)?;
+    leaf(&mut lieferant, "Ort", text(d, "city"), 30)?;
     let kz: String = kz
         .iter()
         .map(|(_, n, w)| format!("<Kz{n}>{}</Kz{n}>", esc(w)))
         .collect();
     let body = format!(
-        r#"<Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>{}</Erstellungsdatum><Steuerfall><Unternehmer>{unternehmer}</Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer><Kz09>{PLACEHOLDER}</Kz09>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"#,
+        r#"<Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>{}</Erstellungsdatum><DatenLieferant>{lieferant}</DatenLieferant><Steuerfall><Unternehmer>{unternehmer}</Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer><Kz09>{PLACEHOLDER}</Kz09>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"#,
         erstellt.format("%Y%m%d")
     );
     let fa = text(&d["recipient"], "number");
@@ -247,7 +253,7 @@ pub fn zm(stand: &Value, mode: Mode) -> Result<DataSet, String> {
     let mut a = String::new();
     leaf(&mut a, "name", text(d, "name"), 100)?;
     leaf(&mut a, "strasse", text(d, "street"), 30)?;
-    leaf(&mut a, "plz", text(d, "postcode"), 12)?;
+    leaf(&mut a, "plz", text(d, "postal_code"), 12)?;
     leaf(&mut a, "ort", text(d, "city"), 30)?;
     let meldeart = if stand["berichtigung"].as_bool() == Some(true) {
         11
@@ -270,7 +276,7 @@ mod tests {
     use serde_json::json;
 
     fn muster(recipient: &str, steuernummer: &str) -> Value {
-        json!({ "name": "Muster & <Söhne> GmbH", "street": "Musterstrasse 1", "postcode": "12345", "city": "Musterstadt",
+        json!({ "name": "Muster & <Söhne> GmbH", "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt",
             "steuernummer": steuernummer, "recipient": { "number": recipient } })
     }
 
@@ -323,10 +329,10 @@ mod tests {
         for (path, value) in [
             ("/werte/83", Value::Null),
             ("/werte/fremd", json!("1")),
-            ("/declarant/name", json!("x".repeat(51))),
+            ("/declarant/name", json!("x".repeat(46))),
             ("/declarant/street", json!("")),
             ("/declarant/city", json!("Muster\u{7}stadt")),
-            ("/declarant/postcode", json!("1234")),
+            ("/declarant/postal_code", json!("1234")),
             ("/declarant/steuernummer", Value::Null),
             ("/declarant/recipient/number", json!("9181")),
             ("/declarant", Value::Null),

@@ -253,7 +253,7 @@ pub struct Duty {
 pub struct ElsterStatus {
     /// test (nothing is filed) or live.
     pub mode: String,
-    /// The release of the installed library; none when it does not answer.
+    /// The major release of the installed library; none when it does not answer.
     pub release: Option<String>,
     pub notice_url: Option<String>,
     pub certificate: Option<CertificateInfo>,
@@ -335,7 +335,10 @@ impl Command for Status {
 
 async fn release(eric: &Arc<dyn decuma_ports::eric::Eric>) -> Option<String> {
     let a = eric.call(Request::Version).await;
-    a.version.filter(|_| a.outcome == Outcome::Version)
+    // The major number: the rest is the build of one library, not of the package.
+    a.version
+        .filter(|_| a.outcome == Outcome::Version)
+        .map(|v| v.split('.').next().unwrap_or_default().to_string())
 }
 
 fn new_enough(release: &str) -> bool {
@@ -1150,7 +1153,7 @@ mod tests {
             (d(2028, 2, 1), d(2028, 2, 29))
         );
         assert!(period_of(&json!({"zeitraum": "2026-Q0"})).is_err());
-        assert!(new_enough("44.3.6.0") && !new_enough("42.9") && !new_enough("?"));
+        assert!(new_enough("45.2.6.0") && !new_enough("44.3.6.0") && !new_enough("?"));
     }
 
     /// A PIN of the wrong type is refused without quoting it.
