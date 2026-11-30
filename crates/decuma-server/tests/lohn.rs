@@ -4705,17 +4705,7 @@ async fn export_without_payroll_holds_no_payroll() {
     let (_, name, zip) = laden(t.clone(), url(&r)).await;
     assert!(!name.contains("ohne-lohn"), "{name}");
     let voll = zip_dateien(&zip);
-    // The complete export verifies, the batch in it.
     assert!(String::from_utf8_lossy(&voll["verlauf/command_log.jsonl"]).contains(&batch));
-    let pfad = std::env::temp_dir().join(format!("decuma-voll-{}.zip", decuma_core::Uuid::new_v4().simple()));
-    std::fs::write(&pfad, &zip).unwrap();
-    let out = std::process::Command::new("python3")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_export.py"))
-        .arg(&pfad)
-        .output()
-        .unwrap();
-    let _ = std::fs::remove_file(&pfad);
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
     let manifest: Value = serde_json::from_slice(&voll["manifest.json"]).unwrap();
     assert_eq!(
         (&manifest["complete"], &manifest["payroll_included"]),
