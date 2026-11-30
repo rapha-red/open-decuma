@@ -1017,3 +1017,26 @@ fn the_mcp_tool_list_stays_small() {
         "{f}"
     );
 }
+
+/// A tool names another tool's payload only when the caller has that tool: without it the shape is
+/// written out, so nothing points to a schema the caller cannot read.
+#[test]
+fn a_named_shape_is_a_tool_of_the_caller() {
+    let flags = decuma_server::declared_flags();
+    let r = Registry::new(decuma_server::entries(), &flags, &[]);
+    let assign = |visible: &[&str]| {
+        let v: Vec<String> = visible.iter().map(|n| n.to_string()).collect();
+        let t = decuma_mcp::tools(&r, Some(&v));
+        t.iter()
+            .find(|t| t["name"] == "bank_transaction_assign")
+            .unwrap()
+            .to_string()
+    };
+    let both = assign(&["bank_transaction.assign", "buchung.record"]);
+    assert!(both.contains("the tool buchung_record"), "{both}");
+    let alone = assign(&["bank_transaction.assign"]);
+    assert!(
+        !alone.contains("buchung_record") && alone.contains("\"belegdaten\""),
+        "{alone}"
+    );
+}
