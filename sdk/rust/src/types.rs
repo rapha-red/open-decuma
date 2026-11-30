@@ -2277,6 +2277,9 @@ pub enum BefehlPruefenErgebnis {
 pub struct BefehlPruefenPayload {
     /// The Command, for example `buchung.record`.
     pub command: String,
+    /// The idempotency key the call would carry: a replay is checked as one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
     /// The origin the Command would be executed with: checked as executing checks it, and the
     /// Freigaberichtlinie decides with it as it would then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10681,7 +10684,8 @@ pub struct ObjectionPayload {
     /// The Buchung of the credit note that declared the excess.
     pub buchung_id: uuid::Uuid,
     /// The day the customer was repaid the difference, when the total is reduced and the customer
-    /// had paid more than the reduced total.
+    /// had paid more than the reduced total. A bank movement of that day and amount, already
+    /// imported and not assigned, is matched to the Buchung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excess_repaid_on: Option<chrono::NaiveDate>,
     /// The day the objection reached the customer.
@@ -10697,14 +10701,17 @@ pub struct ObjectionPayload {
 pub struct ObjectionRecorded {
     /// The reduction of Kennzahl 69.
     pub amount: rust_decimal::Decimal,
-    /// The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
-    /// total stays.
+    /// The bank movement of the repayment, already imported, that was matched to the Buchung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_transaction_id: Option<uuid::Uuid>,
+    /// The reduction of the Entgelt of the supply (§ 17 Abs. 1 UStG); zero when the total stays.
+    /// Under Istversteuerung and not yet paid it reduces the open item only, no Kennzahl.
     pub base_reduction: rust_decimal::Decimal,
     /// The Buchung that reduces Kennzahl 69.
     pub buchung_id: uuid::Uuid,
     /// The day the reduction counts.
     pub date: chrono::NaiveDate,
-    /// The reduction of the tax on the supply; zero when the total stays.
+    /// The reduction of the tax on the supply, as `base_reduction`.
     pub tax_reduction: rust_decimal::Decimal,
 }
 
@@ -10800,7 +10807,9 @@ pub struct Offener {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OffenerBankumsatz {
     pub amount: rust_decimal::Decimal,
-    pub bank_transaction_id: uuid::Uuid,
+    /// Absent on a line paying payroll for whoever lacks "Sieht Lohn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_transaction_id: Option<uuid::Uuid>,
     pub posting_date: chrono::NaiveDate,
     pub zeile: String,
 }
@@ -12770,9 +12779,12 @@ pub struct Rueckgekehrt {
 pub struct Ruecknahme {
     pub actor: serde_json::Value,
     pub am: chrono::DateTime<chrono::Utc>,
-    pub brutto: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
     pub cases: Vec<Rueckgekehrt>,
-    pub count: u64,
+    /// Absent with `brutto` when it counts payroll, for whoever lacks "Sieht Lohn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
     pub rationale: String,
     pub rollback_id: uuid::Uuid,
     /// The skipped items not settled since (a Buchung reversed or corrected since is settled).
@@ -17791,7 +17803,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<SchluesselIdPayload>, crate::Error> {
         self.command("api_key.revoke", payload, opts).await
     }
-    /// Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
+    /// Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.
     pub async fn approval_policy_set(
         &self,
         payload: &RichtlinieSetzenPayload,
@@ -17799,7 +17811,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Gesetzt>, crate::Error> {
         self.command("approval_policy.set", payload, opts).await
     }
-    /// Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
+    /// Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.
     pub async fn approval_policy_set_cell(
         &self,
         payload: &ZellePayload,
@@ -18031,7 +18043,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Zusammengefuehrt>, crate::Error> {
         self.command("beleg.merge", payload, opts).await
     }
-    /// Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.
+    /// Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them.
     pub async fn beleg_read_again(
         &self,
         payload: &ReadAgainPayload,
@@ -18039,7 +18051,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ReadAgain>, crate::Error> {
         self.command("beleg.read_again", payload, opts).await
     }
-    /// Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.
+    /// Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.
     pub async fn beleg_data_correct(
         &self,
         payload: &KorrekturPayload,
@@ -18304,7 +18316,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<KostenstelleId>, crate::Error> {
         self.command("cost_center.delete", payload, opts).await
     }
-    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.
+    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays.
     pub async fn credit_note_record_objection(
         &self,
         payload: &ObjectionPayload,
@@ -19657,7 +19669,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PushId>, crate::Error> {
         self.command("push.unsubscribe", payload, opts).await
     }
-    /// Answer a question with one of its typed answers; an answer that completes the proposal books it at once.
+    /// Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold.
     pub async fn question_answer(
         &self,
         payload: &EingangAntwortPayload,

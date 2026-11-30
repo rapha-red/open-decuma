@@ -30,6 +30,14 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
     let sprache = decuma_api::accept_language(&headers)
         .or(caller.sprache)
         .unwrap_or_default();
+    let idempotency_key = match headers
+        .get(decuma_api::IDEMPOTENCY_KEY)
+        .map(decuma_api::idempotency_key)
+        .transpose()
+    {
+        Ok(k) => k,
+        Err(e) => return decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
+    };
     let medientyp = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -46,7 +54,7 @@ pub async fn hochladen(State(app): State<App>, headers: HeaderMap, body: Bytes) 
             "media_type": medientyp,
             "content": base64::engine::general_purpose::STANDARD.encode(&body),
         }),
-        idempotency_key: None,
+        idempotency_key,
         begruendung: None,
         origin: None,
     };

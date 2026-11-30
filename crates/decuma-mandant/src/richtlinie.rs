@@ -408,7 +408,8 @@ pub struct Lohnzeile {
 /// "Sieht Lohn". The one filter of every read and of every write by id of Buchungen, Belege and
 /// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
 /// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
-/// these Buchungen with the case of such a Bankumsatz. Aggregates (Salden, reports) count them all.
+/// these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case. Aggregates
+/// (Salden, reports) count them all.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     // Once per query (its transaction reads one state); a Command changes the books, so reads again.
     type Verborgen = std::collections::BTreeMap<Uuid, Lohnzeile>;
@@ -462,6 +463,8 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
            union all select beleg_id, monat, 'lauf' from lohnlauf
            union all select id, monat, 'bank' from u
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
+           union all select r.id, u.monat, 'bank' from rueckfrage r
+             join bankumsatz_vorgang v on v.vorgang_id = r.vorgang_id join u on u.id = v.umsatz_id
          )
          select a.id, a.monat, a.art,
                 coalesce((select max(r.lohnzahlung) from lohnlauf r where r.monat = a.monat), a.monat)
@@ -473,6 +476,22 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
         .into_iter()
         .map(|(id, monat, art, tag)| (id, Lohnzeile { monat, art, tag }))
         .collect())
+}
+
+/// The accounts stored for employees, now or earlier (without spaces, upper case), a debit to which
+/// is payroll; empty with "Sieht Lohn". For a bank line that is no Bankumsatz yet (held back by an
+/// import): the part of [`lohn_verborgen`] that can judge it already.
+pub async fn lohn_ibans_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeSet<String>, Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(Default::default());
+    }
+    Ok(sqlx::query_scalar::<_, String>(
+        "select distinct upper(replace(iban, ' ', '')) from arbeitnehmer_bankverbindung where iban is not null",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect())
 }
 
 fn uuids(v: &serde_json::Value, f: &mut impl FnMut(Uuid) -> bool) -> bool {
@@ -491,6 +510,60 @@ fn nennt_ids(v: &serde_json::Value) -> bool {
 /// Whether a payload, result or Event names (any id anywhere in it) a hidden payroll row.
 pub fn nennt(v: &serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) -> bool {
     !verborgen.is_empty() && uuids(v, &mut |i| verborgen.contains_key(&i))
+}
+
+/// Whether the payload of a Command a Regel, confirmation or log entry names is payroll: of a
+/// payroll Command, or naming a hidden payroll row.
+pub fn lohnvorlage(
+    command: &str,
+    payload: &serde_json::Value,
+    verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>,
+) -> bool {
+    ist_lohn(command) || nennt(payload, verborgen)
+}
+
+/// A stored payload or result without the payroll templates in it (`{command, payload}` anywhere,
+/// see [`lohnvorlage`]), unless the Actor of the context has "Sieht Lohn".
+pub async fn ohne_lohnvorlagen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<serde_json::Value, Error> {
+    fn leeren(v: &mut serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) {
+        match v {
+            serde_json::Value::Array(a) => a.iter_mut().for_each(|x| leeren(x, verborgen)),
+            serde_json::Value::Object(o) => {
+                if let (Some(c), Some(p)) = (o.get("command").and_then(|c| c.as_str()), o.get("payload"))
+                    && lohnvorlage(c, p, verborgen)
+                {
+                    o.insert("payload".into(), serde_json::Value::Null);
+                }
+                o.values_mut().for_each(|x| leeren(x, verborgen));
+            }
+            _ => {}
+        }
+    }
+    if !sieht_lohn(ctx).await? {
+        let verborgen = lohn_verborgen(ctx).await?;
+        leeren(&mut v, &verborgen);
+    }
+    Ok(v)
+}
+
+/// A stored result without the list entries that name a payroll row, unless the Actor of the
+/// context has "Sieht Lohn".
+pub async fn ohne_lohnzeilen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<serde_json::Value, Error> {
+    fn weg(v: &mut serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) {
+        match v {
+            serde_json::Value::Array(a) => {
+                a.retain(|x| !nennt(x, verborgen));
+                a.iter_mut().for_each(|x| weg(x, verborgen));
+            }
+            serde_json::Value::Object(o) => o.values_mut().for_each(|x| weg(x, verborgen)),
+            _ => {}
+        }
+    }
+    let verborgen = lohn_verborgen(ctx).await?;
+    if !verborgen.is_empty() {
+        weg(&mut v, &verborgen);
+    }
+    Ok(v)
 }
 
 /// For a team member without "Sieht Lohn": a payload naming a hidden payroll row (any id in it)
@@ -749,6 +822,7 @@ impl Policy for Richtlinie {
                 return if kind == "api_schluessel" && !entry.nur_lesend {
                     Err(Error::new(Code::NotAllowed, "only a person runs this Command")
                         .de("Diesen Befehl führt nur ein Mensch aus.")
+                        .with_reason(entry)
                         .next("Ask a person of the Mandant to do it in the app.")
                         .next_de("Bitte einen Menschen des Mandanten, es in der App zu tun."))
                 } else if kind == "api_schluessel" {
@@ -797,6 +871,18 @@ impl Policy for Richtlinie {
                 .await?
                 .unwrap_or(Decision::AskHuman))
         })
+    }
+
+    /// The open installation counts nothing.
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 
     fn freigabe_ohne_menschen<'a>(
@@ -1043,12 +1129,19 @@ async fn schreiben(ctx: &mut Ctx, regeln: &[Regel], zelle: Option<usize>) -> Res
     Ok(())
 }
 
+/// Why no program changes the Freigaberichtlinie: it sets what programs may do alone.
+const LIMITS: (&str, &str) = (
+    "the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits",
+    "die Freigaberichtlinie legt fest, was Programme allein tun dürfen, und kein Programm ändert seine eigenen Grenzen.",
+);
+
 pub struct Setzen;
 
 impl Command for Setzen {
     const NAME: &'static str = "approval_policy.set";
-    const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.";
+    const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = SetzenPayload;
     type Output = Gesetzt;
     async fn handle(p: SetzenPayload, ctx: &mut Ctx) -> Result<Gesetzt, Error> {
@@ -1257,8 +1350,9 @@ pub struct ZelleSetzen;
 
 impl Command for ZelleSetzen {
     const NAME: &'static str = "approval_policy.set_cell";
-    const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.";
+    const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.";
     const HUMAN_INHABER_ONLY: bool = true;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = ZellePayload;
     type Output = Tabelle;
     async fn handle(p: ZellePayload, ctx: &mut Ctx) -> Result<Tabelle, Error> {

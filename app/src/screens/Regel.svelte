@@ -195,7 +195,7 @@
       <span class="quiet">{regel.active ? t('regel.an.zeile') : regel.paused_reason === 'schleife' ? t('regel.schleife.zeile') : regel.paused_by === 'downgrade' ? t('regel.downgrade.zeile') : t('regel.pausiert.zeile')}</span>
     </div>
     {#if letzte}
-      <p class="note">{t('rn.stand', { datum: datum(letzte.am), n: letzte.count, betrag: geld(letzte.brutto) })} {#if letzte.uebersprungen.length}{t('rn.offen', { n: letzte.uebersprungen.length })}{/if}</p>
+      <p class="note">{letzte.count == null || letzte.brutto == null ? t('rn.stand.lohn', { datum: datum(letzte.am) }) : t('rn.stand', { datum: datum(letzte.am), n: letzte.count, betrag: geld(letzte.brutto) })} {#if letzte.uebersprungen.length}{t('rn.offen', { n: letzte.uebersprungen.length })}{/if}</p>
       {#if zurueck}
         <p class="actions left">
           <button type="button" class="btn" disabled={!regel.active || busy} onclick={erneut}>{t('rn.erneut')}</button>

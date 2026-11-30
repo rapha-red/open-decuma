@@ -207,6 +207,14 @@ pub async fn rechnen_bis(
             .fetch_all(ctx.db())
             .await?;
     let zahlbuchungen: BTreeSet<Uuid> = zahlungen.iter().filter(|z| z.0 != z.1).map(|z| z.0).collect();
+    // The reduction of an open item (an objection to a credit note) is no receipt: what was never
+    // paid is no Betriebseinnahme (kb skonto-anzahlung-forderungsausfall.md, Nummer 5, Punkt 5c).
+    let minderung: BTreeSet<Uuid> = sqlx::query_scalar("select id from buchung where erfassung ? 'objection_of'")
+        .fetch_all(ctx.db())
+        .await?
+        .into_iter()
+        .collect();
+    let zahlungen: Vec<_> = zahlungen.into_iter().filter(|z| !minderung.contains(&z.0)).collect();
     // The private use of a car (car.post_private_use) and its Storno move no money: they count on their day.
     let kfz: BTreeSet<Uuid> = sqlx::query_scalar(
         "select b.id from buchung b where b.betrieb_id = $1 and (b.erfassung ? $2

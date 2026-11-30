@@ -134,6 +134,33 @@ impl Command for BeispielInnen {
     }
 }
 
+/// Whether the Actor could run `beispiel.buchen` here (Ctx::darf).
+struct BeispielDarf;
+impl Command for BeispielDarf {
+    const NAME: &'static str = "beispiel.darf";
+    const DESCRIPTION: &'static str = "Sample Command that asks whether another could run.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Leer;
+    type Output = bool;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<bool, Error> {
+        ctx.darf("beispiel.buchen").await
+    }
+}
+
+/// A critical Command (ADR 0036).
+struct BeispielKritisch;
+impl Command for BeispielKritisch {
+    const NAME: &'static str = "beispiel.kritisch";
+    const DESCRIPTION: &'static str = "Sample Command that needs the second factor.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const ZWEITER_FAKTOR: bool = true;
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {
+        Ok(json!({ "ok": true }))
+    }
+}
+
 /// A read-only Command whose output is the effect (an export).
 struct BeispielLesen;
 impl Command for BeispielLesen {
@@ -187,6 +214,16 @@ impl Policy for AllowAll {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
     }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// Lets an Agent act only for the origin `lauf-1` (an approval bound to one process of a caller)
@@ -214,6 +251,16 @@ impl Policy for Herkunft {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -285,6 +332,8 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielInstallation>(),
         entry::<BeispielInstallationAbfrage>(),
         entry::<BeispielInnen>(),
+        entry::<BeispielDarf>(),
+        entry::<BeispielKritisch>(),
         entry::<BeispielLesen>(),
         entry::<BeispielMemo>(),
     ]);
@@ -390,6 +439,293 @@ async fn idempotency_replay_comes_after_the_policy() {
     h.exec.execute(c.clone()).await.unwrap();
     h.exec.policy = Arc::new(HumansOnly);
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
+    h.db.drop().await.unwrap();
+}
+
+/// `access` decides; `limit` refuses a sample booking once the Mandant has `max` (below 0: also
+/// the Command run inside another).
+struct Kontingent {
+    access: Arc<dyn Policy>,
+    max: i64,
+}
+impl Policy for Kontingent {
+    fn admit<'a>(&'a self, d: &'a mut PgConnection, a: &'a Actor, t: Target) -> BoxFuture<'a, Result<Access, Error>> {
+        self.access.admit(d, a, t)
+    }
+    fn decide<'a>(
+        &'a self,
+        d: &'a mut PgConnection,
+        a: &'a Actor,
+        t: Target,
+        e: &'a Entry,
+        p: &'a serde_json::Value,
+        o: Option<&'a Origin>,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        self.access.decide(d, a, t, e, p, o)
+    }
+    fn limit<'a>(
+        &'a self,
+        d: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        e: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move {
+            let used: i64 = sqlx::query_scalar("select count(*) from beispiel_buchung")
+                .fetch_one(d)
+                .await?;
+            if e.name.starts_with("beispiel.")
+                && !["beispiel.innen", "beispiel.darf"].contains(&e.name)
+                && used >= self.max
+            {
+                return Err(Error::new(Code::NotAllowed, "limit reached"));
+            }
+            Ok(())
+        })
+    }
+}
+
+fn kontingent(access: impl Policy + 'static, max: i64) -> Arc<dyn Policy> {
+    Arc::new(Kontingent {
+        access: Arc::new(access),
+        max,
+    })
+}
+
+/// Refuses everything in `decide`, as a policy written before `limit` existed refuses a limit.
+struct Verweigert;
+impl Policy for Verweigert {
+    fn admit<'a>(&'a self, d: &'a mut PgConnection, a: &'a Actor, t: Target) -> BoxFuture<'a, Result<Access, Error>> {
+        HumansOnly.admit(d, a, t)
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+        _: Option<&'a Origin>,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        Box::pin(async { Err(Error::new(Code::NotAllowed, "no right")) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Admits no one, as for a revoked Zugriff.
+struct Fremd;
+impl Policy for Fremd {
+    fn admit<'a>(&'a self, _: &'a mut PgConnection, _: &'a Actor, _: Target) -> BoxFuture<'a, Result<Access, Error>> {
+        Box::pin(async { Err(Error::new(Code::NotFound, "no such Mandant")) })
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+        _: Option<&'a Origin>,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        Box::pin(async { Ok(Decision::Allow) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn grund(r: Result<Value, Error>) -> (Code, String) {
+    let e = r.unwrap_err();
+    (e.code, e.message)
+}
+
+/// ADR 0054: the first result of a stored Command comes back at the limit, uses nothing of it, and
+/// is bound to Actor, Mandant, key and payload; everything else hears the limit as before.
+#[tokio::test]
+async fn a_replay_passes_the_limit_and_nothing_else_does() {
+    let mut h = setup(kontingent(AllowAll, 1)).await;
+    let limit = (Code::NotAllowed, "limit reached".to_string());
+    let mut c = buchen(A, "100.00");
+    c.idempotency_key = Some("k1".into());
+    let first = h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(AllowAll, 0);
+    for _ in 0..2 {
+        let again = h.exec.execute(c.clone()).await.unwrap();
+        assert_eq!(
+            (&again["number"], again["warnings"][0]["code"].as_str()),
+            (&first["number"], Some("dublette"))
+        );
+    }
+    let mut other_mandant = c.clone();
+    other_mandant.target = Target::Mandant(B);
+    let mut other_actor = c.clone();
+    other_actor.actor = Actor::ApiSchluessel { id: Uuid::new_v4() };
+    let mut other_key = c.clone();
+    other_key.idempotency_key = Some("k2".into());
+    let mut no_key = c.clone();
+    no_key.idempotency_key = None;
+    // At the limit another payload under the key hears the limit, not that the key is in use.
+    let mut other_payload = c.clone();
+    other_payload.payload["amount"] = json!("200.00");
+    for x in [&other_mandant, &other_actor, &other_key, &no_key, &other_payload] {
+        assert_eq!(grund(h.exec.execute(x.clone()).await), limit, "{x:?}");
+    }
+    // A key whose call was refused is no replay: refused again, and it runs once there is room.
+    assert_eq!(grund(h.exec.execute(other_key.clone()).await), limit);
+    h.exec.policy = kontingent(AllowAll, 2);
+    assert_eq!(
+        h.exec.execute(other_payload).await.unwrap_err().code,
+        Code::IdempotencyConflict
+    );
+    h.exec.execute(other_key).await.unwrap();
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 2);
+    // Both bookings (k1, k2) used it up, the replays nothing.
+    assert_eq!(grund(h.exec.execute(no_key).await), limit);
+    h.db.drop().await.unwrap();
+}
+
+/// Access stays strict: not admitted, a refusal of `decide` (also a limit an older policy refuses
+/// there) and a person's confirmation all come before the replay.
+#[tokio::test]
+async fn a_replay_passes_no_access_refusal() {
+    let mut h = setup(kontingent(AllowAll, 9)).await;
+    let mut c = buchen(A, "100.00");
+    (c.actor, c.idempotency_key) = (Actor::Agent { id: Uuid::new_v4() }, Some("k1".into()));
+    h.exec.execute(c.clone()).await.unwrap();
+    for (policy, code) in [
+        (kontingent(Fremd, 9), Code::NotFound),
+        (kontingent(Verweigert, 9), Code::NotAllowed),
+        (Arc::new(Verweigert) as Arc<dyn Policy>, Code::NotAllowed),
+        (kontingent(HumansOnly, 9), Code::NeedsHuman),
+    ] {
+        h.exec.policy = policy;
+        let e = h.exec.execute(c.clone()).await.unwrap_err();
+        assert_eq!(e.code, code);
+        assert!(e.retry_payload.is_none() && !e.message.contains("number"));
+    }
+    // What a person would have to confirm hears the limit first: no confirmation that cannot run.
+    h.exec.policy = kontingent(HumansOnly, 0);
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NotAllowed);
+    h.db.drop().await.unwrap();
+}
+
+/// The second factor is asked again on a replay.
+#[tokio::test]
+async fn a_replay_needs_the_second_factor_as_it_is_now() {
+    let mut h = setup(kontingent(AllowAll, 1)).await;
+    let konto = format!(
+        "insert into account (account_id, email, passwort_hash, totp_aktiv, erstellt_am)
+         values ('{KONTO}', 'muster@example.com', 'x', true, now())"
+    );
+    h.admin.execute(sqlx::AssertSqlSafe(konto)).await.unwrap();
+    let mut c = call(human(), Target::Mandant(A), "beispiel.kritisch", json!({}));
+    (c.session, c.idempotency_key) = (Some(Uuid::new_v4()), Some("k1".into()));
+    h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(AllowAll, 0);
+    h.exec.execute(c.clone()).await.unwrap();
+    h.admin.execute("update account set totp_aktiv = false").await.unwrap();
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::SecondFactorRequired);
+    h.db.drop().await.unwrap();
+}
+
+/// On an Account as on a Mandant: the replay passes the limit, the same key of another Account or
+/// Actor does not.
+#[tokio::test]
+async fn a_replay_on_an_account_passes_the_limit() {
+    let mut h = setup(kontingent(AllowAll, 1)).await;
+    let mut c = call(human(), Target::Account(KONTO), "beispiel.konto", json!({}));
+    c.idempotency_key = Some("k1".into());
+    h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(AllowAll, 0);
+    let again = h.exec.execute(c.clone()).await.unwrap();
+    assert_eq!(again["warnings"][0]["code"], "dublette", "{again}");
+    let other = AccountId(Uuid::from_u128(0xd));
+    let mut other_account = c.clone();
+    other_account.target = Target::Account(other);
+    let mut other_actor = c;
+    other_actor.actor = Actor::Human { account_id: other };
+    let mut both = other_account.clone();
+    both.actor = other_actor.actor.clone();
+    for x in [other_account, other_actor, both] {
+        assert_eq!(
+            grund(h.exec.execute(x).await),
+            (Code::NotAllowed, "limit reached".into())
+        );
+    }
+    h.db.drop().await.unwrap();
+}
+
+/// The limit holds wherever a Command is checked: inside another Command, in the dry run and in
+/// `command.check`; a dry run stores nothing a later call could replay.
+#[tokio::test]
+async fn the_limit_holds_inside_another_command_and_in_the_dry_run() {
+    let mut h = setup(kontingent(AllowAll, 9)).await;
+    let mut c = buchen(A, "100.00");
+    c.idempotency_key = Some("k1".into());
+    h.exec.dry_run(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(AllowAll, 0);
+    let dry = h.exec.dry_run(c.clone()).await.unwrap();
+    assert_eq!(
+        (&dry["result"], &dry["code"]),
+        (&json!("abgelehnt"), &json!("not_allowed")),
+        "{dry}"
+    );
+    let pruefen = call(
+        human(),
+        Target::Mandant(A),
+        "command.check",
+        json!({ "command": c.name, "payload": c.payload, "rationale": "Test", "idempotency_key": "k1" }),
+    );
+    let check = h.exec.query(pruefen.clone()).await.unwrap();
+    assert_eq!(check["code"], "not_allowed", "{check}");
+    let darf = call(human(), Target::Mandant(A), "beispiel.darf", json!({}));
+    assert_eq!(h.exec.execute(darf.clone()).await.unwrap(), json!(false));
+    let system = Actor::System { name: "test".into() };
+    let innen = call(system, Target::Mandant(A), "beispiel.innen", json!({}));
+    assert_eq!(h.exec.execute(innen).await.unwrap_err().code, Code::NotAllowed);
+    // Stored, the dry run and command.check answer what executing answers: the first result.
+    h.exec.policy = kontingent(AllowAll, 1);
+    assert_eq!(h.exec.execute(darf).await.unwrap(), json!(true));
+    let first = h.exec.execute(c.clone()).await.unwrap();
+    let dry = h.exec.dry_run(c).await.unwrap();
+    assert_eq!(dry["output"]["number"], first["number"], "{dry}");
+    let check = h.exec.query(pruefen).await.unwrap();
+    assert_eq!(check["result"], "ausfuehrbar", "{check}");
+    assert!(check.get("output").is_none(), "the verdict only: {check}");
+    h.db.drop().await.unwrap();
+}
+
+/// Two first calls at once: one key books once and both get its result; of two keys one fits.
+#[tokio::test]
+async fn concurrent_first_calls_never_pass_the_limit() {
+    let mut h = setup(kontingent(AllowAll, 1)).await;
+    let mut c = buchen(A, "100.00");
+    c.idempotency_key = Some("k1".into());
+    let (a, b) = tokio::join!(h.exec.execute(c.clone()), h.exec.execute(c.clone()));
+    assert_eq!(a.unwrap()["number"], b.unwrap()["number"]);
+    h.exec.policy = kontingent(AllowAll, 2);
+    let mut d = c.clone();
+    (c.idempotency_key, d.idempotency_key) = (Some("k2".into()), Some("k3".into()));
+    let (a, b) = tokio::join!(h.exec.execute(c), h.exec.execute(d));
+    assert!(a.is_ok() != b.is_ok());
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 2);
     h.db.drop().await.unwrap();
 }
 
@@ -892,6 +1228,51 @@ impl Policy for Grenze {
         let klein = p["amount"].as_str().and_then(|a| a.parse::<f64>().ok()) < Some(1000.0);
         Box::pin(async move { Ok(if klein { Decision::Allow } else { Decision::AskHuman }) })
     }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A replay passes the limit only where the policy lets this origin act: at the limit the first
+/// result comes back under the origin it was stored with, another origin is asked.
+#[tokio::test]
+async fn a_replay_at_the_limit_is_decided_with_its_origin() {
+    let mut h = setup(kontingent(Herkunft::default(), 1)).await;
+    let mut c = call(
+        Actor::Agent {
+            id: Uuid::from_u128(0xa6),
+        },
+        Target::Mandant(A),
+        "beispiel.buchen",
+        json!({ "amount": "10.00", "text": "Büromaterial" }),
+    );
+    c.idempotency_key = Some("k1".into());
+    let origin = |id: &str| Origin {
+        kind: "automation".into(),
+        id: id.into(),
+        display_name: "Belegleser".into(),
+    };
+    c.origin = Some(origin("lauf-1"));
+    let first = h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(Herkunft::default(), 0);
+    let again = h.exec.execute(c.clone()).await.unwrap();
+    assert_eq!(again["number"], first["number"]);
+    c.origin = Some(origin("lauf-2"));
+    assert_eq!(
+        grund(h.exec.execute(c.clone()).await),
+        (Code::NotAllowed, "limit reached".into()),
+        "no replay for another origin"
+    );
+    h.exec.policy = kontingent(Herkunft::default(), 9);
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
+    h.db.drop().await.unwrap();
 }
 
 /// The policy step sees the origin of the call: on executing, in the dry run (`command.check`,

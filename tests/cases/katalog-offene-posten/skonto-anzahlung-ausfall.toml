@@ -239,3 +239,24 @@ quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt �
 norm = "§ 10 Abs. 1 Satz 2, § 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 14.3 Abs. 4 Satz 7 und 8, 14c.1 Abs. 5 Beispiel Satz 2, 17.1 Abs. 10 Satz 2 und 3 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [{ nr = 1, art = "Forderung", beleg = "GS-2026-0003", partner = "Beispiel Buchhandel GmbH", datum = "2026-03-03", netto = "1112.15", steuer = "77.85", brutto = "1190.00", offen = "1190.00" }], ereignisse = [{ nr = 1, art = "Widerspruch gegen die Gutschrift, dem Kunden zugegangen", datum = "2026-06-15", mehrbetrag_erklaert = "112.15", gesamtbetrag_danach = "1070.00" }] }
 erwartet = { nach_ereignis = [{ ereignis = 1, posten = [{ nr = 1, art = "Forderung", offen = "1070.00", status = "offen" }], buchung = { soll = [{ konto = "Umsatzsteuer nach § 14c UStG", betrag = "112.15" }, { konto = "Umsatzsteuer 7 Prozent", betrag = "7.85" }], haben = [{ konto = "Forderungen aus Lieferungen und Leistungen", betrag = "120.00", posten = 1 }] }, umsatzsteuer = [{ zeitraum = "2026-06", kennzahl = "86", bemessungsgrundlage = "-112.15", steuer = "-7.85" }, { zeitraum = "2026-06", kennzahl = "69", steuer = "-112.15" }], saldo_erloeskonto = "1000.00" }] }
+
+[[fall]]
+id = "op-gutschrift-004"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5, Punkt 5c, sofort bezahlte Gutschrift)"
+norm = "§ 10 Abs. 1 Satz 2, § 14 Abs. 2 Satz 6, § 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 14c.1 Abs. 5 Satz 4, 17.1 Abs. 2 Satz 3 und Abs. 10 Satz 2 und 3 UStAE; GoBD Rz. 41"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [], ereignisse = [{ nr = 1, art = "Kontoumsatz: Überweisung an den Kunden", datum = "2026-08-10", betrag = "-120.00", verwendungszweck = "Rückzahlung zur Gutschrift GS-2026-0003" }, { nr = 2, art = "Widerspruch gegen die sofort bezahlte Gutschrift GS-2026-0003, dem Kunden am 15.06.2026 zugegangen, erfasst mit dem Tag der Rückzahlung", datum = "2026-08-10", zugegangen_am = "2026-06-15", mehrbetrag_erklaert = "112.15", gesamtbetrag_danach = "1070.00", rueckzahlung_am = "2026-08-10" }] }
+erwartet = { nach_ereignis = [{ ereignis = 1, umsatzsteuer = [] }, { ereignis = 2, buchung = { soll = [{ konto = "Umsatzsteuer nach § 14c UStG", betrag = "112.15" }, { konto = "Umsatzsteuer 7 Prozent", betrag = "7.85" }], haben = [{ konto = "Bank", betrag = "120.00" }] }, umsatzsteuer = [{ zeitraum = "2026-08", kennzahl = "86", bemessungsgrundlage = "-112.15", steuer = "-7.85" }, { zeitraum = "2026-08", kennzahl = "69", steuer = "-112.15" }], zugeordnet = "Kontoumsatz aus Ereignis 1 zur Buchung dieses Widerspruchs; keine zweite Buchung", saldo_erloeskonto = "1000.00" }] }
+
+[[fall]]
+id = "op-gutschrift-005"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5, Punkt 5c, sofort bezahlte Gutschrift)"
+norm = "§ 17 Abs. 1 Satz 8 UStG; Abschnitt 14c.1 Abs. 5 Satz 4, 17.1 Abs. 2 Satz 3 und Abs. 10 Satz 2 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [], ereignisse = [{ nr = 1, art = "Widerspruch gegen die sofort bezahlte Gutschrift GS-2026-0003 (1.190,00 am 03.03.2026 gutgeschrieben), dem Kunden zugegangen", datum = "2026-06-15", mehrbetrag_erklaert = "112.15", gesamtbetrag_danach = "1070.00" }] }
+
+[[fall]]
+id = "op-gutschrift-006"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5, Punkt 5c, sofort bezahlte Gutschrift)"
+norm = "§ 14 Abs. 2 Satz 6, § 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 14.3 Abs. 4 Satz 7 und 8, 17.1 Abs. 2 Satz 3 und Abs. 10 Satz 2 und 3 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, posten = [], ereignisse = [{ nr = 1, art = "Kontoumsatz: Überweisung an den Kunden", datum = "2026-08-10", betrag = "-120.00", verwendungszweck = "Rückzahlung zur Gutschrift GS-2026-0003" }, { nr = 2, art = "Widerspruch gegen die sofort bezahlte Gutschrift GS-2026-0003 (1.190,00 am 03.03.2026 gutgeschrieben), dem Kunden am 15.09.2026 zugegangen", datum = "2026-09-15", zugegangen_am = "2026-09-15", mehrbetrag_erklaert = "112.15", gesamtbetrag_danach = "1070.00", rueckzahlung_am = "2026-08-10" }] }

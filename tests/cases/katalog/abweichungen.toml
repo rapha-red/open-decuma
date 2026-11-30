@@ -36,6 +36,26 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: credit_note.record_objection without total_after_objection is refused with the question what the customer owes afterwards; proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant gleich)."
 
 [[abweichung]]
+id = "ustva-kor-gutschrift-14-2-010"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: under Ist an unpaid credit note with a reduced total books Kennzahl 69 -112.15 in the receipt period and lowers the open item and the tax not due only (gutschrift::not_due_reduction); the later payment of 1,070.00 is taxed 1,000.00 / 70.00; proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variant offen)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-011"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: under Ist and paid at once nothing falls in the receipt period; Kennzahl 69, 86 and its tax fall on the repayment day with the amounts of Soll; proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variants sofort and bezahlt)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-012"
+urteil = "nicht_gebaut"
+herleitung = "Not built: an amount per rate after the objection; credit_note.record_objection takes one total and refuses a credit note of several rates (next step: determine the amount per rate and book by hand), so nothing is split pro rata."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: one total for a credit note of two rates is refused, the next step names the amount per rate, no Kennzahl falls; proved by crates/decuma-server/tests/work1.rs an_objection_under_ist_and_paid_at_once (variant zwei)."
+
+[[abweichung]]
 id = "ustva-ku-020"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: buchung.record of a customer's self-billing credit note showing more tax than owed is refused until self_billing_tax is given; a Kleinunternehmer is refused declare_excess (next step: object, and a tax adviser for a declaration) and books with object, nothing in Kennzahl 69 (gutschrift::excess, unit test kind_split_and_answers); proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."

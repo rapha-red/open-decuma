@@ -489,7 +489,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. */
+        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits. */
         post: operations["approval_policy.set"];
         delete?: never;
         options?: never;
@@ -506,7 +506,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. */
+        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits. */
         post: operations["approval_policy.set_cell"];
         delete?: never;
         options?: never;
@@ -999,7 +999,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. */
+        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them. */
         post: operations["beleg.read_again"];
         delete?: never;
         options?: never;
@@ -1016,7 +1016,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. */
+        /** Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent. */
         post: operations["beleg_data.correct"];
         delete?: never;
         options?: never;
@@ -1577,7 +1577,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays. */
+        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays. */
         post: operations["credit_note.record_objection"];
         delete?: never;
         options?: never;
@@ -4416,7 +4416,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a question with one of its typed answers; an answer that completes the proposal books it at once. */
+        /** Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. */
         post: operations["question.answer"];
         delete?: never;
         options?: never;
@@ -11433,6 +11433,11 @@ export interface components {
         BefehlPruefenPayload: {
             /** @description The Command, for example `buchung.record`. */
             command: string;
+            /**
+             * @description The idempotency key the call would carry: a replay is checked as one.
+             * @default null
+             */
+            idempotency_key?: string | null;
             /**
              * @description The origin the Command would be executed with: checked as executing checks it, and the
              *     Freigaberichtlinie decides with it as it would then.
@@ -19677,7 +19682,8 @@ export interface components {
             /**
              * Format: date
              * @description The day the customer was repaid the difference, when the total is reduced and the customer
-             *     had paid more than the reduced total.
+             *     had paid more than the reduced total. A bank movement of that day and amount, already
+             *     imported and not assigned, is matched to the Buchung.
              * @default null
              */
             excess_repaid_on?: string | null;
@@ -19698,8 +19704,13 @@ export interface components {
             /** @description The reduction of Kennzahl 69. */
             amount: string | number;
             /**
-             * @description The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
-             *     total stays.
+             * Format: uuid
+             * @description The bank movement of the repayment, already imported, that was matched to the Buchung.
+             */
+            bank_transaction_id?: string | null;
+            /**
+             * @description The reduction of the Entgelt of the supply (§ 17 Abs. 1 UStG); zero when the total stays.
+             *     Under Istversteuerung and not yet paid it reduces the open item only, no Kennzahl.
              */
             base_reduction: string | number;
             /**
@@ -19712,7 +19723,7 @@ export interface components {
              * @description The day the reduction counts.
              */
             date: string;
-            /** @description The reduction of the tax on the supply; zero when the total stays. */
+            /** @description The reduction of the tax on the supply, as `base_reduction`. */
             tax_reduction: string | number;
         };
         /**
@@ -19806,8 +19817,11 @@ export interface components {
          */
         OffenerBankumsatz: {
             amount: string | number;
-            /** Format: uuid */
-            bank_transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Absent on a line paying payroll for whoever lacks "Sieht Lohn".
+             */
+            bank_transaction_id?: string | null;
             /** Format: date */
             posting_date: string;
             zeile: string;
@@ -21587,10 +21601,13 @@ export interface components {
             actor: unknown;
             /** Format: date-time */
             am: string;
-            brutto: string | number;
+            brutto?: string | number | null;
             cases: components["schemas"]["Rueckgekehrt"][];
-            /** Format: uint */
-            count: number;
+            /**
+             * Format: uint
+             * @description Absent with `brutto` when it counts payroll, for whoever lacks "Sieht Lohn".
+             */
+            count?: number | null;
             rationale: string;
             /** Format: uuid */
             rollback_id: string;
@@ -41253,6 +41270,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };

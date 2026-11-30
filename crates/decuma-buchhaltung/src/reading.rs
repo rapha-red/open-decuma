@@ -677,21 +677,116 @@ async fn handwritten_open(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     .await?)
 }
 
-/// Whether the person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
-/// reading of the Beleg: the act that settles a picture differing from the data (or a handwritten
-/// amount) of that reading; the other gating flags are settled by their own answers (flag_hold).
-/// Only a correction a person sent counts (`by_person`): an automated one is applied but checks nothing.
+/// Whether a person confirmed or corrected the Belegdaten (beleg_data.correct) after the reading
+/// `seq` (its log entry) that flagged a picture differing from the data; the other gating flags are
+/// settled by their own answers (flag_hold). Only a correction a person sent counts (`by_person`):
+/// an automated one is applied but checks nothing.
 // ponytail: scans the command log of the Mandant by command name; only runs for a flagged Beleg.
-async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid, seq: i64) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
         "select exists(select 1 from command_log c where c.command = $2 and c.payload->>'beleg_id' = $1::text
-           and c.actor->>'kind' = 'human' and c.seq > coalesce((select max(e.log_seq) from event e
-             where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0))",
+           and c.actor->>'kind' = 'human' and c.seq > $3)",
     )
     .bind(beleg)
     .bind(<crate::erfassung::BelegdatenKorrigieren as decuma_commands::Command>::NAME)
+    .bind(seq)
     .fetch_one(ctx.db())
     .await?)
+}
+
+/// The holds only a person releases (kb hinweise-beim-lesen-eines-belegs.md, "Wer die Wahl trifft",
+/// Prüfung der gelesenen Belegdaten am Beleg; re-lesen-015), still open: a picture differing from
+/// the data, until a person confirmed or corrected the Belegdaten after it; a handwritten amount,
+/// until a person answered who changed it and why. A new reading by a program never lifts them:
+/// the readings since the last one a person sent count together.
+async fn person_hold(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Error>, Error> {
+    let rows: Vec<(i64, bool, Value)> = sqlx::query_as(
+        "select e.log_seq, coalesce((select c.actor->>'kind' = 'human' from command_log c where c.seq = e.log_seq), false),
+                e.payload->'outcome'
+           from event e where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text order by e.seq",
+    )
+    .bind(beleg)
+    .fetch_all(ctx.db())
+    .await?;
+    let from = rows.iter().rposition(|r| r.1).unwrap_or(0);
+    let (mut image, mut hand) = (None, false);
+    for (seq, _, o) in &rows[from..] {
+        let Ok(o) = serde_json::from_value::<ReadingOutcome>(o.clone()) else {
+            continue;
+        };
+        let flags: &[ReadingFlag] = match &o {
+            ReadingOutcome::Flagged { flags } => flags,
+            ReadingOutcome::Question(q) => &q.flags,
+            _ => &[],
+        };
+        if flags.iter().any(|f| f.code == FlagCode::ImagePartDiffers) {
+            image = Some(*seq);
+        }
+        hand |= handwritten_amount(&o);
+    }
+    if let Some(seq) = image
+        && !checked_after_reading(ctx, beleg, seq).await?
+    {
+        return Ok(Some(match structured_tax(ctx, beleg).await? {
+            Some(_) => hold_image_part(),
+            None => hold_check(),
+        }));
+    }
+    Ok((hand && handwritten_open(ctx, beleg).await?).then(hold_handwritten))
+}
+
+/// The tax the structured part of an E-Rechnung shows (Belegdaten read from its data): the most
+/// Vorsteuer a Buchung of it carries (Abschnitt 14.4 Abs. 3, 14c.1 Abs. 4a Satz 4 UStAE; kb
+/// hinweise-beim-lesen-eines-belegs.md, "Bildteil"). None: no E-Rechnung (another profile, a file
+/// with a format error, data without an invoice file) or a supply before 2025.
+/// ponytail: an E-Rechnung in a foreign currency has no ceiling; convert it when one comes up.
+async fn structured_tax(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Betrag>, Error> {
+    let felder: Option<Value> = sqlx::query_scalar(
+        "select d.felder from belegdaten d where d.beleg_id = $1 and d.quelle = 'struktur'
+           and (select e.payload->'e_invoice'->>'is_e_invoice' from event e where e.type = $2
+                 and e.payload->>'beleg_id' = $1::text order by e.seq desc limit 1) = 'true'
+         order by d.erfasst_am desc, d.nr desc limit 1",
+    )
+    .bind(beleg)
+    .bind(crate::eingang::E_INVOICE_EVENT)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some(f) = felder.and_then(|f| serde_json::from_value::<Felder>(f).ok()) else {
+        return Ok(None);
+    };
+    let supply = f.leistungsdatum.as_ref().or(f.belegdatum.as_ref()).map(|d| d.wert);
+    let euro = f.waehrung.as_ref().is_none_or(|w| w.wert == "EUR");
+    Ok(
+        (euro && supply.is_some_and(|d| d >= NaiveDate::from_ymd_opt(2025, 1, 1).expect("day")))
+            .then(|| f.zeilen.iter().filter_map(|z| z.steuer.as_ref()).map(|s| s.wert).sum()),
+    )
+}
+
+/// Refuses a Buchung with more Vorsteuer from an invoice than the structured part of the
+/// E-Rechnungen it cites shows, whoever sends it (re-lesen-016); less is allowed, never raised.
+pub(crate) async fn vorsteuer_ceiling(ctx: &mut Ctx, belege: &[Uuid], vorsteuer: Betrag) -> Result<(), Error> {
+    if vorsteuer <= Betrag::ZERO {
+        return Ok(());
+    }
+    let mut max: Option<Betrag> = None;
+    for b in belege {
+        if let Some(t) = structured_tax(ctx, *b).await? {
+            max = Some(max.unwrap_or_default() + t);
+        }
+    }
+    let Some(max) = max.filter(|m| vorsteuer > *m) else {
+        return Ok(());
+    };
+    Err(crate::validation(
+        format!("{vorsteuer} Vorsteuer is more than the structured part of the invoice shows ({max}); Vorsteuer is deductible only from that part"),
+        format!(
+            "{} Vorsteuer ist mehr, als der strukturierte Teil der Rechnung ausweist ({}); nur daraus ist Vorsteuer abziehbar.",
+            crate::DE.eur(vorsteuer),
+            crate::DE.eur(max)
+        ),
+    )
+    .next("Ask the issuer for a corrected invoice, or capture the amounts of the structured part.")
+    .next_de("Fordere beim Aussteller eine berichtigte Rechnung an oder erfasse die Beträge des strukturierten Teils."))
 }
 
 /// The warning when an answer would book a capture `flag_hold` holds.
@@ -708,6 +803,15 @@ fn hold_check() -> Error {
     )
     .next("Check the Beleg against its Hinweise and confirm or correct its Belegdaten (beleg_data.correct); then book it.")
     .next_de("Prüfe den Beleg anhand seiner Hinweise und bestätige oder korrigiere seine Belegdaten; dann buche ihn.")
+}
+
+fn hold_image_part() -> Error {
+    crate::validation(
+        "the picture of this E-Rechnung differs from its structured part, which leads; it is booked only after a person checked its Belegdaten",
+        "Das Bild dieser E-Rechnung weicht von ihrem strukturierten Teil ab; der strukturierte Teil geht vor. Gebucht wird sie erst, wenn eine Person ihre Belegdaten geprüft hat.",
+    )
+    .next("Confirm the Belegdaten or correct them to the structured part (beleg_data.correct); if the picture is right, ask the issuer for a corrected invoice.")
+    .next_de("Bestätige die Belegdaten oder korrigiere sie nach dem strukturierten Teil; stimmt das Bild, fordere beim Aussteller eine berichtigte Rechnung an.")
 }
 
 fn hold_tax_shown() -> Error {
@@ -854,9 +958,9 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 /// it names): while a gating flag of the Beleg's last reading is unresolved, the booking is
 /// refused (ADR 0039), whoever sends it and whatever Vorschlag it replays. A correction
 /// (`korrigiert`) passes only for the corrected Buchung's own Beleg read before it was posted.
-/// - image_part_differs (and a handwritten amount): until the person checked the Belegdaten
-///   (beleg_data.correct by a person after the reading); a handwritten amount also until the person answered
-///   who changed it and why (kb hinweise-beim-lesen-eines-belegs.md, re-lesen-007).
+/// - image_part_differs: until a person checked the Belegdaten (beleg_data.correct by a person after
+///   the reading); a handwritten amount: until a person answered who changed it and why
+///   (person_hold; kb hinweise-beim-lesen-eines-belegs.md, re-lesen-007, -015).
 /// - tax_shown_without_basis: answered "issuer may not show tax", no Vorsteuer from the invoice;
 ///   while the question on who owes the tax is not answered with the issuer owing it (Kennzahl 66),
 ///   only lines whose tax the recipient owes (RC_*, IGE_*) pass:
@@ -885,7 +989,8 @@ pub(crate) async fn flag_hold(
 ) -> Result<Option<Error>, Error> {
     let flags = stored_flags(ctx, beleg).await?;
     let e_invoice = e_invoice_answer(ctx, beleg).await?;
-    if !flags.iter().any(|c| flag_gates(*c)) && e_invoice.is_none() {
+    let person = person_hold(ctx, beleg).await?;
+    if !flags.iter().any(|c| flag_gates(*c)) && e_invoice.is_none() && person.is_none() {
         return Ok(None);
     }
     if let Some(k) = korrigiert
@@ -902,11 +1007,8 @@ pub(crate) async fn flag_hold(
         }
         _ => {}
     }
-    if flags.contains(&FlagCode::ImagePartDiffers) && !checked_after_reading(ctx, beleg).await? {
-        return Ok(Some(hold_check()));
-    }
-    if flags.contains(&FlagCode::ImagePartDiffers) && handwritten_open(ctx, beleg).await? {
-        return Ok(Some(hold_handwritten()));
+    if person.is_some() {
+        return Ok(person);
     }
     if flags.contains(&FlagCode::TaxShownWithoutBasis) {
         if flags.contains(&FlagCode::AlreadyPaid) && p.recipient_tax_not_unpaid {
@@ -1290,7 +1392,8 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
 /// bestätigt oder berichtigt die Belegdaten"; ADR 0039): a correction by an Agent, an
 /// API-Schlüssel, a Regel or the installation is applied to the data but releases no reading hold,
 /// whatever the approval policy lets that Actor write alone; nor does its new reading of the Beleg
-/// (beleg.read_again, eingang::mit_port_lesen). Answers to questions follow the policy.
+/// (beleg.read_again, eingang::mit_port_lesen), nor its answer to the question on a handwritten
+/// amount. Answers to the other questions follow the policy.
 pub(crate) fn by_person(ctx: &Ctx) -> bool {
     matches!(ctx.actor, decuma_commands::Actor::Human { .. })
 }
@@ -1305,8 +1408,8 @@ pub(crate) fn hold_needs_person(ctx: &mut Ctx) {
 
 /// The reading holds after a logged correction of the Belegdaten (beleg_data.correct), released
 /// only by a person (`by_person`):
-/// - a picture differing from the data or a handwritten amount: settled by the correction itself
-///   (`checked_after_reading`, read by flag_hold); here only the warning when it does not count.
+/// - a picture differing from the data: settled by the correction itself (`person_hold`, read by
+///   flag_hold), a handwritten amount by the person's answer; here only the warning while open.
 /// - a dish at 19 percent: a correction that shows the flagged position is no dish lifts the hold
 ///   (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis", Erfassung von Hand;
 ///   GoBD Rz. 111; catalog re-lesen-014): the check runs again on the corrected record (`f`, the
@@ -1317,7 +1420,7 @@ pub(crate) async fn holds_after_correction(
     f: &Felder,
     belegart: Option<crate::eingang::Feld<Belegart>>,
 ) -> Result<(), Error> {
-    if !by_person(ctx) && stored_flags(ctx, beleg).await?.contains(&FlagCode::ImagePartDiffers) {
+    if !by_person(ctx) && person_hold(ctx, beleg).await?.is_some() {
         hold_needs_person(ctx);
     }
     let code = FindingCode::BewirtungFoodStandardRate.as_str();
@@ -1762,6 +1865,21 @@ pub(crate) async fn answer(
         )
         .next("Answer again with the reason as rationale (for example where the missing detail is documented).")
         .next_de("Antworte erneut und gib den Grund an (zum Beispiel, wo die fehlende Angabe belegt ist)."));
+    }
+    // A program's answer who changed the amount is kept (the log, and preselected for the person);
+    // the hold stays until a person answers (kb "Wer die Wahl trifft"; re-lesen-015).
+    if bezug[HANDWRITTEN] == json!(true) && !by_person(ctx) {
+        sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
+            .bind(rueckfrage)
+            .bind(json!({ "proposed": antwort }))
+            .execute(ctx.db())
+            .await?;
+        ctx.warn(
+            "hold_needs_person",
+            "The answer is saved; the Beleg stays held until a person answers the question on the changed amount.",
+            "Die Antwort ist gespeichert; der Beleg bleibt angehalten, bis eine Person die Frage zum geänderten Betrag beantwortet hat.",
+        );
+        return Ok(());
     }
     let beleg: Uuid = bezug["beleg_id"]
         .as_str()

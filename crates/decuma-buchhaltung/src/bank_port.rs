@@ -78,6 +78,9 @@ impl Command for BankTransactionFetch {
     const BOOKS_BELEGE: bool = true;
     type Payload = Fetch;
     type Output = Import;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: Fetch, ctx: &mut Ctx) -> Result<Import, Error> {
         if p.first_day > p.last_day {
             return Err(validation(

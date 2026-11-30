@@ -217,9 +217,13 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") }));
     };
     if nur_mensch(entry) {
+        let why = entry
+            .person_only_reason
+            .map(|(en, _)| format!(": {en}"))
+            .unwrap_or_default();
         return tool_error(json!({
             "code": "needs_human",
-            "detail": format!("{} is executed by a person only, never through MCP", entry.name),
+            "detail": format!("{} is executed by a person only, never through MCP{why}", entry.name),
             "next_step": "Ask the person to do this in the Decuma app."
         }));
     }

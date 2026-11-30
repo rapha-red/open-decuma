@@ -163,6 +163,9 @@ pub struct PruefenPayload {
     /// Freigaberichtlinie decides with it as it would then.
     #[serde(default)]
     pub origin: Option<crate::Origin>,
+    /// The idempotency key the call would carry: a replay is checked as one.
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -239,7 +242,7 @@ impl Command for BefehlPruefen {
                         target,
                         name: p.befehl.clone(),
                         payload: p.payload,
-                        idempotency_key: None,
+                        idempotency_key: p.idempotency_key,
                         begruendung: p.begruendung,
                         origin: p.origin,
                     };
@@ -253,8 +256,8 @@ impl Command for BefehlPruefen {
                         Err(e) => Err(e),
                     };
                     match geprueft.and_then(|d| match d {
-                        crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
-                        crate::Decision::Allow => Ok(()),
+                        crate::Geprueft::Fragen => Err(crate::needs_confirmation(entry, &call.payload)),
+                        crate::Geprueft::Frei | crate::Geprueft::Wiederholung(_) => Ok(()),
                     }) {
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
                             Code::NotAllowed,

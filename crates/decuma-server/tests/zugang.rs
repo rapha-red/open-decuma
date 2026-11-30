@@ -1575,6 +1575,11 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
             }
         }
     }
+    // A program that tries to change its own limits hears why it cannot.
+    let e = exec(&i, actors[0].clone(), mid, "approval_policy.set_cell")
+        .await
+        .unwrap_err();
+    assert!(e.message.contains("no program changes its own limits"), "{e:?}");
     let human = Actor::Human {
         account_id: AccountId(Uuid::parse_str(&i.account_id(&t)).unwrap()),
     };

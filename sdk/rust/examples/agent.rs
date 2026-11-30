@@ -86,6 +86,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
                 origin: None,
                 payload: payload.clone(),
                 rationale: Some(rationale.into()),
+                idempotency_key: None,
             })
             .await?
             .value;
