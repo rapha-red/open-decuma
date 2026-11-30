@@ -1008,6 +1008,21 @@ pub(crate) async fn mit_port_lesen(
     seiten: &[Vec<u8>],
 ) -> Result<Option<Belegdaten>, Error> {
     let ablage = ctx.services.get::<Ablage>()?;
+    // A new reading by an automated Actor keeps the holds of the earlier one (reading::by_person).
+    let kept: Vec<String> = match vorgang {
+        Some(v) if !crate::reading::by_person(ctx) => {
+            sqlx::query_scalar::<_, Option<Value>>("select held from vorgang where id = $1")
+                .bind(v)
+                .fetch_one(ctx.db())
+                .await?
+                .and_then(|h| serde_json::from_value(h).ok())
+                .unwrap_or_default()
+        }
+        _ => vec![],
+    };
+    if !kept.is_empty() {
+        crate::reading::hold_needs_person(ctx);
+    }
     let mut s = vec![];
     let decuma_commands::Target::Mandant(m) = ctx.target else {
         return Err(internal("a Beleg belongs to a Mandant"));
@@ -1120,7 +1135,7 @@ pub(crate) async fn mit_port_lesen(
             );
             if let Some(v) = vorgang {
                 crate::reading::open_not_a_beleg(ctx, v, *reason).await?;
-                set_held(ctx, v, &["not_a_beleg".into()]).await?;
+                set_held(ctx, v, &[kept.clone(), vec!["not_a_beleg".into()]].concat()).await?;
             }
             return Ok(None);
         }
@@ -1152,6 +1167,7 @@ pub(crate) async fn mit_port_lesen(
         ctx.warn("kind_by_total", en, de);
     }
     let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
+    let gesperrt = [kept.clone(), gesperrt].concat();
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
         let ku = crate::regeln::status(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
@@ -1198,7 +1214,7 @@ pub(crate) async fn mit_port_lesen(
             O::Question(q) => {
                 // The case waits for the answer; it continues from there (reading::answer).
                 zustand_setzen(ctx, v, "gelesen").await?;
-                set_held(ctx, v, &["reading_question".into()]).await?;
+                set_held(ctx, v, &[kept, vec!["reading_question".into()]].concat()).await?;
                 crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
             }
             _ => {

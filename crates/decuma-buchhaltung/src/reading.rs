@@ -1289,12 +1289,13 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
 /// buchfuehrung/hinweise-beim-lesen-eines-belegs.md, table, "Was den Beleg freigibt": "Person
 /// bestätigt oder berichtigt die Belegdaten"; ADR 0039): a correction by an Agent, an
 /// API-Schlüssel, a Regel or the installation is applied to the data but releases no reading hold,
-/// whatever the approval policy lets that Actor write alone. Answers to questions follow the policy.
-fn by_person(ctx: &Ctx) -> bool {
+/// whatever the approval policy lets that Actor write alone; nor does its new reading of the Beleg
+/// (beleg.read_again, eingang::mit_port_lesen). Answers to questions follow the policy.
+pub(crate) fn by_person(ctx: &Ctx) -> bool {
     matches!(ctx.actor, decuma_commands::Actor::Human { .. })
 }
 
-fn hold_needs_person(ctx: &mut Ctx) {
+pub(crate) fn hold_needs_person(ctx: &mut Ctx) {
     ctx.warn(
         "hold_needs_person",
         "The correction is saved; the Beleg stays held until a person checks it (see its Hinweise) and confirms or corrects its Belegdaten.",
