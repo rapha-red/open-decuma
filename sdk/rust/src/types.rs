@@ -5258,6 +5258,11 @@ pub struct ErklaerungVermerkt {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ErlassenPayload {
+    /// Whether the waiver has a business reason (a rebate, goodwill, a dispute). Asked when the
+    /// profit is determined by an Einnahmenüberschussrechnung and the rest is above the small
+    /// difference of the Abgleich; a waiver for private reasons is not booked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_reason: Option<bool>,
     /// The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
     pub date: chrono::NaiveDate,
     /// Verbindlichkeit: the person confirms that the supplier waived the rest.
@@ -5971,6 +5976,9 @@ pub struct Felder {
     /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_period: Option<Belegfeldstring>,
+    /// The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_total_euro: Option<BelegfeldDecimal>,
     /// ISO 4217 code of the amounts; absent is EUR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waehrung: Option<Belegfeldstring>,

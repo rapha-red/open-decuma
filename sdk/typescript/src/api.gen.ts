@@ -14386,6 +14386,13 @@ export interface components {
         };
         ErlassenPayload: {
             /**
+             * @description Whether the waiver has a business reason (a rebate, goodwill, a dispute). Asked when the
+             *     profit is determined by an Einnahmenüberschussrechnung and the rest is above the small
+             *     difference of the Abgleich; a waiver for private reasons is not booked.
+             * @default null
+             */
+            business_reason?: boolean | null;
+            /**
              * Format: date
              * @description The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.
              */
@@ -15039,6 +15046,8 @@ export interface components {
              *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
              */
             supply_period?: components["schemas"]["Belegfeldstring"] | null;
+            /** @description The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR). */
+            tax_total_euro?: components["schemas"]["BelegfeldDecimal"] | null;
             /** @description ISO 4217 code of the amounts; absent is EUR. */
             waehrung?: components["schemas"]["Belegfeldstring"] | null;
             zeilen?: components["schemas"]["ZeileFelder"][];

@@ -1668,8 +1668,10 @@ async fn the_ceiling_of_an_e_rechnung_in_a_foreign_currency() {
             .await;
         i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
     };
+    let sitz = json!({ "roles": ["lieferant"], "name": "Muster Lieferant GmbH" });
+    let partner = i.ok(&t, &m, "business_partner.create", sitz).await["business_partner_id"].clone();
     let erfassen = |b: &Value, nr: &str, leistung: &str, waehrung: &str, netto: &str, steuer: &str| {
-        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "issuer": "Muster Lieferant GmbH", "currency": waehrung,
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "business_partner_id": partner, "belegdaten": { "issuer": "Muster Lieferant GmbH", "currency": waehrung,
             "rechnungsnummer": nr, "belegdatum": "2026-11-24", "leistungsdatum": leistung, "rechnung_erhalten_am": "2026-11-24",
             "rows": [{ "category": "buerobedarf", "netto": netto, "steuersatz": "19", "steuer": steuer }] } })
     };
@@ -1843,7 +1845,7 @@ async fn the_euer_counts_only_what_was_paid() {
         &t,
         &m,
         "buchung.post",
-        json!({ "date": "2026-12-18", "text": "Rückzahlung", "belege": [b["beleg_id"]], "rows": [
+        json!({ "date": "2026-12-18", "text": "Rückzahlung", "leistungsdatum": "2026-12-18", "belege": [b["beleg_id"]], "rows": [
             { "konto": "1800", "side": "debit", "amount": "119.00" },
             { "konto": konto, "side": "credit", "amount": "100.00", "steuerschluessel": "VST_19" }] }),
     )

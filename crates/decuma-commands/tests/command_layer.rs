@@ -798,7 +798,8 @@ async fn an_integer_beyond_the_safe_range_is_refused() {
         let mut c = frei(json!(n));
         c.idempotency_key = Some("k".into());
         ok(h.exec.execute(c).await.unwrap_err());
-        ok(h.exec.dry_run(frei(json!(n))).await.unwrap_err());
+        let r = h.exec.dry_run(frei(json!(n))).await.unwrap();
+        assert_eq!(r["code"], "validation", "{r}");
         let r = h
             .exec
             .query(call(
