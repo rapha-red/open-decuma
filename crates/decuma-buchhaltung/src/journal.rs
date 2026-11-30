@@ -1186,10 +1186,14 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     }
     let tage: Vec<NaiveDate> = neu.zeilen.iter().filter_map(|z| z.meldedatum).collect();
     for (meldung, ticket) in festgeschrieben(ctx, &tage).await? {
+        let (en, de) = match ticket.as_str() {
+            "" => (String::new(), String::new()),
+            t => (format!(" with Transferticket {t}"), format!(" mit Transferticket {t}")),
+        };
         ctx.warn(
             "period_already_filed",
-            &format!("The day that decides the Meldezeitraum lies in {meldung}, already filed with Transferticket {ticket}; the Meldung now needs a Berichtigung."),
-            &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt mit Transferticket {ticket}; die Meldung braucht jetzt eine Berichtigung."),
+            &format!("The day that decides the Meldezeitraum lies in {meldung}, already filed{en}; the Meldung now needs a Berichtigung."),
+            &format!("Der maßgebliche Tag liegt in {meldung}, schon übermittelt{de}; die Meldung braucht jetzt eine Berichtigung."),
         );
     }
     ctx.emit(
@@ -1200,13 +1204,13 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
 }
 
 /// The festgeschriebenen Meldezeiträume (Filing 1: an accepted Übermittlung) that contain one of
-/// the days, with the Transferticket of their newest transmitted version.
+/// the days, with the Transferticket of their newest transmitted version (empty: recorded without one).
 pub(crate) async fn festgeschrieben(ctx: &mut Ctx, tage: &[NaiveDate]) -> Result<Vec<(String, String)>, Error> {
     if tage.is_empty() {
         return Ok(vec![]);
     }
     Ok(sqlx::query_as(
-        "select distinct on (u.meldung) u.meldung, e.transferticket
+        "select distinct on (u.meldung) u.meldung, coalesce(e.transferticket, '')
          from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
          join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
          where u.meldungsart = 'umsatzsteuer_voranmeldung'

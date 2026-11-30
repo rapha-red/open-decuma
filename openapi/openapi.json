@@ -571,6 +571,11 @@
             ],
             "default": null
           },
+          "paid_in_advance": {
+            "default": false,
+            "description": "With kein_beleg and a Kategorie whose tax the recipient owes (§ 13b UStG): the service was\npaid in advance, so the payment decides the period.",
+            "type": "boolean"
+          },
           "prepayment_for": {
             "anyOf": [
               {
@@ -589,6 +594,15 @@
             "type": [
               "string",
               "number",
+              "null"
+            ]
+          },
+          "supply_to": {
+            "default": null,
+            "description": "The same: the last day of the service instead; paid before it, the payment decides.",
+            "format": "date",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -22632,6 +22646,74 @@
         ],
         "type": "string"
       },
+      "IssuerAnswer": {
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "answered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "case_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuer": {
+            "description": "The issuer as the Beleg names it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question_id": {
+            "description": "The question it was given to: the id to revoke it by.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "question_id",
+          "case_id",
+          "answer",
+          "answered_at"
+        ],
+        "type": "object"
+      },
+      "IssuerAnswerId": {
+        "additionalProperties": false,
+        "properties": {
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id"
+        ],
+        "type": "object"
+      },
+      "IssuerAnswers": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/IssuerAnswer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
       "JahrMeldungBegonnen": {
         "properties": {
           "eingabeblatt": {
@@ -29951,6 +30033,13 @@
               "null"
             ]
           },
+          "unpaid_sections": {
+            "description": "Invoices that are here while their supply ends after the period, unpaid by its end: paid in\nthe period after all (link the bank line), the paid part counts in it.",
+            "items": {
+              "$ref": "#/components/schemas/UnpaidSection"
+            },
+            "type": "array"
+          },
           "version": {
             "format": "int32",
             "type": "integer"
@@ -30000,6 +30089,7 @@
           "rules",
           "open_cases",
           "open_bank_transactions",
+          "unpaid_sections",
           "versions",
           "deviations",
           "organkreis",
@@ -30073,6 +30163,11 @@
       "MeldungExternPayload": {
         "additionalProperties": false,
         "properties": {
+          "evidence": {
+            "default": "",
+            "description": "Without a Transferticket: what shows the filing and its values (the copy of the filing, the\nadviser's report, a statement of the Finanzamt).",
+            "type": "string"
+          },
           "log": {
             "default": null,
             "description": "SHA-256 hex of the portal's protocol stored through POST /v1/files.",
@@ -30085,6 +30180,8 @@
             "type": "string"
           },
           "transferticket": {
+            "default": "",
+            "description": "The Transferticket; without it `evidence` is needed.",
             "type": "string"
           },
           "transmitted_on": {
@@ -30102,7 +30199,6 @@
         "required": [
           "meldung",
           "transmitted_on",
-          "transferticket",
           "werte"
         ],
         "type": "object"
@@ -30341,7 +30437,11 @@
             "type": "string"
           },
           "transferticket": {
-            "type": "string"
+            "description": "Null: recorded as filed outside with another evidence.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "transmitted_on": {
             "format": "date",
@@ -30364,7 +30464,6 @@
         "required": [
           "version",
           "weg",
-          "transferticket",
           "transmitted_on",
           "state",
           "werte"
@@ -43338,6 +43437,51 @@
         ],
         "type": "object"
       },
+      "UnpaidSection": {
+        "description": "An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,\nwith no payment recorded in or before it.",
+        "properties": {
+          "date": {
+            "description": "The invoice date.",
+            "format": "date",
+            "type": "string"
+          },
+          "invoice_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open_item_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "remainder": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "supply_to": {
+            "description": "The last day of the supply or section.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "open_item_id",
+          "text",
+          "date",
+          "remainder"
+        ],
+        "type": "object"
+      },
       "UnsupportedCase": {
         "properties": {
           "key": {
@@ -52910,7 +53054,7 @@
             "cookie": []
           }
         ],
-        "summary": "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.",
+        "summary": "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.",
         "tags": [
           "bank_transaction"
         ],
@@ -62125,7 +62269,7 @@
             "cookie": []
           }
         ],
-        "summary": "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.",
+        "summary": "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket (or, without it, the evidence of the filing), the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.",
         "tags": [
           "filing"
         ],
@@ -66071,6 +66215,103 @@
         "summary": "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step.",
         "tags": [
           "invoice_receipt"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/issuer_answer.revoke": {
+      "post": {
+        "operationId": "issuer_answer.revoke",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/IssuerAnswerId"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuerAnswerId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays.",
+        "tags": [
+          "issuer_answer"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
@@ -71480,7 +71721,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.",
+        "summary": "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company.",
         "tags": [
           "organkreis"
         ],
@@ -71868,7 +72109,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider.",
+        "summary": "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out.",
         "tags": [
           "payment_provider"
         ],
@@ -71965,7 +72206,7 @@
             "cookie": []
           }
         ],
-        "summary": "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused.",
+        "summary": "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back.",
         "tags": [
           "payment_provider"
         ],
@@ -89699,6 +89940,89 @@
         "summary": "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
         "tags": [
           "invoice_receipt"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/issuer_answer.list": {
+      "post": {
+        "operationId": "issuer_answer.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuerAnswers"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included.",
+        "tags": [
+          "issuer_answer"
         ],
         "x-decuma": {
           "approvalClass": null,

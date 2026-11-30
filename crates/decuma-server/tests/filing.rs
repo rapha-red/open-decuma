@@ -902,6 +902,22 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
         .map(|a| a["kennzahl"].as_str().unwrap())
         .collect();
     assert_eq!(abw, ["81", "83"]);
+    // Without a Transferticket another evidence is needed, and enough (kb steuerzahlungen-und-
+    // vorauszahlungen.md, "Erstattung oder Zahlung zu einer außerhalb des Programms abgegebenen
+    // Anmeldung").
+    let mut ohne = json!({ "meldung": "ustva-2026-02", "transmitted_on": "2026-03-09", "werte": { "83": "0.00" } });
+    let (st, e) = i.cmd(&t, &m, "filing.record_external", ohne.clone()).await;
+    assert!(
+        st == 422 && e["next_step"].as_str().unwrap().contains("Nachweis"),
+        "{e}"
+    );
+    ohne["evidence"] = json!("Kopie der Anmeldung");
+    i.ok(&t, &m, "filing.record_external", ohne).await;
+    let feb = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
+    assert!(
+        feb["versions"][0]["weg"] == "extern" && feb["versions"][0]["transferticket"].is_null(),
+        "{feb}"
+    );
     // #153: the filed period is erledigt in frist.list, without the consequence; April is not.
     let f = i.q(&t, &m, "frist.list", json!({ "year": 2026 })).await;
     let lage = |k: &str| {

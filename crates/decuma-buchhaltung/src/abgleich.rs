@@ -2215,6 +2215,13 @@ pub struct KlaerenPayload {
     /// the same Vorgang later moves its tax share to the Vorsteuer.
     #[serde(default)]
     pub prepayment_for: Option<crate::anzahlung::PrepaymentFor>,
+    /// With kein_beleg and a Kategorie whose tax the recipient owes (§ 13b UStG): the service was
+    /// paid in advance, so the payment decides the period.
+    #[serde(default)]
+    pub paid_in_advance: bool,
+    /// The same: the last day of the service instead; paid before it, the payment decides.
+    #[serde(default)]
+    pub supply_to: Option<NaiveDate>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2232,7 +2239,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
-    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
+    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;
@@ -2315,6 +2322,27 @@ impl Command for Klaeren {
                         ),
                     ));
                 }
+                let paid_in_advance = p.paid_in_advance || p.supply_to.is_some_and(|d| u.buchungstag < d);
+                if !paid_in_advance && p.supply_to.is_none() {
+                    let (_, keys) = regeln::schluessel(ctx, u.buchungstag).await?;
+                    let owed = k.into_iter().flat_map(|k| k.steuerschluessel.values()).any(|s| {
+                        keys.iter().any(|r| {
+                            &r.schluessel == s
+                                && r.anzahlung_bei_zahlung
+                                && r.richtung == "eingang"
+                                && r.steuer_schuldet.as_deref() == Some("empfaenger")
+                        })
+                    });
+                    if owed {
+                        return Err(validation(
+                            "you owe the tax of this service (§ 13b UStG); without an invoice its period depends on whether it was paid in advance",
+                            "Die Steuer für diese Leistung schuldest du (§ 13b UStG); ohne Rechnung hängt der Zeitraum davon ab, ob sie im Voraus bezahlt wurde.",
+                        )
+                        .next("Confirm paid_in_advance (retry_payload), or give supply_to, the last day of the service.")
+                        .next_de("Bestätige, dass im Voraus bezahlt wurde, oder gib den letzten Tag der Leistung an.")
+                        .retry(json!({ "paid_in_advance": true })));
+                    }
+                }
                 let e = Erfassung {
                     auf_berichtigung_warten: false,
                     berichtigung_zugang: None,
@@ -2329,7 +2357,7 @@ impl Command for Klaeren {
                     betrieb_id: None,
                     belegdaten: BelegdatenEingabe {
                         belegdatum: Some(u.buchungstag),
-                        leistungsdatum: Some(u.buchungstag),
+                        leistungsdatum: p.supply_to.or(Some(u.buchungstag)),
                         zeilen: vec![ZeileErfassung {
                             kategorie: Some(kategorie),
                             brutto: Some(u.betrag.abs()),
@@ -2349,6 +2377,7 @@ impl Command for Klaeren {
                     gesellschafter_id: None,
                     erstattet: None,
                     prepaid_period: None,
+                    paid_in_advance,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
             }

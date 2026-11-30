@@ -106,8 +106,10 @@ class AbgleichKlaerenPayload(TypedDict):
     bank_transaction_id: str
     category: NotRequired[str | None]
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
+    paid_in_advance: NotRequired[bool]
     prepayment_for: NotRequired[PrepaymentFor | None]
     steuersatz: NotRequired[Decimal | str | None]
+    supply_to: NotRequired[str | None]
 
 
 class AbgleichZugeordnet(TypedDict):
@@ -4444,6 +4446,23 @@ class Installation(TypedDict):
     registrierung: Registrierung
 
 
+class IssuerAnswer(TypedDict):
+    answer: str
+    answered_at: str
+    case_id: str
+    issuer: NotRequired[str | None]
+    question_id: str
+    revoked_at: NotRequired[str | None]
+
+
+class IssuerAnswerId(TypedDict):
+    question_id: str
+
+
+class IssuerAnswers(TypedDict):
+    rows: list[IssuerAnswer]
+
+
 class JahrMeldungBegonnen(TypedDict):
     eingabeblatt: list[JahrMeldungBlattzeile]
     uebermittlung_id: str
@@ -5919,6 +5938,7 @@ class Meldung(TypedDict):
     stand_hash: str
     state: str
     steuernummer: NotRequired[str | None]
+    unpaid_sections: list[UnpaidSection]
     version: int
     versions: list[MeldungVersion]
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
@@ -5943,9 +5963,10 @@ class MeldungBlattzeile(TypedDict):
 
 
 class MeldungExternPayload(TypedDict):
+    evidence: NotRequired[str]
     log: NotRequired[str | None]
     meldung: str
-    transferticket: str
+    transferticket: NotRequired[str]
     transmitted_on: str
     werte: dict[str, str]
 
@@ -6010,7 +6031,7 @@ class MeldungVermerkt(TypedDict):
 class MeldungVersion(TypedDict):
     log: NotRequired[str | None]
     state: str
-    transferticket: str
+    transferticket: NotRequired[str | None]
     transmitted_on: str
     version: int
     weg: str
@@ -8605,6 +8626,16 @@ class UmstiegZuruecknehmenPayload(TypedDict):
     umstieg_id: str
 
 
+class UnpaidSection(TypedDict):
+    "An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,\nwith no payment recorded in or before it."
+    date: str
+    invoice_number: NotRequired[str | None]
+    open_item_id: str
+    remainder: Decimal | str
+    supply_to: NotRequired[str | None]
+    text: str
+
+
 class UnsupportedCase(TypedDict):
     key: str
     kind: str
@@ -10151,6 +10182,8 @@ InvoiceDetailsSetSenderIdentityPayload = BankUndSteuerSetzen
 InvoiceDetailsSetSenderIdentityOutput = Rechnungsangaben
 InvoiceReceiptConfirmPayload = BestaetigenPayload
 InvoiceReceiptConfirmOutput = Bestaetigt
+IssuerAnswerRevokePayload = IssuerAnswerId
+IssuerAnswerRevokeOutput = IssuerAnswerId
 JahresabschlussPreparePayload = AbschlussJahrPayload
 JahresabschlussPrepareOutput = Gespeichert
 JahresabschlussRecordDisclosurePayload = OffenlegungPayload
@@ -10664,6 +10697,8 @@ InvoiceDetailsGetPayload = BetriebPayload
 InvoiceDetailsGetOutput = Rechnungsangaben
 InvoiceReceiptPendingPayload = Leer
 InvoiceReceiptPendingOutput = OffeneListe
+IssuerAnswerListPayload = Leer
+IssuerAnswerListOutput = IssuerAnswers
 JahresabschlussGetPayload = LesenPayload
 JahresabschlussGetOutput = JahresabschlussAusgabe
 JournalListPayload = Listenabfrage
@@ -11041,7 +11076,7 @@ class Methods:
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
-        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person."
+        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person."
         return self.command("bank_transaction.clarify", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_decide_held_back(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
@@ -11421,7 +11456,7 @@ class Methods:
         return self.command("filing.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_record_external(self, payload: MeldungExternPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Extern:
-        "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
+        "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket (or, without it, the evidence of the filing), the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values."
         return self.command("filing.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_release(self, payload: MeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungFreigegeben:
@@ -11587,6 +11622,10 @@ class Methods:
     def invoice_receipt_confirm(self, payload: BestaetigenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bestaetigt:
         "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
         return self.command("invoice_receipt.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def issuer_answer_revoke(self, payload: IssuerAnswerId, *, idempotency_key: str | None = None, rationale: str | None = None) -> IssuerAnswerId:
+        "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays."
+        return self.command("issuer_answer.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def jahresabschluss_prepare(self, payload: AbschlussJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gespeichert:
         "Store the Jahresabschluss of a Wirtschaftsjahr as a state: values, hash, state of the books, rule data versions. Refused while a closing entry is neither posted nor declined, and above the small size class; an open check blocks nothing here."
@@ -11809,7 +11848,7 @@ class Methods:
         return self.command("opening_ebilanz.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def organkreis_answer(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> OrgankreisAntwort:
-        "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
+        "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company."
         return self.command("organkreis.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def ownership_transfer(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebertragen:
@@ -11825,11 +11864,11 @@ class Methods:
         return self.command("payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_create(self, payload: ProviderNew, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider."
+        "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out."
         return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_set_receipt_method(self, payload: MethodPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused."
+        "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back."
         return self.command("payment_provider.set_receipt_method", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
@@ -12623,6 +12662,10 @@ class Methods:
     def invoice_receipt_pending(self, payload: Leer | None = None) -> OffeneListe:
         "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm."
         return self.query("invoice_receipt.pending", payload)
+
+    def issuer_answer_list(self, payload: Leer | None = None) -> IssuerAnswers:
+        "The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included."
+        return self.query("issuer_answer.list", payload)
 
     def jahresabschluss_get(self, payload: LesenPayload) -> JahresabschlussAusgabe:
         "Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf."

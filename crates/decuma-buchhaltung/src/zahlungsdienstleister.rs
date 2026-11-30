@@ -161,7 +161,7 @@ pub fn receipt_day(
             format!("which day counts as the receipt of a payment through {provider} under Istversteuerung is not chosen yet: the customer's payment, the available balance or the bank credit"),
             format!("Welcher Tag bei Istversteuerung als Vereinnahmung einer Zahlung über {provider} gilt, ist noch nicht festgelegt: die Zahlung des Kunden, das verfügbare Guthaben oder die Gutschrift auf dem Bankkonto."),
         )
-        .next("That depends on your case. Decuma does not decide it. Choose the method once for this provider (payment_provider.set_receipt_method, or answer the Rückfrage); it applies to every payout of the provider.")
+        .next("That depends on your case. Decuma does not decide it. A person chooses the method once for this provider in the app (payment_provider.set_receipt_method, or the Rückfrage); it applies to every payout of the provider.")
         .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Lege die Methode einmal für diesen Zahlungsdienstleister fest; sie gilt für jede seiner Auszahlungen.")),
         (true, Some(m)) => Err(validation(
             format!("with the method {} the day of receipt comes from the report of {provider}, not from the bank credit", m.as_str()),
@@ -171,6 +171,12 @@ pub fn receipt_day(
         .next_de("Trag jede Zahlung mit ihrem Tag aus dem Bericht ein und ordne dann die Gutschrift dieser Zahlung zu.")),
     }
 }
+
+/// Why no program chooses the method, over any of the ways to it.
+const ELECTION: (&str, &str) = (
+    "the method is chosen once for every payout of the provider and is not taken back",
+    "die Methode gilt für jede Auszahlung des Zahlungsdienstleisters und wird nicht zurückgenommen.",
+);
 
 /// Sets the method of a provider once (one method per provider, applied uniformly) and settles
 /// every open Rückfrage asking for it.
@@ -185,6 +191,21 @@ async fn methode_setzen(ctx: &mut Ctx, id: Uuid, m: ReceiptMethod) -> Result<Pay
                 .next_de("Eine Änderung der Methode wird hier nicht übernommen; das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         None => {}
+    }
+    if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+        return Err(Error::new(
+            Code::NeedsHuman,
+            format!(
+                "choosing the receipt method needs a person of the Mandant: {}",
+                ELECTION.0
+            ),
+        )
+        .de(format!(
+            "Die Methode der Vereinnahmung wählt ein Mensch des Mandanten: {}",
+            ELECTION.1
+        ))
+        .next("A person chooses it in the app; create the provider without receipt_method.")
+        .next_de("Ein Mensch wählt sie in der App; leg den Zahlungsdienstleister ohne Methode an."));
     }
     sqlx::query("update zahlungsdienstleister set vereinnahmung = $2, vereinnahmung_seit = $3 where id = $1")
         .bind(id)
@@ -347,7 +368,7 @@ pub struct Create;
 
 impl Command for Create {
     const NAME: &'static str = "payment_provider.create";
-    const DESCRIPTION: &'static str = "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider.";
+    const DESCRIPTION: &'static str = "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ProviderNew;
     type Output = PaymentProvider;
@@ -388,7 +409,9 @@ pub struct SetReceiptMethod;
 
 impl Command for SetReceiptMethod {
     const NAME: &'static str = "payment_provider.set_receipt_method";
-    const DESCRIPTION: &'static str = "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused.";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(ELECTION);
+    const DESCRIPTION: &'static str = "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = MethodPayload;
     type Output = PaymentProvider;
@@ -501,8 +524,8 @@ impl Command for MarkPayout {
                         "payment_provider_id": pr.payment_provider_id,
                         "betrag": u.betrag.to_string(),
                         "zeile": format!("Auszahlung von {} {} vom {}", pr.name, DE.eur(u.betrag), DE.tag(u.buchungstag)),
-                        "frage_de": format!("Welcher Tag gilt bei Zahlungen über {} als Vereinnahmung? Das hängt von deinem Fall ab; die Wahl gilt für jede Auszahlung von {}.", pr.name, pr.name),
-                        "frage_en": format!("Which day counts as the receipt of payments through {}? That depends on your case; the choice applies to every payout of {}.", pr.name, pr.name),
+                        "frage_de": format!("Welcher Tag gilt bei Zahlungen über {} als Vereinnahmung? Das hängt von deinem Fall ab; die Wahl gilt für jede Auszahlung von {}. Zeitlich liegt die Zahlung des Kunden zuerst, die Gutschrift auf dem Bankkonto zuletzt.", pr.name, pr.name),
+                        "frage_en": format!("Which day counts as the receipt of payments through {}? That depends on your case; the choice applies to every payout of {}. In time order the customer's payment comes first and the bank credit last.", pr.name, pr.name),
                     }),
                 )
                 .await?,

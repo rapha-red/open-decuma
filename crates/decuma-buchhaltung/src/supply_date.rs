@@ -110,6 +110,55 @@ impl Question {
     }
 }
 
+/// What a person said about Belege of an issuer that name no time of the supply and whose tax the
+/// recipient owes (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rechnung ohne
+/// Leistungszeitpunkt" and "Guthaben und Gutschein"; § 3 Abs. 13 to 15, § 13b Abs. 1, 2, 4 UStG).
+/// It holds for the issuer's later Belege of that kind until a person revokes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IssuerAnswer {
+    /// Paid in advance or supplied in the month of the invoice, so not before the month preceding it.
+    SuppliedInInvoiceMonth,
+    /// Credit for the issuer's own services at one rate, not refundable at any time: the purchase
+    /// is taxed, its use is not.
+    PrepaidOwnServices,
+    /// Credit usable for other providers, rates or goods, or refundable at any time: nothing at the
+    /// purchase; the use is the supply, its overview the Beleg.
+    PrepaidOther,
+}
+
+impl IssuerAnswer {
+    pub const ALL: [IssuerAnswer; 3] = [
+        Self::SuppliedInInvoiceMonth,
+        Self::PrepaidOwnServices,
+        Self::PrepaidOther,
+    ];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::SuppliedInInvoiceMonth => "supplied_in_invoice_month",
+            Self::PrepaidOwnServices => "prepaid_own_services",
+            Self::PrepaidOther => "prepaid_other",
+        }
+    }
+
+    pub fn of(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.code() == code)
+    }
+
+    /// The day the supply counts with; none: the Beleg itself is no supply. Credit counts with the
+    /// last day of the month it was credited in (`credited`, else the invoice date): a payment in
+    /// that month then counts as one before the supply and the invoice up to the following month,
+    /// which gives the earlier of both (ustva-rc-guthaben-001, -004), the period and the rate month
+    /// staying those of the day itself.
+    pub fn day(self, invoice: NaiveDate, credited: Option<NaiveDate>) -> Option<NaiveDate> {
+        match self {
+            Self::SuppliedInInvoiceMonth => Some(invoice),
+            Self::PrepaidOwnServices => month_end(&credited.unwrap_or(invoice).format("%Y-%m").to_string()),
+            Self::PrepaidOther => None,
+        }
+    }
+}
+
 /// Paid before a supply that falls in a later month (a ticket bought ahead, a receipt paid before
 /// the pick-up): whether the Vorsteuer counts with payment and Beleg or with the supply is open at
 /// the source, so the person chooses (kb rule 6; never decided by the product).

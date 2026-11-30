@@ -4,7 +4,7 @@
 //! network. Needs DECUMA_DEV_POSTGRES_URL.
 
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use decuma_arbeit::webhook::Netz;
@@ -17,34 +17,9 @@ use decuma_store::DevDatabase;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
+use crate::common::server_log;
+
 const PASSWORT: &str = "Muster-Passwort-4711";
-
-static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
-
-struct Buf(Arc<Mutex<Vec<u8>>>);
-impl std::io::Write for Buf {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(b);
-        Ok(b.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-fn server_log() -> Arc<Mutex<Vec<u8>>> {
-    LOG.get_or_init(|| {
-        let buf = Arc::new(Mutex::new(Vec::new()));
-        let b = buf.clone();
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(move || Buf(b.clone()))
-            .try_init()
-            .ok();
-        buf
-    })
-    .clone()
-}
 
 /// Names the tests resolve without the network.
 type Namen = Arc<Mutex<std::collections::HashMap<String, std::net::IpAddr>>>;
@@ -4161,6 +4136,13 @@ async fn the_decision_port_proposes_a_kategorie_for_a_debit_without_beleg() {
     assert_eq!(v["questions"][0]["kind"], "bankumsatz_ohne_beleg");
     assert_eq!(i.entscheidung.gefragt().len(), 3, "three debits, three decisions");
     let mut db = i.admin().await;
+    // Nor is a Command issued for it: a credit stays open, so it would be one per import for good.
+    let n: i64 =
+        sqlx::query_scalar("select count(*) from command_log where command = 'bank_transaction.propose_category'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(n, 3);
     let verbrauch: Vec<Value> =
         sqlx::query_scalar("select payload from event where type = 'decision.usage' order by seq")
             .fetch_all(&mut db)

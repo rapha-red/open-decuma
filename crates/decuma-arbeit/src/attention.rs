@@ -222,19 +222,17 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
         let mut i = match z.aktion.code.as_str() {
             // Its period still runs: nothing to do yet but to know the day.
             _ if !ende => item(AttentionKind::Frist, String::new(), lesen, p.clone()),
-            "freigeben" | "berichtigen" => {
-                item(
-                    AttentionKind::Release,
-                    String::new(),
-                    if zm {
-                        "zusammenfassende_meldung.release"
-                    } else {
-                        "filing.release"
-                    },
-                    None,
-                )
-                .person(freigabe_grund(sp, lesen))
-            }
+            "freigeben" | "berichtigen" => item(
+                AttentionKind::Release,
+                String::new(),
+                if zm {
+                    "zusammenfassende_meldung.release"
+                } else {
+                    "filing.release"
+                },
+                None,
+            )
+            .person(freigabe_grund(sp, lesen)),
             "uebermitteln" if !zm => item(AttentionKind::Filing, String::new(), "filing.transmit", p.clone()),
             "vorgaenge_klaeren" => item(
                 AttentionKind::Filing,
@@ -248,11 +246,13 @@ async fn meldungen(ctx: &mut Ctx, horizont: NaiveDate, items: &mut Vec<Item>) ->
                 "bank_transaction.list",
                 Some(json!({ "filter": { "state": ["offen"] } })),
             ),
-            "organkreis_beantworten" => item(AttentionKind::Filing, String::new(), "organkreis.answer", None).person(t(
-                sp,
-                "Whether the Unternehmen belongs to an Organkreis is the person's answer; ask them, then record it.",
-                "Ob das Unternehmen zu einem Organkreis gehört, beantwortet die Person; frag sie und erfasse dann die Antwort.",
-            )),
+            "organkreis_beantworten" => {
+                item(AttentionKind::Filing, String::new(), "organkreis.answer", None).person(t(
+                    sp,
+                    "Whether the Unternehmen belongs to an Organkreis is answered by the person in the app.",
+                    "Ob das Unternehmen zu einem Organkreis gehört, beantwortet die Person in der App.",
+                ))
+            }
             "steuernummer_fehlt" => item(AttentionKind::Filing, String::new(), "master_data.set", None),
             _ => item(AttentionKind::Filing, String::new(), lesen, p.clone()),
         };
