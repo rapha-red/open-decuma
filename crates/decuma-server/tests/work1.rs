@@ -675,12 +675,15 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
         .await;
     assert_eq!(s, 404, "a Meldung that does not exist");
     i.zustellen().await;
-    let an_inhaber: Vec<_> = i
-        .post_an("frei@example.com")
-        .into_iter()
-        .filter(|n| n.betreff.contains("Freigabe"))
-        .collect();
-    assert_eq!(an_inhaber.len(), 1, "once per Meldung and person");
+    let n = i
+        .q(
+            &t,
+            &m,
+            "notification.list",
+            json!({ "filter": { "occasion": ["freigabe_angefragt"] } }),
+        )
+        .await;
+    assert_eq!(n["total"], 1, "once per Meldung and person: {n}");
     // With the capability the member passes the mark (and reaches the handler).
     let r = i
         .ok(
@@ -4222,11 +4225,15 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     let wl = i.q(&t, &m, "webhook.list", json!({})).await;
     assert_eq!(wl[0]["paused_reason"], "fehler", "{wl}");
     i.zustellen().await;
-    assert!(
-        i.post_an("hook@example.com")
-            .iter()
-            .any(|n| n.betreff.contains("pausiert"))
-    );
+    let n = i
+        .q(
+            &t,
+            &m,
+            "notification.list",
+            json!({ "filter": { "occasion": ["webhook_pausiert"] } }),
+        )
+        .await;
+    assert_eq!(n["total"], 1, "{n}");
     let ev = i
         .q(
             &t,
