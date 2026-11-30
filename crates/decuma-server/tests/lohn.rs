@@ -3781,7 +3781,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
         .unwrap();
     eintrag(
         "rule.roll_back",
-        json!({ "kind": "human" }),
+        json!({ "kind": "human", "account_id": decuma_core::Uuid::nil() }),
         json!({ "rule_id": andere }),
         json!({ "rollback_id": decuma_core::Uuid::new_v4(), "rationale": "x", "count": 0, "brutto": "0.00", "cases": [],
             "uebersprungen": [{ "buchung_id": lohn_buchung, "reason": "folgeregel" }, { "buchung_id": frei, "reason": "folgeregel" }] }),
@@ -3810,7 +3810,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     let rollback = decuma_core::Uuid::new_v4();
     eintrag(
         "rule.roll_back",
-        json!({ "kind": "human" }),
+        json!({ "kind": "human", "account_id": decuma_core::Uuid::nil() }),
         json!({ "rule_id": andere }),
         json!({ "rollback_id": rollback, "rationale": "x", "count": 2, "brutto": "0.00", "uebersprungen": [],
             "cases": [lohn_fall, fall] }),
