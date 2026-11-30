@@ -1639,6 +1639,30 @@ mod tests {
         );
     }
 
+    /// The original amount, its currency and the rate of a card payment abroad.
+    #[test]
+    fn csv_original_amount() {
+        let mut p = crate::bank::beispiel();
+        let kopf =
+            "Buchungstag;Valuta;Name;IBAN;Verwendungszweck;Betrag;Saldo;Bankreferenz;Hinweis;Ursprung;Waehrung;Kurs";
+        p.ueberschriften = Some(kopf.split(';').map(String::from).collect());
+        p.spalten.original_amount = Some(10);
+        assert!(p.pruefen().is_err());
+        p.spalten.original_currency = Some(11);
+        p.spalten.original_rate = Some(12);
+        assert!(p.pruefen().is_ok());
+        let datei = format!(
+            "{kopf}\n15.01.2026;14.01.2026;A;;x;1,00;1,00;R;;-1,15;USD;1,1502\n16.01.2026;;B;;y;1,00;2,00;S;;;;\n"
+        );
+        let a = csv(datei.as_bytes(), &p).unwrap();
+        let o = a.zeilen[0].original.clone().unwrap();
+        assert_eq!(
+            (o.amount, o.currency.as_str(), o.exchange_rate),
+            ("1.15".parse().unwrap(), "USD", "1.1502".parse().ok())
+        );
+        assert!(a.zeilen[1].original.is_none());
+    }
+
     /// Every date format reads 31 January 2026 in its own notation; an unknown one names the others.
     #[test]
     fn date_formats_are_data() {

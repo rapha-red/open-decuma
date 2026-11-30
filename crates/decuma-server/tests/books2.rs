@@ -570,6 +570,45 @@ async fn one_item_claimed_by_several_lines_is_no_match() {
     i.ende().await;
 }
 
+/// op-waehrung-021: an invoice of 100.00 USD captured in euro (89.27 at the rate of October) takes
+/// its currency later only when the amounts give the booked euro; then the card payment of 91.50
+/// leaves an exchange difference.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_euro_capture_takes_the_currency_of_its_invoice() {
+    let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("waehrung@example.com", "juristische_person", "ist", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let (_, e) = i
+        .erfassen(
+            &t,
+            &m,
+            "FW-1",
+            "2026-10-15",
+            "software_eu",
+            "89.27",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-11-05", "-91.50", "Aussteller FW-1", "Abo")])
+        .await;
+    let link = json!({ "bank_transaction_id": u[0], "posten": [e["buchung_id"]], "difference": "kursdifferenz" });
+    let (s, r) = i.cmd(&t, &m, "bank_transaction.assign", link.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    assert_eq!(r["next_command"], "buchung.add_currency", "{r}");
+    let add = |amount: &str| json!({ "buchung_id": e["buchung_id"], "currency": "USD", "month": "2026-10", "rows": [{ "netto": amount }] });
+    let (s, r) = i.cmd(&t, &m, "buchung.add_currency", add("102.50")).await;
+    assert_eq!(s, 422, "{r}");
+    i.ok(&t, &m, "buchung.add_currency", add("100.00")).await;
+    let r = i.ok(&t, &m, "bank_transaction.assign", link).await;
+    assert_eq!(r["difference"]["amount"], "2.23", "{r}");
+    assert_eq!(i.posten(&t, &m, &e["buchung_id"]).await["state"], "ausgeglichen");
+    i.ende().await;
+}
+
 /// A Bankumsatz after a booked Beleg settles the Offener Posten and books nothing twice (the bank
 /// Konto equals the statement); a Bankumsatz for a payment recorded by hand is linked to it with
 /// `payment_already_recorded`.
