@@ -239,8 +239,8 @@ impl Command for BefehlPruefen {
                     match crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry)
                         .await
                         .and_then(|d| match d {
-                            crate::Decision::AskHuman => Err(crate::needs_confirmation(entry, &call.payload)),
-                            crate::Decision::Allow => Ok(()),
+                            crate::Geprueft::Fragen => Err(crate::needs_confirmation(entry, &call.payload)),
+                            crate::Geprueft::Frei | crate::Geprueft::Wiederholung(_) => Ok(()),
                         }) {
                         Ok(()) if !sichtbar.contains(&entry.name) => Err(Error::new(
                             Code::NotAllowed,
