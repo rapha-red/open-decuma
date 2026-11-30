@@ -15,7 +15,7 @@ STEP_LOGS=${STEP_LOGS:-$(mktemp -d)}
 mkdir -p "$STEP_LOGS"
 
 STEP_SKIP='[1-9][0-9]* skipped \((oracle|validator) not configured\)|oracle: SETUP|skipped: oracle not configured'
-STEP_SKIP_NOTED='skipped \(needs (Hersteller-ID|ERiC 45)\)'
+STEP_SKIP_NOTED='skipped \(needs Hersteller-ID\)|(^|[^0-9])[1-9][0-9]* skipped \(needs ERiC 45\)'
 
 step_summary() {
   # nextest, cargo test (summed), the case runners, Playwright.

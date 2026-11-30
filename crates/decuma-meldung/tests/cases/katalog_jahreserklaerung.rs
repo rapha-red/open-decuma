@@ -3159,7 +3159,8 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
             let datei = crate::wurzel().join("target/orakel/ja-ebilanz-020.xml");
             let stichtag = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
             std::fs::create_dir_all(datei.parent().unwrap()).map_err(|x| x.to_string())?;
-            std::fs::write(&datei, huelle_zum(&xml.replace(&st13(), &st13_eb()), stichtag)).map_err(|x| x.to_string())?;
+            std::fs::write(&datei, huelle_zum(&xml.replace(&st13(), &st13_eb()), stichtag))
+                .map_err(|x| x.to_string())?;
             let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/eric-pruefen.sh"))
                 .env("DECUMA_HEUTE", "2027-04-15")
                 .arg(&datei)
@@ -3175,6 +3176,24 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         // The count of the Mussfelder the writer takes care of, by module and report part, and that the file
         // holds each GCD one; UKV and MicroBilG are not built.
         "ja-ebilanz-054" => {
+            // Only a Sonderbilanz gives these two a value (onlyPermittedForSoBil_ErgBil, Leitfaden B.17): NIL here,
+            // and no Konto leads to them.
+            for n in ["bs.ass.currAss.receiv.colEntity", "bs.eqLiab.liab.colEntity"] {
+                if !xml.contains(&format!(
+                    r#"<de-gaap-ci:{n} contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>"#
+                )) {
+                    diff.push(format!("{n} not NIL"));
+                }
+                for kr in ["skr04", "skr03"] {
+                    let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
+                    let z = decuma_erklaerung::ebilanz::regeldaten(&alle, kr)
+                        .ok_or("rule data")?
+                        .zuordnung;
+                    if z.iter().any(|z| z.soll == n || z.haben == n) {
+                        diff.push(format!("{kr}: a Konto leads to {n}"));
+                    }
+                }
+            }
             use decuma_erklaerung::ebilanz_xbrl::GCD_MUSS;
             if e["gcd_mussfelder"].as_integer() != Some(GCD_MUSS.len() as i64) {
                 diff.push(format!("GCD: {}", GCD_MUSS.len()));
@@ -3955,7 +3974,8 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         "ja-ebilanz-005" | "ja-ebilanz-006" | "ja-ebilanz-012" | "ja-ebilanz-013" | "ja-ebilanz-014"
         | "ja-ebilanz-015" | "ja-ebilanz-016" | "ja-ebilanz-017" | "ja-ebilanz-019" | "ja-ebilanz-020"
         | "ja-ebilanz-021" | "ja-ebilanz-022" | "ja-ebilanz-023" | "ja-ebilanz-024" | "ja-ebilanz-025"
-        | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" | "ja-ebilanz-054" => {
+        | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030"
+        | "ja-ebilanz-054" => {
             return xbrl_fall(r, id, g, e);
         }
         "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" | "ja-ebilanz-053" => {
