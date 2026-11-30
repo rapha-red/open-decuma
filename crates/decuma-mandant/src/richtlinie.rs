@@ -496,6 +496,40 @@ pub fn nennt(v: &serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid,
     !verborgen.is_empty() && uuids(v, &mut |i| verborgen.contains_key(&i))
 }
 
+/// Whether the payload of a Command a Regel, confirmation or log entry names is payroll: of a
+/// payroll Command, or naming a hidden payroll row.
+pub fn lohnvorlage(
+    command: &str,
+    payload: &serde_json::Value,
+    verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>,
+) -> bool {
+    ist_lohn(command) || nennt(payload, verborgen)
+}
+
+/// A stored payload or result without the payroll templates in it (`{command, payload}` anywhere,
+/// see [`lohnvorlage`]), unless the Actor of the context has "Sieht Lohn".
+pub async fn ohne_lohnvorlagen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<serde_json::Value, Error> {
+    fn leeren(v: &mut serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) {
+        match v {
+            serde_json::Value::Array(a) => a.iter_mut().for_each(|x| leeren(x, verborgen)),
+            serde_json::Value::Object(o) => {
+                if let (Some(c), Some(p)) = (o.get("command").and_then(|c| c.as_str()), o.get("payload"))
+                    && lohnvorlage(c, p, verborgen)
+                {
+                    o.insert("payload".into(), serde_json::Value::Null);
+                }
+                o.values_mut().for_each(|x| leeren(x, verborgen));
+            }
+            _ => {}
+        }
+    }
+    if !sieht_lohn(ctx).await? {
+        let verborgen = lohn_verborgen(ctx).await?;
+        leeren(&mut v, &verborgen);
+    }
+    Ok(v)
+}
+
 /// For a team member without "Sieht Lohn": a payload naming a hidden payroll row (any id in it)
 /// is refused as `not_found`, as its read is; every Command taking a Buchung, Beleg or
 /// Bankumsatz by id passes here (step 4 of the executor).

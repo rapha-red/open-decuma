@@ -1558,6 +1558,8 @@ impl Command for ErneutAnwenden {
                 .next("Switch the Regel on (rule.activate), then apply it again.")
                 .next_de("Regel fortsetzen"));
         }
+        // As switching it on: the Regel acts with its owner's rights.
+        regel::im_rahmen(ctx, &r.regel).await?;
         let rn = ruecknahmen(ctx, p.regel_id, Some(p.ruecknahme_id))
             .await?
             .pop()
