@@ -253,7 +253,30 @@ Restore into a new installation whose roles and empty database exist: `pg_restor
 
 ## Filing without ERiC
 
-The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`filing.transmit` with `weg: "von_hand"`, then `filing.mark_as_transmitted`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
+The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`filing.transmit` with `weg: "von_hand"`, then `filing.mark_as_transmitted`).
+
+## Filing with ERiC and the own certificate
+
+Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you can get:
+
+1. **Your own Hersteller-ID.** Register as a software developer with ELSTER (<https://www.elster.de/eportal/infoseite/entwickler>). The number is yours: the project has none to share, and test transmissions need it too.
+2. **The library.** Accept its licence in the developer area and download the Linux x86_64 package there. Unpack it outside every repository and image, owned by root and readable by the service user. Never use a beta. Keep at least the minimum release the tax administration names (43 since 27 April 2026); check the developer area regularly, every April the minimum rises.
+
+| Variable | Meaning |
+|---|---|
+| `DECUMA_FLAGS` | add `eric` |
+| `DECUMA_ERIC_HOME` | absolute path of the directory that holds `lib/libericapi.so` |
+| `DECUMA_ELSTER_HERSTELLER_ID` | your number, five digits; a secret of the operator (environment or secret file, never in a repository) |
+| `DECUMA_ERIC_MODE` | `test` (default: every transmission carries the Testmerker and is deleted on arrival, nothing is filed) or `live` |
+| `DECUMA_ERIC_NOTICE_URL` | where you publish the privacy notice and the DSGVO letter of the tax administration from the licence; nobody can store a certificate before it is set |
+| `DECUMA_ERIC_WORKER` | absolute path of `decuma-eric-worker` (default: next to `decuma`; the image has it) |
+| `DECUMA_SECRET_KEY` | required: it encrypts the certificates and PINs |
+
+In a container mount the library read-only (`-v /opt/eric:/opt/eric:ro`). The worker needs an outgoing connection to `datenannahme.elster.de:443` in `send` only; `unshare`, a container or a separate user around it is yours to add. During a call the library logs into a private temporary directory (`TMPDIR` of the server; a tmpfs is best) that is removed right after; a server killed together with its worker can leave one behind (`decuma-eric-*`), delete it.
+
+Start with `test`, transmit once, then switch to `live` and restart. `elster.status` lists the duties of the licence and what is missing. A transmission whose outcome is unknown is never repeated: look in Mein ELSTER and record what you found (`filing.resolve_attempt`).
+
+**Rotating `DECUMA_SECRET_KEY`**: stored secrets open only with the key they were stored with. Remove the certificates (`elster.certificate_remove`), set the new key, restart, store them again; webhooks need new secrets too. A leaked certificate is revoked in Mein ELSTER, not here. A database backup holds certificates encrypted: keep the key apart from it.
 
 ## TLS
 

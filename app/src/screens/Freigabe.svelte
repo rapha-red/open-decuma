@@ -6,7 +6,7 @@
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
   import { command, ohneBefehle } from '../lib/api'
-  import { app, berater } from '../lib/app.svelte'
+  import { app, berater, flag } from '../lib/app.svelte'
   import Pruefvermerk from '../lib/Pruefvermerk.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -30,11 +30,34 @@
       // both at once, so the screen never shows the release form of a Meldung already released
       const x = await meldungLesen(id)
       blatt = x.state === 'freigegeben' ? await lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }) : null
+      unklar = flag('eric') && x.state === 'freigegeben' ? ((await lesen<{ attempts: { attempt_id: string; mode: string; outcome: string }[] }>('filing.attempts', { meldung: id })).attempts.find((a) => a.outcome === 'unknown' && a.mode === 'live') ?? null) : null
       m = x
     } catch (e) {
       error = e
     }
   }
+  // Directly to ELSTER (flag eric): its way, the answer, and an attempt nobody knows the end of.
+  let weg = $state('von_hand')
+  let antwort = $state<string | null>(null)
+  let unklar = $state<{ attempt_id: string } | null>(null)
+  const direkt = $derived(m?.wege.some((w) => w.weg === 'eric') ?? false)
+  async function uebermitteln() {
+    const r = await ausfuehren('filing.transmit', { meldung: id, weg })
+    antwort = r.state === 'abgelehnt' ? t('fr.eric.abgelehnt', { grund: r.reason ?? '' }) : r.state === 'test_accepted' ? t('fr.eric.test', { ticket: r.transferticket ?? '' }) : null
+  }
+  async function tun(fn: () => Promise<unknown>) {
+    busy = true
+    error = null
+    try {
+      await fn()
+    } catch (e) {
+      error = e
+    } finally {
+      busy = false
+    }
+    await laden()
+  }
+  const klaeren = (arrived: boolean) => tun(() => ausfuehren('filing.resolve_attempt', { meldung: id, attempt_id: unklar!.attempt_id, arrived, ...(arrived ? { transferticket: ticket.trim() } : {}) }))
   laden()
 
   let geprueft = $state(false)
@@ -69,7 +92,7 @@
     try {
       const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.flatMap((b) => (b.bank_transaction_id ? [{ bank_transaction_id: b.bank_transaction_id, reason: gruende[b.bank_transaction_id] }] : [])) } : {}) })
       warnungen = r.warnings ?? []
-      await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
+      await uebermitteln()
       geprueft = false
       await laden()
     } catch (e) {
@@ -145,6 +168,19 @@
       {#each warnungen as w}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
       <Naechster text={t('hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if antwort}<p class="note attn" role="status" data-testid="eric-antwort">{antwort}</p>{/if}
+      {#if unklar}
+        <section class="note attn" data-testid="eric-unklar">
+          <p>{t('fr.eric.unklar')}</p>
+          <label class="field ticket"><span>{t('hand.ticket')}</span><input class="mono" bind:value={ticket} autocomplete="off" /></label>
+          <div class="actions left">
+            <button type="button" class="btn primary" disabled={busy || !ticket.trim()} onclick={() => klaeren(true)}>{t('fr.eric.angekommen')}</button>
+            <button type="button" class="btn" disabled={busy || !!ticket.trim()} onclick={() => klaeren(false)}>{t('fr.eric.nicht')}</button>
+          </div>
+        </section>
+      {:else if direkt && !blatt.outdated}
+        <div class="actions left"><button type="button" class="btn primary large" disabled={busy} onclick={() => ((weg = 'eric'), tun(uebermitteln))}>{t('fr.eric.senden')}</button></div>
+      {/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         <Blatt {blatt} />
@@ -240,10 +276,15 @@
         <fieldset class="wege">
           <legend class="label">{t('fr.weg')}</legend>
           {#each m.wege as w (w.weg)}
-            <label class="opt on">
-              <input type="radio" name="weg" value={w.weg} checked />
-              <strong><span class="term" use:tip={t('fr.weg.von_hand.tip')}>{t('fr.weg.von_hand')}</span></strong>
-              <span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>
+            <label class="opt" class:on={weg === w.weg}>
+              <input type="radio" name="weg" value={w.weg} bind:group={weg} />
+              {#if w.weg === 'eric'}
+                <strong>{t('fr.weg.eric')}</strong>
+                <span class="quiet weg-zeile">{t('fr.weg.eric.side')}</span>
+              {:else}
+                <strong><span class="term" use:tip={t('fr.weg.von_hand.tip')}>{t('fr.weg.von_hand')}</span></strong>
+                <span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>
+              {/if}
             </label>
           {/each}
         </fieldset>

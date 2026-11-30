@@ -19,6 +19,7 @@
   import Umstieg from './Umstieg.svelte'
   import Haushalt from './Haushalt.svelte'
   import Bank from './Bank.svelte'
+  import ElsterZertifikat from './ElsterZertifikat.svelte'
   import Email from './Email.svelte'
   import { toast } from '../lib/toast.svelte'
   import Klein from '../lib/Klein.svelte'
@@ -161,10 +162,11 @@
           {/if}
           {#if flag('eric')}
             <li data-flag="eric">
-              <div class="row static">
+              <a class="row" href="#/konto/unternehmen/elster">
                 <span class="row-label" use:tip={t('flag.eric.tip')}>{t('flag.eric.label')}</span>
                 <span class="row-value">{t('flag.eric.wert')}</span>
-              </div>
+                <Icon name="right" size={16} />
+              </a>
             </li>
           {/if}
         </ul>
@@ -190,6 +192,8 @@
   <Mandanten neu={s[3] === 'neu'} />
 {:else if s[2] === 'bank' && app.mandant}
   <Bank />
+{:else if s[2] === 'elster' && app.mandant && flag('eric')}
+  <ElsterZertifikat />
 {:else if s[2] === 'email' && app.mandant}
   <Email geaendert={adresseLaden} />
 {:else if s[2] === 'daten' && info}
