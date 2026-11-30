@@ -186,7 +186,10 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         w,
         r#"  <xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>"#
     );
-    // GCD: a choice is a tuple with its chosen value as an empty child.
+    // GCD: a choice is a tuple with its chosen value as an empty child. Every Mussfeld of the module
+    // a Körperschaft may report and without a value is NIL, of a tuple each Mussfeld inside (Leitfaden
+    // A.10.1, B.14.2.1, B.14.2.3; GCD reference-fiscal linkbase; ERiC 170155092); one without
+    // legalFormKSt is not written at all (B.4.2; ERiC 170185126 for statementType.tax).
     let wahl = |w: &mut String, tupel: &str, kinder: &[&str]| {
         let _ = write!(w, "  <de-gcd:{tupel}>");
         for k in kinder {
@@ -197,29 +200,40 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     let wert = |w: &mut String, n: &str, v: &str| {
         let _ = writeln!(w, r#"  <de-gcd:{n} contextRef="{D}">{}</de-gcd:{n}>"#, esc(v));
     };
+    let nil = |n: &str| format!(r#"<de-gcd:{n} contextRef="{D}" xsi:nil="true"/>"#);
     wahl(w, "genInfo.report.id.reportStatus", &["reportStatus.E"]);
     wahl(w, "genInfo.report.id.revisionStatus", &["revisionStatus.E"]);
     // The Ergebnisverwendung is announced exactly when the Bilanz shows the Bilanzgewinn (Leitfaden
     // B.9.1.1); without it no fact of it stands in the data set (B.9.2).
     let teile = if eb {
-        vec!["reportElements.EB", "reportElements.KS"]
+        vec!["EB", "KS"]
     } else {
-        let mut t = vec!["reportElements.B", "reportElements.GuV"];
+        let mut t = vec!["B", "GuV"];
         if i.lauf.bilanzgewinn {
-            t.push("reportElements.EV");
+            t.push("EV");
         }
-        t.extend(["reportElements.BVV", "reportElements.KS", "reportElements.BAL"]);
+        t.extend(["BVV", "KS", "BAL"]);
         t
     };
-    wahl(w, "genInfo.report.id.reportElement", &teile);
+    const TEILE: [&str; 8] = ["B", "GuV", "EV", "BVV", "KS", "BAL", "EB", "STU"];
+    const TEIL: &str = "genInfo.report.id.reportElement";
+    let _ = write!(w, "  <de-gcd:{TEIL}>");
+    for t in &teile {
+        let _ = write!(w, r#"<de-gcd:{TEIL}.reportElements.{t} contextRef="{D}"/>"#);
+    }
+    for t in TEILE.iter().filter(|t| !teile.contains(t)) {
+        let _ = write!(w, "{}", nil(&format!("{TEIL}.reportElements.{t}")));
+    }
+    let _ = writeln!(w, "</de-gcd:{TEIL}>");
+    let _ = writeln!(
+        w,
+        "  {}",
+        nil(&format!("{TEIL}.reportElements.transmissionNotYetPossible"))
+    );
     wahl(
         w,
         "genInfo.report.id.statementType",
         &[if eb { "statementType.EB" } else { "statementType.E" }],
-    );
-    let _ = writeln!(
-        w,
-        r#"  <de-gcd:genInfo.report.id.statementType.tax><de-gcd:genInfo.report.id.statementType.tax.statementTypeTax.GHB contextRef="{D}" xsi:nil="true"/></de-gcd:genInfo.report.id.statementType.tax>"#
     );
     wert(
         w,
@@ -234,9 +248,26 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         &["incomeStatementFormat.GKV"],
     );
     wahl(w, "genInfo.report.id.consolidationRange", &["consolidationRange.EA"]);
+    // Only for a Sonder- or Ergänzungsbilanz: NIL.
+    let _ = writeln!(
+        w,
+        "  <de-gcd:genInfo.report.id.accordingTo>{}<de-gcd:genInfo.report.id.accordingTo.idNo>{}{}</de-gcd:genInfo.report.id.accordingTo.idNo>{}</de-gcd:genInfo.report.id.accordingTo>",
+        nil("genInfo.report.id.accordingTo.name"),
+        nil("genInfo.company.id.idNo.type.companyId.ST13"),
+        nil("genInfo.company.id.idNo.type.companyId.BF4"),
+        nil("genInfo.report.id.accordingTo.yearEnd"),
+    );
     wert(w, "genInfo.report.period.fiscalYearBegin", &i.beginn.to_string());
     wert(w, "genInfo.report.period.fiscalYearEnd", &i.ende.to_string());
     wert(w, "genInfo.report.period.balSheetClosingDate", &i.stichtag.to_string());
+    // No value of the previous year is reported.
+    for n in [
+        "genInfo.report.period.fiscalPreviousYearBegin",
+        "genInfo.report.period.fiscalPreviousYearEnd",
+        "genInfo.report.period.balSheetClosingDatePreviousYear",
+    ] {
+        let _ = writeln!(w, "  {}", nil(n));
+    }
     wert(w, "genInfo.company.id.name", st.name);
     wahl(
         w,
@@ -245,16 +276,43 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     );
     let _ = writeln!(
         w,
-        r#"  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="{D}">{}</de-gcd:genInfo.company.id.idNo.type.companyId.ST13></de-gcd:genInfo.company.id.idNo>"#,
-        st.steuernummer
+        r#"  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="{D}">{}</de-gcd:genInfo.company.id.idNo.type.companyId.ST13>{}</de-gcd:genInfo.company.id.idNo>"#,
+        st.steuernummer,
+        ["STID", "STWID", "BF4"]
+            .map(|k| nil(&format!("genInfo.company.id.idNo.type.companyId.{k}")))
+            .concat()
     );
     wert(w, "genInfo.company.id.location.street", st.strasse);
+    let _ = writeln!(w, "  {}", nil("genInfo.company.id.location.houseNo"));
     wert(w, "genInfo.company.id.location.zipCode", st.plz);
     wert(w, "genInfo.company.id.location.city", st.ort);
+    let _ = writeln!(w, "  {}", nil("genInfo.company.id.location.country"));
     wahl(w, "genInfo.company.id.incomeClassification", &["trade"]);
-    // GAAP: every position with a value, every Mussfeld beside one as NIL; in the order of the
-    // rule data (the tree as derived from the taxonomy).
-    for p in i.positionen {
+    let _ = writeln!(w, "  {}", nil("genInfo.company.id.business"));
+    for (n, kind) in [
+        (
+            "entityWithTaxablePurposeBusiness",
+            "merchantVesselsInInternationalTraffic",
+        ),
+        ("domesticBranchOfForeignCompany", "other"),
+    ] {
+        let n = format!("genInfo.company.id.{n}");
+        let _ = writeln!(w, "  <de-gcd:{n}>{}</de-gcd:{n}>", nil(&format!("{n}.{kind}")));
+    }
+    const G: &str = "genInfo.company.id.shareholder";
+    let _ = writeln!(
+        w,
+        "  <de-gcd:{G}>{}<de-gcd:{G}.legalStatus>{}</de-gcd:{G}.legalStatus><de-gcd:{G}.ShareDivideKey>{}{}</de-gcd:{G}.ShareDivideKey></de-gcd:{G}>",
+        ["name", "id", "taxnumber", "taxid", "WID"]
+            .map(|k| nil(&format!("{G}.{k}")))
+            .concat(),
+        nil(&format!("{G}.legalStatus.legalStatus.NPP")),
+        nil(&format!("{G}.ShareDivideKey.numerator")),
+        nil(&format!("{G}.ShareDivideKey.denominator")),
+    );
+    // GAAP: every position with a value, every other Mussfeld of an announced part as NIL; in the order of
+    // the rule data (the tree as derived from the taxonomy). An Eröffnungsbilanz announces no GuV.
+    for p in i.positionen.iter().filter(|p| !eb || p.name.starts_with("bs.")) {
         let c = if p.stichtag { I } else { D };
         if let Some(v) = i.lauf.werte.get(&p.name) {
             let _ = writeln!(
@@ -374,8 +432,9 @@ pub fn huelle(a: &Absender, steuernummer: &str, stichtag: NaiveDate, instanz: &s
     )
 }
 
-/// The GCD Mussfelder of a GmbH the pre-check requires (Leitfaden B.14.3.1; ja-ebilanz-014).
-const GCD_MUSS: &[&str] = &[
+/// The GCD Mussfelder of a Körperschaft, each reported at least as NIL (Leitfaden B.14.2.1, B.14.3.1;
+/// GCD reference-fiscal linkbase 6.9, legalFormKSt; ja-ebilanz-014).
+pub const GCD_MUSS: &[&str] = &[
     "genInfo.report.id.reportStatus",
     "genInfo.report.id.revisionStatus",
     "genInfo.report.id.statementType",
@@ -385,7 +444,6 @@ const GCD_MUSS: &[&str] = &[
     "genInfo.report.id.incomeStatementendswithBalProfit",
     "genInfo.report.id.consolidationRange",
     "genInfo.company.id.incomeClassification",
-    "genInfo.report.id.statementType.tax",
     "genInfo.report.id.accountingStandard",
     "genInfo.report.id.specialAccountingStandard",
     "genInfo.report.id.incomeStatementFormat",
@@ -396,6 +454,39 @@ const GCD_MUSS: &[&str] = &[
     "genInfo.company.id.location.city",
     "genInfo.company.id.idNo",
     "genInfo.report.id.reportElement",
+    "genInfo.report.id.reportElement.reportElements.B",
+    "genInfo.report.id.reportElement.reportElements.GuV",
+    "genInfo.report.id.reportElement.reportElements.EV",
+    "genInfo.report.id.reportElement.reportElements.BVV",
+    "genInfo.report.id.reportElement.reportElements.KS",
+    "genInfo.report.id.reportElement.reportElements.BAL",
+    "genInfo.report.id.reportElement.reportElements.EB",
+    "genInfo.report.id.reportElement.reportElements.STU",
+    "genInfo.report.id.reportElement.reportElements.transmissionNotYetPossible",
+    "genInfo.report.id.accordingTo",
+    "genInfo.report.id.accordingTo.name",
+    "genInfo.report.id.accordingTo.idNo",
+    "genInfo.report.id.accordingTo.yearEnd",
+    "genInfo.report.period.fiscalPreviousYearBegin",
+    "genInfo.report.period.fiscalPreviousYearEnd",
+    "genInfo.report.period.balSheetClosingDatePreviousYear",
+    "genInfo.company.id.location.houseNo",
+    "genInfo.company.id.location.country",
+    "genInfo.company.id.idNo.type.companyId.ST13",
+    "genInfo.company.id.idNo.type.companyId.STID",
+    "genInfo.company.id.idNo.type.companyId.STWID",
+    "genInfo.company.id.idNo.type.companyId.BF4",
+    "genInfo.company.id.business",
+    "genInfo.company.id.entityWithTaxablePurposeBusiness",
+    "genInfo.company.id.domesticBranchOfForeignCompany",
+    "genInfo.company.id.shareholder",
+    "genInfo.company.id.shareholder.name",
+    "genInfo.company.id.shareholder.id",
+    "genInfo.company.id.shareholder.taxnumber",
+    "genInfo.company.id.shareholder.taxid",
+    "genInfo.company.id.shareholder.WID",
+    "genInfo.company.id.shareholder.legalStatus",
+    "genInfo.company.id.shareholder.ShareDivideKey",
 ];
 
 /// A context as the pre-check reads it: the kind of period and the dimension members, split by
@@ -437,6 +528,7 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
     let (mut kontexte, mut benutzt, mut entities) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let mut fakten: BTreeMap<(String, String), u32> = BTreeMap::new();
     let mut namen = BTreeSet::new();
+    let mut nil_teile = BTreeSet::new();
     let mut werte: BTreeMap<String, String> = BTreeMap::new();
     // Every fact of the GAAP module with its context: the value, None for NIL.
     let mut je_kontext: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
@@ -532,6 +624,9 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
                     *fakten.entry((lokal.clone(), c.clone())).or_default() += 1;
                 }
                 let nil = attr("xsi:nil").as_deref() == Some("true");
+                if nil && lokal.contains(".reportElements.") {
+                    nil_teile.insert(lokal.clone());
+                }
                 if attr("unitRef").is_some() {
                     match (nil, attr("decimals").as_deref()) {
                         (true, Some(_)) => {
@@ -571,8 +666,16 @@ pub fn vorabpruefung(xml: &str) -> Vec<String> {
             befunde.insert(format!("{m}: GCD-Mussfeld fehlt"));
         }
     }
-    let angekuendigt = |k: &str| namen.contains(&format!("genInfo.report.id.reportElement.reportElements.{k}"));
+    // NIL: a component that is not announced.
+    let angekuendigt = |k: &str| {
+        let n = format!("genInfo.report.id.reportElement.reportElements.{k}");
+        namen.contains(&n) && !nil_teile.contains(&n)
+    };
     let werthaltig = |p: &str| werte.iter().any(|(n, v)| n.starts_with(p) && !v.is_empty());
+    // Foreign to the legal form of a Körperschaft, so not reported, not even NIL (B.4.2, 170185126).
+    if namen.contains("genInfo.report.id.statementType.tax") {
+        befunde.insert("genInfo.report.id.statementType.tax: rechtsformfremd (170185126)".into());
+    }
     let eb = angekuendigt_art(&namen, "EB");
     // An Eröffnungsbilanz announces the Bilanz as "Bilanz", "Eröffnungsbilanz ohne GuV" or both (rule
     // 170405021 fails only when neither is given; the official sample of an opening announces both;

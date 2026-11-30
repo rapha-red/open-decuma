@@ -57,46 +57,22 @@ regel = "xbrl.5.2.5.2:calcInconsistency"
 
 # The ELSTER envelope of the E-Bilanz (ElsterBilanz/Bilanz, ebilanz_000002.xsd) and the rules of the
 # Jahresdokumentation Bilanz 6.9 that compare it with the GCD data (scripts/orakel/elster-pruefen.sh,
-# ERiC documentation 45.1.5.0). The instance inside is the cases above (Arelle).
+# ERiC documentation 45.1.5.0). The instance inside is the cases above (Arelle) and, where the official library
+# is at hand, its plausibility check without sending (stage 3). Rejections by rule 170205022 and 170205001: the
+# changed official samples of tests/fixtures/elster/fixtures.toml.
 
 [[fall]]
-id = "jahresabschluss.format.huelle_gueltig"
-titel = "Hülle mit Empfänger F, stichtag gleich Bilanzstichtag, Finanzamt der Steuernummer: angenommen"
+id = "jahresabschluss.format.huelle_jahresabschluss"
+titel = "Jahresabschluss der Muster GmbH in der Hülle: alle Mussfelder der angekündigten Berichtsteile (ohne Wert NIL), nichts Rechtsformfremdes: angenommen"
 art = "format"
-quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Einbettung für ERiC und Übermittlung"
-norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.2"
+quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#GAAP-Modul: Mussfelder, NIL, Summen, Auffangpositionen (NIL, Rechtsformfremde Positionen)"
+norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.4.2, B.14.2.1 bis B.14.2.3 (amtliche Fehlercodes 170155092, 170185126)"
 norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
 [fall.gegeben]
 format = "e-bilanz-huelle"
-datei = "tests/fixtures/elster/ebilanz-huelle.xml"
+datei = "tests/fixtures/elster/ebilanz-huelle-jahresabschluss.xml"
 [fall.erwartet]
 gueltig = true
-
-[[fall]]
-id = "jahresabschluss.format.huelle_stichtag"
-titel = "stichtag der Hülle ungleich Bilanzstichtag der GCD-Daten: Regel 170205022"
-art = "format"
-quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Einbettung für ERiC und Übermittlung (stichtag muss mit dem Bilanzstichtag übereinstimmen, Leitfaden B.2.2)"
-norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.2.2"
-norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
-[fall.gegeben]
-format = "e-bilanz-huelle"
-datei = "tests/fixtures/elster/ebilanz-huelle-stichtag.xml"
-[fall.erwartet]
-regel = "170205022"
-
-[[fall]]
-id = "jahresabschluss.format.huelle_finanzamt"
-titel = "Empfänger-Finanzamt passt nicht zur Steuernummer: Regel 170205001"
-art = "format"
-quelle_kb = "jahresabschluss/e-bilanz-xbrl-instanz.md#Validierung außerhalb einer Übermittlung (amtliches Fehlerbeispiel FachlicherDetailfehler: Finanzamtsnummer der Hülle passt nicht zur Steuernummer)"
-norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, B.2"
-norm_url = "https://www.gesetze-im-internet.de/estg/__5b.html"
-[fall.gegeben]
-format = "e-bilanz-huelle"
-datei = "tests/fixtures/elster/ebilanz-huelle-finanzamt.xml"
-[fall.erwartet]
-regel = "170205001"
 
 # The Eröffnungsbilanz (Bilanzart EB) of the Muster GmbH on 2027-01-04: the golden fixtures of the
 # writers (instance and envelope; catalog case ja-ebilanz-038 writes them) and the data set nr 1 of

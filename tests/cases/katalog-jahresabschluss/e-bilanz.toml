@@ -79,7 +79,7 @@ erwartet = { variante_vorzeichen_der_position = { wert_der_position = "27800.00"
 id = "ja-ebilanz-011"
 quelle_kb = "kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitte „Welche Taxonomieversion für welches Wirtschaftsjahr“ und „Folgen für die Software“"
 norm = "BMF vom 27.05.2024, 10.06.2025 und 08.06.2026"
-gegeben = { wirtschaftsjahre = [{ nr = 1, beginn = "2025-01-01", ende = "2025-12-31" }, { nr = 2, beginn = "2026-01-01", ende = "2026-12-31", erzeugt_am = "2027-03-15" }, { nr = 3, beginn = "2026-01-01", ende = "2026-12-31", gewuenschte_version = "6.8" }] }
+gegeben = { wirtschaftsjahre = [{ nr = 1, beginn = "2025-01-01", ende = "2025-12-31" }, { nr = 2, beginn = "2026-01-01", ende = "2026-12-31", erzeugt_am = "2027-03-15" }, { nr = 3, beginn = "2026-01-01", ende = "2026-12-31", gewuenschte_version = "6.8" }] }  # leakguard: allow
 erwartet = { ergebnis = [{ nr = 1, zulaessig = ["6.8", "6.9"] }, { nr = 2, zulaessig = ["6.9", "6.10"], vorschlag = "6.9" }, { nr = 3, zulaessig = false }] }
 
 [[fall]]
@@ -94,14 +94,14 @@ id = "ja-ebilanz-013"
 quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Aufbau der Instanz“ und „Anwendung“ (Nr. 2)"
 norm = "Technischer Leitfaden 6.9, B.8.1 bis B.8.4, B.13, B.14.7"
 gegeben = { basis = "Muster GmbH 2026", bilanzierungsstandard = "Einheitsbilanz (HAOE)" }
-erwartet = { kontexte = [{ art = "Zeitraum", von = "2026-01-01", bis = "2026-12-31" }, { art = "Stichtag", datum = "2026-12-31" }], vorjahreskontext = "unzulässig", bilanzpositionen_im = "Stichtagskontext", guv_und_gcd_im = "Zeitraumkontext" }
+erwartet = { kontexte = [{ art = "Zeitraum", von = "2026-01-01", bis = "2026-12-31" }, { art = "Stichtag", datum = "2026-12-31" }], vorjahreskontext = "unzulässig", bilanzpositionen_im = "Stichtagskontext", guv_und_gcd_im = "Zeitraumkontext" }  # leakguard: allow
 
 [[fall]]
 id = "ja-ebilanz-014"
-quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „GCD-Modul: Pflichtinhalt für eine GmbH oder UG“ und „Anwendung“ (Nr. 4)"
-norm = "Technischer Leitfaden 6.9, B.14.3.1"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „GCD-Modul: Pflichtinhalt für eine GmbH oder UG“, „Mussfelder einer GmbH oder UG: Wert, NIL oder nicht im Datensatz“ und „Anwendung“ (Nr. 4)"
+norm = "Technischer Leitfaden 6.9, B.4.2, B.14.3.1; Regelliste 170185126"
 gegeben = { basis = "Muster GmbH 2026, endgültig, erstmalig, Handelsbilanz gleich Steuerbilanz" }
-erwartet = { gcd = [{ position = "genInfo.report.id.reportStatus", auspraegung = "E" }, { position = "genInfo.report.id.revisionStatus", auspraegung = "E" }, { position = "genInfo.report.id.statementType", auspraegung = "E" }, { position = "genInfo.report.period.balSheetClosingDate", wert = "2026-12-31" }, { position = "genInfo.report.period.fiscalYearBegin", wert = "2026-01-01" }, { position = "genInfo.report.period.fiscalYearEnd", wert = "2026-12-31" }, { position = "genInfo.report.id.incomeStatementendswithBalProfit", wert = "false" }, { position = "genInfo.report.id.consolidationRange", auspraegung = "EA" }, { position = "genInfo.company.id.incomeClassification", auspraegung = "trade" }, { position = "genInfo.report.id.statementType.tax", wert = "NIL" }, { position = "genInfo.report.id.accountingStandard", auspraegung = "HAOE" }, { position = "genInfo.report.id.specialAccountingStandard", auspraegung = "K" }, { position = "genInfo.report.id.incomeStatementFormat", auspraegung = "GKV" }, { position = "genInfo.company.id.legalStatus", auspraegung = "GMBH" }], berichtsbestandteile = ["B", "GuV oder GuVMicroBilG", "BVV", "KS", "BAL"], nicht_leer = ["genInfo.company.id.name", "genInfo.company.id.location.street", "genInfo.company.id.location.zipCode", "genInfo.company.id.location.city", "Steuernummer 13-stellig, genau einmal"] }
+erwartet = { gcd = [{ position = "genInfo.report.id.reportStatus", auspraegung = "E" }, { position = "genInfo.report.id.revisionStatus", auspraegung = "E" }, { position = "genInfo.report.id.statementType", auspraegung = "E" }, { position = "genInfo.report.period.balSheetClosingDate", wert = "2026-12-31" }, { position = "genInfo.report.period.fiscalYearBegin", wert = "2026-01-01" }, { position = "genInfo.report.period.fiscalYearEnd", wert = "2026-12-31" }, { position = "genInfo.report.id.incomeStatementendswithBalProfit", wert = "false" }, { position = "genInfo.report.id.consolidationRange", auspraegung = "EA" }, { position = "genInfo.company.id.incomeClassification", auspraegung = "trade" }, { position = "genInfo.report.id.accountingStandard", auspraegung = "HAOE" }, { position = "genInfo.report.id.specialAccountingStandard", auspraegung = "K" }, { position = "genInfo.report.id.incomeStatementFormat", auspraegung = "GKV" }, { position = "genInfo.company.id.legalStatus", auspraegung = "GMBH" }], berichtsbestandteile = ["B", "GuV oder GuVMicroBilG", "BVV", "KS", "BAL"], nicht_im_datensatz = ["genInfo.report.id.statementType.tax"], nicht_leer = ["genInfo.company.id.name", "genInfo.company.id.location.street", "genInfo.company.id.location.zipCode", "genInfo.company.id.location.city", "Steuernummer 13-stellig, genau einmal"] }  # leakguard: allow
 
 [[fall]]
 id = "ja-ebilanz-015"
@@ -141,10 +141,10 @@ erwartet = { vom_xbrl_prozessor_erkannt = false, von_der_vorabpruefung_abgelehnt
 
 [[fall]]
 id = "ja-ebilanz-020"
-quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Offene Punkte“ (erster und dritter Punkt); kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Offene Punkte“"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitte „Mussfelder einer GmbH oder UG: Wert, NIL oder nicht im Datensatz“, „Validierung außerhalb einer Übermittlung“ und „Offene Punkte“ (erster Punkt)"
 norm = "§ 5b Abs. 1 EStG; Technischer Leitfaden 6.9, Teil B"
-erwartet_status = "nicht_berechenbar"
 gegeben = { basis = "Muster GmbH 2026, vollständiger Datensatz mit Taxonomie 6.9" }
+erwartet = { orakel = "ERiC, Datenart Bilanz 6.9, Validierung ohne Versand", datensatz = "angenommen", fehler = 0 }
 
 [[fall]]
 id = "ja-ebilanz-021"
@@ -320,7 +320,7 @@ erwartet = { ergebnis = [{ nr = 1, position = "bs.ass.fixAss.fin.particip.other"
 id = "ja-ebilanz-045"
 quelle_kb = "kb/jahresabschluss/bestandteile-und-fristen.md, Abschnitt „Wirtschaftsjahr 2025 (Stichtag 31.12.2025): was gilt und woher“; kb/jahresabschluss/e-bilanz-taxonomie.md, Abschnitt „Welche Taxonomieversion für welches Wirtschaftsjahr“"
 norm = "§ 5b Abs. 1, § 52 Abs. 11 EStG; BMF vom 27.05.2024 und 10.06.2025"
-gegeben = { wirtschaftsjahr = { beginn = "2025-01-01", ende = "2025-12-31", erzeugt_am = "2026-11-27" }, zuordnung_vorhanden_fuer = ["6.9"] }
+gegeben = { wirtschaftsjahr = { beginn = "2025-01-01", ende = "2025-12-31", erzeugt_am = "2026-11-27" }, zuordnung_vorhanden_fuer = ["6.9"] }  # leakguard: allow
 erwartet = { zulaessig = ["6.8", "6.9"], vorschlag = "6.9", kontennachweis = "Pflicht" }
 
 [[fall]]
@@ -378,3 +378,17 @@ quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Eröffnun
 norm = "Technischer Leitfaden 6.9, B.14.3.1.10; Jahresdokumentation Bilanz 6.9 (ERiC 45.1.5.0), Fehlercodes 170405021 und 170205028"
 gegeben = { basis = "Datensatz aus ja-ebilanz-038, je eine Änderung der Berichtsbestandteile", datensaetze = [{ nr = 1, berichtsbestandteile = ["EB", "KS"] }, { nr = 2, berichtsbestandteile = ["B", "KS"] }, { nr = 3, berichtsbestandteile = ["B", "EB", "KS"] }, { nr = 4, berichtsbestandteile = ["KS"] }] }
 erwartet = { ergebnis = [{ nr = 1, datensatz = "zulässig" }, { nr = 2, datensatz = "zulässig" }, { nr = 3, datensatz = "zulässig" }, { nr = 4, datensatz = "abgelehnt", fehlercode = "170405021" }] }
+
+[[fall]]
+id = "ja-ebilanz-054"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Mussfelder einer GmbH oder UG: Wert, NIL oder nicht im Datensatz“"
+norm = "Technischer Leitfaden 6.9, A.10.1, B.4.2, B.9.2, B.14.2.1 bis B.14.2.3; Regelliste 170155092, 170185126"
+gegeben = { taxonomie = "6.9", rechtsform = "GmbH", bilanzierungsstandard = "HAOE" }
+erwartet = { gcd_mussfelder = 52, gaap = [{ berichtsteil = "Bilanz", mussfelder = 82, summenmussfelder = 49 }, { berichtsteil = "GuV Gesamtkostenverfahren", mussfelder = 155, summenmussfelder = 59 }, { berichtsteil = "GuV Umsatzkostenverfahren", mussfelder = 157, summenmussfelder = 59 }, { berichtsteil = "GuV nach MicroBilG", mussfelder = 10, summenmussfelder = 18 }, { berichtsteil = "Ergebnisverwendung", mussfelder = 23, summenmussfelder = 3 }], nicht_im_datensatz = ["genInfo.report.id.statementType.tax", "genInfo.report.id.reportElement.reportElements.SGE", "genInfo.report.id.reportElement.reportElements.SGEP", "genInfo.report.id.reportElement.reportElements.KKE", "genInfo.company.id.optionKStGs1a", "genInfo.company.id.shareholder.group", "genInfo.company.id.shareholder.currentnumber", "genInfo.company.id.shareholder.SpecialBalanceRequired", "genInfo.company.id.shareholder.extensionRequired"] }
+
+[[fall]]
+id = "ja-ebilanz-055"
+quelle_kb = "kb/jahresabschluss/e-bilanz-xbrl-instanz.md, Abschnitt „Mussfelder einer GmbH oder UG: Wert, NIL oder nicht im Datensatz“ (Werte statt NIL bei Stammdaten)"
+norm = "Technischer Leitfaden 6.9, B.8.3, B.14.2.3, B.14.3.1.5, B.14.3.1.6, B.14.3.1.16; Hinweis-Labels des GCD-Moduls 6.9"
+gegeben = { datensaetze = [{ nr = 1, bilanzart = "E", wirtschaftsjahr = ["2026-01-01", "2026-12-31"], vorjahr = ["2025-01-01", "2025-12-31"], strasse = "Musterstraße 1", land = "DE", art_des_unternehmens = "Softwareentwicklung", w_idnr = "DE000000000-00001" }, { nr = 2, bilanzart = "E", wirtschaftsjahr = ["2026-03-09", "2026-12-31"], vorjahr = [], strasse = "Musterstraße 1", land = "DE", art_des_unternehmens = "", w_idnr = "" }, { nr = 3, bilanzart = "EB", wirtschaftsjahr = ["2027-01-04", "2027-12-31"], vorjahr = [], strasse = "Musterstraße 1", land = "DE", art_des_unternehmens = "", w_idnr = "" }, { nr = 4, bilanzart = "E", wirtschaftsjahr = ["2026-01-01", "2026-12-31"], vorjahr = ["2025-07-01", "2025-12-31"], strasse = "Musterhof", land = "DE", art_des_unternehmens = "", w_idnr = "" }] }  # leakguard: allow
+erwartet = { ergebnis = [{ nr = 1, street = "Musterstraße", houseNo = "1", country = "Deutschland", fiscalPreviousYearBegin = "2025-01-01", fiscalPreviousYearEnd = "2025-12-31", balSheetClosingDatePreviousYear = "2025-12-31", business = "Softwareentwicklung", STWID = "DE000000000-00001" }, { nr = 2, street = "Musterstraße", houseNo = "1", country = "Deutschland", fiscalPreviousYearBegin = "NIL", fiscalPreviousYearEnd = "NIL", balSheetClosingDatePreviousYear = "NIL", business = "NIL", STWID = "NIL" }, { nr = 3, street = "Musterstraße", houseNo = "1", country = "Deutschland", fiscalPreviousYearBegin = "NIL", fiscalPreviousYearEnd = "NIL", balSheetClosingDatePreviousYear = "NIL", business = "NIL", STWID = "NIL" }, { nr = 4, street = "Musterhof", houseNo = "NIL", country = "Deutschland", fiscalPreviousYearBegin = "2025-07-01", fiscalPreviousYearEnd = "2025-12-31", balSheetClosingDatePreviousYear = "2025-12-31", business = "NIL", STWID = "NIL" }], shareholder = "ein Tupel, alles NIL", STID = "NIL" }  # leakguard: allow

@@ -486,7 +486,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     }
     // A blocked Meldung is never transmitted; every other one must pass the record check.
     if offen.is_empty()
-        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &werte)
+        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &f.id, &g.zeitraum, &werte)
     {
         diff.push(x);
     }

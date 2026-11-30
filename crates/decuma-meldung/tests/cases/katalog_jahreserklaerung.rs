@@ -2003,7 +2003,7 @@ fn instanz_aus(
     let bvv = muster_bvv(l);
     let anlagen = spiegel_von(r, anlagen, art, gwg_abgang);
     let d = |m, t| NaiveDate::from_ymd_opt(2026, m, t).unwrap();
-    instanz(&Instanz {
+    let xml = instanz(&Instanz {
         art: decuma_erklaerung::ebilanz_xbrl::Bilanzart::Jahresabschluss,
         stammdaten: Stammdaten {
             name: "Muster GmbH",
@@ -2022,7 +2022,11 @@ fn instanz_aus(
         bvv: &bvv,
         anlagen: &anlagen,
     })
-    .expect("instance")
+    .expect("instance");
+    // The record for the official check: in its envelope, with a Steuernummer that exists.
+    let satz = huelle_zum(&xml.replace(&st13(), &st13_eb()), d(12, 31));
+    crate::eric_satz("Bilanz-6.9", "jahresabschluss", &satz);
+    xml
 }
 
 /// The assets of the Muster GmbH 2026 (kb anlagenverzeichnis-und-afa.md, AfA-Plan).
@@ -2284,23 +2288,29 @@ fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<
 
 const EB_INSTANZ: &str = "tests/fixtures/ebilanz/eroeffnung.xml";
 const EB_HUELLE: &str = "tests/fixtures/elster/ebilanz-huelle-eroeffnung.xml";
+const JA_HUELLE: &str = "tests/fixtures/elster/ebilanz-huelle-jahresabschluss.xml";
 const EB_HUELLE_GUV: &str = "tests/fixtures/elster/ebilanz-huelle-eroeffnung-guv.xml";
 
-/// A synthetic 13-digit Steuernummer at the official test Finanzamt 9198: the envelope schema takes
-/// only a real Finanzamt as Empfänger.
+/// An official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5, the first) at the test
+/// Finanzamt 9198: the envelope schema takes only a real Finanzamt as Empfänger, and ERiC checks the
+/// check digit.
 fn st13_eb() -> String {
-    format!("{}0{}", 9198, "11111110")
+    format!("{}0{}", 9198, "11310010")
 }
 
 /// The ELSTER envelope of an instance of the Eröffnungsbilanz (stichtag 2027-01-04).
 fn eb_huelle(xml: &str) -> String {
+    huelle_zum(xml, NaiveDate::from_ymd_opt(2027, 1, 4).unwrap())
+}
+
+fn huelle_zum(xml: &str, stichtag: NaiveDate) -> String {
     use decuma_erklaerung::ebilanz_xbrl::{Absender, huelle};
     let a = Absender {
         hersteller_id: "00000",
         testmerker: Some("700000004"),
         datenlieferant: "Muster GmbH",
     };
-    huelle(&a, &st13_eb(), NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(), xml)
+    huelle(&a, &st13_eb(), stichtag, xml)
 }
 
 /// A fixture of the repository: each line with the synthetic Steuernummer carries the leakguard marker.
@@ -2348,6 +2358,7 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
         // tests/cases/jahresabschluss/format.toml hand them to Arelle and to elster-pruefen.sh.
         crate::golden_datei(EB_INSTANZ, &synthetisch(&xml))?;
         crate::golden_datei(EB_HUELLE, &synthetisch(&eb_huelle(&xml)))?;
+        crate::eric_satz("Bilanz-6.9", "eroeffnung", &eb_huelle(&xml));
         for x in arr(e, "gcd") {
             let pos = s(x, "position").unwrap();
             let ok = match (s(x, "auspraegung"), s(x, "wert")) {
@@ -2362,7 +2373,7 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 diff.push(pos.to_string());
             }
         }
-        let teil = |k: &str| xml.contains(&format!("reportElements.{k} contextRef"));
+        let teil = |k: &str| xml.contains(&format!(r#"reportElements.{k} contextRef="D-AKTJAHR"/>"#));
         for k in arr(e, "berichtsbestandteile") {
             if !teil(k.as_str().unwrap()) {
                 diff.push(format!("{k} not announced"));
@@ -2423,18 +2434,18 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
         // (170405021). The writer keeps EB alone (ja-ebilanz-038).
         let gcd =
             |k: &str| format!(r#"<de-gcd:genInfo.report.id.reportElement.reportElements.{k} contextRef="D-AKTJAHR"/>"#);
-        let eb = gcd("EB");
+        let nil = |k: &str| gcd(k).replace("/>", r#" xsi:nil="true"/>"#);
+        // A component is given or NIL.
+        let ohne_b = mutiert(&xml, &nil("B"), "");
         for (x, soll) in arr(g, "datensaetze").iter().zip(arr(e, "ergebnis")) {
             let teile: Vec<&str> = arr(x, "berichtsbestandteile")
                 .iter()
                 .filter_map(Value::as_str)
                 .collect();
             let neu: String = ["B", "EB"]
-                .iter()
-                .filter(|k| teile.contains(k))
-                .map(|k| gcd(k))
-                .collect();
-            let befunde: Vec<String> = vorabpruefung(&mutiert(&xml, &eb, &neu))
+                .map(|k| if teile.contains(&k) { gcd(k) } else { nil(k) })
+                .concat();
+            let befunde: Vec<String> = vorabpruefung(&mutiert(&ohne_b, &gcd("EB"), &neu))
                 .into_iter()
                 .filter(|b| !basis.contains(b))
                 .collect();
@@ -2488,10 +2499,11 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
         }
     } else {
         let gcd = |n: &str| format!(r#"<de-gcd:genInfo.report.id.{n} contextRef="D-AKTJAHR"/>"#);
-        let eb = gcd("reportElement.reportElements.EB");
+        // Every component not announced stands as NIL in the writer's file.
+        let nil = |k: &str| gcd(&format!("reportElement.reportElements.{k}")).replace("/>", r#" xsi:nil="true"/>"#);
         let faelle = [
-            mutiert(&xml, &eb, &format!("{eb}{}", gcd("reportElement.reportElements.GuV"))),
-            mutiert(&xml, &eb, &format!("{eb}{}", gcd("reportElement.reportElements.BVV"))),
+            mutiert(&xml, &nil("GuV"), &gcd("reportElement.reportElements.GuV")),
+            mutiert(&xml, &nil("BVV"), &gcd("reportElement.reportElements.BVV")),
             mutiert(
                 &xml,
                 r#"fiscalYearBegin contextRef="D-AKTJAHR">2027-01-04<"#,
@@ -2592,6 +2604,10 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         }
         "ja-ebilanz-013" => {
             crate::golden("ebilanz-muster-gmbh-2026.xml", &xml.replace(&st13(), "STEUERNUMMER"))?;
+            // The same file in its envelope: format case jahresabschluss.format.huelle_jahresabschluss.
+            let stichtag = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+            let huelle = huelle_zum(&xml.replace(&st13(), &st13_eb()), stichtag);
+            crate::golden_datei(JA_HUELLE, &synthetisch(&huelle))?;
             // Two contexts of the Bilanz and the GuV, and one per row of the Anlagenspiegel.
             let kontexte = xml.matches("<xbrli:context ").count() - xml.matches(r#"<xbrli:context id="ANL-"#).count();
             if kontexte != 2
@@ -2615,10 +2631,6 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     (Some(a), _) => {
                         xml.contains(&format!("<de-gcd:{pos}.")) && xml.contains(&format!(".{a} contextRef"))
                     }
-                    (None, Some("NIL")) => {
-                        xml.contains(&format!("<de-gcd:{pos}>"))
-                            && xml.contains(r#"statementTypeTax.GHB contextRef="D-AKTJAHR" xsi:nil="true""#)
-                    }
                     (None, Some(w)) => {
                         xml.contains(&format!(r#"<de-gcd:{pos} contextRef="D-AKTJAHR">{w}</de-gcd:{pos}>"#))
                     }
@@ -2628,9 +2640,14 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     diff.push(pos.to_string());
                 }
             }
+            for n in arr(e, "nicht_im_datensatz").iter().filter_map(Value::as_str) {
+                if xml.contains(&format!("de-gcd:{n}")) {
+                    diff.push(format!("{n} written"));
+                }
+            }
             for b in arr(e, "berichtsbestandteile") {
                 let b = b.as_str().unwrap().split(' ').next().unwrap();
-                if !xml.contains(&format!("reportElements.{b} ")) {
+                if !xml.contains(&format!(r#"reportElements.{b} contextRef="D-AKTJAHR"/>"#)) {
                     diff.push(format!("Berichtsbestandteil {b} not announced (not derived)"));
                 }
             }
@@ -2840,7 +2857,7 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 r#"<de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/>"#,
                 "",
             );
-            if !xml.contains("reportElements.BVV ") || !befund(&ohne, "BVV") {
+            if !xml.contains(r#"reportElements.BVV contextRef="D-AKTJAHR"/>"#) || !befund(&ohne, "BVV") {
                 diff.push("the Betriebsvermögensvergleich is not announced with the GuV".into());
             }
             for p in arr(e, "pflichtpositionen") {
@@ -3089,7 +3106,7 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     diff.push(format!("{n} written"));
                 }
             }
-            if !ohne.contains("reportElements.BAL ") || !vorabpruefung(&ohne).is_empty() {
+            if !ohne.contains(r#"reportElements.BAL contextRef="D-AKTJAHR"/>"#) || !vorabpruefung(&ohne).is_empty() {
                 diff.push(format!("not announced or findings {:?}", vorabpruefung(&ohne)));
             }
             // Other outputs: all NIL although announced; NIL without the announcement.
@@ -3201,8 +3218,88 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 }
             }
         }
-        // Only the official check decides; the product never says the file passed it.
-        "ja-ebilanz-020" => {}
+        // Only the official check decides (stage 3, without sending); the product never says the file passed
+        // it. Without the library the line says so; a rejection fails the case.
+        "ja-ebilanz-020" => {
+            if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+                return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
+            }
+            let datei = crate::wurzel().join("target/orakel/ja-ebilanz-020.xml");
+            let stichtag = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+            std::fs::create_dir_all(datei.parent().unwrap()).map_err(|x| x.to_string())?;
+            std::fs::write(&datei, huelle_zum(&xml.replace(&st13(), &st13_eb()), stichtag))
+                .map_err(|x| x.to_string())?;
+            let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/eric-pruefen.sh"))
+                .env("DECUMA_HEUTE", "2027-04-15")
+                .arg(&datei)
+                .output()
+                .map_err(|x| x.to_string())?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            crate::stufe3_zeilen(&text);
+            let ohne = text.contains("skipped (needs Hersteller-ID)");
+            if !ohne && !text.contains(&format!("OK {}", datei.display())) {
+                diff.push(text.trim().to_string());
+            }
+        }
+        // The count of the Mussfelder the writer takes care of, by module and report part, and that the file
+        // holds each GCD one; UKV and MicroBilG are not built.
+        "ja-ebilanz-054" => {
+            // Only a Sonderbilanz gives these two a value (onlyPermittedForSoBil_ErgBil, Leitfaden B.17): NIL here,
+            // and no Konto leads to them.
+            for n in ["bs.ass.currAss.receiv.colEntity", "bs.eqLiab.liab.colEntity"] {
+                if !xml.contains(&format!(
+                    r#"<de-gaap-ci:{n} contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>"#
+                )) {
+                    diff.push(format!("{n} not NIL"));
+                }
+                for kr in ["skr04", "skr03"] {
+                    let alle = abschluss("ebilanz", 2026).ok_or("rule data")?;
+                    let z = decuma_erklaerung::ebilanz::regeldaten(&alle, kr)
+                        .ok_or("rule data")?
+                        .zuordnung;
+                    if z.iter().any(|z| z.soll == n || z.haben == n) {
+                        diff.push(format!("{kr}: a Konto leads to {n}"));
+                    }
+                }
+            }
+            use decuma_erklaerung::ebilanz_xbrl::GCD_MUSS;
+            if e["gcd_mussfelder"].as_integer() != Some(GCD_MUSS.len() as i64) {
+                diff.push(format!("GCD: {}", GCD_MUSS.len()));
+            }
+            for n in GCD_MUSS.iter().filter(|n| !xml.contains(&format!("<de-gcd:{n}"))) {
+                diff.push(format!("{n} not in the file"));
+            }
+            let t = taxonomie().ok_or("positions")?;
+            for (teil, anfang) in [
+                ("Bilanz", "bs."),
+                ("GuV Gesamtkostenverfahren", "is."),
+                ("Ergebnisverwendung", "incomeUse"),
+            ] {
+                let x = arr(e, "gaap")
+                    .iter()
+                    .find(|x| s(x, "berichtsteil") == Some(teil))
+                    .ok_or("berichtsteil")?;
+                let soll = x["mussfelder"].as_integer().unwrap() + x["summenmussfelder"].as_integer().unwrap();
+                let muss: Vec<&str> = t
+                    .iter()
+                    .filter(|p| p.mussfeld && p.name.starts_with(anfang))
+                    .map(|p| p.name.as_str())
+                    .collect();
+                if muss.len() as i64 != soll {
+                    diff.push(format!("{teil}: {} of {soll}", muss.len()));
+                }
+                if anfang != "incomeUse" {
+                    for n in muss.iter().filter(|n| !xml.contains(&format!("<de-gaap-ci:{n} "))) {
+                        diff.push(format!("{n} not in the file"));
+                    }
+                }
+            }
+            for n in arr(e, "nicht_im_datensatz").iter().filter_map(Value::as_str) {
+                if xml.contains(&format!("de-gcd:{n}")) {
+                    diff.push(format!("{n} written"));
+                }
+            }
+        }
         _ => return Err("no runner".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
@@ -3543,9 +3640,9 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
             let xml = instanz_aus(r, erzeugt(), &l, &muster_anlagen(), Sofortart::Regular, false, "UG");
             let gmbh = muster_instanz(r, erzeugt());
             if !xml.contains(r#"incomeStatementendswithBalProfit contextRef="D-AKTJAHR">true<"#)
-                || !xml.contains("reportElements.EV")
+                || !xml.contains(r#"reportElements.EV contextRef="D-AKTJAHR"/>"#)
                 || !gmbh.contains(r#"incomeStatementendswithBalProfit contextRef="D-AKTJAHR">false<"#)
-                || gmbh.contains("reportElements.EV")
+                || !gmbh.contains(r#"reportElements.EV contextRef="D-AKTJAHR" xsi:nil="true"/>"#)
                 || gmbh.contains("incomeUse.")
             {
                 diff.push("GCD of the Bilanzgewinn".into());
@@ -3945,7 +4042,8 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         "ja-ebilanz-005" | "ja-ebilanz-006" | "ja-ebilanz-012" | "ja-ebilanz-013" | "ja-ebilanz-014"
         | "ja-ebilanz-015" | "ja-ebilanz-016" | "ja-ebilanz-017" | "ja-ebilanz-019" | "ja-ebilanz-020"
         | "ja-ebilanz-021" | "ja-ebilanz-022" | "ja-ebilanz-023" | "ja-ebilanz-024" | "ja-ebilanz-025"
-        | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" => {
+        | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030"
+        | "ja-ebilanz-054" => {
             return xbrl_fall(r, id, g, e);
         }
         "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" | "ja-ebilanz-053" => {

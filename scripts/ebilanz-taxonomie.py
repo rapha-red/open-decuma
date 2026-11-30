@@ -12,6 +12,10 @@ Usage: ebilanz-taxonomie.py <dir> fetch             downloads 6.9 into <dir>, ch
        ebilanz-taxonomie.py <dir> regeldaten <leaf>...  TOML entries (typ "position") of the leaves,
                                                     their ancestors and the Mussfelder beside them
                                                     (identifiers and structure, never a label)
+       ebilanz-taxonomie.py <dir> mussfelder        TOML entries (typ "position") that bring the Mussfelder
+                                                    of a Körperschaft in the rule data in line with the
+                                                    taxonomy (GuV GKV): the missing ones, and those with the
+                                                    wrong mark (`supersedes`); run in the repository root
        ebilanz-taxonomie.py <dir> bezeichnungen <name>...  the whole file
                                                     regelwerk/abschluss-ebilanz_bezeichnung-*.toml: the
                                                     notice of XBRL Deutschland e.V., the header and one
@@ -28,6 +32,9 @@ import xml.etree.ElementTree as ET
 
 URL = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
 SHA256 = "accd62202d73c036910fee118b30730f0392934afc9730617788e30a0480df87"
+# GlobalSign GCC R46 DV TLS CA 2025, issued by a root of the system's store (openssl verify, 2026-11-30).
+ZWISCHEN = "http://secure.globalsign.com/cacert/gsgccr46dvtlsca2025.crt"
+ZWISCHEN_SHA256 = "b59410f367b986e98e53a9789a6580553a74be515211d9f6ecb6e8a11e83aeaa"
 G = "de-gaap-ci-2025-04-01"
 # The notice of every file of the package, unchanged, and what the extract is.
 VERMERK = "# (c) XBRL Deutschland e.V. - see http://www.xbrl.de"
@@ -37,9 +44,14 @@ XL = "{http://www.w3.org/1999/xlink}"
 
 def fetch(d):
     import ssl
-    # esteuer.de sends a wrong intermediate certificate (kb e-bilanz-xbrl-instanz.md, Quellen); the
-    # checksum is the proof of the file.
-    data = urllib.request.urlopen(URL, context=ssl._create_unverified_context()).read()
+    # esteuer.de sends the wrong intermediate certificate (kb e-bilanz-xbrl-instanz.md, Quellen). The right
+    # one, named in its server certificate (AIA), is fetched and pinned; the connection is verified as any other.
+    der = urllib.request.urlopen(ZWISCHEN, timeout=60).read()
+    if hashlib.sha256(der).hexdigest() != ZWISCHEN_SHA256:
+        sys.exit("checksum of the intermediate certificate differs")
+    ctx = ssl.create_default_context()
+    ctx.load_verify_locations(cadata=der)
+    data = urllib.request.urlopen(URL, context=ctx, timeout=600).read()
     if hashlib.sha256(data).hexdigest() != SHA256:
         sys.exit("checksum differs")
     zipfile.ZipFile(io.BytesIO(data)).extractall(d)
@@ -72,14 +84,41 @@ def lade(d):
         if r is not None and not isinstance(r, str):
             for x in r:
                 if x.tag.endswith("fiscalRequirement"):
-                    anforderung[c] = x.text
+                    anforderung[c] = x.text + anforderung.get(c, "")
                 if x.tag.endswith("typeOperatingResult") and x.text == "UKV":
                     anforderung[c] = (anforderung.get(c) or "") + " (UKV)"
-                if x.tag.endswith("legalFormKSt") and x.text == "false":
-                    anforderung[c] = (anforderung.get(c) or "") + " (nicht KSt)"
+            # Leitfaden B.4.2: a Körperschaft reports a position marked legalFormKSt or with no legal form.
+            formen = {x.tag.split("}")[1]: x.text for x in r if "legalForm" in x.tag}
+            if formen and formen.get("legalFormKSt") != "true":
+                anforderung[c] = (anforderung.get(c) or "") + " (nicht KSt)"
     xsd = ET.parse(os.path.join(p, f"{G}.xsd")).getroot()
     attr = {e.get("name"): (e.get("{http://www.xbrl.org/2003/instance}periodType"), e.get("{http://www.xbrl.org/2003/instance}balance")) for e in xsd if e.get("name")}
     return labels, eltern, anforderung, attr
+
+
+def mussfelder(d, eltern, anf, attr):
+    """The entries of the Nachtrag (see the usage): every Mussfeld of the report parts Bilanz, GuV (GKV) and
+    Ergebnisverwendung a Körperschaft reports (Leitfaden B.4.2, B.14.2.2), by presentation linkbase."""
+    import glob, tomllib
+
+    soll = set()
+    for teil in ("balanceSheet", "incomeStatement", "appropriationProfits"):
+        for l in ET.parse(os.path.join(d, G, f"{G}-presentation-{teil}.xml")).getroot().iter():
+            n = l.get(XL + "href", "").split("#")[-1].replace("de-gaap-ci_", "") if l.tag.endswith("}loc") else None
+            a = anf.get(n) or ""
+            if a.startswith(("Mussfeld", "Summenmussfeld")) and "(nicht KSt)" not in a and "(UKV)" not in a:
+                soll.add(n)
+    ist = {}
+    for f in sorted(glob.glob("regelwerk/abschluss-ebilanz-*.toml") + glob.glob("regelwerk/abschluss-ebilanz_nachtrag_*.toml")):
+        with open(f, "rb") as h:
+            ist.update({e["schluessel"]: e for e in tomllib.load(h)["eintrag"] if e.get("typ") == "position"})
+    for n in sorted(soll):
+        e = eltern.get(n)
+        while e and e[0] not in ist:
+            soll.add(e[0])
+            e = eltern.get(e[0])
+    falsch = {n for n, e in ist.items() if e["mussfeld"] != (n in soll)}
+    return sorted((soll - set(ist)) | falsch), falsch, soll
 
 
 def main():
@@ -111,6 +150,20 @@ def main():
             out.append({"name": wurzel, "eltern": None, "gewicht": 1, "soll": attr[wurzel][1] == "debit", "mussfeld": True, "auffang": False})
         os.makedirs(os.path.dirname(os.path.abspath(arg[0])), exist_ok=True)
         json.dump(out, open(arg[0], "w"))
+    elif cmd == "mussfelder":
+        namen, falsch, soll = mussfelder(d, eltern, anf, attr)
+        for n in namen:
+            p, w = eltern.get(n, (None, None))
+            per, bal = attr.get(n)
+            l = labels.get(n) or ""
+            muss = n in soll and (anf.get(n) or "").startswith(("Mussfeld", "Summenmussfeld"))
+            z = [f'schluessel = "{n}"', 'typ = "position"']
+            z += [f'eltern = "{p}"', f"gewicht = {int(float(w))}"] if p else []
+            z += [f'seite = "{"soll" if bal == "debit" else "haben"}"', f'stichtag = {"true" if per == "instant" else "false"}']
+            z += [f'mussfeld = {"true" if muss else "false"}']
+            z += ["auffang = true"] if "nicht zuordenbar" in l or "ohne Zuordnung" in l else []
+            z += ["supersedes = true"] if n in falsch else []
+            print("[[eintrag]]", *z, "", sep="\n")
     elif cmd == "regeldaten":
         # The file that takes these entries carries the notice in its header (VERMERK).
         print(VERMERK)
