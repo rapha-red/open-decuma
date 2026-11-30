@@ -2079,7 +2079,10 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
                     assert_eq!(kz("ustva-2026-04").await, (s("-112.15"), None, None));
                     assert_eq!(i.kz(&t, &m, "ustva-2026-03", "69").await, s("112.15"));
                     let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
-                    assert!(!april.to_string().contains("zeitraum_offen"), "{april}");
+                    assert!(
+                        !april["checks"].as_array().unwrap().iter().any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false),
+                        "{april}"
+                    );
                 }
                 "minder" => {
                     // Reduced and unpaid: Kennzahl 69 and the supply in the receipt period; the
@@ -2183,7 +2186,9 @@ async fn a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture()
         "positions": [{ "text": "Fischers Helles", "steuersatz": "19", "brutto": "23.80", "drink": true }] } }))
         .await;
     assert!(i.vorgang(&t, &m, &b4).await["held"].to_string().find("bewirtung_food").is_none());
-    i.ok(&t, &m, "buchung.record", erfassen(&b4, "2026-03-12", vec![("19", "23.80")], false)).await;
+    let mut e4 = erfassen(&b4, "2026-03-12", vec![("19", "23.80")], false);
+    e4["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-12");
+    i.ok(&t, &m, "buchung.record", e4).await;
     assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await.as_deref(), Some("3.8"));
     let b2 = i
         .beleg_gelesen(
