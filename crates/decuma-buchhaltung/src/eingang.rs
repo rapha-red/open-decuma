@@ -737,6 +737,44 @@ pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     Ok(())
 }
 
+/// The open questions of a case a capture just booked: those the capture
+/// answered (the Kategorie, a value of the reading it stated, a recipient that asks nothing any
+/// more) are withdrawn; any other stays open and is named.
+pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+    use crate::reading::QuestionKind as Q;
+    let answered: Vec<String> = [Q::SupplyDate, Q::TaxAmount, Q::Category, Q::MissingSupplyDate, Q::DocumentKind]
+        .iter()
+        .filter_map(|q| json!(q).as_str().map(String::from))
+        .collect();
+    sqlx::query(
+        "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
+         where vorgang_id = $1 and zustand = 'offen'
+           and (art in ('kategorie_waehlen', $3) or (art = $4 and bezug->>'question_kind' = any($5)))",
+    )
+    .bind(vorgang)
+    .bind(ctx.now)
+    .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
+    .bind(crate::reading::QUESTION)
+    .bind(&answered)
+    .execute(ctx.db())
+    .await?;
+    let open: Vec<String> = sqlx::query_scalar(
+        "select distinct art from rueckfrage where vorgang_id = $1 and zustand = 'offen' order by art",
+    )
+    .bind(vorgang)
+    .fetch_all(ctx.db())
+    .await?;
+    if !open.is_empty() {
+        let open = open.join(", ");
+        ctx.warn(
+            "open_questions_on_booked_case",
+            &format!("The case is booked; these questions stay open: {open}. Answer or withdraw them (question.answer, question.withdraw)."),
+            &format!("Der Vorgang ist gebucht; diese Fragen bleiben offen: {open}. Beantworte sie oder zieh sie zurück."),
+        );
+    }
+    Ok(())
+}
+
 // ---------- Einlieferung ----------
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]

@@ -2088,6 +2088,7 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    eingang::settle_questions(ctx, vorgang).await?;
     // A supplier's correction left open reduces the open rest of the invoice it corrects (kb
     // skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3).
     if e.erstattung && ausgabe && gegenkonto == plan.konto_der_rolle("verbindlichkeiten")? {

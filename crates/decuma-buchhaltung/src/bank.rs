@@ -1654,13 +1654,19 @@ impl Command for BankdateiImportieren {
         }
         let mut a = bankformat::ein_auszug(bankformat::lesen(&bytes, pr.as_ref(), p.kodierung)?)?;
         if let Some(e) = p.endsaldo {
-            if a.salden.is_some() {
-                return Err(validation(
-                    "the file states its balances; endsaldo is for a CSV file without a balance column",
-                    "Die Datei nennt ihre Salden; endsaldo gilt für eine CSV-Datei ohne Saldo-Spalte.",
-                ));
+            // A file with balances: the closing balance is an extra check.
+            match a.salden {
+                Some(s) if s.ende.betrag != e => {
+                    return Err(validation(
+                        format!("the file closes with {}, closing_balance says {e}", s.ende.betrag),
+                        format!("Die Datei schließt mit {}, angegeben ist {}.", DE.eur(s.ende.betrag), DE.eur(e)),
+                    )
+                    .next("Check the account and the period of the file; without closing_balance the file's own balances are checked.")
+                    .next_de("Prüfe Konto und Zeitraum der Datei; ohne Angabe gelten die Salden der Datei."));
+                }
+                Some(_) => {}
+                None => bankformat::mit_endsaldo(&mut a, e),
             }
-            bankformat::mit_endsaldo(&mut a, e);
         }
         let medientyp = match a.format {
             "camt.053.001.08" => "application/xml",

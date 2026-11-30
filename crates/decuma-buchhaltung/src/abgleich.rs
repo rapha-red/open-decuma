@@ -1077,6 +1077,19 @@ impl Command for BankumsatzLesen {
                 .find(|r| r.zustand == "offen"),
             None => None,
         };
+        // The question was asked when nothing fitted; a candidate found since is named in it.
+        let rueckfrage = rueckfrage.map(|mut r| {
+            if r.art == "bankumsatz_ohne_beleg" && !kandidaten.is_empty() {
+                r.frage = ctx
+                    .sprache
+                    .pick(
+                        "A recorded item may fit this Bankumsatz now (candidates): link it, or say what it is.",
+                        "Zu diesem Bankumsatz passt jetzt womöglich ein erfasster Posten: Ordne ihn zu oder sag, was es ist.",
+                    )
+                    .to_string();
+            }
+            r
+        });
         let zugeordnet = l.zugeordnet(u.umsatz_id);
         let mut u = u;
         if lohn {
