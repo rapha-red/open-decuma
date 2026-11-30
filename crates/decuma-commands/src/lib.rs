@@ -803,8 +803,51 @@ pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) 
     f(&mut g).to_value()
 }
 
+/// Refuses an integer beyond ±(2^53 - 1) anywhere in a payload, naming its field: the canonical JSON
+/// of the log and of an idempotency key (RFC 8785) cannot carry it. Part of the validation every way
+/// into a handler runs (execute, the dry runs, a query, `Ctx::ausfuehren`).
+fn safe_integers(v: &Value, path: &str) -> Result<(), Error> {
+    const MAX: u64 = (1 << 53) - 1;
+    match v {
+        Value::Number(n)
+            if n.as_i64()
+                .map(i64::unsigned_abs)
+                .or(n.as_u64())
+                .is_some_and(|x| x > MAX) =>
+        {
+            Err(Error::new(
+                Code::Validation,
+                format!("{path}: {n} is beyond the integers a payload can carry (at most {MAX})"),
+            )
+            .de(format!(
+                "{path}: {n} ist zu groß; eine ganze Zahl darf höchstens {MAX} sein."
+            ))
+            .next(format!(
+                "Send {path} as text if it is an identifier, or a smaller number."
+            ))
+            .next_de(format!(
+                "Sende {path} als Text, wenn es eine Kennung ist, sonst eine kleinere Zahl."
+            )))
+        }
+        Value::Array(a) => a
+            .iter()
+            .enumerate()
+            .try_for_each(|(i, x)| safe_integers(x, &format!("{path}[{i}]"))),
+        Value::Object(m) => m.iter().try_for_each(|(k, x)| {
+            let path = if path.is_empty() {
+                k.clone()
+            } else {
+                format!("{path}.{k}")
+            };
+            safe_integers(x, &path)
+        }),
+        _ => Ok(()),
+    }
+}
+
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
+        safe_integers(v, "")?;
         C::Payload::deserialize(v)
             .map(|_| ())
             .map_err(|e| fuer_befehl(aus_serde(e), C::NAME))
