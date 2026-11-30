@@ -933,6 +933,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "toml",
+ "tracing",
  "zip",
 ]
 

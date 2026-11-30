@@ -1616,6 +1616,31 @@ pub struct Assigned {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Attempt {
+    pub attempt_id: uuid::Uuid,
+    pub dataset_sha256: String,
+    /// test or live.
+    pub mode: String,
+    /// accepted, rejected, unknown, arrived or not_arrived.
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttemptList {
+    pub attempts: Vec<Attempt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttemptsPayload {
+    pub meldung: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttentionItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<rust_decimal::Decimal>,
@@ -3726,6 +3751,41 @@ pub enum CaptureProblem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertificateInfo {
+    pub certificate_id: uuid::Uuid,
+    /// The first 16 hex digits of the SHA-256 of the file, to recognise it.
+    pub fingerprint: String,
+    /// The last transmission it was used for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub stored_at: chrono::DateTime<chrono::Utc>,
+    pub uses: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertificateRemovePayload {
+    /// Your own password, confirmed again.
+    pub password: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertificateRemoved {
+    pub certificate_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertificateSetPayload {
+    /// The certificate file (PKCS#12, `.pfx`), base64.
+    pub content: String,
+    /// You have read the privacy notice of the tax administration (`elster.status`, notice_url).
+    pub notice_acknowledged: bool,
+    /// Your own password, confirmed again.
+    pub password: String,
+    /// The PIN of the certificate file.
+    pub pin: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Checklist {
     pub steps: Vec<Step>,
 }
@@ -4278,6 +4338,14 @@ pub enum Dubletten {
 pub struct Durchsucht {
     pub felder: Vec<String>,
     pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Duty {
+    /// privacy_notice, privacy_notice_acknowledged, minimum_release or log_information.
+    pub code: String,
+    pub met: bool,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5002,6 +5070,21 @@ pub struct EintragNeu {
     /// Geldtransit: true when cash goes to the bank (Einzahlung), false when it comes from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zur_bank: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ElsterStatus {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<CertificateInfo>,
+    /// What using the official library asks of this installation, and whether it is there.
+    pub duties: Vec<Duty>,
+    /// test (nothing is filed) or live.
+    pub mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice_url: Option<String>,
+    /// The release of the installed library; none when it does not answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13016,6 +13099,24 @@ pub struct Reserve {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResolvePayload {
+    /// Whether Mein ELSTER shows the transmission.
+    pub arrived: bool,
+    pub attempt_id: uuid::Uuid,
+    pub meldung: String,
+    /// Its Transferticket, when it arrived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Resolved {
+    pub attempt_id: uuid::Uuid,
+    /// arrived or not_arrived.
+    pub outcome: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Retrieval {
     pub changed: bool,
     pub lohnsteuer: serde_json::Value,
@@ -14626,7 +14727,8 @@ pub struct Uebermittelt {
     pub eingabeblatt: EingabeblattAusgabe,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// begonnen, angenommen or abgelehnt.
+    /// begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
+    /// person resolves it) and test_accepted (nothing is filed).
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transferticket: Option<String>,
@@ -16454,6 +16556,12 @@ pub struct ZmAbweichung {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZmBegonnen {
     pub eingabeblatt: ZmEingabeblatt,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted.
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
     pub uebermittlung_id: uuid::Uuid,
 }
 
@@ -16564,6 +16672,14 @@ pub struct ZmSchritt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZmTransmitPayload {
+    pub meldung: String,
+    /// The way; von_hand when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weg: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17114,6 +17230,10 @@ pub type EinspruchPreparePayload = EinspruchPayload;
 pub type EinspruchPrepareOutput = Einspruch;
 pub type ElstamRecordPayload = RecordPayload;
 pub type ElstamRecordOutput = Recorded;
+pub type ElsterCertificateRemovePayload = CertificateRemovePayload;
+pub type ElsterCertificateRemoveOutput = CertificateRemoved;
+pub type ElsterCertificateSetPayload = CertificateSetPayload;
+pub type ElsterCertificateSetOutput = CertificateInfo;
 pub type EmailReceivePayload = EmpfangenPayload;
 pub type EmailReceiveOutput = Empfangen;
 pub type EmailInboundCreateAddressPayload = AdressePayload;
@@ -17168,6 +17288,8 @@ pub type FilingRecordExternalPayload = MeldungExternPayload;
 pub type FilingRecordExternalOutput = Extern;
 pub type FilingReleasePayload = MeldungFreigebenPayload;
 pub type FilingReleaseOutput = MeldungFreigegeben;
+pub type FilingResolveAttemptPayload = ResolvePayload;
+pub type FilingResolveAttemptOutput = Resolved;
 pub type FilingSetInputPayload = ErtragAngabePayload;
 pub type FilingSetInputOutput = AngabeGesetzt;
 pub type FilingTransmitPayload = UebermittelnPayload;
@@ -17549,7 +17671,7 @@ pub type ZusammenfassendeMeldungRecordExternalPayload = ZmExternPayload;
 pub type ZusammenfassendeMeldungRecordExternalOutput = ZmExtern;
 pub type ZusammenfassendeMeldungReleasePayload = ZmFreigebenPayload;
 pub type ZusammenfassendeMeldungReleaseOutput = ZmFreigegeben;
-pub type ZusammenfassendeMeldungTransmitPayload = ZmPayload;
+pub type ZusammenfassendeMeldungTransmitPayload = ZmTransmitPayload;
 pub type ZusammenfassendeMeldungTransmitOutput = ZmBegonnen;
 pub type AccessCommandsPayload = Leer;
 pub type AccessCommandsOutput = Vec<String>;
@@ -17664,6 +17786,8 @@ pub type EbilanzGetPayload = JahrMeldungJahrPayload;
 pub type EbilanzGetOutput = Jahresmeldung;
 pub type ElstamListPayload = ListPayload;
 pub type ElstamListOutput = Retrievals;
+pub type ElsterStatusPayload = Leer;
+pub type ElsterStatusOutput = ElsterStatus;
 pub type EmailInboundGetPayload = Leer;
 pub type EmailInboundGetOutput = EmailEinstellungen;
 pub type EmployeeListPayload = LohnBetriebPayload;
@@ -17698,6 +17822,8 @@ pub type FileGetPayload = HashPayload;
 pub type FileGetOutput = BelegMitInhalt;
 pub type FileQualityLimitsPayload = Leer;
 pub type FileQualityLimitsOutput = Limits;
+pub type FilingAttemptsPayload = AttemptsPayload;
+pub type FilingAttemptsOutput = AttemptList;
 pub type FilingFilePayload = MeldungPayload;
 pub type FilingFileOutput = Upload;
 pub type FilingGetOutput = Meldung;
@@ -18893,6 +19019,22 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Recorded>, crate::Error> {
         self.command("elstam.record", payload, opts).await
     }
+    /// Removes the stored ELSTER certificate and its PIN for good. A person only, with her password confirmed again.
+    pub async fn elster_certificate_remove(
+        &self,
+        payload: &CertificateRemovePayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<CertificateRemoved>, crate::Error> {
+        self.command("elster.certificate_remove", payload, opts).await
+    }
+    /// Stores the Mandant's own ELSTER certificate file and its PIN, encrypted, for transmission; it replaces an earlier one. Neither is ever returned. A person only, with her password confirmed again.
+    pub async fn elster_certificate_set(
+        &self,
+        payload: &CertificateSetPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<CertificateInfo>, crate::Error> {
+        self.command("elster.certificate_set", payload, opts).await
+    }
     /// A message for the e-mail address of the Mandant (the receiver of the installation only): one delivery with a Beleg per attachment, or a refusal with its reason.
     pub async fn email_receive(
         &self,
@@ -19110,6 +19252,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<MeldungFreigegeben>, crate::Error> {
         self.command("filing.release", payload, opts).await
+    }
+    /// Records what a person found out in Mein ELSTER about a transmission whose outcome is unknown: it arrived (with its Transferticket: the Meldung is transmitted), or it did not (it can be sent again). A person only.
+    pub async fn filing_resolve_attempt(
+        &self,
+        payload: &ResolvePayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Resolved>, crate::Error> {
+        self.command("filing.resolve_attempt", payload, opts).await
     }
     /// Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only.
     pub async fn filing_set_input(
@@ -20664,10 +20814,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ZmFreigegeben>, crate::Error> {
         self.command("zusammenfassende_meldung.release", payload, opts).await
     }
-    /// Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
+    /// Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
     pub async fn zusammenfassende_meldung_transmit(
         &self,
-        payload: &ZmPayload,
+        payload: &ZmTransmitPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<ZmBegonnen>, crate::Error> {
         self.command("zusammenfassende_meldung.transmit", payload, opts).await
@@ -20981,6 +21131,10 @@ impl crate::Client {
     pub async fn elstam_list(&self, payload: &ListPayload) -> Result<crate::Outcome<Retrievals>, crate::Error> {
         self.query("elstam.list", payload).await
     }
+    /// The transmission with the own ELSTER certificate: test or live, the release of the official library, whether a certificate is stored and when it was used, and the duties of the installation with what is missing.
+    pub async fn elster_status(&self, payload: &Leer) -> Result<crate::Outcome<ElsterStatus>, crate::Error> {
+        self.query("elster.status", payload).await
+    }
     /// The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result.
     pub async fn email_inbound_get(&self, payload: &Leer) -> Result<crate::Outcome<EmailEinstellungen>, crate::Error> {
         self.query("email_inbound.get", payload).await
@@ -21087,6 +21241,13 @@ impl crate::Client {
     /// The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.
     pub async fn file_quality_limits(&self, payload: &Leer) -> Result<crate::Outcome<Limits>, crate::Error> {
         self.query("file.quality_limits", payload).await
+    }
+    /// The transmissions of a Meldung with the own ELSTER certificate, oldest first: test or live, the outcome, the Transferticket and the hash of the data set.
+    pub async fn filing_attempts(
+        &self,
+        payload: &AttemptsPayload,
+    ) -> Result<crate::Outcome<AttemptList>, crate::Error> {
+        self.query("filing.attempts", payload).await
     }
     /// The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format.
     pub async fn filing_file(&self, payload: &MeldungPayload) -> Result<crate::Outcome<Upload>, crate::Error> {

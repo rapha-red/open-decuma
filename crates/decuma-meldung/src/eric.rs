@@ -819,7 +819,7 @@ impl Sending {
             tokio::time::sleep(Duration::from_secs(wait)).await;
             match self.write(sendung).await {
                 Ok(()) => return Ok(()),
-                Err(e) => tracing::warn!(attempt = %self.id, error = %e, "result of a transmission not written yet"),
+                Err(_) => tracing::warn!(attempt = %self.id, "result of a transmission not written yet"),
             }
         }
         tracing::error!(attempt = %self.id, "result of a transmission not written; the attempt stays unknown");

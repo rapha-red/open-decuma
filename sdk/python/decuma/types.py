@@ -947,6 +947,24 @@ class Assigned(TypedDict):
     employment: int
 
 
+class Attempt(TypedDict):
+    attempt_id: str
+    dataset_sha256: str
+    mode: str
+    outcome: str
+    reason: NotRequired[str | None]
+    started_at: str
+    transferticket: NotRequired[str | None]
+
+
+class AttemptList(TypedDict):
+    attempts: list[Attempt]
+
+
+class AttemptsPayload(TypedDict):
+    meldung: str
+
+
 class AttentionItem(TypedDict):
     amount: NotRequired[Decimal | str | None]
     count: NotRequired[int | None]
@@ -2102,6 +2120,29 @@ class CalendarPayload(TypedDict):
     year: int
 
 
+class CertificateInfo(TypedDict):
+    certificate_id: str
+    fingerprint: str
+    last_used_at: NotRequired[str | None]
+    stored_at: str
+    uses: int
+
+
+class CertificateRemovePayload(TypedDict):
+    password: str
+
+
+class CertificateRemoved(TypedDict):
+    certificate_id: str
+
+
+class CertificateSetPayload(TypedDict):
+    content: str
+    notice_acknowledged: bool
+    password: str
+    pin: str
+
+
 class Checklist(TypedDict):
     steps: list[Step]
 
@@ -2412,6 +2453,12 @@ class DokumentePayload(TypedDict):
 class Durchsucht(TypedDict):
     felder: list[str]
     kind: str
+
+
+class Duty(TypedDict):
+    code: str
+    met: bool
+    text: str
 
 
 class EInvoice(TypedDict):
@@ -2811,6 +2858,14 @@ class EintragNeu(TypedDict):
     tagesabschluss: NotRequired[Tagesabschluss | None]
     text: NotRequired[str | None]
     zur_bank: NotRequired[bool | None]
+
+
+class ElsterStatus(TypedDict):
+    certificate: NotRequired[CertificateInfo | None]
+    duties: list[Duty]
+    mode: str
+    notice_url: NotRequired[str | None]
+    release: NotRequired[str | None]
 
 
 class EmailEinstellungen(TypedDict):
@@ -7483,6 +7538,18 @@ class Reserve(TypedDict):
     paid: Decimal | str
 
 
+class ResolvePayload(TypedDict):
+    arrived: bool
+    attempt_id: str
+    meldung: str
+    transferticket: NotRequired[str | None]
+
+
+class Resolved(TypedDict):
+    attempt_id: str
+    outcome: str
+
+
 class Retrieval(TypedDict):
     changed: bool
     lohnsteuer: Any
@@ -9489,6 +9556,9 @@ class ZmAbweichung(TypedDict):
 
 class ZmBegonnen(TypedDict):
     eingabeblatt: ZmEingabeblatt
+    reason: NotRequired[str | None]
+    state: str
+    transferticket: NotRequired[str | None]
     uebermittlung_id: str
 
 
@@ -9571,6 +9641,11 @@ class ZmSchritt(TypedDict):
     code: str
     href: NotRequired[str | None]
     text: str
+
+
+class ZmTransmitPayload(TypedDict):
+    meldung: str
+    weg: NotRequired[str | None]
 
 
 class ZmVermerkenPayload(TypedDict):
@@ -10116,6 +10191,10 @@ EinspruchPreparePayload = EinspruchPayload
 EinspruchPrepareOutput = Einspruch
 ElstamRecordPayload = RecordPayload
 ElstamRecordOutput = Recorded
+ElsterCertificateRemovePayload = CertificateRemovePayload
+ElsterCertificateRemoveOutput = CertificateRemoved
+ElsterCertificateSetPayload = CertificateSetPayload
+ElsterCertificateSetOutput = CertificateInfo
 EmailReceivePayload = EmpfangenPayload
 EmailReceiveOutput = Empfangen
 EmailInboundCreateAddressPayload = AdressePayload
@@ -10170,6 +10249,8 @@ FilingRecordExternalPayload = MeldungExternPayload
 FilingRecordExternalOutput = Extern
 FilingReleasePayload = MeldungFreigebenPayload
 FilingReleaseOutput = MeldungFreigegeben
+FilingResolveAttemptPayload = ResolvePayload
+FilingResolveAttemptOutput = Resolved
 FilingSetInputPayload = ErtragAngabePayload
 FilingSetInputOutput = AngabeGesetzt
 FilingTransmitPayload = UebermittelnPayload
@@ -10551,7 +10632,7 @@ ZusammenfassendeMeldungRecordExternalPayload = ZmExternPayload
 ZusammenfassendeMeldungRecordExternalOutput = ZmExtern
 ZusammenfassendeMeldungReleasePayload = ZmFreigebenPayload
 ZusammenfassendeMeldungReleaseOutput = ZmFreigegeben
-ZusammenfassendeMeldungTransmitPayload = ZmPayload
+ZusammenfassendeMeldungTransmitPayload = ZmTransmitPayload
 ZusammenfassendeMeldungTransmitOutput = ZmBegonnen
 AccessCommandsPayload = Leer
 AccessCommandsOutput = list[str]
@@ -10666,6 +10747,8 @@ EbilanzGetPayload = JahrMeldungJahrPayload
 EbilanzGetOutput = Jahresmeldung
 ElstamListPayload = ListPayload
 ElstamListOutput = Retrievals
+ElsterStatusPayload = Leer
+ElsterStatusOutput = ElsterStatus
 EmailInboundGetPayload = Leer
 EmailInboundGetOutput = EmailEinstellungen
 EmployeeListPayload = LohnBetriebPayload
@@ -10700,6 +10783,8 @@ FileGetPayload = HashPayload
 FileGetOutput = BelegMitInhalt
 FileQualityLimitsPayload = Leer
 FileQualityLimitsOutput = Limits
+FilingAttemptsPayload = AttemptsPayload
+FilingAttemptsOutput = AttemptList
 FilingFilePayload = MeldungPayload
 FilingFileOutput = Upload
 FilingGetOutput = Meldung
@@ -11429,6 +11514,14 @@ class Methods:
         "Record the Lohnsteuerabzugsmerkmale of an Arbeitnehmer as read by hand in the official portal (ELStAM), with the day it was read and the source. Every reading stays in the history; changed Merkmale become a new state from their day (refused inside a settled month)."
         return self.command("elstam.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def elster_certificate_remove(self, payload: CertificateRemovePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> CertificateRemoved:
+        "Removes the stored ELSTER certificate and its PIN for good. A person only, with her password confirmed again."
+        return self.command("elster.certificate_remove", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def elster_certificate_set(self, payload: CertificateSetPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> CertificateInfo:
+        "Stores the Mandant's own ELSTER certificate file and its PIN, encrypted, for transmission; it replaces an earlier one. Neither is ever returned. A person only, with her password confirmed again."
+        return self.command("elster.certificate_set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def email_receive(self, payload: EmpfangenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Empfangen:
         "A message for the e-mail address of the Mandant (the receiver of the installation only): one delivery with a Beleg per attachment, or a refusal with its reason."
         return self.command("email.receive", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -11536,6 +11629,10 @@ class Methods:
     def filing_release(self, payload: MeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungFreigegeben:
         "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check."
         return self.command("filing.release", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def filing_resolve_attempt(self, payload: ResolvePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Resolved:
+        "Records what a person found out in Mein ELSTER about a transmission whose outcome is unknown: it arrived (with its Transferticket: the Meldung is transmitted), or it did not (it can be sent again). A person only."
+        return self.command("filing.resolve_attempt", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_set_input(self, payload: ErtragAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AngabeGesetzt:
         "Records an Angabe of a yearly return, a fact only the Mandant knows (loss carried forward from the last notice, Hebesatz, shareholdings, donations; for the Einnahmenüberschussrechnung the line of a Konto, home office `home_office.*` and car `car.*`), with its reason and optionally the Beleg it comes from. Insert-only; part of the Meldungsstand, so a change voids a Freigabe. A computed line is refused; the amount on the flag of a verdeckte Gewinnausschüttung is accepted from a person or an API-Schlüssel only."
@@ -12305,8 +12402,8 @@ class Methods:
         "Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung. Refused while a turnover has no USt-IdNr. of the Kunde or the lines differ from a transmitted Voranmeldung of the quarter."
         return self.command("zusammenfassende_meldung.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def zusammenfassende_meldung_transmit(self, payload: ZmPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZmBegonnen:
-        "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
+    def zusammenfassende_meldung_transmit(self, payload: ZmTransmitPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZmBegonnen:
+        "Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
         return self.command("zusammenfassende_meldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def access_commands(self, payload: Leer | None = None) -> list[str]:
@@ -12537,6 +12634,10 @@ class Methods:
         "The history of the ELStAM readings of an Arbeitnehmer, newest first: day, source, the Merkmale and the day they apply from."
         return self.query("elstam.list", payload)
 
+    def elster_status(self, payload: Leer | None = None) -> ElsterStatus:
+        "The transmission with the own ELSTER certificate: test or live, the release of the official library, whether a certificate is stored and when it was used, and the duties of the installation with what is missing."
+        return self.query("elster.status", payload)
+
     def email_inbound_get(self, payload: Leer | None = None) -> EmailEinstellungen:
         "The e-mail address of the Mandant for Belege, the accepted senders and the last messages with their result."
         return self.query("email_inbound.get", payload)
@@ -12604,6 +12705,10 @@ class Methods:
     def file_quality_limits(self, payload: Leer | None = None) -> Limits:
         "The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS."
         return self.query("file.quality_limits", payload)
+
+    def filing_attempts(self, payload: AttemptsPayload) -> AttemptList:
+        "The transmissions of a Meldung with the own ELSTER certificate, oldest first: test or live, the outcome, the Transferticket and the hash of the data set."
+        return self.query("filing.attempts", payload)
 
     def filing_file(self, payload: MeldungPayload) -> Upload:
         "The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER. Refused for a Meldung that is not released and for a form year without a confirmed format."
