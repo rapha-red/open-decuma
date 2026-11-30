@@ -1625,7 +1625,7 @@ pub struct BelegReadAgain;
 
 impl Command for BelegReadAgain {
     const NAME: &'static str = "beleg.read_again";
-    const DESCRIPTION: &'static str = "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.";
+    const DESCRIPTION: &'static str = "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ReadAgainPayload;
     type Output = ReadAgain;
@@ -3455,8 +3455,7 @@ pub struct RueckfrageBeantworten;
 
 impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
-    const DESCRIPTION: &'static str =
-        "Answer a question with one of its typed answers; an answer that completes the proposal books it at once.";
+    const DESCRIPTION: &'static str = "Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AntwortPayload;
     type Output = Beantwortet;

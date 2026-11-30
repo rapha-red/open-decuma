@@ -767,6 +767,20 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
     ),
 ];
 
+/// What only a person releases, by design, through Commands a program may otherwise use: its call is
+/// executed, saved and logged, the hold of the Beleg stays (warning `hold_needs_person`; proved by
+/// work1 an_agent_correction_leaves_*). The reason of all three: checking what was read against
+/// the Beleg works only independently of the reading, which the product cannot establish for a
+/// program. The description of each Command says it.
+const HUMAN_ONLY_RELEASE: &[(&str, &str)] = &[
+    (
+        "beleg_data.correct",
+        "a picture differing from the data of the invoice; a dish at 19 percent on a Bewirtungsbeleg",
+    ),
+    ("question.answer", "an amount changed by hand: who changed it and why"),
+    ("beleg.read_again", "a new reading lifts no hold of the earlier one"),
+];
+
 /// The Commands and queries the web app calls: every quoted registry name in `app/src` (the
 /// strings files aside), names built as `${prefix}.verb` from a quoted prefix of the same file, and
 /// `file.get` for the file route `GET /v1/files/{hash}`. Other `/v1/` paths are refused.
@@ -878,6 +892,13 @@ fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() 
         assert!(
             !covered.iter().any(|n| offered(n)),
             "{h} is on HUMAN_ONLY but offered to programs"
+        );
+    }
+    for (n, reason) in HUMAN_ONLY_RELEASE {
+        let e = entries.iter().find(|e| e.name == *n).unwrap_or_else(|| panic!("{n}"));
+        assert!(
+            !reason.is_empty() && decuma_mcp::offered(e) && e.description.contains("only a person releases"),
+            "{n}: a program uses it, and its description says what only a person releases"
         );
     }
 }

@@ -1508,6 +1508,8 @@ async fn an_agent_correction_leaves_an_image_part_differs_hold() {
     i.ende().await;
 }
 
+/// re-lesen-015 nr 2: a program's answer who changed the amount is kept and logged, the Beleg stays
+/// held; a person's answer alone releases it (no beleg_data.correct beside it).
 #[tokio::test]
 async fn an_agent_correction_leaves_a_handwritten_amount_hold() {
     let i = start_entscheidung().await;
@@ -1523,30 +1525,107 @@ async fn an_agent_correction_leaves_a_handwritten_amount_hold() {
         )
         .await;
     let v = i.vorgang(&t, &m, &b).await;
-    let q = v["questions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|q| q["choices"].to_string().contains("tip_for_staff"))
-        .unwrap();
-    i.ok(
-        &t,
-        &m,
-        "question.answer",
-        json!({ "question_id": q["question_id"], "answer": "recipient_or_unknown" }),
-    )
-    .await;
+    let frage = |v: &Value| {
+        v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["choices"].to_string().contains("tip_for_staff"))
+            .unwrap()
+            .clone()
+    };
+    let antwort = json!({ "question_id": frage(&v)["question_id"], "answer": "tip_for_staff" });
     let mut e = v["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
     let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": e["belegdaten"] });
+    for (c, p) in [("question.answer", antwort.clone()), ("beleg_data.correct", korrektur)] {
+        let r = i.exec_als(agent.clone(), &m, c, p).await.unwrap();
+        assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{c}: {r}");
+        assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422, "{c}");
+    }
+    let q = frage(&i.vorgang(&t, &m, &b).await);
+    assert_eq!(
+        (q["state"].as_str(), q["proposed_answer"].as_str()),
+        (Some("offen"), Some("tip_for_staff")),
+        "{q}"
+    );
+    i.ok(&t, &m, "question.answer", antwort).await;
+    i.ok(&t, &m, "buchung.record", e).await;
+    // The log keeps the program's answer and the person's apart.
+    let mut db = i.admin().await;
+    let wer: Vec<String> = sqlx::query_scalar(
+        "select actor->>'kind' from command_log where command = 'question.answer' and payload->>'answer' = 'tip_for_staff' order by seq",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(wer, ["agent", "human"]);
+    i.ende().await;
+}
+
+/// re-lesen-015 nr 1, re-lesen-016: a hybrid E-Rechnung over 1.190,00 (190,00 tax in its structured
+/// part) whose picture shows 1.309,00: a program's correction to the picture is saved, the hold
+/// stays; a capture with the 209,00 of the picture is refused, also by a person; after the person's
+/// correction to the structured part 190,00 is booked, and less would be too.
+#[tokio::test]
+async fn the_structured_part_of_an_e_rechnung_caps_the_vorsteuer() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("hold-struktur@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap()
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-11-20", "2026-03-20")
+    .replace("2026-12-08", "2026-04-08");
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(xml) }))
+        .await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    let f = &b["belegdaten"]["felder"]["zeilen"][0];
+    let steuer: rust_decimal::Decimal = f["steuer"]["wert"].as_str().unwrap().parse().unwrap();
+    let netto: rust_decimal::Decimal = f["netto"]["wert"].as_str().unwrap().parse().unwrap();
+    // Test only: the flag of an installation's reader that compares the picture with the data.
+    let mut db = i.admin().await;
+    sqlx::query(
+        "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select mandant_id, (select max(seq) + 1 from event x where x.mandant_id = e.mandant_id), gen_random_uuid(), 'beleg.reading_outcome',
+           payload || '{\"outcome\": {\"outcome\": \"flagged\", \"flags\": [{\"code\": \"image_part_differs\"}]}}', at, log_seq
+         from event e where type = 'beleg.e_invoice'",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let daten = |aufschlag: &str| {
+        let x: rust_decimal::Decimal = aufschlag.parse().unwrap();
+        json!({ "issuer": "Muster Lieferant GmbH", "rechnungsnummer": "ER-1", "belegdatum": "2026-03-24", "leistungsdatum": "2026-03-20",
+            "rechnung_erhalten_am": "2026-03-25",
+            "rows": [{ "category": "buerobedarf", "netto": (netto * x).round_dp(2).to_string(), "steuersatz": "19", "steuer": (steuer * x).round_dp(2).to_string() }] })
+    };
+    let erfassen = |x: &str| json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": daten(x) });
+    let korrektur = |x: &str| json!({ "beleg_id": b["beleg_id"], "belegdaten": daten(x) });
     let r = i
-        .exec_als(agent, &m, "beleg_data.correct", korrektur.clone())
+        .exec_als(agent, &m, "beleg_data.correct", korrektur("1.1"))
         .await
         .unwrap();
     assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
-    assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
-    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
-    i.ok(&t, &m, "buchung.record", e).await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", erfassen("1")).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("strukturierten Teil"), "{r}");
+    // A person corrects to the picture: the hold is released, the ceiling is not.
+    i.ok(&t, &m, "beleg_data.correct", korrektur("1.1")).await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", erfassen("1.1")).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("berichtigte Rechnung"), "{r}");
+    i.ok(&t, &m, "beleg_data.correct", korrektur("1")).await;
+    i.ok(&t, &m, "buchung.record", erfassen("1")).await;
+    assert_eq!(
+        i.kz(&t, &m, "ustva-2026-03", "66").await,
+        Some(steuer.normalize().to_string())
+    );
     i.ende().await;
 }
 
