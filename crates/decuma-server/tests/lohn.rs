@@ -3906,6 +3906,13 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
             assert_eq!(da, sieht, "history.list: {command}");
         }
     }
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_datev",
+        json!({ "beraternummer": 1001, "mandantennummer": 1 }),
+    )
+    .await;
     // The files of an export that holds every Buchung, kept in its history entry.
     // (a run's Buchung is none the DATEV-Format expresses; a payment is).
     for (name, von, bis) in [
