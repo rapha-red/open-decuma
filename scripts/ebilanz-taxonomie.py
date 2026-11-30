@@ -32,6 +32,9 @@ import xml.etree.ElementTree as ET
 
 URL = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
 SHA256 = "accd62202d73c036910fee118b30730f0392934afc9730617788e30a0480df87"
+# GlobalSign GCC R46 DV TLS CA 2025, issued by a root of the system's store (openssl verify, 2026-11-30).
+ZWISCHEN = "http://secure.globalsign.com/cacert/gsgccr46dvtlsca2025.crt"
+ZWISCHEN_SHA256 = "b59410f367b986e98e53a9789a6580553a74be515211d9f6ecb6e8a11e83aeaa"
 G = "de-gaap-ci-2025-04-01"
 # The notice of every file of the package, unchanged, and what the extract is.
 VERMERK = "# (c) XBRL Deutschland e.V. - see http://www.xbrl.de"
@@ -41,9 +44,14 @@ XL = "{http://www.w3.org/1999/xlink}"
 
 def fetch(d):
     import ssl
-    # esteuer.de sends a wrong intermediate certificate (kb e-bilanz-xbrl-instanz.md, Quellen); the
-    # checksum is the proof of the file.
-    data = urllib.request.urlopen(URL, context=ssl._create_unverified_context()).read()
+    # esteuer.de sends the wrong intermediate certificate (kb e-bilanz-xbrl-instanz.md, Quellen). The right
+    # one, named in its server certificate (AIA), is fetched and pinned; the connection is verified as any other.
+    der = urllib.request.urlopen(ZWISCHEN, timeout=60).read()
+    if hashlib.sha256(der).hexdigest() != ZWISCHEN_SHA256:
+        sys.exit("checksum of the intermediate certificate differs")
+    ctx = ssl.create_default_context()
+    ctx.load_verify_locations(cadata=der)
+    data = urllib.request.urlopen(URL, context=ctx, timeout=600).read()
     if hashlib.sha256(data).hexdigest() != SHA256:
         sys.exit("checksum differs")
     zipfile.ZipFile(io.BytesIO(data)).extractall(d)

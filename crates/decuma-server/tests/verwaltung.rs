@@ -2422,7 +2422,10 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     ] {
         assert!(xml.contains(teil), "{teil}: {xml}");
     }
-    assert!(!xml.contains(r#"reportElements.GuV contextRef="D-AKTJAHR"/>"#) && !xml.contains("BVV."), "{xml}");
+    assert!(
+        !xml.contains(r#"reportElements.GuV contextRef="D-AKTJAHR"/>"#) && !xml.contains("BVV."),
+        "{xml}"
+    );
     // The ELSTER data set: the same instance in its envelope, Empfänger the Finanzamt of the
     // Steuernummer, stichtag the day of the Eröffnungsbilanz.
     // SAFETY: the tests that read the variable set the same synthetic value.

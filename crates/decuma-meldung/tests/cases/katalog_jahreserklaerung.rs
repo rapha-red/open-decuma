@@ -2432,9 +2432,7 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
     } else {
         let gcd = |n: &str| format!(r#"<de-gcd:genInfo.report.id.{n} contextRef="D-AKTJAHR"/>"#);
         // Every component not announced stands as NIL in the writer's file.
-        let nil = |k: &str| {
-            gcd(&format!("reportElement.reportElements.{k}")).replace("/>", r#" xsi:nil="true"/>"#)
-        };
+        let nil = |k: &str| gcd(&format!("reportElement.reportElements.{k}")).replace("/>", r#" xsi:nil="true"/>"#);
         let faelle = [
             mutiert(&xml, &nil("GuV"), &gcd("reportElement.reportElements.GuV")),
             mutiert(&xml, &nil("BVV"), &gcd("reportElement.reportElements.BVV")),
@@ -2565,10 +2563,6 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                     (Some(a), _) => {
                         xml.contains(&format!("<de-gcd:{pos}.")) && xml.contains(&format!(".{a} contextRef"))
                     }
-                    (None, Some("NIL")) => {
-                        xml.contains(&format!("<de-gcd:{pos}>"))
-                            && xml.contains(r#"statementTypeTax.GHB contextRef="D-AKTJAHR" xsi:nil="true""#)
-                    }
                     (None, Some(w)) => {
                         xml.contains(&format!(r#"<de-gcd:{pos} contextRef="D-AKTJAHR">{w}</de-gcd:{pos}>"#))
                     }
@@ -2576,6 +2570,11 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 };
                 if !ok {
                     diff.push(pos.to_string());
+                }
+            }
+            for n in arr(e, "nicht_im_datensatz").iter().filter_map(Value::as_str) {
+                if xml.contains(&format!("de-gcd:{n}")) {
+                    diff.push(format!("{n} written"));
                 }
             }
             for b in arr(e, "berichtsbestandteile") {
@@ -3151,8 +3150,69 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 }
             }
         }
-        // Only the official check decides; the product never says the file passed it.
-        "ja-ebilanz-020" => {}
+        // Only the official check decides (stage 3, without sending); the product never says the file passed
+        // it. Without the library the line says so; a rejection fails the case.
+        "ja-ebilanz-020" => {
+            if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+                return Err(crate::katalog_rechnungen::OHNE_ORAKEL.into());
+            }
+            let datei = crate::wurzel().join("target/orakel/ja-ebilanz-020.xml");
+            let stichtag = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+            std::fs::create_dir_all(datei.parent().unwrap()).map_err(|x| x.to_string())?;
+            std::fs::write(&datei, huelle_zum(&xml.replace(&st13(), &st13_eb()), stichtag)).map_err(|x| x.to_string())?;
+            let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/eric-pruefen.sh"))
+                .env("DECUMA_HEUTE", "2027-04-15")
+                .arg(&datei)
+                .output()
+                .map_err(|x| x.to_string())?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            crate::stufe3_zeilen(&text);
+            let ohne = text.contains("skipped (needs Hersteller-ID)");
+            if !ohne && !text.contains(&format!("OK {}", datei.display())) {
+                diff.push(text.trim().to_string());
+            }
+        }
+        // The count of the Mussfelder the writer takes care of, by module and report part, and that the file
+        // holds each GCD one; UKV and MicroBilG are not built.
+        "ja-ebilanz-054" => {
+            use decuma_erklaerung::ebilanz_xbrl::GCD_MUSS;
+            if e["gcd_mussfelder"].as_integer() != Some(GCD_MUSS.len() as i64) {
+                diff.push(format!("GCD: {}", GCD_MUSS.len()));
+            }
+            for n in GCD_MUSS.iter().filter(|n| !xml.contains(&format!("<de-gcd:{n}"))) {
+                diff.push(format!("{n} not in the file"));
+            }
+            let t = taxonomie().ok_or("positions")?;
+            for (teil, anfang) in [
+                ("Bilanz", "bs."),
+                ("GuV Gesamtkostenverfahren", "is."),
+                ("Ergebnisverwendung", "incomeUse"),
+            ] {
+                let x = arr(e, "gaap")
+                    .iter()
+                    .find(|x| s(x, "berichtsteil") == Some(teil))
+                    .ok_or("berichtsteil")?;
+                let soll = x["mussfelder"].as_integer().unwrap() + x["summenmussfelder"].as_integer().unwrap();
+                let muss: Vec<&str> = t
+                    .iter()
+                    .filter(|p| p.mussfeld && p.name.starts_with(anfang))
+                    .map(|p| p.name.as_str())
+                    .collect();
+                if muss.len() as i64 != soll {
+                    diff.push(format!("{teil}: {} of {soll}", muss.len()));
+                }
+                if anfang != "incomeUse" {
+                    for n in muss.iter().filter(|n| !xml.contains(&format!("<de-gaap-ci:{n} "))) {
+                        diff.push(format!("{n} not in the file"));
+                    }
+                }
+            }
+            for n in arr(e, "nicht_im_datensatz").iter().filter_map(Value::as_str) {
+                if xml.contains(&format!("de-gcd:{n}")) {
+                    diff.push(format!("{n} written"));
+                }
+            }
+        }
         _ => return Err("no runner".into()),
     }
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
@@ -3895,7 +3955,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         "ja-ebilanz-005" | "ja-ebilanz-006" | "ja-ebilanz-012" | "ja-ebilanz-013" | "ja-ebilanz-014"
         | "ja-ebilanz-015" | "ja-ebilanz-016" | "ja-ebilanz-017" | "ja-ebilanz-019" | "ja-ebilanz-020"
         | "ja-ebilanz-021" | "ja-ebilanz-022" | "ja-ebilanz-023" | "ja-ebilanz-024" | "ja-ebilanz-025"
-        | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" => {
+        | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030" | "ja-ebilanz-054" => {
             return xbrl_fall(r, id, g, e);
         }
         "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" | "ja-ebilanz-053" => {

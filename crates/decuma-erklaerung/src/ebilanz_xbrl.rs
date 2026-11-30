@@ -225,7 +225,11 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         let _ = write!(w, "{}", nil(&format!("{TEIL}.reportElements.{t}")));
     }
     let _ = writeln!(w, "</de-gcd:{TEIL}>");
-    let _ = writeln!(w, "  {}", nil(&format!("{TEIL}.reportElements.transmissionNotYetPossible")));
+    let _ = writeln!(
+        w,
+        "  {}",
+        nil(&format!("{TEIL}.reportElements.transmissionNotYetPossible"))
+    );
     wahl(
         w,
         "genInfo.report.id.statementType",
@@ -274,7 +278,9 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         w,
         r#"  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="{D}">{}</de-gcd:genInfo.company.id.idNo.type.companyId.ST13>{}</de-gcd:genInfo.company.id.idNo>"#,
         st.steuernummer,
-        ["STID", "STWID", "BF4"].map(|k| nil(&format!("genInfo.company.id.idNo.type.companyId.{k}"))).concat()
+        ["STID", "STWID", "BF4"]
+            .map(|k| nil(&format!("genInfo.company.id.idNo.type.companyId.{k}")))
+            .concat()
     );
     wert(w, "genInfo.company.id.location.street", st.strasse);
     let _ = writeln!(w, "  {}", nil("genInfo.company.id.location.houseNo"));
@@ -284,7 +290,10 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     wahl(w, "genInfo.company.id.incomeClassification", &["trade"]);
     let _ = writeln!(w, "  {}", nil("genInfo.company.id.business"));
     for (n, kind) in [
-        ("entityWithTaxablePurposeBusiness", "merchantVesselsInInternationalTraffic"),
+        (
+            "entityWithTaxablePurposeBusiness",
+            "merchantVesselsInInternationalTraffic",
+        ),
         ("domesticBranchOfForeignCompany", "other"),
     ] {
         let n = format!("genInfo.company.id.{n}");
@@ -294,7 +303,9 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     let _ = writeln!(
         w,
         "  <de-gcd:{G}>{}<de-gcd:{G}.legalStatus>{}</de-gcd:{G}.legalStatus><de-gcd:{G}.ShareDivideKey>{}{}</de-gcd:{G}.ShareDivideKey></de-gcd:{G}>",
-        ["name", "id", "taxnumber", "taxid", "WID"].map(|k| nil(&format!("{G}.{k}"))).concat(),
+        ["name", "id", "taxnumber", "taxid", "WID"]
+            .map(|k| nil(&format!("{G}.{k}")))
+            .concat(),
         nil(&format!("{G}.legalStatus.legalStatus.NPP")),
         nil(&format!("{G}.ShareDivideKey.numerator")),
         nil(&format!("{G}.ShareDivideKey.denominator")),
@@ -423,7 +434,7 @@ pub fn huelle(a: &Absender, steuernummer: &str, stichtag: NaiveDate, instanz: &s
 
 /// The GCD Mussfelder of a Körperschaft, each reported at least as NIL (Leitfaden B.14.2.1, B.14.3.1;
 /// GCD reference-fiscal linkbase 6.9, legalFormKSt; ja-ebilanz-014).
-const GCD_MUSS: &[&str] = &[
+pub const GCD_MUSS: &[&str] = &[
     "genInfo.report.id.reportStatus",
     "genInfo.report.id.revisionStatus",
     "genInfo.report.id.statementType",

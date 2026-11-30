@@ -134,7 +134,11 @@ pub fn meldungsstand_pruefen(
     let satz = aus_meldungsstand(def, werte);
     pruefen(&satz).map_err(|r| format!("the Meldungsstand fails the record check: {r}"))?;
     let (jahr, z) = zeitraum.split_once('-').ok_or("zeitraum")?;
-    crate::eric_satz(&format!("UStVA-{jahr}"), &format!("{id}-{zeitraum}"), &ustva_xml(jahr, z, &satz));
+    crate::eric_satz(
+        &format!("UStVA-{jahr}"),
+        &format!("{id}-{zeitraum}"),
+        &ustva_xml(jahr, z, &satz),
+    );
     Ok(())
 }
 
