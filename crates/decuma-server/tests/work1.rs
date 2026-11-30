@@ -1571,6 +1571,42 @@ async fn an_agent_correction_leaves_the_bewirtung_food_hold() {
     i.ende().await;
 }
 
+#[tokio::test]
+async fn an_agent_reread_leaves_the_hold_of_the_earlier_reading() {
+    let i = start().await;
+    let (t, m) = i.gmbh("hold-neu@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let gehalten = |v: &Value| v["held"].to_string().contains("not_a_beleg");
+    let mut belege = vec![];
+    for n in ["HP-4", "HP-5"] {
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(pdf(n)));
+        i.fake.outcome(
+            &hash,
+            serde_json::from_value(json!({ "outcome": "not_a_beleg", "reason": "other" })).unwrap(),
+        );
+        let b = i.beleg_gelesen(&t, &m, n, buerobedarf(n)).await;
+        assert!(gehalten(&i.vorgang(&t, &m, &b).await));
+        i.fake
+            .outcome(&hash, serde_json::from_value(json!({ "outcome": "filled" })).unwrap());
+        belege.push(b);
+    }
+    let r = i
+        .exec_als(
+            agent,
+            &m,
+            "beleg.read_again",
+            json!({ "beleg_id": belege[0]["beleg_id"] }),
+        )
+        .await
+        .unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert!(gehalten(&i.vorgang(&t, &m, &belege[0]).await));
+    i.ok(&t, &m, "beleg.read_again", json!({ "beleg_id": belege[1]["beleg_id"] }))
+        .await;
+    assert!(!gehalten(&i.vorgang(&t, &m, &belege[1]).await));
+    i.ende().await;
+}
+
 /// Belegdaten of a domestic invoice for Bürobedarf, 100.00 net at 19 Prozent (synthetic).
 fn buerobedarf(n: &str) -> Value {
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
