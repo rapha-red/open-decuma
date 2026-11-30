@@ -412,10 +412,10 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     assert_eq!(liste["rows"][0]["mandant_id"], m);
     // Works in the Mandant within the capabilities.
     assert_eq!(i.cmd(&tm, &m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("T")) })).await.0, 200);
+    let r = i.ok(&tm, &m, "mandant.export", json!({})).await;
     assert_eq!(
-        i.cmd(&tm, &m, "mandant.export", json!({})).await.0,
-        403,
-        "the export of the whole Mandant holds payroll"
+        r["payroll_included"], false,
+        "without Sieht Lohn the export holds no payroll"
     );
     let (s, r) = i.cmd(&tm, &m, "master_data.set", json!({ "display_name": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");

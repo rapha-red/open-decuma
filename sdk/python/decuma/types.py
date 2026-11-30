@@ -3370,6 +3370,7 @@ class EstimateStep(TypedDict):
 
 class Export(TypedDict):
     download_url: str
+    payroll_included: bool
     valid_until: str
 
 
@@ -9483,9 +9484,9 @@ class Zuordnung(TypedDict):
 
 class Zurueckgenommen(TypedDict):
     abgleiche: int
-    brutto: Decimal | str
+    brutto: NotRequired[Decimal | str | None]
     cases: list[str]
-    count: int
+    count: NotRequired[int | None]
     drafts: int
     nicht_ruecknehmbar: list[NichtRuecknehmbar]
     periods: list[RuecknahmeZeitraum]
@@ -10999,7 +11000,7 @@ class Methods:
         return self.command("beleg.deliver", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_export_zip(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
-        "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key."
+        "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); without the right \"Sieht Lohn\" without the Belege that touch payroll (payroll_included false); returns a reference valid for 10 minutes for this session or key."
         return self.command("beleg.export_zip", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_merge(self, payload: ZusammenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Zusammengefuehrt:
@@ -11111,7 +11112,7 @@ class Methods:
         return self.command("cash_count.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def check_export(self, payload: PruefungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PruefungDateien:
-        "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column."
+        "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial file)."
         return self.command("check.export", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def closing_set_input(self, payload: AbschlussAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussErfasst:
@@ -11147,7 +11148,7 @@ class Methods:
         return self.command("credit_note.record_objection", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:
-        "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes."
+        "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial stack). An unchanged period exports to identical bytes."
         return self.command("datev.export", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def dauerfristverlaengerung_end(self, payload: DauerfristBeendenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DauerfristBeendet:
@@ -11595,7 +11596,7 @@ class Methods:
         return self.command("mandant.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def mandant_export(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
-        "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key."
+        "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; without the right \"Sieht Lohn\" the same without payroll, marked as incomplete (payroll_included false); returns a download reference valid for 10 minutes for this session or key."
         return self.command("mandant.export", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> StammdatenGesetzt:
