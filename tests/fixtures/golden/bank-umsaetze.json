@@ -16,6 +16,15 @@
     "name": "Beispiel AG",
     "position": 1,
     "posting_date": "2026-01-15",
+    "question": {
+      "answers": [
+        "beleg_folgt",
+        "kein_beleg"
+      ],
+      "command": "bank_transaction.clarify",
+      "kind": "bankumsatz_ohne_beleg",
+      "question_id": "<id>"
+    },
     "remittance_info": "Rechnung RE-2026-0001",
     "return_reason": null,
     "state": "rueckfrage",
@@ -38,6 +47,15 @@
     "name": "Muster Software GmbH",
     "position": 2,
     "posting_date": "2026-01-15",
+    "question": {
+      "answers": [
+        "beleg_folgt",
+        "kein_beleg"
+      ],
+      "command": "bank_transaction.clarify",
+      "kind": "bankumsatz_ohne_beleg",
+      "question_id": "<id>"
+    },
     "remittance_info": "Abo Januar",
     "return_reason": null,
     "state": "rueckfrage",
