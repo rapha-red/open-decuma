@@ -50,7 +50,7 @@
     error = null
     try {
       const r = await command('rule.roll_back', { rule_id: regel.rule_id, preview_hash: v.preview_hash, rationale: grund.trim(), selection: { ...(v.teile > 1 ? { teil: v.teil } : {}), ...(fest.length ? { festgeschrieben: fest } : {}) } })
-      toast(t('rn.done', { n: r.count }))
+      toast(t('rn.done', { n: r.count ?? v.count }))
       fertig()
       go(close)
     } catch (err) {

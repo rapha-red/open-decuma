@@ -195,9 +195,6 @@ pub fn ist_lohn(name: &str) -> bool {
         || name.starts_with("contribution_estimate.")
 }
 
-/// Exports that hold every row of the books, payroll included.
-pub const VOLLSTAENDIGE_EXPORTE: &[&str] = &["mandant.export", "datev.export", "check.export", "beleg.export_zip"];
-
 /// The capabilities an entry needs from a team member, all of them: `lohn` ("Sieht Lohn") for
 /// every payroll entry, Commands and queries alike (Lohn 1, ADR 0040), and for a Command the
 /// right of its class: `freigabe` for the class filing, `verwalten` for administration,
@@ -205,10 +202,7 @@ pub const VOLLSTAENDIGE_EXPORTE: &[&str] = &["mandant.export", "datev.export", "
 /// stays the Inhaber's is marked `NUR_INHABER` and refused by the executor.
 pub fn rechte_fuer(entry: &Entry) -> Vec<&'static str> {
     let mut r = vec![];
-    // The complete exports hold payroll rows: the export of the whole Mandant (the payroll tables
-    // and their Command-Log entries), the DATEV Buchungsstapel, the audit export and the ZIP of
-    // every Beleg. Complete by their purpose, so not filtered but refused without "Sieht Lohn".
-    if ist_lohn(entry.name) || VOLLSTAENDIGE_EXPORTE.contains(&entry.name) {
+    if ist_lohn(entry.name) {
         r.push("lohn");
     }
     if entry.kind == Kind::Query {
@@ -269,16 +263,7 @@ async fn ist_inhaber(db: &mut PgConnection, m: Uuid, account: Uuid) -> Result<bo
     Ok(inhaber.flatten() == Some(account))
 }
 
-fn recht_fehlt(entry: &Entry, recht: Option<&str>) -> Error {
-    if entry.name == "mandant.export" {
-        return Error::new(
-            Code::NotAllowed,
-            "the export of the whole Mandant holds everything, payroll included: it is for persons who see everything",
-        )
-        .de("Der Export aller Daten enthält alles, auch den Lohn: er ist für Personen, die alles sehen.")
-        .next("Ask the Inhaber for the export, or for the right Sieht Lohn.")
-        .next_de("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.");
-    }
+fn recht_fehlt(recht: Option<&str>) -> Error {
     if recht == Some("berater") {
         return Error::new(
             Code::NotAllowed,
@@ -322,7 +307,7 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
     };
     match rechte_fuer(entry).into_iter().find(|r| !rechte.hat(r)) {
         None => Ok(()),
-        Some(r) => Err(recht_fehlt(entry, Some(r))),
+        Some(r) => Err(recht_fehlt(Some(r))),
     }
 }
 
@@ -392,7 +377,48 @@ pub async fn handelnder(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
 /// Whether the Actor of the context may see payroll ("Sieht Lohn"); "Nur lesen" keeps the view.
 pub async fn sieht_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
     let (actor, target) = (ctx.actor.clone(), ctx.target);
-    Ok(grenze(ctx.db(), &actor, target).await?.is_none_or(|r| r.lohn))
+    sieht_lohn_fuer(ctx.db(), &actor, target).await
+}
+
+/// [`sieht_lohn`] for an Actor outside a Command (the download of an export).
+pub async fn sieht_lohn_fuer(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<bool, Error> {
+    Ok(grenze(db, actor, target).await?.is_none_or(|r| r.lohn))
+}
+
+/// An export that holds every Buchung of a period (`datev.export`, `check.export`) is refused to an
+/// Actor without "Sieht Lohn" when the period holds payroll: the receiver adds the rows up and
+/// nothing in the format says that some are missing, so there is no such file in part. A period
+/// without payroll rows exports complete.
+pub async fn export_ohne_lohn_pruefen(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    von: chrono::NaiveDate,
+    bis: chrono::NaiveDate,
+) -> Result<(), Error> {
+    let verborgen: Vec<Uuid> = lohn_verborgen(ctx).await?.into_keys().collect();
+    if verborgen.is_empty() {
+        return Ok(());
+    }
+    let lohn: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b where b.betrieb_id = $1 and b.datum between $2 and $3
+           and (b.id = any($4) or exists (select 1 from buchung_beleg x where x.buchung_id = b.id and x.beleg_id = any($4))))",
+    )
+    .bind(betrieb)
+    .bind(von)
+    .bind(bis)
+    .bind(&verborgen)
+    .fetch_one(ctx.db())
+    .await?;
+    if !lohn {
+        return Ok(());
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        "this period holds payroll Buchungen, which your Zugriff does not include (the right \"Sees payroll\"); without them the balances of the file would not add up, so it is not made in part",
+    )
+    .de("Dieser Zeitraum enthält Lohn-Buchungen; dein Zugriff enthält das Recht „Sieht Lohn“ nicht. Ohne sie gingen die Salden der Datei nicht auf, deshalb gibt es sie nicht in Teilen.")
+    .next("Ask the Inhaber for this export or for the right, choose a period without payroll, or use the data export (mandant.export): it leaves payroll out and says so.")
+    .next_de("Bitte den Inhaber um diesen Export oder um das Recht, wähle einen Zeitraum ohne Lohn oder nimm den Datenexport: Er lässt den Lohn weg und sagt es."))
 }
 
 /// A payroll row hidden from an Actor without "Sieht Lohn": its payroll month, its kind (`lauf`
@@ -494,6 +520,22 @@ pub async fn lohn_ibans_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTr
     .await?
     .into_iter()
     .collect())
+}
+
+/// The repeated answer of such an export is the stored file: only with "Sieht Lohn", because whether
+/// its period held payroll is not told by it. The export itself only reads, so running it anew
+/// costs nothing.
+pub async fn export_wiederholt(ctx: &mut Ctx, out: serde_json::Value) -> Result<serde_json::Value, Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(out);
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        "the file of the first request may hold payroll, which your Zugriff does not include (the right \"Sees payroll\")",
+    )
+    .de("Die Datei der ersten Anfrage kann Lohn enthalten; dein Zugriff enthält das Recht „Sieht Lohn“ nicht.")
+    .next("Run the export again with a new idempotency key.")
+    .next_de("Starte den Export neu, mit einem neuen Idempotency-Key."))
 }
 
 fn uuids(v: &serde_json::Value, f: &mut impl FnMut(Uuid) -> bool) -> bool {

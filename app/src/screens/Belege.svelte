@@ -6,7 +6,7 @@
   // has the list and the Beleg with its original only.
   import { reiter } from '../lib/reiter'
   import { untrack } from 'svelte'
-  import { command, datei, type Schemas } from '../lib/api'
+  import { command, datei, type Schemas, type Warnung } from '../lib/api'
   import { privat, zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, route, href, setQuery } from '../lib/router.svelte'
@@ -64,8 +64,9 @@
   const schliessen = $derived(zurueck(`/belege/${tab}`))
 
   async function zip() {
-    const r = await command('beleg.export_zip', {})
-    speichern(await datei(r.download_url), `decuma-belege-${heute()}.zip`)
+    const r: { download_url: string; payroll_included: boolean; warnings?: Warnung[] } = await command('beleg.export_zip', {})
+    speichern(await datei(r.download_url), `decuma-belege${r.payroll_included ? '' : '-ohne-lohn'}-${heute()}.zip`)
+    if (r.warnings?.length) toast(r.warnings.map((w) => w.text).join(' '))
   }
 
   let frage = $state<B | null>(null)

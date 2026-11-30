@@ -49,8 +49,10 @@ def entry_hash(row: dict) -> str:
     return hashlib.sha256(canonical(obj)).hexdigest()
 
 
-def verify(lines, out=print) -> int:
-    """Verifies JSON lines of entries; 0 when the chain is whole, 1 at the first fault."""
+def verify(lines, out=print, part=False) -> int:
+    """Verifies JSON lines of entries; 0 when the chain is whole, 1 at the first fault.
+    part: entries were left out (an export without payroll), so a gap is no fault; each entry is
+    checked alone, and against its predecessor when that is there."""
     prev, expected_seq = "00" * 32, 1
     for line in lines:
         if not line.strip():
@@ -58,16 +60,16 @@ def verify(lines, out=print) -> int:
         row = json.loads(line)
         h = entry_hash(row)
         fault = None
-        if row["seq"] != expected_seq:
+        if row["seq"] < expected_seq or (row["seq"] != expected_seq and not part):
             fault = "gap"
-        elif row["prev_hash"] != prev:
+        elif row["seq"] == expected_seq and row["prev_hash"] != prev:
             fault = "previous"
         elif row["hash"] != h:
             fault = "content"
         out(row["seq"], h, fault or "ok")
         if fault:
             return 1
-        prev, expected_seq = row["hash"], expected_seq + 1
+        prev, expected_seq = row["hash"], row["seq"] + 1
     return 0
 
 

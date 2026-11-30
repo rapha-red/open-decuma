@@ -261,11 +261,15 @@ pub struct PruefungExportieren;
 impl Command for PruefungExportieren {
     const NAME: &'static str = "check.export";
     const NUR_LESEND: bool = true;
-    const DESCRIPTION: &'static str = "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.";
+    const DESCRIPTION: &'static str = "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial file).";
     type Payload = PruefungPayload;
     type Output = Dateien;
+    async fn replayed(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
+        decuma_mandant::richtlinie::export_wiederholt(ctx, out).await
+    }
     async fn handle(p: PruefungPayload, ctx: &mut Ctx) -> Result<Dateien, Error> {
         let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
+        decuma_mandant::richtlinie::export_ohne_lohn_pruefen(ctx, betrieb, p.von, p.bis).await?;
         let im = "b.betrieb_id = $3 and b.datum between $1 and $2";
         let gu = "exists(select 1 from buchung_generalumkehr g where g.buchung_id = b.id)";
         let tabellen: [(&str, &str, String); 7] = [

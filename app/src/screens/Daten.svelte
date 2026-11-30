@@ -19,7 +19,7 @@
 
   let { info }: { info: MandantInfo } = $props()
   const zurueck = '#/konto/unternehmen'
-  let link = $state<{ download_url: string; valid_until: string } | null>(null)
+  let link = $state<{ download_url: string; valid_until: string; payroll_included: boolean; warnings?: Warnung[] } | null>(null)
   let error = $state<unknown>(null)
   let busy = $state(false)
   let mandantFrage = $state(false)
@@ -32,8 +32,11 @@
     error = null
     try {
       link = await command('mandant.export', {})
-      exportiert.set(info.mandant_id, heute())
-      heuteExportiert = true
+      // An export without payroll is not the complete one a deletion asks for.
+      if (link!.payroll_included) {
+        exportiert.set(info.mandant_id, heute())
+        heuteExportiert = true
+      }
       toast(t('daten.export.bereit'))
     } catch (e) {
       error = e
@@ -46,7 +49,7 @@
     busy = true
     error = null
     try {
-      speichern(await datei(link!.download_url), `decuma-export-${heute()}.zip`)
+      speichern(await datei(link!.download_url), `decuma-export${link!.payroll_included ? '' : '-ohne-lohn'}-${heute()}.zip`)
       toast(t('daten.heruntergeladen'))
     } catch (e) {
       error = e
@@ -93,6 +96,7 @@
     <h3 id="export-h">{t('daten.export.titel')}</h3>
     <p class="quiet">{t('daten.export.text')}</p>
     {#if link}
+      <Warnungen warnungen={link.warnings ?? []} />
       <p><button type="button" class="btn primary" disabled={busy} onclick={herunterladen}>{t('daten.export.herunterladen')}</button></p>
       <p class="quiet">{t('daten.export.gueltig', { zeit: datum(link.valid_until, true) })}</p>
     {:else}

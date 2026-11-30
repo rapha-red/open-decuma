@@ -205,3 +205,143 @@ datei_ref = "download references of the export itself: hashes and expiry, no rec
 oauth_token = "hashes of short-lived codes and tokens of connected apps; a credential never leaves the installation"
 geheimnis = "encrypted webhook signing secrets; a secret never leaves the installation"
 stammdaten_stand = "a view: the newest entry of stammdaten_verlauf per field and day; the export holds every entry of stammdaten_verlauf"
+
+# The export for a person without "Sieht Lohn" (mandant.export, decuma-server/src/ohne_lohn.rs). Every
+# exported Mandant table is in exactly one of the two sections; one in neither is left out of that
+# export, and the test export_without_payroll_holds_no_payroll fails until it is classified.
+
+# Payroll tables, and those whose rows cannot be judged: left out whole, with what they hold (for
+# the manifest).
+[payroll]
+arbeitnehmer = "the employees"
+arbeitnehmer_bankverbindung = "the accounts of the employees"
+arbeitnehmer_stand = "wages and tax features of the employees"
+command_attempt = "the refused attempts (their messages are free text)"
+elstam_abruf = "the retrieved tax features of the employees"
+krankenkasse = "the Krankenkassen of the employees"
+lohn_checkliste = "the payroll checklist"
+lohn_dokument = "the payroll documents"
+lohn_einstellung = "the payroll settings"
+lohn_kirchensteuersatz = "the Kirchensteuer rates of payroll"
+lohn_zahlung = "the payroll payments"
+lohnlauf = "the payroll runs"
+lohnlauf_korrektur = "the corrections of payroll runs"
+lsta_zahl_arbeitnehmer = "the number of employees in the Lohnsteuer-Anmeldung"
+sv_meldung_vermerk = "the marks on the Meldungen to the Sozialversicherung"
+
+# Tables exported without the rows that name payroll (an id, a payroll Command, a Lohnsteuer-Anmeldung).
+# A table belongs here only when each payroll row in it names payroll that way.
+[without_payroll_rows]
+tables = [
+  "abschluss_angabe",
+  "abschlussbuchung",
+  "angebot",
+  "anlage",
+  "anlage_aenderung",
+  "anlage_nachtrag",
+  "api_schluessel",
+  "ausschuettung",
+  "ausschuettung_beschluss",
+  "ausschuettung_unterschrift",
+  "auszahlung",
+  "bankkonto",
+  "bankprofil",
+  "bankumsatz",
+  "bankumsatz_vorgang",
+  "beleg",
+  "belegdaten",
+  "benachrichtigung",
+  "berichtigung",
+  "berichtigung_erwartet",
+  "bescheid",
+  "bescheid_bestaetigung",
+  "bestaetigung",
+  "betrieb",
+  "buchung",
+  "buchung_beleg",
+  "buchung_generalumkehr",
+  "buchung_partner",
+  "buchungszeile",
+  "command_log",
+  "consumer_cursor",
+  "darlehen",
+  "datei",
+  "dead_letter",
+  "eingang_einstellung",
+  "eingang_webhook",
+  "einladung",
+  "einlieferung",
+  "einreichung",
+  "einreichung_schritt",
+  "email_adresse",
+  "email_nachricht",
+  "est_angabe",
+  "est_erklaerung",
+  "est_hinweis",
+  "est_stamm",
+  "estimate_input",
+  "event",
+  "feststellung",
+  "fixkosten",
+  "fixkosten_betrag",
+  "fixkosten_lauf",
+  "forderungsausfall",
+  "freigaberichtlinie",
+  "geschaeftspartner",
+  "geschaeftspartner_bankverbindung",
+  "gesellschafter",
+  "gwg_wahl",
+  "home_office_days",
+  "jahresabschluss",
+  "jahressperre",
+  "kasse",
+  "kassenbuch_eintrag",
+  "kontenplan",
+  "konto_eigen",
+  "kostenstelle",
+  "kurs_eingabe",
+  "mahnfall_aussetzung",
+  "mahnung",
+  "mahnwesen",
+  "mandant",
+  "meldung_angabe",
+  "meldung_freigabe",
+  "offenlegung",
+  "organkreis_antwort",
+  "person",
+  "pflicht_angabe",
+  "produkt",
+  "pruefvermerk",
+  "rechnung",
+  "rechnungsangaben",
+  "rechnungsbesitz",
+  "referenzkurs_eingabe",
+  "regel",
+  "rueckfrage",
+  "serie",
+  "serie_lauf",
+  "sondervorauszahlung",
+  "stammdaten_verlauf",
+  "steuerausweis_berichtigung",
+  "steuerbescheinigung",
+  "steuerzahlung",
+  "uebermittelt",
+  "uebermittlung",
+  "uebermittlung_ergebnis",
+  "umrechnung",
+  "umsatz_ausnahme",
+  "umstieg",
+  "umstieg_zuordnung",
+  "ustid_abfrage",
+  "vorgang",
+  "webhook",
+  "webhook_zustellung",
+  "wertabgabe",
+  "wertabgabe_monat",
+  "zahlung",
+  "zahlungsdienstleister",
+  "zugriff",
+  "zuordnung",
+  "zuordnung_loesung",
+  "zustellung",
+]

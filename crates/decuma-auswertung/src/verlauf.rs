@@ -320,7 +320,7 @@ pub struct VerlaufDetail {
 }
 
 /// The exports whose result, in the log as well, is the file itself (also under their earlier names).
-const MIT_DATEIEN: &[&str] = &[
+pub const MIT_DATEIEN: &[&str] = &[
     "datev.export",
     "check.export",
     "datev.exportieren",

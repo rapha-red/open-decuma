@@ -1,6 +1,7 @@
 //! PostgreSQL access: roles, migrations, the per-transaction Mandant and Account settings
 //! for row-level security, throwaway databases for local instances, and the isolation suite.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use anyhow::{Context, Result};
@@ -40,6 +41,23 @@ pub fn not_exported_reasons() -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The classes of the export for a person without "Sieht Lohn" (sections `payroll` and
+/// `without_payroll_rows` of `tables.toml`): the payroll tables with what they hold, and the tables
+/// exported without the rows that name payroll.
+pub fn payroll_classes() -> (BTreeMap<String, String>, BTreeSet<String>) {
+    let t: toml::Table = TABLES_TOML.parse().expect("tables.toml parses");
+    let lohn = t["payroll"].as_table().expect("a table of reasons");
+    let zeilen = t["without_payroll_rows"]["tables"]
+        .as_array()
+        .expect("a list of tables");
+    (
+        lohn.iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+            .collect(),
+        zeilen.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
+    )
 }
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
@@ -115,6 +133,20 @@ pub async fn connect_with(options: PgConnectOptions) -> Result<PgPool> {
 /// A transaction acting for one Mandant: row-level security shows and accepts only its rows.
 pub async fn begin_mandant(pool: &PgPool, mandant: MandantId) -> Result<Transaction<'static, Postgres>> {
     let mut tx = pool.begin().await?;
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(mandant.to_string())
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+/// [`begin_mandant`] for a long read: one snapshot, so rows written meanwhile are in none of its
+/// reads, and read only.
+pub async fn begin_mandant_snapshot(pool: &PgPool, mandant: MandantId) -> Result<Transaction<'static, Postgres>> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("set transaction isolation level repeatable read, read only")
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
         .bind(mandant.to_string())
         .execute(&mut *tx)
