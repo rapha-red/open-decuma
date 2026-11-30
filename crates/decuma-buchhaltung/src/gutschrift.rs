@@ -630,7 +630,7 @@ pub(crate) async fn storno_guard(ctx: &mut Ctx, buchung: Uuid) -> Result<(), Err
     };
     let heute = ctx.heute();
     let vaz = crate::rechnungsbesitz::vaz(ctx, tag).await?;
-    if heute <= tag || crate::rechnungsbesitz::kennung(&vaz, heute) == crate::rechnungsbesitz::kennung(&vaz, tag) {
+    if !excess_storno_blocked(&vaz, tag, heute) {
         return Ok(());
     }
     Err(Error::new(
@@ -640,6 +640,13 @@ pub(crate) async fn storno_guard(ctx: &mut Ctx, buchung: Uuid) -> Result<(), Err
     .de("Diese Buchung hat den Mehrbetrag einer Gutschrift deines Kunden in einem früheren Zeitraum erklärt; ein Storno nähme ihn dort zurück.")
     .next("If you object to the credit note, record the objection with credit_note.record_objection: Kennzahl 69 is reduced in the period it reaches the customer.")
     .next_de("Widersprichst du der Gutschrift, erfasse den Widerspruch: Kennzahl 69 sinkt im Zeitraum, in dem er dem Kunden zugeht."))
+}
+
+/// Whether `heute` lies after the Voranmeldungszeitraum (`vaz`: monat, quartal, befreit) of the
+/// excess declared on `tag` (storno_guard).
+pub fn excess_storno_blocked(vaz: &str, tag: chrono::NaiveDate, heute: chrono::NaiveDate) -> bool {
+    use crate::rechnungsbesitz::kennung;
+    heute > tag && kennung(vaz, heute) != kennung(vaz, tag)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -961,5 +968,10 @@ mod tests {
         assert_eq!(r("1190.00").unwrap(), (b("0"), b("0")));
         assert_eq!(r("1070.00").unwrap(), (b("112.15"), b("7.85")));
         assert!(r("1200.00").is_err());
+        // The Storno block follows the Voranmeldungszeitraum (-009): a quarterly filer in March not yet.
+        let d = |x: &str| x.parse::<chrono::NaiveDate>().unwrap();
+        assert!(!excess_storno_blocked("quartal", d("2026-01-15"), d("2026-03-20")));
+        assert!(excess_storno_blocked("quartal", d("2026-01-15"), d("2026-04-08")));
+        assert!(excess_storno_blocked("monat", d("2026-01-15"), d("2026-02-01")));
     }
 }
