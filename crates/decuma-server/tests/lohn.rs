@@ -2906,6 +2906,9 @@ async fn payroll_rows_only_with_sieht_lohn() {
     let t = r["token"].as_str().unwrap().to_string();
     let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
     // An API-Schlüssel of that member acts within the member's rights.
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ohne, PASSWORT)
+        .await
+        .unwrap();
     let k = i
         .ok(
             &ohne,
