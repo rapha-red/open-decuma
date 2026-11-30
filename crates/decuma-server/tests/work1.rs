@@ -3715,6 +3715,7 @@ impl decuma_commands::Policy for MailLimit {
         target: Target,
         entry: &'a decuma_commands::Entry,
         payload: &'a Value,
+        origin: Option<&'a decuma_commands::Origin>,
     ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
         if entry.name == "email.receive" {
             return Box::pin(async {
@@ -3725,7 +3726,7 @@ impl decuma_commands::Policy for MailLimit {
                 .de("Der Tarif Basis erlaubt 100 E-Mails im Monat."))
             });
         }
-        self.0.decide(db, actor, target, entry, payload)
+        self.0.decide(db, actor, target, entry, payload, origin)
     }
 }
 
