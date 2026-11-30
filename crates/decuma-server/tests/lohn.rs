@@ -4601,8 +4601,10 @@ async fn export_without_payroll_holds_no_payroll() {
         .fetch_one(&mut *con)
         .await
         .unwrap();
+    // The Mandant's own row, and a table without a column that could name anything.
+    const OHNE_PLATZ: [&str; 2] = ["mandant", "eingang_webhook"];
     let (mut gepflanzt, mut nicht) = (vec![], vec![]);
-    for t in zeilen.iter().filter(|t| *t != "mandant") {
+    for t in zeilen.iter().filter(|t| !OHNE_PLATZ.contains(&t.as_str())) {
         let spalten: Vec<(String, String, bool)> = sqlx::query_as(
             "select column_name::text, udt_name::text, is_nullable = 'NO' and column_default is null and is_identity = 'NO' and is_generated = 'NEVER'
              from information_schema.columns where table_schema = 'public' and table_name = $1 and is_generated = 'NEVER' and is_identity = 'NO'
