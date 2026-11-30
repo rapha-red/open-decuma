@@ -46218,6 +46218,14 @@
             "default": "netto",
             "description": "Whether `amount` of a base line is netto (default) or brutto."
           },
+          "beleg_id": {
+            "description": "Of several Belege of the Buchung the one this base line comes from: the Vorsteuer of its lines\nis then held against that E-Rechnung alone.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "cost_center_id": {
             "default": null,
             "description": "The Kostenstelle of the line.",

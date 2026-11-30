@@ -811,6 +811,9 @@ async fn structured_tax(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<StructuredT
 /// E-Rechnungen it cites shows, whoever sends it (re-lesen-016); less is allowed, never raised. An
 /// invoice in a foreign currency is compared in euro with the rate of the capture `erfassung` (the
 /// month of the supply, of an earlier payment; re-lesen-018); without a rate nothing is booked.
+/// Several Belege: no ceiling when another invoice among them is no E-Rechnung (it caps nothing, kb
+/// hinweise-beim-lesen-eines-belegs.md, "Bildteil", Geltungsbereich); lines of buchung.post that
+/// name their Beleg are held against it alone (journal::manuell).
 pub(crate) async fn vorsteuer_ceiling(
     ctx: &mut Ctx,
     belege: &[Uuid],
@@ -818,6 +821,9 @@ pub(crate) async fn vorsteuer_ceiling(
     vorsteuer: Betrag,
 ) -> Result<(), Error> {
     if vorsteuer <= Betrag::ZERO {
+        return Ok(());
+    }
+    if belege.len() > 1 && other_invoice(ctx, belege).await? {
         return Ok(());
     }
     let (mut ceiling, mut most) = (Betrag::ZERO, Betrag::ZERO);
@@ -850,6 +856,51 @@ pub(crate) async fn vorsteuer_ceiling(
         return Ok(());
     }
     Err(ceiling_exceeded(vorsteuer, ceiling, None))
+}
+
+/// Whether one of the Belege is an invoice that is no E-Rechnung: its data say so (an invoice, a
+/// Kleinbetragsrechnung, a Fahrausweis, a contract, a Bewirtung receipt), or it is the contract of a
+/// recurring expense. A copy of one of the E-Rechnungen (same number) is not, nor an unread file: a
+/// file that nobody read as an invoice lifts no ceiling.
+async fn other_invoice(ctx: &mut Ctx, belege: &[Uuid]) -> Result<bool, Error> {
+    let mut numbers = vec![];
+    let mut others = vec![];
+    for b in belege {
+        let f = crate::eingang::verlauf(ctx, *b)
+            .await?
+            .into_iter()
+            .next()
+            .map(|d| d.felder);
+        let number = f
+            .as_ref()
+            .and_then(|f| f.rechnungsnummer.as_ref())
+            .map(|n| n.wert.trim().to_lowercase());
+        if structured_tax(ctx, *b).await?.is_some() {
+            numbers.extend(number);
+            continue;
+        }
+        let contract: bool = sqlx::query_scalar(
+            "select exists(select 1 from fixkosten where vertrag_beleg_id = $1)
+                and not exists(select 1 from beleg where id = $1 and eigenbeleg is not null)",
+        )
+        .bind(b)
+        .fetch_one(ctx.db())
+        .await?;
+        let invoice = matches!(
+            f.and_then(|f| f.belegart).map(|b| b.wert),
+            Some(
+                Belegart::Rechnung
+                    | Belegart::Kleinbetragsrechnung
+                    | Belegart::Fahrausweis
+                    | Belegart::Vertrag
+                    | Belegart::BewirtungBeleg
+            )
+        );
+        if invoice || contract {
+            others.push(number);
+        }
+    }
+    Ok(others.iter().any(|n| n.as_ref().is_none_or(|n| !numbers.contains(n))))
 }
 
 /// The first day of the month whose rate converts the invoice (ausgaben::kursmonat): as captured,

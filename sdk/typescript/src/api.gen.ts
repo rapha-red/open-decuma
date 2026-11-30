@@ -24756,6 +24756,12 @@ export interface components {
             amount_is?: components["schemas"]["BetragIst"];
             /**
              * Format: uuid
+             * @description Of several Belege of the Buchung the one this base line comes from: the Vorsteuer of its lines
+             *     is then held against that E-Rechnung alone.
+             */
+            beleg_id?: string | null;
+            /**
+             * Format: uuid
              * @description The Kostenstelle of the line.
              * @default null
              */

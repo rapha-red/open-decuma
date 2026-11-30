@@ -9206,6 +9206,7 @@ class Zahlungsposten(TypedDict):
 class ZeileEingabe(TypedDict):
     amount: Decimal | str
     amount_is: NotRequired[BetragIst]
+    beleg_id: NotRequired[str | None]
     cost_center_id: NotRequired[str | None]
     konto: str
     side: Seite

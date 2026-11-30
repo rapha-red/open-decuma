@@ -15880,6 +15880,10 @@ pub struct ZeileEingabe {
     /// Whether `amount` of a base line is netto (default) or brutto.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount_is: Option<BetragIst>,
+    /// Of several Belege of the Buchung the one this base line comes from: the Vorsteuer of its lines
+    /// is then held against that E-Rechnung alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<uuid::Uuid>,
     /// The Kostenstelle of the line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_center_id: Option<uuid::Uuid>,

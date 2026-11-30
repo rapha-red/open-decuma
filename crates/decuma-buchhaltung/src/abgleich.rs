@@ -2230,6 +2230,7 @@ impl Command for Klaeren {
                     betrag_ist: Default::default(),
                     steuer: None,
                     vorsteuer_abziehbar: None,
+                    beleg_id: None,
                     kostenstelle_id: None,
                 };
                 let g = journal::manuell(
