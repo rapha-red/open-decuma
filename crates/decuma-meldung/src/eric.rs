@@ -606,9 +606,7 @@ impl Sending {
         // The connection the result needs is taken before anything leaves; its lock serialises the
         // certificate, also where two Mandanten hold the same one.
         // ponytail: two connections per transmission of a pool of ten; a queue if many transmit at once.
-        let mut after = decuma_store::begin_mandant(&self.pool, self.mandant)
-            .await
-            .map_err(internal)?;
+        let mut after = decuma_commands::begin(&self.pool, decuma_commands::Target::Mandant(self.mandant)).await?;
         sqlx::query("select set_config('lock_timeout', '170s', true)")
             .execute(&mut *after)
             .await?;
@@ -616,9 +614,7 @@ impl Sending {
             .bind(&self.lock)
             .execute(&mut *after)
             .await?;
-        let mut before = decuma_store::begin_mandant(&self.pool, self.mandant)
-            .await
-            .map_err(internal)?;
+        let mut before = decuma_commands::begin(&self.pool, decuma_commands::Target::Mandant(self.mandant)).await?;
         sqlx::query(
             "insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode, dataset_sha256,
                certificate_id, actor, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
