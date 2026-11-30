@@ -236,11 +236,10 @@ impl Eric for Worker {
                 return setup("request");
             };
             drop(r);
-            let Some(dir) = private_dir() else {
+            let Some(dir) = PrivateDir::new() else {
                 return setup("no private directory for the ERiC worker");
             };
-            let done = tokio::time::timeout(self.limit, self.run(&request, &dir)).await;
-            let _ = std::fs::remove_dir_all(&dir);
+            let done = tokio::time::timeout(self.limit, self.run(&request, &dir.0)).await;
             match done {
                 Ok(Ok(a)) => a,
                 Ok(Err((false, t))) => setup(t),
@@ -253,14 +252,26 @@ impl Eric for Worker {
     }
 }
 
-/// A new directory of mode 0700; one that exists already is never used.
-fn private_dir() -> Option<PathBuf> {
-    use std::os::unix::fs::DirBuilderExt;
-    (0..100).find_map(|_| {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let d = std::env::temp_dir().join(format!("decuma-eric-{}-{n}", std::process::id()));
-        std::fs::DirBuilder::new().mode(0o700).create(&d).ok().map(|()| d)
-    })
+/// A new directory of mode 0700, removed with everything in it when it goes out of scope: after an
+/// answer, a crash, a timeout, and when the call itself is dropped.
+struct PrivateDir(PathBuf);
+
+impl PrivateDir {
+    /// One that exists already is never used.
+    fn new() -> Option<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        (0..100).find_map(|_| {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let d = std::env::temp_dir().join(format!("decuma-eric-{}-{n}", std::process::id()));
+            std::fs::DirBuilder::new().mode(0o700).create(&d).ok().map(|()| Self(d))
+        })
+    }
+}
+
+impl Drop for PrivateDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// A request the fake saw, without the secrets of `send`.
@@ -349,12 +360,12 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     /// A worker that is a shell script.
-    fn script(name: &str, body: &str) -> Worker {
-        let dir = private_dir().unwrap();
-        let p = dir.join(name);
+    fn script(name: &str, body: &str) -> (Worker, PrivateDir) {
+        let dir = PrivateDir::new().unwrap();
+        let p = dir.0.join(name);
         std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o700)).unwrap();
-        Worker {
+        let w = Worker {
             program: p,
             home: "/nowhere".into(),
             id: "12345".into(),
@@ -362,7 +373,8 @@ mod tests {
             notice: None,
             slots: tokio::sync::Semaphore::new(2),
             limit: Duration::from_millis(1500),
-        }
+        };
+        (w, dir)
     }
     fn send() -> Request {
         Request::Send {
@@ -384,7 +396,7 @@ mod tests {
             ("garbage", "cat >/dev/null; echo nonsense"),
             ("exit", "cat >/dev/null; echo '{\"outcome\":\"accepted\"}'; exit 3"),
         ] {
-            let w = script(name, body);
+            let (w, _dir) = script(name, body);
             assert_eq!(w.call(send()).await.outcome, Outcome::Unknown, "{name}");
             let v = Request::Validate {
                 datenart: "ZMDO".into(),
@@ -392,7 +404,7 @@ mod tests {
             };
             assert_eq!(w.call(v).await.outcome, Outcome::Setup, "{name}");
         }
-        let mut gone = script("gone", "true");
+        let (mut gone, _dir) = script("gone", "true");
         gone.program = "/nowhere/worker".into();
         assert_eq!(gone.call(send()).await.outcome, Outcome::Setup);
     }
@@ -400,8 +412,9 @@ mod tests {
     /// Nothing secret in arguments or environment, and the private directory is gone afterwards.
     #[tokio::test]
     async fn the_worker_gets_the_request_on_standard_input_only() {
-        let seen = private_dir().unwrap().join("seen");
-        let w = script(
+        let out = PrivateDir::new().unwrap();
+        let seen = out.0.join("seen");
+        let (w, _dir) = script(
             "spy",
             &format!(
                 "(echo args: $*; env; pwd; stat -c %a .) > {0}; touch eric.log; cat >/dev/null; echo '{{\"outcome\":\"valid\"}}'",
@@ -417,6 +430,34 @@ mod tests {
             .find(|l| l.contains("decuma-eric-") && l.starts_with('/'))
             .unwrap();
         assert!(!std::path::Path::new(dir).exists(), "{dir}");
+    }
+
+    /// No directory is left after a crash, a timeout, or a call that is dropped half way.
+    #[tokio::test]
+    async fn the_private_directory_never_outlives_the_call() {
+        for (body, dropped) in [
+            ("kill -SEGV $$", false),
+            ("exec sleep 20", false),
+            ("exec sleep 20", true),
+        ] {
+            let out = PrivateDir::new().unwrap();
+            let seen = out.0.join("seen");
+            let (mut w, _dir) = script(
+                "left",
+                &format!("pwd > {}; touch eric.log; cat >/dev/null; {body}", seen.display()),
+            );
+            if dropped {
+                w.limit = Duration::from_secs(60);
+                let _ = tokio::time::timeout(Duration::from_millis(1000), w.call(send())).await;
+            } else {
+                assert_eq!(w.call(send()).await.outcome, Outcome::Unknown);
+            }
+            let dir = std::fs::read_to_string(&seen).unwrap();
+            assert!(
+                dir.contains("decuma-eric-") && !std::path::Path::new(dir.trim()).exists(),
+                "{body}: {dir}"
+            );
+        }
     }
 
     #[test]
