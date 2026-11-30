@@ -478,6 +478,22 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
         .collect())
 }
 
+/// The accounts stored for employees, now or earlier (without spaces, upper case), a debit to which
+/// is payroll; empty with "Sieht Lohn". For a bank line that is no Bankumsatz yet (held back by an
+/// import): the part of [`lohn_verborgen`] that can judge it already.
+pub async fn lohn_ibans_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeSet<String>, Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(Default::default());
+    }
+    Ok(sqlx::query_scalar::<_, String>(
+        "select distinct upper(replace(iban, ' ', '')) from arbeitnehmer_bankverbindung where iban is not null",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect())
+}
+
 fn uuids(v: &serde_json::Value, f: &mut impl FnMut(Uuid) -> bool) -> bool {
     match v {
         serde_json::Value::String(s) => s.parse::<Uuid>().is_ok_and(f),

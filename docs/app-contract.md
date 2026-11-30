@@ -697,6 +697,8 @@ Without "Sieht Lohn" a team member (and an API-Schlüssel, Regel or webhook acti
 - Reports (Salden, BWA, GuV, Bilanz, UStVA, Kontensummen) count every row.
 - `mandant.export`, `datev.export`, `check.export` and `beleg.export_zip` hold every row and need "Sieht Lohn".
 - A Command that names a payroll row by id (`buchung.storno`, `buchung.correct`, `bank_transaction.assign`, ...) answers `not_found`; so does switching on or changing a Regel whose action names one.
+- `rule.*`, `confirmation.list`, `history.get` and a repeated idempotency key show no payload of a payroll Regel (nor one that names a payroll row); `rule.test`, `rule.history` and `rule.rollbacks` leave payroll rows out; `rule.rollback_preview` and `rule.roll_back` of a selection with payroll are `not_allowed`; `rule.apply_again` of a payroll Regel is for who could run its Command; `automation.resume` leaves payroll Regeln paused (warning `payroll_rules_stay_paused`); `bank_transaction.assign_matching` links no payroll row.
+- The lines an import held back (`case.get`, `questions[].rows`): a debit to an account stored for an employee is neutral as in `bank_transaction.list`.
 - A Regel and a webhook act with the lesser rights of the person who created it and the one who changed it last; one without a known creator runs with a team member's standard rights (Verwalten; no "Sieht Lohn", no Freigabe). Only a change of a Regel's action or condition, or of a webhook's URL or event types, makes the editor a co-owner; a new name or description does not.
 ### Master data
 

@@ -1113,6 +1113,18 @@ pub struct VorgelegteZeile {
 }
 
 impl VorgelegteZeile {
+    /// A debit to one of these accounts (of employees) as bank_transaction.list shows it to a
+    /// member without "Sieht Lohn": amount, days and bank reference stay.
+    pub(crate) fn ohne_lohn(mut self, ibans: &std::collections::BTreeSet<String>) -> Self {
+        let iban = self.iban.as_deref().map(|i| i.replace(' ', "").to_uppercase());
+        if self.betrag < Betrag::ZERO && iban.is_some_and(|i| ibans.contains(&i)) {
+            self.name = Some("Lohnzahlung".into());
+            self.iban = None;
+            self.verwendungszweck = "Lohnzahlung".into();
+            self.ende_zu_ende_referenz = None;
+        }
+        self
+    }
     fn zeile(&self) -> Zeile {
         Zeile {
             buchungstag: self.buchungstag.unwrap_or_default(),

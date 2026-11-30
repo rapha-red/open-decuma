@@ -590,6 +590,20 @@ pub async fn berechnen(ctx: &mut Ctx, regel_id: Uuid, a: &Auswahl) -> Result<Vor
                 .or_insert(nach_seq[seq].regel.unwrap_or_default());
         }
     }
+    // Payroll Buchungen are taken back, and shown, only with "Sieht Lohn".
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    if faelle
+        .iter()
+        .any(|f| verborgen.contains_key(&f.buchung_id) || f.umsatz_id.is_some_and(|u| verborgen.contains_key(&u)))
+    {
+        return Err(Error::new(
+            Code::NotAllowed,
+            "this Regel booked payroll; taking it back needs the right \"Sees payroll\", which your Zugriff does not include",
+        )
+        .de("Diese Regel hat Lohn gebucht; für die Rücknahme braucht dein Zugriff das Recht „Sieht Lohn“; er enthält es nicht.")
+        .next("Ask the Inhaber for the right, or narrow the selection.")
+        .next_de("Bitte den Inhaber um das Recht oder schränke die Auswahl ein."));
+    }
     // Skip reasons, to a fixed point: a skipped Buchung holds back what rests on it.
     loop {
         let rein: BTreeSet<Uuid> = faelle
@@ -1451,6 +1465,8 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
     .bind(nur.map(|n| n.to_string()))
     .fetch_all(ctx.db())
     .await?;
+    // A payroll Buchung or case only with "Sieht Lohn" (the filter of every read).
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     let mut out = vec![];
     for (am, actor, res) in rows {
         let mut uebersprungen = vec![];
@@ -1460,7 +1476,7 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
                 .bind(id)
                 .fetch_one(ctx.db())
                 .await?;
-            if !erledigt && f["reason"] != "bereits_storniert" {
+            if !erledigt && !decuma_mandant::richtlinie::nennt(f, &verborgen) && f["reason"] != "bereits_storniert" {
                 uebersprungen.push(f.clone());
             }
         }
@@ -1469,6 +1485,9 @@ async fn ruecknahmen(ctx: &mut Ctx, regel_id: Uuid, nur: Option<Uuid>) -> Result
             let Some(vid) = v.as_str().and_then(|s| s.parse::<Uuid>().ok()) else {
                 continue;
             };
+            if verborgen.contains_key(&vid) {
+                continue;
+            }
             let (offen, w) = werte_vorgang(ctx, vid).await?;
             let passt = offen && typ.is_some_and(|t| r.regel.bedingung.as_ref().is_none_or(|b| b.gilt(&w, t.felder)));
             vorgaenge.push(Rueckgekehrt {

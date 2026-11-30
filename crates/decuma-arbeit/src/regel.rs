@@ -567,6 +567,20 @@ async fn ohne_lohnvorlagen(ctx: &mut Ctx, r: &mut [Regel]) -> Result<(), Error> 
     Ok(())
 }
 
+/// Whether a Regel is payroll to the Actor of the context: without "Sieht Lohn", its action is a
+/// payroll Command or names a payroll row.
+pub(crate) async fn lohn_verwehrt(ctx: &mut Ctx, r: &RegelDaten) -> Result<bool, Error> {
+    if decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+        return Ok(false);
+    }
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    Ok(decuma_mandant::richtlinie::lohnvorlage(
+        &r.aktion.command,
+        &r.aktion.payload,
+        &verborgen,
+    ))
+}
+
 /// A Regel as every query and Command answers it.
 async fn ausgabe(ctx: &mut Ctx, id: Uuid) -> Result<Regel, Error> {
     let mut r = vec![lesen(ctx, id).await?];
