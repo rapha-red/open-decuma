@@ -1309,13 +1309,9 @@ pub(crate) async fn erfassen(
             .filter(|z| z.rolle == Some(journal::Rolle::Steuer))
             .map(|z| z.betrag)
             .sum();
-        if let Some(mehr) = crate::gutschrift::excess_at_capture(
-            ctx,
-            f,
-            owed,
-            status_einnahme.kleinunternehmer,
-            e.self_billing_tax,
-        )? {
+        if let Some(mehr) =
+            crate::gutschrift::excess_at_capture(ctx, f, owed, status_einnahme.kleinunternehmer, e.self_billing_tax)?
+        {
             let a = journal::ableiten(
                 &plan,
                 &Basis {

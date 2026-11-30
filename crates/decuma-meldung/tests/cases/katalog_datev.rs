@@ -167,7 +167,12 @@ fn schluesseltabelle(r: &Regeln, f: &Value, g: &Value) -> Result<(), String> {
         // names is asked.
         // As the Umstieg: a year whose table has no accounts asks every account with a function
         // (here: one of the table 2026) used without a key.
-        let mit_funktion = |k: &String| zu.automatik.is_empty() && tabelle(s(g, "kontenrahmen").unwrap_or("SKR04"), 2026).automatik.contains_key(k);
+        let mit_funktion = |k: &String| {
+            zu.automatik.is_empty()
+                && tabelle(s(g, "kontenrahmen").unwrap_or("SKR04"), 2026)
+                    .automatik
+                    .contains_key(k)
+        };
         let r_ = match datev::steuer(z, &zu, 4, None) {
             Ok(None) if z.bu.is_empty() && (mit_funktion(&z.soll) || mit_funktion(&z.haben)) => {
                 Err(datev::Offen::KontoUnbekannt { konto: z.soll.clone() })

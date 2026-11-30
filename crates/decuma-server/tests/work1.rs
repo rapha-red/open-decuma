@@ -1295,11 +1295,21 @@ async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
     // and ends it then (ustva-ku-024).
     let widerruf = json!({ "ust_idnr_used_or_waiver": false, "new_vehicle_or_excise_goods": false, "above_threshold": false, "waiver_revoked": true });
     let (s, r) = i
-        .cmd(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "erwerbsschwelle": widerruf }))
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "erwerbsschwelle": widerruf }),
+        )
         .await;
     assert!(s == 422 && r.to_string().contains("01.01.2027"), "{r}");
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2027-01-01", "erwerbsschwelle": widerruf }))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2027-01-01", "erwerbsschwelle": widerruf }),
+    )
+    .await;
     i.ende().await;
 }
 
@@ -1958,7 +1968,11 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
     ] {
         let (t, m) = i.gmbh(mail).await;
         i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": ku })).await;
-        let (steuer, brutto) = if satz == "19" { ("190.00", "1190.00") } else { ("70.00", "1070.00") };
+        let (steuer, brutto) = if satz == "19" {
+            ("190.00", "1190.00")
+        } else {
+            ("70.00", "1070.00")
+        };
         let felder = json!({ "belegart": f("credit_note"), "aussteller": f("Handel Muster AG"), "belegdatum": f("2026-03-03"),
             "leistungsdatum": f("2026-02-27"), "rechnungsnummer": f("GS-1"), "brutto": f(brutto),
             "zeilen": [{ "netto": f("1000.00"), "steuersatz": f(satz), "steuer": f(steuer), "brutto": f(brutto) }] });
@@ -2026,7 +2040,9 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
                 ),
                 (Some("1112"), Some("77.85"), Some("112.15")),
             );
-            let op = i.q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] })).await;
+            let op = i
+                .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
+                .await;
             assert_eq!(op["remainder"], json!("1190.00"), "{op}");
             // Objection after the declaration (ustva-kor-gutschrift-14-2-004): no Storno back into
             // March; Kennzahl 69 falls in the period the objection reached the customer, the line of
@@ -2049,7 +2065,11 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
             assert_eq!(i.kz(&t, &m, "ustva-2026-03", "69").await.as_deref(), Some("112.15"));
             let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
             assert!(
-                april["checks"].as_array().unwrap().iter().any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false),
+                april["checks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false),
                 "{april}"
             );
         }
@@ -2079,27 +2099,71 @@ async fn a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture()
             "bewirtung": { "occasion": "Projektbesprechung", "participants": ["Erika Muster"], "only_drinks": nur_getraenke } })
     };
     let b1 = i
-        .beleg_gelesen(&t, &m, "BW-1", beleg("BW-1", "2026-03-11", vec![zeile("19", "23.80")],
-            json!([{ "text": f("Rumpsteak"), "steuersatz": f("19"), "brutto": f("23.80") }])))
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-1",
+            beleg(
+                "BW-1",
+                "2026-03-11",
+                vec![zeile("19", "23.80")],
+                json!([{ "text": f("Rumpsteak"), "steuersatz": f("19"), "brutto": f("23.80") }]),
+            ),
+        )
         .await;
     let (s, r) = i
-        .cmd(&t, &m, "buchung.record", erfassen(&b1, "2026-03-11", vec![("19", "23.80")], false))
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b1, "2026-03-11", vec![("19", "23.80")], false),
+        )
         .await;
     assert_eq!(s, 409, "the finding holds the hand capture: {r}");
     let b2 = i
-        .beleg_gelesen(&t, &m, "BW-2", beleg("BW-2", "2026-04-02", vec![zeile("19", "17.85")], json!([])))
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-2",
+            beleg("BW-2", "2026-04-02", vec![zeile("19", "17.85")], json!([])),
+        )
         .await;
     let (s, r) = i
-        .cmd(&t, &m, "buchung.record", erfassen(&b2, "2026-04-02", vec![("19", "17.85")], false))
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b2, "2026-04-02", vec![("19", "17.85")], false),
+        )
         .await;
     assert_eq!(s, 422, "19 percent alone asks: {r}");
-    i.ok(&t, &m, "buchung.record", erfassen(&b2, "2026-04-02", vec![("19", "17.85")], true))
-        .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        erfassen(&b2, "2026-04-02", vec![("19", "17.85")], true),
+    )
+    .await;
     let b3 = i
-        .beleg_gelesen(&t, &m, "BW-3", beleg("BW-3", "2026-04-01", vec![zeile("7", "21.40"), zeile("19", "11.90")], json!([])))
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-3",
+            beleg(
+                "BW-3",
+                "2026-04-01",
+                vec![zeile("7", "21.40"), zeile("19", "11.90")],
+                json!([]),
+            ),
+        )
         .await;
     let r = i
-        .ok(&t, &m, "buchung.record", erfassen(&b3, "2026-04-01", vec![("7", "21.40"), ("19", "11.90")], false))
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b3, "2026-04-01", vec![("7", "21.40"), ("19", "11.90")], false),
+        )
         .await;
     assert!(codes(&r).contains(&"bewirtung_items_unclear".to_string()), "{r}");
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("6.15"));
@@ -2443,32 +2507,72 @@ async fn northern_ireland_and_an_unknown_seat_name_the_seat_of_each_answer() {
             .collect()
     };
     let xi = i
-        .beleg_mit(&t, &m, "XI-1", felder("XI-1", "Muster Ltd Belfast", Some("XI123456789")), flags(&["tax_shown_without_basis"])) // leakguard: allow
+        .beleg_mit(
+            &t,
+            &m,
+            "XI-1",
+            felder("XI-1", "Muster Ltd Belfast", Some("XI123456789")),
+            flags(&["tax_shown_without_basis"]),
+        ) // leakguard: allow
         .await;
     let v = i.vorgang(&t, &m, &xi).await;
     let a = antworten(&v);
-    assert!(a.contains(&"goods_erwerb".into()) && a.contains(&"software_drittland".into()), "{v}");
+    assert!(
+        a.contains(&"goods_erwerb".into()) && a.contains(&"software_drittland".into()),
+        "{v}"
+    );
     assert!(!a.iter().any(|x| x.ends_with("_eu")), "no § 13b Abs. 1 for XI: {v}");
     let r = i
-        .ok(&t, &m, "question.answer", json!({ "question_id": v["questions"][0]["question_id"], "answer": "goods_erwerb" }))
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": "goods_erwerb" }),
+        )
         .await;
     assert!(codes_of(&r).contains(&"goods_erwerb".to_string()), "{r}");
     assert!(i.vorgang(&t, &m, &xi).await["proposal"].is_null());
     // Unknown seat: every answer, the seat-dependent ones naming theirs; the choice stays.
     let u1 = i
-        .beleg_mit(&t, &m, "U-1", felder("U-1", "Beispiel Cloud", None), flags(&["tax_shown_without_basis"]))
+        .beleg_mit(
+            &t,
+            &m,
+            "U-1",
+            felder("U-1", "Beispiel Cloud", None),
+            flags(&["tax_shown_without_basis"]),
+        )
         .await;
     let v = i.vorgang(&t, &m, &u1).await;
     let a = antworten(&v);
-    for x in ["goods_erwerb", "werklieferung", "issuer_may_not_show_tax", "software_eu", "software_drittland"] {
+    for x in [
+        "goods_erwerb",
+        "werklieferung",
+        "issuer_may_not_show_tax",
+        "software_eu",
+        "software_drittland",
+    ] {
         assert!(a.contains(&x.to_string()), "{x}: {v}");
     }
     let texte = v["questions"][0].to_string();
-    assert!(texte.contains("Nordirland") && texte.contains("Aussteller im Inland"), "{texte}");
-    i.ok(&t, &m, "question.answer", json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }))
-        .await;
+    assert!(
+        texte.contains("Nordirland") && texte.contains("Aussteller im Inland"),
+        "{texte}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }),
+    )
+    .await;
     let u2 = i
-        .beleg_mit(&t, &m, "U-2", felder("U-2", "Beispiel Cloud", None), flags(&["tax_shown_without_basis"]))
+        .beleg_mit(
+            &t,
+            &m,
+            "U-2",
+            felder("U-2", "Beispiel Cloud", None),
+            flags(&["tax_shown_without_basis"]),
+        )
         .await;
     let a = antworten(&i.vorgang(&t, &m, &u2).await);
     assert!(

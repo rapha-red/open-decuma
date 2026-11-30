@@ -313,7 +313,12 @@ pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Se
 /// (a Geschäftspartner of that name; a new supplier when there is none) for its later invoices,
 /// when the Beleg told none (§ 13b Abs. 7 Satz 1, 2 UStG; ustva-rc-steuerschuldner-006). An answer
 /// that presumes no seat keeps nothing.
-pub(crate) async fn seat_remember(ctx: &mut Ctx, vorgang: Uuid, antwort: &str, kategorien: &[String]) -> Result<(), Error> {
+pub(crate) async fn seat_remember(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    antwort: &str,
+    kategorien: &[String],
+) -> Result<(), Error> {
     let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
         .bind(vorgang)
         .fetch_optional(ctx.db())
@@ -322,7 +327,12 @@ pub(crate) async fn seat_remember(ctx: &mut Ctx, vorgang: Uuid, antwort: &str, k
     let Some(f) = eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder) else {
         return Ok(());
     };
-    let Some(name) = f.aussteller.as_ref().map(|a| a.wert.trim().to_string()).filter(|n| !n.is_empty()) else {
+    let Some(name) = f
+        .aussteller
+        .as_ref()
+        .map(|a| a.wert.trim().to_string())
+        .filter(|n| !n.is_empty())
+    else {
         return Ok(());
     };
     if issuer_seat(ctx, &f).await? != Seat::Unknown {

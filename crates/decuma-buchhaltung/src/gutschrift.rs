@@ -688,14 +688,17 @@ impl decuma_commands::Command for ObjectionRecord {
             .next("Name the Buchung of the credit note captured with self_billing_tax declare_excess.")
             .next_de("Nenne die Buchung der Gutschrift, mit der du den Mehrbetrag erklärt hast."));
         };
-        let schon: bool =
-            sqlx::query_scalar("select exists(select 1 from buchung where erfassung->>'objection_of' = $1::text and storno_von is null)")
-                .bind(p.buchung_id)
-                .fetch_one(ctx.db())
-                .await?;
+        let schon: bool = sqlx::query_scalar(
+            "select exists(select 1 from buchung where erfassung->>'objection_of' = $1::text and storno_von is null)",
+        )
+        .bind(p.buchung_id)
+        .fetch_one(ctx.db())
+        .await?;
         if schon {
-            return Err(Error::new(decuma_commands::Code::Conflict, "the objection is recorded already")
-                .de("Der Widerspruch ist schon erfasst."));
+            return Err(
+                Error::new(decuma_commands::Code::Conflict, "the objection is recorded already")
+                    .de("Der Widerspruch ist schon erfasst."),
+            );
         }
         if p.reached_customer_on < erklaert {
             return Err(crate::validation(
@@ -770,7 +773,10 @@ impl decuma_commands::Command for ObjectionRecord {
             crate::journal::Neu {
                 betrieb,
                 datum: tag,
-                text: format!("§ 14 Abs. 2 Satz 6 UStG: Widerspruch gegen die Gutschrift, zugegangen am {}", crate::DE.tag(p.reached_customer_on)),
+                text: format!(
+                    "§ 14 Abs. 2 Satz 6 UStG: Widerspruch gegen die Gutschrift, zugegangen am {}",
+                    crate::DE.tag(p.reached_customer_on)
+                ),
                 zeilen,
                 belege: vec![beleg],
                 vorgang: None,

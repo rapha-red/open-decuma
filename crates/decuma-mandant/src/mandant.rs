@@ -1053,7 +1053,12 @@ impl Erwerbsschwelle {
     /// A revocation in `jahr`: refused before the second year after the last year with a use or
     /// Verzicht (the binding covers that year and the next); the first year it may take effect.
     pub fn earliest_revocation(jahr: i32, eintraege: &[(i32, Self)]) -> Result<(), i32> {
-        match eintraege.iter().filter(|(j, e)| *j <= jahr && e.ust_idnr_used_or_waiver).map(|x| x.0).max() {
+        match eintraege
+            .iter()
+            .filter(|(j, e)| *j <= jahr && e.ust_idnr_used_or_waiver)
+            .map(|x| x.0)
+            .max()
+        {
             Some(v) if jahr < v + 2 => Err(v + 2),
             _ => Ok(()),
         }

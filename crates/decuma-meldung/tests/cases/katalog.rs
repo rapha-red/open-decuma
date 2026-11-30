@@ -1826,7 +1826,8 @@ fn verzicht_fall(k: &KFall) -> Result<Gedeckt, String> {
     let g = &k.gegeben;
     let s = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).unwrap_or_default().to_string();
     let n = |v: &toml::Value| v.get("nr").and_then(|x| x.as_integer());
-    let tag = |v: &toml::Value, f: &str| NaiveDate::parse_from_str(&s(v, f), "%Y-%m-%d").map_err(|e| format!("{f}: {e}"));
+    let tag =
+        |v: &toml::Value, f: &str| NaiveDate::parse_from_str(&s(v, f), "%Y-%m-%d").map_err(|e| format!("{f}: {e}"));
     let erwartet = |f: &str, nr: Option<i64>| {
         k.erwartet
             .get(f)
@@ -1845,9 +1846,21 @@ fn verzicht_fall(k: &KFall) -> Result<Gedeckt, String> {
         let (jahr, x) = if art.starts_with("Widerruf") {
             let ab = art.rsplit(' ').next().unwrap_or_default();
             let ab = NaiveDate::parse_from_str(ab, "%Y-%m-%d").map_err(|e| format!("Wirkung: {e}"))?;
-            (ab.year(), Erwerbsschwelle { waiver_revoked: true, ..leer })
+            (
+                ab.year(),
+                Erwerbsschwelle {
+                    waiver_revoked: true,
+                    ..leer
+                },
+            )
         } else {
-            (tag(e, "datum")?.year(), Erwerbsschwelle { ust_idnr_used_or_waiver: true, ..leer })
+            (
+                tag(e, "datum")?.year(),
+                Erwerbsschwelle {
+                    ust_idnr_used_or_waiver: true,
+                    ..leer
+                },
+            )
         };
         let mut mit = eintraege.clone();
         mit.retain(|y| y.0 != jahr);
@@ -1866,7 +1879,13 @@ fn verzicht_fall(k: &KFall) -> Result<Gedeckt, String> {
         let jahr = tag(w, "datum")?.year();
         let mut mit = eintraege.clone();
         if w.get("ust_idnr_verwendet").and_then(|x| x.as_bool()) == Some(true) && !mit.iter().any(|x| x.0 == jahr) {
-            mit.push((jahr, Erwerbsschwelle { ust_idnr_used_or_waiver: true, ..leer }));
+            mit.push((
+                jahr,
+                Erwerbsschwelle {
+                    ust_idnr_used_or_waiver: true,
+                    ..leer
+                },
+            ));
         }
         let ist = Erwerbsschwelle::erwerb(jahr, &mit).unwrap_or(false);
         let soll = erwartet("warenbezuege", n(w)).ok_or("warenbezug without expectation")?;
