@@ -1230,7 +1230,7 @@ fn kennung(d: NaiveDate, quartal: bool) -> String {
 }
 
 /// The receipt of a payment through a provider, as bank_transaction.assign decides it.
-fn provider_receipt(
+pub(crate) fn provider_receipt(
     contract: Option<&str>,
     ist: bool,
     paid: NaiveDate,

@@ -999,13 +999,21 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .iter()
         .filter(|x| s(x, "art").is_some_and(|a| !a.starts_with("Auszahlung")))
         .map(|x| {
+            let mut datum = tag(x, "buchungsdatum").or(tag(x, "datum")).ok_or("datum")?;
+            if collects {
+                let payout = ereignisse
+                    .iter()
+                    .find(|x| s(x, "art").is_some_and(|a| a.starts_with("Auszahlung")));
+                let credit = payout.and_then(|x| tag(x, "datum")).ok_or("Auszahlung")?;
+                datum = crate::katalog::provider_receipt(Some("zieht die Entgelte"), true, datum, credit)?;
+            }
             Ok(crate::ustva::Zahlung {
                 storniert: None,
-                datum: tag(x, "buchungsdatum").or(tag(x, "datum")).ok_or("datum")?,
+                datum,
                 betrag: b(x, "betrag"),
             })
         })
-        .collect::<Result<_, &str>>()?;
+        .collect::<Result<_, String>>()?;
     let mut g = crate::ustva::Gegeben {
         zeitraum: String::new(),
         besteuerungsart: Some("ist".into()),
