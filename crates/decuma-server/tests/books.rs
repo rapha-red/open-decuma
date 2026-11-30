@@ -2502,6 +2502,13 @@ async fn a_structured_e_rechnung_reaches_the_decision_step() {
 async fn an_e_rechnung_over_a_period_asks_goods_or_service() {
     let i = start(false).await;
     let (t, m) = i.gmbh("ware@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
     let xml = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
