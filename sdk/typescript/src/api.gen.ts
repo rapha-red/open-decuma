@@ -490,7 +490,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. */
+        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits. */
         post: operations["approval_policy.set"];
         delete?: never;
         options?: never;
@@ -507,7 +507,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. */
+        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits. */
         post: operations["approval_policy.set_cell"];
         delete?: never;
         options?: never;

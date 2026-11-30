@@ -563,6 +563,15 @@ pub fn technisch(text: &str) -> bool {
 }
 
 impl Error {
+    /// The refusal of a program with the reason no program runs `entry`, if it has one
+    /// (`Command::PERSON_ONLY_REASON`).
+    pub fn with_reason(mut self, entry: &Entry) -> Self {
+        if let Some((en, de)) = entry.person_only_reason {
+            self.message = format!("{}: {en}", self.message.trim_end_matches('.'));
+            self.message_de = self.message_de.map(|d| format!("{}: {de}", d.trim_end_matches('.')));
+        }
+        self
+    }
     /// `detail` and `next_step` for the audience: API, CLI and MCP keep the precise technical
     /// texts; a person in the web app (`web`) gets plain words where a text is technical, and the
     /// precise text of an internal error never.
@@ -678,6 +687,9 @@ pub trait Command: Send + Sync + 'static {
     /// Who executes it whatever the policy says ([`RunBy`]); anything but `Anyone` is no tool of
     /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
     const RUN_BY: RunBy = RunBy::Anyone;
+    /// For a Command no program runs (human-only, `FUER_TEAM`, `RunBy::Person`): why, in English
+    /// and German. A program's refusal names it, so that it can tell its user instead of retrying.
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = None;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -724,6 +736,8 @@ pub struct Entry {
     pub nur_lesend: bool,
     /// `Command::RUN_BY`.
     pub run_by: RunBy,
+    /// `Command::PERSON_ONLY_REASON`.
+    pub person_only_reason: Option<(&'static str, &'static str)>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -829,6 +843,7 @@ pub fn entry<C: Command>() -> Entry {
         anhalten: C::ANHALTEN,
         nur_lesend: C::NUR_LESEND,
         run_by: C::RUN_BY,
+        person_only_reason: C::PERSON_ONLY_REASON,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -1927,6 +1942,7 @@ fn run_by_pruefen(entry: &Entry, actor: &Actor) -> Result<(), Error> {
             format!("{} needs a person of the Mandant", entry.name),
         )
         .de("Das braucht einen Menschen des Mandanten.")
+        .with_reason(entry)
         .next("A person of the Mandant does it in the app.")
         .next_de("Ein Mensch des Mandanten erledigt das in der App."),
         _ => Error::new(
@@ -2068,6 +2084,9 @@ fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Va
     };
     // A person never reads the Command name (D-262): it stands in brackets for agents only.
     let mut e = Error::new(code, format!("{en} ({})", entry.name)).de(format!("{de}."));
+    if !matches!(actor, Actor::Human { .. }) {
+        e = e.with_reason(entry);
+    }
     // The team, the Tarif, deleting and transferring the Mandant stay with the Inhaber.
     if entry.nur_inhaber && matches!(access, Access::Zugriff { .. }) {
         e = e

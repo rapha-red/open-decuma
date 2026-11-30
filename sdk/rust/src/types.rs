@@ -17793,7 +17793,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<SchluesselIdPayload>, crate::Error> {
         self.command("api_key.revoke", payload, opts).await
     }
-    /// Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.
+    /// Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.
     pub async fn approval_policy_set(
         &self,
         payload: &RichtlinieSetzenPayload,
@@ -17801,7 +17801,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Gesetzt>, crate::Error> {
         self.command("approval_policy.set", payload, opts).await
     }
-    /// Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.
+    /// Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.
     pub async fn approval_policy_set_cell(
         &self,
         payload: &ZellePayload,
