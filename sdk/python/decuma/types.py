@@ -1341,6 +1341,7 @@ class BedingungFeld(TypedDict):
 
 class BefehlPruefenPayload(TypedDict):
     command: str
+    idempotency_key: NotRequired[str | None]
     payload: Any
     rationale: NotRequired[str | None]
 

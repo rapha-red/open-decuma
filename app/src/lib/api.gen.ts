@@ -11433,6 +11433,11 @@ export interface components {
         BefehlPruefenPayload: {
             /** @description The Command, for example `buchung.record`. */
             command: string;
+            /**
+             * @description The idempotency key the call would carry: a replay is checked as one.
+             * @default null
+             */
+            idempotency_key?: string | null;
             payload: unknown;
             /** @default null */
             rationale?: string | null;
@@ -41242,6 +41247,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };
