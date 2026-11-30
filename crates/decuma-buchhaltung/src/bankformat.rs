@@ -1652,7 +1652,7 @@ mod tests {
         p.spalten.original_rate = Some(12);
         assert!(p.pruefen().is_ok());
         let datei = format!(
-            "{kopf}\n15.01.2026;14.01.2026;A;;x;1,00;1,00;R;;-1,15;USD;1,1502\n16.01.2026;;B;;y;1,00;2,00;S;;;;\n"
+            "{kopf}\n15.01.2026;14.01.2026;A;;x;1,00;1,00;R;;-1,15;USD;1,1502\n16.01.2026;16.01.2026;B;;y;1,00;2,00;S;;;;\n"
         );
         let a = csv(datei.as_bytes(), &p).unwrap();
         let o = a.zeilen[0].original.clone().unwrap();

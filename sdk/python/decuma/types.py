@@ -1202,6 +1202,13 @@ class BankMatch(TypedDict):
     single_match: NotRequired[Kandidat | None]
 
 
+class BankOriginalAmount(TypedDict):
+    "The original amount of a line (a card payment abroad), evidence for the Abgleich."
+    amount: Decimal | str
+    currency: str
+    exchange_rate: NotRequired[Decimal | str | None]
+
+
 class BankUndSteuerSetzen(TypedDict):
     "Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and\nthe e-mail answers go to."
     betrieb_id: NotRequired[str | None]
@@ -1285,6 +1292,7 @@ class Bankumsatz(TypedDict):
     fremd: NotRequired[Fremd | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
+    original: NotRequired[BankOriginalAmount | None]
     position: int
     posting_date: str
     remittance_info: str
@@ -1350,6 +1358,7 @@ class BefehlPruefung(TypedDict):
     approval_class: NotRequired[Freigabeklasse | None]
     code: NotRequired[str | None]
     detail: NotRequired[str | None]
+    handler_ran: bool
     next_step: NotRequired[str | None]
     output: NotRequired[Any]
     result: BefehlPruefenErgebnis
@@ -1475,11 +1484,15 @@ class BelegdatenEingabe(TypedDict):
     leistung: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     positions: NotRequired[list[BelegPositionInput] | None]
+    received_latest: NotRequired[ReceivedLatest | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
     recipient_postal_address: NotRequired[str | None]
+    recipient_ust_idnr: NotRequired[str | None]
     rows: NotRequired[list[ZeileErfassung]]
     skonto: NotRequired[Skonto | None]
+    supply_from: NotRequired[str | None]
+    supply_to: NotRequired[str | None]
 
 
 class BelegfeldBelegart(TypedDict):
@@ -1922,6 +1935,14 @@ class BookedDifference(TypedDict):
     konto: str
 
 
+class Brands(TypedDict):
+    brands: list[str]
+
+
+class BrandsPayload(TypedDict):
+    brands: list[str]
+
+
 class BuchPayload(TypedDict):
     bis: NotRequired[str | None]
     kasse_id: str
@@ -2120,6 +2141,26 @@ class CreditNoteInfo(TypedDict):
     corrects_beleg_id: NotRequired[str | None]
     corrects_invoice_number: NotRequired[str | None]
     kind: CreditNoteKind
+
+
+class CurrencyAdd(TypedDict):
+    buchung_id: str
+    currency: str
+    month: str
+    rows: list[CurrencyRow]
+
+
+class CurrencyAdded(TypedDict):
+    buchung_id: str
+    currency: str
+    exchange_rate: Decimal | str
+    month: str
+
+
+class CurrencyRow(TypedDict):
+    "The amounts of one captured line as the invoice states them in its currency."
+    netto: Decimal | str
+    steuer: NotRequired[Decimal | str | None]
 
 
 class DarlehenNeu(TypedDict):
@@ -3437,9 +3478,12 @@ class Felder(TypedDict):
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
     positions: NotRequired[list[PositionFelder]]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
+    recipient_ust_idnr: NotRequired[Belegfeldstring | None]
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
+    supply_from: NotRequired[BelegfeldNaiveDate | None]
     supply_period: NotRequired[Belegfeldstring | None]
+    supply_to: NotRequired[BelegfeldNaiveDate | None]
     tax_total_euro: NotRequired[BelegfeldDecimal | None]
     waehrung: NotRequired[Belegfeldstring | None]
     zeilen: NotRequired[list[ZeileFelder]]
@@ -5785,6 +5829,7 @@ class MandantInfo(TypedDict):
     betriebsnummer: NotRequired[str | None]
     bilanz: bool
     bilanzbericht: bool
+    brands: list[str]
     city: NotRequired[str | None]
     display_name: str
     finanzamt: NotRequired[str | None]
@@ -6940,6 +6985,14 @@ class ReadingQuestion(TypedDict):
     proposed: NotRequired[str | None]
 
 
+class ReceivedLatest(TypedDict):
+    "The latest provable day an invoice was in possession, with its evidence."
+    evidence: ReceiptEvidence
+    latest_confirmed: NotRequired[bool]
+    on: str
+    reference: str
+
+
 class Rechnung(TypedDict):
     amount_due: Decimal | str
     anzahlungen: list[str]
@@ -7648,6 +7701,9 @@ class Spalten(TypedDict):
     bank_reference: NotRequired[int | None]
     iban: NotRequired[int | None]
     name: NotRequired[int | None]
+    original_amount: NotRequired[int | None]
+    original_currency: NotRequired[int | None]
+    original_rate: NotRequired[int | None]
     posting_date: int
     remittance_info: NotRequired[int | None]
     saldo: NotRequired[int | None]
@@ -8379,6 +8435,7 @@ class Umsatzzeile(TypedDict):
     iban: NotRequired[str | None]
     matches: bool
     name: NotRequired[str | None]
+    original: NotRequired[BankOriginalAmount | None]
     position: int
     posting_date: str
     remittance_info: str
@@ -8842,6 +8899,7 @@ class VorgelegteZeile(TypedDict):
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     nr: int
+    original: NotRequired[BankOriginalAmount | None]
     position: int
     posting_date: NotRequired[str | None]
     remittance_info: str
@@ -9232,6 +9290,8 @@ class ZeileErfassung(TypedDict):
     steuer: NotRequired[Decimal | str | None]
     steuersatz: NotRequired[Decimal | str | None]
     steuerschluessel: NotRequired[str | None]
+    supply_from: NotRequired[str | None]
+    supply_to: NotRequired[str | None]
     trip_documented: NotRequired[bool]
     vehicle: NotRequired[Vehicle | None]
     wirtschaftsgut: NotRequired[WirtschaftsgutEingabe | None]
@@ -9240,9 +9300,12 @@ class ZeileErfassung(TypedDict):
 class ZeileFelder(TypedDict):
     brutto: NotRequired[BelegfeldDecimal | None]
     kategorie: NotRequired[Belegfeldstring | None]
+    leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
     netto: NotRequired[BelegfeldDecimal | None]
     steuer: NotRequired[BelegfeldDecimal | None]
     steuersatz: NotRequired[BelegfeldDecimal | None]
+    supply_from: NotRequired[BelegfeldNaiveDate | None]
+    supply_to: NotRequired[BelegfeldNaiveDate | None]
 
 
 class ZeilePayload(TypedDict):
@@ -9650,7 +9713,7 @@ Konfession = Literal["ev", "rk"]
 Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "freiwillig_selbstzahler", "keine"]
 KsaGrundlage = Literal["abs1", "abs2"]
 KuenstlerArt = Literal["natuerliche_person", "gbr", "juristische_person", "ohg", "kg", "verwertungsgesellschaft"]
-Kundenart = Literal["unternehmer", "verbraucher", "juristische_person_ohne_unternehmen"]
+Kundenart = Literal["unternehmer", "verbraucher", "juristische_person_ohne_unternehmen", "unbekannt"]
 Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
 LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
@@ -9673,6 +9736,7 @@ ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year"
 ProofKind = Literal["authority_certificate", "other"]
 QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind", "missing_supply_date", "other_recipient"]
 ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
+ReceiptEvidence = Literal["email_time", "receipt_stamp", "portal_log", "own_transfer", "own_letter"]
 ReceiptMethod = Literal["customer_payment", "available_balance", "bank_credit"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
@@ -9841,6 +9905,8 @@ BetriebSetBuchfuehrungspflichtNoticeOutput = Mitteilung
 BetriebSetDatevPayload = DatevNummernPayload
 BetriebSetDatevOutput = DatevNummern
 BetriebSetTaxIdsOutput = BetriebTaxIds
+BuchungAddCurrencyPayload = CurrencyAdd
+BuchungAddCurrencyOutput = CurrencyAdded
 BuchungCorrectPayload = KorrigierenPayload
 BuchungCorrectOutput = JournalKorrigiert
 BuchungPostPayload = ManuelleBuchung
@@ -10118,6 +10184,8 @@ MandantDeletePayload = NurPasswort
 MandantDeleteOutput = MandantGeloescht
 MandantExportPayload = Leer
 MandantExportOutput = Export
+MandantSetBrandsPayload = BrandsPayload
+MandantSetBrandsOutput = Brands
 MasterDataSetPayload = StammdatenPayload
 MasterDataSetOutput = StammdatenGesetzt
 MasterDataSetFromPayload = AbPayload
@@ -10954,7 +11022,7 @@ class Methods:
         return self.command("bank_transaction.assign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_assign_matching(self, payload: PassendePayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Passende:
-        "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step."
+        "Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step."
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
@@ -11041,6 +11109,10 @@ class Methods:
         "Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay. The USt-IdNr. belongs to the Unternehmer (master_data.set), the Identifikationsnummer to the Person (person.set_idnr). A Wirtschafts-Identifikationsnummer is refused as Steuernummer."
         return self.command("betrieb.set_tax_ids", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def buchung_add_currency(self, payload: CurrencyAdd, *, idempotency_key: str | None = None, rationale: str | None = None) -> CurrencyAdded:
+        "Add the currency, amounts and rate month of an invoice in a foreign currency that was captured in euro, when Entgelt and tax divided by the rate give the booked amounts to the cent (else correct the capture). The payment may then leave an exchange difference (bank_transaction.assign, difference kursdifferenz). Nothing is booked."
+        return self.command("buchung.add_currency", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def buchung_correct(self, payload: KorrigierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JournalKorrigiert:
         "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written."
         return self.command("buchung.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -11050,7 +11122,7 @@ class Methods:
         return self.command("buchung.post", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def buchung_record(self, payload: Erfassung, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungErfasst:
-        "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung."
+        "Capture a Beleg (what a payload of a read Beleg leaves out comes from its stored Belegdaten; a value that differs from them is a warning read_value_overridden): its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung."
         return self.command("buchung.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def buchung_storno(self, payload: BuchungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Storniert:
@@ -11596,6 +11668,10 @@ class Methods:
     def mandant_export(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Export:
         "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key."
         return self.command("mandant.export", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def mandant_set_brands(self, payload: BrandsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Brands:
+        "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about."
+        return self.command("mandant.set_brands", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> StammdatenGesetzt:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
@@ -12270,7 +12346,7 @@ class Methods:
         return self.query("command.basis", payload)
 
     def command_check(self, payload: BefehlPruefenPayload) -> BefehlPruefung:
-        "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it."
+        "Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused. It does not run the Command (handler_ran: false): facts it would refuse, such as a missing date, show only in its dry run (send the Command with dry_run: true)."
         return self.query("command.check", payload)
 
     def confirmation_list(self, payload: Listenabfrage | None = None) -> ListeBestaetigung:
