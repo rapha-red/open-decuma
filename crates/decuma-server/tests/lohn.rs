@@ -4314,16 +4314,7 @@ async fn export_without_payroll_holds_no_payroll() {
     .unwrap();
     assert!(geheim.len() > 150);
     let mut geheim: Vec<String> = geheim.into_iter().filter(|g| !g.is_empty()).collect();
-    geheim.extend(
-        [
-            "KANARIE",
-            "Löhne und Gehälter 2026",
-            "Lohnabrechnung 2026",
-            &zettel,
-            &lose,
-        ]
-        .map(String::from),
-    );
+    geheim.extend(["KANARIE", "Löhne und Gehälter 2026", "Lohnabrechnung 2026"].map(String::from));
 
     // The files of exports that hold every Buchung are in the log as well.
     i.ok(
@@ -4347,7 +4338,14 @@ async fn export_without_payroll_holds_no_payroll() {
     let (mit, mit_zugriff) = i.mitglied(&t, &m, "mit.lohn@example.org", true).await;
     let leck = |b: &[u8]| {
         let s = String::from_utf8_lossy(b).to_string();
-        geheim.iter().find(|g| s.contains(g.as_str())).cloned()
+        // An amount stands alone: 5000.00 is no part of 25000.00.
+        geheim
+            .iter()
+            .find(|g| {
+                s.match_indices(g.as_str())
+                    .any(|(n, _)| !g.contains('.') || !s[..n].ends_with(|c: char| c.is_ascii_digit()))
+            })
+            .cloned()
     };
     let laden = |tk: String, url: String| {
         let (i, m) = (&i, m.clone());
@@ -4422,6 +4420,10 @@ async fn export_without_payroll_holds_no_payroll() {
                 .filter_map(|(n, b)| leck(n.as_bytes()).or_else(|| leck(b)).map(|g| format!("{n}: {g}")))
                 .collect();
             assert!(lecks.is_empty(), "{name}: {}", lecks.join("\n"));
+            // No file of theirs goes along (a row may name its hash).
+            for h in [&zettel, &lose, &auszug, &import] {
+                assert!(!dateien.keys().any(|n| n.contains(h.as_str())), "{name}: {h}");
+            }
             assert!(
                 dateien.keys().any(|n| n.contains(&quittung)),
                 "{name}: the ordinary receipt is there"
