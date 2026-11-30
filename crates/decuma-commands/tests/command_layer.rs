@@ -805,7 +805,7 @@ async fn an_integer_beyond_the_safe_range_is_refused() {
                 human(),
                 a,
                 "command.check",
-                json!({ "command": "beispiel.frei", "payload": { "data": n } }),
+                json!({ "command": "beispiel.frei", "payload": { "data": { "n": n } } }),
             ))
             .await;
         // Refused as the payload of command.check itself.
