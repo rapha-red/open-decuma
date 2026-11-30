@@ -12,24 +12,34 @@
   <xbrli:unit id="EUR"><xbrli:measure>iso4217:EUR</xbrli:measure></xbrli:unit>
   <de-gcd:genInfo.report.id.reportStatus><de-gcd:genInfo.report.id.reportStatus.reportStatus.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportStatus>
   <de-gcd:genInfo.report.id.revisionStatus><de-gcd:genInfo.report.id.revisionStatus.revisionStatus.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.revisionStatus>
-  <de-gcd:genInfo.report.id.reportElement><de-gcd:genInfo.report.id.reportElement.reportElements.B contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.GuV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.KS contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.reportElement>
+  <de-gcd:genInfo.report.id.reportElement><de-gcd:genInfo.report.id.reportElement.reportElements.B contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.GuV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.BVV contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.KS contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.BAL contextRef="D-AKTJAHR"/><de-gcd:genInfo.report.id.reportElement.reportElements.EV contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.report.id.reportElement.reportElements.EB contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.report.id.reportElement.reportElements.STU contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.report.id.reportElement>
+  <de-gcd:genInfo.report.id.reportElement.reportElements.transmissionNotYetPossible contextRef="D-AKTJAHR" xsi:nil="true"/>
   <de-gcd:genInfo.report.id.statementType><de-gcd:genInfo.report.id.statementType.statementType.E contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.statementType>
-  <de-gcd:genInfo.report.id.statementType.tax><de-gcd:genInfo.report.id.statementType.tax.statementTypeTax.GHB contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.report.id.statementType.tax>
   <de-gcd:genInfo.report.id.incomeStatementendswithBalProfit contextRef="D-AKTJAHR">false</de-gcd:genInfo.report.id.incomeStatementendswithBalProfit>
   <de-gcd:genInfo.report.id.accountingStandard><de-gcd:genInfo.report.id.accountingStandard.accountingStandard.HAOE contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.accountingStandard>
   <de-gcd:genInfo.report.id.specialAccountingStandard><de-gcd:genInfo.report.id.specialAccountingStandard.K contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.specialAccountingStandard>
   <de-gcd:genInfo.report.id.incomeStatementFormat><de-gcd:genInfo.report.id.incomeStatementFormat.incomeStatementFormat.GKV contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.incomeStatementFormat>
   <de-gcd:genInfo.report.id.consolidationRange><de-gcd:genInfo.report.id.consolidationRange.consolidationRange.EA contextRef="D-AKTJAHR"/></de-gcd:genInfo.report.id.consolidationRange>
+  <de-gcd:genInfo.report.id.accordingTo><de-gcd:genInfo.report.id.accordingTo.name contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.report.id.accordingTo.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.idNo.type.companyId.BF4 contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.report.id.accordingTo.idNo><de-gcd:genInfo.report.id.accordingTo.yearEnd contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.report.id.accordingTo>
   <de-gcd:genInfo.report.period.fiscalYearBegin contextRef="D-AKTJAHR">2026-01-01</de-gcd:genInfo.report.period.fiscalYearBegin>
   <de-gcd:genInfo.report.period.fiscalYearEnd contextRef="D-AKTJAHR">2026-12-31</de-gcd:genInfo.report.period.fiscalYearEnd>
   <de-gcd:genInfo.report.period.balSheetClosingDate contextRef="D-AKTJAHR">2026-12-31</de-gcd:genInfo.report.period.balSheetClosingDate>
+  <de-gcd:genInfo.report.period.fiscalPreviousYearBegin contextRef="D-AKTJAHR" xsi:nil="true"/>
+  <de-gcd:genInfo.report.period.fiscalPreviousYearEnd contextRef="D-AKTJAHR" xsi:nil="true"/>
+  <de-gcd:genInfo.report.period.balSheetClosingDatePreviousYear contextRef="D-AKTJAHR" xsi:nil="true"/>
   <de-gcd:genInfo.company.id.name contextRef="D-AKTJAHR">Muster GmbH</de-gcd:genInfo.company.id.name>
   <de-gcd:genInfo.company.id.legalStatus><de-gcd:genInfo.company.id.legalStatus.legalStatus.GMBH contextRef="D-AKTJAHR"/></de-gcd:genInfo.company.id.legalStatus>
-  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="D-AKTJAHR">STEUERNUMMER</de-gcd:genInfo.company.id.idNo.type.companyId.ST13></de-gcd:genInfo.company.id.idNo>
+  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="D-AKTJAHR">STEUERNUMMER</de-gcd:genInfo.company.id.idNo.type.companyId.ST13><de-gcd:genInfo.company.id.idNo.type.companyId.STID contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.idNo.type.companyId.STWID contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.idNo.type.companyId.BF4 contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.idNo>
   <de-gcd:genInfo.company.id.location.street contextRef="D-AKTJAHR">Musterstraße 1</de-gcd:genInfo.company.id.location.street>
+  <de-gcd:genInfo.company.id.location.houseNo contextRef="D-AKTJAHR" xsi:nil="true"/>
   <de-gcd:genInfo.company.id.location.zipCode contextRef="D-AKTJAHR">12345</de-gcd:genInfo.company.id.location.zipCode>
   <de-gcd:genInfo.company.id.location.city contextRef="D-AKTJAHR">Musterstadt</de-gcd:genInfo.company.id.location.city>
+  <de-gcd:genInfo.company.id.location.country contextRef="D-AKTJAHR" xsi:nil="true"/>
   <de-gcd:genInfo.company.id.incomeClassification><de-gcd:genInfo.company.id.incomeClassification.trade contextRef="D-AKTJAHR"/></de-gcd:genInfo.company.id.incomeClassification>
+  <de-gcd:genInfo.company.id.business contextRef="D-AKTJAHR" xsi:nil="true"/>
+  <de-gcd:genInfo.company.id.entityWithTaxablePurposeBusiness><de-gcd:genInfo.company.id.entityWithTaxablePurposeBusiness.merchantVesselsInInternationalTraffic contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.entityWithTaxablePurposeBusiness>
+  <de-gcd:genInfo.company.id.domesticBranchOfForeignCompany><de-gcd:genInfo.company.id.domesticBranchOfForeignCompany.other contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.domesticBranchOfForeignCompany>
+  <de-gcd:genInfo.company.id.shareholder><de-gcd:genInfo.company.id.shareholder.name contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.shareholder.id contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.shareholder.taxnumber contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.shareholder.taxid contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.shareholder.WID contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.shareholder.legalStatus><de-gcd:genInfo.company.id.shareholder.legalStatus.legalStatus.NPP contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.shareholder.legalStatus><de-gcd:genInfo.company.id.shareholder.ShareDivideKey><de-gcd:genInfo.company.id.shareholder.ShareDivideKey.numerator contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.shareholder.ShareDivideKey.denominator contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.shareholder.ShareDivideKey></de-gcd:genInfo.company.id.shareholder>
   <de-gaap-ci:bs.ass contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">116950.32</de-gaap-ci:bs.ass>
   <de-gaap-ci:bs.ass.currAss contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">111850.32</de-gaap-ci:bs.ass.currAss>
   <de-gaap-ci:bs.ass.currAss.cashEquiv contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">84050.32</de-gaap-ci:bs.ass.currAss.cashEquiv>
@@ -39,16 +49,25 @@
   <de-gaap-ci:bs.ass.currAss.receiv.affil contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.currAss.receiv.colEntity contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.currAss.receiv.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.other.assetManaging contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.other.reInsurClaim contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.other.shareholders contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.currAss.receiv.other.unpaidCapital contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:bs.ass.currAss.receiv.other.unpaidCapitalLimitedLiablePartner contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:bs.ass.currAss.receiv.other.unpaidCapitalUnlimitedLiablePartner contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.currAss.receiv.particip contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.currAss.receiv.trade contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">27800.00</de-gaap-ci:bs.ass.currAss.receiv.trade>
   <de-gaap-ci:bs.ass.currAss.receiv.trade.other contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">27800.00</de-gaap-ci:bs.ass.currAss.receiv.trade.other>
   <de-gaap-ci:bs.ass.currAss.receiv.trade.shareholders contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.fixAss contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:bs.ass.fixAss>
   <de-gaap-ci:bs.ass.fixAss.fin contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToAffil contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToAffil.corporations contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.securities contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil.corporations contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.fixAss.intan contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.intan.advPaym contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.intan.concessionBrands contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.intan.goodwill contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.fixAss.tan contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">3300.00</de-gaap-ci:bs.ass.fixAss.tan>
   <de-gaap-ci:bs.ass.fixAss.tan.inConstrAdvPaym contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.fixAss.tan.machinery contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
@@ -71,18 +90,20 @@
   <de-gaap-ci:bs.eqLiab.equity.capRes contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.equity.netIncome contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">42194.01</de-gaap-ci:bs.eqLiab.equity.netIncome>
   <de-gaap-ci:bs.eqLiab.equity.profitLoss contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:bs.eqLiab.equity.reservesPartnership contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.equity.retainedEarnings contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">10000.00</de-gaap-ci:bs.eqLiab.equity.retainedEarnings>
   <de-gaap-ci:bs.eqLiab.equity.revenueRes contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.revenueRes.legal contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.revenueRes.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.revenueRes.special contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.revenueRes.statutory contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.equity.subscribed contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.eqLiab.equity.subscribed>
   <de-gaap-ci:bs.eqLiab.equity.subscribed.corp contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">25000.00</de-gaap-ci:bs.eqLiab.equity.subscribed.corp>
-  <de-gaap-ci:bs.eqLiab.equity.subscribed.limitedLiablePartners contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:bs.eqLiab.equity.subscribed.privateAccountSP contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:bs.eqLiab.equity.subscribed.unlimitedLiablePartners contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">28550.32</de-gaap-ci:bs.eqLiab.liab>
   <de-gaap-ci:bs.eqLiab.liab.advPaym contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.assocComp contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.liab.assocComp.SilentPartner contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.bank contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.liab.bank.silentPartner contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.colEntity contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.notes contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.other contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">26170.32</de-gaap-ci:bs.eqLiab.liab.other>
@@ -93,11 +114,14 @@
   <de-gaap-ci:bs.eqLiab.liab.regulatory contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.securities contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.shareholders contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.liab.shareholders.gmbh contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.liab.shareholders.silentPart contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.trade contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">2380.00</de-gaap-ci:bs.eqLiab.liab.trade>
   <de-gaap-ci:bs.eqLiab.liab.trade.genOther contextRef="I-AKTJAHR" unitRef="EUR" decimals="2">2380.00</de-gaap-ci:bs.eqLiab.liab.trade.genOther>
   <de-gaap-ci:bs.eqLiab.liab.trade.shareholders contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">42194.01</de-gaap-ci:is.netIncome>
   <de-gaap-ci:is.netIncome.eat contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">42194.01</de-gaap-ci:is.netIncome.eat>
+  <de-gaap-ci:is.netIncome.extraord.income.merger contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.otherTaxes contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">-600.00</de-gaap-ci:is.netIncome.regular.fin>
   <de-gaap-ci:is.netIncome.regular.fin.commPart contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
@@ -105,14 +129,17 @@
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">600.00</de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses>
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">600.00</de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest>
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.AO233a contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.EStG4_4aFixedAssets contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.PartnersLoans.participationOver25pt contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.other contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">600.00</de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.other>
-  <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.regularInterest.partners contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.expenses.valueDiscount contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netInterest.income contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.income.discount contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.income.valueDiscount contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earningProfSharing contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earnings contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earnings.corporations contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earnings.silentPart contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netParticipation.expenseTaxAllocSubsidiary contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netParticipation.incomeTaxAlloc contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">60720.00</de-gaap-ci:is.netIncome.regular.operatingTC>
@@ -129,6 +156,12 @@
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">231000.00</de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9000.00</de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.generalRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.intraEU contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.inventoryChange contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.reducedRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.purchased.withoutVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9000.00</de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.OtherDedInputTax contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.services.OtherNonDedInputTax contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
@@ -151,11 +184,26 @@
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_1b contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_2til7 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.taxExemptUStG4_8.UStG4_12 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.untaxable contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">40000.00</de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.grossSales.untaxable>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.0VATrateUStG12_3 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.UStGss25and25a contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.averageRateUStGs24 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.generalRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.otherRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.reducedRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptOther contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUSt19_1 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_1a contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_1b contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_2til7 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.taxExemptUStG4_8 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.untaxable contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.reductionsFromGrossSales.untaxed contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.netSales.taxFromGrossSales contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.totalOutput.ownWork contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">22100.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost>
-  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.businessTravelOwner contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.communication contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">1200.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.communication>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.concessLicenses contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">4200.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.concessLicenses>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.concessLicenses.nonallocable contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">4200.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.concessLicenses.nonallocable>
@@ -166,15 +214,16 @@
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.insurance contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">1500.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.insurance>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseFix contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9600.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseFix>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseFix.other contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9600.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseFix.other>
-  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseFix.partners contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseFix.shareholders contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.legalConsulting contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">3500.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.legalConsulting>
-  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.liabilityRemunerationPartners contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment.deductible contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.entertainment.nonDeductible contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.other contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.marketing contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.merger contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.miscellaneous contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
-  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.otherRemunerationPartners contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.otherTaxes contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.provisions contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.regAllowance contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
@@ -184,31 +233,177 @@
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear.specific contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">1000.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.transferValuatonPresentYear.specific>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.vehicles contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.insuranceRefunds contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.nonCashBenefitsCompCar contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.nonCashBenefitsOther contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.otherWithdrawals contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.recoveryWriteoffs contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasLiab contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv.globalValuation contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releaseLossProv.specificValuation contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releaseProv contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.revalCurrAss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.revalFixAss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.subsidies contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">146280.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">132000.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.inKind contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.managerPartner contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">72000.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.managerPartner>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.minijobs contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.misc contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">60000.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.misc>
-  <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.salariedPartnersEStG15 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.salaries.voluntayBenefits contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">14280.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff.social>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.socExp contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">14280.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.socExp>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.socExp.other contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">14280.00</de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.socExp.other>
-  <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.socExp.partnersEStG15 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.welfare contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.tax contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">17925.99</de-gaap-ci:is.netIncome.tax>
   <de-gaap-ci:is.netIncome.tax.gewst contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">8412.00</de-gaap-ci:is.netIncome.tax.gewst>
   <de-gaap-ci:is.netIncome.tax.kst contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">9018.00</de-gaap-ci:is.netIncome.tax.kst>
   <de-gaap-ci:is.netIncome.tax.soli contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">495.99</de-gaap-ci:is.netIncome.tax.soli>
   <de-gaap-ci:is.netIncome.tax.soli.other contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">495.99</de-gaap-ci:is.netIncome.tax.soli.other>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings.landWithoutBuildings contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherLoans contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.ass.currAss.inventory contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.inventory.advPaymPaid contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.inventory.finishedAndMerch contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.inventory.inProgress contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.inventory.material contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToParticip contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToParticip.corporations contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings.buildingsOnNonOwnedLand contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.tan.landBuildings.rightEquivalentToLandWithoutBuildings contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.accruals.pensions contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.accruals.pensions.direct contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.accruals.pensions.externalFunds contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.accruals.pensions.shareholder contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:bs.eqLiab.liab.particip contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.liab.particip.silentPartner contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netParticipation.amortFinanc contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecAllowance contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.amortFinanc.longTermRecLumSumAllow contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.amortFinanc.secCurrAss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earningSecurities contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earningSecurities.corporations contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earningSecurities.partnerships contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.currAss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.currAss.inventory contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip.corporations contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherLoans.assetManaging contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.income.deposits contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.income.deposits.AO233a contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.deductible contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.limitedDeductible.gifts.nondeductible contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.otherOrdinary contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">1100.00</de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.otherOrdinary>
+  <de-gaap-ci:bs.ass.currAss.receiv.other.commPart contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.other.commPart.atyp contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.other.commPart.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.shareholders contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.receiv.shareholders.gmbh contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.securities contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.securities.affil contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.currAss.securities.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.deficitNotCoveredByCapital contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToAffil.partnerships contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToAffil.partnerships.sharesSilentAtyp contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToParticip.partnerships contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToParticip.partnerships.atypSilent contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToParticip.partnerships.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToSharehold contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.loansToSharehold.gmbh contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherFinAss contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherFinAss.reInsurClaim contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherLoans.partnership.comm contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherLoans.partnership.comm.atypSilent contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.otherLoans.partnership.comm.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip.partnerships contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip.partnerships.assetManaging contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip.partnerships.commPart contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip.partnerships.commPart.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.particip.partnerships.commPart.silentAtyp contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil.partnerships contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil.partnerships.assetManaging contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart.silentAtyp contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.netIncome.taxBalanceGenerally contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.netIncome.taxBalanceGenerally.finalPrev contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.equity.netIncome.taxBalanceGenerally.transferDiffTaxAccounts contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.otherSpecRes contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.otherSpecRes.other contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.otherSpecRes.other.EStG6b contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.otherSpecRes.other.releaseWithdrawalEStG4g contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:bs.eqLiab.otherSpecRes.other.replacement contextRef="I-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.incomeSharing contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.incomeSharing.gain contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.incomeSharing.loss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.income.securities contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netInterest.income.securities.dividends contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept.participCorp contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend.dividend contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.currAss.receiv contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.againstCorpParticip contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.sharehRelPart contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.EStG6b_3 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.goodwill contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.otherIntan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.tan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.impairment contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.generalRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.intraEU contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.inventoryChange contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.reducedRateVAT contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.addPreTaxRes contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG4g contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG5_7 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG6b_3 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.substEStR6_6 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.deductValueEStG7g_2 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.fin contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.intan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.tan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.fin contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.intan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.tan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseMovable contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseMoveable.other contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leaseMoveable.shareholders contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leasingAll contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leasingAll.immovable contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherCost.leasingAll.moveable contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.fin contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.intan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.tan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.fin contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.intan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.tan contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG4g contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG5_7 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG6b_3 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.KStGs34_6e contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.substEStR6_6 contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.pensions contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.pensions.other contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
+  <de-gaap-ci:is.netIncome.regular.operatingTC.staff.social.pensions.shareholderManager contextRef="D-AKTJAHR" unitRef="EUR" xsi:nil="true"/>
   <de-gaap-ci:BVV.profitLoss contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">42194.01</de-gaap-ci:BVV.profitLoss>
   <de-gaap-ci:BVV.profitLoss.assetsCurrentYear contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">77194.01</de-gaap-ci:BVV.profitLoss.assetsCurrentYear>
   <de-gaap-ci:BVV.profitLoss.assetsPreviousYear contextRef="D-AKTJAHR" unitRef="EUR" decimals="2">35000.00</de-gaap-ci:BVV.profitLoss.assetsPreviousYear>
