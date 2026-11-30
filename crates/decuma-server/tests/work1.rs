@@ -7889,6 +7889,15 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
         let e = send(key.clone(), dry).await.unwrap_err();
         assert_eq!(e.code.as_str(), "not_allowed");
     }
+    let tried: Vec<Value> = sqlx::query_scalar("select payload from command_attempt where command = 'command.batch'")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(
+        tried,
+        [json!({ "command": "buchung.record", "items": 2 })],
+        "the run, not the dry run"
+    );
     let e = send(Actor::Regel { id: Uuid::new_v4() }, false).await.unwrap_err();
     assert_eq!(e.code.as_str(), "not_allowed");
     let rule = json!({ "rule": { "name": "x", "kind": "automatisierung", "trigger": "case.ready",

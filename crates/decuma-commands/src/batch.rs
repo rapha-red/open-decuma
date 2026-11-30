@@ -225,7 +225,7 @@ pub struct CommandBatch;
 impl Command for CommandBatch {
     const NAME: &'static str = NAME;
     const DESCRIPTION: &'static str = "Run one Command for up to 100 items (question.answer of one kind with one answer, buchung.record of proposals unchanged, bank_transaction.assign to the only match, confirmation.accept and .reject). Each item runs on its own, with its own rationale, policy decision and log entry; what is refused is listed per item and the others run. dry_run checks the items without executing them.";
-    // The items are decided by their own class; every Command a program can batch is this one.
+    // The policy decides the batch by this class and each item by its own; every Command a program can batch is of this one.
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     // Its items book; a policy that reads what a Command books sees each item as its own call.
     const BOOKS_BELEGE: bool = true;
@@ -250,13 +250,17 @@ impl Executor {
             return Err(Error::new(Code::NotAllowed, "only a person or a program sends a batch")
                 .de("Gesammelt führt nur ein Mensch oder ein Programm aus."));
         }
+        if let Some(o) = &call.origin {
+            crate::origin_pruefen(o)?;
+        }
         // Who has no access to the Mandant hears that, and nothing of it is taken (a slot least of all).
         let mut tx = crate::begin(&self.pool, call.target).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
         // The policy refuses the batch as a whole here; what it would ask a person, it asks per item.
         // The payload stays out: the rows of an item are judged with the item.
         let own = self.lookup(&call, Kind::Command)?;
-        self.policy
+        let decided = self
+            .policy
             .decide(
                 &mut tx,
                 &call.actor,
@@ -265,8 +269,30 @@ impl Executor {
                 &Value::Null,
                 call.origin.as_ref(),
             )
-            .await?;
-        drop(tx);
+            .await;
+        tx.rollback().await?;
+        if let Err(e) = decided {
+            if !dry && !matches!(e.code, Code::NotFound | Code::NotAuthenticated) {
+                tracing::info!(
+                    command = own.name,
+                    actor = call.actor.kind(),
+                    outcome = e.code.as_str(),
+                    "command"
+                );
+                // What was tried and how much of it; not the items, which hold what their own Commands keep secret.
+                let payload = json!({
+                    "command": call.payload.get("command").and_then(Value::as_str).filter(|c| self.registry.get(c).is_some()),
+                    "items": call.payload.get("items").and_then(Value::as_array).map_or(0, Vec::len),
+                });
+                let short = Call {
+                    payload,
+                    ..call.clone()
+                };
+                self.record_attempt(own, &short, crate::truncate(self.clock.now()), &e)
+                    .await;
+            }
+            return Err(e);
+        }
         let p: Payload = serde_json::from_value(call.payload.clone()).map_err(crate::aus_serde)?;
         if p.items.is_empty() || p.items.len() > MAX_ITEMS {
             return Err(validation(

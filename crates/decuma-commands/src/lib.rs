@@ -1420,6 +1420,10 @@ pub trait Policy: Send + Sync {
     /// the outer call's, as it is logged; the dry run `command.check` passes the one it was given.
     /// A policy that approves a Command ahead of time for one process of a caller binds the
     /// approval to it.
+    ///
+    /// `command.batch` is asked once for itself, with a null payload and before validation: a
+    /// refusal stops the whole batch, `Ok` approves nothing (each item is asked as its own call),
+    /// and the transaction is rolled back, so consume nothing and do nothing outside it.
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,

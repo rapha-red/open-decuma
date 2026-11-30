@@ -27,7 +27,7 @@ export async function weiter(vorher: Ergebnis): Promise<Ergebnis> {
     } catch (f) {
       // No answer, or the installation is busy: whether the part ran is not known, so it stays open.
       if (!(f instanceof Problem) || f.status === 0 || f.status === 409 || f.status === 429 || f.status >= 500) return e
-      e.nicht.push(...posten.map((p) => ({ name: p.name, href: p.href, grund: f.detail })))
+      e.nicht.push(...posten.map((p) => ({ name: p.name, href: p.href, grund: [f.detail, f.next_step].filter(Boolean).join(' ') })))
       e.offen.shift()
       continue
     }
