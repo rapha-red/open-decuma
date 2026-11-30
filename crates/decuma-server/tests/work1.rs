@@ -1457,6 +1457,82 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
     i.ende().await;
 }
 
+/// A correction by an automated Actor (here an Agent the policy lets write alone) is applied but
+/// lifts no reading hold: the check exists so that a person looks at the Beleg (kb buchfuehrung/
+/// hinweise-beim-lesen-eines-belegs.md, table, "Person bestätigt oder berichtigt die Belegdaten";
+/// ADR 0039). `hold_needs_person` says so; the same correction by the person releases the hold.
+async fn agent_darf_buchen(i: &I, t: &str, m: &str) -> Actor {
+    i.ok(t, m, "approval_policy.set_cell", json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "darf_allein" })).await;
+    Actor::Agent { id: Uuid::new_v4() }
+}
+
+#[tokio::test]
+async fn an_agent_correction_leaves_an_image_part_differs_hold() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("hold-bild@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let b = i.beleg_mit(&t, &m, "HP-1", buerobedarf("HP-1"), flags(&["image_part_differs"])).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": e["belegdaten"] });
+    let r = i.exec_als(agent, &m, "beleg_data.correct", korrektur.clone()).await.unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn an_agent_correction_leaves_a_handwritten_amount_hold() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("hold-hand@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let b = i
+        .beleg_mit(&t, &m, "HP-2", buerobedarf("HP-2"),
+            json!({ "outcome": "flagged", "flags": [{ "code": "handwritten_addition", "field": "brutto" }] }))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = v["questions"].as_array().unwrap().iter().find(|q| q["choices"].to_string().contains("tip_for_staff")).unwrap();
+    i.ok(&t, &m, "question.answer", json!({ "question_id": q["question_id"], "answer": "recipient_or_unknown" })).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": e["belegdaten"] });
+    let r = i.exec_als(agent, &m, "beleg_data.correct", korrektur.clone()).await.unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn an_agent_correction_leaves_the_bewirtung_food_hold() {
+    let i = start().await;
+    let (t, m) = i.gmbh("hold-speise@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let b = i
+        .beleg_gelesen(&t, &m, "HP-3", json!({ "belegart": f("bewirtung_beleg"), "aussteller": f("Gasthaus Muster"),
+            "belegdatum": f("2026-03-12"), "leistungsdatum": f("2026-03-12"), "rechnungsnummer": f("HP-3"),
+            "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }],
+            "positions": [{ "text": f("Fischers Helles"), "steuersatz": f("19"), "brutto": f("23.80") }] }))
+        .await;
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": { "issuer": "Gasthaus Muster", "belegdatum": "2026-03-12",
+        "leistungsdatum": "2026-03-12", "rows": [{ "category": "bewirtung", "steuersatz": "19", "brutto": "23.80" }],
+        "positions": [{ "text": "Fischers Helles", "steuersatz": "19", "brutto": "23.80", "drink": true }] } });
+    let gehalten = |v: &Value| v["held"].to_string().contains("bewirtung_food");
+    assert!(gehalten(&i.vorgang(&t, &m, &b).await));
+    let r = i.exec_als(agent, &m, "beleg_data.correct", korrektur.clone()).await.unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert!(gehalten(&i.vorgang(&t, &m, &b).await));
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    assert!(!gehalten(&i.vorgang(&t, &m, &b).await));
+    i.ende().await;
+}
+
 /// Belegdaten of a domestic invoice for Bürobedarf, 100.00 net at 19 Prozent (synthetic).
 fn buerobedarf(n: &str) -> Value {
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
