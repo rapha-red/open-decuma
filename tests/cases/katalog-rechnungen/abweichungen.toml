@@ -214,3 +214,13 @@ herleitung = "Not expressible without the database: buchung.record of a Beleg wh
 id = "re-lesen-014"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: while the finding of a dish at 19 percent holds the case, buchung.record with only_drinks stays refused; a line with VST_KEINE passes (0.00); beleg_data.correct stating the position is a drink (positions[].drink) runs the food check again and clears the hold, the capture at 19 percent then books 3.80 (erfassung::bewirtung_von_hand, reading::food_hold_after_correction); a corrected invoice read again lifts it as a new reading; proved by work1.rs a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture. The pure check of a position marked as a drink is reading::reading_checks."
+
+[[abweichung]]
+id = "re-lesen-015"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a program's correction or answer is saved and logged with hold_needs_person, the Beleg stays held (reading::person_hold); a person's correction to the structured part, or answer on the handwritten amount, releases it; proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer and an_agent_correction_leaves_a_handwritten_amount_hold."
+
+[[abweichung]]
+id = "re-lesen-016"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a Buchung of an E-Rechnung with more Vorsteuer than its structured part shows is refused, also from a person (reading::vorsteuer_ceiling); proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."

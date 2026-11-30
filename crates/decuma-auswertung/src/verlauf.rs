@@ -343,6 +343,8 @@ impl Command for VerlaufLesen {
             .next("Ask the Inhaber for the capability.")
             .next_de("Bitte den Inhaber um das Recht."));
         }
+        let payload = decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, payload).await?;
+        let result = decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, result).await?;
         let aenderung = match eintrag.command.as_str() {
             "beleg_data.correct" => {
                 let neu_id = result

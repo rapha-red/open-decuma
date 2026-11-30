@@ -57,3 +57,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0051 | [Bank port and agent-runtime port](0051-bank-port-and-agent-runtime-port.md) | accepted |
 | 0052 | [Every write Command has a Freigabeklasse; administration is one](0052-every-write-has-a-freigabeklasse.md) | accepted |
 | 0053 | [Guided capture, preparation and the quality gate of pictures](0053-capture-preparation-and-quality-gate.md) | accepted |
+| 0054 | [A limit is asked apart from access, and a replay passes it](0054-limits-apart-from-access.md) | accepted |

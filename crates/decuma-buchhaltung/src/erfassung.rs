@@ -2200,7 +2200,7 @@ pub struct BelegdatenKorrigieren;
 
 impl Command for BelegdatenKorrigieren {
     const NAME: &'static str = "beleg_data.correct";
-    const DESCRIPTION: &'static str = "Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes.";
+    const DESCRIPTION: &'static str = "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = KorrekturPayload;
     type Output = Korrigiert;

@@ -949,6 +949,17 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     if neu.storno_von.is_none() {
         rechtsform_pruefen(ctx, plan, &neu.zeilen).await?;
         nachschuss_pruefen(ctx, plan, &neu).await?;
+        let vorsteuer = neu
+            .zeilen
+            .iter()
+            .filter(|z| z.rolle == Some(Rolle::Vorsteuer))
+            .filter(|z| {
+                let regel = z.steuerschluessel.as_deref().and_then(|k| plan.regel(k).ok());
+                regel.is_some_and(|r| r.vorsteuer_aus_rechnung())
+            })
+            .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
+            .sum();
+        crate::reading::vorsteuer_ceiling(ctx, &neu.belege, vorsteuer).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
     let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();

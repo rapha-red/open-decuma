@@ -1625,7 +1625,7 @@ pub struct BelegReadAgain;
 
 impl Command for BelegReadAgain {
     const NAME: &'static str = "beleg.read_again";
-    const DESCRIPTION: &'static str = "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.";
+    const DESCRIPTION: &'static str = "Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal. A value read wrong is corrected with beleg_data.correct instead. A new reading by a program keeps the holds of the earlier one; only a person releases them.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ReadAgainPayload;
     type Output = ReadAgain;
@@ -2768,6 +2768,7 @@ impl Command for VorgangLesen {
         let s = ctx.sprache;
         let bezug0 = rf.iter().find_map(|r| r.6.clone()).unwrap_or(Value::Null);
         let um = umsatz_bezug(&bezug0);
+        let ibans = decuma_mandant::richtlinie::lohn_ibans_verborgen(ctx).await?;
         let rueckfragen = rf
             .into_iter()
             .map(|(id, art, antworten, zustand, antwort, andere, bezug)| {
@@ -2820,8 +2821,13 @@ impl Command for VorgangLesen {
                     andere_beleg_id: andere,
                     zeilen: bezug
                         .as_ref()
-                        .and_then(|b| serde_json::from_value(b["zeilen"].clone()).ok())
-                        .unwrap_or_default(),
+                        .and_then(|b| {
+                            serde_json::from_value::<Vec<crate::bank::VorgelegteZeile>>(b["zeilen"].clone()).ok()
+                        })
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|z| z.ohne_lohn(&ibans))
+                        .collect(),
                     field: bezug.as_ref().and_then(|b| b["field"].as_str()).map(String::from),
                     free_text: bezug.as_ref().is_some_and(|b| b["free_text"] == true),
                     proposed_answer: bezug.as_ref().and_then(|b| b["proposed"].as_str()).map(String::from),
@@ -3040,7 +3046,11 @@ impl Command for BelegeListe {
         .fetch_all(ctx.db())
         .await?;
         // The money side of the Buchungen: what the Beleg was about; the Posten say whether it is paid.
-        let gebucht: Vec<Uuid> = rows.iter().filter_map(|r| r.7.first().copied()).collect();
+        // A payroll Buchung shows nothing without "Sieht Lohn".
+        let gebucht: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|r| r.7.iter().find(|b| !verborgen.contains(b)).copied())
+            .collect();
         let mut geld = Default::default();
         let mut posten = vec![];
         if !gebucht.is_empty() {
@@ -3058,7 +3068,10 @@ impl Command for BelegeListe {
                         f.belegart.as_ref().map(|x| x.wert)
                     };
                     let rechnungsartig = !matches!(art, Some(Belegart::Eigenbeleg | Belegart::Kontoauszug));
-                    let buchung = buchungen.first().filter(|_| rechnungsartig);
+                    let buchung = buchungen
+                        .iter()
+                        .find(|b| !verborgen.contains(b))
+                        .filter(|_| rechnungsartig);
                     let bewegt = buchung.and_then(|b| geld.get(b));
                     let brutto = f.brutto_gesamt();
                     let betrag_gebucht = bewegt.map(|g| g.0.max(g.1)).filter(|b| !b.is_zero());
@@ -3524,7 +3537,7 @@ pub struct RueckfrageBeantworten;
 
 impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
-    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
+    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AntwortPayload;
     type Output = Beantwortet;

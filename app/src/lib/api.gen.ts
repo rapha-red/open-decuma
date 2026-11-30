@@ -489,7 +489,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. */
+        /** Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits. */
         post: operations["approval_policy.set"];
         delete?: never;
         options?: never;
@@ -506,7 +506,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. */
+        /** Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits. */
         post: operations["approval_policy.set_cell"];
         delete?: never;
         options?: never;
@@ -761,7 +761,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way). */
+        /** Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way). */
         post: operations["bank_transaction.assign"];
         delete?: never;
         options?: never;
@@ -795,7 +795,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person. */
+        /** Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person). */
         post: operations["bank_transaction.clarify"];
         delete?: never;
         options?: never;
@@ -948,7 +948,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg. Checks duplicates by file and content, opens a case and reads it: an E-Rechnung (XML, or a PDF with embedded XML) from its structure, anything else through the reading port if one is configured. Returns the case, its state and the Belegdaten read. */
+        /** Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured. */
         post: operations["beleg.deliver"];
         delete?: never;
         options?: never;
@@ -999,7 +999,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. */
+        /** Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them. */
         post: operations["beleg.read_again"];
         delete?: never;
         options?: never;
@@ -1016,7 +1016,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. */
+        /** Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent. */
         post: operations["beleg_data.correct"];
         delete?: never;
         options?: never;
@@ -1169,7 +1169,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. A payment the bank statement shows is booked from its Bankumsatz instead (bank_transaction.assign, or bank_transaction.clarify when it has no Beleg); warnings name an open Bankumsatz of the same amount and a period already filed. */
+        /** Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. */
         post: operations["buchung.post"];
         delete?: never;
         options?: never;
@@ -1577,7 +1577,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG) with the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays. */
+        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply (under Istversteuerung and not yet paid: the open item only). The Buchung of the credit note stays. */
         post: operations["credit_note.record_objection"];
         delete?: never;
         options?: never;
@@ -2359,7 +2359,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64. Stored unchanged in the Belegablage; returns its SHA-256 hash. Step 1 of 2: then put it into the inbox with beleg.deliver (pages: [hash]), which reads it. A picture is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. */
+        /** Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64. */
         post: operations["file.store"];
         delete?: never;
         options?: never;
@@ -3566,7 +3566,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Only when moving from a previous program (an Umstieg): add a document exported by that program (PDF, PNG, JPEG or XML) to the Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one. To upload a new Beleg or invoice, use file.store and beleg.deliver. */
+        /** Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV). Each is stored unchanged with its hash and, when applying, becomes a Beleg of the imported Buchungen it belongs to: a document of a Belegpaket by the GUID in their Beleglink; a single file by its Belegfeld 1 (given, or the file name without extension) when that names one invoice with its payments or one Buchung only. Any other document goes to the Eingang with a Rückfrage; it is never linked to another Buchung. Another ZIP file is refused: unpack it and add its files one by one. */
         post: operations["migration.add_beleg"];
         delete?: never;
         options?: never;
@@ -4076,7 +4076,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount. */
+        /** Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed. */
         post: operations["payment.record"];
         delete?: never;
         options?: never;
@@ -4416,7 +4416,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify. */
+        /** Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. */
         post: operations["question.answer"];
         delete?: never;
         options?: never;
@@ -6082,7 +6082,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen. */
+        /** Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen. */
         post: operations["beleg.get"];
         delete?: never;
         options?: never;
@@ -6252,7 +6252,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step. */
+        /** Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step. */
         post: operations["case.get"];
         delete?: never;
         options?: never;
@@ -8717,7 +8717,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts). */
+        /** One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts). */
         post: operations["search"];
         delete?: never;
         options?: never;
@@ -11433,6 +11433,11 @@ export interface components {
         BefehlPruefenPayload: {
             /** @description The Command, for example `buchung.record`. */
             command: string;
+            /**
+             * @description The idempotency key the call would carry: a replay is checked as one.
+             * @default null
+             */
+            idempotency_key?: string | null;
             payload: unknown;
             /** @default null */
             rationale?: string | null;
@@ -11613,7 +11618,7 @@ export interface components {
              */
             size: number;
         };
-        /** @description One itemised position as the person states it. */
+        /** @description One itemised position as the person states it (eingang::PositionFelder). */
         BelegPositionInput: {
             /** @default null */
             brutto?: string | number | null;
@@ -13443,11 +13448,6 @@ export interface components {
              *     (`question.answer` `inputs`).
              */
             choices: components["schemas"]["ChoiceOut"][];
-            /**
-             * @description The Command that answers it (question.answer with question_id and an answer code, or the
-             *     Command that takes the details of the answer).
-             */
-            command: string;
             /**
              * @description kurs_fehlt: the currency and month (YYYY-MM) whose rate is missing; answered with
              *     exchange_rate.record and this rueckfrage_id.
@@ -19676,7 +19676,8 @@ export interface components {
             /**
              * Format: date
              * @description The day the customer was repaid the difference, when the total is reduced and the customer
-             *     had paid more than the reduced total.
+             *     had paid more than the reduced total. A bank movement of that day and amount, already
+             *     imported and not assigned, is matched to the Buchung.
              * @default null
              */
             excess_repaid_on?: string | null;
@@ -19697,8 +19698,13 @@ export interface components {
             /** @description The reduction of Kennzahl 69. */
             amount: string | number;
             /**
-             * @description The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
-             *     total stays.
+             * Format: uuid
+             * @description The bank movement of the repayment, already imported, that was matched to the Buchung.
+             */
+            bank_transaction_id?: string | null;
+            /**
+             * @description The reduction of the Entgelt of the supply (§ 17 Abs. 1 UStG); zero when the total stays.
+             *     Under Istversteuerung and not yet paid it reduces the open item only, no Kennzahl.
              */
             base_reduction: string | number;
             /**
@@ -19711,7 +19717,7 @@ export interface components {
              * @description The day the reduction counts.
              */
             date: string;
-            /** @description The reduction of the tax on the supply; zero when the total stays. */
+            /** @description The reduction of the tax on the supply, as `base_reduction`. */
             tax_reduction: string | number;
         };
         /**
@@ -19805,8 +19811,11 @@ export interface components {
          */
         OffenerBankumsatz: {
             amount: string | number;
-            /** Format: uuid */
-            bank_transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Absent on a line paying payroll for whoever lacks "Sieht Lohn".
+             */
+            bank_transaction_id?: string | null;
             /** Format: date */
             posting_date: string;
             zeile: string;
@@ -19940,18 +19949,6 @@ export interface components {
              * @description The Personalnummer, in a month run.
              */
             person?: number | null;
-        };
-        /**
-         * @description The open Rückfrage of a row: answered with `command` (question.answer takes `question_id` and
-         *     one of `answers`; bank_transaction.clarify the Bankumsatz and one of `answers`).
-         */
-        OpenQuestion: {
-            /** @description The answer codes. */
-            answers: string[];
-            command: string;
-            kind: string;
-            /** Format: uuid */
-            question_id: string;
         };
         /** @description The fields every report result carries. */
         OpeningBalanceSheet: {
@@ -20387,7 +20384,7 @@ export interface components {
         };
         /**
          * @description One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
-         *     the lines per rate; it books nothing itself, the checks read it.
+         *     the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
          */
         PositionFelder: {
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
@@ -21598,10 +21595,13 @@ export interface components {
             actor: unknown;
             /** Format: date-time */
             am: string;
-            brutto: string | number;
+            brutto?: string | number | null;
             cases: components["schemas"]["Rueckgekehrt"][];
-            /** Format: uint */
-            count: number;
+            /**
+             * Format: uint
+             * @description Absent with `brutto` when it counts payroll, for whoever lacks "Sieht Lohn".
+             */
+            count?: number | null;
             rationale: string;
             /** Format: uuid */
             rollback_id: string;
@@ -21770,7 +21770,7 @@ export interface components {
             size: number;
         };
         /**
-         * @description The person's choice on a self-billing credit note that shows more tax than the
+         * @description Rule 5: the person's choice on a self-billing credit note that shows more tax than the
          *     Mandant owes (`buchung.record` `self_billing_tax`).
          */
         SelfBillingTax: "object" | "declare_excess";
@@ -22645,8 +22645,7 @@ export interface components {
              */
             je_art?: number | null;
             /**
-             * @description Only this kind (page, beleg, invoice, contact, buchung, bank_transaction, knowledge): "Alle n
-             *     anzeigen".
+             * @description Only this kind (page, beleg, invoice, contact, buchung, knowledge): "Alle n anzeigen".
              * @default null
              */
             kind?: string | null;
@@ -23141,11 +23140,6 @@ export interface components {
              */
             id?: string | null;
             kind: string;
-            /**
-             * @description A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify
-             *     with this id as bank_transaction_id).
-             */
-            next_command?: string | null;
             zeile: string;
         };
         TypInfo: {
@@ -23365,11 +23359,6 @@ export interface components {
             position: number;
             /** Format: date */
             posting_date: string;
-            /**
-             * @description The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its
-             *     answer codes.
-             */
-            question?: components["schemas"]["OpenQuestion"] | null;
             remittance_info: string;
             /** @description A returned payment: the reason the bank gives (camt RtrInf). */
             return_reason?: string | null;
@@ -24112,8 +24101,6 @@ export interface components {
              *     webhook), created (made in Decuma itself, such as an issued Rechnung).
              */
             quelle?: string | null;
-            /** @description The open Rückfrage: its id, answer codes and the Command that answers it. */
-            question?: components["schemas"]["OpenQuestion"] | null;
             question_open: boolean;
             state: string;
             /** @description One line: Aussteller and Belegdatum, or the day the Beleg arrived. */
@@ -41272,6 +41259,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
                 /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
                 "Decuma-Mandant"?: string;
             };

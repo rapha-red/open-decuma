@@ -51,7 +51,7 @@
     const f = m.release_missing
     if (f && !['vorgaenge_bestaetigen', 'bankumsaetze_bestaetigen', 'geprueft'].includes(f.code)) return { text: f.text, href: f.href ? (f.href.startsWith('#') ? f.href : '#' + f.href) : undefined }
     if (offen.length && !ohne) return { text: t('fr.fehlt.offen') }
-    if (bank.some((b) => !gruende[b.bank_transaction_id]?.trim())) return { text: t('fr.fehlt.bank') }
+    if (bank.some((b) => b.bank_transaction_id && !gruende[b.bank_transaction_id]?.trim())) return { text: t('fr.fehlt.bank') }
     if (!geprueft) return { text: t('fr.fehlt.geprueft') }
     return null
   })
@@ -67,7 +67,7 @@
     busy = true
     error = null
     try {
-      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.map((b) => ({ bank_transaction_id: b.bank_transaction_id, reason: gruende[b.bank_transaction_id] })) } : {}) })
+      const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.flatMap((b) => (b.bank_transaction_id ? [{ bank_transaction_id: b.bank_transaction_id, reason: gruende[b.bank_transaction_id] }] : [])) } : {}) })
       warnungen = r.warnings ?? []
       await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
       geprueft = false
@@ -227,9 +227,9 @@
         <section class="note attn" data-testid="bankumsaetze">
           <p><strong>{t('fr.bank', { n: bank.length })}</strong></p>
           <ul class="plain">
-            {#each bank as b (b.bank_transaction_id)}
+            {#each bank as b, n (b.bank_transaction_id ?? n)}
               <li>{b.zeile} <a href="#/ausgaben/zahlungen">{t('fr.offen.klaeren')}</a>
-                <label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.bank_transaction_id]} /></label>
+                {#if b.bank_transaction_id}<label class="field"><span>{t('fr.bank.grund')}</span><input type="text" bind:value={gruende[b.bank_transaction_id]} /></label>{/if}
               </li>
             {/each}
           </ul>

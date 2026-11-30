@@ -998,7 +998,7 @@ pub struct Wirkung {
     pub zahllast: Betrag,
 }
 
-pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<OffenerVorgang>, Error> {
+async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<OffenerVorgang>, Error> {
     let rows: Vec<(Uuid, String, chrono::DateTime<chrono::Utc>, Option<Value>)> = sqlx::query_as(
         "select v.id, v.zustand, v.erstellt_am,
                 (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
@@ -1049,8 +1049,9 @@ pub(crate) async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<
 /// resolving or the person's reason at the Freigabe (`ohne_bankumsaetze`).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct OffenerBankumsatz {
+    /// Absent on a line paying payroll for whoever lacks "Sieht Lohn".
     #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
-    pub umsatz_id: Uuid,
+    pub umsatz_id: Option<Uuid>,
     #[serde(rename = "posting_date", alias = "buchungstag")]
     pub buchungstag: NaiveDate,
     #[serde(rename = "amount")]
@@ -1058,11 +1059,24 @@ pub struct OffenerBankumsatz {
     pub zeile: String,
 }
 
-pub(crate) async fn offene_bankumsaetze(
+/// What of the period is open: the cases, the Bankumsätze, and whether one of them is payroll that
+/// the Actor of the context may not see. Such a case is not listed and such a Bankumsatz is
+/// neutral; a person with "Sieht Lohn" settles it or gives the Freigabe.
+pub(crate) async fn offenes(
     ctx: &mut Ctx,
     z: &Zeitraum,
     ist: bool,
-) -> Result<Vec<OffenerBankumsatz>, Error> {
+) -> Result<(Vec<OffenerVorgang>, Vec<OffenerBankumsatz>, bool), Error> {
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let mut offen = offene_vorgaenge(ctx, z).await?;
+    let alle = offen.len();
+    offen.retain(|v| !verborgen.contains_key(&v.vorgang_id));
+    let bank = offene_bankumsaetze(ctx, z, ist).await?;
+    let lohn = offen.len() < alle || bank.iter().any(|b| b.umsatz_id.is_none());
+    Ok((offen, bank, lohn))
+}
+
+async fn offene_bankumsaetze(ctx: &mut Ctx, z: &Zeitraum, ist: bool) -> Result<Vec<OffenerBankumsatz>, Error> {
     let rows: Vec<(Uuid, NaiveDate, Betrag, String, bool, bool)> = sqlx::query_as(
         "select u.id, u.buchungstag, u.betrag, coalesce(u.name, u.verwendungszweck),
                 exists(select 1 from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
@@ -1077,9 +1091,15 @@ pub(crate) async fn offene_bankumsaetze(
     .fetch_all(ctx.db())
     .await?;
     let sp = ctx.sprache;
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     Ok(rows
         .into_iter()
         .filter_map(|(id, tag, betrag, wer, rueckfrage, offen)| {
+            let (id, wer) = if verborgen.contains_key(&id) {
+                (None, "Lohnzahlung".to_string())
+            } else {
+                (Some(id), wer)
+            };
             (rueckfrage || (ist && offen && betrag > Betrag::ZERO)).then(|| OffenerBankumsatz {
                 umsatz_id: id,
                 buchungstag: tag,

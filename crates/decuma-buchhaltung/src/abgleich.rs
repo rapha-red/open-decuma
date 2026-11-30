@@ -1993,6 +1993,9 @@ impl Command for PassendeZuordnen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = PassendePayload;
     type Output = Passende;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: PassendePayload, ctx: &mut Ctx) -> Result<Passende, Error> {
         betrieb(ctx, None).await?;
         let mut out = Vec::new();
@@ -2000,6 +2003,7 @@ impl Command for PassendeZuordnen {
         // until a pass links nothing. Each productive pass closes at least one open Bankumsatz.
         loop {
             let l = lage(ctx).await?;
+            let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
             let mut auftraege = Vec::new();
             for u in l
                 .umsaetze
@@ -2007,6 +2011,11 @@ impl Command for PassendeZuordnen {
                 .filter(|u| p.bankkonto_id.is_none_or(|b| b == u.bankkonto_id) && l.offen(u))
             {
                 if let Some(k) = einziger(&l.kandidaten(u))
+                    // Payroll only with "Sieht Lohn", as bank_transaction.assign by id.
+                    && ![Some(u.umsatz_id), k.posten_id, k.buchung_id, k.umsatz_id]
+                        .iter()
+                        .flatten()
+                        .any(|id| verborgen.contains_key(id))
                     && !out.iter().any(|x: &UmsatzBuchung| x.umsatz_id == u.umsatz_id)
                 {
                     auftraege.push(auftrag(u.umsatz_id, k));

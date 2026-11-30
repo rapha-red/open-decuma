@@ -328,7 +328,8 @@ pub struct ReadingFlag {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FlagCode {
-    /// The picture part of a hybrid invoice differs from its data.
+    /// The picture part of a hybrid invoice differs from its data. Not for rounding differences
+    /// or a shortened presentation (Abschnitt 14c.1 Abs. 4a Satz 3 UStAE).
     ImagePartDiffers,
     /// A tax amount the issuer may not show.
     TaxShownWithoutBasis,

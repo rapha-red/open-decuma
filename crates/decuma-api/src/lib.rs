@@ -340,7 +340,7 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
 }
 
 /// The Idempotency-Key header: 1 to 255 visible ASCII characters (docs/sdk.md, Idempotency).
-fn idempotency_key(v: &HeaderValue) -> Result<String, Error> {
+pub fn idempotency_key(v: &HeaderValue) -> Result<String, Error> {
     let (en, de) = match v.to_str() {
         Err(_) => (
             "the Idempotency-Key header holds characters other than visible ASCII".to_string(),
@@ -446,7 +446,11 @@ pub fn openapi(registry: &Registry) -> Value {
             "summary": "Store one file unchanged in the Belegablage, the raw bytes as the body and its media type as Content-Type (runs and logs file.store). Returns its SHA-256 for beleg.deliver. CLI: decuma file.store --media-type application/pdf --content @rechnung.pdf",
             "tags": ["dateien"],
             "security": [{ "bearer": [] }, { "cookie": [] }],
-            "parameters": [mandant_header],
+            "parameters": [
+                { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string" },
+                  "description": "A repeated key returns the first result without running the Command again." },
+                mandant_header
+            ],
             "requestBody": { "required": true, "content": { "*/*": { "schema": { "type": "string", "contentMediaType": "application/octet-stream" } } } },
             "responses": {
                 "200": { "description": "Stored", "content": { "application/json": { "schema": { "type": "object", "required": ["hash", "size", "media_type"], "properties": { "hash": { "type": "string", "description": "SHA-256 of the content, hex: the page reference of beleg.deliver." }, "size": { "type": "integer" }, "media_type": { "type": "string" } } } } } },

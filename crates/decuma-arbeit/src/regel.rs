@@ -346,6 +346,9 @@ impl Command for Anlegen {
     const DESCRIPTION: &'static str = "Create a Regel (trigger, condition, action); it is off until rule.activate.";
     type Payload = AnlegenPayload;
     type Output = Regel;
+    async fn replayed(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, out).await
+    }
     async fn handle(p: AnlegenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         p.regel.pruefen(&ctx.registry.clone())?;
         crate::schluessel_klasse(ctx, p.regel.klasse(&ctx.registry.clone())).await?;
@@ -368,7 +371,7 @@ impl Command for Anlegen {
         .bind(ersteller)
         .execute(ctx.db())
         .await?;
-        lesen(ctx, id).await
+        ausgabe(ctx, id).await
     }
 }
 
@@ -392,6 +395,9 @@ impl Command for Aendern {
         "Change a Regel; one paused by the loop limit may be switched on again afterwards.";
     type Payload = AendernPayload;
     type Output = Regel;
+    async fn replayed(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, out).await
+    }
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         let alt = lesen(ctx, p.regel_id).await?;
         p.regel.pruefen(&ctx.registry.clone())?;
@@ -422,7 +428,7 @@ impl Command for Aendern {
         .bind(geaendert_von)
         .execute(ctx.db())
         .await?;
-        lesen(ctx, p.regel_id).await
+        ausgabe(ctx, p.regel_id).await
     }
 }
 
@@ -446,6 +452,9 @@ impl Command for Aktivieren {
         "Switch a Regel on; warns regel_ungetestet without a test run of its current definition.";
     type Payload = AktivierenPayload;
     type Output = Regel;
+    async fn replayed(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, out).await
+    }
     async fn handle(p: AktivierenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         let r = lesen(ctx, p.regel_id).await?;
         crate::schluessel_klasse(ctx, r.regel.klasse(&ctx.registry.clone())).await?;
@@ -478,7 +487,7 @@ impl Command for Aktivieren {
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
-        lesen(ctx, p.regel_id).await
+        ausgabe(ctx, p.regel_id).await
     }
 }
 
@@ -503,6 +512,9 @@ impl Command for Pausieren {
     const DESCRIPTION: &'static str = "Pause a Regel: it issues nothing until switched on again.";
     type Payload = PausierenPayload;
     type Output = Regel;
+    async fn replayed(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, out).await
+    }
     async fn handle(p: PausierenPayload, ctx: &mut Ctx) -> Result<Regel, Error> {
         let r = lesen(ctx, p.regel_id).await?;
         let schleife = p.schleife && matches!(ctx.actor, Actor::System { .. });
@@ -517,7 +529,7 @@ impl Command for Pausieren {
             "rule.paused",
             json!({ "regel_id": p.regel_id, "name": r.regel.name, "grund": grund }),
         );
-        lesen(ctx, p.regel_id).await
+        ausgabe(ctx, p.regel_id).await
     }
 }
 
@@ -537,23 +549,43 @@ impl Command for Lesen {
     type Payload = RegelId;
     type Output = Regel;
     async fn handle(p: RegelId, ctx: &mut Ctx) -> Result<Regel, Error> {
-        let mut r = vec![lesen(ctx, p.regel_id).await?];
-        ohne_lohnvorlagen(ctx, &mut r).await?;
-        Ok(r.remove(0))
+        ausgabe(ctx, p.regel_id).await
     }
 }
 
-/// The payload template of a payroll Regel is payroll ("Sieht Lohn", as history.get).
+/// The payload template of a payroll Regel is payroll ("Sieht Lohn", as history.get), as is one
+/// that names a payroll row.
 async fn ohne_lohnvorlagen(ctx: &mut Ctx, r: &mut [Regel]) -> Result<(), Error> {
     if !decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
-        for x in r
-            .iter_mut()
-            .filter(|x| decuma_mandant::richtlinie::ist_lohn(&x.regel.aktion.command))
-        {
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        for x in r.iter_mut().filter(|x| {
+            decuma_mandant::richtlinie::lohnvorlage(&x.regel.aktion.command, &x.regel.aktion.payload, &verborgen)
+        }) {
             x.regel.aktion.payload = Value::Null;
         }
     }
     Ok(())
+}
+
+/// Whether a Regel is payroll to the Actor of the context: without "Sieht Lohn", its action is a
+/// payroll Command or names a payroll row.
+pub(crate) async fn lohn_verwehrt(ctx: &mut Ctx, r: &RegelDaten) -> Result<bool, Error> {
+    if decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+        return Ok(false);
+    }
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    Ok(decuma_mandant::richtlinie::lohnvorlage(
+        &r.aktion.command,
+        &r.aktion.payload,
+        &verborgen,
+    ))
+}
+
+/// A Regel as every query and Command answers it.
+async fn ausgabe(ctx: &mut Ctx, id: Uuid) -> Result<Regel, Error> {
+    let mut r = vec![lesen(ctx, id).await?];
+    ohne_lohnvorlagen(ctx, &mut r).await?;
+    Ok(r.remove(0))
 }
 
 const LISTE: Spalten = Spalten {
@@ -642,6 +674,12 @@ impl Command for Testen {
                 .bind(ctx.now - Duration::days(90))
                 .fetch_all(ctx.db())
                 .await?;
+        // An Event naming a payroll row only with "Sieht Lohn" (the filter of every read).
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let events: Vec<_> = events
+            .into_iter()
+            .filter(|e| !decuma_mandant::richtlinie::nennt(&e.2, &verborgen))
+            .collect();
         let andere: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "select {SPALTEN_SQL} from regel where aktiv and ausloeser = $1"
         )))
@@ -769,26 +807,34 @@ impl Command for Verlauf {
     async fn handle(p: RegelId, ctx: &mut Ctx) -> Result<Vec<Tat>, Error> {
         lesen(ctx, p.regel_id).await?;
         let muster = format!("Regel {}:%", p.regel_id);
-        let log: Vec<(i64, DateTime<Utc>, String, Value)> = sqlx::query_as(
-            "select seq, at, command, result from command_log
+        let log: Vec<(i64, DateTime<Utc>, String, Value, Value)> = sqlx::query_as(
+            "select seq, at, command, result, payload from command_log
              where (actor->>'kind' = 'regel' and actor->>'id' = $1) or begruendung like $2",
         )
         .bind(p.regel_id.to_string())
         .bind(&muster)
         .fetch_all(ctx.db())
         .await?;
-        let versuche: Vec<(DateTime<Utc>, String, String, String)> = sqlx::query_as(
-            "select at, command, code, case when $2 then coalesce(message_de, message) else message end from command_attempt
+        let versuche: Vec<(DateTime<Utc>, String, String, String, Value)> = sqlx::query_as(
+            "select at, command, code, case when $2 then coalesce(message_de, message) else message end, payload from command_attempt
              where actor->>'kind' = 'regel' and actor->>'id' = $1",
         )
         .bind(p.regel_id.to_string())
         .bind(ctx.sprache == Sprache::De)
         .fetch_all(ctx.db())
         .await?;
+        // A payroll entry and one naming a payroll row only with "Sieht Lohn" (as history.list).
+        let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let darf = |c: &str, v: &Value| {
+            (lohn || !decuma_mandant::richtlinie::ist_lohn(c)) && !decuma_mandant::richtlinie::nennt(v, &verborgen)
+        };
         let mut out: Vec<Tat> = log
             .into_iter()
-            .filter(|(_, _, c, _)| !c.starts_with("confirmation.") && !c.starts_with("rule."))
-            .map(|(seq, at, command, r)| Tat {
+            .filter(|(_, _, c, r, p)| {
+                !c.starts_with("confirmation.") && !c.starts_with("rule.") && darf(c, r) && darf(c, p)
+            })
+            .map(|(seq, at, command, r, _)| Tat {
                 at,
                 aktion: aktion_wort(&command, ctx.sprache).into(),
                 command,
@@ -801,19 +847,24 @@ impl Command for Verlauf {
                 seq: Some(seq),
                 detail: None,
             })
-            .chain(versuche.into_iter().map(|(at, command, code, message)| Tat {
-                at,
-                aktion: aktion_wort(&command, ctx.sprache).into(),
-                command,
-                ergebnis: code,
-                objekt: Objekt {
-                    buchung_id: None,
-                    vorgang_id: None,
-                    beleg_id: None,
-                },
-                seq: None,
-                detail: Some(message),
-            }))
+            .chain(
+                versuche
+                    .into_iter()
+                    .filter(|v| darf(&v.1, &v.4))
+                    .map(|(at, command, code, message, _)| Tat {
+                        at,
+                        aktion: aktion_wort(&command, ctx.sprache).into(),
+                        command,
+                        ergebnis: code,
+                        objekt: Objekt {
+                            buchung_id: None,
+                            vorgang_id: None,
+                            beleg_id: None,
+                        },
+                        seq: None,
+                        detail: Some(message),
+                    }),
+            )
             .collect();
         out.sort_by(|a, b| b.at.cmp(&a.at).then(b.seq.cmp(&a.seq)));
         Ok(out)
@@ -1136,9 +1187,10 @@ impl Command for BestaetigungListe {
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Bestaetigung>, Error> {
         let mut b = bestaetigungen(ctx, None).await?;
         if !decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+            let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
             for x in b
                 .iter_mut()
-                .filter(|x| decuma_mandant::richtlinie::ist_lohn(&x.command))
+                .filter(|x| decuma_mandant::richtlinie::lohnvorlage(&x.command, &x.payload, &verborgen))
             {
                 x.payload = Value::Null;
             }

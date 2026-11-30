@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::formular::{Definition, Pruefung, Wert};
 use crate::{
     MELDUNGSART, OffenerBankumsatz, OffenerVorgang, Stand, Uebermittlung, Verlauf, bezeichnung, conflict, eur,
-    internal, kennzahlwerte, name, offene_bankumsaetze, offene_vorgaenge, stand, tx, validation, zeitraeume, zeitraum,
+    internal, kennzahlwerte, name, offenes, stand, tx, validation, zeitraeume, zeitraum,
 };
 
 // ---------- shapes ----------
@@ -367,9 +367,20 @@ fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
         .unwrap_or_else(|_| vec![Arc::new(VonHand)])
 }
 
+/// What is open is payroll the person may not see (English, German).
+const LOHN_OFFEN: (&str, &str) = (
+    "A payroll payment of this period is not resolved: a person with the right \"Sees payroll\" settles it or gives the Freigabe.",
+    "Eine Lohnzahlung dieses Zeitraums ist nicht geklärt: Eine Person mit dem Recht „Sieht Lohn“ klärt sie oder gibt die Meldung frei.",
+);
+
+fn lohn_offen(s: &Stand) -> Schritt {
+    let (en, de) = LOHN_OFFEN;
+    schritt("bankumsaetze_lohn", tx(s.sp, en, de), None)
+}
+
 /// The one thing that keeps the Freigabe button disabled; `vorgaenge` and `geprueft` are settled
 /// on the screen by the two checkboxes.
-fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz]) -> Option<Schritt> {
+fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz], lohn: bool) -> Option<Schritt> {
     let r = route(&s.meldung);
     let sp = s.sp;
     if s.organkreis == "offen" {
@@ -421,6 +432,9 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz
             ),
             Some(r),
         ));
+    }
+    if lohn {
+        return Some(lohn_offen(s));
     }
     if !offen.is_empty() {
         let n = offen.len();
@@ -506,10 +520,10 @@ fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
     )
 }
 
-fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz]) -> Schritt {
+fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz], lohn: bool) -> Schritt {
     let r = route(&s.meldung);
     let sp = s.sp;
-    let fehlt = freigabe_fehlt(s, offen, bank);
+    let fehlt = freigabe_fehlt(s, offen, bank, lohn);
     if s.organkreis == "ja" && s.gesendet.is_empty() {
         return schritt(
             "keiner",
@@ -548,6 +562,9 @@ fn naechster_schritt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankums
         .last()
         .map(|g| g.werte.get("83").and_then(|v| v.parse().ok()).unwrap_or_default());
     let steigt = alt.is_some_and(|a| s.zahllast() > a);
+    if lohn {
+        return lohn_offen(s);
+    }
     if !offen.is_empty() {
         let w: Betrag = offen
             .iter()
@@ -765,8 +782,7 @@ fn bank_text(n: usize, sp: Sprache) -> String {
 
 async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     let betriebe = betriebe(ctx).await?;
-    let offen = offene_vorgaenge(ctx, &s.z).await?;
-    let bank = offene_bankumsaetze(ctx, &s.z, s.status.ist).await?;
+    let (offen, bank, lohn) = offenes(ctx, &s.z, s.status.ist).await?;
     let def = &s.b.def;
     let kennzahlen: Vec<Kennzahlwert> =
         s.b.ergebnis
@@ -874,8 +890,8 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         stand_hash: hex::encode(&s.b.hash),
         formular: formular(&s.b.version, def),
         regeln: regeln_used,
-        freigabe_fehlt: freigabe_fehlt(s, &offen, &bank),
-        naechster_schritt: naechster_schritt(s, &offen, &bank),
+        freigabe_fehlt: freigabe_fehlt(s, &offen, &bank, lohn),
+        naechster_schritt: naechster_schritt(s, &offen, &bank, lohn),
         offene_vorgaenge: offen,
         offene_bankumsaetze: bank,
         freigabe,
@@ -1118,8 +1134,7 @@ impl Command for Liste {
                 Err(e) if e.code == Code::Validation => continue,
                 Err(e) => return Err(e),
             };
-            let offen = offene_vorgaenge(ctx, &s.z).await?;
-            let bank = offene_bankumsaetze(ctx, &s.z, s.status.ist).await?;
+            let (offen, bank, lohn) = offenes(ctx, &s.z, s.status.ist).await?;
             let g = s.gesendet.last();
             let betrag = match (s.bereits_uebermittelt(), g) {
                 (true, Some(g)) => g.werte.get("83").and_then(|x| x.parse().ok()).unwrap_or_default(),
@@ -1136,7 +1151,7 @@ impl Command for Liste {
                 frist: s.frist.clone(),
                 transferticket: g.map(|g| g.transferticket.clone()),
                 uebermittelt_am: g.map(|g| g.uebermittelt_am),
-                aktion: naechster_schritt(&s, &offen, &bank),
+                aktion: naechster_schritt(&s, &offen, &bank, lohn),
                 hinweise: hinweise_von(&s, &bank),
                 meldung: m,
             });
@@ -1665,7 +1680,14 @@ impl Command for Freigeben {
                 "Meldung neu ansehen und erneut freigeben",
             ));
         }
-        let offen = offene_vorgaenge(ctx, &s.z).await?;
+        let (offen, bank, lohn) = offenes(ctx, &s.z, s.status.ist).await?;
+        if lohn {
+            let (en, de) = LOHN_OFFEN;
+            return Err(Error::new(Code::NotAllowed, en)
+                .de(de)
+                .next("Ask the Inhaber or a person with the right \"Sees payroll\".")
+                .next_de("Bitte den Inhaber oder eine Person mit dem Recht „Sieht Lohn“."));
+        }
         let fehlen: Vec<&OffenerVorgang> = offen
             .iter()
             .filter(|v| !p.ohne_vorgaenge.contains(&v.vorgang_id))
@@ -1679,13 +1701,12 @@ impl Command for Freigeben {
                 "erst klären oder ohne diese Vorgänge bestätigen",
             ));
         }
-        let bank = offene_bankumsaetze(ctx, &s.z, s.status.ist).await?;
         let fehlen: Vec<&OffenerBankumsatz> = bank
             .iter()
             .filter(|b| {
                 !p.ohne_bankumsaetze
                     .iter()
-                    .any(|o| o.umsatz_id == b.umsatz_id && !o.grund.trim().is_empty())
+                    .any(|o| Some(o.umsatz_id) == b.umsatz_id && !o.grund.trim().is_empty())
             })
             .collect();
         if !fehlen.is_empty() {

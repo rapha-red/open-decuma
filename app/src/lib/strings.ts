@@ -561,6 +561,7 @@ export const S = {
   'rn.confirm': { de: '{n} {n?Buchung|Buchungen} zurücknehmen', en: 'Take back {n} Buchungen' },
   'rn.confirm.1': { de: '1 Buchung zurücknehmen', en: 'Take back 1 Buchung' },
   'rn.teil': { de: 'Teil {k} von {n}', en: 'Part {k} of {n}' },
+  'rn.stand.lohn': { de: 'Am {datum} zurückgenommen. Die Vorgänge liegen im Eingang.', en: 'Taken back on {datum}. The Vorgänge are in the Inbox.' },
   'rn.stand': { de: 'Am {datum} zurückgenommen: {n} Buchungen über {betrag}. Die Vorgänge liegen im Eingang.', en: 'Taken back on {datum}: {n} Buchungen of {betrag}. The Vorgänge are in the Inbox.' },
   'rn.offen': { de: 'Noch übersprungen: {n}', en: 'Still skipped: {n}' },
   'rn.erneut': { de: 'Regel erneut anwenden', en: 'Apply the Regel again' },
