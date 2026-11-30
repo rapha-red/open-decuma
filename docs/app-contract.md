@@ -904,14 +904,14 @@ A Zugriff is of `art` `teammitglied` or `berater`: a Berater has the same switch
 
 ### Notifications
 
-Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung period ended and is not transmitted), `freigabe_angefragt`, `frist_naht`, `webhook_pausiert`, `uebermittlung_bestaetigt`. Each sends once per person and channel, also when an Event is delivered twice; nothing else is ever sent.
+Occasions (`anlass`): `rueckfrage_offen`, `freigabe_bereit` (a Voranmeldung period ended and is not transmitted), `freigabe_angefragt`, `frist_naht`, `webhook_pausiert`, `uebermittlung_bestaetigt`. Each appears once per person in the notification centre, also when an Event is delivered twice. E-mail goes out only for `frist_naht` and `uebermittlung_bestaetigt`, and for any other occasion the person switched on; nothing else is ever sent.
 
 | Name | Payload | Result |
 |---|---|---|
 | `notification.list` (query) | `Listenabfrage` | `Liste` of `{benachrichtigung_id, anlass, text, link, erstellt_am, gelesen}` for the caller; categorical `anlass`, `gelesen` |
 | `notification.count` (query) | `{}` | `{ungelesen}`: the count on the bell |
 | `notification.mark_read` | `{ids?: [uuid]}` (none: all) | `{gelesen}` |
-| `notification.settings` (query, Account) | `{}` | `{anlaesse: [{anlass, email, push}], frist_vorlauf_tage}` (default every channel on, 7 days) |
+| `notification.settings` (query, Account) | `{}` | `{anlaesse: [{anlass, email, push}], frist_vorlauf_tage}` (default: e-mail only for `frist_naht` and `uebermittlung_bestaetigt`, push on, 7 days) |
 | `notification.set_settings` (Account) | `{anlaesse?, frist_vorlauf_tage?}` | as the query |
 | `push.key` (query, public; flag `web_push`) | `{}` | `{vapid_public_key}` (base64url) |
 | `push.subscribe` (Account; flag `web_push`) | `{endpoint, p256dh, auth}` | `{push_id}`; the browser's subscription (the app asks for the permission only after its own explanation step; states `erlaubt`, `abgelehnt`, `nicht_unterstuetzt` are the browser's) |
