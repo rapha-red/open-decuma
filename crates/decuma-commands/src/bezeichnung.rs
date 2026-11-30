@@ -261,6 +261,12 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Mitteilung über die Buchführungspflicht eingetragen",
     ),
     (
+        "buchung.add_currency",
+        "Currency of an invoice added",
+        "Währung einer Rechnung ergänzt",
+    ),
+    ("mandant.set_brands", "Own brands set", "Eigene Marken eingetragen"),
+    (
         "betrieb.set_activity",
         "Beginning or end of activity set",
         "Beginn oder Ende der Tätigkeit eingetragen",

@@ -1071,6 +1071,7 @@ fn vorlegen(a: &Auszug, stellen: &[usize]) -> Vec<VorgelegteZeile> {
                 verwendungszweck: z.verwendungszweck.clone(),
                 bankreferenz: z.bankreferenz.clone(),
                 ende_zu_ende_referenz: z.ende_zu_ende_referenz.clone(),
+                original: z.original.clone(),
                 return_reason: z.return_reason.clone(),
                 buchungstag_ohne_jahr: z.buchungstag_ohne_jahr.map(|(m, d)| format!("{m:02}-{d:02}")),
                 uebernommen: None,
@@ -1103,6 +1104,8 @@ pub struct VorgelegteZeile {
     pub ende_zu_ende_referenz: Option<String>,
     #[serde(default)]
     pub return_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<bankformat::Original>,
     /// MT940: the booking date as month and day ("MM-TT"), its year not yet known.
     #[serde(default)]
     pub buchungstag_ohne_jahr: Option<String>,
@@ -1136,6 +1139,7 @@ impl VorgelegteZeile {
             bankreferenz: self.bankreferenz.clone(),
             ende_zu_ende_referenz: self.ende_zu_ende_referenz.clone(),
             return_reason: self.return_reason.clone(),
+            original: self.original.clone(),
             buchungstag_ohne_jahr: self.buchungstag_ohne_jahr.as_deref().and_then(|x| {
                 let (m, d) = x.split_once('-')?;
                 Some((m.parse().ok()?, d.parse().ok()?))
@@ -1228,8 +1232,8 @@ async fn umsatz_einfuegen(
     sqlx::query(
         "insert into bankumsatz (mandant_id, id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta,
            betrag, name, iban, verwendungszweck, bankreferenz, kennung, ende_zu_ende_referenz, eintrag_betrag,
-           waehrung, betrag_waehrung, kurs, kursquelle, kurstag, return_reason)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)",
+           waehrung, betrag_waehrung, kurs, kursquelle, kurstag, return_reason, original)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)",
     )
     .bind(ctx.target.id())
     .bind(id)
@@ -1253,6 +1257,7 @@ async fn umsatz_einfuegen(
     .bind(fremd.map(|f| f.2))
     .bind(fremd.map(|f| f.3))
     .bind(&z.return_reason)
+    .bind(z.original.as_ref().map(json).transpose()?)
     .execute(ctx.db())
     .await?;
     Ok(id)
@@ -1656,13 +1661,19 @@ impl Command for BankdateiImportieren {
         }
         let mut a = bankformat::ein_auszug(bankformat::lesen(&bytes, pr.as_ref(), p.kodierung)?)?;
         if let Some(e) = p.endsaldo {
-            if a.salden.is_some() {
-                return Err(validation(
-                    "the file states its balances; endsaldo is for a CSV file without a balance column",
-                    "Die Datei nennt ihre Salden; endsaldo gilt für eine CSV-Datei ohne Saldo-Spalte.",
-                ));
+            // A file with balances: the closing balance is an extra check.
+            match a.salden {
+                Some(s) if s.ende.betrag != e => {
+                    return Err(validation(
+                        format!("the file closes with {}, closing_balance says {e}", s.ende.betrag),
+                        format!("Die Datei schließt mit {}, angegeben ist {}.", DE.eur(s.ende.betrag), DE.eur(e)),
+                    )
+                    .next("Check the account and the period of the file; without closing_balance the file's own balances are checked.")
+                    .next_de("Prüfe Konto und Zeitraum der Datei; ohne Angabe gelten die Salden der Datei."));
+                }
+                Some(_) => {}
+                None => bankformat::mit_endsaldo(&mut a, e),
             }
-            bankformat::mit_endsaldo(&mut a, e);
         }
         let medientyp = match a.format {
             "camt.053.001.08" => "application/xml",
@@ -2212,6 +2223,9 @@ pub struct Bankumsatz {
     /// A line of an account in another currency: its amount there and how the euro amount
     /// (`betrag`) came about.
     pub fremd: Option<Fremd>,
+    /// The amount the statement names in the currency the payment was made in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original: Option<bankformat::Original>,
 }
 
 /// The currency side of a line of an account in another currency.
@@ -2272,8 +2286,9 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
     let rows: Vec<UmsatzRow> = sqlx::query_as(
         "select u.id, u.bankkonto_id, u.einlieferung_id, u.beleg_id, u.position, u.buchungstag, u.valuta, u.betrag,
                u.name, u.iban, u.verwendungszweck, u.bankreferenz, u.ende_zu_ende_referenz, u.eintrag_betrag,
-               case when u.waehrung is null then null else jsonb_build_object('waehrung', u.waehrung, 'amount', u.betrag_waehrung::text,
-                 'exchange_rate', u.kurs::text, 'kursquelle', u.kursquelle, 'kurstag', u.kurstag) end,
+               jsonb_build_object('original', u.original, 'fremd',
+                 case when u.waehrung is null then null else jsonb_build_object('waehrung', u.waehrung, 'amount', u.betrag_waehrung::text,
+                 'exchange_rate', u.kurs::text, 'kursquelle', u.kursquelle, 'kurstag', u.kurstag) end),
                u.return_reason
              from bankumsatz u join einlieferung e on e.id = u.einlieferung_id
              order by u.buchungstag, e.eingegangen_am, u.position",
@@ -2298,11 +2313,14 @@ pub(crate) async fn umsaetze(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
                 bankreferenz,
                 ende_zu_ende_referenz,
                 eintrag_betrag,
-                fremd,
+                currency,
                 return_reason,
             )| Bankumsatz {
                 return_reason,
-                fremd: fremd.and_then(|f| serde_json::from_value(f).ok()),
+                original: currency
+                    .as_ref()
+                    .and_then(|f| serde_json::from_value(f["original"].clone()).ok()),
+                fremd: currency.and_then(|f| serde_json::from_value(f["fremd"].clone()).ok()),
                 eintrag: eintrag_betrag.map(|betrag| Eintrag {
                     bankreferenz: bankreferenz.clone(),
                     betrag,

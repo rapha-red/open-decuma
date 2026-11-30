@@ -482,6 +482,8 @@ pub const EMPFAENGER_RUECKFRAGE: &str = "empfaenger_weicht_ab";
 pub enum EmpfaengerAntwort {
     /// We are meant; only the spelling or the address differs (Abschnitt 15.2a Abs. 3 UStAE).
     WirSindGemeint,
+    /// "Was it for us?" (`RecipientScope::ForUs`): yes; the invoice needs no correction.
+    ForUs,
     /// The performance was for us, the invoice is made out to someone else.
     FuerUnsAndererEmpfaenger,
     /// The performance was not for us.
@@ -490,6 +492,8 @@ pub enum EmpfaengerAntwort {
 
 impl EmpfaengerAntwort {
     pub const CODES: [&'static str; 3] = ["wir_sind_gemeint", "fuer_uns_anderer_empfaenger", "nicht_fuer_uns"];
+    /// The answers where the recipient on the invoice is no condition of the Vorsteuer.
+    pub const FOR_US_CODES: [&'static str; 2] = ["for_us", "nicht_fuer_uns"];
     pub fn aus(code: &str) -> Option<Self> {
         serde_json::from_value(serde_json::Value::String(code.into())).ok()
     }
@@ -509,7 +513,7 @@ pub enum EmpfaengerWirkung {
 
 pub fn empfaenger_wirkung(a: EmpfaengerAntwort) -> EmpfaengerWirkung {
     match a {
-        EmpfaengerAntwort::WirSindGemeint => EmpfaengerWirkung::MitVorsteuer,
+        EmpfaengerAntwort::WirSindGemeint | EmpfaengerAntwort::ForUs => EmpfaengerWirkung::MitVorsteuer,
         EmpfaengerAntwort::FuerUnsAndererEmpfaenger => EmpfaengerWirkung::OhneVorsteuer,
         EmpfaengerAntwort::NichtFuerUns => EmpfaengerWirkung::KeinBetriebsaufwand,
     }
@@ -524,8 +528,405 @@ pub enum EmpfaengerBefund {
     /// A shortened name (for example without the Rechtsform) at the Mandant's address: Vorsteuer
     /// with a warning.
     NameUngenau,
+    /// The Mandant's own number beside an inexact name (a brand, a spelling, without the
+    /// Rechtsform): Vorsteuer with a warning.
+    OwnNumber,
+    /// The Mandant's own number beside the name of a Gesellschafter, Inhaber or Beschäftigter: the
+    /// Rückfrage with the proposal "we are meant".
+    OwnNumberOtherPerson,
+    /// The number of somebody else, whatever the name: the Rückfrage without a proposal.
+    ForeignNumber,
     /// Another person: the Rückfrage `empfaenger_weicht_ab`.
     AndererEmpfaenger,
+}
+
+impl EmpfaengerBefund {
+    /// Whether the person is asked (where the recipient counts, `RecipientScope::Invoice`).
+    pub fn asks(self) -> bool {
+        matches!(
+            self,
+            Self::AndererEmpfaenger | Self::OwnNumberOtherPerson | Self::ForeignNumber
+        )
+    }
+    /// The answer the question proposes, if any.
+    pub fn proposal(self) -> Option<EmpfaengerAntwort> {
+        (self == Self::OwnNumberOtherPerson).then_some(EmpfaengerAntwort::WirSindGemeint)
+    }
+}
+
+/// What identifies the Mandant on an incoming invoice (kb umsatzsteuer/rechnungsanforderungen-
+/// vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger").
+#[derive(Clone, Debug, Default)]
+pub struct OwnSigns {
+    /// The Mandant's and its Betriebe's names.
+    pub names: Vec<String>,
+    pub brands: Vec<String>,
+    pub address: Option<String>,
+    pub ust_idnr: Option<String>,
+    pub steuernummern: Vec<String>,
+    /// Gesellschafter, the Inhaber and Beschäftigte.
+    pub people: Vec<String>,
+}
+
+/// The number printed as the recipient's against the Mandant's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecipientNumber {
+    Own,
+    Foreign,
+    /// None printed, or nothing of the same kind to compare it with.
+    None,
+}
+
+impl OwnSigns {
+    /// A USt-IdNr. is compared with the own USt-IdNr.; a Steuernummer (digits) only shows the
+    /// Mandant when equal: the same number is written in several formats.
+    pub fn number(&self, printed: Option<&str>) -> RecipientNumber {
+        let n = crate::partner::normalisieren(printed.unwrap_or_default());
+        let own = |x: &String| crate::partner::normalisieren(x) == n;
+        if n.is_empty() {
+            RecipientNumber::None
+        } else if self.ust_idnr.as_ref().is_some_and(own) || self.steuernummern.iter().any(own) {
+            RecipientNumber::Own
+        } else if self.ust_idnr.is_some() && n.chars().take(2).all(|c| c.is_ascii_alphabetic()) {
+            RecipientNumber::Foreign
+        } else {
+            RecipientNumber::None
+        }
+    }
+
+    /// A name without a Rechtsform that names a Gesellschafter, Inhaber or Beschäftigter.
+    fn person(&self, name: &str) -> bool {
+        let (words, form) = name_words(name);
+        form.is_empty()
+            && self.people.iter().any(|p| {
+                let (p, _) = name_words(p);
+                !p.is_empty() && p.iter().all(|w| words.contains(w))
+            })
+    }
+
+    /// Whether a name is the Mandant's, also inexactly: a brand, the name without its Rechtsform or
+    /// shortened, or a misspelling. A name with another Rechtsform, or a shortened one with any,
+    /// may be another company of the same people and is not.
+    pub fn named(&self, name: &str) -> bool {
+        let plain = |x: &str| {
+            x.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        let n = plain(name);
+        if n.is_empty() {
+            return false;
+        }
+        let (words, form) = name_words(name);
+        // The bare name of one of its people ("Erika Beispiel" of the Erika Beispiel GmbH).
+        let person = self.person(name);
+        self.names.iter().chain(&self.brands).any(|own| {
+            if plain(own) == n {
+                return true;
+            }
+            if person {
+                return false;
+            }
+            let (own_words, own_form) = name_words(own);
+            let same_form = form == own_form;
+            (form.is_empty() && !words.is_empty() && words.iter().all(|w| own_words.contains(w)))
+                || (same_form && words == own_words)
+                // A contact person behind the full name.
+                || (same_form && !form.is_empty() && n.starts_with(&plain(own)))
+                || ((form.is_empty() || same_form)
+                    && one_slip(&words.concat(), &own_words.concat()))
+        })
+    }
+}
+
+/// The words of a name in lower case without its Rechtsform, and the Rechtsform.
+fn name_words(name: &str) -> (Vec<String>, Vec<String>) {
+    const FORMS: [&str; 24] = [
+        "gmbh",
+        "ug",
+        "haftungsbeschränkt",
+        "ag",
+        "kg",
+        "ohg",
+        "gbr",
+        "egbr",
+        "partg",
+        "partgmbb",
+        "mbb",
+        "se",
+        "eg",
+        "ev",
+        "kgaa",
+        "ek",
+        "ltd",
+        "limited",
+        "inc",
+        "llc",
+        "sarl",
+        "sas",
+        "srl",
+        "bv",
+    ];
+    name.to_lowercase()
+        .replace(['.', '(', ')'], "")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && *w != "co" && *w != "u" && *w != "und")
+        .map(str::to_string)
+        .partition(|w| !FORMS.contains(&w.as_str()))
+}
+
+/// Equal up to one letter changed, left out, added or two swapped, in a word of five or more.
+fn one_slip(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().min(b.len()) < 5 || a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (x, y) = (&a[pre..], &b[pre..]);
+    let post = x.iter().rev().zip(y.iter().rev()).take_while(|(p, q)| p == q).count();
+    match (&x[..x.len() - post], &y[..y.len() - post]) {
+        (x, y) if x.len() <= 1 && y.len() <= 1 => true,
+        ([p, q], [r, s]) => p == s && q == r,
+        _ => false,
+    }
+}
+
+/// The recipient of an incoming invoice, name and number together (same kb section, table "USt-IdNr.
+/// des Empfängers auf der Rechnung"; catalog re-eingang-035).
+pub fn recipient_finding(
+    name: Option<&str>,
+    address: Option<&str>,
+    number: Option<&str>,
+    own: &OwnSigns,
+) -> EmpfaengerBefund {
+    let name = name.map(str::trim).filter(|n| !n.is_empty());
+    let number = own.number(number);
+    if number == RecipientNumber::Foreign {
+        return EmpfaengerBefund::ForeignNumber;
+    }
+    let Some(name) = name else {
+        return EmpfaengerBefund::Passt;
+    };
+    let names: Vec<&str> = own.names.iter().map(String::as_str).collect();
+    let by_name = empfaenger_befund(name, address, &names, own.address.as_deref());
+    if by_name != EmpfaengerBefund::AndererEmpfaenger || number != RecipientNumber::Own {
+        return by_name;
+    }
+    if own.named(name) {
+        EmpfaengerBefund::OwnNumber
+    } else if own.person(name) {
+        EmpfaengerBefund::OwnNumberOtherPerson
+    } else {
+        EmpfaengerBefund::AndererEmpfaenger
+    }
+}
+
+/// What the recipient on a Beleg decides (same section, table "Wann der Empfänger auf dem Beleg
+/// rechtlich zählt"; catalog re-eingang-037).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecipientScope {
+    /// A condition: German tax to deduct (Kennzahl 66) or a Bewirtung, above the small-amount limit.
+    Invoice,
+    /// No condition: at most "was it for us?".
+    ForUs,
+    /// German tax of an issuer who may sit abroad: who owes the tax is asked first.
+    TaxCaseFirst,
+}
+
+/// `total`: the gross total in euro, none when no rate converts it (then no relief).
+pub fn recipient_scope(
+    f: &Felder,
+    total: Option<Betrag>,
+    limit: Betrag,
+    kleinunternehmer: bool,
+    abroad: bool,
+) -> RecipientScope {
+    let small = total.is_some_and(|t| t <= limit);
+    let bewirtung = f.belegart.as_ref().is_some_and(|b| b.wert == Belegart::BewirtungBeleg)
+        || f.zeilen
+            .iter()
+            .any(|z| z.kategorie.as_ref().is_some_and(|k| k.wert == "bewirtung"));
+    if bewirtung && !small {
+        RecipientScope::Invoice
+    } else if !crate::supply_date::vorsteuer_possible(f, kleinunternehmer) {
+        RecipientScope::ForUs
+    } else if abroad {
+        RecipientScope::TaxCaseFirst
+    } else if small || f.belegart.as_ref().is_some_and(|b| b.wert == Belegart::Fahrausweis) {
+        RecipientScope::ForUs
+    } else {
+        RecipientScope::Invoice
+    }
+}
+
+/// Whether "was it for us?" is asked: another recipient is named and nothing shows the Mandant
+/// (name, also inexact, brand, own number). The address alone is no sign.
+pub fn for_us_open(name: Option<&str>, number: Option<&str>, own: &OwnSigns) -> bool {
+    name.is_some_and(|n| !n.trim().is_empty() && !own.named(n)) && own.number(number) != RecipientNumber::Own
+}
+
+/// What the recipient of a Beleg asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecipientAsk {
+    /// Nothing: the Mandant is named, or the recipient decides nothing.
+    Nothing,
+    /// Who owes the tax is open: that question first, the recipient at the capture if it counts then.
+    TaxCaseFirst,
+    Ask(RecipientQuestion),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecipientQuestion {
+    /// "Was it for us?" instead of the question for the recipient of the invoice.
+    pub for_us: bool,
+    /// The Mandant's own number stands beside the other name.
+    pub own_number: bool,
+    pub proposal: Option<EmpfaengerAntwort>,
+}
+
+/// `recipient_scope` and the recipient together. A Beleg that names nobody is not asked about where
+/// the recipient is no condition.
+pub fn recipient_ask(
+    f: &Felder,
+    total: Option<Betrag>,
+    limit: Betrag,
+    kleinunternehmer: bool,
+    abroad: bool,
+    name: Option<&str>,
+    own: &OwnSigns,
+) -> RecipientAsk {
+    let number = f.recipient_ust_idnr.as_ref().map(|n| n.wert.as_str());
+    let own_number = own.number(number) == RecipientNumber::Own;
+    match recipient_scope(f, total, limit, kleinunternehmer, abroad) {
+        RecipientScope::TaxCaseFirst => RecipientAsk::TaxCaseFirst,
+        RecipientScope::ForUs if for_us_open(name, number, own) => RecipientAsk::Ask(RecipientQuestion {
+            for_us: true,
+            own_number,
+            proposal: None,
+        }),
+        RecipientScope::ForUs => RecipientAsk::Nothing,
+        RecipientScope::Invoice => {
+            let address = f.empfaenger_anschrift.as_ref().map(|a| a.wert.as_str());
+            match recipient_finding(name, address, number, own) {
+                b if b.asks() => RecipientAsk::Ask(RecipientQuestion {
+                    for_us: false,
+                    own_number,
+                    proposal: b.proposal(),
+                }),
+                _ => RecipientAsk::Nothing,
+            }
+        }
+    }
+}
+
+/// Opens the Rückfrage `empfaenger_weicht_ab` on a case.
+pub(crate) async fn open_recipient_question(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    beleg: Option<Uuid>,
+    name: Option<&str>,
+    q: RecipientQuestion,
+) -> Result<Uuid, Error> {
+    let (mut de, mut en) = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(w) if q.for_us => (
+            format!("Der Beleg nennt „{w}“ als Empfänger. War es für uns?"),
+            format!("The Beleg names \"{w}\" as recipient. Was it for us?"),
+        ),
+        Some(w) => (
+            format!("Die Rechnung nennt „{w}“ als Empfänger, nicht dich. Was trifft zu?"),
+            format!("The invoice names \"{w}\" as recipient, not you. Which applies?"),
+        ),
+        None => {
+            let (en, de) = crate::reading::question_text(crate::reading::QuestionKind::OtherRecipient);
+            (de.to_string(), en.to_string())
+        }
+    };
+    if q.own_number && !q.for_us {
+        de.push_str(" Als Nummer des Empfängers steht deine eigene auf der Rechnung.");
+        en.push_str(" The number printed as the recipient's is your own.");
+    }
+    let codes: &[&str] = if q.for_us {
+        &EmpfaengerAntwort::FOR_US_CODES
+    } else {
+        &EmpfaengerAntwort::CODES
+    };
+    crate::eingang::rueckfrage_anlegen(
+        ctx,
+        vorgang,
+        EMPFAENGER_RUECKFRAGE,
+        codes,
+        serde_json::json!({
+            "frage_de": de, "frage_en": en, "empfaenger": name, "beleg_id": beleg, "proposed": q.proposal,
+        }),
+    )
+    .await
+}
+
+/// A read issuer number that is the Mandant's own although the issuer is somebody else is the
+/// recipient's: it moves to `recipient_ust_idnr`. Nothing moves without an issuer
+/// name, or while the Beleg names another recipient than the Mandant: that may be an own invoice.
+/// Without any recipient the number is marked for a look.
+pub fn own_number_is_recipients(f: &mut Felder, own: &OwnSigns) {
+    let text = |x: &Option<crate::eingang::Feld<String>>| x.as_ref().map(|x| x.wert.trim().to_string());
+    let issuer = text(&f.aussteller).filter(|x| !x.is_empty());
+    if own.number(text(&f.issuer_ust_idnr).as_deref()) != RecipientNumber::Own || issuer.is_none_or(|i| own.named(&i)) {
+        return;
+    }
+    let recipient = text(&f.empfaenger).filter(|x| !x.is_empty());
+    let printed_twice = own.number(text(&f.recipient_ust_idnr).as_deref()) == RecipientNumber::Own;
+    if !printed_twice && recipient.as_ref().is_some_and(|r| !own.named(r)) {
+        return;
+    }
+    let mut n = f.issuer_ust_idnr.take().expect("own number");
+    if !printed_twice {
+        if recipient.is_none() {
+            n.zustand = crate::eingang::Zustand::BittePruefen;
+        }
+        f.recipient_ust_idnr = Some(n);
+    }
+}
+
+/// The signs of the Mandant, as stored.
+pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
+    type Row = (
+        String,
+        serde_json::Value,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let (name, brands, ust_idnr, steuernummer, strasse, plz, ort): Row = sqlx::query_as(
+        "select anzeigename, brands, ust_idnr, steuernummer, strasse, plz, ort from mandant where mandant_id = $1",
+    )
+    .bind(ctx.target.id())
+    .fetch_one(ctx.db())
+    .await?;
+    let betriebe: Vec<(String, Option<String>)> = sqlx::query_as("select bezeichnung, steuernummer from betrieb")
+        .fetch_all(ctx.db())
+        .await?;
+    let people: Vec<String> = sqlx::query_scalar(
+        "select name from gesellschafter union select name from arbeitnehmer union select vorname || ' ' || nachname from person",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let mut names = vec![name];
+    let mut steuernummern: Vec<String> = steuernummer.into_iter().collect();
+    for (b, s) in betriebe {
+        names.push(b);
+        steuernummern.extend(s);
+    }
+    let address = [strasse, plz, ort].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    Ok(OwnSigns {
+        names,
+        brands: serde_json::from_value(brands).unwrap_or_default(),
+        address: Some(address),
+        ust_idnr,
+        steuernummern,
+        people,
+    })
 }
 
 /// Compares name and address, letters and digits only and without case (an inaccurate name or
@@ -881,6 +1282,43 @@ mod tests {
     }
 
     /// api-run H6: the warning says the Vorsteuer is booked and names the fields to add.
+    /// The Mandant's own number beside another issuer is the recipient's; an own
+    /// invoice (its name, or made out to somebody else) keeps it.
+    #[test]
+    fn the_own_number_of_another_issuer_is_the_recipients() {
+        use crate::eingang::{Feld, Zustand};
+        let t = |x: &str| {
+            Some(Feld {
+                wert: x.to_string(),
+                zustand: Zustand::Gelesen,
+            })
+        };
+        let own = OwnSigns {
+            names: vec!["Muster GmbH".into()],
+            ust_idnr: Some("DE999999999".into()), // leakguard: allow
+            ..Default::default()
+        };
+        let run = |issuer: &str, recipient: Option<&str>| {
+            let mut f = Felder {
+                aussteller: t(issuer),
+                empfaenger: recipient.and_then(t),
+                issuer_ust_idnr: t("DE 999999999"), // leakguard: allow
+                ..Default::default()
+            };
+            own_number_is_recipients(&mut f, &own);
+            (f.issuer_ust_idnr.is_some(), f.recipient_ust_idnr.map(|x| x.zustand))
+        };
+        assert_eq!(
+            run("Beispiel Cloud Inc", Some("Muster GmbH")),
+            (false, Some(Zustand::Gelesen))
+        );
+        assert_eq!(run("Beispiel Cloud Inc", None), (false, Some(Zustand::BittePruefen)));
+        assert_eq!(run("Beispiel Cloud Inc", Some("Kunde AG")), (true, None));
+        assert_eq!(run("Muster GmbH", Some("Kunde AG")), (true, None));
+        assert!(own.named("Muster") && own.named("Mustre GmbH") && own.named("Muster GmbH, z. Hd. Erika Beispiel"));
+        assert!(!own.named("Muster Vertriebs GmbH") && !own.named("Muster GmbH & Co. KG") && !own.named("Muster UG"));
+    }
+
     #[test]
     fn warnung_sagt_was_gebucht_ist_und_welche_felder_fehlen() {
         let f = Felder {

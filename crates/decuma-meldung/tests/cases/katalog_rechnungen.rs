@@ -1216,6 +1216,40 @@ fn ausgang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         // in another EU state (re-ausgang-019): the Kategorie of the invoice rule, its key and note.
         // The Zusammenfassende Meldung of a Kleinunternehmer is refused (zm.rs, § 18a Abs. 4 UStG)
         // and the USt-IdNr. is not demanded on his Rechnung: both are Commands, not this rule.
+        "re-ausgang-020" => {
+            for b in liste(g, "rechnungen") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let leistung = s(b, "leistung").unwrap_or_default();
+                let kategorie = match leistung {
+                    "Gebäudereinigung" => "erloes_kunde_schuldet_steuer",
+                    _ => "erloes_inland_19",
+                };
+                let sitz = match s(b, "sitz") {
+                    Some("Inland") => partner::Sitz::Inland,
+                    _ => partner::Sitz::Eu,
+                };
+                soll(
+                    &format!("Rechnung {n}"),
+                    partner::unknown_allowed(
+                        sitz,
+                        betrag(s(b, "gesamt").unwrap_or_default()),
+                        betrag("250"),
+                        kategorie,
+                        leistung.starts_with("Grundstück"),
+                    ),
+                    nr(e, n)?.get("unbekannt_zulaessig").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            let k = Some(partner::Kundenart::Unbekannt);
+            soll(
+                "the careful side: dunned like a consumer, owed an invoice like a business",
+                (
+                    partner::Kundenart::as_consumer(k),
+                    partner::Kundenart::rechnungspflicht(k),
+                ),
+                (true, true),
+            )
+        }
         "re-ausgang-018" | "re-ausgang-019" => {
             use decuma_buchhaltung::partner::{Kundenart, ProduktArt, Sitz};
             use decuma_buchhaltung::rechnung::{Ableitung, ServiceKind};
@@ -2323,6 +2357,160 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             let a = gs::self_billing_answers(betrag(s(d, "steuer").unwrap_or_default()), owed, false);
             soll("asked", a.is_some(), true)
         }
+        "re-eingang-035" | "re-eingang-037" => {
+            let own = rp::OwnSigns {
+                names: vec!["Muster GmbH".into()],
+                brands: vec!["Musterwerk".into()],
+                address: None,
+                ust_idnr: Some("DE999999999".into()), // leakguard: allow
+                steuernummern: vec![STNR.into()],
+                people: vec!["Erika Beispiel".into()],
+            };
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let name = s(b, "empfaenger").filter(|n| *n != "keiner");
+                let number = match s(b, "ust_idnr_empfaenger") {
+                    Some("eigene") => txt("DE 999 999 999"), // leakguard: allow
+                    Some("fremde") => txt("DE111111111"),    // leakguard: allow
+                    _ => None,
+                };
+                let german =
+                    !matches!(s(b, "art"), Some(a) if a.contains("ohne Steuer") || a.contains("Kleinunternehmers"));
+                let gross = s(b, "brutto").or(s(b, "netto")).unwrap_or("1190.00");
+                let f = Felder {
+                    belegart: Some(Feld {
+                        wert: if s(b, "art").is_some_and(|a| a.starts_with("Bewirtung")) {
+                            decuma_buchhaltung::eingang::Belegart::BewirtungBeleg
+                        } else {
+                            decuma_buchhaltung::eingang::Belegart::Rechnung
+                        },
+                        zustand: Zustand::Gelesen,
+                    }),
+                    belegdatum: datum("2026-03-04"),
+                    brutto: geld(gross),
+                    recipient_ust_idnr: number,
+                    zeilen: vec![ZeileFelder {
+                        steuersatz: german.then(|| geld("19")).flatten(),
+                        brutto: geld(gross),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                };
+                let abroad = s(b, "art").is_some_and(|a| a.contains("im Ausland"));
+                let ku = s(b, "art").is_some_and(|a| a.contains("ohne Vorsteuerabzug"));
+                let ask = rp::recipient_ask(&f, f.brutto_gesamt(), grenze()?, ku, abroad, name, &own);
+                if id == "re-eingang-035" {
+                    let q = match ask {
+                        rp::RecipientAsk::Ask(q) => Some(q),
+                        _ => None,
+                    };
+                    soll(
+                        &format!("Beleg {n}"),
+                        (q.is_some(), q.and_then(|q| q.proposal)),
+                        (
+                            x.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                            (s(x, "vorschlag") == Some("Wir sind gemeint"))
+                                .then_some(EmpfaengerAntwort::WirSindGemeint),
+                        ),
+                    )?;
+                    let finding =
+                        rp::recipient_finding(name, None, f.recipient_ust_idnr.as_ref().map(|x| x.wert.as_str()), &own);
+                    soll(
+                        &format!("Beleg {n}: warning"),
+                        finding == rp::EmpfaengerBefund::OwnNumber,
+                        x.get("warnung").and_then(Value::as_bool) == Some(true),
+                    )?;
+                    continue;
+                }
+                let frage = match ask {
+                    rp::RecipientAsk::Nothing => "keine",
+                    rp::RecipientAsk::TaxCaseFirst => "Steuerschuldner",
+                    rp::RecipientAsk::Ask(q) if q.for_us => "War es für uns?",
+                    rp::RecipientAsk::Ask(_) if n == 9 => {
+                        // The day follows on the answer (reading::ask_missing_day).
+                        soll(
+                            "the day is asked too",
+                            decuma_buchhaltung::reading::supply_date_choices(&f, grenze()?).is_some(),
+                            true,
+                        )?;
+                        "Rechnungsempfänger und Tag der Leistung"
+                    }
+                    rp::RecipientAsk::Ask(_) => "Rechnungsempfänger",
+                };
+                soll(&format!("Beleg {n}"), Some(frage), s(x, "frage"))?;
+                if frage == "War es für uns?" {
+                    soll(
+                        "yes needs no correction",
+                        rp::empfaenger_wirkung(EmpfaengerAntwort::ForUs),
+                        EmpfaengerWirkung::MitVorsteuer,
+                    )?;
+                }
+            }
+            Ok(())
+        }
+        "re-eingang-033" => {
+            use decuma_buchhaltung::regeln::{LatestPossession as L, latest_possession};
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                // The supplier's direct debit is no evidence: the day it came into Decuma is the latest.
+                let latest = if s(b, "nachweis").is_some_and(|x| x.starts_with("Lastschrift")) {
+                    tag(b, "eingang_in_decuma")?
+                } else {
+                    tag(b, "spaetestens")?
+                };
+                let l = latest_possession(
+                    tag(b, "leistungsdatum")?,
+                    tag(b, "rechnungsdatum")?,
+                    latest,
+                    tag(b, "zahlung").ok(),
+                );
+                let frage = x.get("frage").and_then(Value::as_bool) == Some(true);
+                soll(&format!("Beleg {n}"), l != L::Decided, frage)?;
+                if s(x, "ohne_kenntnis_bestaetigbar") == Some("keiner") {
+                    soll(&format!("Beleg {n}"), l, L::DayNeeded)?;
+                }
+            }
+            Ok(())
+        }
+        "re-eingang-036" => {
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let total = betrag(s(b, "gesamt").unwrap_or_default());
+                let german = s(b, "behandlung").is_some_and(|b| b.starts_with("deutsche Steuer"));
+                let mut f = Felder {
+                    belegart: Some(Feld {
+                        wert: decuma_buchhaltung::eingang::Belegart::Rechnung,
+                        zustand: Zustand::Gelesen,
+                    }),
+                    brutto: geld(s(b, "gesamt").unwrap_or_default()),
+                    zeilen: vec![ZeileFelder {
+                        steuersatz: german.then(|| geld("19")).flatten(),
+                        brutto: geld(s(b, "gesamt").unwrap_or_default()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                };
+                let euro = match s(b, "waehrung") {
+                    Some("EUR") => Some(total),
+                    Some(w) => bmf_rate(w, s(b, "leistungsmonat").unwrap_or_default())
+                        .map(|k| decuma_buchhaltung::ausgaben::umrechnen(total, k)),
+                    None => None,
+                };
+                if let Some(soll_euro) = s(x, "gesamt_euro") {
+                    soll(&format!("Beleg {n}: euro"), euro, Some(betrag(soll_euro)))?;
+                }
+                decuma_buchhaltung::reading::kind_by_total(&mut f, grenze()?, euro, !german);
+                soll(
+                    &format!("Beleg {n}"),
+                    f.belegart.map(|b| b.wert) == Some(decuma_buchhaltung::eingang::Belegart::Kleinbetragsrechnung),
+                    x.get("kleinbetragsrechnung").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            Ok(())
+        }
         x => Err(format!("not expressible: no rule for {x}")),
     }
 }
@@ -2483,21 +2671,23 @@ fn cii_datei(kennung: &str, tax: &str, tag: NaiveDate, currency: &str, euro: Opt
     )
 }
 
+/// The published monthly rate of the rule data.
+fn bmf_rate(currency: &str, month: &str) -> Option<Betrag> {
+    crate::inhalte()
+        .iter()
+        .filter(|v| v.0 == Art::Kurs && v.1.starts_with("bmf_"))
+        .flat_map(|v| v.3.as_array().into_iter().flatten())
+        .find(|k| k["waehrung"] == currency && k["monat"] == month)
+        .and_then(|k| k["kurs"].as_str()?.parse::<Betrag>().ok())
+}
+
 /// re-lesen-017 and -018: the ceiling of the Vorsteuer by the structured part of an E-Rechnung
 /// (reading::StructuredTax over the reading of the file). That a difference of the picture holds the
 /// Beleg until a person checked it is proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer.
 fn obergrenze_fall(g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::erechnung_lesen::{Gelesen, xml};
     use decuma_buchhaltung::reading::StructuredTax;
-    let kurs = |tag: NaiveDate| {
-        let monat = tag.format("%Y-%m").to_string();
-        crate::inhalte()
-            .iter()
-            .filter(|v| v.0 == Art::Kurs && v.1.starts_with("bmf_"))
-            .flat_map(|v| v.3.as_array().into_iter().flatten())
-            .find(|k| k["waehrung"] == "CHF" && k["monat"] == monat.as_str())
-            .and_then(|k| k["kurs"].as_str()?.parse::<Betrag>().ok())
-    };
+    let kurs = |tag: NaiveDate| bmf_rate("CHF", &tag.format("%Y-%m").to_string());
     for x in liste(g, "belege") {
         let n = x.get("nr").and_then(Value::as_integer).unwrap_or(0);
         let y = nr(e, n)?;

@@ -443,6 +443,8 @@ pub struct MandantInfo {
     /// The day each number arrived, by field (steuernummer, ust_idnr, wirtschafts_idnr,
     /// unternehmernummer, betriebsnummer).
     pub zugang: std::collections::BTreeMap<String, NaiveDate>,
+    /// The Mandant's own brands (mandant.set_brands).
+    pub brands: Vec<String>,
     #[serde(rename = "persons")]
     pub personen: Vec<PersonInfo>,
     /// The main Betrieb first (the one a call without betrieb_id acts on), then by creation.
@@ -513,6 +515,10 @@ impl Command for Lesen {
             .bind(id)
             .fetch_one(ctx.db())
             .await?;
+        let brands: Value = sqlx::query_scalar("select brands from mandant where mandant_id = $1")
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
         let heute = ctx.heute();
         let bilanz = !betriebe.is_empty() && gewinnermittlung(ctx, heute).await? == Some(Gewinnermittlung::Bilanz);
         let mandantenart = Mandantenart::parse(&art)?;
@@ -523,6 +529,7 @@ impl Command for Lesen {
                 && (mandantenart == Mandantenart::NatuerlichePerson
                     || rechtsform.is_some_and(Rechtsform::kapitalgesellschaft)),
             gemeldet: gemeldet(ctx).await?,
+            brands: serde_json::from_value(brands).unwrap_or_default(),
             mandant_id: MandantId(id),
             anzeigename,
             mandantenart,
@@ -1985,6 +1992,49 @@ pub struct Taetigkeit {
     /// One neutral line when an Ende is recorded.
     #[serde(rename = "notice")]
     pub hinweis: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BrandsPayload {
+    /// The whole list; an empty one removes every brand.
+    pub brands: Vec<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Brands {
+    pub brands: Vec<String>,
+}
+
+/// Command: the Mandant's own brands.
+pub struct BrandsSet;
+
+impl Command for BrandsSet {
+    const NAME: &'static str = "mandant.set_brands";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
+    const DESCRIPTION: &'static str = "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.";
+    type Payload = BrandsPayload;
+    type Output = Brands;
+    async fn handle(p: BrandsPayload, ctx: &mut Ctx) -> Result<Brands, Error> {
+        let mut brands: Vec<String> = p
+            .brands
+            .iter()
+            .map(|b| b.trim().to_string())
+            .filter(|b| !b.is_empty())
+            .collect();
+        brands.dedup();
+        if brands.len() > 50 || brands.iter().any(|b| b.chars().count() < 3 || b.chars().count() > 100) {
+            return Err(Error::new(Code::Validation, "at most 50 brands of 3 to 100 characters")
+                .de("Höchstens 50 Marken mit 3 bis 100 Zeichen."));
+        }
+        sqlx::query("update mandant set brands = $2 where mandant_id = $1")
+            .bind(ctx.target.id())
+            .bind(serde_json::json!(brands))
+            .execute(ctx.db())
+            .await?;
+        Ok(Brands { brands })
+    }
 }
 
 pub struct TaetigkeitSetzen;

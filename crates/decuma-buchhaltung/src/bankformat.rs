@@ -44,6 +44,8 @@ pub struct Zeile {
     /// The reason of a returned payment as the bank gives it (camt `TxDtls/RtrInf`: the code of
     /// `Rsn`, else `AddtlInf`).
     pub return_reason: Option<String>,
+    /// The amount of the payment in the currency it was made in, as the statement names it.
+    pub original: Option<Original>,
     /// MT940: the booking date as the file gives it, month and day without a year.
     pub buchungstag_ohne_jahr: Option<(u32, u32)>,
     /// MT940 without booking date: the date of the closing balance of a one-day statement.
@@ -53,6 +55,17 @@ pub struct Zeile {
     pub buchungstag_offen: bool,
     /// The structured field `:86:` of MT940 beyond reference text, name and IBAN; read, not stored.
     pub mt86: Option<Mt86>,
+}
+
+/// The original amount of a line (a card payment abroad), evidence for the Abgleich.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BankOriginalAmount")]
+pub struct Original {
+    /// Without sign.
+    pub amount: Betrag,
+    pub currency: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exchange_rate: Option<Betrag>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -216,6 +229,14 @@ pub struct Spalten {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "bank_reference", alias = "bankreferenz")]
     pub bankreferenz: Option<usize>,
+    /// The amount in the currency the payment was made in, its currency and the rate, where the
+    /// statement names them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_amount: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_currency: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_rate: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -285,10 +306,26 @@ impl Profil {
         let s = &self.spalten;
         let mut n = vec![s.buchungstag, s.betrag];
         n.extend(
-            [s.saldo, s.valuta, s.name, s.iban, s.verwendungszweck, s.bankreferenz]
-                .into_iter()
-                .flatten(),
+            [
+                s.saldo,
+                s.valuta,
+                s.name,
+                s.iban,
+                s.verwendungszweck,
+                s.bankreferenz,
+                s.original_amount,
+                s.original_currency,
+                s.original_rate,
+            ]
+            .into_iter()
+            .flatten(),
         );
+        if s.original_amount.is_some() != s.original_currency.is_some() {
+            return Err(validation(
+                "original_amount and original_currency are mapped together",
+                "Ursprungsbetrag und Ursprungswährung werden zusammen zugeordnet.",
+            ));
+        }
         if let Vorzeichen::Kennzeichen { spalte, .. } = &self.vorzeichen {
             n.push(*spalte);
         }
@@ -1433,7 +1470,33 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
                 None => None,
             })
         };
+        // Evidence only: an empty cell names no original amount, a cell that is none is refused.
+        let original = match (
+            text(sp.original_amount, "original amount", "der Ursprungsbetrag")?,
+            text(sp.original_currency, "original currency", "die Ursprungswährung")?,
+        ) {
+            (Some(a), Some(currency)) if currency != "EUR" => {
+                let sl = sp.original_amount.unwrap_or_default();
+                let amount = zahl(&a).ok_or_else(|| falsch(sl, &a, "amount", "kein Betrag"))?.abs();
+                // A rate has more decimals than an amount; one that cannot be read is left out.
+                let exchange_rate = text(sp.original_rate, "rate", "der Kurs")?.and_then(|r| {
+                    r.chars()
+                        .filter(|c| Some(*c) != p.tausendertrenner)
+                        .map(|c| if c == p.dezimaltrenner { '.' } else { c })
+                        .collect::<String>()
+                        .parse()
+                        .ok()
+                });
+                Some(Original {
+                    amount,
+                    currency,
+                    exchange_rate,
+                })
+            }
+            _ => None,
+        };
         zeilen.push(Zeile {
+            original,
             buchungstag,
             valuta,
             betrag: b,
@@ -1574,6 +1637,30 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// The original amount, its currency and the rate of a card payment abroad.
+    #[test]
+    fn csv_original_amount() {
+        let mut p = crate::bank::beispiel();
+        let kopf =
+            "Buchungstag;Valuta;Name;IBAN;Verwendungszweck;Betrag;Saldo;Bankreferenz;Hinweis;Ursprung;Waehrung;Kurs";
+        p.ueberschriften = Some(kopf.split(';').map(String::from).collect());
+        p.spalten.original_amount = Some(10);
+        assert!(p.pruefen().is_err());
+        p.spalten.original_currency = Some(11);
+        p.spalten.original_rate = Some(12);
+        assert!(p.pruefen().is_ok());
+        let datei = format!(
+            "{kopf}\n15.01.2026;14.01.2026;A;;x;1,00;1,00;R;;-1,15;USD;1,1502\n16.01.2026;16.01.2026;B;;y;1,00;2,00;S;;;;\n"
+        );
+        let a = csv(datei.as_bytes(), &p).unwrap();
+        let o = a.zeilen[0].original.clone().unwrap();
+        assert_eq!(
+            (o.amount, o.currency.as_str(), o.exchange_rate),
+            ("1.15".parse().unwrap(), "USD", "1.1502".parse().ok())
+        );
+        assert!(a.zeilen[1].original.is_none());
     }
 
     /// Every date format reads 31 January 2026 in its own notation; an unknown one names the others.

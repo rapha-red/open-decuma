@@ -154,7 +154,7 @@ Commands:
   bank_transaction.assign
           Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
   bank_transaction.assign_matching
-          Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.
+          Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step.
   bank_transaction.clarify
           Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
   bank_transaction.decide_held_back
@@ -219,6 +219,8 @@ Commands:
           Set the Beraternummer and Mandantennummer the Berater uses, for the header of the DATEV-Format export.
   betrieb.set_tax_ids
           Record the Steuernummer and the Wirtschafts-Identifikationsnummer (with its Unterscheidungsmerkmal) of a Betrieb, with the day they hold from and their source; fields left out stay.
+  buchung.add_currency
+          Add the currency, amounts and rate month of an invoice in a foreign currency that was captured in euro, when Entgelt and tax divided by the rate give the booked amounts to the cent (else correct the capture).
   buchung.correct
           Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.
   buchung.get
@@ -226,7 +228,7 @@ Commands:
   buchung.post
           Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived.
   buchung.record
-          Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines.
+          Capture a Beleg (what a payload of a read Beleg leaves out comes from its stored Belegdaten; a value that differs from them is a warning read_value_overridden): its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines.
   buchung.storno
           Reverse a Buchung in full by a Storno of its own; its case returns to the state before (this is also "Rückgängig").
   business_partner.archive
@@ -284,7 +286,7 @@ Commands:
   command.basis
           The basis of a proposed Command in the Mandant's records: an active Regel that would issue exactly it, an identical earlier capture a person booked (same Geschäftspartner, Kategorie and Steuersatz), and for a Bankumsatz whether the Abgleich has exactly this one candidate.
   command.check
-          Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.
+          Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused.
   confirmation.accept
           Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
   confirmation.list
@@ -689,6 +691,8 @@ Commands:
           List the Mandanten of your Account: filter, sort, page, or export as CSV.
   mandant.readiness
           Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
+  mandant.set_brands
+          Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.
   master_data.history
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
   master_data.set

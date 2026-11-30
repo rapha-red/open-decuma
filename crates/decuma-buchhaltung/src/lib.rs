@@ -82,6 +82,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<erfassung::BelegdatenKorrigieren>(),
         entry::<waehrung::KursErfassen>(),
         entry::<waehrung::KursListe>(),
+        entry::<waehrung::CurrencyAddCommand>(),
         entry::<waehrung::ReferenceRateRecord>(),
         entry::<waehrung::ReferenceRateList>(),
         entry::<ausfall::ForderungAusbuchen>(),

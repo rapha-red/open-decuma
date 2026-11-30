@@ -412,6 +412,39 @@ pub fn besitz_entscheidet(t: &Tage) -> bool {
     }
 }
 
+/// What a latest provable day of possession decides (kb buchfuehrung/belegfunktion-und-
+/// aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen", Nummer 4 and 6; catalog
+/// re-eingang-033).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LatestPossession {
+    /// Every possible day gives the same period: nothing is asked.
+    Decided,
+    /// Several periods of one calendar year: a person who does not know the day may confirm the latest.
+    LatestMayBeConfirmed,
+    /// Several calendar years: the day is needed.
+    DayNeeded,
+}
+
+/// The possible days run from the issue of the invoice to `latest`; each counts with the later of
+/// supply and possession, for what was paid before the supply with the later of payment and
+/// possession (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG).
+pub fn latest_possession(
+    supply: NaiveDate,
+    issued: NaiveDate,
+    latest: NaiveDate,
+    paid: Option<NaiveDate>,
+) -> LatestPossession {
+    let base = paid.filter(|p| *p < supply).unwrap_or(supply);
+    let (first, last) = (base.max(issued), base.max(latest));
+    if monat(first) == monat(last) {
+        LatestPossession::Decided
+    } else if first.year() == last.year() {
+        LatestPossession::LatestMayBeConfirmed
+    } else {
+        LatestPossession::DayNeeded
+    }
+}
+
 /// The day that decides the Meldezeitraum of a line, by the rule of its key. The Buchung date
 /// never decides. Err names the missing (or contradictory) date.
 ///

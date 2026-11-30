@@ -952,16 +952,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     if neu.storno_von.is_none() {
         rechtsform_pruefen(ctx, plan, &neu.zeilen).await?;
         nachschuss_pruefen(ctx, plan, &neu).await?;
-        let vorsteuer = neu
-            .zeilen
-            .iter()
-            .filter(|z| z.rolle == Some(Rolle::Vorsteuer))
-            .filter(|z| {
-                let regel = z.steuerschluessel.as_deref().and_then(|k| plan.regel(k).ok());
-                regel.is_some_and(|r| r.vorsteuer_aus_rechnung())
-            })
-            .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
-            .sum();
+        let vorsteuer = vorsteuer_aus_rechnung(plan, &neu.zeilen);
         crate::reading::vorsteuer_ceiling(ctx, &neu.belege, neu.erfassung.as_ref(), vorsteuer).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
@@ -1400,6 +1391,10 @@ pub struct ZeileEingabe {
     #[serde(default)]
     #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
+    /// Of several Belege of the Buchung the one this base line comes from: the Vorsteuer of its lines
+    /// is then held against that E-Rechnung alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -1484,6 +1479,19 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
         erhalten: crate::rechnungsbesitz::bestaetigt(ctx, beleg).await?,
         eingang: Some(ctx.zeitzone().tag(eingang)),
     })
+}
+
+/// The Vorsteuer from an invoice (Kennzahl 66) among lines, a reduction negative.
+fn vorsteuer_aus_rechnung(plan: &Plan, zeilen: &[Zeile]) -> Betrag {
+    zeilen
+        .iter()
+        .filter(|z| z.rolle == Some(Rolle::Vorsteuer))
+        .filter(|z| {
+            let regel = z.steuerschluessel.as_deref().and_then(|k| plan.regel(k).ok());
+            regel.is_some_and(|r| r.vorsteuer_aus_rechnung())
+        })
+        .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
+        .sum()
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
@@ -1588,6 +1596,25 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         }
     }
     je_rechnung(&plan, &mut teile)?;
+    // The lines that name their Beleg, per Beleg.
+    let mut per_beleg: BTreeMap<Uuid, Betrag> = BTreeMap::new();
+    let keyed = p.zeilen.iter().filter(|z| z.steuerschluessel.is_some());
+    for (z, t) in keyed.zip(&teile) {
+        if let Some(b) = z.beleg_id {
+            if !p.belege.contains(&b) {
+                return Err(validation(
+                    "a line names a Beleg that the Buchung does not cite",
+                    "Eine Zeile nennt einen Beleg, den die Buchung nicht nennt.",
+                )
+                .next("Add the Beleg to belege, or name one of them in the line.")
+                .next_de("Nimm den Beleg in die Buchung auf oder nenne in der Zeile einen ihrer Belege."));
+            }
+            *per_beleg.entry(b).or_default() += vorsteuer_aus_rechnung(&plan, &t.a.zeilen);
+        }
+    }
+    for (b, vorsteuer) in per_beleg {
+        crate::reading::vorsteuer_ceiling(ctx, &[b], None, vorsteuer).await?;
+    }
     let mut abgeleitet: Vec<Option<Vec<Zeile>>> = teile.into_iter().map(|t| Some(t.a.zeilen)).collect();
     let zeilen: Vec<Zeile> = zeilen
         .into_iter()

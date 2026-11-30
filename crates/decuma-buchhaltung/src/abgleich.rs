@@ -104,6 +104,8 @@ pub(crate) struct Lage {
     vorgaenge: Vec<(Uuid, Uuid, bool)>,
     /// Expected expenses of recurring expenses not completed yet.
     fixkosten: Vec<crate::fixkosten::Offen>,
+    /// Buchungen converted from another currency: the currency and the gross amount in it.
+    original: std::collections::HashMap<Uuid, (String, Betrag)>,
 }
 
 type LinkRow = (
@@ -188,6 +190,13 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     .fetch_all(ctx.db())
     .await?;
     let fixkosten = crate::fixkosten::offene(ctx).await?;
+    let original: Vec<(Uuid, String, Betrag)> = sqlx::query_as(
+        "select u.buchung_id, u.waehrung, sum(coalesce((z->>'brutto')::numeric,
+            (z->>'netto')::numeric + coalesce((z->>'steuer')::numeric, 0), 0))
+         from umrechnung u, jsonb_array_elements(u.betraege) z group by u.buchung_id, u.waehrung",
+    )
+    .fetch_all(ctx.db())
+    .await?;
     Ok(Lage {
         umsaetze,
         posten,
@@ -196,6 +205,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
         frei,
         vorgaenge,
         fixkosten,
+        original: original.into_iter().map(|(b, w, x)| (b, (w, x))).collect(),
     })
 }
 
@@ -204,6 +214,28 @@ fn norm(s: &str) -> String {
         .filter(|c| !c.is_whitespace())
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+// ponytail: a plausibility span, no rule of law: a debit a few days before the invoice date is
+// usual, one weeks before it pays something else.
+const MAX_DAYS_BEFORE_INVOICE: i64 = 14;
+
+/// Whether the payer quoted the number of the candidate.
+fn quotes_number(k: &Kandidat) -> bool {
+    k.gruende.iter().any(|g| {
+        matches!(
+            g.code.as_str(),
+            "rechnungsnummer" | "ende_zu_ende" | "anzahlungsrechnung"
+        )
+    })
+}
+
+/// Whether a Posten with the amount of a line may be its match: the number quoted, or another
+/// reason beside the amount and a payment not weeks before the invoice.
+fn plausible(g: &[Grund], invoice: NaiveDate, paid: NaiveDate) -> bool {
+    g.iter()
+        .any(|g| matches!(g.code.as_str(), "rechnungsnummer" | "ende_zu_ende"))
+        || (g.iter().any(|g| g.code != "betrag") && (invoice - paid).num_days() <= MAX_DAYS_BEFORE_INVOICE)
 }
 
 impl Lage {
@@ -234,8 +266,30 @@ impl Lage {
         self.zugeordnet(u.umsatz_id) != u.betrag
     }
 
-    /// The candidates of a Bankumsatz by the rules of the contract.
+    /// The candidates of a Bankumsatz by the rules of the contract. The match is unique on both
+    /// sides: of several open lines of the same amount that match one
+    /// candidate, only one that quotes its number keeps it.
     pub fn kandidaten(&self, u: &Bankumsatz) -> Vec<Kandidat> {
+        let mut out = self.kandidaten_der_zeile(u);
+        if let Some(k) = out.iter_mut().find(|k| k.passt && k.art != "umbuchung") {
+            let target = |x: &Kandidat| (x.art.clone(), x.posten_id, x.buchung_id, x.lauf_id);
+            let numbered = quotes_number(k);
+            let rival = self
+                .umsaetze
+                .iter()
+                .filter(|v| v.umsatz_id != u.umsatz_id && v.betrag == u.betrag && self.offen(v))
+                .filter_map(|v| {
+                    self.kandidaten_der_zeile(v)
+                        .into_iter()
+                        .find(|x| x.passt && target(x) == target(k))
+                })
+                .any(|x| !numbered || quotes_number(&x));
+            k.passt = !rival;
+        }
+        out
+    }
+
+    fn kandidaten_der_zeile(&self, u: &Bankumsatz) -> Vec<Kandidat> {
         let mut out = Vec::new();
         let betrag = u.betrag.abs();
         let vwz = norm(&u.verwendungszweck);
@@ -285,6 +339,16 @@ impl Lage {
                     text: format!("Name {} passt", u.name.clone().unwrap_or_default()),
                 });
             }
+            // The statement names the amount in the currency of the invoice.
+            if let (Some(o), Some((w, x))) = (&u.original, self.original.get(&p.buchung_id))
+                && &o.currency == w
+                && o.amount == *x
+            {
+                g.push(Grund {
+                    code: "original_amount".into(),
+                    text: format!("Ursprungsbetrag {} {w} wie die Rechnung", o.amount),
+                });
+            }
             if let Some(iban) = &u.iban
                 && self
                     .links
@@ -323,8 +387,8 @@ impl Lage {
                     datum: p.datum,
                     text: p.text.clone(),
                     betrag: p.rest,
+                    passt: p.rest == betrag && plausible(&g, p.datum, u.buchungstag),
                     gruende: g,
-                    passt: p.rest == betrag,
                 });
             }
         }
@@ -351,6 +415,7 @@ impl Lage {
             };
             if let Some(k) = out.iter_mut().find(|k| k.posten_id == Some(q.posten_id)) {
                 k.gruende.push(grund);
+                k.passt = k.betrag == betrag;
                 continue;
             }
             let mut g = gruende(q, q.rest);
@@ -497,19 +562,15 @@ impl Lage {
         {
             out.retain(|k| !(k.art == "posten" && k.gruende.len() == 1 && k.gruende[0].code == "betrag"));
         }
-        // Unambiguous (D-367 (2)): the one candidate with the amount to the cent, or of several with
-        // it the one whose Rechnungsnummer the payer quoted. Candidates by name only, with another
+        // Unambiguous (D-367 (2)): the one candidate with the amount to the cent and a second reason
+        // (the amount alone is only a candidate), or of several the one whose Rechnungsnummer the
+        // payer quoted. Candidates by name only, with another
         // amount, never block it; two of the same amount without a number stay ambiguous.
         let betrag_gleich: Vec<usize> = (0..out.len()).filter(|&i| out[i].passt).collect();
         let mit_nummer: Vec<usize> = betrag_gleich
             .iter()
             .copied()
-            .filter(|&i| {
-                out[i]
-                    .gruende
-                    .iter()
-                    .any(|g| g.code == "rechnungsnummer" || g.code == "ende_zu_ende")
-            })
+            .filter(|&i| quotes_number(&out[i]))
             .collect();
         let eindeutig = match (betrag_gleich.as_slice(), mit_nummer.as_slice()) {
             ([i], _) | (_, [i]) => Some(*i),
@@ -1039,6 +1100,19 @@ impl Command for BankumsatzLesen {
                 .find(|r| r.zustand == "offen"),
             None => None,
         };
+        // The question was asked when nothing fitted; a candidate found since is named in it.
+        let rueckfrage = rueckfrage.map(|mut r| {
+            if r.art == "bankumsatz_ohne_beleg" && !kandidaten.is_empty() {
+                r.frage = ctx
+                    .sprache
+                    .pick(
+                        "A recorded item may fit this Bankumsatz now (candidates): link it, or say what it is.",
+                        "Zu diesem Bankumsatz passt jetzt womöglich ein erfasster Posten: Ordne ihn zu oder sag, was es ist.",
+                    )
+                    .to_string();
+            }
+            r
+        });
         let zugeordnet = l.zugeordnet(u.umsatz_id);
         let mut u = u;
         if lohn {
@@ -1366,8 +1440,8 @@ async fn an_posten(
                             format!("kursdifferenz applies to a Posten booked from a foreign currency; Posten {} is in euro", p.nummer),
                             format!("Eine Kursdifferenz gibt es nur bei einem Posten aus fremder Währung; der Posten {} ist in Euro.", p.nummer),
                         )
-                        .next("Choose rest_offen or bankgebuehr.")
-                        .next_de("Wähle Rest bleibt offen oder Bankgebühr."));
+                        .next("Is the invoice in a foreign currency, add it first (buchung.add_currency); is it in euro, choose bankgebuehr for a surplus the bank charged, else rest_offen.")
+                        .next_de("Lautet die Rechnung auf eine fremde Währung, ergänze sie zuerst an der Buchung; lautet sie auf Euro, wähle für einen Mehrbetrag der Bank Bankgebühr, sonst Rest bleibt offen."));
                     }
                 }
                 // Less came in, or more went out, than the Posten: a loss; else a gain.
@@ -1924,7 +1998,7 @@ pub struct PassendeZuordnen;
 
 impl Command for PassendeZuordnen {
     const NAME: &'static str = "bank_transaction.assign_matching";
-    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.";
+    const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = PassendePayload;
@@ -2233,6 +2307,7 @@ impl Command for Klaeren {
                     betrag_ist: Default::default(),
                     steuer: None,
                     vorsteuer_abziehbar: None,
+                    beleg_id: None,
                     kostenstelle_id: None,
                 };
                 let g = journal::manuell(

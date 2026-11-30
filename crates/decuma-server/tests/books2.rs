@@ -516,6 +516,99 @@ async fn name_only_candidates_with_another_amount_leave_the_match_unambiguous() 
     i.ende().await;
 }
 
+/// The match is unique on both sides, the payment lies not weeks before the
+/// invoice, and the amount alone is no match; the batch links none of these.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_item_claimed_by_several_lines_is_no_match() {
+    let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("beidseitig@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    for (nr, brutto) in [("AB-1", "119.00"), ("AB-2", "357.00"), ("AB-3", "238.00")] {
+        i.erfassen(
+            &t,
+            &m,
+            nr,
+            "2026-11-20",
+            "buerobedarf",
+            brutto,
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                // Weeks before the invoice.
+                ("2026-08-20", "-424.83", "Aussteller AB-2", "Abo"),
+                // Two plausible lines of one supplier claim one item.
+                ("2026-08-20", "-141.61", "Aussteller AB-1", "Abo"),
+                ("2026-11-20", "-141.61", "Aussteller AB-1", "Abo"),
+                ("2026-12-01", "-141.61", "Aussteller AB-1", "Abo"),
+                // The amount alone.
+                ("2026-12-01", "-283.22", "Jemand anderes", "Abo"),
+            ],
+        )
+        .await;
+    for x in &u {
+        let a = i
+            .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": x }))
+            .await;
+        assert_eq!(
+            (a["candidates"].as_array().unwrap().len(), a["matches"].as_bool()),
+            (1, Some(false)),
+            "{a}"
+        );
+    }
+    let p = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
+    assert_eq!(p["count"], 0, "{p}");
+    i.ende().await;
+}
+
+/// op-waehrung-021: an invoice of 100.00 USD captured in euro (89.27 at the rate of October) takes
+/// its currency later only when the amounts give the booked euro; then the card payment of 91.50
+/// leaves an exchange difference.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_euro_capture_takes_the_currency_of_its_invoice() {
+    let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("waehrung@example.com", "juristische_person", "ist", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let (_, e) = i
+        .erfassen(
+            &t,
+            &m,
+            "FW-1",
+            "2026-10-15",
+            "software_eu",
+            "89.27",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    let u = i
+        .liefern(&t, &m, &k, &[("2026-11-05", "-91.50", "Aussteller FW-1", "Abo")])
+        .await;
+    let link = json!({ "bank_transaction_id": u[0], "posten": [e["buchung_id"]], "difference": "kursdifferenz" });
+    let (s, r) = i.cmd(&t, &m, "bank_transaction.assign", link.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    assert_eq!(r["next_command"], "buchung.add_currency", "{r}");
+    let add = |amount: &str| json!({ "buchung_id": e["buchung_id"], "currency": "USD", "month": "2026-10", "rows": [{ "netto": amount }] });
+    let (s, r) = i.cmd(&t, &m, "buchung.add_currency", add("102.50")).await;
+    assert_eq!(s, 422, "{r}");
+    i.ok(&t, &m, "buchung.add_currency", add("100.00")).await;
+    let r = i.ok(&t, &m, "bank_transaction.assign", link).await;
+    assert_eq!(r["difference"]["amount"], "2.23", "{r}");
+    assert_eq!(i.posten(&t, &m, &e["buchung_id"]).await["state"], "ausgeglichen");
+    i.ende().await;
+}
+
 /// A Bankumsatz after a booked Beleg settles the Offener Posten and books nothing twice (the bank
 /// Konto equals the statement); a Bankumsatz for a payment recorded by hand is linked to it with
 /// `payment_already_recorded`.

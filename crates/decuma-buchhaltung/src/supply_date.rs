@@ -22,7 +22,34 @@ pub fn month_end(month: &str) -> Option<NaiveDate> {
 /// "Leistungsdatum entspricht Rechnungsdatum" gives the Belegdatum, on an invoice that is no
 /// E-Rechnung only (an E-Rechnung counts with the date of its structured part, Abschnitt 14.5
 /// Abs. 16 Satz 4 UStAE). The day keeps the state of what it rests on.
+///
+/// A printed period gives its last day, per line and for the Beleg, also over a day read beside it
+/// (Nummer 1: the period is recorded, the day is computed from it); one that ends before it begins
+/// gives none.
 pub fn from_reading(f: &mut Felder, e_invoice: bool) {
+    let last = |from: &Option<Feld<NaiveDate>>, to: &Option<Feld<NaiveDate>>| {
+        let to = to.as_ref()?;
+        let from = from.as_ref();
+        (!from.is_some_and(|a| a.wert > to.wert)).then(|| Feld {
+            wert: to.wert,
+            zustand: from.map_or(to.zustand, |a| a.zustand.max(to.zustand)),
+        })
+    };
+    if let Some(d) = last(&f.supply_from, &f.supply_to) {
+        f.leistungsdatum = Some(d);
+    }
+    for z in &mut f.zeilen {
+        if let Some(d) = last(&z.supply_from, &z.supply_to) {
+            z.leistungsdatum = Some(d);
+        }
+    }
+    if f.leistungsdatum.is_none() && !f.zeilen.is_empty() && f.zeilen.iter().all(|z| z.leistungsdatum.is_some()) {
+        f.leistungsdatum = f
+            .zeilen
+            .iter()
+            .filter_map(|z| z.leistungsdatum.clone())
+            .max_by_key(|d| d.wert);
+    }
     if f.leistungsdatum.is_some() {
         return;
     }
@@ -158,6 +185,28 @@ mod tests {
         };
         from_reading(&mut m, false);
         assert_eq!(m.leistungsdatum.map(|x| x.wert), Some(d("2026-03-31")));
+        let mut s = Felder {
+            leistungsdatum: g(d("2026-03-15")),
+            supply_from: g(d("2026-03-15")),
+            supply_to: g(d("2026-04-14")),
+            zeilen: vec![
+                Default::default(),
+                crate::eingang::ZeileFelder {
+                    supply_to: g(d("2026-03-31")),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        from_reading(&mut s, false);
+        assert_eq!(
+            (
+                s.leistungsdatum.map(|x| x.wert),
+                s.zeilen[0].leistungsdatum.clone(),
+                s.zeilen[1].leistungsdatum.clone().map(|x| x.wert)
+            ),
+            (Some(d("2026-04-14")), None, Some(d("2026-03-31")))
+        );
         assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));
     }
 }

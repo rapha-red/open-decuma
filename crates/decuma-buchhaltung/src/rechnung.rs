@@ -619,8 +619,8 @@ fn leistungsort(a: &Ableitung) -> Result<String, Frage> {
     // Stated as no business, or a business outside the EU without its proof (until it is stored).
     let kein_unternehmen = match a.kundenart {
         Some(Kundenart::Unternehmer) => a.sitz == Sitz::Drittland && !a.nachweis,
+        Some(Kundenart::Unbekannt) | None => false,
         Some(_) => true,
-        None => false,
     };
     match (a.service_kind, b2b) {
         (Some(S::Property), _) => match a.performed_in {
@@ -2988,6 +2988,24 @@ pub(crate) async fn ausstellen(ctx: &mut Ctx, p: AusstellenPayload) -> Result<Re
     }
     let brutto = summen(&r.positionen).brutto;
     let u = uebergang(ctx, tag).await?;
+    if kunde.kundenart == Some(Kundenart::Unbekannt)
+        && !r.positionen.iter().all(|p| {
+            partner::unknown_allowed(
+                kunde.sitz,
+                brutto,
+                u.kleinbetrag,
+                &p.kategorie,
+                p.service_kind == Some(ServiceKind::Property),
+            )
+        })
+    {
+        return Err(validation(
+            format!("this invoice depends on whether {} is a business: above the small-amount limit, and for a supply whose tax a business owes or that is taxable only by a waiver, the kind of the Kunde is needed", kunde.name),
+            format!("Für diese Rechnung kommt es darauf an, ob {} Unternehmer ist: Über der Kleinbetragsgrenze und bei einer Leistung, deren Steuer ein Unternehmer schuldet oder die nur durch Verzicht steuerpflichtig ist, braucht es die Kundenart.", kunde.name),
+        )
+        .next("Ask the Kunde and set kundenart to unternehmer or verbraucher (business_partner.update).")
+        .next_de("Frag den Kunden und setze die Kundenart auf Unternehmer oder Verbraucher."));
+    }
     if format == EFormat::Pdf && e_pflicht(&u, &kunde, &r.positionen, tag, brutto, ku) {
         let lage = e_rechnung_lage(&u, tag, datum, true);
         if matches!(lage, ERechnungLage::Umsatzgrenze | ERechnungLage::Pflicht) {

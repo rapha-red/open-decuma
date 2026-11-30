@@ -187,6 +187,16 @@ struct Vorgang {
     leistung_von: Option<NaiveDate>,
     #[serde(default)]
     leistung_bis: Option<NaiveDate>,
+    // Prepaid credits (catalog ustva-rc-guthaben-*): what they are for, the day credited, their
+    // use; and what a person confirmed once per issuer. No input of the product yet.
+    #[serde(default)]
+    guthaben_fuer: Option<String>,
+    #[serde(default)]
+    gutschrift: Option<NaiveDate>,
+    #[serde(default)]
+    verbrauch: Vec<toml::Value>,
+    #[serde(default)]
+    bestaetigt_je_aussteller: Option<String>,
     #[serde(default)]
     rechnungsdatum: Option<NaiveDate>,
     /// The day the Rechnung was received; `false`: no Rechnung is ever issued; a text: not recorded.

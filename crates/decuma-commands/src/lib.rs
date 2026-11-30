@@ -1864,6 +1864,7 @@ impl Executor {
             code: Some(e.code.as_str().into()),
             detail: Some(e.detail(sprache).into()),
             next_step: Some(e.next_step(sprache).into()).filter(|s: &String| !s.is_empty()),
+            handler_ran: true,
             output,
         };
         let p = match res {
@@ -1873,6 +1874,7 @@ impl Executor {
                 code: None,
                 detail: None,
                 next_step: None,
+                handler_ran: true,
                 output: Some(out),
             },
             Err(e) => pruefung(&e, None),

@@ -2341,11 +2341,32 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
         b.buchungen = beleg_ziele(&entwuerfe, b).len();
     }
     let belege_linked = belege.iter().filter(|b| b.buchungen > 0).count();
+    // At the start of the Wirtschaftsjahr the opening values from the annual accounts are the
+    // evidence themselves: the same list a second time would prove nothing.
+    let opening_only = r.art == "jahresbeginn" && stapel.is_empty() && eroeffnung_liste.is_some();
+    if alt.is_none() && !opening_only && (!stapel.is_empty() || eroeffnung_liste.is_some()) {
+        probleme.push(Problem {
+            datei: String::new(),
+            zeile: None,
+            text: sp
+                .pick(
+                    "the balances of the old program at the cut are missing",
+                    "Die Salden des bisherigen Programms zum Stichtag fehlen.",
+                )
+                .into(),
+            naechster_schritt: sp
+                .pick(
+                    "Give the Summen- und Saldenliste at the cut (migration.set_balances, art stichtag).",
+                    "Gib die Summen- und Saldenliste zum Stichtag an.",
+                )
+                .into(),
+        });
+    }
     let bereit = !stapel.is_empty() || eroeffnung_liste.is_some();
     let bereit = bereit
         && rueckfragen.is_empty()
         && probleme.is_empty()
-        && alt.is_some()
+        && (alt.is_some() || opening_only)
         && offene_differenzen == 0
         && meldungen.iter().all(|m| m.antwort.is_some());
     let mut analyse = Analyse {

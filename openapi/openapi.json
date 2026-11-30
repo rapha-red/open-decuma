@@ -6094,6 +6094,35 @@
         ],
         "type": "object"
       },
+      "BankOriginalAmount": {
+        "description": "The original amount of a line (a card payment abroad), evidence for the Abgleich.",
+        "properties": {
+          "amount": {
+            "description": "Without sign.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exchange_rate": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
       "BankUndSteuerSetzen": {
         "additionalProperties": false,
         "description": "Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and\nthe e-mail answers go to.",
@@ -6531,6 +6560,17 @@
               "null"
             ]
           },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BankOriginalAmount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The amount the statement names in the currency the payment was made in."
+          },
           "position": {
             "description": "The line's place in its file.",
             "format": "int32",
@@ -6745,7 +6785,7 @@
         "oneOf": [
           {
             "const": "ausfuehrbar",
-            "description": "It would execute now, for you, without anyone's confirmation.",
+            "description": "You may execute it now without anyone's confirmation; with `handler_ran` it would succeed.",
             "type": "string"
           },
           {
@@ -6826,6 +6866,10 @@
               "null"
             ]
           },
+          "handler_ran": {
+            "description": "Whether the Command itself ran (its dry run, rolled back): false in command.check, which\nchecks permission only.",
+            "type": "boolean"
+          },
           "next_step": {
             "type": [
               "string",
@@ -6840,7 +6884,8 @@
           }
         },
         "required": [
-          "result"
+          "result",
+          "handler_ran"
         ],
         "type": "object"
       },
@@ -7586,6 +7631,17 @@
               "null"
             ]
           },
+          "received_latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceivedLatest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of the day of receipt, when it is not known: the latest provable one."
+          },
           "rechnung_erhalten_am": {
             "default": null,
             "description": "Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and\nEingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the\ncapture, not in the Belegdaten record.",
@@ -7610,6 +7666,13 @@
               "null"
             ]
           },
+          "recipient_ust_idnr": {
+            "description": "Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared\nwith the Mandant's own when the name differs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rows": {
             "default": [],
             "items": {
@@ -7628,6 +7691,21 @@
             ],
             "default": null,
             "description": "The agreed cash discount of the invoice (Zahlungsbedingung)."
+          },
+          "supply_from": {
+            "description": "The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supply_to": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -9883,6 +9961,36 @@
         ],
         "type": "object"
       },
+      "Brands": {
+        "properties": {
+          "brands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "brands"
+        ],
+        "type": "object"
+      },
+      "BrandsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "brands": {
+            "description": "The whole list; an empty one removes every brand.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "brands"
+        ],
+        "type": "object"
+      },
       "BuchPayload": {
         "additionalProperties": false,
         "properties": {
@@ -10941,6 +11049,93 @@
             "type": "string"
           }
         ]
+      },
+      "CurrencyAdd": {
+        "additionalProperties": false,
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217 code of the invoice.",
+            "type": "string"
+          },
+          "month": {
+            "description": "The month whose rate converts the invoice (YYYY-MM), § 16 Abs. 6 UStG.",
+            "type": "string"
+          },
+          "rows": {
+            "description": "One per captured line, in their order.",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "currency",
+          "month",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "CurrencyAdded": {
+        "properties": {
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exchange_rate": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "month": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "currency",
+          "month",
+          "exchange_rate"
+        ],
+        "type": "object"
+      },
+      "CurrencyRow": {
+        "additionalProperties": false,
+        "description": "The amounts of one captured line as the invoice states them in its currency.",
+        "properties": {
+          "netto": {
+            "description": "The Entgelt.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "steuer": {
+            "default": null,
+            "description": "The tax, where the line was captured with tax.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "netto"
+        ],
+        "type": "object"
       },
       "CutSide": {
         "enum": [
@@ -17367,6 +17562,17 @@
               }
             ]
           },
+          "recipient_ust_idnr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number the Beleg prints as the recipient's: its USt-IdNr. (E-Rechnung BT-48, recipient\nblock) or its Steuernummer; never the issuer's."
+          },
           "skonto": {
             "anyOf": [
               {
@@ -17389,6 +17595,17 @@
             ],
             "description": "The Beleg states that the day of the supply is the invoice date (\"Leistungsdatum entspricht\nRechnungsdatum\"); on an invoice that is no E-Rechnung the reading sets the Leistungsdatum to\nthe Belegdatum."
           },
+          "supply_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldNaiveDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period the Beleg prints for the supply (first day and last day, on any page or annex): the\nreading sets the Leistungsdatum to the last day. Not a planned period, and not the month that\nis only the subject of the work."
+          },
           "supply_period": {
             "anyOf": [
               {
@@ -17399,6 +17616,16 @@
               }
             ],
             "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day."
+          },
+          "supply_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldNaiveDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tax_total_euro": {
             "anyOf": [
@@ -25221,6 +25448,11 @@
             "const": "juristische_person_ohne_unternehmen",
             "description": "A juristische Person that is no business (a public authority, a Verein with only its ideal\npurpose): the six-month duty of § 14 Abs. 2 Satz 2 Nr. 2 UStG applies; with a USt-IdNr. of\nanother EU state the place is that of a business (§ 3a Abs. 2 Satz 3 UStG).",
             "type": "string"
+          },
+          {
+            "const": "unbekannt",
+            "description": "Nothing states it (a payment platform names only the person): allowed for a Kunde at home on a\nsmall invoice (`unknown_allowed`); every rule that depends on the kind takes the careful side.",
+            "type": "string"
           }
         ]
       },
@@ -29249,6 +29481,13 @@
             "description": "The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one).",
             "type": "boolean"
           },
+          "brands": {
+            "description": "The Mandant's own brands (mandant.set_brands).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "city": {
             "type": [
               "string",
@@ -29364,6 +29603,7 @@
           "mandantenart",
           "gemeldet",
           "zugang",
+          "brands",
           "persons",
           "betriebe",
           "bilanzbericht",
@@ -35068,6 +35308,29 @@
         ],
         "type": "object"
       },
+      "ReceiptEvidence": {
+        "description": "What shows the recipient's possession. A direct debit or a card charge of the supplier is no\nevidence: the supplier writes its text.",
+        "oneOf": [
+          {
+            "enum": [
+              "email_time",
+              "receipt_stamp",
+              "portal_log"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "own_transfer",
+            "description": "The own transfer that quotes the invoice number; recording it confirms the possession.",
+            "type": "string"
+          },
+          {
+            "const": "own_letter",
+            "description": "An own letter about this invoice.",
+            "type": "string"
+          }
+        ]
+      },
       "ReceiptMethod": {
         "oneOf": [
           {
@@ -35086,6 +35349,34 @@
             "type": "string"
           }
         ]
+      },
+      "ReceivedLatest": {
+        "additionalProperties": false,
+        "description": "The latest provable day an invoice was in possession, with its evidence.",
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/ReceiptEvidence"
+          },
+          "latest_confirmed": {
+            "default": false,
+            "description": "The day itself is not known and several periods of one year are possible: the period of\nthis latest day is confirmed.",
+            "type": "boolean"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "reference": {
+            "description": "Where the evidence is found (the bank line, the e-mail, the stamped page).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "evidence",
+          "reference"
+        ],
+        "type": "object"
       },
       "Rechnung": {
         "properties": {
@@ -38608,6 +38899,31 @@
             ]
           },
           "name": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "original_amount": {
+            "description": "The amount in the currency the payment was made in, its currency and the rate, where the\nstatement names them.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "original_currency": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "original_rate": {
             "format": "uint",
             "minimum": 0,
             "type": [
@@ -42262,6 +42578,17 @@
               "null"
             ]
           },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BankOriginalAmount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The amount the statement names in the currency the payment was made in."
+          },
           "position": {
             "description": "The line's place in its file.",
             "format": "int32",
@@ -44463,6 +44790,16 @@
             "minimum": 0,
             "type": "integer"
           },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BankOriginalAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "position": {
             "description": "Its place in the file.",
             "format": "int32",
@@ -46230,6 +46567,14 @@
             "default": "netto",
             "description": "Whether `amount` of a base line is netto (default) or brutto."
           },
+          "beleg_id": {
+            "description": "Of several Belege of the Buchung the one this base line comes from: the Vorsteuer of its lines\nis then held against that E-Rechnung alone.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "cost_center_id": {
             "default": null,
             "description": "The Kostenstelle of the line.",
@@ -46400,6 +46745,21 @@
               "null"
             ]
           },
+          "supply_from": {
+            "description": "The period of the line's supply; the Leistungsdatum defaults to its last day.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supply_to": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "trip_documented": {
             "default": false,
             "description": "With `vehicle`: the business trip is documented (date, destination, occasion, km).",
@@ -46455,6 +46815,17 @@
               }
             ]
           },
+          "leistungsdatum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldNaiveDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line's own day of the supply, when it differs from the Beleg's."
+          },
           "netto": {
             "anyOf": [
               {
@@ -46479,6 +46850,27 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BelegfeldDecimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supply_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldNaiveDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line's own period of the supply, where the Beleg states an amount of its own for it\n(usage of the past month, the next month's base fee). Several periods under one total are\nnot split: leave them out and ask (`missing_supply_date`)."
+          },
+          "supply_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldNaiveDate"
               },
               {
                 "type": "null"
@@ -52350,7 +52742,7 @@
             "cookie": []
           }
         ],
-        "summary": "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.",
+        "summary": "Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step.",
         "tags": [
           "bank_transaction"
         ],
@@ -54402,6 +54794,103 @@
         }
       }
     },
+    "/v1/commands/buchung.add_currency": {
+      "post": {
+        "operationId": "buchung.add_currency",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/CurrencyAdd"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencyAdded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add the currency, amounts and rate month of an invoice in a foreign currency that was captured in euro, when Entgelt and tax divided by the rate give the booked amounts to the cent (else correct the capture). The payment may then leave an exchange difference (bank_transaction.assign, difference kursdifferenz). Nothing is booked.",
+        "tags": [
+          "buchung"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/buchung.correct": {
       "post": {
         "operationId": "buchung.correct",
@@ -54678,7 +55167,7 @@
             "cookie": []
           }
         ],
-        "summary": "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.",
+        "summary": "Capture a Beleg (what a payload of a read Beleg leaves out comes from its stored Belegdaten; a value that differs from them is a warning read_value_overridden): its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.",
         "tags": [
           "buchung"
         ],
@@ -67832,6 +68321,103 @@
         ],
         "x-decuma": {
           "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/mandant.set_brands": {
+      "post": {
+        "operationId": "mandant.set_brands",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BrandsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Brands"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
           "flag": null,
           "humanOwnerOnly": false,
           "idempotent": true,
@@ -83683,7 +84269,7 @@
             "cookie": []
           }
         ],
-        "summary": "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.",
+        "summary": "Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused. It does not run the Command (handler_ran: false): facts it would refuse, such as a missing date, show only in its dry run (send the Command with dry_run: true).",
         "tags": [
           "command"
         ],

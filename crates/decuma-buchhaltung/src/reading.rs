@@ -315,17 +315,23 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
     if !datum.is_empty() {
         add(FindingCode::DateOutOfRange, datum);
     }
-    let eigen = f
+    let eigener_name = f
         .aussteller
         .as_ref()
-        .is_some_and(|a| c.mandant_names.iter().any(|n| same_name(&a.wert, n)))
-        || f.issuer_ust_idnr.as_ref().is_some_and(|u| {
-            c.mandant_ust_idnr
-                .as_deref()
-                .is_some_and(|m| crate::partner::normalisieren(m) == crate::partner::normalisieren(&u.wert))
-        });
-    if eigen {
-        add(FindingCode::IssuerIsMandant, vec!["aussteller".into()]);
+        .is_some_and(|a| c.mandant_names.iter().any(|n| same_name(&a.wert, n)));
+    let eigene_nummer = f.issuer_ust_idnr.as_ref().is_some_and(|u| {
+        c.mandant_ust_idnr
+            .as_deref()
+            .is_some_and(|m| crate::partner::normalisieren(m) == crate::partner::normalisieren(&u.wert))
+    });
+    if eigener_name || eigene_nummer {
+        // Another issuer's name beside the own number: the number is the doubtful field.
+        let field = if eigener_name || f.aussteller.is_none() {
+            "aussteller"
+        } else {
+            "issuer_ust_idnr"
+        };
+        add(FindingCode::IssuerIsMandant, vec![field.into()]);
     } else if let Some(a) = &f.aussteller
         && !c.known_issuers.iter().any(|n| same_name(&a.wert, n))
     {
@@ -373,15 +379,41 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
     out
 }
 
+/// The gross total of a Beleg in euro: a foreign currency at the rate that holds for its Vorsteuer
+/// (the month of the supply, § 16 Abs. 6 Satz 1 UStG); none without a published rate.
+pub(crate) async fn total_in_euro(ctx: &mut Ctx, f: &Felder) -> Result<Option<Betrag>, Error> {
+    let Some(total) = f.brutto_gesamt() else {
+        return Ok(None);
+    };
+    let Some(w) = f
+        .waehrung
+        .as_ref()
+        .map(|w| w.wert.trim().to_uppercase())
+        .filter(|w| w != "EUR")
+    else {
+        return Ok(Some(total));
+    };
+    let Some(supply) = f.leistungsdatum.as_ref().map(|d| d.wert) else {
+        return Ok(None);
+    };
+    Ok(crate::waehrung::finden(ctx, &w, crate::ausgaben::monat(supply))
+        .await?
+        .map(|k| crate::ausgaben::umrechnen(total, k.kurs)))
+}
+
 /// Sets the kind of a read invoice from its total (§ 33 Satz 1 UStDV, "nicht übersteigt"): up to
 /// `limit` a `rechnung` is a `kleinbetragsrechnung`, above it a `kleinbetragsrechnung` is a
 /// `rechnung`; the other kinds stay. A Kleinbetragsrechnung needs a rate on every line
 /// (§ 33 Satz 1 Nr. 4 UStDV; not for § 13b, § 33 Satz 3 UStDV: a line without tax stays a
-/// `rechnung`). True when it changed the kind.
-pub fn kind_by_total(f: &mut Felder, limit: Betrag) -> bool {
-    let Some(total) = f.brutto_gesamt() else {
+/// `rechnung`). `total` is in euro, none when no rate converts it; `undecided`: whether § 13b UStG
+/// applies is open (issuer abroad or of unknown seat). Either way it is no Kleinbetragsrechnung
+/// (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Kleinbetragsrechnung und Fahrausweis":
+/// first the kind of supply, then the amount; catalog re-eingang-036). True when it changed the kind.
+pub fn kind_by_total(f: &mut Felder, limit: Betrag, total: Option<Betrag>, undecided: bool) -> bool {
+    if f.brutto_gesamt().is_none() {
         return false;
-    };
+    }
+    let small = total.is_some_and(|t| t <= limit) && !undecided;
     let mit_satz = !f.zeilen.is_empty()
         && f.zeilen
             .iter()
@@ -390,8 +422,8 @@ pub fn kind_by_total(f: &mut Felder, limit: Betrag) -> bool {
         return false;
     };
     let neu = match art.wert {
-        Belegart::Rechnung if total <= limit && mit_satz => Belegart::Kleinbetragsrechnung,
-        Belegart::Kleinbetragsrechnung if total > limit => Belegart::Rechnung,
+        Belegart::Rechnung if small && mit_satz => Belegart::Kleinbetragsrechnung,
+        Belegart::Kleinbetragsrechnung if !small => Belegart::Rechnung,
         _ => return false,
     };
     art.wert = neu;
@@ -811,6 +843,9 @@ async fn structured_tax(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<StructuredT
 /// E-Rechnungen it cites shows, whoever sends it (re-lesen-016); less is allowed, never raised. An
 /// invoice in a foreign currency is compared in euro with the rate of the capture `erfassung` (the
 /// month of the supply, of an earlier payment; re-lesen-018); without a rate nothing is booked.
+/// Several Belege: no ceiling when another invoice among them is no E-Rechnung (it caps nothing, kb
+/// hinweise-beim-lesen-eines-belegs.md, "Bildteil", Geltungsbereich); lines of buchung.post that
+/// name their Beleg are held against it alone (journal::manuell).
 pub(crate) async fn vorsteuer_ceiling(
     ctx: &mut Ctx,
     belege: &[Uuid],
@@ -818,6 +853,9 @@ pub(crate) async fn vorsteuer_ceiling(
     vorsteuer: Betrag,
 ) -> Result<(), Error> {
     if vorsteuer <= Betrag::ZERO {
+        return Ok(());
+    }
+    if belege.len() > 1 && other_invoice(ctx, belege).await? {
         return Ok(());
     }
     let (mut ceiling, mut most) = (Betrag::ZERO, Betrag::ZERO);
@@ -850,6 +888,51 @@ pub(crate) async fn vorsteuer_ceiling(
         return Ok(());
     }
     Err(ceiling_exceeded(vorsteuer, ceiling, None))
+}
+
+/// Whether one of the Belege is an invoice that is no E-Rechnung: its data say so (an invoice, a
+/// Kleinbetragsrechnung, a Fahrausweis, a contract, a Bewirtung receipt), or it is the contract of a
+/// recurring expense. A copy of one of the E-Rechnungen (same number) is not, nor an unread file: a
+/// file that nobody read as an invoice lifts no ceiling.
+async fn other_invoice(ctx: &mut Ctx, belege: &[Uuid]) -> Result<bool, Error> {
+    let mut numbers = vec![];
+    let mut others = vec![];
+    for b in belege {
+        let f = crate::eingang::verlauf(ctx, *b)
+            .await?
+            .into_iter()
+            .next()
+            .map(|d| d.felder);
+        let number = f
+            .as_ref()
+            .and_then(|f| f.rechnungsnummer.as_ref())
+            .map(|n| n.wert.trim().to_lowercase());
+        if structured_tax(ctx, *b).await?.is_some() {
+            numbers.extend(number);
+            continue;
+        }
+        let contract: bool = sqlx::query_scalar(
+            "select exists(select 1 from fixkosten where vertrag_beleg_id = $1)
+                and not exists(select 1 from beleg where id = $1 and eigenbeleg is not null)",
+        )
+        .bind(b)
+        .fetch_one(ctx.db())
+        .await?;
+        let invoice = matches!(
+            f.and_then(|f| f.belegart).map(|b| b.wert),
+            Some(
+                Belegart::Rechnung
+                    | Belegart::Kleinbetragsrechnung
+                    | Belegart::Fahrausweis
+                    | Belegart::Vertrag
+                    | Belegart::BewirtungBeleg
+            )
+        );
+        if invoice || contract {
+            others.push(number);
+        }
+    }
+    Ok(others.iter().any(|n| n.as_ref().is_none_or(|n| !numbers.contains(n))))
 }
 
 /// The first day of the month whose rate converts the invoice (ausgaben::kursmonat): as captured,
@@ -1686,8 +1769,8 @@ pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
     }
     Some(Choices {
         question: (
-            "The invoice names no time of the supply. How do you want to book it?",
-            "Die Rechnung nennt keinen Zeitpunkt der Leistung. Wie willst du sie buchen?",
+            "No time of the supply was found on the pages of the invoice. How do you want to book it?",
+            "Auf den Seiten der Rechnung wurde kein Zeitpunkt der Leistung gefunden. Wie willst du sie buchen?",
         ),
         choices: vec![
             choice(DEDUCT, "Deduct the Vorsteuer", "Vorsteuer abziehen", vec![tag]),
@@ -1892,6 +1975,119 @@ pub(crate) async fn open_question(
     )
     .await?;
     Ok(id)
+}
+
+/// The question for the time of a supply whose tax the recipient owes and whose Beleg names none
+/// (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt"; catalog
+/// ustva-rc-ohne-zeitpunkt-001, -003): an open fact, no defect of the invoice, so nobody waits for a
+/// correction. Each answer is a day, the proposal holds only once confirmed; a payment before that
+/// day then moves the paid part into its period by the Abgleich.
+// ponytail: asked per Beleg; the answer remembered per issuer comes with the rules of P3.
+pub fn recipient_owed_day_choices(belegdatum: Option<NaiveDate>) -> Vec<Choice> {
+    let day = |proposal: Option<NaiveDate>| {
+        vec![ChoiceInput {
+            field: "leistungsdatum".into(),
+            input: ChoiceInputKind::Date,
+            proposal: proposal.map(|d| d.to_string()),
+            options: vec![],
+        }]
+    };
+    vec![
+        choice(
+            "supplied_in_invoice_month",
+            "Supplied in the month of the invoice",
+            "Im Monat der Rechnung erbracht",
+            day(belegdatum),
+        ),
+        choice(
+            "section",
+            "A past, running or future period: its last day",
+            "Ein abgelaufener, laufender oder künftiger Zeitraum: sein letzter Tag",
+            day(None),
+        ),
+        choice("one_day", "Supplied on one day", "An einem Tag erbracht", day(None)),
+    ]
+}
+
+/// Whether the recipient may owe the tax of a Beleg: no German tax shown and an issuer abroad, or a
+/// line with a Kategorie whose key says so.
+pub(crate) async fn recipient_may_owe(ctx: &mut Ctx, f: &Felder) -> Result<bool, Error> {
+    use crate::kategorie_vorschlag::Seat;
+    if crate::supply_date::vorsteuer_possible(f, false) || f.zeilen.is_empty() {
+        return Ok(false);
+    }
+    if matches!(
+        crate::kategorie_vorschlag::issuer_seat(ctx, f).await?,
+        Seat::Eu | Seat::Abroad | Seat::NorthernIreland
+    ) {
+        return Ok(true);
+    }
+    let tag = crate::rechnungspruefung::pruef_tag(f, ctx.heute());
+    let (Ok((_, kategorien)), Ok((_, keys))) = (
+        crate::regeln::kategorien(ctx, tag).await,
+        crate::regeln::schluessel(ctx, tag).await,
+    ) else {
+        return Ok(false);
+    };
+    Ok(f.zeilen
+        .iter()
+        .filter_map(|z| z.kategorie.as_ref())
+        .filter_map(|k| kategorien.iter().find(|x| x.schluessel == k.wert))
+        .flat_map(|k| k.steuerschluessel.values())
+        .any(|k| keys.iter().any(|r| &r.schluessel == k && empfaenger(r))))
+}
+
+/// Opens that question.
+pub(crate) async fn ask_recipient_owed_day(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Felder) -> Result<(), Error> {
+    let c = recipient_owed_day_choices(f.belegdatum.as_ref().map(|d| d.wert));
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!("No time of the supply was found on the pages. When was the service performed?");
+    bezug["frage_de"] =
+        json!("Auf den Seiten wurde kein Leistungszeitpunkt gefunden. Wann wurde die Leistung erbracht?");
+    bezug["beleg_id"] = json!(beleg);
+    bezug["question_kind"] = json!(QuestionKind::MissingSupplyDate);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
+/// Asks for the day of the supply of the case's Beleg when its data name none and Vorsteuer can
+/// arise from it; true when it asked.
+pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
+    let beleg: Option<Uuid> =
+        sqlx::query_scalar("select id from beleg where vorgang_id = $1 and eigenbeleg is null order by nummer limit 1")
+            .bind(vorgang)
+            .fetch_optional(ctx.db())
+            .await?;
+    let Some(beleg) = beleg else { return Ok(false) };
+    let Some(f) = crate::eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .next()
+        .map(|d| d.felder)
+    else {
+        return Ok(false);
+    };
+    let tag = crate::rechnungspruefung::pruef_tag(&f, ctx.heute());
+    let ku = crate::regeln::status(ctx, tag).await.is_ok_and(|s| s.kleinunternehmer);
+    if f.leistungsdatum.is_some()
+        || f.belegdatum.is_none()
+        || !crate::supply_date::vorsteuer_possible(&f, ku)
+        || crate::rechnungsbesitz::supply_confirmed(ctx, beleg).await?.is_some()
+    {
+        return Ok(false);
+    }
+    let q = ReadingQuestion {
+        kind: QuestionKind::MissingSupplyDate,
+        field: None,
+        free_text: false,
+        options: vec![],
+        proposed: None,
+        flags: vec![],
+    };
+    crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
+    open_question(ctx, vorgang, beleg, &q, &f).await?;
+    Ok(true)
 }
 
 /// Opens the Rückfrage "Ist das ein Beleg?" after the reading found none.

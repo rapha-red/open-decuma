@@ -319,6 +319,16 @@ pub struct ZeileFelder {
     pub steuer: Option<Feld<Betrag>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<Feld<Betrag>>,
+    /// The line's own day of the supply, when it differs from the Beleg's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leistungsdatum: Option<Feld<NaiveDate>>,
+    /// The line's own period of the supply, where the Beleg states an amount of its own for it
+    /// (usage of the past month, the next month's base fee). Several periods under one total are
+    /// not split: leave them out and ask (`missing_supply_date`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_from: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_to: Option<Feld<NaiveDate>>,
 }
 
 /// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
@@ -349,6 +359,13 @@ pub struct Felder {
     pub belegdatum: Option<Feld<NaiveDate>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<Feld<NaiveDate>>,
+    /// The period the Beleg prints for the supply (first day and last day, on any page or annex): the
+    /// reading sets the Leistungsdatum to the last day. Not a planned period, and not the month that
+    /// is only the subject of the work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_from: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_to: Option<Feld<NaiveDate>>,
     /// The time of the supply as the Beleg names it when it names only the calendar month
     /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,6 +401,10 @@ pub struct Felder {
     /// the issuer's USt-IdNr. (§ 27a UStG), normalised.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_ust_idnr: Option<Feld<String>>,
+    /// The number the Beleg prints as the recipient's: its USt-IdNr. (E-Rechnung BT-48, recipient
+    /// block) or its Steuernummer; never the issuer's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipient_ust_idnr: Option<Feld<String>>,
     /// the recipient's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger: Option<Feld<String>>,
@@ -418,6 +439,7 @@ impl Felder {
             || z(self.leistungsdatum.as_ref().map(|f| f.zustand))
             || z(self.rechnungsnummer.as_ref().map(|f| f.zustand))
             || z(self.brutto.as_ref().map(|f| f.zustand))
+            || z(self.recipient_ust_idnr.as_ref().map(|f| f.zustand))
             || self
                 .lohnsteuerbescheinigung
                 .values()
@@ -715,6 +737,50 @@ pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     Ok(())
 }
 
+/// The open questions of a case a capture just booked: those the capture
+/// answered (the Kategorie, a value of the reading it stated, a recipient that asks nothing any
+/// more) are withdrawn; any other stays open and is named.
+pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+    use crate::reading::QuestionKind as Q;
+    let answered: Vec<String> = [
+        Q::SupplyDate,
+        Q::TaxAmount,
+        Q::Category,
+        Q::MissingSupplyDate,
+        Q::DocumentKind,
+    ]
+    .iter()
+    .filter_map(|q| json!(q).as_str().map(String::from))
+    .collect();
+    sqlx::query(
+        "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
+         where vorgang_id = $1 and zustand = 'offen'
+           and (art in ('kategorie_waehlen', $3) or (art = $4 and bezug->>'question_kind' = any($5)))",
+    )
+    .bind(vorgang)
+    .bind(ctx.now)
+    .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
+    .bind(crate::reading::QUESTION)
+    .bind(&answered)
+    .execute(ctx.db())
+    .await?;
+    let open: Vec<String> = sqlx::query_scalar(
+        "select distinct art from rueckfrage where vorgang_id = $1 and zustand = 'offen' order by art",
+    )
+    .bind(vorgang)
+    .fetch_all(ctx.db())
+    .await?;
+    if !open.is_empty() {
+        let open = open.join(", ");
+        ctx.warn(
+            "open_questions_on_booked_case",
+            &format!("The case is booked; these questions stay open: {open}. Answer or withdraw them (question.answer, question.withdraw)."),
+            &format!("Der Vorgang ist gebucht; diese Fragen bleiben offen: {open}. Beantworte sie oder zieh sie zurück."),
+        );
+    }
+    Ok(())
+}
+
 // ---------- Einlieferung ----------
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -988,6 +1054,8 @@ async fn struktur_abschliessen(
     mut felder: Felder,
 ) -> Result<(), Error> {
     ust_idnr_trennen(ctx, &mut felder).await?;
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
     belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
     if let Some(v) = vorgang {
@@ -1161,11 +1229,20 @@ pub(crate) async fn mit_port_lesen(
         return Ok(None);
     };
     ust_idnr_trennen(ctx, &mut felder).await?;
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     crate::supply_date::from_reading(&mut felder, false);
     let grenze =
         crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
             .await?;
-    if crate::reading::kind_by_total(&mut felder, grenze) {
+    let total = crate::reading::total_in_euro(ctx, &felder).await?;
+    let undecided = crate::kategorie_vorschlag::eu_issuer(ctx, &felder).await?
+        || (!crate::supply_date::vorsteuer_possible(&felder, false)
+            && !matches!(
+                crate::kategorie_vorschlag::issuer_seat(ctx, &felder).await?,
+                crate::kategorie_vorschlag::Seat::Domestic | crate::kategorie_vorschlag::Seat::Unknown
+            ));
+    if crate::reading::kind_by_total(&mut felder, grenze, total, undecided) {
         let (en, de) = crate::reading::FindingCode::KindByTotal.text();
         ctx.warn("kind_by_total", en, de);
     }
@@ -1177,31 +1254,43 @@ pub(crate) async fn mit_port_lesen(
             .await
             .is_ok_and(|s| s.kleinunternehmer);
         let ohne_vorsteuer = !crate::supply_date::vorsteuer_possible(&felder, ku);
+        let recipient_owed_day = ohne_vorsteuer
+            && !kein_vorschlag
+            && matches!(
+                &outcome,
+                O::Filled
+                    | O::Flagged { .. }
+                    | O::Question(crate::reading::ReadingQuestion {
+                        kind: crate::reading::QuestionKind::MissingSupplyDate
+                            | crate::reading::QuestionKind::SupplyDate,
+                        ..
+                    })
+            )
+            && felder.leistungsdatum.is_none()
+            && crate::reading::recipient_may_owe(ctx, &felder).await?;
+        let gesperrt = if recipient_owed_day {
+            [gesperrt, vec![crate::reading::QUESTION.into()]].concat()
+        } else {
+            gesperrt
+        };
         match &outcome {
             O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
-                // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
-                // books it the way the answer says.
-                let held = [gesperrt, vec!["other_recipient".into()]].concat();
-                abschliessen(ctx, beleg, v, &felder, held, kein_vorschlag, &flags).await?;
-                let wer = felder.empfaenger.as_ref().map(|x| x.wert.clone());
-                let (frage_de, frage_en) = match &wer {
-                    Some(w) => (
-                        format!("Die Rechnung nennt „{w}“ als Empfänger, nicht dich. Was trifft zu?"),
-                        format!("The invoice names \"{w}\" as recipient, not you. Which applies?"),
-                    ),
-                    None => {
-                        let (en, de) = crate::reading::question_text(q.kind);
-                        (de.to_string(), en.to_string())
+                let name = felder.empfaenger.as_ref().map(|x| x.wert.clone());
+                let mut abroad = crate::rechnungspruefung::ausland_moeglich(&felder);
+                abroad = abroad || flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis);
+                let ask =
+                    crate::rechnungspruefung::recipient_ask(&felder, total, grenze, ku, abroad, name.as_deref(), &own);
+                match ask {
+                    // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
+                    // books it the way the answer says.
+                    crate::rechnungspruefung::RecipientAsk::Ask(q) => {
+                        let held = [gesperrt, vec!["other_recipient".into()]].concat();
+                        abschliessen(ctx, beleg, v, &felder, held, kein_vorschlag, &flags).await?;
+                        crate::rechnungspruefung::open_recipient_question(ctx, v, Some(beleg), name.as_deref(), q)
+                            .await?;
                     }
-                };
-                rueckfrage_anlegen(
-                    ctx,
-                    v,
-                    crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE,
-                    &crate::rechnungspruefung::EmpfaengerAntwort::CODES,
-                    json!({ "frage_de": frage_de, "frage_en": frage_en, "empfaenger": wer, "beleg_id": beleg }),
-                )
-                .await?;
+                    _ => abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &flags).await?,
+                }
             }
             // No Vorsteuer can arise from the Beleg: its day of the supply decides no period of the
             // Voranmeldung, so it is not asked (kb belegfunktion-und-aufbewahrung.md, "Tag der
@@ -1226,6 +1315,9 @@ pub(crate) async fn mit_port_lesen(
                     gutschrift_fragen(ctx, v, beleg, &felder).await?;
                 }
             }
+        }
+        if recipient_owed_day {
+            crate::reading::ask_recipient_owed_day(ctx, v, beleg, &felder).await?;
         }
     }
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
@@ -1720,7 +1812,9 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 brutto: z.brutto.as_ref().map(|x| x.wert),
                 steuerschluessel: None,
                 kostenstelle_id: None,
-                leistungsdatum: None,
+                leistungsdatum: z.leistungsdatum.as_ref().map(|x| x.wert),
+                supply_from: z.supply_from.as_ref().map(|x| x.wert),
+                supply_to: z.supply_to.as_ref().map(|x| x.wert),
                 mitbenutzung: None,
                 wirtschaftsgut: None,
                 ..Default::default()
@@ -1752,15 +1846,20 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 belegart: f.belegart.as_ref().map(|x| x.wert),
                 aussteller: f.aussteller.as_ref().map(|x| x.wert.clone()),
                 belegdatum: f.belegdatum.as_ref().map(|x| x.wert),
-                leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert),
+                // A section over the turn of the year: its day is derived, or asked, at the capture.
+                leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
+                supply_from: f.supply_from.as_ref().map(|x| x.wert),
+                supply_to: f.supply_to.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
+                received_latest: None,
                 brutto: f.brutto.as_ref().map(|x| x.wert),
                 waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
                 skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
                 aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
                 aussteller_steuernummer: f.aussteller_steuernummer.as_ref().map(|x| x.wert.clone()),
                 issuer_ust_idnr: f.issuer_ust_idnr.as_ref().map(|x| x.wert.clone()),
+                recipient_ust_idnr: f.recipient_ust_idnr.as_ref().map(|x| x.wert.clone()),
                 empfaenger: f.empfaenger.as_ref().map(|x| x.wert.clone()),
                 empfaenger_anschrift: f.empfaenger_anschrift.as_ref().map(|x| x.wert.clone()),
                 leistung: f.leistung.as_ref().map(|x| x.wert.clone()),
@@ -1780,6 +1879,11 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             prepaid_period: None,
         },
     })
+}
+
+fn over_the_year(f: &Felder) -> bool {
+    use chrono::Datelike;
+    matches!((&f.supply_from, &f.supply_to), (Some(a), Some(b)) if a.wert.year() != b.wert.year())
 }
 
 /// A kind of Beleg the reading proposes no Buchung for: a Mahnung is no invoice and no new
@@ -1997,7 +2101,7 @@ type VorgangRow = (
 
 impl Felder {
     /// The gross amount: as read for the whole Beleg, else the sum of its lines.
-    pub(crate) fn brutto_gesamt(&self) -> Option<Betrag> {
+    pub fn brutto_gesamt(&self) -> Option<Betrag> {
         self.brutto.as_ref().map(|b| b.wert).or_else(|| {
             let z: Vec<Betrag> = self
                 .zeilen
@@ -2484,6 +2588,7 @@ pub struct AntwortVorschlag {
 fn antwort_text(code: &str, s: Sprache) -> String {
     match code {
         "derselbe" => s.pick("Yes, the same Beleg", "Ja, derselbe Beleg"),
+        "for_us" => s.pick("Yes, it was for us", "Ja, es war für uns"),
         "konto_neu" => s.pick("The account is new", "Das Konto ist neu"),
         "jahr_ab_beginn" => s.pick(
             "I record the year from its start (opening values from the Schlussbilanz, then every statement since January)",
@@ -3754,7 +3859,18 @@ impl Command for RueckfrageBeantworten {
                 .bind(vorgang)
                 .fetch_one(ctx.db())
                 .await?;
-            if let Some(v) = vorschlag.and_then(|v| serde_json::from_value::<Vorschlag>(v).ok()) {
+            let recipient_settled = art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE
+                && crate::rechnungspruefung::EmpfaengerAntwort::aus(&p.antwort).is_some_and(|a| {
+                    crate::rechnungspruefung::empfaenger_wirkung(a)
+                        == crate::rechnungspruefung::EmpfaengerWirkung::MitVorsteuer
+                });
+            // The recipient's question does not hide that the day of the supply is missing (re-eingang-037
+            // Nr. 9): it is asked next, and nothing is booked before.
+            let day_asked = recipient_settled && crate::reading::ask_missing_day(ctx, vorgang).await?;
+            if let Some(v) = vorschlag
+                .filter(|_| !day_asked)
+                .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
+            {
                 let mut e = v.erfassung;
                 e.vorgang_id = Some(vorgang);
                 // The answer whether the open own Anzahlungen belong to this supplier's invoice.

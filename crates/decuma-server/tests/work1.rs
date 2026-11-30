@@ -1425,7 +1425,7 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
             &t,
             &m,
             "question.answer",
-            json!({ "question_id": v2["questions"][0]["question_id"], "answer": "wir_sind_gemeint" }),
+            json!({ "question_id": v2["questions"][0]["question_id"], "answer": "for_us" }),
         )
         .await;
     assert!(a["buchung_id"].is_null(), "{a}");
@@ -1642,6 +1642,82 @@ async fn the_structured_part_of_an_e_rechnung_caps_the_vorsteuer() {
     i.ende().await;
 }
 
+/// The ceiling over several Belege (kb hinweise-beim-lesen-eines-belegs.md, "Bildteil": only for an
+/// E-Rechnung, 209.00 tax each): an invoice that is no E-Rechnung beside one lifts it; a document
+/// that is no invoice, or a copy of the E-Rechnung, does not; lines naming their Beleg are held
+/// against that one.
+#[tokio::test]
+async fn the_ceiling_over_several_belege() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("deckel-mehrere@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let e_rechnung = async |nr: &str| {
+        let xml = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+        ))
+        .unwrap()
+        .replace("2026-11-24", "2026-03-24")
+        .replace("2026-11-20", "2026-03-20")
+        .replace("2026-12-08", "2026-04-08")
+        .replace("RE-2026-0100", nr);
+        let d = i
+            .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(xml) }))
+            .await;
+        i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await["beleg_id"].clone()
+    };
+    let andere = async |n: &str, art: &str| {
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        let felder = json!({ "belegart": f(art), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-24"),
+            "leistungsdatum": f("2026-03-20"), "rechnungsnummer": f(n), "brutto": f("119.00"), "leistung": f("Papier"),
+            "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] });
+        i.beleg_mit(&t, &m, n, felder, json!({ "outcome": "filled" })).await["beleg_id"].clone()
+    };
+    // Base lines (amount, the Beleg they name); the tax is computed.
+    let post = async |belege: &[&Value], basis: &[(&str, Option<&Value>)]| {
+        let mut brutto = rust_decimal::Decimal::ZERO;
+        let mut rows = vec![];
+        for (netto, b) in basis {
+            let n: rust_decimal::Decimal = netto.parse().unwrap();
+            let steuer = (n * rust_decimal::Decimal::new(19, 2)).round_dp(2);
+            brutto += n + steuer;
+            let mut z = json!({ "konto": "6815", "side": "debit", "amount": netto, "steuerschluessel": "VST_19", "steuer": steuer.to_string() });
+            if let Some(b) = b {
+                z["beleg_id"] = (*b).clone();
+            }
+            rows.push(z);
+        }
+        rows.push(json!({ "konto": "3300", "side": "credit", "amount": brutto.to_string() }));
+        i.cmd(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-03-31", "text": "Sammelbuchung", "leistungsdatum": "2026-03-20",
+            "rechnung_erhalten_am": "2026-03-25", "belege": belege, "rows": rows }),
+        )
+        .await
+    };
+    let abgelehnt = |(s, r): (u16, Value)| {
+        assert_eq!(s, 422, "{r}");
+        assert!(r["detail"].as_str().unwrap().contains("strukturierte Teil"), "{r}");
+    };
+    let (e1, e2) = (e_rechnung("ER-1").await, e_rechnung("ER-2").await);
+    let (auszug, kopie) = (andere("KA-1", "kontoauszug").await, andere("ER-1", "rechnung").await);
+    // 1,200.00 net is 228.00 Vorsteuer, above 209.00: no other invoice lifts the ceiling.
+    abgelehnt(post(&[&e1, &auszug], &[("1200.00", None)]).await);
+    abgelehnt(post(&[&e1, &kopie], &[("1200.00", None)]).await);
+    // Two E-Rechnungen: 228.00 and 171.00 stay below 418.00 together, the first above its own 209.00.
+    abgelehnt(post(&[&e1, &e2], &[("1200.00", Some(&e1)), ("900.00", Some(&e2))]).await);
+    let (s, r) = post(&[&e1, &e2], &[("1100.00", Some(&e1)), ("1100.00", Some(&e2))]).await;
+    assert_eq!(s, 200, "{r}");
+    // An E-Rechnung and an invoice on paper: 209.00 + 19.00; the line of the E-Rechnung stays capped.
+    let (e3, papier) = (e_rechnung("ER-3").await, andere("PA-1", "rechnung").await);
+    abgelehnt(post(&[&e3, &papier], &[("1200.00", Some(&e3)), ("100.00", Some(&papier))]).await);
+    let (s, r) = post(&[&e3, &papier], &[("1100.00", None), ("100.00", None)]).await;
+    assert_eq!(s, 200, "{r}");
+    i.ende().await;
+}
+
 /// re-lesen-018: an E-Rechnung in Swiss francs (209,00 CHF tax, 225,17 Euro at the rate of October)
 /// whose tax total in euro (BT-111) is 224,00: the capture of 209,00 CHF is refused, 224,00 Euro is
 /// booked; a supply in a month without a rate is checked in francs, waits for the rate when captured
@@ -1660,6 +1736,7 @@ async fn the_ceiling_of_an_e_rechnung_in_a_foreign_currency() {
         .unwrap()
         .replace("2026-11-20", leistung)
         .replace("RE-2026-0100", nr)
+        .replace("Beispiel Handel GmbH", "Muster GmbH")
         .replace("EUR", "CHF");
         if let Some(b) = bt111 {
             xml = xml

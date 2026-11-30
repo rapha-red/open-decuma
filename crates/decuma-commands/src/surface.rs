@@ -172,7 +172,7 @@ pub struct PruefenPayload {
 #[schemars(rename = "BefehlPruefenErgebnis")]
 #[serde(rename_all = "snake_case")]
 pub enum Ergebnis {
-    /// It would execute now, for you, without anyone's confirmation.
+    /// You may execute it now without anyone's confirmation; with `handler_ran` it would succeed.
     Ausfuehrbar,
     /// A human must confirm or give it; executing it would answer `needs_human`.
     BrauchtMenschen,
@@ -190,6 +190,9 @@ pub struct Pruefung {
     pub code: Option<String>,
     pub detail: Option<String>,
     pub next_step: Option<String>,
+    /// Whether the Command itself ran (its dry run, rolled back): false in command.check, which
+    /// checks permission only.
+    pub handler_ran: bool,
     /// Only in the dry run of a Command (`dry_run: true`): what its handler returned, with its
     /// `warnings`, in a transaction rolled back after it; absent when it was refused or needs a
     /// person.
@@ -206,7 +209,7 @@ pub struct BefehlPruefen;
 
 impl Command for BefehlPruefen {
     const NAME: &'static str = "command.check";
-    const DESCRIPTION: &'static str = "Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it.";
+    const DESCRIPTION: &'static str = "Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused. It does not run the Command (handler_ran: false): facts it would refuse, such as a missing date, show only in its dry run (send the Command with dry_run: true).";
     const KIND: Kind = Kind::Query;
     type Payload = PruefenPayload;
     type Output = Pruefung;
@@ -280,6 +283,7 @@ impl Command for BefehlPruefen {
                 code: None,
                 detail: None,
                 next_step: None,
+                handler_ran: false,
                 output: None,
             },
             Err(e) => Pruefung {
@@ -292,6 +296,7 @@ impl Command for BefehlPruefen {
                 code: Some(e.code.as_str().into()),
                 detail: Some(e.detail(sprache).into()),
                 next_step: Some(e.next_step(sprache).into()).filter(|s: &String| !s.is_empty()),
+                handler_ran: false,
                 output: None,
             },
         })

@@ -29,21 +29,17 @@ pub enum OhneKursmonat {
     /// Own revenue under Istversteuerung: the month of receipt decides (§ 16 Abs. 6 Satz 2 UStG),
     /// and the capture does not know it yet.
     IstOhneVereinnahmung,
-    /// Tax the recipient owes (§ 13b) under Istversteuerung: which sentence of § 16 Abs. 6 applies
-    /// is an open question of the kb.
-    IstEmpfaengerSchuldet,
 }
 
 /// The month whose BMF rate converts a Beleg (§ 16 Abs. 6 Satz 1 and 2 UStG; Abschnitt 13.5
 /// Abs. 7 UStAE).
 /// - `einnahme` with `ist`: the month of receipt (`zahlung`), else not decidable.
 /// - paid before the performance (`zahlung` before `leistung`): the month of the payment.
-/// - `ist` and the recipient owes the tax: not decidable.
-/// - otherwise the month of the performance.
+/// - otherwise the month of the performance, also for tax the recipient owes: § 16 Abs. 6 Satz 2
+///   speaks of the supplier's Istversteuerung only (catalog op-waehrung-007, -019, -020).
 pub fn kursmonat(
     einnahme: bool,
     ist: bool,
-    empfaenger_schuldet: bool,
     leistung: NaiveDate,
     zahlung: Option<NaiveDate>,
 ) -> Result<NaiveDate, OhneKursmonat> {
@@ -52,9 +48,6 @@ pub fn kursmonat(
     }
     if let Some(z) = zahlung.filter(|z| *z < leistung) {
         return Ok(monat(z));
-    }
-    if ist && empfaenger_schuldet {
-        return Err(OhneKursmonat::IstEmpfaengerSchuldet);
     }
     Ok(monat(leistung))
 }
@@ -324,16 +317,13 @@ mod tests {
     #[test]
     fn rechnet_um_und_waehlt_den_monat() {
         assert_eq!(umrechnen(b("100.00"), b("1.1202")), b("89.27"));
+        assert_eq!(kursmonat(false, false, d("2026-10-15"), None), Ok(d("2026-10-01")));
         assert_eq!(
-            kursmonat(false, false, true, d("2026-10-15"), None),
-            Ok(d("2026-10-01"))
-        );
-        assert_eq!(
-            kursmonat(false, false, true, d("2026-10-15"), Some(d("2026-09-20"))),
+            kursmonat(false, false, d("2026-10-15"), Some(d("2026-09-20"))),
             Ok(d("2026-09-01"))
         );
         assert_eq!(
-            kursmonat(true, true, false, d("2026-06-15"), None),
+            kursmonat(true, true, d("2026-06-15"), None),
             Err(OhneKursmonat::IstOhneVereinnahmung)
         );
     }

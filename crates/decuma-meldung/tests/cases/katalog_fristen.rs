@@ -520,6 +520,41 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             },
         );
     }
+    if id == "op-waehrung-021" {
+        // The currency added later to a euro capture (buchung.add_currency), then the difference.
+        let charged = b(g, "belastung_eur")?;
+        for x in g.get("posten")?.as_array()? {
+            let n = x.get("nr")?.as_integer()?;
+            let y = e?
+                .get("ergebnis")?
+                .as_array()?
+                .iter()
+                .find(|y| y.get("nr").and_then(Value::as_integer) == Some(n))?;
+            let booked = b(x, "gebucht_eur")?;
+            let mut invoice = s(x, "rechnung")?.split(' ');
+            let amount: decuma_core::Betrag = invoice.next()?.parse().ok()?;
+            let rate = b(x, "kurs");
+            let fits = invoice.next() != Some("EUR")
+                && decuma_buchhaltung::waehrung::gives_booked(
+                    decuma_buchhaltung::waehrung::CurrencyRow {
+                        netto: amount,
+                        steuer: None,
+                    },
+                    rate?,
+                    booked,
+                    None,
+                );
+            let loss = a::kursdifferenz(booked, charged, false);
+            let ok = match s(y, "nachtrag")? {
+                "zulässig" => fits && loss == ("6881", b(y, "kursaufwand")?),
+                _ => !fits,
+            };
+            if !ok {
+                return Some(Err(format!("Posten {n}: fits {fits}, {loss:?}")));
+            }
+        }
+        return Some(Ok(()));
+    }
     if id.starts_with("op-waehrung") {
         let beleg = g.get("beleg")?;
         let ist = g
@@ -527,7 +562,6 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             .and_then(|m| s(m, "besteuerung"))
             .is_some_and(|x| x.contains("Istversteuerung"));
         let einnahme = s(beleg, "art").is_some_and(|x| x.starts_with("Ausgangsrechnung"));
-        let empfaenger = s(beleg, "art").is_some_and(|x| x.contains("13b"));
         let leistung = monat(s(beleg, "leistungsmonat")?)?;
         let zahlung = s(beleg, "zahlungsmonat").and_then(monat);
         let kurse: Vec<(NaiveDate, decuma_core::Betrag)> = g
@@ -550,7 +584,7 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
             })
             .collect();
         let rechne = |ist: bool, zahlung: Option<NaiveDate>| -> Result<(NaiveDate, decuma_core::Betrag), String> {
-            let m = a::kursmonat(einnahme, ist, empfaenger, leistung, zahlung).map_err(|x| format!("{x:?}"))?;
+            let m = a::kursmonat(einnahme, ist, leistung, zahlung).map_err(|x| format!("{x:?}"))?;
             let kurs = kurse
                 .iter()
                 .find(|(k, _)| *k == m)

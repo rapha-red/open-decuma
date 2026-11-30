@@ -779,7 +779,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step. */
+        /** Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step. */
         post: operations["bank_transaction.assign_matching"];
         delete?: never;
         options?: never;
@@ -1144,6 +1144,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/buchung.add_currency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add the currency, amounts and rate month of an invoice in a foreign currency that was captured in euro, when Entgelt and tax divided by the rate give the booked amounts to the cent (else correct the capture). The payment may then leave an exchange difference (bank_transaction.assign, difference kursdifferenz). Nothing is booked. */
+        post: operations["buchung.add_currency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/buchung.correct": {
         parameters: {
             query?: never;
@@ -1187,7 +1204,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung. */
+        /** Capture a Beleg (what a payload of a read Beleg leaves out comes from its stored Belegdaten; a value that differs from them is a warning read_value_overridden): its Belegdaten with one line per tax rate and a Kategorie, and "Wie bezahlt?", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung. */
         post: operations["buchung.record"];
         delete?: never;
         options?: never;
@@ -3501,6 +3518,23 @@ export interface paths {
         put?: never;
         /** Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key. */
         post: operations["mandant.export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/mandant.set_brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. */
+        post: operations["mandant.set_brands"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6406,7 +6440,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dry run: check whether a Command with this payload would execute for you now, needs a human, or is refused, without executing it. */
+        /** Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused. It does not run the Command (handler_ran: false): facts it would refuse, such as a missing date, show only in its dry run (send the Command with dry_run: true). */
         post: operations["command.check"];
         delete?: never;
         options?: never;
@@ -11186,6 +11220,13 @@ export interface components {
             /** @description The unambiguous candidate (what `bank_transaction.assign_matching` links). */
             single_match?: components["schemas"]["Kandidat"] | null;
         };
+        /** @description The original amount of a line (a card payment abroad), evidence for the Abgleich. */
+        BankOriginalAmount: {
+            /** @description Without sign. */
+            amount: string | number;
+            currency: string;
+            exchange_rate?: string | number | null;
+        };
         /**
          * @description Who the sender of the Rechnungen of a Betrieb is: bank details, tax numbers, register entry and
          *     the e-mail answers go to.
@@ -11366,6 +11407,8 @@ export interface components {
             iban?: string | null;
             /** @description Of the other side. */
             name?: string | null;
+            /** @description The amount the statement names in the currency the payment was made in. */
+            original?: components["schemas"]["BankOriginalAmount"] | null;
             /**
              * Format: int32
              * @description The line's place in its file.
@@ -11453,6 +11496,11 @@ export interface components {
             approval_class?: components["schemas"]["Freigabeklasse"] | null;
             code?: string | null;
             detail?: string | null;
+            /**
+             * @description Whether the Command itself ran (its dry run, rolled back): false in command.check, which
+             *     checks permission only.
+             */
+            handler_ran: boolean;
             next_step?: string | null;
             /**
              * @description Only in the dry run of a Command (`dry_run: true`): what its handler returned, with its
@@ -11724,6 +11772,8 @@ export interface components {
              *     those of the record before; a correction states them, e.g. that a position is a drink.
              */
             positions?: components["schemas"]["BelegPositionInput"][] | null;
+            /** @description Instead of the day of receipt, when it is not known: the latest provable one. */
+            received_latest?: components["schemas"]["ReceivedLatest"] | null;
             /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
@@ -11739,6 +11789,11 @@ export interface components {
              * @default null
              */
             recipient_postal_address?: string | null;
+            /**
+             * @description Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared
+             *     with the Mandant's own when the name differs.
+             */
+            recipient_ust_idnr?: string | null;
             /** @default [] */
             rows?: components["schemas"]["ZeileErfassung"][];
             /**
@@ -11746,6 +11801,13 @@ export interface components {
              * @default null
              */
             skonto?: components["schemas"]["Skonto"] | null;
+            /**
+             * Format: date
+             * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
+             */
+            supply_from?: string | null;
+            /** Format: date */
+            supply_to?: string | null;
         };
         BelegfeldBelegart: {
             wert: components["schemas"]["Belegart"];
@@ -12511,6 +12573,13 @@ export interface components {
             /** @description The Konto of the difference (the first line booked for it). */
             konto: string;
         };
+        Brands: {
+            brands: string[];
+        };
+        BrandsPayload: {
+            /** @description The whole list; an empty one removes every brand. */
+            brands: string[];
+        };
         BuchPayload: {
             /**
              * Format: date
@@ -12823,6 +12892,33 @@ export interface components {
             kind: components["schemas"]["CreditNoteKind"];
         };
         CreditNoteKind: "correction" | "self_billing" | "unclear";
+        CurrencyAdd: {
+            /** Format: uuid */
+            buchung_id: string;
+            /** @description ISO 4217 code of the invoice. */
+            currency: string;
+            /** @description The month whose rate converts the invoice (YYYY-MM), § 16 Abs. 6 UStG. */
+            month: string;
+            /** @description One per captured line, in their order. */
+            rows: components["schemas"]["CurrencyRow"][];
+        };
+        CurrencyAdded: {
+            /** Format: uuid */
+            buchung_id: string;
+            currency: string;
+            exchange_rate: string | number;
+            month: string;
+        };
+        /** @description The amounts of one captured line as the invoice states them in its currency. */
+        CurrencyRow: {
+            /** @description The Entgelt. */
+            netto: string | number;
+            /**
+             * @description The tax, where the line was captured with tax.
+             * @default null
+             */
+            steuer?: string | number | null;
+        };
         /** @enum {string} */
         CutSide: "employment" | "business";
         DarlehenNeu: {
@@ -15039,6 +15135,11 @@ export interface components {
             /** @description The itemised positions as printed, when the reader gives them. */
             positions?: components["schemas"]["PositionFelder"][];
             rechnungsnummer?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description The number the Beleg prints as the recipient's: its USt-IdNr. (E-Rechnung BT-48, recipient
+             *     block) or its Steuernummer; never the issuer's.
+             */
+            recipient_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
             /**
@@ -15048,10 +15149,17 @@ export interface components {
              */
             supply_date_as_invoice_date?: components["schemas"]["Belegfeldboolean"] | null;
             /**
+             * @description The period the Beleg prints for the supply (first day and last day, on any page or annex): the
+             *     reading sets the Leistungsdatum to the last day. Not a planned period, and not the month that
+             *     is only the subject of the work.
+             */
+            supply_from?: components["schemas"]["BelegfeldNaiveDate"] | null;
+            /**
              * @description The time of the supply as the Beleg names it when it names only the calendar month
              *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
              */
             supply_period?: components["schemas"]["Belegfeldstring"] | null;
+            supply_to?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR). */
             tax_total_euro?: components["schemas"]["BelegfeldDecimal"] | null;
             /** @description ISO 4217 code of the amounts; absent is EUR. */
@@ -17629,7 +17737,7 @@ export interface components {
              */
             kuenstler: boolean;
         };
-        Kundenart: ("unternehmer" | "verbraucher") | "juristische_person_ohne_unternehmen";
+        Kundenart: ("unternehmer" | "verbraucher") | "juristische_person_ohne_unternehmen" | "unbekannt";
         /** @description A rate found for a currency and month. */
         Kurs: {
             currency: string;
@@ -19082,6 +19190,8 @@ export interface components {
             bilanz: boolean;
             /** @description The Bilanz report is offered for this Rechtsform (GmbH, UG; a natürliche Person that keeps one). */
             bilanzbericht: boolean;
+            /** @description The Mandant's own brands (mandant.set_brands). */
+            brands: string[];
             city?: string | null;
             display_name: string;
             finanzamt?: string | null;
@@ -20929,7 +21039,26 @@ export interface components {
             /** @description The option key to preselect. */
             proposed?: string | null;
         };
+        /**
+         * @description What shows the recipient's possession. A direct debit or a card charge of the supplier is no
+         *     evidence: the supplier writes its text.
+         */
+        ReceiptEvidence: ("email_time" | "receipt_stamp" | "portal_log") | "own_transfer" | "own_letter";
         ReceiptMethod: "customer_payment" | "available_balance" | "bank_credit";
+        /** @description The latest provable day an invoice was in possession, with its evidence. */
+        ReceivedLatest: {
+            evidence: components["schemas"]["ReceiptEvidence"];
+            /**
+             * @description The day itself is not known and several periods of one year are possible: the period of
+             *     this latest day is confirmed.
+             * @default false
+             */
+            latest_confirmed?: boolean;
+            /** Format: date */
+            on: string;
+            /** @description Where the evidence is found (the bank line, the e-mail, the stamped page). */
+            reference: string;
+        };
         Rechnung: {
             /** @description The gross less the Anzahlungen deducted. */
             amount_due: string | number;
@@ -22089,6 +22218,16 @@ export interface components {
             iban?: number | null;
             /** Format: uint */
             name?: number | null;
+            /**
+             * Format: uint
+             * @description The amount in the currency the payment was made in, its currency and the rate, where the
+             *     statement names them.
+             */
+            original_amount?: number | null;
+            /** Format: uint */
+            original_currency?: number | null;
+            /** Format: uint */
+            original_rate?: number | null;
             /** Format: uint */
             posting_date: number;
             /** Format: uint */
@@ -23368,6 +23507,8 @@ export interface components {
             matches: boolean;
             /** @description Of the other side. */
             name?: string | null;
+            /** @description The amount the statement names in the currency the payment was made in. */
+            original?: components["schemas"]["BankOriginalAmount"] | null;
             /**
              * Format: int32
              * @description The line's place in its file.
@@ -24156,6 +24297,7 @@ export interface components {
             name?: string | null;
             /** Format: uint32 */
             nr: number;
+            original?: components["schemas"]["BankOriginalAmount"] | null;
             /**
              * Format: int32
              * @description Its place in the file.
@@ -24762,6 +24904,12 @@ export interface components {
             amount_is?: components["schemas"]["BetragIst"];
             /**
              * Format: uuid
+             * @description Of several Belege of the Buchung the one this base line comes from: the Vorsteuer of its lines
+             *     is then held against that E-Rechnung alone.
+             */
+            beleg_id?: string | null;
+            /**
+             * Format: uuid
              * @description The Kostenstelle of the line.
              * @default null
              */
@@ -24847,6 +24995,13 @@ export interface components {
              */
             steuerschluessel?: string | null;
             /**
+             * Format: date
+             * @description The period of the line's supply; the Leistungsdatum defaults to its last day.
+             */
+            supply_from?: string | null;
+            /** Format: date */
+            supply_to?: string | null;
+            /**
              * @description With `vehicle`: the business trip is documented (date, destination, occasion, km).
              * @default false
              */
@@ -24867,9 +25022,18 @@ export interface components {
         ZeileFelder: {
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
             kategorie?: components["schemas"]["Belegfeldstring"] | null;
+            /** @description The line's own day of the supply, when it differs from the Beleg's. */
+            leistungsdatum?: components["schemas"]["BelegfeldNaiveDate"] | null;
             netto?: components["schemas"]["BelegfeldDecimal"] | null;
             steuer?: components["schemas"]["BelegfeldDecimal"] | null;
             steuersatz?: components["schemas"]["BelegfeldDecimal"] | null;
+            /**
+             * @description The line's own period of the supply, where the Beleg states an amount of its own for it
+             *     (usage of the past month, the next month's base fee). Several periods under one total are
+             *     not split: leave them out and ask (`missing_supply_date`).
+             */
+            supply_from?: components["schemas"]["BelegfeldNaiveDate"] | null;
+            supply_to?: components["schemas"]["BelegfeldNaiveDate"] | null;
         };
         ZeilePayload: {
             /**
@@ -28527,6 +28691,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BetriebTaxIds"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "buchung.add_currency": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["CurrencyAdd"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrencyAdded"];
                 };
             };
             /** @description Problem */
@@ -35186,6 +35398,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Export"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mandant.set_brands": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["BrandsPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brands"];
                 };
             };
             /** @description Problem */

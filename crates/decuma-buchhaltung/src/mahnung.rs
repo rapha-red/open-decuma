@@ -790,7 +790,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
         });
         let kundenart = r.kunde.as_ref().and_then(|k| k.kundenart);
         let erste = geliefert.iter().filter_map(|m| m.gesendet_am).min();
-        let verbraucher = kundenart == Some(Kundenart::Verbraucher);
+        let verbraucher = Kundenart::as_consumer(kundenart);
         let lage_verzug = Verzugslage {
             faellig,
             kalendertermin: r.zahlungstermin_vereinbart,
@@ -829,7 +829,7 @@ async fn faelle(ctx: &mut Ctx, nur: Option<Uuid>) -> Result<Vec<Mahnfall>, Error
                 kosten_offen: Betrag::ZERO,
             },
             (true, Some(ab), Some(d)) => {
-                let aufschlag = if kundenart == Some(Kundenart::Verbraucher) {
+                let aufschlag = if verbraucher {
                     d.aufschlag_verbraucher
                 } else {
                     d.aufschlag_unternehmer

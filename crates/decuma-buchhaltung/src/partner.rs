@@ -35,13 +35,39 @@ pub enum Kundenart {
     /// purpose): the six-month duty of § 14 Abs. 2 Satz 2 Nr. 2 UStG applies; with a USt-IdNr. of
     /// another EU state the place is that of a business (§ 3a Abs. 2 Satz 3 UStG).
     JuristischePersonOhneUnternehmen,
+    /// Nothing states it (a payment platform names only the person): allowed for a Kunde at home on a
+    /// small invoice (`unknown_allowed`); every rule that depends on the kind takes the careful side.
+    Unbekannt,
 }
 
 impl Kundenart {
-    /// A recipient of § 14 Abs. 2 Satz 2 Nr. 1 or 2 UStG: a business, or a juristische Person that is none.
+    /// A recipient of § 14 Abs. 2 Satz 2 Nr. 1 or 2 UStG: a business, or a juristische Person that is
+    /// none; one of unknown kind is treated alike.
     pub fn rechnungspflicht(k: Option<Self>) -> bool {
-        matches!(k, Some(Self::Unternehmer | Self::JuristischePersonOhneUnternehmen))
+        matches!(
+            k,
+            Some(Self::Unternehmer | Self::JuristischePersonOhneUnternehmen | Self::Unbekannt)
+        )
     }
+
+    /// §§ 286, 288 BGB: a Kunde of unknown kind is dunned like a Verbraucher.
+    pub fn as_consumer(k: Option<Self>) -> bool {
+        matches!(k, Some(Self::Verbraucher | Self::Unbekannt))
+    }
+}
+
+/// Whether an invoice may go to a Kunde of unknown kind (kb umsatzsteuer/rechnungsanforderungen-
+/// vorsteuer.md, "Kundenart unbekannt auf einer kleinen Inlandsrechnung"; catalog re-ausgang-020):
+/// seat and place of supply at home, at most the small-amount limit, no supply whose tax a business
+/// customer would owe (§ 13b Abs. 5 UStG) and none that is taxable only by a waiver (§ 9 UStG).
+pub fn unknown_allowed(sitz: Sitz, total: Betrag, limit: Betrag, kategorie: &str, property: bool) -> bool {
+    sitz == Sitz::Inland
+        && total <= limit
+        && !property
+        && matches!(
+            kategorie,
+            "erloes_inland_19" | "erloes_inland_7" | "erloes_kleinunternehmer"
+        )
 }
 
 fn doppelt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
@@ -456,6 +482,14 @@ fn zusammen(
         return Err(validation(
             "say whether the Kunde is a business or a consumer (kundenart)",
             "Gib an, ob der Kunde Unternehmer oder Verbraucher ist (kundenart).",
+        )
+        .next("Set kundenart to unternehmer or verbraucher; for a Kunde at home whose kind nothing states, unbekannt (invoices up to 250 euro).")
+        .next_de("Setze kundenart auf unternehmer oder verbraucher; für einen Kunden im Inland, dessen Art nirgends steht, auf unbekannt (Rechnungen bis 250 Euro)."));
+    }
+    if g.kundenart == Some(Kundenart::Unbekannt) && g.sitz != Sitz::Inland {
+        return Err(validation(
+            "the kind of a Kunde may stay unknown only with a seat at home: abroad it decides the place of the supply",
+            "Die Kundenart darf nur bei einem Kunden im Inland offen bleiben: Im Ausland bestimmt sie den Leistungsort.",
         )
         .next("Set kundenart to unternehmer or verbraucher.")
         .next_de("Setze kundenart auf unternehmer oder verbraucher."));
