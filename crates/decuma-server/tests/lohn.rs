@@ -4621,6 +4621,30 @@ async fn export_without_payroll_holds_no_payroll() {
         assert!(v["output"].is_object(), "{v}");
         codes(&v["output"]).contains(&"no_export".to_string())
     };
+    // An item of a batch stands in the log with its batch (ADR 0056), in every export of it.
+    let regel = json!({ "rule": { "name": "Sammel", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "webhook.send", "payload": {} } } });
+    let regel = i.ok(&t, &m, "rule.create", regel).await["rule_id"].clone();
+    let bestaetigung = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select mandant_id, $1, id, 'webhook.send', '{}', 'Regel Sammel', 'offen', now() from regel where id = $2",
+    )
+    .bind(bestaetigung)
+    .bind(regel.as_str().unwrap().parse::<decuma_core::Uuid>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let batch = i
+        .ok(
+            &t,
+            &m,
+            "command.batch",
+            json!({ "command": "confirmation.reject", "items": [{ "payload": { "bestaetigung_id": bestaetigung } }] }),
+        )
+        .await;
+    assert_eq!(batch["done"], 1, "{batch}");
+    let batch = format!("\"batch_id\" : {}", batch["batch_id"]);
     for name in ["mandant.export", "beleg.export_zip"] {
         let key = i
             .ok(
@@ -4681,6 +4705,17 @@ async fn export_without_payroll_holds_no_payroll() {
     let (_, name, zip) = laden(t.clone(), url(&r)).await;
     assert!(!name.contains("ohne-lohn"), "{name}");
     let voll = zip_dateien(&zip);
+    // The complete export verifies, the batch in it.
+    assert!(String::from_utf8_lossy(&voll["verlauf/command_log.jsonl"]).contains(&batch));
+    let pfad = std::env::temp_dir().join(format!("decuma-voll-{}.zip", decuma_core::Uuid::new_v4().simple()));
+    std::fs::write(&pfad, &zip).unwrap();
+    let out = std::process::Command::new("python3")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_export.py"))
+        .arg(&pfad)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&pfad);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
     let manifest: Value = serde_json::from_slice(&voll["manifest.json"]).unwrap();
     assert_eq!(
         (&manifest["complete"], &manifest["payroll_included"]),
@@ -4698,6 +4733,7 @@ async fn export_without_payroll_holds_no_payroll() {
     let r = i.ok(&ohne, &m, "mandant.export", json!({})).await;
     let (_, _, zip) = laden(ohne.clone(), url(&r)).await;
     let teil = zip_dateien(&zip);
+    assert!(String::from_utf8_lossy(&teil["verlauf/command_log.jsonl"]).contains(&batch));
     let tabelle = |d: &std::collections::BTreeMap<String, Vec<u8>>, t: &str| -> Vec<Value> {
         serde_json::from_slice(&d[&format!("tabellen/{t}.json")]).unwrap()
     };
