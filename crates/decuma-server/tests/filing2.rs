@@ -8,6 +8,7 @@ use decuma_core::{Clock as _, SettableClock};
 use decuma_server::App;
 use decuma_store::DevDatabase;
 use serde_json::{Value, json};
+use sqlx::{Connection as _, PgConnection};
 
 const FR: &str = "FR12345678901"; // leakguard: allow (format pattern of the kb)
 const NL: &str = "NL123456789B01"; // leakguard: allow (format pattern of the kb)
@@ -430,6 +431,98 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
     assert_eq!(i.zm(&t, &m, "zm-2026-Q4").await["state"], "uebermittelt");
     let november = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
     assert_eq!(kz21(&november), json!("5000"));
+    i.ende().await;
+}
+
+/// The way eric (ADR 0055) of the Zusammenfassende Meldung: what is released names the declarant; an
+/// open input sheet blocks it until a person says so; an accepted transmission that is not recorded
+/// refuses a record from elsewhere and is taken over, nothing is sent twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn zm_on_the_way_eric() {
+    use decuma_ports::eric::Seen;
+    let mut i = start("2026-11-20T09:00:00Z").await;
+    i.app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
+    let (app, fake) = i.app.clone().mit_eric_fake();
+    i.url = common::serve(&app).await;
+    i.app = app;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let sent = || {
+        let s = fake.seen.lock().unwrap();
+        s.iter().filter(|s| matches!(s, Seen::Send(..))).count()
+    };
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for settled in [false, true] {
+        let email = format!("zm-eric-{settled}@example.com");
+        i.clock.set("2026-11-20T09:00:00Z".parse().unwrap());
+        let (t, m) = i.mandant(&email, false, "soll").await;
+        let address = json!({ "street": "Musterstrasse 1", "postcode": "12345", "city": "Musterstadt" });
+        i.ok(&t, &m, "master_data.set", address).await;
+        let fr = i.eu_kunde(&t, &m, "FR", FR).await;
+        i.leistung(&t, &m, &fr, "2026-10-15", "9100.00").await;
+        let t = i.uhr("2027-01-05T09:00:00Z", &email).await;
+        let mut p12 = vec![0x30, 0x82, 0x01, 0x00];
+        p12.extend([7u8; 256]);
+        let p12 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, p12);
+        i.ok(
+            &t,
+            &m,
+            "elster.certificate_set",
+            json!({ "content": p12, "pin": "pin-1234", "password": PASSWORT, "notice_acknowledged": true }),
+        )
+        .await;
+        let z = "zm-2026-Q4";
+        let eric = json!({ "meldung": z, "weg": "eric" });
+        if !settled {
+            assert_eq!(i.zm_freigeben(&t, &m, z).await.0, 200);
+            i.ok(&t, &m, "master_data.set", json!({ "city": "Beispielstadt" }))
+                .await;
+            let (s, r) = i.cmd(&t, &m, "zusammenfassende_meldung.transmit", eric.clone()).await;
+            assert_eq!(s, 409, "another address is another release: {r}");
+        }
+        assert_eq!(i.zm_freigeben(&t, &m, z).await.0, 200);
+        if settled {
+            sqlx::query(
+                "with a as (insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode,
+                   dataset_sha256, certificate_id, actor, started_at, attempt_no)
+                 select f.mandant_id, f.id, f.meldung, 'zusammenfassende_meldung', f.version, f.id, f.hash, 'live', f.hash, f.id,
+                   f.actor, now(), 1 from meldung_freigabe f where f.mandant_id = $1 returning mandant_id, id)
+                 insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
+                 select mandant_id, id, 'accepted', 'et-frueher', '{}', now() from a",
+            )
+            .bind(m.parse::<decuma_core::Uuid>().unwrap())
+            .execute(&mut db)
+            .await
+            .unwrap();
+            let p = json!({ "meldung": z, "transmitted_on": "2027-01-04", "transferticket": "et-x", "rows": [] });
+            let (s, r) = i.cmd(&t, &m, "zusammenfassende_meldung.record_external", p).await;
+            assert_eq!(s, 409, "{r}");
+            let p = json!({ "meldung": z, "transferticket": "et-hand" });
+            let (s, r) = i.cmd(&t, &m, "zusammenfassende_meldung.mark_as_transmitted", p).await;
+            assert_eq!(s, 409, "{r}");
+            let p = json!({ "meldung": z });
+            let r = i.ok(&t, &m, "zusammenfassende_meldung.transmit", p).await;
+            let got = (r["state"].as_str(), r["transferticket"].as_str());
+            assert_eq!(got, (Some("angenommen"), Some("et-frueher")), "{r}");
+            assert_eq!(sent(), 1, "nothing was sent again");
+        } else {
+            let p = json!({ "meldung": z });
+            i.ok(&t, &m, "zusammenfassende_meldung.transmit", p).await;
+            let (s, r) = i.cmd(&t, &m, "zusammenfassende_meldung.transmit", eric.clone()).await;
+            assert_eq!((s, sent()), (409, 0), "the input sheet is open: {r}");
+            let mut p = eric.clone();
+            p["not_filed_by_hand"] = json!(true);
+            let r = i.ok(&t, &m, "zusammenfassende_meldung.transmit", p).await;
+            assert_eq!(r["state"], "angenommen", "{r}");
+            let s = fake.seen.lock().unwrap();
+            assert!(
+                matches!(s.last(), Some(Seen::Send(_, d)) if d.datenart == "ZMDO" && d.xml.contains("<ort>Beispielstadt</ort>"))
+            );
+            drop(s);
+            let (s, _) = i.cmd(&t, &m, "zusammenfassende_meldung.transmit", eric).await;
+            assert_eq!((s, sent()), (409, 1));
+        }
+        assert_eq!(i.zm(&t, &m, z).await["state"], "uebermittelt");
+    }
     i.ende().await;
 }
 

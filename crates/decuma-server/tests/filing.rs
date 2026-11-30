@@ -2318,6 +2318,68 @@ async fn a_caller_who_hangs_up_is_never_sent_twice() {
     i.ende().await;
 }
 
+/// A transmission that waits for the certificate sends nothing once a person recorded what happened,
+/// and nobody records it while it can still run.
+#[tokio::test]
+async fn a_resolved_attempt_is_not_sent() {
+    use sha2::Digest;
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-warten@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let p12 = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        zertifikat()["content"].as_str().unwrap(),
+    )
+    .unwrap();
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("elster_certificate:{}", hex::encode(sha2::Sha256::digest(p12))))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let person = async {
+        let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+        let id: Uuid = loop {
+            let a = sqlx::query_scalar("select id from eric_attempt").fetch_optional(&mut db);
+            match a.await.unwrap() {
+                Some(id) => break id,
+                None => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+            }
+        };
+        sqlx::query(
+            "insert into eric_attempt_resolution (mandant_id, attempt_id, outcome, actor, at)
+             select mandant_id, id, 'not_arrived', '{}', now() from eric_attempt",
+        )
+        .execute(&mut db)
+        .await
+        .unwrap();
+        other.close().await.unwrap();
+        id
+    };
+    let ((s, r), _) = tokio::join!(i.eric(&t, &m), person);
+    assert_eq!((s, r["state"].as_str()), (200, Some("abgelehnt")), "{r}");
+    assert!(gesendet(&fake).is_empty(), "a resolved attempt was sent");
+    // Without a result and started a moment ago: it may still run.
+    let id = Uuid::new_v4();
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::query(
+        "insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode, dataset_sha256,
+           certificate_id, actor, started_at, attempt_no)
+         select mandant_id, $1, meldung, meldungsart, version, freigabe_id, hash, mode, dataset_sha256, certificate_id, actor,
+           '2026-04-02T08:55:00Z', 2 from eric_attempt",
+    )
+    .bind(id)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": false });
+    let (s, r) = i.cmd(&t, &m, "filing.resolve_attempt", p).await;
+    assert_eq!(s, 409, "{r}");
+    i.ende().await;
+}
+
 /// An accepted transmission nobody recorded stands in the way of every way, also after a value
 /// changed and a new Freigabe was given: it is recorded with the state that was sent, once.
 #[tokio::test]
