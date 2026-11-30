@@ -1881,3 +1881,344 @@ async fn a_person_or_installation_only_command_is_no_tool_of_a_program() {
     );
     i.ende().await;
 }
+
+// ---------- the way eric (ADR 0055) ----------
+
+use decuma_ports::eric::{Answer, Fake, Mode, Outcome, Seen};
+
+/// The instance with the flag `eric` and the fake worker.
+async fn mit_eric() -> (I, Arc<Fake>) {
+    let mut i = start("2026-04-02T09:00:00Z", None).await;
+    i.app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
+    let (app, fake) = i.app.clone().mit_eric_fake();
+    i.url = common::serve(&app).await;
+    i.app = app;
+    (i, fake)
+}
+
+impl I {
+    /// A GmbH with a 13-digit Steuernummer and a Voranmeldung for March.
+    async fn eric_gmbh(&self, email: &str) -> (String, String) {
+        let (t, m) = self.gmbh(email).await;
+        let nr = format!("{}{}", "9181", "081508155");
+        self.ok(&t, &m, "master_data.set", json!({ "steuernummer": nr })).await;
+        self.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+            .await;
+        (t, m)
+    }
+    async fn zertifikat(&self, t: &str, m: &str) -> Value {
+        self.ok(t, m, "elster.certificate_set", zertifikat()).await
+    }
+    async fn eric(&self, t: &str, m: &str) -> (u16, Value) {
+        self.cmd(
+            t,
+            m,
+            "filing.transmit",
+            json!({ "meldung": "ustva-2026-03", "weg": "eric" }),
+        )
+        .await
+    }
+    async fn zustand(&self, t: &str, m: &str) -> String {
+        let l = self.q(t, m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+        l["state"].as_str().unwrap().into()
+    }
+}
+
+/// A synthetic file of the outer shape of a PKCS#12 container, with a recognisable content.
+fn zertifikat() -> Value {
+    use base64::Engine;
+    let mut p12 = vec![0x30, 0x82, 0x01, 0x00];
+    p12.extend(b"geheimes-zertifikat".iter().cycle().take(256));
+    json!({ "content": base64::engine::general_purpose::STANDARD.encode(p12), "pin": "pin-48151623",
+        "password": PASSWORT, "notice_acknowledged": true })
+}
+
+fn gesendet(f: &Fake) -> Vec<(Mode, String)> {
+    let s = f.seen.lock().unwrap();
+    s.iter()
+        .filter_map(|s| match s {
+            Seen::Send(m, d) => Some((*m, d.xml.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #3: no secret in any table, answer or export; a person with her password only; per Mandant;
+/// removal leaves nothing.
+#[tokio::test]
+async fn the_elster_certificate_is_write_only() {
+    let (i, _) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-zert@example.com").await;
+    let mut alle = String::new();
+    let mut falsch = zertifikat();
+    falsch["password"] = json!("ein falsches Passwort!");
+    let (s, r) = i.cmd(&t, &m, "elster.certificate_set", falsch).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    for (feld, wert) in [
+        ("pin", json!(48151623)),
+        ("notice_acknowledged", json!(false)),
+        ("content", json!("AAAA")),
+    ] {
+        let mut x = zertifikat();
+        x[feld] = wert;
+        let (s, r) = i.cmd(&t, &m, "elster.certificate_set", x).await;
+        assert_eq!(s, 422, "{feld}: {r}");
+        alle += &r.to_string();
+    }
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing", "ledger_write", "administration"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    for (name, p) in [
+        ("elster.certificate_set", zertifikat()),
+        ("elster.certificate_remove", json!({ "password": PASSWORT })),
+    ] {
+        let (s, r) = i.post(&format!("/v1/commands/{name}"), &key, None, p).await;
+        assert_eq!(s, 403, "{name}: {r}");
+        alle += &r.to_string();
+    }
+    alle += &i.zertifikat(&t, &m).await.to_string();
+    let st = i.q(&t, &m, "elster.status", json!({})).await;
+    assert_eq!(
+        (st["mode"].as_str(), st["certificate"]["uses"].as_i64()),
+        (Some("test"), Some(0)),
+        "{st}"
+    );
+    alle += &st.to_string();
+    alle += &i.q(&t, &m, "command_log.list", json!({})).await.to_string();
+    let (_, m2) = i.eric_gmbh("eric-zert2@example.com").await;
+    let t2 = i.anmelden("eric-zert2@example.com", PASSWORT).await;
+    assert_eq!(
+        i.q(&t2, &m2, "elster.status", json!({})).await["certificate"],
+        Value::Null
+    );
+    // Every row of every table as text, bytes as text too.
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let tabellen: Vec<String> = sqlx::query_scalar("select tablename::text from pg_tables where schemaname = 'public'")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    for tab in tabellen {
+        let z: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select x::text from {tab} x")))
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+        alle += &z.join("\n");
+    }
+    let voll = zertifikat();
+    let b64 = voll["content"].as_str().unwrap();
+    for geheim in [
+        "48151623",
+        &b64[40..80],
+        "geheimes-zertifikat",
+        &hex::encode("geheimes-zertifikat"),
+        &hex::encode("48151623"),
+    ] {
+        assert!(!alle.contains(geheim), "{geheim} found");
+    }
+    let n = "select count(*) from geheimnis where art like 'elster%'";
+    let da: i64 = sqlx::query_scalar(n).fetch_one(&mut db).await.unwrap();
+    assert_eq!(da, 2);
+    i.ok(&t, &m, "elster.certificate_remove", json!({ "password": PASSWORT }))
+        .await;
+    let da: i64 = sqlx::query_scalar(n).fetch_one(&mut db).await.unwrap();
+    assert_eq!(da, 0);
+    i.ende().await;
+}
+
+/// A test installation sends with the Testmerker and files nothing; a Freigabe carries one accepted
+/// attempt; without certificate, Freigabe or after a refusal of the official check nothing is sent.
+#[tokio::test]
+async fn a_test_transmission_files_nothing() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-test@example.com").await;
+    assert_eq!(i.eric(&t, &m).await.0, 409, "no Freigabe");
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    assert_eq!(i.eric(&t, &m).await.0, 409, "no certificate");
+    i.zertifikat(&t, &m).await;
+    fake.verdicts
+        .lock()
+        .unwrap()
+        .push(Answer::with(Outcome::Invalid, "110085064", "Kz83"));
+    let (s, r) = i.eric(&t, &m).await;
+    assert!(s == 409 && r["detail"].as_str().unwrap().contains("110085064"), "{r}");
+    assert!(gesendet(&fake).is_empty());
+    let p = json!({ "payload": { "meldung": "ustva-2026-03", "weg": "eric" }, "dry_run": true });
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/filing.transmit", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&p)
+        .send();
+    assert_eq!(r.await.unwrap().status(), 200);
+    assert!(gesendet(&fake).is_empty(), "a dry run sends nothing");
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!((s, r["state"].as_str()), (200, Some("test_accepted")), "{r}");
+    let g = gesendet(&fake);
+    assert_eq!(g.len(), 1);
+    assert!(g[0].0 == Mode::Test && g[0].1.contains("<Testmerker>700000004</Testmerker>"));
+    assert!(g[0].1.contains("<Kz81>1000</Kz81>") && g[0].1.contains("<HerstellerID>00000</HerstellerID>"));
+    assert_eq!(i.zustand(&t, &m).await, "freigegeben");
+    for live in [false, true] {
+        fake.live.store(live, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(i.eric(&t, &m).await.0, 409, "the Freigabe carried one");
+    }
+    assert_eq!(gesendet(&fake).len(), 1);
+    assert_eq!(i.q(&t, &m, "elster.status", json!({})).await["certificate"]["uses"], 1);
+    i.ende().await;
+}
+
+/// Live: a rejection keeps the Freigabe; an unknown outcome blocks every way until a person says
+/// what happened; an acceptance files with Transferticket and protocol, once.
+#[tokio::test]
+async fn live_outcomes_of_the_way_eric() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-live@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    fake.answers.lock().unwrap().extend([
+        Answer::with(Outcome::Rejected, "371015213", "nicht zugeordnet"),
+        Answer::with(Outcome::Unknown, "610101283", "Zeitüberschreitung"),
+    ]);
+    let (_, r) = i.eric(&t, &m).await;
+    assert!(
+        r["state"] == "abgelehnt" && r["reason"].as_str().unwrap().contains("371015213"),
+        "{r}"
+    );
+    assert_eq!(i.zustand(&t, &m).await, "freigegeben");
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(r["state"], "unknown", "{r}");
+    let hand = json!({ "meldung": "ustva-2026-03", "weg": "von_hand" });
+    assert_eq!(i.eric(&t, &m).await.0, 409, "never resent");
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand).await.0, 409, "by hand neither");
+    assert_eq!(gesendet(&fake).len(), 2);
+    let l = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    let a = l["attempts"][1]["attempt_id"].clone();
+    assert_eq!(l["attempts"][1]["outcome"], "unknown", "{l}");
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing"] }),
+        )
+        .await;
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": a, "arrived": false });
+    let (s, _) = i
+        .post(
+            "/v1/commands/filing.resolve_attempt",
+            k["token"].as_str().unwrap(),
+            None,
+            p.clone(),
+        )
+        .await;
+    assert_eq!(s, 403, "a person only");
+    i.ok(&t, &m, "filing.resolve_attempt", p.clone()).await;
+    assert_eq!(i.cmd(&t, &m, "filing.resolve_attempt", p).await.0, 409, "once");
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(r["state"], "angenommen", "{r}");
+    let g = gesendet(&fake);
+    assert!(g.len() == 3 && !g[2].1.contains("Testmerker"));
+    assert_eq!(i.zustand(&t, &m).await, "uebermittelt");
+    assert_eq!(i.eric(&t, &m).await.0, 409, "one accepted version");
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let pdf: Vec<u8> =
+        sqlx::query_scalar("select protokoll_datei from uebermittlung_ergebnis where ergebnis = 'angenommen'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(pdf, b"%PDF-fake");
+    i.ende().await;
+}
+
+/// The Command that sent did not get to its end: without an answer the outcome is unknown and a
+/// person records the arrival (with the state that was sent); with one the next call takes it over.
+/// Nothing is sent twice. A Freigabe that is not a person's is not enough.
+#[tokio::test]
+async fn an_attempt_outlives_its_command() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for answered in [true, false] {
+        let (t, m) = i.eric_gmbh(&format!("eric-weg-{answered}@example.com")).await;
+        i.zertifikat(&t, &m).await;
+        assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+        let id = Uuid::new_v4();
+        let m_id: Uuid = m.parse().unwrap();
+        sqlx::query(
+            "insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode, dataset_sha256,
+               certificate_id, actor, started_at)
+             select f.mandant_id, $1, f.meldung, 'umsatzsteuer_voranmeldung', f.version, f.id, f.hash, 'live', f.hash, $1, f.actor,
+               '2026-04-02T08:00:00Z' from meldung_freigabe f where f.mandant_id = $2",
+        )
+        .bind(id)
+        .bind(m_id)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        if answered {
+            sqlx::query(
+                "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
+                 values ($1, $2, 'accepted', 'et-frueher', '{}', now())",
+            )
+            .bind(m_id)
+            .bind(id)
+            .execute(&mut db)
+            .await
+            .unwrap();
+            let (_, r) = i.eric(&t, &m).await;
+            assert_eq!(
+                (r["state"].as_str(), r["transferticket"].as_str()),
+                (Some("angenommen"), Some("et-frueher")),
+                "{r}"
+            );
+        } else {
+            assert_eq!(i.eric(&t, &m).await.0, 409);
+            // A value changes meanwhile: the arrival still records what was sent.
+            i.rechnung(&t, &m, "AR-2", "2026-03-11", "erloes_inland_19", "500.00")
+                .await;
+            let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": true, "transferticket": "et-spaeter" });
+            i.ok(&t, &m, "filing.resolve_attempt", p).await;
+            let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+            assert_eq!(l["versions"][0]["transferticket"], "et-spaeter", "{l}");
+        }
+    }
+    assert!(gesendet(&fake).is_empty(), "nothing was sent again");
+    let (t, m) = i.eric_gmbh("eric-regel@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    sqlx::query("alter table meldung_freigabe disable trigger user")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("update meldung_freigabe set actor = '{\"kind\":\"agent\"}' where mandant_id = $1")
+        .bind(m.parse::<Uuid>().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(i.eric(&t, &m).await.0, 409);
+    assert!(gesendet(&fake).is_empty());
+    i.ende().await;
+}
+
+/// With the flag off nothing of it exists: no Command, no way, no text of the Meldung.
+#[tokio::test]
+async fn without_the_flag_there_is_no_way_eric() {
+    let i = start("2026-04-02T09:00:00Z", None).await;
+    let (t, m) = i.eric_gmbh("eric-aus@example.com").await;
+    let (s, r) = i.cmd(&t, &m, "elster.certificate_set", zertifikat()).await;
+    assert_eq!((s, r["code"].as_str()), (404, Some("unknown_command")), "{r}");
+    assert_eq!(i.eric(&t, &m).await.0, 422);
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert_eq!(l["wege"].as_array().unwrap().len(), 1, "{}", l["wege"]);
+    i.ende().await;
+}
