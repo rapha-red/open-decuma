@@ -39,10 +39,10 @@ impl Uebermittlungsweg for Skript {
     fn meldungsarten(&self) -> &'static [&'static str] {
         &["umsatzsteuer_voranmeldung"]
     }
-    fn pruefen<'a>(&'a self, _: &'a Value) -> BoxFuture<'a, Result<(), String>> {
+    fn pruefen<'a>(&'a self, _: decuma_ports::Auftrag<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
-    fn senden<'a>(&'a self, _: &'a Value, _: &'a Value) -> BoxFuture<'a, Sendung> {
+    fn senden<'a>(&'a self, _: decuma_ports::Auftrag<'a>) -> BoxFuture<'a, Sendung> {
         let s = self.0.lock().unwrap().remove(0);
         Box::pin(async move { s })
     }
@@ -812,6 +812,7 @@ async fn the_port_boundary_with_a_scripted_way() {
         Sendung::Angenommen {
             transferticket: "et-skript".into(),
             protokoll: json!({ "ok": true }),
+            datei: None,
         },
     ])));
     let i = start("2026-04-02T09:00:00Z", Some(skript)).await;

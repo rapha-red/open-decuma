@@ -1202,24 +1202,85 @@ impl Command for Eingabeblatt {
 #[schemars(rename = "ZmBegonnen")]
 pub struct Begonnen {
     pub uebermittlung_id: Uuid,
+    /// begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted.
+    pub state: String,
+    pub transferticket: Option<String>,
+    pub reason: Option<String>,
     pub eingabeblatt: ZmEingabeblatt,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ZmTransmitPayload {
+    pub meldung: String,
+    /// The way; von_hand when absent.
+    #[serde(default)]
+    pub weg: Option<String>,
 }
 
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
     const NAME: &'static str = "zusammenfassende_meldung.transmit";
-    const DESCRIPTION: &'static str = "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.";
+    const DESCRIPTION: &'static str = "Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
-    type Payload = ZmPayload;
+    type Payload = ZmTransmitPayload;
     type Output = Begonnen;
-    async fn handle(p: ZmPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
+    async fn handle(p: ZmTransmitPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
         let s = stand(ctx, &p.meldung).await?;
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
         let f = s.f.gueltige(&s.hash).ok_or_else(angaben::keine_gueltige)?;
         let b = blatt(&s, f);
+        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
+        let weg = p.weg.as_deref().unwrap_or("von_hand");
+        if weg != "von_hand" {
+            let weg = crate::befehle::wege(ctx)
+                .into_iter()
+                .find(|w| w.name() == weg && w.meldungsarten().contains(&MELDUNGSART))
+                .ok_or_else(|| {
+                    validation(
+                        format!("no way {weg} for this Meldung; this installation offers von_hand"),
+                        format!("Den Weg {weg} gibt es für diese Meldung nicht; angeboten wird von_hand."),
+                    )
+                })?;
+            let mode = weg
+                .electronic()
+                .ok_or_else(|| validation("this way sends no data set", "Dieser Weg sendet keinen Datensatz."))?;
+            let sender = crate::elster::sender(ctx).await?;
+            let datensatz = crate::elster::zm(&f.stand, &sender, mode).map_err(crate::eric::no_data_set)?;
+            let released_by: serde_json::Value = sqlx::query_scalar("select actor from meldung_freigabe where id = $1")
+                .bind(f.id)
+                .fetch_one(ctx.db())
+                .await?;
+            let done = crate::eric::transmit(
+                ctx,
+                weg,
+                crate::eric::Job {
+                    meldung: s.meldung.clone(),
+                    meldungsart: MELDUNGSART,
+                    von: s.p.von,
+                    bis: s.p.bis,
+                    version: f.version,
+                    freigabe_id: f.id,
+                    released_by,
+                    hash: f.hash.clone(),
+                    stand: f.stand.clone(),
+                    stammdaten: f.stammdaten.clone(),
+                    eingabeblatt: serde_json::to_value(&b).map_err(internal)?,
+                    datensatz,
+                },
+            )
+            .await?;
+            return Ok(Begonnen {
+                uebermittlung_id: done.id,
+                state: done.state.into(),
+                transferticket: done.transferticket,
+                reason: done.reason,
+                eingabeblatt: b,
+            });
+        }
         let id = angaben::uebermittlung_beginnen(
             ctx,
             angaben::Beginn {
@@ -1239,6 +1300,9 @@ impl Command for Uebermitteln {
         .await?;
         Ok(Begonnen {
             uebermittlung_id: id,
+            state: "begonnen".into(),
+            transferticket: None,
+            reason: None,
             eingabeblatt: b,
         })
     }
@@ -1276,6 +1340,7 @@ impl Command for Vermerken {
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
+        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
         let f = s.f.freigabe.as_ref().ok_or_else(angaben::nicht_freigegeben)?;
         if s.f.gueltige(&s.hash).is_none() {
             return Err(angaben::verfallen());

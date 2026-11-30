@@ -813,6 +813,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "decuma-eric-worker"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "decuma-erklaerung"
 version = "0.1.0"
 dependencies = [
@@ -921,6 +931,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "tokio",
  "toml",
  "zip",
 ]
@@ -929,7 +940,9 @@ dependencies = [
 name = "decuma-ports"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "decuma-eric-worker",
  "lettre",
  "reqwest",
  "rust_decimal",

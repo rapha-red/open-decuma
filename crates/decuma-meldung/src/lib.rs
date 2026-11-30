@@ -19,6 +19,8 @@ use sha2::{Digest, Sha256};
 pub mod angaben;
 pub mod befehle;
 pub mod dauerfrist;
+pub mod elster;
+pub mod eric;
 pub mod formular;
 pub mod pruefvermerk;
 pub mod umstieg;
@@ -80,6 +82,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<pruefvermerk::Liste>(),
         entry::<pruefvermerk::Kanzlei>(),
         entry::<befehle::DateiLesen>(),
+        entry::<eric::Status>(),
+        entry::<eric::CertificateSet>(),
+        entry::<eric::CertificateRemove>(),
+        entry::<eric::Attempts>(),
+        entry::<eric::ResolveAttempt>(),
         entry::<zm::Lesen>(),
         entry::<zm::Freigeben>(),
         entry::<zm::Eingabeblatt>(),

@@ -1,0 +1,62 @@
+-- Transmission through ERiC with the Mandant's own certificate (ADR 0055).
+alter table geheimnis drop constraint geheimnis_art_check;
+alter table geheimnis add constraint geheimnis_art_check check (art in ('webhook', 'elster_certificate', 'elster_pin'));
+
+-- What may be shown of the certificate; the PKCS#12 and the PIN are in geheimnis (ref_id = id).
+create table elster_certificate (
+  mandant_id uuid primary key references mandant,
+  id uuid not null unique,
+  fingerprint bytea not null check (length(fingerprint) = 32),
+  notice_url text not null,
+  actor jsonb not null,
+  stored_at timestamptz not null
+);
+select decuma_mandant_table('elster_certificate');
+
+-- The intent to send, committed before the worker starts.
+create table eric_attempt (
+  mandant_id uuid not null references mandant,
+  id uuid primary key,
+  meldung text not null,
+  meldungsart text not null,
+  version int not null check (version >= 1),
+  freigabe_id uuid not null references meldung_freigabe,
+  hash bytea not null check (length(hash) = 32),
+  mode text not null check (mode in ('test', 'live')),
+  -- The data set as handed to the worker, with the placeholder in place of the sender's number.
+  dataset_sha256 bytea not null check (length(dataset_sha256) = 32),
+  certificate_id uuid not null,
+  actor jsonb not null,
+  started_at timestamptz not null
+);
+create index on eric_attempt (mandant_id, meldung, started_at);
+select decuma_mandant_table('eric_attempt');
+select decuma_insert_only('eric_attempt');
+
+-- What the worker answered. No row, or 'unknown': it may have left.
+create table eric_attempt_result (
+  mandant_id uuid not null references mandant,
+  attempt_id uuid primary key references eric_attempt,
+  outcome text not null check (outcome in ('accepted', 'rejected', 'unknown')),
+  transferticket text check (transferticket <> ''),
+  reason text,
+  protocol jsonb not null,
+  protocol_file bytea,
+  at timestamptz not null,
+  check (outcome <> 'accepted' or transferticket is not null)
+);
+select decuma_mandant_table('eric_attempt_result');
+select decuma_insert_only('eric_attempt_result');
+
+-- What a person found out about an unknown one.
+create table eric_attempt_resolution (
+  mandant_id uuid not null references mandant,
+  attempt_id uuid primary key references eric_attempt,
+  outcome text not null check (outcome in ('arrived', 'not_arrived')),
+  transferticket text check (transferticket <> ''),
+  actor jsonb not null,
+  at timestamptz not null,
+  check ((outcome = 'arrived') = (transferticket is not null))
+);
+select decuma_mandant_table('eric_attempt_resolution');
+select decuma_insert_only('eric_attempt_resolution');

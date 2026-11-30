@@ -9,7 +9,7 @@ use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Sp
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{Frist, Lage as FristLage, Zeitraum};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
-use decuma_ports::{Sendung, Uebermittlungsweg, Uebermittlungswege, VonHand};
+use decuma_ports::{Auftrag, Sendung, Uebermittlungsweg, Uebermittlungswege, VonHand};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -364,7 +364,7 @@ fn abweichungen(d: &Definition, alt: &BTreeMap<String, String>, neu: &BTreeMap<S
         .collect()
 }
 
-fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
+pub(crate) fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
     ctx.services
         .get::<Uebermittlungswege>()
         .map(|w| w.0.clone())
@@ -1567,7 +1567,7 @@ impl Command for Einstellungen {
 
 // ---------- Freigabe ----------
 
-fn stammdaten(s: &Stand) -> Value {
+pub(crate) fn stammdaten(s: &Stand) -> Value {
     json!({ "voranmeldungszeitraum": s.vaz, "besteuerungsart": if s.status.ist { "ist" } else { "soll" } })
 }
 
@@ -1821,7 +1821,8 @@ pub struct UebermittelnPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Uebermittelt {
     pub uebermittlung_id: Uuid,
-    /// begonnen, angenommen or abgelehnt.
+    /// begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
+    /// person resolves it) and test_accepted (nothing is filed).
     #[serde(rename = "state")]
     pub zustand: String,
     pub transferticket: Option<String>,
@@ -1971,7 +1972,50 @@ impl Command for Uebermitteln {
         };
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
-        weg.pruefen(&f.stand).await.map_err(|g| {
+        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
+        if let Some(mode) = weg.electronic() {
+            let heute = ctx.heute();
+            let nr =
+                crate::elster::steuernummer(ctx, f.stand["steuernummer"].as_str().unwrap_or_default(), s.z.bis).await?;
+            let sender = crate::elster::sender(ctx).await?;
+            let werte: BTreeMap<String, String> = serde_json::from_value(f.stand["werte"].clone()).map_err(internal)?;
+            let zeitraum = f.stand["zeitraum"].as_str().unwrap_or_default();
+            let datensatz = crate::elster::ustva(&s.b.def, &werte, zeitraum, &nr, heute, &sender, mode)
+                .map_err(crate::eric::no_data_set)?;
+            let done = crate::eric::transmit(
+                ctx,
+                weg,
+                crate::eric::Job {
+                    meldung: s.meldung.clone(),
+                    meldungsart: MELDUNGSART,
+                    von: s.z.von,
+                    bis: s.z.bis,
+                    version: f.version,
+                    freigabe_id: f.id,
+                    released_by: f.actor.clone(),
+                    hash: f.hash.clone(),
+                    stand: f.stand.clone(),
+                    stammdaten: stammdaten(&s),
+                    eingabeblatt: blatt_json,
+                    datensatz,
+                },
+            )
+            .await?;
+            return Ok(Uebermittelt {
+                uebermittlung_id: done.id,
+                zustand: done.state.into(),
+                transferticket: done.transferticket,
+                grund: done.reason,
+                eingabeblatt,
+            });
+        }
+        let auftrag = Auftrag {
+            stand: &f.stand,
+            eingabeblatt: &blatt_json,
+            datensatz: None,
+            zertifikat: None,
+        };
+        weg.pruefen(auftrag).await.map_err(|g| {
             conflict(
                 format!("the way refuses the Meldungsstand: {g}"),
                 format!("Der Weg lehnt den Stand ab: {g}"),
@@ -1979,18 +2023,23 @@ impl Command for Uebermitteln {
                 "Meldung korrigieren und erneut freigeben",
             )
         })?;
-        let sendung = weg.senden(&f.stand, &blatt_json).await;
+        let sendung = weg.senden(auftrag).await;
         let protokoll = match &sendung {
             Sendung::Begonnen { protokoll }
             | Sendung::Angenommen { protokoll, .. }
-            | Sendung::Abgelehnt { protokoll, .. } => protokoll.clone(),
+            | Sendung::Abgelehnt { protokoll, .. }
+            | Sendung::Unklar { protokoll, .. } => protokoll.clone(),
         };
         let id = uebermittlung_anlegen(ctx, &s, Some(f.id), weg.name(), &f.stand, &f.hash, Some(&protokoll)).await?;
         let heute = ctx.heute();
         let (zustand, ticket, grund) = match sendung {
             Sendung::Begonnen { .. } => ("begonnen", None, None),
-            Sendung::Angenommen { transferticket, .. } => {
-                ergebnis_speichern(ctx, &s, id, Some(&transferticket), None, Some(&protokoll), None, heute).await?;
+            // Begun and open: the person enters the Transferticket once she knows it arrived.
+            Sendung::Unklar { grund, .. } => ("begonnen", None, Some(grund)),
+            Sendung::Angenommen {
+                transferticket, datei, ..
+            } => {
+                ergebnis_speichern(ctx, &s, id, Some(&transferticket), None, Some(&protokoll), datei, heute).await?;
                 ("angenommen", Some(transferticket), None)
             }
             Sendung::Abgelehnt { grund, .. } => {
@@ -2049,6 +2098,7 @@ impl Command for Vermerken {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
+        crate::eric::nothing_unknown(ctx, &s.meldung).await?;
         let Some(f) = &s.freigabe else {
             return Err(conflict(
                 "this Meldung has no Freigabe",

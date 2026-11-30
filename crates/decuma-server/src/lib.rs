@@ -337,17 +337,16 @@ pub fn dry_run_services(s: &Services) -> Services {
         fn meldungsarten(&self) -> &'static [&'static str] {
             self.0.meldungsarten()
         }
-        fn pruefen<'a>(&'a self, stand: &'a serde_json::Value) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
-            self.0.pruefen(stand)
+        fn electronic(&self) -> Option<decuma_ports::eric::Mode> {
+            self.0.electronic()
         }
-        fn senden<'a>(
-            &'a self,
-            _: &'a serde_json::Value,
-            eingabeblatt: &'a serde_json::Value,
-        ) -> decuma_ports::BoxFuture<'a, decuma_ports::Sendung> {
+        fn pruefen<'a>(&'a self, a: decuma_ports::Auftrag<'a>) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
+            self.0.pruefen(a)
+        }
+        fn senden<'a>(&'a self, a: decuma_ports::Auftrag<'a>) -> decuma_ports::BoxFuture<'a, decuma_ports::Sendung> {
             Box::pin(async move {
                 decuma_ports::Sendung::Begonnen {
-                    protokoll: eingabeblatt.clone(),
+                    protokoll: a.eingabeblatt.clone(),
                 }
             })
         }
@@ -366,7 +365,8 @@ pub fn dry_run_services(s: &Services) -> Services {
         .copy::<decuma_mandant::fristen::WeitereFristen>(s)
         .copy::<decuma_mandant::fristen::Fristanpassungen>(s)
         .copy::<decuma_mandant::Registrierung>(s)
-        .copy::<Version>(s);
+        .copy::<Version>(s)
+        .copy::<decuma_ports::eric::Installed>(s);
     if let Ok(p) = s.get::<Postausgang>() {
         d = d.with(Postausgang(Arc::new(Ungesendet(p.0.zustellt()))));
     }
@@ -377,6 +377,18 @@ pub fn dry_run_services(s: &Services) -> Services {
         d = d.with(Uebermittlungswege(wege.collect()));
     }
     d
+}
+
+/// The services with the way `eric` on this worker.
+fn with_eric(services: Services, worker: Arc<dyn decuma_ports::eric::Eric>) -> Services {
+    let mut wege = services
+        .get::<Uebermittlungswege>()
+        .map(|w| w.0.clone())
+        .unwrap_or_default();
+    wege.push(Arc::new(decuma_ports::eric::Way(worker.clone())));
+    services
+        .with(Uebermittlungswege(wege))
+        .with(decuma_ports::eric::Installed(worker))
 }
 
 #[derive(Clone)]
@@ -555,6 +567,20 @@ impl App {
                 "DECUMA_NOTICE_SOURCE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
             ),
         };
+        // ERiC with the Mandant's own certificate (ADR 0055): only with the flag eric; `decuma dev`
+        // has the fake and never the library.
+        let eric_an = registry.flags().iter().any(|(f, on)| f.name == "eric" && *on);
+        let services = match (eric_an, dev) {
+            (false, _) => services,
+            (true, true) => {
+                let fake = Arc::new(decuma_ports::eric::Fake::default());
+                with_eric(services, fake.clone()).with_arc(fake)
+            }
+            (true, false) => with_eric(
+                services,
+                Arc::new(decuma_ports::eric::Worker::from_vars(env).map_err(anyhow::Error::msg)?),
+            ),
+        };
         // Web push needs the browser vendor's push service: only with the flag web_push.
         let push_an = registry.flags().iter().any(|(f, on)| f.name == "web_push" && *on);
         let services = match (push_an, dev) {
@@ -639,6 +665,14 @@ impl App {
         wege.push(weg);
         self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
         self
+    }
+
+    /// The installation with the fake as its ERiC worker (tests; the flag is the registry's).
+    pub fn mit_eric_fake(mut self) -> (Self, Arc<decuma_ports::eric::Fake>) {
+        let fake = Arc::new(decuma_ports::eric::Fake::default());
+        let services = with_eric((*self.exec.services).clone(), fake.clone()).with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
     }
 
     /// The installation with the remote MCP endpoint switched as given.
