@@ -387,6 +387,34 @@ fn euro(x: Betrag, regel: &str) -> Betrag {
     x.round_dp_with_strategy(0, s)
 }
 
+/// A Kennzahl whose declared tax differs from the sum of its booked tax lines.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct TaxBySum {
+    pub kennzahl: String,
+    pub booked: Betrag,
+    pub declared: Betrag,
+    pub difference: Betrag,
+}
+
+/// Tax the recipient owes and its Vorsteuer are declared from the sum of the bases per rate, the
+/// Buchungen carry the tax of each Beleg: the difference is shown with its reason, nothing is booked
+/// or corrected for it (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Folgen für die
+/// Software"; § 16 Abs. 1 Satz 3, § 18 Abs. 1 Satz 3 UStG; catalog ustva-rund-008).
+pub fn tax_by_sum(e: &Ergebnis) -> Vec<TaxBySum> {
+    e.werte
+        .iter()
+        .filter(|w| w.exakt != w.gemeldet)
+        .filter_map(|w| Some((w.feld.kennzahl.as_deref()?, w)))
+        .filter(|(k, _)| ["47", "74", "85", "61", "67"].contains(k))
+        .map(|(k, w)| TaxBySum {
+            kennzahl: k.into(),
+            booked: w.exakt,
+            declared: w.gemeldet,
+            difference: w.gemeldet - w.exakt,
+        })
+        .collect()
+}
+
 /// Kennzahl 61 without an acquisition in Kennzahl 89, 93 or 95 of the same period: the Meldung is
 /// computed and warns, never refused; the interface's rule `UstVA_Kz61_ohne_Kz89_Kz93_Kz95` is a
 /// Hinweis (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz und

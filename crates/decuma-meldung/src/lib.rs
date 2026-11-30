@@ -732,6 +732,51 @@ impl OrgankreisStand {
     }
 }
 
+impl OrgankreisStand {
+    /// A period that straddles the start or the end (#141): whose turnover is whose, with the days;
+    /// Decuma does not split one period.
+    pub fn wechsel_text(&self, sp: Sprache, z: &Zeitraum) -> String {
+        let last = self
+            .ab
+            .filter(|ab| z.von < *ab && *ab <= z.bis)
+            .and_then(|ab| ab.pred_opt())
+            .map(|d| sp.tag(d));
+        let first = self
+            .bis
+            .filter(|b| z.von <= *b && *b < z.bis)
+            .and_then(|b| b.succ_opt())
+            .map(|d| sp.tag(d));
+        let own = match (last, first) {
+            (Some(l), Some(f)) => tx(
+                sp,
+                format!("turnover up to {l} and from {f}"),
+                format!("Umsätze bis {l} und ab {f}"),
+            ),
+            (Some(l), None) => tx(sp, format!("turnover up to {l}"), format!("Umsätze bis {l}")),
+            (_, Some(f)) => tx(sp, format!("turnover from {f}"), format!("Umsätze ab {f}")),
+            _ => tx(sp, "turnover outside it", "Umsätze außerhalb"),
+        };
+        tx(
+            sp,
+            format!(
+                "The Organkreis begins or ends within this period. In its own Voranmeldung the business files: {own}; the rest the Organträger files. Decuma does not split one period. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere, or correct the dates of the Organkreis."
+            ),
+            format!(
+                "Der Organkreis beginnt oder endet innerhalb dieses Zeitraums. In die eigene Voranmeldung gehören: {own}; das Übrige meldet der Organträger. Einen Zeitraum teilt Decuma nicht auf. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben, oder korrigiere die Daten des Organkreises."
+            ),
+        )
+    }
+
+    /// Whether a transmitted period means something else with this answer than with `old`.
+    pub fn changes(&self, old: &OrgankreisStand, z: &Zeitraum) -> bool {
+        let files = |s: &OrgankreisStand| match s.im_zeitraum(z) {
+            "offen" => "nein",
+            x => x,
+        };
+        files(self) != files(old)
+    }
+}
+
 pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<OrgankreisStand, Error> {
     let r: Option<(String, Option<NaiveDate>, Option<NaiveDate>)> =
         sqlx::query_as("select antwort, ab, bis from organkreis_antwort")
@@ -772,6 +817,7 @@ pub struct Stand {
     pub freigabe_zustand: Option<&'static str>,
     /// offen, ja, nein or wechsel for this period ([`OrgankreisStand::im_zeitraum`]).
     pub organkreis: String,
+    pub organkreis_stand: OrgankreisStand,
     pub frist: Option<Frist>,
     /// The caller's language, for the texts of the result.
     pub sp: Sprache,
@@ -933,7 +979,8 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
             "verfallen"
         }
     });
-    let organkreis = organkreis(ctx).await?.im_zeitraum(&z).to_string();
+    let organkreis_stand = organkreis(ctx).await?;
+    let organkreis = organkreis_stand.im_zeitraum(&z).to_string();
     let mut frist = frist(ctx, &z).await?;
     // A period with a transmitted version met its Frist (or was filed late once); a Berichtigung
     // is due without delay (§ 153 Abs. 1 AO), not late, so the late consequence is not shown
@@ -956,6 +1003,7 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
         freigabe,
         freigabe_zustand,
         organkreis,
+        organkreis_stand,
         frist,
         sp: ctx.sprache,
     })

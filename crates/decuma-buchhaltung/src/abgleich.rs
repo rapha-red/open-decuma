@@ -1135,6 +1135,8 @@ pub struct Abgleich {
     /// to it in the order of the bank (booking day, file, position in the file).
     #[serde(rename = "balance_after", alias = "saldo_danach")]
     pub saldo_danach: Betrag,
+    /// A credit not linked: the earlier payments without an invoice it may refund (refund_of_payment).
+    pub refundable: Vec<crate::refund::RefundablePayment>,
     /// It is marked as the payout of a payment provider.
     pub payout: Option<PayoutOf>,
 }
@@ -1237,7 +1239,13 @@ impl Command for BankumsatzLesen {
             }),
             None => None,
         };
+        let refundable = if lohn {
+            vec![]
+        } else {
+            crate::refund::candidates(ctx, &l, &u).await?
+        };
         Ok(Abgleich {
+            refundable,
             payout,
             saldo_danach,
             bankkonto: KontoKurz {
@@ -2365,6 +2373,8 @@ pub enum Antwort {
     BelegFolgt,
     KeinBeleg,
     Privat,
+    /// A credit refunds an earlier payment without an invoice (`refund_of`).
+    RefundOfPayment,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -2391,9 +2401,20 @@ pub struct KlaerenPayload {
     /// paid in advance, so the payment decides the period.
     #[serde(default)]
     pub paid_in_advance: bool,
-    /// The same: the last day of the service instead; paid before it, the payment decides.
+    /// The same: the last day of the service instead; paid by the end of it, the payment decides.
     #[serde(default)]
     pub supply_to: Option<NaiveDate>,
+    /// With supply_to: the first day of the section; the same day says that the service was supplied
+    /// on one day, not before the payment of that day.
+    #[serde(default)]
+    pub supply_from: Option<NaiveDate>,
+    /// With refund_of_payment: the bank_transaction_id of the payment that is refunded.
+    #[serde(default)]
+    pub refund_of: Option<Uuid>,
+    /// The same, when that payment was in a foreign currency the statement does not name: the
+    /// refunded amount in it.
+    #[serde(default)]
+    pub refund_in_currency: Option<Betrag>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2411,7 +2432,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
-    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
+    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;
@@ -2442,6 +2463,7 @@ impl Command for Klaeren {
             Antwort::BelegFolgt => "beleg_folgt",
             Antwort::KeinBeleg => "kein_beleg",
             Antwort::Privat => "privat",
+            Antwort::RefundOfPayment => "refund_of_payment",
         };
         sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
             .bind(rid)
@@ -2494,7 +2516,20 @@ impl Command for Klaeren {
                         ),
                     ));
                 }
-                let paid_in_advance = p.paid_in_advance || p.supply_to.is_some_and(|d| u.buchungstag < d);
+                let before = p
+                    .supply_to
+                    .map(|to| crate::supply_date::paid_before_supply(p.supply_from, to, u.buchungstag));
+                let ku = regeln::status(ctx, u.buchungstag).await?.kleinunternehmer;
+                if before == Some(crate::supply_date::PaidBefore::LastDayOpen) && ku {
+                    return Err(validation(
+                        "paid on the last day of the service: was it a section or supplied on this one day? It decides the period, and you do not deduct the tax you owe",
+                        "Am letzten Tag der Leistung bezahlt: War es ein Zeitraum oder eine Leistung an diesem einen Tag? Davon hängt der Zeitraum ab, und du ziehst die geschuldete Steuer nicht ab.",
+                    )
+                    .next("Give supply_from: the first day of the section, or the same day for a service of one day.")
+                    .next_de("Gib auch den ersten Tag an (bei einer Leistung an einem Tag denselben)."));
+                }
+                let paid_in_advance =
+                    p.paid_in_advance || before.is_some_and(|b| b != crate::supply_date::PaidBefore::No);
                 if !paid_in_advance && p.supply_to.is_none() {
                     let (_, keys) = regeln::schluessel(ctx, u.buchungstag).await?;
                     let owed = k.into_iter().flat_map(|k| k.steuerschluessel.values()).any(|s| {
@@ -2552,6 +2587,9 @@ impl Command for Klaeren {
                     paid_in_advance,
                 };
                 Some(mit_erfassung(ctx, &u, e, konto).await?)
+            }
+            Antwort::RefundOfPayment => {
+                Some(crate::refund::book(ctx, &l, &u, &konto, p.refund_of, p.refund_in_currency).await?)
             }
             Antwort::Privat => {
                 let art: String = sqlx::query_scalar("select mandantenart from mandant")

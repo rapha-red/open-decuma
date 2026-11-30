@@ -1306,7 +1306,13 @@ pub(crate) async fn erfassen(
             && regel.anzahlung_bei_zahlung
             && (e.paid_in_advance
                 || matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt | Bezahlt::Card))
-                    && supply.is_some_and(|l| belegdatum < l));
+                    && supply.is_some_and(|l| {
+                        use crate::supply_date::{PaidBefore, paid_before_supply};
+                        belegdatum < l
+                            || z.supply_from
+                                .or(d.supply_from)
+                                .is_some_and(|f| paid_before_supply(Some(f), l, belegdatum) == PaidBefore::Yes)
+                    }));
         if empfaenger
             && regel.anzahlung_bei_zahlung
             && e.bezahlt == Some(Bezahlt::Bank)

@@ -159,6 +159,27 @@ impl IssuerAnswer {
     }
 }
 
+/// Whether a payment comes before a supply that ends on `to` (kb umsatzsteuer/reverse-charge-
+/// eingangsleistungen.md, "Zahlung ohne Rechnung und ihre Erstattung"; § 13b Abs. 4 Satz 2 UStG).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaidBefore {
+    Yes,
+    No,
+    /// On the last day, and a section or one day is not said: taken as before, the earliest period;
+    /// asked without a full Vorsteuerabzug.
+    LastDayOpen,
+}
+
+pub fn paid_before_supply(from: Option<NaiveDate>, to: NaiveDate, paid: NaiveDate) -> PaidBefore {
+    match (paid.cmp(&to), from) {
+        (std::cmp::Ordering::Less, _) => PaidBefore::Yes,
+        (std::cmp::Ordering::Greater, _) => PaidBefore::No,
+        (_, Some(f)) if f == to => PaidBefore::No,
+        (_, Some(_)) => PaidBefore::Yes,
+        (_, None) => PaidBefore::LastDayOpen,
+    }
+}
+
 /// Paid before a supply that falls in a later month (a ticket bought ahead, a receipt paid before
 /// the pick-up): whether the Vorsteuer counts with payment and Beleg or with the supply is open at
 /// the source, so the person chooses (kb rule 6; never decided by the product).

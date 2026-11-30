@@ -145,6 +145,9 @@ pub struct OffenerPosten {
     /// The day the Rechnung was held (Vorsteuer paid before the performance).
     #[serde(skip)]
     pub rechnung_erhalten: Option<NaiveDate>,
+    /// The supply is a section (a period with a last day, not one day).
+    #[serde(skip)]
+    pub section: bool,
     /// Due date, where the source carried one (an imported invoice).
     #[serde(rename = "due_date")]
     pub faellig_am: Option<NaiveDate>,
@@ -344,6 +347,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             rechnungsnummer: wert("rechnungsnummer").or(belegfeld1),
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
             rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
+            section: wert("supply_from").is_some() && wert("supply_from") != wert("supply_to"),
             faellig_am,
             beleg_ids,
             betrag,
@@ -448,6 +452,7 @@ async fn anzahlungen(
             rechnungsnummer: Some(nummer),
             leistungsdatum: leistung,
             rechnung_erhalten: None,
+            section: false,
             faellig_am: None,
             beleg_ids: beleg.into_iter().collect(),
             betrag,
@@ -647,7 +652,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
                 } else {
                     p.rechnung_erhalten
                 };
-                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, besitz, datum, ist, ku, betrag);
+                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, p.section, besitz, datum, ist, ku, betrag);
             }
         }
         let zeile = Zeile {
@@ -874,6 +879,7 @@ pub fn zaehlt(
     regel: &regeln::SchluesselRegel,
     meldedatum: Option<NaiveDate>,
     leistung: Option<NaiveDate>,
+    section: bool,
     erhalten: Option<NaiveDate>,
     datum: NaiveDate,
     ist_am_tag: bool,
@@ -881,7 +887,13 @@ pub fn zaehlt(
     betrag: Betrag,
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
-    let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
+    // A section ends with its last day: a payment on that day still comes before the supply (kb
+    // reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten"; Art. 64 Abs. 1
+    // of the Directive; catalog ustva-rc-ohne-beleg-001).
+    let vorher = leistung
+        .or(meldedatum)
+        .is_some_and(|m| datum < m || section && empfaenger && datum == m)
+        && betrag > Betrag::ZERO;
     // Vorsteuer of an invoice paid before its deciding day: due on the day invoice and payment
     // both exist (an Anzahlungsrechnung included, catalog ustva-vst-007, op-anzahlung-007).
     if regel.vorsteuer_aus_rechnung()
