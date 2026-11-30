@@ -3697,7 +3697,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
         async move {
             let seq: i64 = sqlx::query_scalar(
                 "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
-                 select mandant_id, seq + 1, at, $2, $3, $4, $5, hash, sha256($3::bytea)
+                 select mandant_id, seq + 1, at, $2, $3, $4, $5, hash, sha256('x')
                  from command_log where mandant_id = $1::uuid order by seq desc limit 1 returning seq",
             )
             .bind(m)

@@ -141,7 +141,7 @@ impl Command for Fortsetzen {
     const NAME: &'static str = "automation.resume";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. Without the right \"Sieht Lohn\" the payroll Regeln stay paused (warning payroll_rules_stay_paused). What fell due meanwhile is listed in the result and not caught up: everything runs from today on.";
+    const DESCRIPTION: &'static str = "Switch on again exactly what a reason paused (automation.pause), in one step; what a person paused stays paused. What fell due meanwhile is listed in the result and not caught up: everything runs from today on.";
     type Payload = GrundPayload;
     type Output = Pausiert;
     async fn handle(p: GrundPayload, ctx: &mut Ctx) -> Result<Pausiert, Error> {
