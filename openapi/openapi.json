@@ -7696,14 +7696,6 @@
               "null"
             ]
           },
-          "issuer_answer": {
-            "description": "The time of the supply comes from an earlier answer for the issuer (its question_id).",
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "issuer_postal_address": {
             "default": null,
             "description": "Full address of the issuer.",
@@ -7755,7 +7747,7 @@
             ]
           },
           "prepaid_credit": {
-            "description": "The Beleg buys credit that is taxed with the purchase; `leistungsdatum` is the day it was\ncredited (absent: known only to lie in the month of the invoice).",
+            "description": "Credit taxed with its purchase; leistungsdatum: the day credited, if known.",
             "type": [
               "boolean",
               "null"
@@ -9769,7 +9761,7 @@
           },
           {
             "const": "card",
-            "description": "With a card to the Bankkonto of the business (debit card, girocard): paid on the day of the\ncard payment, the Belegdatum, not on the booking day of the later bank movement. Booked like\n`bank`; the later bank movement confirms it and moves nothing.",
+            "description": "With a card to the Bankkonto (debit card): paid on the Belegdatum; the later bank\nmovement confirms it and moves nothing.",
             "type": "string"
           },
           {
@@ -15046,7 +15038,7 @@
           },
           "prepayments": {
             "default": null,
-            "description": "A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it\nsettles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:\nasked (Rückfrage `anzahlung_zugehoerig`).",
+            "description": "A supplier's Endrechnung: the own Anzahlungen (Buchungen) it settles; empty: none. Absent while own\nAnzahlungen to this supplier are open: asked.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -15087,7 +15079,7 @@
               }
             ],
             "default": null,
-            "description": "A customer's self-billing credit note that shows more tax than you owe for the supply:\nobject to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a\ncapture is refused, a Kleinunternehmer can only object."
+            "description": "A customer's self-billing credit note shows more tax than you owe: object, or declare the excess in\nKennzahl 69 (§ 14c Abs. 1 UStG); a Kleinunternehmer can only object."
           },
           "text": {
             "default": null,
@@ -46662,7 +46654,7 @@
           },
           "useful_life_years": {
             "default": null,
-            "description": "The useful life in years the person chose (an AfA-Tabelle position or her own figure):\nrequired for a kind without a single proposal (asset.kinds without `years`, e.g.\nbga_sonstige, maschine), § 7 Abs. 1 EStG.",
+            "description": "The useful life in years the person chose: required for a kind without a single proposal (asset.kinds\nwithout `years`), § 7 Abs. 1 EStG.",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -47403,7 +47395,7 @@
             ]
           },
           "delivered_on": {
-            "description": "The same: the line is goods, delivered on this day.",
+            "description": "Goods over a period: the day delivered.",
             "format": "date",
             "type": [
               "string",
@@ -47421,7 +47413,7 @@
             ]
           },
           "is_service": {
-            "description": "An invoice over a period: the line is a service (true), so its last day counts; a person's\nanswer holds for the issuer's later invoices of the Kategorie.",
+            "description": "A service over a period: its last day counts.",
             "type": [
               "boolean",
               "null"

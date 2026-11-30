@@ -46,10 +46,10 @@ pub struct ZeileErfassung {
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
-    /// Invoice over a period: a service, its last day counts.
+    /// A service over a period: its last day counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_service: Option<bool>,
-    /// Invoice over a period: goods, delivered on this day.
+    /// Goods over a period: the day delivered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered_on: Option<NaiveDate>,
     // Internal: kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md
@@ -792,7 +792,7 @@ pub enum Bezahlt {
     NochOffen,
     Bank,
     // Internal: kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag der Leistung, wenn der Beleg keinen nennt", rule 7
-    /// With a card to the Bankkonto (debit card, girocard): paid on the Belegdatum; the later bank
+    /// With a card to the Bankkonto (debit card): paid on the Belegdatum; the later bank
     /// movement confirms it and moves nothing.
     Card,
     /// With a credit card settled by a monthly statement: the day of payment is asked.
