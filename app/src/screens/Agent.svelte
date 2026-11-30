@@ -57,7 +57,19 @@
     flex: 1 1 24ch;
     white-space: pre-wrap;
   }
+  .list-head + p {
+    margin-top: var(--s3);
+  }
+  @media (min-width: 761px) {
+    .row {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 200px;
+    }
+    .row > .btn {
+      justify-self: end;
+    }
+  }
   .secret {
+    align-items: flex-start;
     margin: var(--s3) 0 var(--s4);
   }
 </style>

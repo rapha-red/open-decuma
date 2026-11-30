@@ -3,7 +3,7 @@
   type Klasse = Schemas['Freigabeklasse']
   // Every Freigabeklasse of the instance in its order (the generated type is the server's enum:
   // a class added there fails the check here until it has its place).
-  const REIHE: Record<Klasse, true> = { ledger_write: true, filing: true, money: true, external_communication: true, bulk_correction: true, submission: true, administration: true }
+  const REIHE: Record<Klasse, true> = { ledger_write: true, administration: true, filing: true, money: true, external_communication: true, bulk_correction: true, submission: true }
   export const KLASSEN = Object.keys(REIHE) as Klasse[]
 </script>
 

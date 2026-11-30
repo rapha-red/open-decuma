@@ -80,4 +80,10 @@
     flex: 1 1 24ch;
     white-space: pre-wrap;
   }
+  .secret:has(.config) {
+    align-items: flex-start;
+  }
+  h3 {
+    margin-top: var(--s5);
+  }
 </style>

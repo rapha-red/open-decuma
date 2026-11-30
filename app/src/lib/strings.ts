@@ -503,7 +503,7 @@ export const S = {
   'schluessel.widerrufen.folge': { de: 'Jeder Aufruf mit diesem Schlüssel wird ab sofort abgelehnt.', en: 'Every call with this key is refused from now on.' },
   'schluessel.widerrufen.ok': { de: 'Widerrufen.', en: 'Revoked.' },
   'klasse.ledger_write': { de: 'Buchen', en: 'Book' },
-  'klasse.ledger_write.tip': { de: 'Belege, Bankumsätze und Buchungen bearbeiten, stornieren, Kontakte pflegen, Rechnungen ausstellen, Lohn und Abschluss vorbereiten. Versendet und übermittelt nichts.', en: 'Work on Belege, bank transactions and Buchungen, reverse them, keep contacts, issue invoices, prepare payroll and the Abschluss. Sends and transmits nothing.' },
+  'klasse.ledger_write.tip': { de: 'Belege, Bankumsätze und Buchungen bearbeiten, stornieren, Kontakte pflegen, Rechnungen ausstellen, Lohn und Abschluss bearbeiten. Versendet und übermittelt nichts.', en: 'Work on Belege, bank transactions and Buchungen, reverse them, keep contacts, issue invoices, work on payroll and the Abschluss. Sends and transmits nothing.' },
   'klasse.money': { de: 'Zahlung', en: 'Payment' },
   'klasse.money.tip': { de: 'Geld bewegen', en: 'Move money' },
   'klasse.external_communication': { de: 'Kommunikation nach außen', en: 'External communication' },
