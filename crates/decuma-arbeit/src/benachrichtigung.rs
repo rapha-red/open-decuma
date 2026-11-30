@@ -31,6 +31,15 @@ pub const ANLAESSE: [&str; 8] = [
     "automatik_pausiert",
 ];
 
+/// The occasions that also go out by e-mail unless the person switches them off. Every other one
+/// stays in the notification centre until the person switches its e-mail on.
+const EMAIL_VORGABE: [&str; 2] = ["frist_naht", "uebermittlung_bestaetigt"];
+
+fn email_an(anlass: &str, aus: &[String], an: &[String]) -> bool {
+    let k = format!("{anlass}.email");
+    an.contains(&k) || EMAIL_VORGABE.contains(&anlass) && !aus.contains(&k)
+}
+
 struct Anlass {
     anlass: &'static str,
     schluessel: String,
@@ -328,8 +337,22 @@ async fn personen(db: &mut PgConnection) -> Result<Vec<(Uuid, Option<Rechte>)>, 
     Ok(out)
 }
 
-/// The Account's address, switched-off channels and lead time (Account setting set on `db`).
-async fn konto(db: &mut PgConnection, a: Uuid) -> Result<(Option<String>, Vec<String>, i32, Vec<Abo>), Error> {
+/// What an Account chose: channels switched off, e-mails switched on, lead time of a Frist.
+async fn gewaehlt(db: &mut PgConnection) -> Result<(Vec<String>, Vec<String>, i32), Error> {
+    let e: Option<(Value, Value, i32)> =
+        sqlx::query_as("select aus, an, frist_vorlauf_tage from benachrichtigung_einstellung")
+            .fetch_optional(&mut *db)
+            .await?;
+    let liste = |v| serde_json::from_value(v).unwrap_or_default();
+    Ok(e.map_or((vec![], vec![], 7), |(aus, an, t)| (liste(aus), liste(an), t)))
+}
+
+/// The Account's address, chosen channels and lead time (Account setting set on `db`).
+#[allow(clippy::type_complexity)]
+async fn konto(
+    db: &mut PgConnection,
+    a: Uuid,
+) -> Result<(Option<String>, Vec<String>, Vec<String>, i32, Vec<Abo>), Error> {
     sqlx::query("select set_config('decuma.account_id', $1, true)")
         .bind(a.to_string())
         .execute(&mut *db)
@@ -338,16 +361,14 @@ async fn konto(db: &mut PgConnection, a: Uuid) -> Result<(Option<String>, Vec<St
         .bind(a)
         .fetch_optional(&mut *db)
         .await?;
-    let e: Option<(Value, i32)> = sqlx::query_as("select aus, frist_vorlauf_tage from benachrichtigung_einstellung")
-        .fetch_optional(&mut *db)
-        .await?;
-    let (aus, tage) = e.map_or((vec![], 7), |(a, t)| (serde_json::from_value(a).unwrap_or_default(), t));
+    let (aus, an, tage) = gewaehlt(&mut *db).await?;
     let abos: Vec<(String, String, String)> = sqlx::query_as("select endpoint, p256dh, auth from push_abo")
         .fetch_all(&mut *db)
         .await?;
     Ok((
         email,
         aus,
+        an,
         tage,
         abos.into_iter()
             .map(|(endpoint, p256dh, auth)| Abo { endpoint, p256dh, auth })
@@ -397,9 +418,9 @@ impl Benachrichtiger {
             .fetch_optional(&mut *tx)
             .await?;
             let Some(id) = neu else { continue };
-            let (email, aus, _, abos) = konto(&mut tx, an).await?;
+            let (email, aus, gewuenscht, _, abos) = konto(&mut tx, an).await?;
             if let (Some(p), Some(email)) = (&post, email)
-                && !aus.contains(&format!("{}.email", a.anlass))
+                && email_an(a.anlass, &aus, &gewuenscht)
             {
                 let n = Nachricht {
                     an: email,
@@ -607,17 +628,13 @@ pub struct Einstellungen {
 }
 
 async fn einstellungen(ctx: &mut Ctx) -> Result<Einstellungen, Error> {
-    let e: Option<(Value, i32)> = sqlx::query_as("select aus, frist_vorlauf_tage from benachrichtigung_einstellung")
-        .fetch_optional(ctx.db())
-        .await?;
-    let (aus, tage): (Vec<String>, i32) =
-        e.map_or((vec![], 7), |(a, t)| (serde_json::from_value(a).unwrap_or_default(), t));
+    let (aus, an, tage) = gewaehlt(ctx.db()).await?;
     Ok(Einstellungen {
         anlaesse: ANLAESSE
             .iter()
             .map(|a| Kanaele {
                 anlass: (*a).into(),
-                email: !aus.contains(&format!("{a}.email")),
+                email: email_an(a, &aus, &an),
                 push: !aus.contains(&format!("{a}.push")),
             })
             .collect(),
@@ -673,9 +690,11 @@ impl Command for ESetzen {
             return Err(Error::new(Code::Validation, "frist_vorlauf_tage is 0 to 60")
                 .de("frist_vorlauf_tage liegt zwischen 0 und 60."));
         }
-        let mut aus = vec![];
+        let (mut aus, mut an) = (vec![], vec![]);
         for k in &anlaesse {
-            if !k.email {
+            if k.email {
+                an.push(format!("{}.email", k.anlass));
+            } else {
                 aus.push(format!("{}.email", k.anlass));
             }
             if !k.push {
@@ -683,12 +702,13 @@ impl Command for ESetzen {
             }
         }
         sqlx::query(
-            "insert into benachrichtigung_einstellung (account_id, aus, frist_vorlauf_tage) values ($1, $2, $3)
-             on conflict (account_id) do update set aus = $2, frist_vorlauf_tage = $3",
+            "insert into benachrichtigung_einstellung (account_id, aus, frist_vorlauf_tage, an) values ($1, $2, $3, $4)
+             on conflict (account_id) do update set aus = $2, frist_vorlauf_tage = $3, an = $4",
         )
         .bind(a)
         .bind(json!(aus))
         .bind(tage)
+        .bind(json!(an))
         .execute(ctx.db())
         .await?;
         einstellungen(ctx).await
@@ -821,7 +841,7 @@ async fn faellig(ctx: &mut Ctx) -> Result<Vec<(&'static str, Value)>, Error> {
     }
     let mut vorlauf = vec![];
     for (a, _) in personen(ctx.db()).await? {
-        let (_, _, tage, _) = konto(ctx.db(), a).await?;
+        let (_, _, _, tage, _) = konto(ctx.db(), a).await?;
         vorlauf.push((a, tage as i64));
     }
     let mut out = vec![];

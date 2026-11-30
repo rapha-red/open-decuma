@@ -4797,6 +4797,71 @@ async fn notifications_send_once_per_occasion_and_respect_the_preferences() {
     i.ende().await;
 }
 
+/// An open Rückfrage (and every other occasion but a Frist and a confirmed transmission) is told in
+/// the notification centre alone; e-mail comes only to who switches it on, and stays as chosen.
+#[tokio::test]
+async fn an_open_question_sends_no_mail_unless_switched_on() {
+    let i = start().await;
+    let (t, m) = i.gmbh("leise@example.com").await;
+    let (_, r) = i
+        .post("/v1/queries/notification.settings", &t, None, json!({ "payload": {} }))
+        .await;
+    let an: Vec<&str> = r["anlaesse"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"))
+        .iter()
+        .filter(|k| k["email"] == true)
+        .map(|k| k["occasion"].as_str().unwrap())
+        .collect();
+    assert_eq!(an, ["frist_naht", "uebermittlung_bestaetigt"]);
+    let b = decuma_arbeit::benachrichtigung::Benachrichtiger {
+        exec: i.app.exec.clone(),
+    };
+    let target = Target::Mandant(MandantId(m.parse().unwrap()));
+    let frage = async |seq: i64| {
+        let event = decuma_commands::outbox::Event {
+            target,
+            seq,
+            id: Uuid::new_v4(),
+            event_type: "question.opened".into(),
+            payload: json!({ "rueckfrage_id": Uuid::new_v4(), "vorgang_id": Uuid::new_v4() }),
+            at: i.app.exec.clock.now(),
+        };
+        decuma_commands::outbox::Consumer::deliver(&b, &event).await.unwrap();
+    };
+    let mails = || {
+        i.post_an("leise@example.com")
+            .iter()
+            .filter(|n| n.betreff.contains("Rückfrage"))
+            .count()
+    };
+    let unread = async || {
+        i.q(&t, &m, "notification.count", json!({})).await["unread"]
+            .as_i64()
+            .unwrap()
+    };
+    frage(900_001).await;
+    assert_eq!((mails(), unread().await), (0, 1), "in the centre, no mail");
+    let setzen = async |email: bool| {
+        let (s, r) = i
+            .post(
+                "/v1/commands/notification.set_settings",
+                &t,
+                None,
+                json!({ "payload": { "anlaesse": [{ "occasion": "rueckfrage_offen", "email": email, "push": true }] } }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+    };
+    setzen(true).await;
+    frage(900_002).await;
+    assert_eq!((mails(), unread().await), (1, 2), "switched on");
+    setzen(false).await;
+    frage(900_003).await;
+    assert_eq!((mails(), unread().await), (1, 3), "switched off again");
+    i.ende().await;
+}
+
 // ---------- owner decisions of 2026-11-24 ----------
 
 fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
