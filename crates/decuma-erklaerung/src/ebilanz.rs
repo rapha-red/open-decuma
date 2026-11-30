@@ -241,7 +241,7 @@ pub struct Nachweis {
 pub struct Lauf {
     /// Every position with a value, leaves and computed sums.
     pub werte: BTreeMap<String, Betrag>,
-    /// Mussfelder beside a position with a value that have none: NIL.
+    /// Mussfelder of the report parts that have no value: NIL.
     pub nil: Vec<String>,
     pub kontennachweis: Vec<Nachweis>,
     /// Konten on catch-all positions and their share of the absolute amounts.
@@ -416,14 +416,12 @@ pub fn lauf(
         }
     }
     let mit: BTreeSet<&str> = werte.keys().map(String::as_str).collect();
-    // Every Mussfeld of the announced Ergebnisverwendung is in the data set (Leitfaden B.14.2.2).
+    // Every Mussfeld of the announced report parts without a value is in the data set as NIL (Leitfaden
+    // B.14.2.2, B.14.2.3): Bilanz and GuV always (the writer of an Eröffnungsbilanz leaves the GuV out),
+    // the Ergebnisverwendung with the Bilanzgewinn.
     let nil = positionen
         .iter()
-        .filter(|p| {
-            p.mussfeld
-                && !mit.contains(p.name.as_str())
-                && (p.eltern.as_deref().is_some_and(|e| mit.contains(e)) || bilanzgewinn && p.name.starts_with(EV))
-        })
+        .filter(|p| p.mussfeld && !mit.contains(p.name.as_str()) && (bilanzgewinn || !p.name.starts_with(EV)))
         .map(|p| p.name.clone())
         .collect();
     Ok(Lauf {

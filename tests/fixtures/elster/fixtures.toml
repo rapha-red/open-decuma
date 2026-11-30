@@ -7,6 +7,7 @@
 # `path`: local names from the root element Elster; "//Name/..." starts at the first element Name
 # anywhere; a last step "@attr" names an attribute. `change`: remove, set (`value`) or insert_after
 # (`element`, `value`).
+# `stage3`: what ERiC answers where it differs from `expect` (stage 3, run only with the library).
 # `heute`: the day the date rules compare with (rules UStVA_Zeitraum_Zukunft, _nicht_beendet).
 heute = "2026-11-28"
 
@@ -62,6 +63,7 @@ path = "//Umsatzsteuervoranmeldung/Kz86"
 element = "Kz21"
 value = "100"
 expect = "schema"
+stage3 = "ok" # ERiC reads the Kennzahlen in any order; the schema does not
 
 [[fixture]]
 id = "ustva-kz35-without-kz36"
@@ -144,6 +146,7 @@ path = "//genInfo.report.id.reportElement/genInfo.report.id.reportElement.report
 element = "genInfo.report.id.reportElement.reportElements.GuV"
 value = ""
 expect = "170205021"
+stage3 = "170125118" # ERiC ends at the structure: an announced part without a value
 
 # The official sample with a deliberate error: Finanzamtsnummer of the envelope does not match the Steuernummer.
 [[fixture]]

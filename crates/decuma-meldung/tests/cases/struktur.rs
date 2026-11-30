@@ -123,6 +123,36 @@ pub fn aus_meldungsstand(def: &Definition, werte: &BTreeMap<String, String>) -> 
     out
 }
 
-pub fn meldungsstand_pruefen(def: &Definition, werte: &BTreeMap<String, String>) -> Result<(), String> {
-    pruefen(&aus_meldungsstand(def, werte)).map_err(|r| format!("the Meldungsstand fails the record check: {r}"))
+/// The record check of the Meldungsstand of a period; with the oracles on, its data set for the official
+/// check as well.
+pub fn meldungsstand_pruefen(
+    def: &Definition,
+    id: &str,
+    zeitraum: &str,
+    werte: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let satz = aus_meldungsstand(def, werte);
+    pruefen(&satz).map_err(|r| format!("the Meldungsstand fails the record check: {r}"))?;
+    let (jahr, z) = zeitraum.split_once('-').ok_or("zeitraum")?;
+    crate::eric_satz(&format!("UStVA-{jahr}"), &format!("{id}-{zeitraum}"), &ustva_xml(jahr, z, &satz));
+    Ok(())
+}
+
+/// The UStVA data set of a record, for the official check only: the product has no writer of it yet
+/// (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz und Prüfungen der
+/// Schnittstelle"), so this proves the values of the Meldungsstand, not a writer. Synthetic Unternehmer, an
+/// official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5).
+fn ustva_xml(jahr: &str, zeitraum: &str, satz: &[(String, String)]) -> String {
+    // A quarter is 41 to 44.
+    let z = zeitraum.replace('Q', "4");
+    let steuernummer = format!("{}0{}", 9198, "11310010");
+    let kz: String = std::iter::once(("09".to_string(), "00000".to_string()))
+        .chain(satz.iter().cloned())
+        .map(|(k, w)| format!("<Kz{k}>{w}</Kz{k}>"))
+        .collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<Elster xmlns="http://www.elster.de/elsterxml/schema/v11"><TransferHeader version="11"><Verfahren>ElsterAnmeldung</Verfahren><DatenArt>UStVA</DatenArt><Vorgang>send-Auth</Vorgang><Testmerker>700000004</Testmerker><HerstellerID>00000</HerstellerID><DatenLieferant>Muster GmbH</DatenLieferant><Datei><Verschluesselung>CMSEncryptedData</Verschluesselung><Kompression>GZIP</Kompression></Datei></TransferHeader><DatenTeil><Nutzdatenblock><NutzdatenHeader version="11"><NutzdatenTicket>1</NutzdatenTicket><Empfaenger id="F">9198</Empfaenger></NutzdatenHeader><Nutzdaten><Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>20270115</Erstellungsdatum><DatenLieferant><Name>Muster GmbH</Name><Strasse>Musterstrasse 1</Strasse><PLZ>12345</PLZ><Ort>Musterstadt</Ort></DatenLieferant><Steuerfall><Unternehmer><Bezeichnung>Muster GmbH</Bezeichnung><Str>Musterstrasse</Str><Hausnummer>1</Hausnummer><Ort>Musterstadt</Ort><PLZ>12345</PLZ></Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern></Nutzdaten></Nutzdatenblock></DatenTeil></Elster>
+"#
+    )
 }

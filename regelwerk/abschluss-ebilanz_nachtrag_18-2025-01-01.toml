@@ -1,0 +1,1244 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names, calculation parents and weights, period and balance types, Mussfeld
+# marks only, converted to TOML, names unchanged), used under the XBRL Deutschland e.V. terms
+# (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 18 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"): the Mussfelder of a Körperschaft in line with
+# the taxonomy 6.9 (reference-fiscal and presentation linkbases; scripts/ebilanz-taxonomie.py mussfelder). Every
+# Mussfeld of an announced report part is in the data set, a position foreign to the legal form is not (Leitfaden 6.9,
+# B.4.2, B.14.2.2, B.14.2.3; kb jahresabschluss/e-bilanz-xbrl-instanz.md, "GAAP-Modul: Mussfelder, NIL, Summen,
+# Auffangpositionen"). Found by the level-3 run of 2026-11-30 (official codes 170155092, 170185126). Superseded
+# (ADR 0019, amendment fix26), each mark wrong for its whole range, nothing else changed: 25 positions without
+# legalFormKSt (Mussfeld no longer) and the five Mussfelder of land and buildings. DEPLOY: supersedes loaded entries,
+# so the Freigaben of an installation must be checked at deploy.
+art = "abschluss"
+kennung = "ebilanz_nachtrag_18"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-30
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # the official library (level 3, docs/verification.md)
+golden_tests = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.commPart"
+typ = "position"
+eltern = "bs.ass.currAss.receiv.other"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.commPart.atyp"
+typ = "position"
+eltern = "bs.ass.currAss.receiv.other.commPart"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.commPart.other"
+typ = "position"
+eltern = "bs.ass.currAss.receiv.other.commPart"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.unpaidCapitalLimitedLiablePartner"
+typ = "position"
+eltern = "bs.ass.currAss.receiv"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.other.unpaidCapitalUnlimitedLiablePartner"
+typ = "position"
+eltern = "bs.ass.currAss.receiv"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.shareholders"
+typ = "position"
+eltern = "bs.ass.currAss.receiv"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.receiv.shareholders.gmbh"
+typ = "position"
+eltern = "bs.ass.currAss.receiv.shareholders"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.securities"
+typ = "position"
+eltern = "bs.ass.currAss"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.securities.affil"
+typ = "position"
+eltern = "bs.ass.currAss.securities"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.currAss.securities.other"
+typ = "position"
+eltern = "bs.ass.currAss.securities"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.deficitNotCoveredByCapital"
+typ = "position"
+eltern = "bs.ass"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToAffil.partnerships"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToAffil"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToAffil.partnerships.sharesSilentAtyp"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToAffil.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.partnerships"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToParticip"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.partnerships.atypSilent"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToParticip.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToParticip.partnerships.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToParticip.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToSharehold"
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.loansToSharehold.gmbh"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.loansToSharehold"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherFinAss"
+typ = "position"
+eltern = "bs.ass.fixAss.fin"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherFinAss.reInsurClaim"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.otherFinAss"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.partnership.comm"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.otherLoans"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.partnership.comm.atypSilent"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.otherLoans.partnership.comm"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.otherLoans.partnership.comm.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.otherLoans.partnership.comm"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.partnerships"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.partnerships.assetManaging"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.partnerships.commPart"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.partnerships.commPart.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip.partnerships.commPart"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.particip.partnerships.commPart.silentAtyp"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.particip.partnerships.commPart"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.partnerships"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.sharesInAffil"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.partnerships.assetManaging"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.sharesInAffil.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.sharesInAffil.partnerships"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart.other"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart.silentAtyp"
+typ = "position"
+eltern = "bs.ass.fixAss.fin.sharesInAffil.partnerships.commPart"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.buildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand.land"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings.buildingsOnOwnLand"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.costAllocItem"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.ass.fixAss.tan.landBuildings.landWithoutBuildings"
+typ = "position"
+eltern = "bs.ass.fixAss.tan.landBuildings"
+gewicht = 1
+seite = "soll"
+stichtag = true
+mussfeld = true
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.netIncome.taxBalanceGenerally"
+typ = "position"
+eltern = "bs.eqLiab.equity"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.netIncome.taxBalanceGenerally.finalPrev"
+typ = "position"
+eltern = "bs.eqLiab.equity.netIncome.taxBalanceGenerally"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.netIncome.taxBalanceGenerally.transferDiffTaxAccounts"
+typ = "position"
+eltern = "bs.eqLiab.equity.netIncome.taxBalanceGenerally"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.reservesPartnership"
+typ = "position"
+eltern = "bs.eqLiab.equity"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.limitedLiablePartners"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.beginYear"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed.privateAccountSP"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.capAdjust"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed.privateAccountSP"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.capAdjust6bRes"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed.privateAccountSP"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.incomeUseDeposits"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed.privateAccountSP"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.incomeUseWithdrawals"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed.privateAccountSP"
+gewicht = -1
+seite = "soll"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.privateAccountSP.netIncome"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed.privateAccountSP"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.equity.subscribed.unlimitedLiablePartners"
+typ = "position"
+eltern = "bs.eqLiab.equity.subscribed"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.limitedPartner"
+typ = "position"
+eltern = "bs.eqLiab.liab.shareholders"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.liab.shareholders.unlimitedPartner"
+typ = "position"
+eltern = "bs.eqLiab.liab.shareholders"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.otherSpecRes"
+typ = "position"
+eltern = "bs.eqLiab"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.otherSpecRes.other"
+typ = "position"
+eltern = "bs.eqLiab.otherSpecRes"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.otherSpecRes.other.EStG6b"
+typ = "position"
+eltern = "bs.eqLiab.otherSpecRes.other"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.otherSpecRes.other.releaseWithdrawalEStG4g"
+typ = "position"
+eltern = "bs.eqLiab.otherSpecRes.other"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "bs.eqLiab.otherSpecRes.other.replacement"
+typ = "position"
+eltern = "bs.eqLiab.otherSpecRes.other"
+gewicht = 1
+seite = "haben"
+stichtag = true
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.incomeSharing"
+typ = "position"
+eltern = "is.netIncome"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.incomeSharing.gain"
+typ = "position"
+eltern = "is.netIncome.incomeSharing"
+gewicht = -1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.incomeSharing.loss"
+typ = "position"
+eltern = "is.netIncome.incomeSharing"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.EStG4_4aFixedAssets"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.expenses.regularInterest.partners"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.expenses.regularInterest"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.securities"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.income"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netInterest.income.securities.dividends"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netInterest.income.securities"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.amortFinanc"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept.participCorp"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.amortFinanc.financialsExcept"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.earningSecurities"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend.dividend"
+typ = "position"
+eltern = "is.netIncome.regular.fin.netParticipation.earningSecurities.interestDividend"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.receiv"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.currAss"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.againstCorpParticip"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.currAss.receiv"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.currAss.receiv.sharehRelPart"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.currAss.receiv"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.EStG6b_3"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.goodwill"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.otherIntan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except.tan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.except"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific.impairment"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.generalRateVAT"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.intraEU"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.inventoryChange"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup.reducedRateVAT"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.grossTradingProfit.materialServices.material.rawMatConsSup"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG4g"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG5_7"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.EStG6b_3"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes.substEStR6_6"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.addPreTaxRes"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.businessTravelOwner"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.deductValueEStG7g_2"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.deprAmort.fixAss.specific"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.fin"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.intan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue.tan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.bookValue"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss"
+gewicht = -1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.fin"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.intan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale.tan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.disposFixAss.sale"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseFix.partners"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.leaseFix"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseMovable"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseMoveable.other"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.leaseMovable"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leaseMoveable.shareholders"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.leaseMovable"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leasingAll"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leasingAll.immovable"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.leasingAll"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.leasingAll.moveable"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost.leasingAll"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.liabilityRemunerationPartners"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherCost.otherRemunerationPartners"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherCost"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss"
+gewicht = -1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.fin"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.intan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue.tan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.bookValue"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.fin"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.intan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale.tan"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.disposFixAss.sale"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.merchandiseWithdrawals"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption.privateUseVehicles"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.ownConsumption"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG4g"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG5_7"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.EStG6b_3"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.KStGs34_6e"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes.substEStR6_6"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.otherOpRevenue.releasePreTaxRes"
+gewicht = 1
+seite = "haben"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.salaries.salariedPartnersEStG15"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.salaries"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.pensions"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.social"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.pensions.other"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.social.pensions"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.pensions.shareholderManager"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.social.pensions"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = true
+
+[[eintrag]]
+schluessel = "is.netIncome.regular.operatingTC.staff.social.socExp.partnersEStG15"
+typ = "position"
+eltern = "is.netIncome.regular.operatingTC.staff.social.socExp"
+gewicht = 1
+seite = "soll"
+stichtag = false
+mussfeld = false
+supersedes = true

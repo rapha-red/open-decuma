@@ -193,6 +193,18 @@ pub fn golden_datei(pfad: &str, inhalt: &str) -> Result<(), String> {
     }
 }
 
+/// A data set for the level-3 gate (scripts/test.sh level3, the official library without sending):
+/// target/orakel/eric/<Datenart-form year>/<name>-<hash>.xml, written with DECUMA_ORAKEL=1 only.
+pub fn eric_satz(datenart: &str, name: &str, xml: &str) {
+    if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+        return;
+    }
+    let dir = wurzel().join("target/orakel/eric").join(datenart);
+    std::fs::create_dir_all(&dir).unwrap();
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(xml.as_bytes()));
+    std::fs::write(dir.join(format!("{name}-{}.xml", &hash[..8])), xml).unwrap();
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FormatGegeben {
@@ -241,6 +253,14 @@ pub(crate) fn oracle_cache_count(out: &str) {
     }
 }
 
+/// Prints the stage-3 lines of an ELSTER oracle: its summary (a stage it could not run without a
+/// Hersteller-ID is skipped, never green) and what ERiC sees differently from our own stages.
+pub(crate) fn stufe3_zeilen(text: &str) {
+    for l in text.lines().filter(|l| l.starts_with("stage ")) {
+        println!("{l}");
+    }
+}
+
 /// The verdict line of the oracle script per file: every file of every format case, one call per
 /// script (the first file costs the JVM or Arelle start). Runs only with DECUMA_ORAKEL=1.
 fn orakel_urteil(datei: &str) -> Option<String> {
@@ -276,10 +296,7 @@ fn orakel_urteil(datei: &str) -> Option<String> {
                 }
             }
             oracle_cache_count(&text);
-            // A stage an oracle could not run (ERiC plausibility without a Hersteller-ID): skipped, never green.
-            for l in text.lines().filter(|l| l.contains("skipped (needs Hersteller-ID)")) {
-                println!("{l}");
-            }
+            stufe3_zeilen(&text);
             Some(
                 dateien
                     .values()
@@ -390,6 +407,7 @@ fn elster_fixtures(fehler: &mut Vec<String>) -> usize {
     {
         println!("{l}");
     }
+    stufe3_zeilen(&text);
     if !text.contains("elster fixtures:") {
         fehler.push(format!("elster fixtures: no summary line ({})", text.trim()));
     }
@@ -411,6 +429,8 @@ const DOMAENEN: [(&str, Runner); 7] = [
 
 fn main() {
     let r = regeln::Regeln::laden();
+    // The records of an earlier run are not those of this one.
+    let _ = std::fs::remove_dir_all(wurzel().join("target/orakel/eric"));
     let mut fehler: Vec<String> = Vec::new();
     let mut je_domaene: Vec<String> = Vec::new();
     let mut abweichend: Vec<String> = Vec::new();

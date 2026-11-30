@@ -1246,7 +1246,7 @@ fn gebuehren_pruefen(k: &KFall, z: &decuma_mandant::fristen::Zeitraum, e: &mut f
     }
 }
 
-fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
+fn vergleichen(r: &Regeln, id: &str, p: &Periode, lauf: &Lauf) -> Vec<String> {
     let mut diff = vec![];
     let kz_feld = |kz: &str| r.def.felder.iter().find(|f| f.kennzahl.as_deref() == Some(kz));
     let ist_kz: BTreeMap<String, String> = lauf
@@ -1306,7 +1306,7 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
         diff.push("expected the warning about Kz 61 without an acquisition".into());
     }
     if offen_ist.is_empty()
-        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, &lauf.werte)
+        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, id, &p.zeitraum, &lauf.werte)
     {
         diff.push(x);
     }
@@ -2128,7 +2128,7 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                 }
             }
             (Some(l), _) => {
-                let mut d = vergleichen(r, p, &l);
+                let mut d = vergleichen(r, &k.id, p, &l);
                 // A Vorgang without a Rechnung on a key whose tax the recipient owes: the capture warns.
                 if p.warnung.as_deref().is_some_and(|w| w.contains("keine Rechnung"))
                     && !k.gegeben.vorgaenge.iter().any(|v| {

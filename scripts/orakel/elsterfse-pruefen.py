@@ -10,8 +10,10 @@ Datenarten KapG and EUn, version 202401, in two stages (kb verwaltung/fragebogen
      interpreted here: every current rule (not deleted, not "(alt)") is evaluated on every instance of
      its Kontext, an absent Kontext as one empty instance, and reports its official error code.
      Fehler reject the file, Hinweise are printed only.
-  3. ERiC plausibility (ERIC_VALIDIERE, plugin checkElsterFSE): not here; it needs our own
-     Hersteller-ID.
+  3. ERiC plausibility without sending (eric-pruefen.py, plugin checkElsterFSE), with the library
+     (DECUMA_ERIC_HOME) and our own Hersteller-ID; without them the last line says
+     `stage 3 ... skipped (needs Hersteller-ID)`. A file is accepted when every stage that ran accepts it;
+     a difference between stage 2 and 3 is a line `stage 2/3 differ <file>: ...`.
 
 Usage (run with `python -I`, the interpreter of DECUMA_ORAKEL_PYTHON; scripts/orakel/elsterfse-pruefen.sh):
   elsterfse-pruefen.py --setup [<ERiC-44.3.6.0-Dokumentation.zip>]   fetch (or take) the archive, check its
@@ -28,11 +30,13 @@ import datetime
 import functools
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -646,26 +650,45 @@ def ausgabe(datei, u):
     return 0
 
 
-def mutieren(xml_bytes, datenart, m):
-    """One change of a fixture applied to a sample: remove, set or insert_after an element (path
-    below the Datenart element). Prefixes change on output, the information set does not."""
-    doc = ET.fromstring(xml_bytes)
-    eltern = next(e for e in doc.iter() if lokal(e) == datenart)
-    *weg, name = m["path"].split("/")
+def mutieren(xml_bytes, m):
+    """One change of a fixture (remove, set, insert_after; `path`: local names from the root element,
+    "//Name/..." from the first element Name; a last step "@attr" an attribute). The prefixes stay: ERiC's
+    reader wants the envelope in the default namespace."""
+    from xml.dom import minidom
+
+    doc = minidom.parseString(xml_bytes)
+    kinder_ = lambda e, n: [k for k in e.childNodes if k.nodeType == k.ELEMENT_NODE and k.localName == n]
+    eltern, teile = doc.documentElement, m["path"].split("/")
+    if m["path"].startswith("//"):
+        eltern = next(e for e in doc.getElementsByTagName("*") if e.localName == teile[2])
+        teile = teile[3:]
+    *weg, name = teile
     for t in weg:
-        eltern = kinder(eltern, t)[0]
-    ziel = kinder(eltern, name)[0]
+        eltern = kinder_(eltern, t)[0]
+    if name.startswith("@"):
+        if m["change"] == "remove":
+            eltern.removeAttribute(name[1:])
+        else:
+            eltern.setAttribute(name[1:], m["value"])
+        return doc.toxml(encoding="UTF-8")
+    ziel = kinder_(eltern, name)[0]
     if m["change"] == "remove":
-        eltern.remove(ziel)
-    elif m["change"] == "set":
-        ziel.text = m["value"]
-    elif m["change"] == "insert_after":
-        neu = ET.Element(ziel.tag.split("}")[0] + "}" + m["element"])
-        neu.text = m["value"]
-        eltern.insert(list(eltern).index(ziel) + 1, neu)
+        eltern.removeChild(ziel)
+    elif m["change"] in ("set", "insert_after"):
+        neu = ziel
+        if m["change"] == "insert_after":
+            neu = doc.createElementNS(ziel.namespaceURI, f"{ziel.prefix}:{m['element']}" if ziel.prefix else m["element"])
+            eltern.insertBefore(neu, ziel.nextSibling)
+            # A tuple's choice carries the context of the one beside it.
+            if ziel.hasAttribute("contextRef"):
+                neu.setAttribute("contextRef", ziel.getAttribute("contextRef"))
+        while neu.firstChild:
+            neu.removeChild(neu.firstChild)
+        if m["value"]:
+            neu.appendChild(doc.createTextNode(m["value"]))
     else:
         raise ValueError(m["change"])
-    return ET.tostring(doc, encoding="UTF-8", xml_declaration=True)
+    return doc.toxml(encoding="UTF-8")
 
 
 def fixtures(datei, p):
@@ -676,18 +699,28 @@ def fixtures(datei, p):
     with open(datei, "rb") as f:
         liste = tomllib.load(f)["fixture"]
     rc, ok = 0, 0
+    saetze = {}
     for x in liste:
         with open(pfad(x["datenart"], "beispiel"), "rb") as f:
-            daten = f.read()
+            saetze[x["id"]] = f.read()
+        if "change" in x:
+            saetze[x["id"]] = mutieren(saetze[x["id"]], dict(x, path=f"//{x['datenart']}/{x['path']}"))
+    e3 = stufe3(saetze, heute())
+    unterschiede = {}
+    for x in liste:
+        e = e3 and e3[1][x["id"]]
         try:
-            u = p.urteil(mutieren(daten, x["datenart"], x) if "change" in x else daten)
-        except (StopIteration, IndexError, KeyError, ValueError) as e:
-            u = ("fixture", f"change not applicable: {e!r}")
+            u = p.urteil(saetze[x["id"]])
+            unterschiede[x["id"]] = verbinden(u, e)[1]
+        except (StopIteration, IndexError, KeyError, ValueError) as x_:
+            u = ("fixture", f"change not applicable: {x_!r}")
         if u[0] == "regeln":
             ist = (", ".join(u[1]) or "ok") + (f"; Hinweis {', '.join(u[2])}" if u[2] else "")
             treffer = x["expect"] in u[1] + u[2] or (x["expect"] == "ok" and not u[1])
         else:
             ist, treffer = f"{u[0]}: {u[1]}", x["expect"] == u[0]
+        if falsch := erwartet3(x, e):
+            ist, treffer = f"{ist}; {falsch}", False
         ok += treffer
         rc |= not treffer
         print(f"{'PASS' if treffer else 'FAIL'} {x['id']} {x['expect']} ({ist})")
@@ -698,7 +731,87 @@ def fixtures(datei, p):
         f"elsterfse fixtures: {ok} passed, {len(liste) - ok} failed; rules interpreted: "
         + ", ".join(f"{d} {len(w.regeln)} of {w.n}" for d, w in p.regelwerke.items())
     )
+    stufe3_zeilen(e3, unterschiede, len(liste))
     return rc
+
+
+# ---------------------------------------------------------------- stage 3 (shared with elster-pruefen.py)
+
+STUFE3 = "stage 3 ERiC plausibility (ERIC_VALIDIERE)"
+
+
+def stufe3(daten, tag):
+    """{name: bytes} through eric-pruefen.py in its own process (native library, no network) on the day
+    `tag`: (release, {name: verdict}), or None without library or Hersteller-ID."""
+    if not daten:
+        return None
+    with tempfile.TemporaryDirectory(prefix="decuma-stufe3-") as t:
+        pfade = {}
+        for i, (n, b) in enumerate(daten.items()):
+            pfade[n] = os.path.join(t, f"{i}.xml")
+            with open(pfade[n], "wb") as f:
+                f.write(b)
+        skript = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eric-pruefen.py")
+        p = subprocess.run(
+            [sys.executable, "-I", skript, "--json", *pfade.values()],
+            env=dict(os.environ, DECUMA_HEUTE=tag.isoformat()), capture_output=True, text=True,
+        )  # fmt: skip
+        try:
+            j = json.loads(p.stdout)
+        except ValueError:
+            raise RuntimeError(f"stage 3: exit {p.returncode}: {p.stdout[-500:]}") from None
+    return None if "skipped" in j else (j["release"], {n: j["urteile"][x] for n, x in pfade.items()})
+
+
+def verbinden(u, e, teilweise=False):
+    """The verdict of stages 1 and 2 (`u`) with that of stage 3 (`e`, None: not run): (verdict, what the
+    stages see differently). `teilweise`: stage 2 interprets only some of the official rules."""
+    if e is None or e["art"] == "skipped":
+        return u, []
+    diff = []
+    if u[0] == "schema":
+        return u, [] if e["art"] == "fehler" else ["stage 1 rejects the schema, ERiC accepts"]
+    eigene, amtlich = set(u[1] + u[2]), set(e["fehler"] + e["hinweise"])
+    # ERiC stops at the structure of a data set before its rules.
+    if eigene - amtlich:
+        diff.append("only stage 2: " + ", ".join(sorted(eigene - amtlich)))
+    if amtlich - eigene and not teilweise:
+        diff.append("only ERiC: " + ", ".join(sorted(amtlich - eigene)))
+    plus = lambda a, b: a + [x for x in b if x not in a]
+    return ("regeln", plus(u[1], e["fehler"]), plus(u[2], e["hinweise"])), diff
+
+
+def stufe3_zeilen(ergebnis, unterschiede, n):
+    """The closing lines of stage 3: differences per file, then the summary."""
+    for datei, d in unterschiede.items():
+        for x in d:
+            print(f"stage 2/3 differ {datei}: {x}")
+    if ergebnis is None:
+        print(f"{STUFE3}: {n} files skipped (needs Hersteller-ID)")
+        return
+    release, urteile = ergebnis
+    z = lambda art: sum(e["art"] == art for e in urteile.values())
+    print(
+        f"{STUFE3}: ERiC {release}, {z('ok')} accepted, {z('fehler')} rejected, "
+        f"{sum(bool(d) for d in unterschiede.values())} differ from stage 2"
+    )
+    if z("skipped"):
+        print(f"{STUFE3}: {z('skipped')} skipped (needs ERiC 45)")
+
+
+def erwartet3(x, e):
+    """A fixture's expectation against stage 3: None when it holds or did not run. `stage3` of the fixture
+    states a known difference."""
+    soll = x.get("stage3", x["expect"])
+    if e is None or e["art"] == "skipped":
+        return None
+    if soll == "ok":
+        gut = e["art"] == "ok"
+    elif soll == "schema":
+        gut = e["art"] == "fehler"
+    else:
+        gut = soll in e["fehler"] + e["hinweise"]
+    return None if gut else f"stage 3 {', '.join(e['fehler'] + e['hinweise']) or 'ok'}, expected {soll}"
 
 
 def main(argv):
@@ -713,10 +826,23 @@ def main(argv):
         return 2
     if argv[:1] == ["--fixtures"]:
         return fixtures(argv[1], p)
-    rc = 0
+    rc, daten = 0, {}
     for datei in argv:
         with open(datei, "rb") as f:
-            rc |= ausgabe(datei, p.urteil(f.read()))
+            daten[datei] = f.read()
+    try:
+        e3 = stufe3(daten, heute())
+    except RuntimeError as e:
+        print(f"SETUP {e}")
+        return 2
+    unterschiede = {}
+    for datei, b in daten.items():
+        e = e3 and e3[1][datei]
+        u, unterschiede[datei] = verbinden(p.urteil(b), e)
+        rc |= ausgabe(datei, u)
+        for t in e["texte"] if e else []:
+            print(f"  stage 3: {t}")
+    stufe3_zeilen(e3, unterschiede, len(daten))
     return rc
 
 

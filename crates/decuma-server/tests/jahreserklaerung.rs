@@ -734,7 +734,9 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
     );
     let xml = r["content"].as_str().unwrap();
     assert!(
-        xml.contains("reportElements.BVV ") && xml.contains("reportElements.BAL "),
+        ["BVV", "BAL"]
+            .iter()
+            .all(|k| xml.contains(&format!(r#"reportElements.{k} contextRef="D-AKTJAHR"/>"#))),
         "{xml}"
     );
     assert!(

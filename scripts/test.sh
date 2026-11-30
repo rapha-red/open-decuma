@@ -14,6 +14,9 @@
 #   oracles  the case suite with the slow format oracles (scripts/orakel/, cached pinned artefacts; the
 #            Python tools such as Arelle from the venv of DECUMA_ORAKEL_PYTHON). An oracle that did not
 #            run prints a SKIPPED line and the level exits 3: skipped is never green.
+#   level3   the release gate of every Meldung (docs/verification.md): every record the case suite yields,
+#            validated by the official ELSTER library without sending, one seeded error per Datenart, the
+#            record line. Needs DECUMA_ERIC_HOME and DECUMA_ELSTER_HERSTELLER_ID, else it says so and is skipped.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3} CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_PROFILE_TEST_DEBUG=line-tables-only
@@ -39,6 +42,21 @@ case "${1:-quick}" in
   # E-Bilanz: Arelle 2.47.5 (DECUMA_ARELLE or arelleCmdLine on the PATH) with the taxonomy 6.9 fetched
   # by scripts/ebilanz-taxonomie.py; without it the E-Bilanz cases print the reason and run the pre-check only.
   oracles) . scripts/step.sh; step oracles env DECUMA_ORAKEL=1 cargo test -q -p decuma-meldung --test cases; step_end ;;
+  level3)
+    . scripts/step.sh
+    # The day the date rules compare with: after every period and date of the cases.
+    export DECUMA_ORAKEL=1 DECUMA_HEUTE=2027-04-15
+    s=$(pwd)/target/orakel/eric
+    step records cargo test -q -p decuma-meldung --test cases
+    step stages-ustva-bilanz bash -c 'scripts/orakel/elster-pruefen.sh "$@"' _ "$s"/UStVA-*/*.xml "$s"/Bilanz-*/*.xml
+    step stages-elsterfse bash -c 'scripts/orakel/elsterfse-pruefen.sh "$@"' _ "$s"/KapG-*/*.xml "$s"/EUn-*/*.xml
+    step level3 scripts/orakel/eric-pruefen.sh --gate
+    # The test transmission (by hand only) refuses a data set without Testmerker before anything else.
+    step testversand-refuses bash -c 'f=$(mktemp) && grep -v "<Testmerker>" tests/fixtures/elster/ustva-2026.xml >"$f" &&
+      python3 -I scripts/orakel/eric-testversand.py "$f" | tee /dev/stderr | grep -q "^REFUSED: Testmerker"; rc=$?; rm -f "$f"; exit $rc'
+    cat target/test-logs/level3.log
+    step_end
+    ;;
   szenarien) . scripts/step.sh; step szenarien cargo test -q -p decuma-server --test server szenarien:: -- --ignored --nocapture; step_end ;;
-  *) echo "usage: scripts/test.sh quick|check|affected [base]|full|oracles|sdk|selfhost|szenarien" >&2; exit 2 ;;
+  *) echo "usage: scripts/test.sh quick|check|affected [base]|full|oracles|level3|sdk|selfhost|szenarien" >&2; exit 2 ;;
 esac

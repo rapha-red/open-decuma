@@ -102,7 +102,7 @@ def mit_datum(tmp):
     with open(c, "w") as f:
         f.write(SHIM)
     subprocess.run(["cc", "-shared", "-fPIC", "-o", so, c, "-ldl"], check=True, capture_output=True)
-    env = dict(os.environ, LD_PRELOAD=so, DECUMA_ZEITVERSATZ=str(versatz))
+    env = dict(os.environ, LD_PRELOAD=so, DECUMA_ZEITVERSATZ=str(versatz), DECUMA_LAUF=datetime.date.today().isoformat())
     return subprocess.run([sys.executable, "-I", os.path.abspath(__file__), *sys.argv[1:]], env=env).returncode
 
 
@@ -227,9 +227,74 @@ def lesen(datei):
         return f.read()
 
 
+# ---------------------------------------------------------------- level-3 gate
+
+SAETZE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "target", "orakel", "eric")
+# Per Datenart one change that breaks a documented rule (Jahresdokumentation) and its official code.
+GESAET = {
+    "UStVA": (rb"<Kz83>[^<]*</Kz83>", b"", "110085064"),
+    "KapG": (rb"<FragebogenTyp>[^<]*</FragebogenTyp>", b"", "180000001"),
+    "EUn": (rb"<FragebogenTyp>[^<]*</FragebogenTyp>", b"", "180000001"),
+    "Bilanz": (rb"(<ebilanz:stichtag>)\d{8}", rb"\g<1>20250101", "170205022"),
+}
+
+
+def gate(e):
+    """Items 1, 2 and 4 of the level-3 gate; one line per Datenart and form year."""
+    ordner = sorted(o for o in glob.glob(os.path.join(SAETZE, "*")) if os.path.isdir(o))
+    if not ordner:
+        print("SETUP stage 3: no records; run scripts/test.sh level3 (the case suite writes them)")
+        return 2
+    summe = collections.Counter()
+    for o in ordner:
+        name, n, codes, hinweise = os.path.basename(o), collections.Counter(), collections.Counter(), collections.Counter()
+        erster = None
+        for d in sorted(glob.glob(os.path.join(o, "*.xml"))):
+            u = e.urteil(lesen(d))
+            n[u["art"]] += 1
+            codes.update(u["fehler"])
+            hinweise.update(u["hinweise"])
+            if u["art"] == "ok":
+                erster = erster or d
+            elif u["art"] == "fehler":
+                print(f"ABGELEHNT {os.path.relpath(d, SAETZE)}: {', '.join(u['fehler'])}")
+                for t in u["texte"]:
+                    print(f"  {t}")
+        muster, neu, soll = GESAET.get(name.rsplit("-", 1)[0], (None, None, None))
+        if n["skipped"] and not n["ok"] + n["fehler"]:
+            gesaet = "not run"
+        elif erster is None or muster is None:
+            gesaet, n["instrument"] = "FAILED (no accepted record or no seeded error)", 1
+        else:
+            daten = lesen(erster)
+            falsch = re.sub(muster, neu, daten, count=1)
+            u = e.urteil(falsch)
+            gut = falsch != daten and u["art"] == "fehler" and soll in u["fehler"]
+            gesaet = f"rejected with {soll}" if gut else f"FAILED ({u['art']}: {', '.join(u['fehler'])}, expected {soll})"
+            n["instrument"] += not gut
+        summe += n
+        je = lambda c: ", ".join(f"{k} x{v}" for k, v in sorted(c.items())) or "-"
+        print(
+            f"level 3 {name}: {sum(n[k] for k in ('ok', 'fehler', 'skipped'))} records, {n['ok']} accepted, {n['fehler']} rejected ({je(codes)}), "
+            f"Hinweise {je(hinweise)}, {n['skipped']} skipped (needs ERiC 45); seeded error: {gesaet}"
+        )
+    git = lambda *a: subprocess.run(["git", "-C", os.path.dirname(SAETZE), *a], capture_output=True, text=True).stdout.strip()
+    paket = re.search(r"ERiC-([\d.]+)", os.path.abspath(os.environ["DECUMA_ERIC_HOME"]))
+    print(
+        f"level 3: {summe['ok']} accepted, {summe['fehler']} rejected, {summe['skipped']} skipped, {summe['instrument']} seeded errors not rejected; "
+        f"commit {git('rev-parse', '--short=9', 'HEAD')}{' + changes' if git('status', '--porcelain', '-uno') else ''}, "
+        f"ERiC {paket[1] if paket else '?'} (library {e.release()}), run on {datetime.date.today() if 'DECUMA_ZEITVERSATZ' not in os.environ else os.environ['DECUMA_LAUF']}, "
+        f"Heute {os.environ.get('DECUMA_HEUTE', 'today')}, no network, nothing sent"
+    )
+    return 1 if summe["fehler"] + summe["instrument"] else 3 if summe["skipped"] else 0
+
+
 def main(argv):
     als_json = argv[:1] == ["--json"]
     dateien = argv[1:] if als_json else argv
+    if not vorhanden() and argv == ["--gate"]:
+        print("level 3: skipped (needs Hersteller-ID)")
+        return 0
     if not vorhanden():
         print(json.dumps({"skipped": "needs Hersteller-ID"}) if als_json else OHNE_ID.format(len(dateien)))
         return 0
@@ -241,6 +306,8 @@ def main(argv):
         ohne_netz()
         e = Eric(tmp)
         try:
+            if argv == ["--gate"]:
+                return gate(e)
             urteile = {d: e.urteil(lesen(d)) for d in dateien}
             if als_json:
                 print(json.dumps(dict(release=e.release(), urteile=urteile)))

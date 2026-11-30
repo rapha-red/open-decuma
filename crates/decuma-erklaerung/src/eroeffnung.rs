@@ -300,7 +300,8 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     let mut b = Berechnung::default();
     for p in &l.positionen {
         let v = l.lauf.werte.get(&p.name).copied();
-        if v.is_none() && !l.lauf.nil.contains(&p.name) {
+        // The announced part is the Bilanz: no Mussfeld of the GuV.
+        if v.is_none() && !(l.lauf.nil.contains(&p.name) && p.name.starts_with("bs.")) {
             continue;
         }
         b.zeilen.push(Zeile {

@@ -14,8 +14,10 @@
     2. of Jahresdokumentation_Bilanz_Taxonomie_6_9.ods the rules of "Header - Regeln", every rule
        of "Kontext - Regeln" that compares the envelope (ndh:) with the GCD data of the instance, and
        the rules of the Eröffnungsbilanz on its report parts and Steuernummer (EROEFFNUNG).
-  3. ERiC plausibility (ERIC_VALIDIERE): not run, it needs our own Hersteller-ID; each run says so in
-     its last line, `stage 3 ... skipped (needs Hersteller-ID)`.
+  3. ERiC plausibility without sending (eric-pruefen.py): with the library (DECUMA_ERIC_HOME) and our own
+     Hersteller-ID; without them the last line says `stage 3 ... skipped (needs Hersteller-ID)`. A file is
+     accepted when every stage that ran accepts it; a difference between stage 2 and 3 is a line
+     `stage 2/3 differ <file>: ...` (for ZMDO and the E-Bilanz only what stage 2 alone reports).
 
 Usage (python -I with lxml, the interpreter of DECUMA_ORAKEL_PYTHON; scripts/orakel/elster-pruefen.sh):
   elster-pruefen.py --setup [<ERiC-45.1.5.0-Dokumentation.zip>]   fetch (or take) the archive, check its
@@ -245,7 +247,9 @@ def heute_aus(wert=None):
     return datetime.date.fromisoformat(h) if h else datetime.date.today()
 
 
-STUFE3 = "stage 3 ERiC plausibility (ERIC_VALIDIERE): {} files skipped (needs Hersteller-ID)"
+def teilweise(daten):
+    """Stage 2 interprets all rules of the UStVA, some of the E-Bilanz, none of the ZMDO."""
+    return b">UStVA</" not in daten
 
 
 def ausgabe(datei, u):
@@ -262,40 +266,6 @@ def ausgabe(datei, u):
     return 0
 
 
-def mutieren(xml_bytes, m):
-    """One change of a fixture (see tests/fixtures/elster/fixtures.toml). Prefixes change on output,
-    the information set does not."""
-    doc = ET.fromstring(xml_bytes)
-    teile = m["path"].split("/")
-    if m["path"].startswith("//"):
-        teile = teile[2:]
-        eltern = next(e for e in doc.iter() if lokal(e) == teile[0])
-        teile = teile[1:]
-    else:
-        eltern = doc
-    *weg, name = teile
-    for t in weg:
-        eltern = next(k for k in eltern if lokal(k) == t)
-    if name.startswith("@"):
-        if m["change"] == "remove":
-            del eltern.attrib[name[1:]]
-        else:
-            eltern.set(name[1:], m["value"])
-        return ET.tostring(doc, encoding="UTF-8", xml_declaration=True)
-    ziel = next(k for k in eltern if lokal(k) == name)
-    if m["change"] == "remove":
-        eltern.remove(ziel)
-    elif m["change"] == "set":
-        ziel.text = m["value"]
-    elif m["change"] == "insert_after":
-        neu = ET.Element(ziel.tag.split("}")[0] + "}" + m["element"])
-        neu.text = m["value"]
-        eltern.insert(list(eltern).index(ziel) + 1, neu)
-    else:
-        raise ValueError(m["change"])
-    return ET.tostring(doc, encoding="UTF-8", xml_declaration=True)
-
-
 def fixtures(datei, p):
     import tomllib
 
@@ -303,18 +273,28 @@ def fixtures(datei, p):
         t = tomllib.load(f)
     heute = heute_aus(t.get("heute"))
     rc, ok = 0, 0
+    saetze = {}
     for x in t["fixture"]:
         with open(c(x["sample"]), "rb") as f:
-            daten = f.read()
+            saetze[x["id"]] = f.read()
+        if "change" in x:
+            saetze[x["id"]] = R.mutieren(saetze[x["id"]], x)
+    e3 = R.stufe3(saetze, heute)
+    unterschiede = {}
+    for x in t["fixture"]:
+        e, daten = e3 and e3[1][x["id"]], saetze[x["id"]]
         try:
-            u = p.urteil(mutieren(daten, x) if "change" in x else daten, heute)
-        except (StopIteration, KeyError, ValueError) as e:
-            u = ("fixture", f"change not applicable: {e!r}")
+            u = p.urteil(daten, heute)
+            unterschiede[x["id"]] = R.verbinden(u, e, teilweise(daten))[1]
+        except (StopIteration, KeyError, ValueError) as x_:
+            u = ("fixture", f"change not applicable: {x_!r}")
         if u[0] == "regeln":
             ist = (", ".join(u[1]) or "ok") + (f"; Hinweis {', '.join(u[2])}" if u[2] else "")
             treffer = x["expect"] in u[1] + u[2] or (x["expect"] == "ok" and not u[1])
         else:
             ist, treffer = f"{u[0]}: {u[1]}", x["expect"] == u[0]
+        if falsch := R.erwartet3(x, e):
+            ist, treffer = f"{ist}; {falsch}", False
         ok += treffer
         rc |= not treffer
         print(f"{'PASS' if treffer else 'FAIL'} {x['id']} {x['expect']} ({ist})")
@@ -327,7 +307,7 @@ def fixtures(datei, p):
         + ", ".join(f"UStVA {j} {len(w.regeln)} of {w.n}" for j, w in p.ustva.items())
         + "; ZMDO schema only"
     )
-    print(STUFE3.format(len(t["fixture"])))
+    R.stufe3_zeilen(e3, unterschiede, len(t["fixture"]))
     return rc
 
 
@@ -343,11 +323,23 @@ def main(argv):
         return 2
     if argv[:1] == ["--fixtures"]:
         return fixtures(argv[1], p)
-    rc = 0
+    rc, saetze = 0, {}
     for datei in argv:
         with open(datei, "rb") as f:
-            rc |= ausgabe(datei, p.urteil(f.read(), heute_aus()))
-    print(STUFE3.format(len(argv)))
+            saetze[datei] = f.read()
+    try:
+        e3 = R.stufe3(saetze, heute_aus())
+    except RuntimeError as e:
+        print(f"SETUP {e}")
+        return 2
+    unterschiede = {}
+    for datei, daten in saetze.items():
+        e = e3 and e3[1][datei]
+        u, unterschiede[datei] = R.verbinden(p.urteil(daten, heute_aus()), e, teilweise(daten))
+        rc |= ausgabe(datei, u)
+        for z in e["texte"] if e else []:
+            print(f"  stage 3: {z}")
+    R.stufe3_zeilen(e3, unterschiede, len(saetze))
     return rc
 
 

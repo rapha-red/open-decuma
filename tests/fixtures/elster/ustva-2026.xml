@@ -43,7 +43,7 @@
             <Umsatzsteuervoranmeldung>
               <Jahr>2026</Jahr>
               <Zeitraum>01</Zeitraum>
-              <Steuernummer>9198011111110</Steuernummer><!-- leakguard: allow (synthetic) -->
+              <Steuernummer>9198011310010</Steuernummer><!-- leakguard: allow (synthetic) -->
               <Kz09>00000</Kz09>
               <Kz66>50.00</Kz66>
               <Kz81>1000</Kz81>

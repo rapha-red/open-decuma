@@ -3050,6 +3050,7 @@ fn fragebogen_pruefstufen(f: &Value) -> Result<(), String> {
         return Err(OHNE_ORAKEL.into());
     }
     let text = String::from_utf8_lossy(&out.stdout);
+    crate::stufe3_zeilen(&text);
     let mut diff: Vec<String> = text
         .lines()
         .filter(|l| l.starts_with("FAIL "))
@@ -4382,6 +4383,8 @@ fn fse_schreiben(
     let dir = crate::wurzel().join("target/orakel");
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join(format!("elsterfse-{name}.xml")), &xml);
+    let art = if xml.contains("<FsE_KapG ") { "KapG" } else { "EUn" };
+    crate::eric_satz(&format!("{art}-202401"), name, &xml);
     let blaetter = fse_blaetter(&xml);
     if blaetter
         .iter()
@@ -4421,6 +4424,7 @@ fn fse_urteil(namen: &[String]) -> Result<(), String> {
         return Err(OHNE_ORAKEL.into());
     }
     let text = String::from_utf8_lossy(&out.stdout);
+    crate::stufe3_zeilen(&text);
     let falsch: Vec<String> = dateien
         .iter()
         .filter(|d| !text.lines().any(|l| l.strip_prefix("OK ") == Some(d.as_str())))
