@@ -19,7 +19,7 @@ Status: accepted (2026-11-30). Carries out ADR 0009 for its second way; ADR 0015
 
 | Threat | Countermeasure | Residual |
 |---|---|---|
-| Certificate or PIN in log, event, export, error, argv, env | secret payload fields, stdin only, redaction test over every table; the hash of an idempotency key is a MAC under the instance key for every Command with secret fields | memory of server and worker during a call, not zeroed; neither is dumpable; entries of other Commands from before the MAC keep their hash |
+| Certificate or PIN in log, event, export, error, argv, env | secret payload fields, stdin only, redaction test over every table; the hash of an idempotency key is a MAC under the instance key for every Command with secret fields | memory of server and worker during a call, not zeroed; neither is dumpable; an entry from before the MAC keeps its SHA-256 and matches exactly its own payload; another, lost or missing instance key is a conflict, never a match |
 | Database theft | AES-GCM with a key outside the database, bound to the row | key and database stolen together |
 | Restore or copy of a row to another Mandant | associated data | none known |
 | Other Mandant uses the certificate | RLS, isolation suite, one per Mandant | none known |
@@ -27,7 +27,7 @@ Status: accepted (2026-11-30). Carries out ADR 0009 for its second way; ADR 0015
 | Double filing after crash or timeout | committed intent, closed code list, no automatic retry, human resolution | a person resolves wrongly |
 | Test data filed for real | mode in the request, Testmerker checked twice, switch | operator sets live by mistake |
 | XML injection through names | escaping; the worker refuses comments, CDATA, DTD | library parser |
-| Malicious or broken library | own process, no database access, empty environment, rlimits, no core, not dumpable, no new privileges, dies with the server, timeout; the server is not dumpable while the flag is on | it runs under the server's user id and can read that user's files: a separate user or a sandbox is required before a hosted live installation (docs/self-hosting.md) |
+| Malicious or broken library | own process, no database access, empty environment, rlimits, no core, not dumpable, no new privileges, dies with the server, timeout; the server is not dumpable while the flag is on, and only then | it runs under the server's user id and can read that user's files: a separate user or a sandbox is required before a hosted live installation (docs/self-hosting.md) |
 | Wrong binary as worker or library | absolute paths from the operator's environment, never from a request | file permissions of the host |
 | Flood of worker processes | slots apart for sending and checking, two each, with a bounded wait; the release is read once | a waiting Command holds one pooled connection for seconds |
 | Leftover logs after the server dies | private service directory, emptied by the worker, removed by the caller, swept at the next start | until that start |

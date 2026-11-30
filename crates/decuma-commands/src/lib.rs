@@ -1831,9 +1831,10 @@ impl Executor {
                     origin: call.origin.as_ref(),
                     batch: batch.map(|b| b.id),
                 },
-                call.idempotency_key
-                    .as_deref()
-                    .map(|k| (k, payload_digest(&self.services, entry, k, &call.payload))),
+                call.idempotency_key.as_deref().map(|k| {
+                    let t = self.services.get::<tresor::Tresor>().ok();
+                    (k, payload_digest(t.as_deref(), entry.secret, k, &call.payload))
+                }),
             )
             .await?;
             outbox::insert(&mut tx, target, log_seq, now, events).await?;
@@ -2442,39 +2443,58 @@ pub(crate) fn payload_hash(key: &str, payload: &Value) -> Vec<u8> {
     h.finalize().to_vec()
 }
 
-/// Fields no unkeyed hash of a payload covers: guessable, so a hash would give them away offline.
-const CREDENTIALS: &[&str] = &[
-    "password",
-    "new_password",
-    "pin",
-    "code",
-    "token",
-    "einrichtungscode",
-    "secret",
-];
+/// Secret payload fields that are documents, not credentials: long, so an unkeyed hash gives nothing
+/// away. Every other secret field counts as guessable.
+const DOCUMENTS: &[&str] = &["content", "message"];
 
-/// What is stored of the payload of an idempotency key. A Command with secret fields gets a MAC
-/// under the instance key; without one the credentials stay out of the hash, so a repeat with
-/// another password answers the first result (which holds no secret) and changes nothing.
-pub(crate) fn payload_digest(services: &Services, entry: &Entry, key: &str, payload: &Value) -> Vec<u8> {
-    if entry.secret.is_empty() {
+fn has_credentials(secret: &[&str], payload: &Value) -> bool {
+    secret
+        .iter()
+        .any(|f| !DOCUMENTS.contains(f) && payload.get(f).is_some_and(|v| !v.is_null()))
+}
+
+fn payload_mac(tresor: Option<&tresor::Tresor>, key: &str, payload: &Value) -> Option<Vec<u8>> {
+    let mut data = key.as_bytes().to_vec();
+    data.push(0);
+    data.extend(serde_jcs::to_vec(payload).expect("canonical JSON"));
+    tresor?.mac("idempotency", &data)
+}
+
+/// What is stored of the payload of an idempotency key: for a Command with secret fields a MAC under
+/// the instance key. Without an instance key a payload with credentials stores what no payload
+/// matches, so a repeat is refused rather than answered.
+fn payload_digest(tresor: Option<&tresor::Tresor>, secret: &[&str], key: &str, payload: &Value) -> Vec<u8> {
+    if secret.is_empty() {
         return payload_hash(key, payload);
     }
-    let mac = services.get::<tresor::Tresor>().ok().and_then(|t| {
-        let mut data = key.as_bytes().to_vec();
-        data.push(0);
-        data.extend(serde_jcs::to_vec(payload).expect("canonical JSON"));
-        t.mac("idempotency", &data)
-    });
-    mac.unwrap_or_else(|| {
-        let open: Vec<&str> = entry
-            .secret
-            .iter()
-            .copied()
-            .filter(|f| CREDENTIALS.contains(f))
-            .collect();
-        payload_hash(key, &redact(payload, &open))
+    payload_mac(tresor, key, payload).unwrap_or_else(|| {
+        if has_credentials(secret, payload) {
+            [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat()
+        } else {
+            payload_hash(key, payload)
+        }
     })
+}
+
+/// Whether a repeated idempotency key came with the payload of its first use. Protective: what cannot
+/// be shown equal (a lost or changed instance key, an entry without a hash of secret fields) is not.
+/// An entry from before the MAC holds the SHA-256 of the whole payload and matches exactly it.
+fn same_payload(
+    tresor: Option<&tresor::Tresor>,
+    secret: &[&str],
+    key: &str,
+    payload: &Value,
+    stored: Option<&[u8]>,
+    logged: &Value,
+) -> bool {
+    match stored {
+        Some(h) => {
+            h == payload_hash(key, payload)
+                || (!secret.is_empty() && payload_mac(tresor, key, payload).is_some_and(|m| m == h))
+        }
+        // An entry from before any hash was stored: the log holds no secret to compare.
+        None => !has_credentials(secret, payload) && *logged == redact(payload, secret),
+    }
 }
 
 /// Idempotency (after the checks, before the handler): the first result of this key for this
@@ -2509,11 +2529,9 @@ async fn wiederholung(
     .bind(sqlx::types::Json(&call.actor))
     .fetch_optional(&mut *tx)
     .await?;
-    let gleich = |logged: &Value, hash: &Option<Vec<u8>>| match hash {
-        // The second: an entry from before the MAC.
-        Some(h) => *h == payload_digest(services, entry, key, &call.payload) || *h == payload_hash(key, &call.payload),
-        // An entry from before the hash was stored.
-        None => *logged == redact(&call.payload, entry.secret),
+    let t = services.get::<tresor::Tresor>().ok();
+    let gleich = |logged: &Value, hash: &Option<Vec<u8>>| {
+        same_payload(t.as_deref(), entry.secret, key, &call.payload, hash.as_deref(), logged)
     };
     match first {
         None => Ok(None),
@@ -2565,6 +2583,38 @@ mod tests {
 
     /// A person in the web app never reads a header, a CLI command, a schema or a token; API,
     /// CLI and MCP callers keep the technical texts.
+    /// A repeat is the same only when every field is, secret ones too; entries from before the MAC
+    /// match exactly their payload; without the key of the first use nothing with a credential does.
+    #[test]
+    fn a_repeat_with_another_secret_never_matches() {
+        let (t, other) = (tresor::Tresor::mit([1; 32]), tresor::Tresor::mit([2; 32]));
+        let secret: &[&str] = &["password", "content"];
+        let p = serde_json::json!({ "a": 1, "password": "eins", "content": "x" });
+        let q = serde_json::json!({ "a": 1, "password": "zwei", "content": "x" });
+        let (logged, k) = (redact(&p, secret), "k");
+        let same = |t: Option<&tresor::Tresor>, v: &Value, h: Option<&[u8]>| same_payload(t, secret, k, v, h, &logged);
+        let mac = payload_digest(Some(&t), secret, k, &p);
+        assert!(mac != payload_hash(k, &p) && same(Some(&t), &p, Some(&mac)));
+        for (t, v) in [(Some(&t), &q), (Some(&other), &p), (None, &p), (None, &q)] {
+            assert!(!same(t, v, Some(&mac)));
+        }
+        let keyless = payload_digest(None, secret, k, &p);
+        for v in [&p, &q] {
+            assert!(!same(None, v, Some(&keyless)) && !same(Some(&t), v, Some(&keyless)));
+        }
+        let before = payload_hash(k, &p);
+        for t in [Some(&t), None] {
+            assert!(same(t, &p, Some(&before)) && !same(t, &q, Some(&before)));
+        }
+        assert!(!same(Some(&t), &p, None) && !same(None, &q, None), "no hash: no replay");
+        // A document alone keeps its repeat, with and without a key.
+        let d = serde_json::json!({ "content": "x" });
+        for t in [Some(&t), None] {
+            let h = payload_digest(t, &["content"], k, &d);
+            assert!(same_payload(t, &["content"], k, &d, Some(&h), &d));
+        }
+    }
+
     #[test]
     fn a_person_in_the_web_app_reads_no_technical_text() {
         for code in Code::ALL {
