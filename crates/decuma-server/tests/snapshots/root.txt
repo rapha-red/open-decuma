@@ -175,6 +175,8 @@ Commands:
           Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
   bank_transaction.unassign
           Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.
+  bank_transaction.unmark_payout
+          Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked.
   beispiel.buchen
           Sample ledger write.
   beispiel.lesen

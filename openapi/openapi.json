@@ -10997,6 +10997,14 @@
       "ConfirmPaymentsPayload": {
         "additionalProperties": false,
         "properties": {
+          "complete": {
+            "default": null,
+            "description": "false takes an earlier statement about these days back; default true.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "from": {
             "description": "The first and the last day of the period (a Voranmeldungszeitraum or several).",
             "format": "date",
@@ -33354,6 +33362,9 @@
       },
       "PaymentsConfirmed": {
         "properties": {
+          "complete": {
+            "type": "boolean"
+          },
           "confirmed_at": {
             "format": "date-time",
             "type": "string"
@@ -33372,6 +33383,7 @@
           }
         },
         "required": [
+          "complete",
           "payment_provider_id",
           "from",
           "to",
@@ -33460,6 +33472,18 @@
           "bank_transaction_id",
           "counted_on",
           "amount"
+        ],
+        "type": "object"
+      },
+      "PayoutUnmarked": {
+        "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_transaction_id"
         ],
         "type": "object"
       },
@@ -43929,6 +43953,19 @@
         ],
         "type": "object"
       },
+      "UnmarkPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_transaction_id"
+        ],
+        "type": "object"
+      },
       "UnpaidSection": {
         "description": "An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,\nwith no payment recorded in or before it.",
         "properties": {
@@ -54259,6 +54296,103 @@
           }
         ],
         "summary": "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.",
+        "tags": [
+          "bank_transaction"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_transaction.unmark_payout": {
+      "post": {
+        "operationId": "bank_transaction.unmark_payout",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/UnmarkPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutUnmarked"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.",
         "tags": [
           "bank_transaction"
         ],
