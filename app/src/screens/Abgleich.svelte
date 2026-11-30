@@ -54,7 +54,7 @@
         eb.kategorie = vs.category
         eb.satz = saetze.length === 1 ? saetze[0] : ''
       }
-      if (Number(a.offen) !== 0 && !a.question) {
+      if (Number(a.offen) !== 0 && a.question?.state !== 'offen') {
         const art = Number(a.umsatz.amount) > 0 ? 'forderung' : 'verbindlichkeit'
         liste<Posten>('open_item.list', { filter: { art, state: 'offen' }, sort: 'date', seite: 1, pro: 500 }).then((p) => (andere = p.rows.filter((x) => !a!.candidates.some((k) => k.open_item_id === x.open_item_id))), () => {})
         liste<Schemas['Belegzeile']>('beleg.list', { filter: { status: 'ohne_buchung' }, sort: '-eingang_am', seite: 1, pro: 100 }).then((p) => (belege = p.rows), () => {})
