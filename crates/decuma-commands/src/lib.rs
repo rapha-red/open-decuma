@@ -1019,6 +1019,12 @@ pub struct Warnung {
     pub next_command: Option<String>,
 }
 
+/// Whether an unmarked Command's booking is refused ([`Ctx::check_books_belege`]): always in a debug
+/// build, in a release build unless a person runs it.
+fn refuses_unmarked(marked: bool, person: bool, debug: bool) -> bool {
+    !marked && (debug || !person)
+}
+
 impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
@@ -1029,13 +1035,17 @@ impl Ctx {
     /// what a Command books concerns.
     pub fn check_books_belege(&self) -> Result<(), Error> {
         let person = matches!(self.actor, Actor::Human { .. });
-        if self.books_belege || (person && !cfg!(debug_assertions)) {
+        if !refuses_unmarked(self.books_belege, person, cfg!(debug_assertions)) {
             return Ok(());
         }
+        tracing::error!("a Command not marked BOOKS_BELEGE reaches the booking of a capture or Belege");
         Err(Error::new(
-            Code::Internal,
-            "a Command not marked BOOKS_BELEGE books a capture or Belege",
-        ))
+            Code::NotAllowed,
+            "this Command books a Beleg only for a person; a program, a Regel or an Agent does not run it this way",
+        )
+        .de("Dieser Befehl bucht einen Beleg nur für einen Menschen.")
+        .next("Book the Beleg with buchung.record, or ask a person of the Mandant.")
+        .next_de("Buche den Beleg über die Erfassung oder bitte einen Menschen des Mandanten."))
     }
     /// A value [`Ctx::memo_put`] stored under `key` for the current target during this query;
     /// always None in a Command. Keyed by target: a query that switches between Mandanten (the
@@ -2355,5 +2365,20 @@ mod klassen_tests {
             );
             assert!(strings.contains(&zeile), "{zeile}");
         }
+    }
+}
+
+#[cfg(test)]
+mod books_belege_tests {
+    use super::refuses_unmarked;
+
+    /// A release build fails closed too: only a person's call passes an unmarked path there.
+    #[test]
+    fn an_unmarked_booking_is_refused_in_both_builds() {
+        for debug in [true, false] {
+            assert!(refuses_unmarked(false, false, debug));
+            assert!(!refuses_unmarked(true, false, debug));
+        }
+        assert!(refuses_unmarked(false, true, true) && !refuses_unmarked(false, true, false));
     }
 }

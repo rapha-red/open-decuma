@@ -96,7 +96,8 @@ impl Command for Basis {
 
 /// The first active Regel that would issue the proposal itself: a stored Event of its trigger, whose
 /// own values (the Event's and the Belegdaten's, never the proposal's) fill its action to exactly
-/// the proposal, and its condition holds for them. The values read back from the proposal only
+/// the proposal, and its condition holds for them; not where the Command-Log holds exactly this
+/// Command already. The values read back from the proposal only
 /// choose the Events to look at. Not for a Beleg the Regel itself leaves to a person (an unverified
 /// sender).
 async fn regel_dafuer(ctx: &mut Ctx, command: &str, payload: &Value) -> Result<Option<BasisRule>, Error> {
@@ -108,6 +109,18 @@ async fn regel_dafuer(ctx: &mut Ctx, command: &str, payload: &Value) -> Result<O
     .fetch_all(ctx.db())
     .await?;
     let vorschlag = ohne_null(payload);
+    // What was done once (by the Regel, a person or an Agent, also if it was reversed since) is no
+    // standing instruction to do it again: a person decides.
+    let schon: bool = sqlx::query_scalar(
+        "select exists(select 1 from command_log where command = $1 and jsonb_strip_nulls(payload) = $2)",
+    )
+    .bind(command)
+    .bind(&vorschlag)
+    .fetch_one(ctx.db())
+    .await?;
+    if schon {
+        return Ok(None);
+    }
     // A payroll Regel is payroll (as rule.list keeps its template).
     let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
     for r in rows {

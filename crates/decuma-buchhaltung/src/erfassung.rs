@@ -547,6 +547,8 @@ pub(crate) async fn erfassen(
     bank: Option<(String, Option<Uuid>)>,
 ) -> Result<Erfasst, Error> {
     ctx.check_books_belege()?;
+    // The amount an amount limit decided on, before the document's own amounts replace the rows.
+    let entschieden = <Erfassen as Command>::betrag(&e);
     let betrieb = betrieb(ctx, e.betrieb_id).await?;
     match (&e.beleg_id, &e.eigenbeleg) {
         (None, None) => return Err(journal::ohne_beleg()),
@@ -1218,6 +1220,25 @@ pub(crate) async fn erfassen(
             mitbenutzung_aufteilen(&mut a.zeilen, m, entnahme);
         }
         zeilen.extend(a.zeilen);
+    }
+    // Not more than an amount limit saw: what a program, a Regel or an Agent sends is what it books
+    // (a cent of rounding per line aside).
+    if !matches!(
+        ctx.actor,
+        decuma_commands::Actor::Human { .. } | decuma_commands::Actor::System { .. }
+    ) && let Some(x) = entschieden
+        && brutto_summe.abs() > x + Betrag::new(d.zeilen.len() as i64, 2)
+    {
+        return Err(validation(
+            format!("the capture books {brutto_summe} gross, its payload says {x}"),
+            format!(
+                "Die Erfassung bucht {} brutto, angegeben sind {}.",
+                DE.eur(brutto_summe),
+                DE.eur(x)
+            ),
+        )
+        .next("Give the amounts as the Beleg states them.")
+        .next_de("Gib die Beträge an, wie sie auf dem Beleg stehen."));
     }
     if e.auf_berichtigung_warten {
         for z in &mut zeilen {
@@ -2187,6 +2208,7 @@ impl Command for Erfassen {
                 };
                 // An explicit key decides the rate, not `steuersatz`.
                 let satz = z.steuersatz.filter(|_| z.steuerschluessel.is_none())?;
+                let n = n + z.foreign_vat.unwrap_or_default();
                 let mit_steuer = n + n * satz / Betrag::ONE_HUNDRED;
                 let groesster = mit_steuer.abs().max((n + z.steuer.unwrap_or_default()).abs());
                 Some(groesster.max(z.brutto.unwrap_or_default().abs()))

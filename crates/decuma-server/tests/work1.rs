@@ -2163,6 +2163,24 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
             e
         };
         if satz == "7" {
+            // A key's rows below the document's total: refused, not booked with the total (an amount
+            // limit reads the rows; review revpol R2).
+            let key = i
+                .ok(
+                    &t,
+                    &m,
+                    "api_key.create",
+                    json!({ "name": "Programm", "approval_classes": ["ledger_write"] }),
+                )
+                .await;
+            let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+            let mut klein = record(None);
+            klein["belegdaten"]["rows"][0]["brutto"] = json!("1.00");
+            klein["belegdaten"]["rows"][0]["steuersatz"] = json!("19");
+            let r = i
+                .exec_als(Actor::ApiSchluessel { id: key }, &m, "buchung.record", klein)
+                .await;
+            assert_eq!(r.unwrap_err().code, decuma_commands::Code::Validation);
             let r = i.ok(&t, &m, "buchung.record", record(None)).await;
             assert!(codes(&r).contains(&"self_billing_tax_too_low".to_string()), "{r}");
             assert_eq!(
@@ -4570,6 +4588,14 @@ async fn an_amount_limit_binds_the_lines_of_a_capture() {
             capture(None, None, row(json!({ "netto": "99.00" }))),
         ),
         (
+            "the tax of the row above its rate",
+            capture(
+                None,
+                None,
+                row(json!({ "netto": "90.00", "steuersatz": "7", "steuer": "17.10" })),
+            ),
+        ),
+        (
             "foreign currency",
             capture(Some("50.00"), Some("USD"), row(json!({ "brutto": "50.00" }))),
         ),
@@ -4588,14 +4614,14 @@ async fn an_amount_limit_binds_the_lines_of_a_capture() {
         Actor::Regel { id: regel },
         agent.clone(),
     ] {
+        let mut ungefragt = vec![];
         for (fall, p) in &faelle {
-            let r = i.exec_als(actor.clone(), &m, "buchung.record", p.clone()).await;
-            assert_eq!(
-                r.unwrap_err().code,
-                decuma_commands::Code::NeedsHuman,
-                "{actor:?}: {fall}"
-            );
+            match i.exec_als(actor.clone(), &m, "buchung.record", p.clone()).await {
+                Err(e) if e.code == decuma_commands::Code::NeedsHuman => {}
+                _ => ungefragt.push(*fall),
+            }
         }
+        assert_eq!(ungefragt, Vec::<&str>::new(), "{actor:?}");
         // Within the limit: decided, not asked (whatever the capture itself answers).
         let p = capture(None, None, row(json!({ "netto": "50.00" })));
         let r = i.exec_als(actor.clone(), &m, "buchung.record", p).await;
@@ -6825,6 +6851,57 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
         )
         .await;
     assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    i.ende().await;
+}
+
+/// A Regel is a basis for what it would do now: not where its condition fails for the stored Beleg,
+/// not for a Beleg of an unverified sender, and not for what it (or anyone) did already, also after
+/// a Storno (review revpol R1).
+#[tokio::test]
+async fn a_regel_is_no_basis_for_what_it_would_not_do_or_was_done_already() {
+    let i = start().await;
+    let (t, m) = i.gmbh("basis-einmal@example.com").await;
+    kontierungsregel(&i, &t, &m).await;
+    let rule = async |p: Value| {
+        let v = i
+            .q(
+                &t,
+                &m,
+                "command.basis",
+                json!({ "command": "buchung.record", "payload": p }),
+            )
+            .await;
+        v["rule"]["rule_id"].is_string()
+    };
+    let klein = i.beleg(&t, &m, "E-1", "10.00").await;
+    assert!(!rule(erfassung(&klein, "E-1", "10.00")).await, "below the Regel's band");
+    let b = i.beleg(&t, &m, "E-2", "121.00").await;
+    let p = erfassung(&b, "E-2", "121.00");
+    assert!(rule(p.clone()).await);
+    let mut db = i.admin().await;
+    sqlx::query(
+        "insert into email_nachricht (mandant_id, id, message_id, von, empfangen_am, ergebnis, einlieferung_id)
+         select mandant_id, gen_random_uuid(), 'm-1', 'x@example.com', now(), 'angenommen', einlieferung_id from beleg where id = $1",
+    )
+    .bind(b["beleg_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    assert!(!rule(p.clone()).await, "an unverified sender");
+    sqlx::query("update email_nachricht set absender_geprueft = true")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert!(rule(p.clone()).await);
+    i.zustellen().await;
+    assert!(!rule(p.clone()).await, "the Regel booked it");
+    let buchung: Uuid = sqlx::query_scalar("select id from buchung where vorgang_id = $1")
+        .bind(b["case_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": buchung })).await;
+    assert!(!rule(p).await, "a person reversed it");
     i.ende().await;
 }
 
