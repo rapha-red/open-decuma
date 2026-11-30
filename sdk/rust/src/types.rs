@@ -2470,6 +2470,19 @@ pub struct BelegMitInhalt {
     pub size: i64,
 }
 
+/// One itemised position as the person states it (eingang::PositionFelder).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BelegPositionInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
+    /// True when the position is a drink or anything but a dish, false when it is a dish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drink: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<rust_decimal::Decimal>,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Belegart {
     #[serde(rename = "rechnung")]
@@ -2563,6 +2576,10 @@ pub struct BelegdatenEingabe {
     pub leistung: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
+    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
+    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<BelegPositionInput>>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
     /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
     /// capture, not in the Belegdaten record.
@@ -8105,6 +8122,9 @@ pub struct Katalogeintrag {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kategorie {
     pub abgerufen_am: chrono::NaiveDate,
+    /// Help texts shown with the Kategorie (where it applies and where not).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<Vec<String>>,
     pub konto: String,
     /// A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
     /// a tax-free payment service books like a bank fee).
@@ -10656,20 +10676,32 @@ pub struct NutzungsdauerAendern {
 pub struct ObjectionPayload {
     /// The Buchung of the credit note that declared the excess.
     pub buchung_id: uuid::Uuid,
-    /// The day the excess was paid back to the customer, when the customer had paid it.
+    /// The day the customer was repaid the difference, when the total is reduced and the customer
+    /// had paid more than the reduced total.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excess_repaid_on: Option<chrono::NaiveDate>,
     /// The day the objection reached the customer.
     pub reached_customer_on: chrono::NaiveDate,
+    /// What the customer owes after the objection: the credit note's total when it stays, or the
+    /// lower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it
+    /// the Command is refused with this question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_after_objection: Option<rust_decimal::Decimal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObjectionRecorded {
+    /// The reduction of Kennzahl 69.
     pub amount: rust_decimal::Decimal,
+    /// The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
+    /// total stays.
+    pub base_reduction: rust_decimal::Decimal,
     /// The Buchung that reduces Kennzahl 69.
     pub buchung_id: uuid::Uuid,
     /// The day the reduction counts.
     pub date: chrono::NaiveDate,
+    /// The reduction of the tax on the supply; zero when the total stays.
+    pub tax_reduction: rust_decimal::Decimal,
 }
 
 /// A point the engine does not decide. The texts describe the household's case and never the state
@@ -11378,6 +11410,10 @@ pub struct PositionEingabe {
 pub struct PositionFelder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<BelegfeldDecimal>,
+    /// A person's statement in a correction (beleg_data.correct): true when the position is a drink
+    /// or anything but a dish, false when it is a dish. It decides over the recognition by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drink: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<BelegfeldDecimal>,
     pub text: Belegfeldstring,
@@ -18261,7 +18297,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<KostenstelleId>, crate::Error> {
         self.command("cost_center.delete", payload, opts).await
     }
-    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays.
+    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.
     pub async fn credit_note_record_objection(
         &self,
         payload: &ObjectionPayload,

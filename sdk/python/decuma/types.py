@@ -1439,6 +1439,14 @@ class BelegMitInhalt(TypedDict):
     size: int
 
 
+class BelegPositionInput(TypedDict):
+    "One itemised position as the person states it (eingang::PositionFelder)."
+    brutto: NotRequired[Decimal | str | None]
+    drink: NotRequired[bool | None]
+    steuersatz: NotRequired[Decimal | str | None]
+    text: str
+
+
 class Belegdaten(TypedDict):
     "One record of Belegdaten."
     beleg_id: str
@@ -1465,6 +1473,7 @@ class BelegdatenEingabe(TypedDict):
     issuer_ust_idnr: NotRequired[str | None]
     leistung: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
+    positions: NotRequired[list[BelegPositionInput] | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
     recipient_postal_address: NotRequired[str | None]
@@ -4665,6 +4674,7 @@ class Katalogeintrag(TypedDict):
 class Kategorie(TypedDict):
     "A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate."
     abgerufen_am: str
+    help: NotRequired[list[str]]
     konto: str
     konto_je_schluessel: NotRequired[dict[str, str]]
     nachfrage: NotRequired[str | None]
@@ -6171,12 +6181,15 @@ class ObjectionPayload(TypedDict):
     buchung_id: str
     excess_repaid_on: NotRequired[str | None]
     reached_customer_on: str
+    total_after_objection: NotRequired[Decimal | str | None]
 
 
 class ObjectionRecorded(TypedDict):
     amount: Decimal | str
+    base_reduction: Decimal | str
     buchung_id: str
     date: str
+    tax_reduction: Decimal | str
 
 
 class Offen(TypedDict):
@@ -6592,6 +6605,7 @@ class PositionEingabe(TypedDict):
 class PositionFelder(TypedDict):
     "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it (reading::reading_checks)."
     brutto: NotRequired[BelegfeldDecimal | None]
+    drink: NotRequired[bool | None]
     steuersatz: NotRequired[BelegfeldDecimal | None]
     text: Belegfeldstring
 
@@ -11123,7 +11137,7 @@ class Methods:
         return self.command("cost_center.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def credit_note_record_objection(self, payload: ObjectionPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ObjectionRecorded:
-        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays."
+        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays."
         return self.command("credit_note.record_objection", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:

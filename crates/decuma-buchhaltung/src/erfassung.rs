@@ -300,6 +300,7 @@ pub struct BelegdatenEingabe {
 
 /// One itemised position as the person states it (eingang::PositionFelder).
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BelegPositionInput")]
 #[serde(deny_unknown_fields)]
 pub struct PositionEingabe {
     pub text: String,

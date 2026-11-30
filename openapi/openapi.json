@@ -7299,6 +7299,45 @@
         ],
         "type": "object"
       },
+      "BelegPositionInput": {
+        "additionalProperties": false,
+        "description": "One itemised position as the person states it (eingang::PositionFelder).",
+        "properties": {
+          "brutto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "drink": {
+            "default": null,
+            "description": "True when the position is a drink or anything but a dish, false when it is a dish.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "Belegart": {
         "oneOf": [
           {
@@ -7514,6 +7553,16 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "positions": {
+            "description": "The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps\nthose of the record before; a correction states them, e.g. that a position is a drink.",
+            "items": {
+              "$ref": "#/components/schemas/BelegPositionInput"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -23648,6 +23697,14 @@
             "format": "date",
             "type": "string"
           },
+          "help": {
+            "default": [],
+            "description": "Help texts shown with the Kategorie (where it applies and where not).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "konto": {
             "type": "string"
           },
@@ -31120,7 +31177,7 @@
           },
           "excess_repaid_on": {
             "default": null,
-            "description": "The day the excess was paid back to the customer, when the customer had paid it.",
+            "description": "The day the customer was repaid the difference, when the total is reduced and the customer\nhad paid more than the reduced total.",
             "format": "date",
             "type": [
               "string",
@@ -31131,6 +31188,16 @@
             "description": "The day the objection reached the customer.",
             "format": "date",
             "type": "string"
+          },
+          "total_after_objection": {
+            "default": null,
+            "description": "What the customer owes after the objection: the credit note's total when it stays, or the\nlower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it\nthe Command is refused with this question.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -31142,6 +31209,15 @@
       "ObjectionRecorded": {
         "properties": {
           "amount": {
+            "description": "The reduction of Kennzahl 69.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "base_reduction": {
+            "description": "The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the\ntotal stays.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -31157,12 +31233,22 @@
             "description": "The day the reduction counts.",
             "format": "date",
             "type": "string"
+          },
+          "tax_reduction": {
+            "description": "The reduction of the tax on the supply; zero when the total stays.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
           }
         },
         "required": [
           "buchung_id",
           "date",
-          "amount"
+          "amount",
+          "base_reduction",
+          "tax_reduction"
         ],
         "type": "object"
       },
@@ -33207,6 +33293,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "drink": {
+            "description": "A person's statement in a correction (beleg_data.correct): true when the position is a drink\nor anything but a dish, false when it is a dish. It decides over the recognition by name.",
+            "type": [
+              "boolean",
+              "null"
             ]
           },
           "steuersatz": {
@@ -56758,7 +56851,7 @@
             "cookie": []
           }
         ],
-        "summary": "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays.",
+        "summary": "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.",
         "tags": [
           "credit_note"
         ],

@@ -1578,7 +1578,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays. */
+        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays. */
         post: operations["credit_note.record_objection"];
         delete?: never;
         options?: never;
@@ -11614,6 +11614,19 @@ export interface components {
              */
             size: number;
         };
+        /** @description One itemised position as the person states it (eingang::PositionFelder). */
+        BelegPositionInput: {
+            /** @default null */
+            brutto?: string | number | null;
+            /**
+             * @description True when the position is a drink or anything but a dish, false when it is a dish.
+             * @default null
+             */
+            drink?: boolean | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+            text: string;
+        };
         Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg" | "lohnsteuerbescheinigung") | "kontoauszug" | "versicherungsbescheinigung" | "spendenquittung" | "handwerkerrechnung" | "mietunterlage" | "rentenbescheinigung" | "betriebsunterlage" | "credit_note" | "dunning_notice" | "bewirtung_beleg";
         /** @description One record of Belegdaten. */
         Belegdaten: {
@@ -11695,6 +11708,11 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
+            /**
+             * @description The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
+             *     those of the record before; a correction states them, e.g. that a position is a drink.
+             */
+            positions?: components["schemas"]["BelegPositionInput"][] | null;
             /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
@@ -17115,6 +17133,11 @@ export interface components {
         Kategorie: {
             /** Format: date */
             abgerufen_am: string;
+            /**
+             * @description Help texts shown with the Kategorie (where it applies and where not).
+             * @default []
+             */
+            help?: string[];
             konto: string;
             /**
              * @description A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
@@ -19648,7 +19671,8 @@ export interface components {
             buchung_id: string;
             /**
              * Format: date
-             * @description The day the excess was paid back to the customer, when the customer had paid it.
+             * @description The day the customer was repaid the difference, when the total is reduced and the customer
+             *     had paid more than the reduced total.
              * @default null
              */
             excess_repaid_on?: string | null;
@@ -19657,9 +19681,22 @@ export interface components {
              * @description The day the objection reached the customer.
              */
             reached_customer_on: string;
+            /**
+             * @description What the customer owes after the objection: the credit note's total when it stays, or the
+             *     lower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it
+             *     the Command is refused with this question.
+             * @default null
+             */
+            total_after_objection?: string | number | null;
         };
         ObjectionRecorded: {
+            /** @description The reduction of Kennzahl 69. */
             amount: string | number;
+            /**
+             * @description The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
+             *     total stays.
+             */
+            base_reduction: string | number;
             /**
              * Format: uuid
              * @description The Buchung that reduces Kennzahl 69.
@@ -19670,6 +19707,8 @@ export interface components {
              * @description The day the reduction counts.
              */
             date: string;
+            /** @description The reduction of the tax on the supply; zero when the total stays. */
+            tax_reduction: string | number;
         };
         /**
          * @description A point the engine does not decide. The texts describe the household's case and never the state
@@ -20336,6 +20375,11 @@ export interface components {
          */
         PositionFelder: {
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
+            /**
+             * @description A person's statement in a correction (beleg_data.correct): true when the position is a drink
+             *     or anything but a dish, false when it is a dish. It decides over the recognition by name.
+             */
+            drink?: boolean | null;
             steuersatz?: components["schemas"]["BelegfeldDecimal"] | null;
             text: components["schemas"]["Belegfeldstring"];
         };
