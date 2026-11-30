@@ -309,8 +309,7 @@ pub struct BelegdatenEingabe {
     /// those of the record before; a correction states them, e.g. that a position is a drink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<PositionEingabe>>,
-    /// Several sections on one Beleg with one total for them: refused with the question for the amount
-    /// per section unless every section leads to the same period.
+    /// Several sections under one total: asked unless all lead to the same period.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_sections: Vec<eingang::SupplySection>,
     /// Internal: the end of a period whose beginning the Beleg does not state.
@@ -842,13 +841,10 @@ pub struct Erfassung {
     /// capture is refused, a Kleinunternehmer can only object.
     #[serde(default)]
     pub self_billing_tax: Option<crate::gutschrift::Choice>,
-    /// With tax-free turnovers (master data exempt_turnover): how much of the tax the recipient owes
-    /// on this supply is deducted; asked for a section over the turn of the year.
+    /// With exempt_turnover: how much of the tax the recipient owes is deducted, when asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_tax_share: Option<regeln::InputTaxShare>,
-    /// What an E-Rechnung with a period bills, where its category does not say it and the days of the
-    /// period lead to different periods of the Vorsteuer: for a service the last day counts; for goods
-    /// give the day of the delivery as leistungsdatum.
+    /// What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_kind: Option<crate::supply_date::SupplyKind>,
 }

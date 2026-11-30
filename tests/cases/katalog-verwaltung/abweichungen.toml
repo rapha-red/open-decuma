@@ -35,3 +35,8 @@ herleitung = "Not expressible as a pure case: the estimate takes the steuerpflic
 id = "vw-zahl-024"
 urteil = "nicht_gebaut"
 herleitung = "Built: the claim is the net of the opening balances, never booked against one of them, without the 1/11 outside the last period. Not built: the Konto of the Umsatzsteuer of the year before and its Umbuchung; the person names the Konto with a Begründung until then."
+
+[[abweichung]]
+id = "vw-idm-008"
+urteil = "nicht_gebaut"
+herleitung = "Built: the W-IdNr. of the master data in the E-Bilanz (STWID, numbers 5 and 6; ja-ebilanz-055). Not built: its field in the Voranmeldung, the Dauerfristverlängerung and the Sondervorauszahlung; it is left out there, which the official library accepts (a hint only)."

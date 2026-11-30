@@ -795,7 +795,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person. */
+        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case; or with category, supplier_seat, supply_to and eigenbeleg, the expense of a supplier at home, booked gross without Vorsteuer now; capturing the invoice into the same case moves its tax to the Vorsteuer in the period of the invoice). privat: a Privateinlage of a natürliche Person. */
         post: operations["bank_transaction.clarify"];
         delete?: never;
         options?: never;
@@ -3549,7 +3549,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. */
+        /** Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too. */
         post: operations["mandant.set_brands"];
         delete?: never;
         options?: never;
@@ -9205,6 +9205,12 @@ export interface components {
              */
             erwerbsschwelle?: components["schemas"]["Erwerbsschwelle"] | null;
             /**
+             * @description Whether there are tax-free turnovers without the deduction of Vorsteuer (§ 15 Abs. 2 Satz 1
+             *     Nr. 1 UStG).
+             * @default null
+             */
+            exempt_turnover?: boolean | null;
+            /**
              * @description A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
              *     valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
              * @default null
@@ -9414,8 +9420,14 @@ export interface components {
             /** @default null */
             steuersatz?: string | number | null;
             /**
+             * @description With beleg_folgt and a category: where the supplier sits. Only a supplier at home can be waited for.
+             * @default null
+             */
+            supplier_seat?: components["schemas"]["Sitz"] | null;
+            /**
              * Format: date
-             * @description The same: the last day of the service instead; paid before it, the payment decides.
+             * @description The same: the last day of the service instead; paid before it, the payment decides. With
+             *     beleg_folgt and a category: the day of the supply.
              * @default null
              */
             supply_to?: string | null;
@@ -11846,6 +11858,11 @@ export interface components {
              * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
              */
             supply_from?: string | null;
+            /**
+             * @description Several sections on one Beleg with one total for them: refused with the question for the amount
+             *     per section unless every section leads to the same period.
+             */
+            supply_sections?: components["schemas"]["SupplySection"][];
             /** Format: date */
             supply_to?: string | null;
         };
@@ -11857,6 +11874,10 @@ export interface components {
             wert: string | number;
             zustand: components["schemas"]["Zustand"];
         };
+        BelegfeldDispatch: {
+            wert: components["schemas"]["Dispatch"];
+            zustand: components["schemas"]["Zustand"];
+        };
         BelegfeldNaiveDate: {
             /** Format: date */
             wert: string;
@@ -11864,6 +11885,10 @@ export interface components {
         };
         BelegfeldSkonto: {
             wert: components["schemas"]["Skonto"];
+            zustand: components["schemas"]["Zustand"];
+        };
+        BelegfeldTipEvidence: {
+            wert: components["schemas"]["TipEvidence"];
             zustand: components["schemas"]["Zustand"];
         };
         Belegfeldboolean: {
@@ -13324,6 +13349,8 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        /** @description What a printed dispatch day is about. */
+        Dispatch: "goods" | "planned" | "document" | "installation" | "delivery_note";
         DokumentePayload: {
             /**
              * Format: uuid
@@ -14319,6 +14346,11 @@ export interface components {
              */
             gift?: components["schemas"]["GiftCapture"] | null;
             /**
+             * @description With tax-free turnovers (master data exempt_turnover): how much of the tax the recipient owes
+             *     on this supply is deducted; asked for a section over the turn of the year.
+             */
+            input_tax_share?: components["schemas"]["InputTaxShare"] | null;
+            /**
              * @description Without it the Buchung is booked as noch offen, with a warning.
              * @default null
              */
@@ -14365,6 +14397,12 @@ export interface components {
              * @default null
              */
             self_billing_tax?: components["schemas"]["SelfBillingTax"] | null;
+            /**
+             * @description What an E-Rechnung with a period bills, where its category does not say it and the days of the
+             *     period lead to different periods of the Vorsteuer: for a service the last day counts; for goods
+             *     give the day of the delivery as leistungsdatum.
+             */
+            supply_kind?: components["schemas"]["SupplyKind"] | null;
             /** @default null */
             text?: string | null;
             /**
@@ -15150,6 +15188,8 @@ export interface components {
         Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage" | "verschiebung_nicht_angewandt";
         /** @description The fields of one Belegdaten record; a field that is absent was not read. */
         Felder: {
+            /** @description The amount charged by the card slip. */
+            amount_charged?: components["schemas"]["BelegfeldDecimal"] | null;
             aussteller?: components["schemas"]["Belegfeldstring"] | null;
             /** @description full address of the issuer. */
             aussteller_anschrift?: components["schemas"]["Belegfeldstring"] | null;
@@ -15160,10 +15200,18 @@ export interface components {
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
             /** @description The number of the invoice a credit note or correction refers to (E-Rechnung BT-25). */
             corrects_invoice_number?: components["schemas"]["Belegfeldstring"] | null;
+            dispatch?: components["schemas"]["BelegfeldDispatch"] | null;
+            /** @description The day the goods were sent, as printed ("Versandt am"), and what that day means. */
+            dispatched_on?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description the recipient's name. */
             empfaenger?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the recipient's address. */
             empfaenger_anschrift?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description An E-Rechnung whose positions are not billed by time: its period does not say whether it is of
+             *     goods (each delivery its own day) or of a service (the last day).
+             */
+            goods_or_service_open?: boolean;
             /**
              * @description The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected
              *     invoice, 389 self-billed invoice.
@@ -15181,6 +15229,11 @@ export interface components {
             lohnsteuerbescheinigung?: {
                 [key: string]: components["schemas"]["BelegfeldDecimal"];
             };
+            /** @description Occasion and participants of a Bewirtung as written on the bill (participants by comma). */
+            occasion?: components["schemas"]["Belegfeldstring"] | null;
+            /** @description The mail address the order came from, as printed. */
+            order_email?: components["schemas"]["Belegfeldstring"] | null;
+            participants?: components["schemas"]["Belegfeldstring"] | null;
             /** @description The itemised positions as printed, when the reader gives them. */
             positions?: components["schemas"]["PositionFelder"][];
             rechnungsnummer?: components["schemas"]["Belegfeldstring"] | null;
@@ -15189,6 +15242,8 @@ export interface components {
              *     block) or its Steuernummer; never the issuer's.
              */
             recipient_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
+            /** @description A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too). */
+            service_charge?: components["schemas"]["ZeileFelder"][];
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
             /**
@@ -15208,9 +15263,18 @@ export interface components {
              *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
              */
             supply_period?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description Several sections on one Beleg that states one total for them (usage in arrears and the next
+             *     month's base fee): their periods, in order.
+             */
+            supply_sections?: components["schemas"]["SupplySection"][];
             supply_to?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR). */
             tax_total_euro?: components["schemas"]["BelegfeldDecimal"] | null;
+            /** @description A tip for the staff outside the tax lines; `brutto` is the total without it. */
+            tip?: components["schemas"]["BelegfeldDecimal"] | null;
+            /** @description Where the tip is named: printed on the bill, receipted by the staff, or on the card slip. */
+            tip_evidence?: components["schemas"]["BelegfeldTipEvidence"] | null;
             /** @description ISO 4217 code of the amounts; absent is EUR. */
             waehrung?: components["schemas"]["Belegfeldstring"] | null;
             zeilen?: components["schemas"]["ZeileFelder"][];
@@ -16860,6 +16924,11 @@ export interface components {
         };
         /** @description The kinds of statement (one current value per Person, year, kind and Betrieb). */
         InputKind: "forecast" | "questionnaire" | "business" | "wages" | "other_income" | "capital_income" | "vorsorge" | "church" | "prepayments";
+        /**
+         * @description How far the tax of a supply the Mandant owes is deducted (the Merkmal of the single supply).
+         * @enum {string}
+         */
+        InputTaxShare: "full" | "partial" | "none";
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Installation: {
             agb?: string | null;
@@ -22922,6 +22991,17 @@ export interface components {
             netto: string | number;
             steuer: components["schemas"]["SteuerZeile"][];
         };
+        /**
+         * @description What a period of an E-Rechnung bills.
+         * @enum {string}
+         */
+        SupplyKind: "goods" | "service";
+        SupplySection: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
         /** @description The fields every report result carries. */
         SusaAusgabe: {
             /** Format: uuid */
@@ -23349,6 +23429,8 @@ export interface components {
             pruefsumme: string;
             warnings: components["schemas"]["Warnung"][];
         };
+        /** @enum {string} */
+        TipEvidence: "printed" | "receipted" | "card_slip";
         Transparenz: {
             /** @description Set while a change of the Gesellschafter is newer than the last notification. */
             erinnerung?: string | null;
@@ -24989,7 +25071,10 @@ export interface components {
             empfaenger: string;
             /** Format: date */
             gesetzlicher_tag?: string | null;
-            /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
+            /**
+             * @description meldung, sondervorauszahlung, vorauszahlung, bescheid, or bank (a payment of or to the Finanzamt
+             *     for a Voranmeldung not recorded here; a refund is negative).
+             */
             kind: string;
             /** @description The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart. */
             kirchensteuer?: string | number | null;

@@ -2513,7 +2513,7 @@ async fn one_total_for_several_sections_is_asked() {
             .await;
         assert_eq!(st, status, "{nr}: {r}");
         if status == 422 {
-            assert!(r["next_step"].as_str().unwrap().contains("section"), "{r}");
+            assert!(r["next_step"].as_str().unwrap().contains("Abschnitt"), "{r}");
         }
     }
     i.ende().await;
