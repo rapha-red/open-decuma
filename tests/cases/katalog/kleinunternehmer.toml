@@ -134,3 +134,38 @@ quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Befreiung
 norm = "§ 19 Abs. 2 Satz 2 UStG; Abschnitt 19.2 Abs. 4 Satz 1 bis 3 UStAE"
 gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", betrag = "24000.00", zahlungen = [{ datum = "2026-12-15", betrag = "24000.00" }] }, { nr = 2, richtung = "Ausgang", betrag = "3000.00", anlagevermoegen = true, rechnungsdatum = "2026-10-05", zahlungen = [{ datum = "2026-10-12", betrag = "3000.00" }] }] }
 erwartet = { gesamtumsatz = [{ jahr = 2026, betrag = "24000.00" }], grenze_vorjahr_ueberschritten = false, status_folgejahr = { jahr = 2027, besteuerung = "Kleinunternehmer (§ 19 UStG), solange der Gesamtumsatz 2027 100.000 Euro nicht überschreitet" } }
+
+[[fall]]
+id = "ustva-ku-020"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5) und „Offene Punkte“; kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Erklärungspflichten des Kleinunternehmers“"
+norm = "§ 14 Abs. 2 Satz 5 und 6, § 14c Abs. 1, § 19 Abs. 1 Satz 1 und 2 UStG; Abschnitt 14.3 Abs. 4 Satz 7, 14c.1 Abs. 2 Satz 1 und Abs. 3 Satz 1 und 2, 19.1 Abs. 1 Satz 3 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "18000.00" }, dokument = { titel = "Gutschrift", aussteller = "Kunde (Unternehmer)", vereinbarung_mit_dem_kunden = "vorher vereinbart", leistung = "Lieferung der Mandantin am 10.06.2026", netto = "1000.00", steuer = "190.00", steuersatz_angegeben = "19", datum = "2026-06-30" } }
+
+[[fall]]
+id = "ustva-ku-021"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Erklärungspflichten des Kleinunternehmers“ und „Folgen für die Software“ (Nummer 4); kb/umsatzsteuer/storno-und-14c.md, Abschnitt „Entscheidungstabelle“ (Fall b1)"
+norm = "§ 14c Abs. 1, § 19 Abs. 1 Satz 1 und 2 UStG; Abschnitt 14c.1 Abs. 1a Satz 1, Abs. 2 Satz 1 und Abs. 5 Satz 3 und 4, 19.1 Abs. 1 Satz 3 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "18000.00" }, dokumente = [{ nr = 1, art = "eigene Rechnung, hochgeladen", empfaenger = "Unternehmer für sein Unternehmen", leistungsdatum = "2026-07-08", rechnungsdatum = "2026-07-10", netto = "1000.00", steuer = "190.00", steuersatz_angegeben = "19" }, { nr = 2, art = "eigene Rechnung, hochgeladen", empfaenger = "Privatperson (Endverbraucher), Leistung ausgeführt", leistungsdatum = "2026-07-15", rechnungsdatum = "2026-07-15", netto = "200.00", steuer = "38.00", steuersatz_angegeben = "19" }] }
+
+[[fall]]
+id = "ustva-ku-022"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitte „Reverse Charge und innergemeinschaftlicher Erwerb“ und „Folgen für die Software“ (Nummer 8)"
+norm = "§ 1a Abs. 3 Nr. 1 Buchst. a und Nr. 2, Abs. 4 und 5, § 19 Abs. 1 Satz 2 UStG; Abschnitt 1a.1 Abs. 2 Satz 2, 4 und 5, 19.1 Abs. 1 Satz 2 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00", erwerbe_vorjahr = "3000.00", erwerbe_laufendes_jahr_erwartet = "6000.00", ust_idnr_gegenueber_lieferer_verwendet = false, verzicht_auf_erwerbsschwelle = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", kategorie = "Wareneinkauf aus einem anderen Mitgliedstaat", netto = "500.00", auslaendische_steuer = "100.00", leistungsdatum = "2026-08-11", rechnungsdatum = "2026-08-11", gegenpartei = "Unternehmer mit USt-IdNr., Österreich" }] }
+erwartet = { voranmeldung_2026_Q3 = "keine", innergemeinschaftlicher_erwerb = false, aufwand = "600.00", vorsteuer = "0.00", kennzahlen = "keine" }
+
+[[fall]]
+id = "ustva-ku-023"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Folgen für die Software“ (Nummer 8)"
+norm = "§ 1a Abs. 3 bis 5, § 18 Abs. 4a UStG; Abschnitt 1a.1 Abs. 2 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", dauerfristverlaengerung = false, gesamtumsatz_vorjahr = "20000.00" }, vorgaenge = [{ nr = 1, richtung = "Eingang", kategorie = "Wareneinkauf aus einem anderen Mitgliedstaat", steuersatz = "19", netto = "500.00", leistungsdatum = "2026-08-11", rechnungsdatum = "2026-08-11", gegenpartei = "Unternehmer mit USt-IdNr., Österreich" }] }
+
+[[fall]]
+id = "ustva-ku-024"
+quelle_kb = "kb/umsatzsteuer/kleinunternehmer-19-ustg.md, Abschnitt „Folgen für die Software“ (Nummer 8, Bindung) und „Offene Punkte“"
+norm = "§ 1a Abs. 3 und 4 UStG; Abschnitt 1a.1 Abs. 2 Satz 6 und 7, Abschnitt 3a.9a Abs. 1 Nr. 1 Satz 4 und 6 UStAE"
+gegeben = { mandant = { art = "Einzelunternehmerin (Muster e. K.)", besteuerung = "Kleinunternehmer (§ 19 UStG)", zeitraumart = "Kalendervierteljahr", gesamtumsatz_vorjahr = "20000.00" }, ereignisse = [{ nr = 1, datum = "2026-05-04", art = "eigene USt-IdNr. gegenüber einem Lieferer in Österreich verwendet" }, { nr = 2, datum = "2026-11-20", art = "Widerruf des Verzichts erfasst, Wirkung ab 2027-01-01" }, { nr = 3, datum = "2027-11-20", art = "Widerruf des Verzichts erfasst, Wirkung ab 2028-01-01" }], warenbezuege = [{ nr = 1, datum = "2026-06-10", netto = "800.00", ust_idnr_verwendet = true }, { nr = 2, datum = "2027-03-15", netto = "600.00", ust_idnr_verwendet = false }, { nr = 3, datum = "2028-02-12", netto = "700.00", ust_idnr_verwendet = false }] }
+erwartet = { ereignisse = [{ nr = 2, angenommen = false }, { nr = 3, angenommen = true, wirkung_ab = "2028-01-01" }], warenbezuege = [{ nr = 1, erwerb = true, kennzahl = "89", steuer = "152.00", kennzahl_61 = false }, { nr = 2, erwerb = true, kennzahl = "89", steuer = "114.00", kennzahl_61 = false }, { nr = 3, erwerb = false }] }

@@ -12,3 +12,40 @@
 id = "ustva-soll-schlussrechnung-001"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: invoice.issue refuses a Rechnung to a Kunde with an Anzahlung received and not settled (Rückfrage whether it belongs to the supply; a Schlussrechnung naming it deducts it, § 14 Abs. 5 Satz 2 UStG); checked by crates/decuma-server/tests/books3.rs (anzahlungsrechnung_und_schlussrechnung, op-anzahlung-005). The pure runner books the events and has no invoice to issue."
+
+# fix40: cases the database proves (questions and answers of a read case).
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-004"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: credit_note.record_objection with total_after_objection equal to the credit note's total books § 14c USt an Erlöse, Kennzahl 69 -112.15 in the period the objection reached the customer, paid or not (gutschrift::objection_reduction, unit test kind_split_and_answers); proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant gleich)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-006"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: credit_note.record_objection with a reduced total of 1,070.00, unpaid, reduces Kennzahl 69 by 112.15 and Kennzahl 86 by 112.15 / 7.85 (the legal tax out of the new total) in the receipt period against the Forderung; proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant minder)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-007"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: with the reduced total already paid the objection is refused without excess_repaid_on and counts on the later of both days (2026-08-10 in the case); proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant bezahlt)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-008"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: credit_note.record_objection without total_after_objection is refused with the question what the customer owes afterwards; proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant gleich)."
+
+[[abweichung]]
+id = "ustva-ku-020"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: buchung.record of a customer's self-billing credit note showing more tax than owed is refused until self_billing_tax is given; a Kleinunternehmer is refused declare_excess (next step: object, and a tax adviser for a declaration) and books with object, nothing in Kennzahl 69 (gutschrift::excess, unit test kind_split_and_answers); proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
+
+[[abweichung]]
+id = "ustva-ku-021"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: a Kleinunternehmer's own invoice showing tax gets no proposal and the hint own_invoice_tax_kleinunternehmer, worded by recipient; proved by crates/decuma-server/tests/books.rs the_checks_hold_a_reading_that_does_not_fit."
+
+[[abweichung]]
+id = "ustva-rc-falscher-ausweis-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the later payment above the booked net amount is linked by bank_transaction.assign, which opens the question whether the tax shown is refunded (rueckfrage ueberzahlung, tax_shown_paid, the period of the payment blocked); not refunded is refused; proved by crates/decuma-server/tests/work1.rs a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteuer."

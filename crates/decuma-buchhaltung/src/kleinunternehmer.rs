@@ -438,6 +438,33 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
     Ok(())
 }
 
+/// A Kleinunternehmer books an innergemeinschaftlicher Erwerb only after the answers of
+/// `master_data.set_from` `erwerbsschwelle` for the year (kb umsatzsteuer/kleinunternehmer-19-ustg.md,
+/// "Folgen für die Software" Nr. 8; § 1a Abs. 3 to 5 UStG): no answer, no booking (ustva-ku-023);
+/// all no, no Erwerb: the gross amount is an expense without Kennzahl (ustva-ku-022).
+pub(crate) async fn erwerb_pruefen(ctx: &mut Ctx, n: usize, tag: NaiveDate) -> Result<(), Error> {
+    use decuma_mandant::mandant::Erwerbsschwelle;
+    let alle = decuma_mandant::mandant::erwerbsschwellen(ctx).await?;
+    let jahr = tag.year();
+    match Erwerbsschwelle::erwerb(jahr, &alle) {
+        Some(true) => Ok(()),
+        Some(false) => Err(Error::new(
+            Code::Validation,
+            format!("line {n}: by your answers for {jahr} this purchase is no innergemeinschaftlicher Erwerb (§ 1a Abs. 3 UStG)"),
+        )
+        .de(format!("Zeile {n}: Nach deinen Angaben für {jahr} ist dieser Einkauf kein innergemeinschaftlicher Erwerb (§ 1a Abs. 3 UStG)."))
+        .next("Book the gross amount including the tax shown as expense without Vorsteuer (Steuerschlüssel VST_KEINE); no Kennzahl, no Voranmeldung.")
+        .next_de("Buche den Bruttobetrag einschließlich der ausgewiesenen Steuer als Aufwand ohne Vorsteuer; keine Kennzahl, keine Voranmeldung.")),
+        None => Err(Error::new(
+            Code::Validation,
+            format!("line {n}: whether a purchase from another member state is an Erwerb for a Kleinunternehmer depends on three answers for {jahr}"),
+        )
+        .de(format!("Zeile {n}: Ob ein Einkauf aus einem anderen Mitgliedstaat für einen Kleinunternehmer ein Erwerb ist, hängt von drei Angaben für {jahr} ab."))
+        .next(format!("Answer them with master_data.set_from (valid_from {jahr}-01-01, erwerbsschwelle: ust_idnr_used_or_waiver, new_vehicle_or_excise_goods, above_threshold: Erwerbe above 12,500 euro last year or expected this year), then capture again."))
+        .next_de(format!("Beantworte sie unter Steuern > Einstellungen für {jahr}: eigene USt-IdNr. verwendet oder Verzicht erklärt, neue Fahrzeuge oder verbrauchsteuerpflichtige Waren, Erwerbe über 12.500 Euro im Vorjahr oder voraussichtlich in diesem Jahr; dann erfasse erneut."))),
+    }
+}
+
 /// Refuses revenue with KLEINUNTERNEHMER while a Rückfrage of the threshold watch is open.
 pub(crate) async fn sperre(ctx: &mut Ctx) -> Result<(), Error> {
     if let Some((r, v)) = offene(ctx).await? {

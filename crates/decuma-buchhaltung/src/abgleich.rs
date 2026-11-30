@@ -1578,10 +1578,34 @@ async fn an_posten(
             .filter(|d| *d > Betrag::ZERO)
             .sum::<Betrag>();
         let mut sperrt = false;
+        let mut steuer_gezahlt = false;
         for (p, _) in teile.iter().filter(|(p, b)| *b > p.rest) {
             sperrt |= zahlung::ueberzahlung_sperrt_posten(ctx, p).await?;
+            steuer_gezahlt |= zahlung::tax_shown_overpaid(ctx, p).await?;
         }
-        eingang::rueckfrage_anlegen(
+        if steuer_gezahlt {
+            // The excess may be the German tax shown: open as an overpayment to the issuer, the
+            // period of the payment blocked until the person says whether it is refunded.
+            eingang::rueckfrage_anlegen(
+                ctx,
+                v,
+                "ueberzahlung",
+                &["wird_erstattet", NOT_REFUNDED],
+                json!({
+                    "umsatz_id": u.umsatz_id,
+                    "betrag": mehr.to_string(),
+                    "sperrt": true,
+                    TAX_SHOWN_PAID: true,
+                    "zeile": format!("Überzahlung {} vom {}", DE.eur(mehr), DE.tag(u.buchungstag)),
+                    "frage_de": format!("{} mehr als offen, wohl die ausgewiesene deutsche Steuer: Erstattet der Aussteller sie, oder berichtigt er die Rechnung ohne deutsche Steuer?", DE.eur(mehr)),
+                    "frage_en": format!("{mehr} more than open, likely the German tax shown: does the issuer refund it or correct the invoice without German tax?"),
+                    "antwort_texte_de": { "wird_erstattet": "Wird erstattet oder berichtigt", NOT_REFUNDED: "Wird nicht erstattet" },
+                    "antwort_texte_en": { "wird_erstattet": "Refunded or corrected", NOT_REFUNDED: "Not refunded" },
+                }),
+            )
+            .await?;
+        } else {
+            eingang::rueckfrage_anlegen(
             ctx,
             v,
             "ueberzahlung",
@@ -1597,6 +1621,7 @@ async fn an_posten(
             }),
         )
         .await?;
+        }
         sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
             .bind(ctx.target.id())
             .bind(u.umsatz_id)
@@ -1616,6 +1641,10 @@ async fn an_posten(
         difference,
     })
 }
+
+/// The overpayment question when the excess may be the German tax shown on a reverse-charge invoice.
+pub const TAX_SHOWN_PAID: &str = "tax_shown_paid";
+pub const NOT_REFUNDED: &str = "nicht_erstattet";
 
 /// The Bankumsätze not linked yet (for another Command's candidates, a tax payment).
 pub async fn offene(ctx: &mut Ctx) -> Result<Vec<Bankumsatz>, Error> {
@@ -2206,6 +2235,7 @@ impl Command for Klaeren {
                     prepayments: None,
                     deducted_on_invoice: None,
                     e_rechnung_weg: None,
+                    self_billing_tax: None,
                     beleg_id: None,
                     eigenbeleg: Some(eb()?),
                     vorgang_id: Some(vorgang),

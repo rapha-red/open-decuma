@@ -470,6 +470,29 @@ pub(crate) async fn berechnen(
             .pruefungen
             .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
     }
+    // An own invoice without a day of the supply whose day is not confirmed yet: the period of its
+    // Belegdatum waits for the answer (kb belegfunktion-und-aufbewahrung.md, "Eigene Rechnung als
+    // Beleg", Regel 8; re-lesen-002).
+    let eigene: i64 = sqlx::query_scalar(
+        "select count(*) from rueckfrage r where r.art = 'reading_question' and r.zustand = 'offen'
+           and r.bezug->>'own_supply_date' = 'true' and (r.bezug->>'belegdatum')::date between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_one(ctx.db())
+    .await?;
+    if eigene > 0 {
+        ergebnis.pruefungen.push(formular::Pruefung {
+            code: "own_supply_date_open".into(),
+            kennzahl: Some("81".into()),
+            ok: false,
+            text: tx(
+                ctx.sprache,
+                format!("{eigene} own invoices of this period name no day of the supply; confirm it in their questions."),
+                format!("{eigene} eigene Rechnungen dieses Zeitraums nennen keinen Tag der Leistung; bestätige ihn in ihren Rückfragen."),
+            ),
+        });
+    }
     // A payout without receipt method (Ist) or a provider's fee not classified, credited in the period.
     let anbieter: Vec<(String, NaiveDate, Option<String>)> = sqlx::query_as(
         "select r.art, u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid

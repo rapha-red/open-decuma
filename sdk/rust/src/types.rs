@@ -24,6 +24,12 @@ pub struct AbPayload {
     /// it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dauerfristverlaengerung: Option<bool>,
+    /// A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
+    /// (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
+    /// Verzicht binds until a revocation, which takes effect at the earliest on 1 January of the
+    /// second year after it (§ 1a Abs. 4 Satz 3 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erwerbsschwelle: Option<Erwerbsschwelle>,
     /// A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
     /// valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2385,8 +2391,15 @@ pub struct Beleg {
     pub can_read_again: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case_id: Option<uuid::Uuid>,
+    /// A received credit note: its kind and the invoice it corrects; null for any other Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_note: Option<CreditNoteInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dublette_von: Option<uuid::Uuid>,
+    /// Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a
+    /// sonstige Rechnung, with the profile of a structured file and the validation report of a
+    /// file that failed the syntax or schema check.
+    pub e_invoice: EInvoice,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eigenbeleg: Option<serde_json::Value>,
     pub eingang_am: chrono::DateTime<chrono::Utc>,
@@ -2455,6 +2468,19 @@ pub struct BelegMitInhalt {
     pub media_type: String,
     /// Size in bytes.
     pub size: i64,
+}
+
+/// One itemised position as the person states it (eingang::PositionFelder).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BelegPositionInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
+    /// True when the position is a drink or anything but a dish, false when it is a dish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drink: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<rust_decimal::Decimal>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -2550,6 +2576,10 @@ pub struct BelegdatenEingabe {
     pub leistung: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
+    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
+    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<BelegPositionInput>>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
     /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
     /// capture, not in the Belegdaten record.
@@ -3703,6 +3733,29 @@ pub struct CostCenterTotals {
     pub result_comparison: rust_decimal::Decimal,
 }
 
+/// A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction
+/// the invoice it corrects.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreditNoteInfo {
+    /// The Beleg of the booked invoice it corrects, once found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrects_beleg_id: Option<uuid::Uuid>,
+    /// The number of the invoice it refers to, as read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corrects_invoice_number: Option<String>,
+    pub kind: CreditNoteKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CreditNoteKind {
+    #[serde(rename = "correction")]
+    Correction,
+    #[serde(rename = "self_billing")]
+    SelfBilling,
+    #[serde(rename = "unclear")]
+    Unclear,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CutSide {
     #[serde(rename = "employment")]
@@ -4074,6 +4127,27 @@ pub enum EFormat {
     Xrechnung,
     #[serde(rename = "pdf")]
     Pdf,
+}
+
+/// The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EInvoice {
+    pub classification: EInvoiceClass,
+    pub is_e_invoice: bool,
+    /// The specification identifier (BT-24) of a structured file, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// Kept with the Beleg when its invoice file failed the syntax or schema check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation_report: Option<ValidationReport>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EInvoiceClass {
+    #[serde(rename = "e_rechnung")]
+    ERechnung,
+    #[serde(rename = "sonstige_rechnung")]
+    SonstigeRechnung,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4842,6 +4916,10 @@ pub struct Empfangen {
 pub struct EmpfangenPayload {
     /// The local part of the recipient address.
     pub an: String,
+    /// The number of attachments of the message, counted by the receiver before the call, so a
+    /// Freigaberichtlinie that limits Belege sees what one message brings (each may become one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<u64>,
     /// The raw message, base64; kept out of the Command-Log (empty when refused before DATA).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -5022,6 +5100,11 @@ pub struct Erfassung {
     /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refunded_on: Option<chrono::NaiveDate>,
+    /// A customer's self-billing credit note that shows more tax than you owe for the supply:
+    /// object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
+    /// capture is refused, a Kleinunternehmer can only object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_billing_tax: Option<SelfBillingTax>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
@@ -5390,6 +5473,23 @@ pub struct Erwartet {
     /// The Steuerrückstellung of the Jahresabschluss: the Abschlusszahlung to expect.
     pub rueckstellung: rust_decimal::Decimal,
     pub steuerart: String,
+}
+
+/// The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Erwerbsschwelle {
+    /// The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or
+    /// are expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).
+    pub above_threshold: bool,
+    /// New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG).
+    pub new_vehicle_or_excise_goods: bool,
+    /// The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
+    /// declared (§ 1a Abs. 4 UStG).
+    pub ust_idnr_used_or_waiver: bool,
+    /// The Verzicht is revoked from this year on; at the earliest from the second year after the
+    /// last year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiver_revoked: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5854,6 +5954,9 @@ pub struct Felder {
     /// ...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lohnsteuerbescheinigung: Option<std::collections::BTreeMap<String, BelegfeldDecimal>>,
+    /// The itemised positions as printed, when the reader gives them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<PositionFelder>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<Belegfeldstring>,
     /// The agreed cash discount.
@@ -7286,6 +7389,15 @@ pub struct HashPayload {
     pub hash: String,
 }
 
+/// Why a case waits for the person: the codes of the checks, flags and questions that hold it
+/// (a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,
+/// `e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,
+/// `other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Held {
+    pub codes: Vec<String>,
+}
+
 /// Where the Kategorie of a line of a Vorschlag came from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "quelle")]
@@ -8013,6 +8125,9 @@ pub struct Katalogeintrag {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kategorie {
     pub abgerufen_am: chrono::NaiveDate,
+    /// Help texts shown with the Kategorie (where it applies and where not).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<Vec<String>>,
     pub konto: String,
     /// A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
     /// a tax-free payment service books like a bank fee).
@@ -10560,6 +10675,38 @@ pub struct NutzungsdauerAendern {
     pub years: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectionPayload {
+    /// The Buchung of the credit note that declared the excess.
+    pub buchung_id: uuid::Uuid,
+    /// The day the customer was repaid the difference, when the total is reduced and the customer
+    /// had paid more than the reduced total.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excess_repaid_on: Option<chrono::NaiveDate>,
+    /// The day the objection reached the customer.
+    pub reached_customer_on: chrono::NaiveDate,
+    /// What the customer owes after the objection: the credit note's total when it stays, or the
+    /// lower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it
+    /// the Command is refused with this question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_after_objection: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectionRecorded {
+    /// The reduction of Kennzahl 69.
+    pub amount: rust_decimal::Decimal,
+    /// The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
+    /// total stays.
+    pub base_reduction: rust_decimal::Decimal,
+    /// The Buchung that reduces Kennzahl 69.
+    pub buchung_id: uuid::Uuid,
+    /// The day the reduction counts.
+    pub date: chrono::NaiveDate,
+    /// The reduction of the tax on the supply; zero when the total stays.
+    pub tax_reduction: rust_decimal::Decimal,
+}
+
 /// A point the engine does not decide. The texts describe the household's case and never the state
 /// of our sources.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11269,6 +11416,21 @@ pub struct PositionEingabe {
     pub steuersatz: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+}
+
+/// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
+/// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PositionFelder {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<BelegfeldDecimal>,
+    /// A person's statement in a correction (beleg_data.correct): true when the position is a drink
+    /// or anything but a dish, false when it is a dish. It decides over the recognition by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drink: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuersatz: Option<BelegfeldDecimal>,
+    pub text: Belegfeldstring,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12800,6 +12962,16 @@ pub struct SeiteInfo {
     pub hash: String,
     pub media_type: String,
     pub size: i64,
+}
+
+/// Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+/// Mandant owes (`buchung.record` `self_billing_tax`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SelfBillingTax {
+    #[serde(rename = "object")]
+    Object,
+    #[serde(rename = "declare_excess")]
+    DeclareExcess,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14695,6 +14867,13 @@ pub struct UstIdErgebnis {
     pub ust_idnr: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ValidationReport {
+    /// SHA-256 of the checked file, hex.
+    pub file_hash: String,
+    pub findings: Vec<String>,
+}
+
 /// The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
 /// set silently (the confirmation is `master_data.set_from` from the day of the start).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15046,6 +15225,10 @@ pub struct Vorgang {
     pub created_by: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done: Option<Erledigt>,
+    /// Whether the case waits for the person after its reading, and why; null when its reading
+    /// released it (`case.ready`) or it is booked or closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
     /// The Hinweise of its Belege (`belege[].hints`), each once.
     pub hints: Vec<Hint>,
     pub next_step: EingangSchritt,
@@ -15480,6 +15663,11 @@ pub struct WirtschaftsgutEingabe {
     pub restnutzungsdauer: Option<u32>,
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
     pub selbstaendig_nutzbar: bool,
+    /// The useful life in years the person chose (an AfA-Tabelle position or her own figure):
+    /// required for a kind without a single proposal (asset.kinds without `years`, e.g.
+    /// bga_sonstige, maschine), § 7 Abs. 1 EStG.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub useful_life_years: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16521,6 +16709,8 @@ pub type CostCenterCreatePayload = KostenstelleNeu;
 pub type CostCenterCreateOutput = Kostenstelle;
 pub type CostCenterDeletePayload = KostenstelleId;
 pub type CostCenterDeleteOutput = KostenstelleId;
+pub type CreditNoteRecordObjectionPayload = ObjectionPayload;
+pub type CreditNoteRecordObjectionOutput = ObjectionRecorded;
 pub type DatevExportOutput = DatevExport;
 pub type DauerfristverlaengerungEndPayload = DauerfristBeendenPayload;
 pub type DauerfristverlaengerungEndOutput = DauerfristBeendet;
@@ -18132,6 +18322,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<KostenstelleId>, crate::Error> {
         self.command("cost_center.delete", payload, opts).await
+    }
+    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.
+    pub async fn credit_note_record_objection(
+        &self,
+        payload: &ObjectionPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<ObjectionRecorded>, crate::Error> {
+        self.command("credit_note.record_objection", payload, opts).await
     }
     /// Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.
     pub async fn datev_export(

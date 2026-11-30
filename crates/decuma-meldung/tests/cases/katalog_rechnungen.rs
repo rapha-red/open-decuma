@@ -2369,6 +2369,98 @@ fn format_fall(id: &str, e: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// re-lesen-004: the check of each itemised position of a restaurant bill from 2026 (reading::
+/// reading_checks): a dish at 19 percent asks and proposes nothing; drinks at 19 percent and a
+/// position named by a code are booked as shown, the Vorsteuer per rate from the gross amounts.
+fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::eingang::{Feld, Felder, PositionFelder, Zustand};
+    use decuma_buchhaltung::reading as rd;
+    fn feld<T>(wert: T) -> Feld<T> {
+        Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        }
+    }
+    for b in liste(g, "belege") {
+        let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+        let tag = tag(b, "belegdatum")?;
+        let positions: Vec<PositionFelder> = liste(b, "positionen")
+            .iter()
+            .map(|p| PositionFelder {
+                text: feld(s(p, "text").unwrap_or_default().to_string()),
+                steuersatz: s(p, "satz").map(|x| feld(betrag(x))),
+                brutto: s(p, "brutto").map(|x| feld(betrag(x))),
+                drink: None,
+            })
+            .collect();
+        let f = Felder {
+            belegart: Some(Feld {
+                wert: decuma_buchhaltung::eingang::Belegart::BewirtungBeleg,
+                zustand: Zustand::Gelesen,
+            }),
+            belegdatum: Some(Feld {
+                wert: tag,
+                zustand: Zustand::Gelesen,
+            }),
+            positions: positions.clone(),
+            ..Default::default()
+        };
+        // The rate a bill may not show on food: the question of the Kategorie bewirtung that day.
+        // The rule data carry it from 2026 (§ 12 Abs. 2 Nr. 15 UStG for supplies from 01.01.2026).
+        let rate = r
+            .roh
+            .iter()
+            .filter(|(a, _, _)| *a == Art::Kategorie)
+            .flat_map(|(_, _, e)| e.as_array().cloned().unwrap_or_default())
+            .find(|e| e["schluessel"] == "bewirtung" && e["rueckfrage_einziger_satz"].is_array())
+            .and_then(|e| e["rueckfrage_einziger_satz"][0]["satz"].as_str().map(betrag))
+            .filter(|_| tag >= NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+        let c = rd::CheckContext {
+            today: tag,
+            rates: vec![],
+            ust_formats: vec![],
+            known_issuers: vec![],
+            mandant_names: vec![],
+            mandant_ust_idnr: None,
+            max_age_days: rd::MAX_AGE_DAYS,
+            max_supply_gap_days: rd::MAX_SUPPLY_GAP_DAYS,
+            bewirtung_food_rate: rate,
+        };
+        let found = rd::reading_checks(&f, &c);
+        let frage = found
+            .iter()
+            .any(|x| x.code == rd::FindingCode::BewirtungFoodStandardRate);
+        let x = nr(e, n)?;
+        soll(
+            &format!("Beleg {n}: question"),
+            frage,
+            x.get("rueckfrage").and_then(Value::as_bool).unwrap_or(false),
+        )?;
+        if frage {
+            continue;
+        }
+        let mut summe = Betrag::ZERO;
+        for satz in ["7", "19"] {
+            let brutto: Betrag = positions
+                .iter()
+                .filter(|p| p.steuersatz.as_ref().is_some_and(|s| s.wert == betrag(satz)))
+                .filter_map(|p| p.brutto.as_ref().map(|b| b.wert))
+                .sum();
+            let v = decuma_buchhaltung::regeln::steuer_aus_brutto(brutto, betrag(satz));
+            summe += v;
+            if let Some(w) = s(x, &format!("vorsteuer_{satz}")) {
+                soll(&format!("Beleg {n}: Vorsteuer {satz}"), v, betrag(w))?;
+            }
+        }
+        soll(
+            &format!("Beleg {n}: Vorsteuer"),
+            Some(summe),
+            s(x, "vorsteuer").map(betrag),
+        )?;
+    }
+    Ok(())
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, "id").unwrap_or_default();
     let g = f.get("gegeben").cloned().unwrap_or(Value::Table(Default::default()));
@@ -2401,6 +2493,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "idnr" => idnr_fall(r, id, &g, e),
         "eingang" => eingang_fall(r, id, &g, e),
         "format" => format_fall(id, e),
+        "lesen" if id == "re-lesen-004" => bewirtung_positionen_fall(r, &g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
 }

@@ -1,0 +1,67 @@
+# Nachtrag 3 to kategorie dienstleistung (regelwerk/README.md, "Nachtrag"; fix43): help texts naming
+# Northern Ireland. A USt-IdNr. with XI looks like one of a member state, but for services Northern
+# Ireland is outside the EU (§ 13b Abs. 7 Satz 2 UStG; Abschnitt 1.10 Abs. 2 Satz 2 UStAE): the EU service
+# Kategorien say they are not for it, the outside-EU ones that they are (kb umsatzsteuer/reverse-charge-
+# eingangsleistungen.md, "Ausgewiesene deutsche Steuer ohne erkennbare Grundlage", Regel 5; catalog
+# kat-aus-017, kat-aus-018). The capture refuses an RC_EU_ line for an XI issuer (erfassung::eu_service_for_xi).
+art = "kategorie"
+kennung = "dienstleistung_nachtrag_3"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30
+
+[verifikation]
+quelle = true # kb reverse-charge-eingangsleistungen.md, Regel 5, verified twice (kb-verify-q4a, q4b)
+zweite_ableitung = true # kat-aus-017, kat-aus-018, kat-aus-025, ustva-rc-steuerschuldner-008
+golden_tests = false
+
+[[eintrag]]
+schluessel = "werbung_eu.northern_ireland"
+ergaenzt = "werbung_eu"
+help = ["Nicht für Nordirland (USt-IdNr. XI): Für eine sonstige Leistung eines Unternehmers von dort gilt die Kategorie außerhalb der EU."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30
+
+[[eintrag]]
+schluessel = "plattform_eu.northern_ireland"
+ergaenzt = "plattform_eu"
+help = ["Nicht für Nordirland (USt-IdNr. XI): Für eine sonstige Leistung eines Unternehmers von dort gilt die Kategorie außerhalb der EU."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30
+
+[[eintrag]]
+schluessel = "software_eu.northern_ireland"
+ergaenzt = "software_eu"
+help = ["Nicht für Nordirland (USt-IdNr. XI): Für eine sonstige Leistung eines Unternehmers von dort gilt die Kategorie außerhalb der EU."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30
+
+[[eintrag]]
+schluessel = "werbung_drittland.northern_ireland"
+ergaenzt = "werbung_drittland"
+help = ["Auch Nordirland (USt-IdNr. XI): Für sonstige Leistungen gehört es nicht zur EU."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30
+
+[[eintrag]]
+schluessel = "plattform_drittland.northern_ireland"
+ergaenzt = "plattform_drittland"
+help = ["Auch Nordirland (USt-IdNr. XI): Für sonstige Leistungen gehört es nicht zur EU."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30
+
+[[eintrag]]
+schluessel = "software_drittland.northern_ireland"
+ergaenzt = "software_drittland"
+help = ["Auch Nordirland (USt-IdNr. XI): Für sonstige Leistungen gehört es nicht zur EU."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+abgerufen_am = 2026-11-30

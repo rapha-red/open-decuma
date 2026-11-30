@@ -1753,6 +1753,7 @@ async fn stornieren_mit(
         .next("Book the entry anew instead.")
         .next_de("Buche den Vorgang stattdessen neu."));
     }
+    crate::gutschrift::storno_guard(ctx, id).await?;
     let schon: Option<i64> = sqlx::query_scalar("select nummer from buchung where storno_von = $1")
         .bind(id)
         .fetch_optional(ctx.db())

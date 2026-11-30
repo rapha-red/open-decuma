@@ -46,10 +46,10 @@ erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000001",
 
 [[fall]]
 id = "bank-mt940-007"
-quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ (MT940) und „Folgen für die Software“ (bei Abweichung anhalten; andere Währung als Euro)"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitte „Kontinuitätsprüfung“ (MT940) und „Folgen für die Software“ (bei Abweichung anhalten)"
 norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Felder 60F, 61, 62F)"
 erwartet_ablehnung = true
-gegeben = { format = "MT940", dateien = [{ nr = 1, datei = ":20:MUSTER0014\n:25:00000000/0000000001\n:28C:14/1\n:60F:C270114EUR10000,00\n:61:2701150115C1000,00NTRFNONREF//BANKREF-0001\n:62F:C270115EUR10500,00\n-\n" }, { nr = 2, datei = ":20:MUSTER0015\n:25:00000000/0000000002\n:28C:1/1\n:60F:C270114USD10000,00\n:61:2701150115C1000,00NTRFNONREF//BANKREF-0016\n:62F:C270115USD11000,00\n-\n" }] }
+gegeben = { format = "MT940", datei = ":20:MUSTER0014\n:25:00000000/0000000001\n:28C:14/1\n:60F:C270114EUR10000,00\n:61:2701150115C1000,00NTRFNONREF//BANKREF-0001\n:62F:C270115EUR10500,00\n-\n" }
 
 [[fall]]
 id = "bank-mt940-008"
@@ -78,3 +78,10 @@ quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „MT94
 norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Feld 60F: Buchungsdatum des Saldos JJMMTT; Feld 61: Valuta JJMMTT, Buchungsdatum MMTT mit Status O) und 8.1 Nr. 10 (Jahrhundert)"
 gegeben = { format = "MT940", datei = ":20:MUSTER0022\n:25:00000000/0000000003\n:28C:1/1\n:60F:C000000EUR0,00\n:61:2701120112C2500,00NTRFNONREF//BANKREF-0041\n:61:270114D60,00NCHGNONREF//BANKREF-0042\n:62F:C270115EUR2440,00\n-\n", antwort = { datum_anfangssaldo = "2027-01-11" } }
 erwartet = { import = "angenommen", saldenprobe = true, rueckfragen = 1, rueckfrage = "Das Datum des Anfangssaldos fehlt (000000). Ab welchem Tag läuft dieser Auszug? Der Schlusssaldo trägt den 15.01.2027.", auszug = { konto = "00000000/0000000003", nummer = 1, anfangssaldo = "0.00", schlusssaldo = "2440.00", datum_schlusssaldo = "2027-01-15" }, bankbestand_veraendert_um = "2440.00", umsaetze = [{ bankreferenz = "BANKREF-0041", buchungstag_ohne_jahr = "01-12", valuta = "2027-01-12", betrag = "2500.00", gehalten = true, gebucht = false, im_bankbestand = true }, { bankreferenz = "BANKREF-0042", valuta = "2027-01-14", betrag = "-60.00", gehalten = true, gebucht = false, im_bankbestand = true }], nach_der_antwort = [{ bankreferenz = "BANKREF-0041", buchungsdatum = "2027-01-12", valuta = "2027-01-12", betrag = "2500.00", gehalten = false }, { bankreferenz = "BANKREF-0042", valuta = "2027-01-14", betrag = "-60.00", gehalten = true, gebucht = false, rueckfrage = "Buchungsdatum fehlt; der Auszug umfasst den 12.01. bis 15.01.2027. Gezeigt wird die Valuta 14.01.2027 als Hinweis, nicht als Buchungsdatum." }], falsch_waere = "Datei abgewiesen (Datum 000000 nicht lesbar); oder Buchungsdatum 2027-01-12 ohne Rückfrage (Jahr der Valuta oder des Schlusssaldos übernommen); oder Anfangssaldo auf ein erfundenes Datum gesetzt" }
+
+[[fall]]
+id = "bank-mt940-012"
+quelle_kb = "kb/banking/kontoauszugsformate-camt-und-mt940.md, Abschnitt „Folgen für die Software“ (Kontowährung nicht Euro); kb/umsatzsteuer/waehrungsumrechnung.md, Abschnitt „Bankkonto in fremder Währung“ (Regel für die laufende Buchung Nr. 1 und 3, Saldenprobe)"
+norm = "Anlage 3 Version 3.8, Kapitel 8.2.2 (Felder 60F, 61, 62F, Währung im Saldofeld); § 244, § 256a HGB; BT-Drucksache 16/10067, S. 62 (zu § 256a HGB)"
+gegeben = { format = "MT940", konto = { nummer = "00000000/0000000002", waehrung = "USD", bestand_usd = "10000.00", euro_saldo = "9000.00" }, kurs = { tag = "2027-01-15", ein_euro_in_usd = "1.0400", quelle = "EZB-Referenzkurs" }, datei = ":20:MUSTER0015\n:25:00000000/0000000002\n:28C:1/1\n:60F:C270114USD10000,00\n:61:2701150115C1000,00NTRFNONREF//BANKREF-0016\n:62F:C270115USD11000,00\n-\n" }
+erwartet = { import = "angenommen", auszuege = [{ konto = "00000000/0000000002", nummer = 1, waehrung = "USD", anfangssaldo = "10000.00", schlusssaldo = "11000.00", saldenprobe = true, umsaetze = [{ bankreferenz = "BANKREF-0016", buchungsdatum = "2027-01-15", valuta = "2027-01-15", betrag = "1000.00", waehrung = "USD", betrag_eur = "961.54", kurs = "1.0400", kurstag = "2027-01-15", kursquelle = "EZB-Referenzkurs", storno = false }] }], konto_danach = { bestand_usd = "11000.00", euro_saldo = "9961.54" } }

@@ -1701,7 +1701,7 @@ fn behandlung_von(plan: &Plan, k: &str) -> Option<datev::Behandlung> {
 
 /// The Zuordnung of a Betrieb on a day: the table of the year (rule data art `datev`; without one
 /// every key and account with a function is asked) with the Mandant's answers over it, the keys
-/// and accounts answered "no tax", whether a table holds, and the answers that differ from it.
+/// and accounts answered "no tax", whether a table of accounts holds, and the answers that differ from it.
 #[allow(clippy::type_complexity)]
 async fn zuordnung(
     ctx: &mut Ctx,
@@ -1728,6 +1728,9 @@ async fn zuordnung(
             ..Default::default()
         },
     };
+    // A table of the year with its accounts (2025 has the keys only: every account with a
+    // function is asked, kb section "Steuerschlüssel 2025").
+    let konten_da = !zu.automatik.is_empty();
     let rows: Vec<(String, String, Option<String>)> =
         sqlx::query_as("select art, schluessel, steuerschluessel from umstieg_zuordnung where betrieb_id = $1")
             .bind(betrieb)
@@ -1750,7 +1753,7 @@ async fn zuordnung(
         }
     }
     let abweichend = datev::gemerkt_anwenden(&mut zu, bu, konto);
-    Ok((zu, bu_ohne, konto_ohne, tabelle.is_some(), abweichend))
+    Ok((zu, bu_ohne, konto_ohne, konten_da, abweichend))
 }
 
 async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
