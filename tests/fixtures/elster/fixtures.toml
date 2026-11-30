@@ -1,5 +1,5 @@
-# Fixtures of scripts/orakel/elster-pruefen.py --fixtures: official samples of the ERiC documentation
-# package 45.1.5.0 (read from the oracle's cache, never committed) and synthetic changes to them, built
+# Fixtures of scripts/orakel/elster-pruefen.py --fixtures: official samples of the documentation package of
+# the pinned ERiC release (last run: 45.2.6.0; read from the oracle's cache, never committed) and synthetic changes to them, built
 # at run time. `sample` is the path in the package below Dokumentation/. `expect`: "ok" (accepted),
 # "schema" (stage 1 rejects) or the error code of the Jahresdokumentation (Fehler or Hinweis) the
 # change must raise (stage 2; the file may raise more). An oracle that accepts or rejects everything
@@ -63,7 +63,6 @@ path = "//Umsatzsteuervoranmeldung/Kz86"
 element = "Kz21"
 value = "100"
 expect = "schema"
-stage3 = "ok" # ERiC reads the Kennzahlen in any order; the schema does not
 
 [[fixture]]
 id = "ustva-kz35-without-kz36"

@@ -13,7 +13,7 @@ Checks, each a refusal before the library is loaded:
      test numbers (ERiC-Entwicklerhandbuch 45.2.6.0, Tabelle 6-5), so no Zusammenfassende Meldung: its
      Empfaenger is always the BZSt (id="L", BF), ERiC refuses any other (610001869);
   3. the certificate file is byte for byte one of the official ELSTER test certificates (SHA-256 below); any
-     other file, a real certificate above all, is refused unread by the library.
+     other file, a real certificate above all, is refused unread by the library; so is an expired one.
 Needs DECUMA_ERIC_HOME and DECUMA_ELSTER_HERSTELLER_ID (eric-pruefen.py), and
   DECUMA_ELSTER_TESTZERTIFIKAT       path of the official test certificate (.pfx), outside every repository
   DECUMA_ELSTER_TESTZERTIFIKAT_PIN   path of a file with its PIN (never printed)
@@ -21,6 +21,7 @@ Contacts datenannahme.elster.de:443 (and, for the product, nothing else) only wi
 Exit 0: dry run passed / accepted by the server; 1: refused or rejected; 2: setup missing.
 """
 import ctypes
+import datetime
 import hashlib
 import importlib.util
 import os
@@ -38,10 +39,11 @@ TESTMERKER, FINANZAMT, SENDE = "700000004", "9198", 1 << 2
 # 198/113/... of Tabelle 6-5, in the ELSTER format.
 NUMMERN = "10010 10029 10037 10045 10053 10061 10088 10096 10118 10126 10193 10207 10215 10223 10231 10290 10339 10347 10355 10363 10371 10398 10401"
 STEUERNUMMERN = {f"{FINANZAMT}0113{n}" for n in NUMMERN.split()}
-# Test_Zertifikate.zip and Test_Zertifikate_3072_Bit.zip of download.elster.de: organisation certificates.
+# Test_Zertifikate.zip and Test_Zertifikate_3072_Bit.zip of download.elster.de: organisation certificates,
+# with the notAfter of the certificate inside (openssl, read on 2026-11-30; fixed by the hash of the file).
 ZERTIFIKATE = {
-    "01e8463db831433ce5d7c9d678bcbc63900c90ca33b102dd262ce6ef96b1158e": "test-softorg-pse_3072.pfx",
-    "bd0ef926b198fe75437246bce43788ee6edb15079c564c656d8530586ee12ff3": "test-softorg-pse.pfx",
+    "01e8463db831433ce5d7c9d678bcbc63900c90ca33b102dd262ce6ef96b1158e": ("test-softorg-pse_3072.pfx", "2022-07-12"),
+    "bd0ef926b198fe75437246bce43788ee6edb15079c564c656d8530586ee12ff3": ("test-softorg-pse.pfx", "2028-07-10"),
 }
 
 
@@ -74,9 +76,11 @@ def zertifikat():
     pfx, pin = (os.environ.get(k, "") for k in ("DECUMA_ELSTER_TESTZERTIFIKAT", "DECUMA_ELSTER_TESTZERTIFIKAT_PIN"))
     if not os.path.isfile(pfx) or not os.path.isfile(pin):
         raise RuntimeError("DECUMA_ELSTER_TESTZERTIFIKAT or DECUMA_ELSTER_TESTZERTIFIKAT_PIN names no file")
-    name = ZERTIFIKATE.get(hashlib.sha256(P.lesen(pfx)).hexdigest())
+    name, bis = ZERTIFIKATE.get(hashlib.sha256(P.lesen(pfx)).hexdigest(), (None, None))
     if not name:
         raise RuntimeError("the certificate is not an official ELSTER test certificate")
+    if datetime.datetime.now(datetime.timezone.utc).date().isoformat() >= bis:
+        raise RuntimeError(f"the test certificate {name} has expired ({bis}); take one that is valid")
     return pfx, pin, name
 
 
@@ -139,7 +143,14 @@ def selbsttest(datei):
         print(f"{'ok' if gut_so else 'FAILED'} {name}: {'; '.join(v) or 'NOT REFUSED'}")
     tmp = tempfile.mkdtemp(prefix="decuma-eric-")
     try:
-        for name, inhalt in (("no certificate", None), ("a foreign certificate", b"not an official test certificate")):
+        for tag in ("2022-07-12", "9999-12-31"):
+            ZERTIFIKATE[hashlib.sha256(tag.encode()).hexdigest()] = (tag, tag)
+        for name, inhalt in (
+            ("no certificate", None),
+            ("a foreign certificate", b"not an official test certificate"),
+            ("an expired test certificate", b"2022-07-12"),
+            ("a valid test certificate is taken", b"9999-12-31"),
+        ):
             pfx, pin = os.path.join(tmp, "x.pfx"), os.path.join(tmp, "pin")
             for pfad, text in ((pfx, inhalt), (pin, b"x")):
                 if text is not None:
@@ -148,10 +159,12 @@ def selbsttest(datei):
             os.environ.update(DECUMA_ELSTER_TESTZERTIFIKAT=pfx, DECUMA_ELSTER_TESTZERTIFIKAT_PIN=pin)
             try:
                 zertifikat()
-                ok = False
-                print(f"FAILED {name}: NOT REFUSED")
+                gut_so, text = inhalt == b"9999-12-31", "taken"
             except RuntimeError as x:
-                print(f"ok {name}: {x}")
+                gut_so, text = inhalt != b"9999-12-31", str(x)
+            ok &= gut_so
+            print(f"{'ok' if gut_so else 'FAILED'} {name}: {text}")
+        P.gepinnt.cache_clear()
         bib = os.path.join(tmp, "lib")
         os.mkdir(bib)
         with open(os.path.join(bib, "libericapi.so"), "wb") as f:

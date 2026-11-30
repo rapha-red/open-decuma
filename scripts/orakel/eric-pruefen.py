@@ -4,7 +4,9 @@ sending (EBV-8 of the Entwicklerhandbuch, Tabelle 6-2: ERIC_PRUEFE_HINWEISE + ER
 certificate).
 
 Needs (both from the environment, neither ever in the repository, an image, a file or a log of ours):
-  DECUMA_ERIC_HOME             the unpacked library of release 44, the directory holding lib/libericapi.so
+  DECUMA_ERIC_HOME             the unpacked library, the directory holding lib/libericapi.so; the gate and
+                               the test transmission take only the pinned release (RELEASE below), the other
+                               calls any, so that a release can be compared with the one before
   DECUMA_ELSTER_HERSTELLER_ID  our own Hersteller-ID; put into the data set in memory only (HerstellerID,
                                Kz09 of the UStVA) and removed from every text this script prints
 Without one of them: `stage 3 ERiC plausibility (ERIC_VALIDIERE): N files skipped (needs Hersteller-ID)`.
@@ -18,7 +20,7 @@ the temporary directory) shifts the clock of this process only.
 Usage (python -I; scripts/orakel/eric-pruefen.sh):
   eric-pruefen.py <file.xml> [...]   `OK <file>`, `ABGELEHNT <file>: <codes>` (`schema`: the reader refused
         it) and `HINWEIS <file>: <codes>`, each code explained on the next lines; a data set whose plugin
-        the library does not have is `SKIPPED <file>: skipped (needs ERiC 45)`
+        the library does not have is `SKIPPED <file>: skipped (no plugin)`
   eric-pruefen.py --json <file.xml> [...]   the same as one JSON object (for the other oracles)
   eric-pruefen.py --gate   the level-3 gate: every record of target/orakel/eric/<Datenart>-<Jahr>/ (written by
         the case suite with DECUMA_ORAKEL=1), with one seeded error per Datenart that must be rejected; one
@@ -29,6 +31,7 @@ file skipped.
 import collections
 import ctypes
 import datetime
+import functools
 import glob
 import hashlib
 import json
@@ -46,19 +49,19 @@ import xml.etree.ElementTree as ET
 RELEASE = "45.2.6.0"
 DOKU_SHA256 = "2ebe351667ed5b320c9dd00eec4cc08eacc0d119d985e33ff2025e495fc98507"  # ERiC-<release>-Dokumentation.zip
 JAR_SHA256 = "f444804ff6865ac01d499dc43eab410ea3e2ca26799909e73388b7844e8eb3b7"  # ERiC-<release>-Linux-x86_64.jar
-BIBLIOTHEK_SHA256 = "13fe8c2fc8b7232358d7bc3b59d39d45b8a226fc3fe74cbc79f062f7541b7a89"  # lib/libericapi.so of the jar
+LIB_SHA256 = "b22c0a20146c7d58cf2c6d05dcd64d6e94defbf6bf15de2fcb1f99f29e5df2b9"  # tree_hash of the lib/ of the jar
 DOKU_URL = f"https://download.elster.de/download/eric/eric_{RELEASE.split('.')[0]}/ERiC-{RELEASE}-Dokumentation.zip"
 
 STUFE = "stage 3 ERiC plausibility (ERIC_VALIDIERE)"
 OHNE_ID = STUFE + ": {} files skipped (needs Hersteller-ID)"
 E = "{http://www.elster.de/elsterxml/schema/v11}"
 A = "{*}"  # namespace of the return buffer: 1.1 or 1.2 by release
-# Datenartversionmatrix.ods of release 44; a form year without a plugin there needs release 45.
+# The flags of EBV-8 and the return codes (ericdef.h, eric_fehlercodes.h).
 VALIDIERE, HINWEISE = 1 << 1, 1 << 7
 OK, PRUEF_FEHLER, RC_HINWEISE, UNBEKANNT = 0, 610001002, 610001003, 610001042
 # The reader's verdicts on the structure, one name with stage 1.
 SCHEMA = (610301006, 610301200)
-TAXONOMIEN = {"2024-04-01": "6.8", "2025-04-01": "6.9"}
+TAXONOMIEN = {"2024-04-01": "6.8", "2025-04-01": "6.9", "2026-04-01": "6.10"}
 
 SHIM = r"""#define _GNU_SOURCE
 #include <dlfcn.h>
@@ -80,9 +83,21 @@ def vorhanden():
     return bool(os.environ.get("DECUMA_ELSTER_HERSTELLER_ID")) and os.path.isfile(os.path.join(home, "lib", "libericapi.so"))
 
 
+@functools.cache
 def gepinnt():
-    """The library named by DECUMA_ERIC_HOME is the pinned release."""
-    return hashlib.sha256(lesen(os.path.join(os.environ["DECUMA_ERIC_HOME"], "lib", "libericapi.so"))).hexdigest() == BIBLIOTHEK_SHA256
+    """The library named by DECUMA_ERIC_HOME is the pinned release, with all its plugins."""
+    return tree_hash(os.path.join(os.environ["DECUMA_ERIC_HOME"], "lib")) == LIB_SHA256
+
+
+def tree_hash(root):
+    """SHA-256 over the sorted lines "path sha256" of the files below root."""
+    lines = []
+    for folder, _, files in os.walk(root):
+        for name in files:
+            p = os.path.join(folder, name)
+            with open(p, "rb") as f:
+                lines.append(f"{os.path.relpath(p, root)} {hashlib.file_digest(f, 'sha256').hexdigest()}")
+    return hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()
 
 
 def ohne_netz():
@@ -152,9 +167,12 @@ class Eric:
             self.api.EricRueckgabepufferFreigeben(p)
 
     def release(self):
+        """The pinned release, else that it is another one; the number of libericapi.so in brackets. Each
+        library carries the build it was last built in, so EricVersion does not name the package."""
         _, xml = self.puffer(self.api.EricVersion)
         m = re.search(r"<Name>libericapi\.so</Name>\s*<Produktversion>([^<]*)<", xml)
-        return m[1].strip().replace(", ", ".") if m else "?"
+        api = m[1].strip().replace(", ", ".") if m else "?"
+        return f"{RELEASE} (libericapi {api})" if gepinnt() else f"not the pinned {RELEASE} (libericapi {api})"
 
     def mit_id(self, daten):
         """The data set with our own Hersteller-ID, in memory only."""
@@ -173,7 +191,7 @@ class Eric:
         )
         u = dict(art="ok", fehler=[], hinweise=[], texte=[], datenart=datenart)
         if rc == UNBEKANNT and not os.path.exists(os.path.join(self.plugins, f"libcheck{plugin}.so")):
-            return dict(u, art="skipped", texte=[f"{version}: skipped (needs ERiC 45)"])
+            return dict(u, art="skipped", texte=[f"{version}: skipped (no plugin)"])
         if rc not in (OK, PRUEF_FEHLER, RC_HINWEISE):
             _, text = self.puffer(lambda p: self.api.EricHoleFehlerText(rc, p))
             code = "schema" if rc in SCHEMA else str(rc)
@@ -255,6 +273,9 @@ GESAET = {
 
 def gate(e):
     """Items 1, 2 and 4 of the level-3 gate; one line per Datenart and form year."""
+    if not gepinnt():
+        print(f"SETUP stage 3: DECUMA_ERIC_HOME is not the pinned release {RELEASE}")
+        return 2
     ordner = sorted(o for o in glob.glob(os.path.join(SAETZE, "*")) if os.path.isdir(o))
     if not ordner:
         print("SETUP stage 3: no records; run scripts/test.sh level3 (the case suite writes them)")
@@ -290,14 +311,13 @@ def gate(e):
         je = lambda c: ", ".join(f"{k} x{v}" for k, v in sorted(c.items())) or "-"
         print(
             f"level 3 {name}: {sum(n[k] for k in ('ok', 'fehler', 'skipped'))} records, {n['ok']} accepted, {n['fehler']} rejected ({je(codes)}), "
-            f"Hinweise {je(hinweise)}, {n['skipped']} skipped (needs ERiC 45); seeded error: {gesaet}"
+            f"Hinweise {je(hinweise)}, {n['skipped']} skipped (no plugin); seeded error: {gesaet}"
         )
     git = lambda *a: subprocess.run(["git", "-C", os.path.dirname(SAETZE), *a], capture_output=True, text=True).stdout.strip()
-    paket = re.search(r"ERiC-([\d.]+)", os.path.abspath(os.environ["DECUMA_ERIC_HOME"]))
     print(
         f"level 3: {summe['ok']} accepted, {summe['fehler']} rejected, {summe['skipped']} skipped, {summe['instrument']} seeded errors not rejected; "
         f"commit {git('rev-parse', '--short=9', 'HEAD')}{' + changes' if git('status', '--porcelain', '-uno') else ''}, "
-        f"ERiC {paket[1] if paket else '?'} (library {e.release()}), run on {datetime.date.today() if 'DECUMA_ZEITVERSATZ' not in os.environ else os.environ['DECUMA_LAUF']}, "
+        f"ERiC {e.release()}, run on {datetime.date.today() if 'DECUMA_ZEITVERSATZ' not in os.environ else os.environ['DECUMA_LAUF']}, "
         f"Heute {os.environ.get('DECUMA_HEUTE', 'today')}, no network, nothing sent"
     )
     return 1 if summe["fehler"] + summe["instrument"] else 3 if summe["skipped"] else 0
@@ -328,7 +348,7 @@ def main(argv):
                 return 0
             codes = [ausgabe(d, u) for d, u in urteile.items()]
             n = collections.Counter(codes)
-            print(f"{STUFE}: ERiC {e.release()}, {n[0]} accepted, {n[1]} rejected, {n[3]} skipped (needs ERiC 45), no network")
+            print(f"{STUFE}: ERiC {e.release()}, {n[0]} accepted, {n[1]} rejected, {n[3]} skipped (no plugin), no network")
             return 1 if n[1] else 3 if n[3] else 0
         finally:
             e.ende()
