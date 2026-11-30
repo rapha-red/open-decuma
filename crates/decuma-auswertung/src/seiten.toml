@@ -321,7 +321,14 @@ query = "approval_policy.get"
 href = "#/konto/automatisierung/schnittstellen/schluessel"
 de = "API-Schlüssel"
 en = "API keys"
-terms = ["API key", "API", "Schnittstelle", "Token", "MCP"]
+terms = ["API key", "API", "API & Agenten", "API & Agents", "Schlüssel", "Key", "Schnittstelle", "Schnittstellen", "Interfaces", "Token", "MCP"]
+query = "api_key.list"
+
+[[page]]
+href = "#/konto/automatisierung/schnittstellen/agent"
+de = "Agent verbinden"
+en = "Connect an agent"
+terms = ["Agent", "Agenten", "Agents", "KI-Agent", "AI agent", "MCP", "MCP-Konfiguration", "MCP configuration"]
 query = "api_key.list"
 
 [[page]]

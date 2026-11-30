@@ -146,3 +146,16 @@ id = "search.page.none_object_words"
 klasse = "a name of an object: one word matches a page, the other none"
 text = "Muster Lieferant"
 keine = true
+
+[[fall]]
+id = "search.page.api_keys"
+klasse = "the last word of a compound name is a synonym: API-Schlüssel, not Steuerschlüssel"
+text = "Schlüssel"
+erste = "#/konto/automatisierung/schnittstellen/schluessel"
+
+[[fall]]
+id = "search.page.mcp"
+klasse = "a technical word leads to the keys, then to the guided page"
+text = "MCP"
+erste = "#/konto/automatisierung/schnittstellen/schluessel"
+zweite = "#/konto/automatisierung/schnittstellen/agent"

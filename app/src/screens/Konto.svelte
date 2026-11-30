@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Konto with its groups as tabs (routes): Unternehmen (or Privat), Team, Automatisierung, Du.
+  // Konto with its groups as tabs (routes): Unternehmen (or Privat), Team, Automatisierung,
+  // API & Agenten (its route stays below Automatisierung), Du.
   // A team member without "Verwalten" sees Du only; with it, Team stays the Inhaber's.
   import { reiter } from '../lib/reiter'
   import { app, verwaltet, inhaber, infoLaden } from '../lib/app.svelte'
@@ -21,6 +22,8 @@
   const neu = () => app.mandant && infoLaden().then((i) => (info = i), (e) => (error = e))
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
+  const API = 'automatisierung/schnittstellen'
+  const aktiv = $derived(s[1] === 'automatisierung' && s[2] === 'schnittstellen' ? API : s[1])
   const extra = $derived(app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')))
   const tabs = $derived([
     ...(verwaltet()
@@ -29,6 +32,7 @@
           // The team stays with the Inhaber (R11).
           ...(inhaber() ? [['team', t('konto.tab.team'), t('konto.tab.team.tip')]] : []),
           ['automatisierung', t('konto.tab.automatisierung'), t('konto.tab.automatisierung.tip')],
+          [API, t('konto.tab.api'), t('konto.tab.api.tip')],
           // Tabs of an extension (a hosted build's Tarif): the Inhaber's, like Team.
           ...(inhaber() ? extra.map((p) => [p.pfad.split('/')[1], p.titel[lang()], p.tip?.[lang()] ?? '']) : []),
         ]
@@ -46,7 +50,7 @@
   </div>
   <nav class="tabs gruppen" use:reiter aria-label={t('konto.titel')}>
     {#each tabs as [k, label, hint] (k)}
-      <a href={`#/konto/${k}`} aria-current={s[1] === k ? 'page' : undefined} use:tip={hint}>{label}</a>
+      <a href={`#/konto/${k}`} aria-current={aktiv === k ? 'page' : undefined} use:tip={hint}>{label}</a>
     {/each}
   </nav>
   {#if gesperrt}
@@ -65,7 +69,7 @@
 </section>
 
 <style>
-  /* five groups fit a phone without scrolling: tighter gaps, the smaller size (prototype Konto) */
+  /* the groups fit a phone without scrolling: tighter gaps, the smaller size (prototype Konto) */
   @media (max-width: 760px) {
     .gruppen {
       justify-content: space-between;

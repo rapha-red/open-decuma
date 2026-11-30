@@ -491,7 +491,7 @@ export const S = {
   'schluessel.nur_lesen': { de: 'Nur lesen', en: 'Read only' },
   'schluessel.erstellt': { de: 'Erstellt', en: 'Created' },
   'schluessel.gueltig_bis': { de: 'Gültig bis', en: 'Expires' },
-  'schluessel.bis.hinweis': { de: 'Leer lassen für unbegrenzt.', en: 'Leave empty for no expiry.' },
+  'schluessel.bis.hinweis': { de: 'Vorschlag: 90 Tage. Leer lassen für unbegrenzt.', en: 'Suggestion: 90 days. Leave empty for no expiry.' },
   'schluessel.unbegrenzt': { de: 'Unbegrenzt', en: 'No expiry' },
   'schluessel.status': { de: 'Status', en: 'Status' },
   'schluessel.status.aktiv': { de: 'aktiv', en: 'active' },
@@ -503,7 +503,7 @@ export const S = {
   'schluessel.widerrufen.folge': { de: 'Jeder Aufruf mit diesem Schlüssel wird ab sofort abgelehnt.', en: 'Every call with this key is refused from now on.' },
   'schluessel.widerrufen.ok': { de: 'Widerrufen.', en: 'Revoked.' },
   'klasse.ledger_write': { de: 'Buchen', en: 'Book' },
-  'klasse.ledger_write.tip': { de: 'Buchungen anlegen und stornieren', en: 'Create and reverse Buchungen' },
+  'klasse.ledger_write.tip': { de: 'Belege, Bankumsätze und Buchungen bearbeiten, stornieren, Kontakte pflegen, Rechnungen ausstellen, Lohn und Abschluss bearbeiten. Versendet und übermittelt nichts.', en: 'Work on Belege, bank transactions and Buchungen, reverse them, keep contacts, issue invoices, work on payroll and the Abschluss. Sends and transmits nothing.' },
   'klasse.money': { de: 'Zahlung', en: 'Payment' },
   'klasse.money.tip': { de: 'Geld bewegen', en: 'Move money' },
   'klasse.external_communication': { de: 'Kommunikation nach außen', en: 'External communication' },
@@ -513,7 +513,7 @@ export const S = {
   'klasse.submission': { de: 'Einreichung', en: 'Einreichung' },
   'klasse.submission.tip': { de: 'Anträge, Einsprüche und Fragebogen freigeben und als eingereicht festhalten. Eine Regel tut das nie; Meldungen gibt nur ein Mensch frei.', en: 'Release Anträge, Einsprüche and the Fragebogen and record them as filed. A Regel never does; Meldungen are released by a human only.' },
   'klasse.administration': { de: 'Verwaltung', en: 'Administration' },
-  'klasse.administration.tip': { de: 'Stammdaten, Betriebe, Bankkonten und Bankverbindung, Einstellungen, Regeln und Webhooks ändern. Eine Regel oder der Agent fragt dafür nach.', en: 'Change master data, Betriebe, Bankkonten and bank details, settings, Regeln and webhooks. A Regel or the Agent asks first.' },
+  'klasse.administration.tip': { de: 'Stammdaten, Betriebe, Bankkonten und Bankverbindung, Einstellungen, Regeln und Webhooks ändern, also auch, wohin Geld gezahlt wird. Ein Schlüssel oder eine verbundene App mit diesem Recht fragt dafür nicht nach.', en: 'Change master data, Betriebe, Bankkonten and bank details, settings, Regeln and webhooks, so also where money is paid to. A key or connected app with this right does not ask.' },
 
   // Konto > Automatisierung: Regeln, Rücknahme (Work 1b, processes 6a), Freigaberichtlinie
   'rn.do': { de: 'Alles zurücknehmen, was diese Regel gebucht hat', en: 'Take back everything this Regel booked' },

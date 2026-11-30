@@ -1,22 +1,25 @@
+<script lang="ts" module>
+  import type { Schemas } from '../lib/api'
+  export type Schluessel = Schemas['Info'] & { status: 'aktiv' | 'widerrufen' | 'abgelaufen' }
+</script>
+
 <script lang="ts">
   import Glosse from '../lib/Glosse.svelte'
-  // Konto > Automatisierung > Schnittstellen > API-Schlüssel: list, create (secret shown once),
-  // revoke behind the confirmation dialog. A technical list: no export menu.
-  import { command, type Schemas } from '../lib/api'
+  // Konto > API & Agenten > API-Schlüssel: list, create (SchluesselNeu), revoke behind the
+  // confirmation dialog. An active key with every class or without an expiry is marked. A technical list: no export menu.
+  import { command } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
-  import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
-  import Sheet from '../lib/Sheet.svelte'
   import Table, { type Col } from '../lib/Table.svelte'
   import Confirm from '../lib/Confirm.svelte'
-  import Refusal from '../lib/Refusal.svelte'
   import Empty from '../lib/Empty.svelte'
-  import Freigabeklassen from '../lib/Freigabeklassen.svelte'
+  import { KLASSEN } from '../lib/Freigabeklassen.svelte'
+  import SchluesselNeu from './SchluesselNeu.svelte'
 
-  type K = Schemas['Info'] & { status: 'aktiv' | 'widerrufen' | 'abgelaufen' }
+  type K = Schluessel
   const basis = '#/konto/automatisierung/schnittstellen/schluessel'
   const cols: Col<K>[] = [
     { key: 'name', label: t('feld.bezeichnung'), sort: true, value: (k) => (k.app ? `${k.name} (${t('schluessel.app')})` : k.name) },
@@ -29,85 +32,38 @@
   let anzahl = $state<number | null>(null)
   let reload = $state(0)
 
-  let name = $state('')
-  let klassen = $state<Schemas['Freigabeklasse'][]>([])
-  let bis = $state('')
-  let geheim = $state<string | null>(null)
-  let error = $state<unknown>(null)
-  let busy = $state(false)
   let widerruf = $state<K | null>(null)
   let frage = $state(false)
-
-  // The secret is shown once: leaving the sheet forgets it and the form.
-  $effect(() => {
-    if (seg()[4] !== 'neu') {
-      geheim = null
-      name = ''
-      klassen = []
-      bis = ''
-      error = null
-    }
-  })
-
-  async function anlegen(e: SubmitEvent) {
-    e.preventDefault()
-    busy = true
-    error = null
-    try {
-      const r = await command('api_key.create', { name: name.trim(), approval_classes: klassen, valid_until: bis ? new Date(bis + 'T23:59:59').toISOString() : null })
-      geheim = r.token
-      reload++
-    } catch (err) {
-      error = err
-    } finally {
-      busy = false
-    }
-  }
-  const kopieren = async () => {
-    await navigator.clipboard.writeText(geheim ?? '')
-    toast(t('toast.kopiert'))
-  }
 </script>
 
-<p class="lead">{t('schluessel.text')}</p>
+<div class="page-head">
+  <p class="lead">{t('schluessel.text')}</p>
+  {#if anzahl}<a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a>{/if}
+</div>
 <p class="quiet"><Glosse text={t('schluessel.nie')} /></p>
 
 {#if anzahl === 0}
-  <Empty title={t('schluessel.leer.titel')} text={t('schluessel.leer.text')}><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a></Empty>
+  <Empty title={t('schluessel.leer.titel')} text={t('schluessel.leer.text')}><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a> <a class="btn" href="#/konto/automatisierung/schnittstellen/agent">{t('schnittstellen.tab.agent')}</a></Empty>
 {/if}
 <div class:hidden={anzahl === 0}>
   <Table label={t('schluessel.titel')} columns={cols} liste="api_key.list" {reload} onpage={(p) => (anzahl = p.gesamt)}>
+    {#snippet cell(k, c)}
+      {#if c.key === 'freigabeklassen' && k.approval_classes.length}
+        <ul class="klassen">{#each k.approval_classes as f (f)}<li>{t(`klasse.${f}` as Key)}</li>{/each}</ul>
+        {#if k.status === 'aktiv' && KLASSEN.every((f) => k.approval_classes.includes(f))}<span class="status attn">{t('schluessel.alle_klassen')}</span>{/if}
+      {:else if c.key === 'valid_until' && k.status === 'aktiv' && !k.valid_until && !k.app}<span class="status attn">{c.value(k)}</span>
+      {:else}<Glosse text={c.value(k)} />{/if}
+    {/snippet}
     {#snippet actions(k)}
       {#if k.status === 'aktiv'}
         <button type="button" class="btn" onclick={() => ((widerruf = k), (frage = true))}>{t('schluessel.widerrufen')}<span class="sr"> {k.name}</span></button>
       {/if}
     {/snippet}
   </Table>
-  <p><a class="btn primary" href={basis + '/neu'}>{t('schluessel.neu')}</a></p>
 </div>
 
 {#if seg()[4] === 'neu' && app.mandant}
-  <Sheet title={t('schluessel.neu')} close={basis} trail={[[t('konto.titel'), '#/konto/automatisierung'], [t('schnittstellen.titel'), basis]]}>
-    {#if geheim}
-      <p>{t('schluessel.geheim.text')}</p>
-      <div class="secret"><code data-testid="geheimnis">{geheim}</code><button type="button" class="btn" onclick={kopieren}>{t('aktion.kopieren')}</button></div>
-    {:else}
-      <form id="schluessel-form" onsubmit={anlegen}>
-        <div class="field"><label for="k-name">{t('feld.bezeichnung')}</label><input id="k-name" bind:value={name} required autocomplete="off" /></div>
-        <fieldset>
-          <legend use:tip={t('term.freigabeklasse.tip')}>{t('schluessel.darf')}</legend>
-          <p class="quiet">{t('schluessel.lesen_immer')}</p>
-          <Freigabeklassen bind:gewaehlt={klassen} />
-        </fieldset>
-        <div class="field"><label for="k-bis">{t('schluessel.gueltig_bis')}</label><input id="k-bis" type="date" bind:value={bis} /><span class="quiet">{t('schluessel.bis.hinweis')}</span></div>
-        <Refusal {error} />
-      </form>
-    {/if}
-    {#snippet foot()}
-      {#if geheim}<a class="btn primary" href={basis}>{t('aktion.fertig')}</a>
-      {:else}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="schluessel-form" disabled={busy}>{t('schluessel.erstellen')}</button>{/if}
-    {/snippet}
-  </Sheet>
+  <SchluesselNeu close={basis} zurueck={t('schnittstellen.titel')} onneu={() => reload++} />
 {/if}
 
 <Confirm
@@ -122,3 +78,22 @@
 >
   <p>{t('schluessel.widerrufen.folge')}</p>
 </Confirm>
+
+<style>
+  .klassen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .klassen > li {
+    padding: 0 var(--s2);
+    border: var(--hairline);
+    border-radius: var(--r);
+    background: var(--chrome);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+  }
+</style>
