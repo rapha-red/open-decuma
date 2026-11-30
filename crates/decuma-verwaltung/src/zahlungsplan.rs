@@ -1085,9 +1085,15 @@ async fn buchen(
             // mehreren Umsatzsteuerkonten"; § 16 Abs. 2 Satz 1, § 18 Abs. 1 Satz 3 UStG), never booked against one
             // of them. Not what is not due yet or deductible in the following year.
             let ab = journal::eroeffnung(ctx, b, Some(datum)).await?;
+            let period = bank_period(&z.schluessel).unwrap_or_default().to_string();
+            // The Sondervorauszahlung 1/11 covers the last period of its year only (§ 48 Abs. 4 Satz 1 UStDV).
+            let eleventh = (!["-12", "-Q4"].iter().any(|l| period.ends_with(l)))
+                .then(|| kplan.konto_der_regel("3830").ok())
+                .flatten();
             let steuerkonten: Vec<String> = kplan
                 .konten
                 .values()
+                .filter(|x| Some(&x.nummer) != eleventh.as_ref())
                 .filter(|x| {
                     x.art == "steuer" && !["nicht fällig", "Folgejahr"].iter().any(|w| x.bezeichnung.contains(w))
                 })
@@ -1106,7 +1112,6 @@ async fn buchen(
             .fetch_all(ctx.db())
             .await?;
             let erstattung = betrag < Betrag::ZERO;
-            let period = bank_period(&z.schluessel).unwrap_or_default().to_string();
             let net: Betrag = offen.iter().map(|x| x.1).sum();
             let net = if erstattung { net } else { -net };
             // ponytail: the Konto of the Umsatzsteuer of earlier years is not in the Kontenrahmen yet; the person names it.

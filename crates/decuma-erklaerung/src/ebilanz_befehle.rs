@@ -732,8 +732,9 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
         .fetch_one(ctx.db())
         .await?
         .filter(|w| decuma_mandant::merkmale::w_idnr_ok(w));
-    // The Wirtschaftsjahr before: from the day of its Eröffnungsbilanz, else the day the business began, else the whole calendar year when the
-    // books show it existed before that year.
+    // The Wirtschaftsjahr before (kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Woher diese drei Stammdaten
+    // kommen"): a Buchung before it, the whole calendar year; else from the day of its Eröffnungsbilanz, else
+    // from the day the business began; none without one of them.
     let vor = |m, d| NaiveDate::from_ymd_opt(chrono::Datelike::year(&ende) - 1, m, d).expect("date");
     let (begonnen, gebucht): (Option<NaiveDate>, Option<NaiveDate>) =
         sqlx::query_as("select (select min(taetigkeit_beginn) from betrieb), (select min(datum) from buchung)")
@@ -747,9 +748,10 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
     .bind(vor(12, 31))
     .fetch_one(ctx.db())
     .await?;
-    let vorjahr = eroeffnet
+    let vorjahr = gebucht
+        .filter(|g| *g < vor(1, 1))
+        .or(eroeffnet)
         .or(begonnen)
-        .or(gebucht.filter(|g| *g < vor(1, 1)))
         .filter(|b| !eroeffnung && *b <= vor(12, 31))
         .map(|b| (b.max(vor(1, 1)), vor(12, 31)));
     Ok(MandantDaten {
