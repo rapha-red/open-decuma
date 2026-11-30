@@ -408,7 +408,8 @@ pub struct Lohnzeile {
 /// "Sieht Lohn". The one filter of every read and of every write by id of Buchungen, Belege and
 /// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
 /// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
-/// these Buchungen with the case of such a Bankumsatz. Aggregates (Salden, reports) count them all.
+/// these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case. Aggregates
+/// (Salden, reports) count them all.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     // Once per query (its transaction reads one state); a Command changes the books, so reads again.
     type Verborgen = std::collections::BTreeMap<Uuid, Lohnzeile>;
@@ -462,6 +463,8 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
            union all select beleg_id, monat, 'lauf' from lohnlauf
            union all select id, monat, 'bank' from u
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
+           union all select r.id, u.monat, 'bank' from rueckfrage r
+             join bankumsatz_vorgang v on v.vorgang_id = r.vorgang_id join u on u.id = v.umsatz_id
          )
          select a.id, a.monat, a.art,
                 coalesce((select max(r.lohnzahlung) from lohnlauf r where r.monat = a.monat), a.monat)
