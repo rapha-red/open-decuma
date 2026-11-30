@@ -100,6 +100,11 @@ struct KGegeben {
     /// Periods named without events (the line 55 case of the 2025 catalog).
     #[serde(default)]
     zeitraeume: Vec<String>,
+    /// Events of the master data over the years (a Verzicht and its revocations, ustva-ku-024).
+    #[serde(default)]
+    ereignisse: Vec<toml::Value>,
+    #[serde(default)]
+    warenbezuege: Vec<toml::Value>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -1773,6 +1778,7 @@ fn erwerb_ku_fall(k: &KFall) -> Option<Result<Gedeckt, String>> {
             ust_idnr_used_or_waiver: true,
             new_vehicle_or_excise_goods: false,
             above_threshold: false,
+            waiver_revoked: false,
         }),
         (None, None) => None,
         (a, b) => Some(Erwerbsschwelle {
@@ -1780,9 +1786,12 @@ fn erwerb_ku_fall(k: &KFall) -> Option<Result<Gedeckt, String>> {
             new_vehicle_or_excise_goods: false,
             above_threshold: m.erwerbe_vorjahr.is_some_and(|x| x > grenze)
                 || m.erwerbe_laufendes_jahr_erwartet.is_some_and(|x| x > grenze),
+            waiver_revoked: false,
         }),
     };
-    Some(match Erwerbsschwelle::erwerb(antwort.as_ref(), None) {
+    let jahr = 2026;
+    let eintraege: Vec<_> = antwort.into_iter().map(|a| (jahr, a)).collect();
+    Some(match Erwerbsschwelle::erwerb(jahr, &eintraege) {
         Some(true) => return None,
         None if k.erwartet_ablehnung == Some(true) => Ok(Gedeckt::new()),
         None => Err("refused: no answers on the Erwerbsschwelle".into()),
@@ -1806,6 +1815,75 @@ fn erwerb_ku_fall(k: &KFall) -> Option<Result<Gedeckt, String>> {
     })
 }
 
+/// A Verzicht on the Erwerbsschwelle over the years (ustva-ku-024): each event is a
+/// master_data.set_from `erwerbsschwelle` of the year it takes effect (a use of the USt-IdNr. in
+/// its own year, a revocation in the year of its effect, checked by
+/// Erwerbsschwelle::earliest_revocation); each purchase is an Erwerb by Erwerbsschwelle::erwerb.
+/// The other answers of a year are no (the case states every purchase below the threshold).
+fn verzicht_fall(k: &KFall) -> Result<Gedeckt, String> {
+    use chrono::Datelike;
+    use decuma_mandant::mandant::Erwerbsschwelle;
+    let g = &k.gegeben;
+    let s = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).unwrap_or_default().to_string();
+    let n = |v: &toml::Value| v.get("nr").and_then(|x| x.as_integer());
+    let tag = |v: &toml::Value, f: &str| NaiveDate::parse_from_str(&s(v, f), "%Y-%m-%d").map_err(|e| format!("{f}: {e}"));
+    let erwartet = |f: &str, nr: Option<i64>| {
+        k.erwartet
+            .get(f)
+            .and_then(|x| x.as_array())
+            .and_then(|a| a.iter().find(|x| n(x) == nr).cloned())
+    };
+    let leer = Erwerbsschwelle {
+        ust_idnr_used_or_waiver: false,
+        new_vehicle_or_excise_goods: false,
+        above_threshold: false,
+        waiver_revoked: false,
+    };
+    let mut eintraege: Vec<(i32, Erwerbsschwelle)> = vec![];
+    for e in &g.ereignisse {
+        let art = s(e, "art");
+        let (jahr, x) = if art.starts_with("Widerruf") {
+            let ab = art.rsplit(' ').next().unwrap_or_default();
+            let ab = NaiveDate::parse_from_str(ab, "%Y-%m-%d").map_err(|e| format!("Wirkung: {e}"))?;
+            (ab.year(), Erwerbsschwelle { waiver_revoked: true, ..leer })
+        } else {
+            (tag(e, "datum")?.year(), Erwerbsschwelle { ust_idnr_used_or_waiver: true, ..leer })
+        };
+        let mut mit = eintraege.clone();
+        mit.retain(|y| y.0 != jahr);
+        mit.push((jahr, x));
+        let ok = !x.waiver_revoked || Erwerbsschwelle::earliest_revocation(jahr, &mit).is_ok();
+        if let Some(soll) = erwartet("ereignisse", n(e))
+            && soll.get("angenommen").and_then(|x| x.as_bool()) != Some(ok)
+        {
+            return Err(format!("event {:?}: accepted {ok}, the case expects {soll}", n(e)));
+        }
+        if ok {
+            eintraege = mit;
+        }
+    }
+    for w in &g.warenbezuege {
+        let jahr = tag(w, "datum")?.year();
+        let mut mit = eintraege.clone();
+        if w.get("ust_idnr_verwendet").and_then(|x| x.as_bool()) == Some(true) && !mit.iter().any(|x| x.0 == jahr) {
+            mit.push((jahr, Erwerbsschwelle { ust_idnr_used_or_waiver: true, ..leer }));
+        }
+        let ist = Erwerbsschwelle::erwerb(jahr, &mit).unwrap_or(false);
+        let soll = erwartet("warenbezuege", n(w)).ok_or("warenbezug without expectation")?;
+        if soll.get("erwerb").and_then(|x| x.as_bool()) != Some(ist) {
+            return Err(format!("purchase {:?}: Erwerb {ist}, the case expects {soll}", n(w)));
+        }
+        if ist {
+            let netto: Betrag = s(w, "netto").parse().map_err(|_| "netto")?;
+            let steuer = decuma_buchhaltung::regeln::steuer_aus_netto(netto, Betrag::from(19));
+            if s(&soll, "steuer") != format!("{steuer:.2}") {
+                return Err(format!("purchase {:?}: tax {steuer}, the case expects {soll}", n(w)));
+            }
+        }
+    }
+    Ok(Gedeckt::new())
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if k.gegeben.dokument.is_some() || k.gegeben.dokumente.is_some() {
         return Err(nicht_abbildbar(
@@ -1820,6 +1898,9 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if k.id.starts_with("ustva-2025-") && !k.id.contains('.') {
         return jahr_2025_fall(k);
+    }
+    if !k.gegeben.ereignisse.is_empty() {
+        return verzicht_fall(k);
     }
     if let Some(x) = erwerb_ku_fall(k) {
         return x;

@@ -714,7 +714,20 @@ pub(crate) async fn erfassen(
     let mut teile: Vec<Teil> = vec![];
     let mut zusatz = vec![];
     let mut ohne_rechnung = false;
+    // A customer's self-billing credit note is the invoice: its total gives the amounts, the
+    // lines the Kategorie and rate (gutschrift::gross_per_line).
+    let gutschrift = match (e.beleg_id, e.erstattung) {
+        (Some(b), false) => crate::gutschrift::self_billing(ctx, b).await?,
+        _ => None,
+    };
+    if let Some(f) = &gutschrift {
+        let gross = crate::gutschrift::gross_per_line(f, d.zeilen.len())?;
+        for (z, g) in d.zeilen.iter_mut().zip(gross) {
+            (z.brutto, z.netto, z.steuer) = (Some(g), None, None);
+        }
+    }
     einziger_satz_pruefen(&e, &d.zeilen, &kategorien)?;
+    bewirtung_von_hand(ctx, &e, &d.zeilen, &kategorien).await?;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {
@@ -1289,16 +1302,19 @@ pub(crate) async fn erfassen(
     // A customer's self-billing credit note showing more tax than owed (kb skonto-anzahlung-
     // forderungsausfall.md, "Erhaltene Gutschrift", Nummer 5): the excess in Kennzahl 69 on the
     // day of its issue (§ 13 Abs. 1 Nr. 3 UStG), or the objection.
-    if let (Some(b), false, false) = (e.beleg_id, ausgabe, e.erstattung) {
+    if let (Some(f), false) = (&gutschrift, ausgabe) {
         let owed = zeilen
             .iter()
             .filter(|z| z.rolle == Some(journal::Rolle::Steuer))
             .map(|z| z.betrag)
             .sum();
-        if let Some(mehr) =
-            crate::gutschrift::excess_at_capture(ctx, b, owed, status_einnahme.kleinunternehmer, e.self_billing_tax)
-                .await?
-        {
+        if let Some(mehr) = crate::gutschrift::excess_at_capture(
+            ctx,
+            f,
+            owed,
+            status_einnahme.kleinunternehmer,
+            e.self_billing_tax,
+        )? {
             let a = journal::ableiten(
                 &plan,
                 &Basis {
@@ -1317,6 +1333,26 @@ pub(crate) async fn erfassen(
                 },
             )?;
             zeilen.extend(a.zeilen);
+            // The Entgelt is the total less the tax owed, so the receivable stays the total: the
+            // excess is no revenue, a line without key on the revenue Konto takes it out (no
+            // Kennzahl). ponytail: one Konto, the first base line's.
+            let erloes = zeilen
+                .iter()
+                .find(|z| z.rolle == Some(journal::Rolle::Basis))
+                .map(|z| z.konto.clone())
+                .ok_or_else(|| crate::internal("credit note without base line"))?;
+            zeilen.push(Zeile {
+                konto: erloes,
+                seite: Seite::Soll,
+                betrag: mehr,
+                steuerschluessel: None,
+                steuerschluessel_ab: None,
+                rolle: None,
+                meldedatum: None,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+            });
         }
     }
     let s = journal::saldo(&zeilen);
@@ -3056,6 +3092,63 @@ fn einziger_satz_pruefen(
             .next("Ask the issuer for a corrected invoice; if only drinks were served, capture it again with bewirtung.only_drinks.")
             .next_de("Fordere beim Aussteller eine berichtigte Rechnung an; wurden nur Getränke abgegeben, erfasse den Beleg erneut mit dieser Angabe."));
         }
+    }
+    Ok(())
+}
+
+/// A restaurant Beleg from 2026 captured by hand (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-
+/// kosten.md, "Ergebnis", Erfassung von Hand; re-lesen-013): while its reading's finding of a dish
+/// at 19 percent holds the case, no line at that rate (only the tax legally owed is Vorsteuer, §
+/// 12 Abs. 2 Nr. 15 UStG, Abschnitt 15.2 Abs. 1 UStAE); both rates without itemised positions book
+/// as captured with the hint of BMF vom 19.11.2025, Rn. 6. One rate alone asks (einziger_satz_pruefen).
+async fn bewirtung_von_hand(
+    ctx: &mut Ctx,
+    e: &Erfassung,
+    zeilen: &[ZeileErfassung],
+    kategorien: &[regeln::KategorieRegel],
+) -> Result<(), Error> {
+    let Some(satz) = kategorien
+        .iter()
+        .find(|k| k.schluessel == "bewirtung")
+        .and_then(|k| k.rueckfrage_einziger_satz.first())
+        .map(|f| f.satz.clone())
+    else {
+        return Ok(());
+    };
+    let bewirtung: Vec<String> = zeilen
+        .iter()
+        .filter(|z| z.kategorie.as_deref() == Some("bewirtung"))
+        .map(|z| satz_text(z.steuersatz))
+        .collect();
+    if bewirtung.is_empty() {
+        return Ok(());
+    }
+    let felder = match e.beleg_id {
+        Some(b) => eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+        None => None,
+    };
+    if let Some(b) = e.beleg_id
+        && bewirtung.contains(&satz)
+    {
+        let gehalten: bool = sqlx::query_scalar(
+            "select coalesce(v.held ? $2, false) from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1",
+        )
+        .bind(b)
+        .bind(crate::reading::FindingCode::BewirtungFoodStandardRate.as_str())
+        .fetch_optional(ctx.db())
+        .await?
+        .unwrap_or(false);
+        if gehalten {
+            let (en, de) = crate::reading::FindingCode::BewirtungFoodStandardRate.text();
+            return Err(Error::new(Code::Conflict, en).de(de)
+                .next(format!("Capture no line at {satz} percent for this Beleg until a corrected invoice is read (beleg.read_again)."))
+                .next_de(format!("Erfasse für diesen Beleg keine Zeile mit {satz} Prozent, bis eine berichtigte Rechnung gelesen ist.")));
+        }
+    }
+    let einzeln = felder.is_some_and(|f| !f.positions.is_empty());
+    if !einzeln && bewirtung.iter().any(|s| *s != satz) && bewirtung.contains(&satz) {
+        let (en, de) = crate::reading::FindingCode::BewirtungItemsUnclear.text();
+        ctx.warn(crate::reading::FindingCode::BewirtungItemsUnclear.as_str(), en, de);
     }
     Ok(())
 }

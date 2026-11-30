@@ -1681,6 +1681,20 @@ pub(crate) async fn answer(
             ),
         ));
     }
+    // "Deduct anyway" rests on facts outside the defective invoice; the Unternehmer bears the
+    // burden of proof (Abschnitt 15.2 Abs. 2 Satz 4 UStAE): a product rule asks for the reason
+    // (kb hinweise-beim-lesen-eines-belegs.md, "Wer die Wahl trifft"; re-lesen-012).
+    if bezug["invoice_defect"] == json!(true)
+        && antwort == DEDUCT
+        && ctx.begruendung().is_none_or(|b| b.trim().is_empty())
+    {
+        return Err(crate::validation(
+            "deducting the Vorsteuer anyway needs the reason why the deduction holds",
+            "Für „Vorsteuer trotzdem abziehen“ fehlt der Grund, warum der Abzug trotzdem zusteht.",
+        )
+        .next("Answer again with the reason as rationale (for example where the missing detail is documented).")
+        .next_de("Antworte erneut und gib den Grund an (zum Beispiel, wo die fehlende Angabe belegt ist)."));
+    }
     let beleg: Uuid = bezug["beleg_id"]
         .as_str()
         .and_then(|s| s.parse().ok())

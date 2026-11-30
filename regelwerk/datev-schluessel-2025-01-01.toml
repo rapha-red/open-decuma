@@ -1,0 +1,623 @@
+# DATEV-Format: BU-Schlüssel and field 43 of the Wirtschaftsjahr 2025, the own treatment
+# (Steuerschlüssel) of each, from the kb section "Steuerschlüssel 2025" of "kb accounting/steuerschluessel-und-automatikkonten-im-datev-format.md" (decuma-plugin be5c417):
+# the publisher's table 2025 (Stand 11.03.2025) compared key by key with 2026 has the same rate, Kennzahlen
+# and accounts for every key; 391, 396 and 783 are new in 2026 (none of them is a row here or in 2026).
+# The rows are those of datev-schluessel-2026-01-01 without the accounts with automatic tax function:
+# the kb did not read the Kontenrahmenlisten 2025, so every account with a function of 2025 is asked.
+# Fields as in datev-schluessel-2026-01-01.
+art = "datev"
+kennung = "schluessel"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://wissensplattform.apps.datev.de/help/document/0907054"
+abgerufen_am = 2026-11-30
+
+[verifikation]
+quelle = true # each row compared by the kb with the publisher's table 2025
+zweite_ableitung = false
+golden_tests = true # case catalog datev-format, schluesseltabelle.toml (datev-tabelle-013)
+
+[[eintrag]]
+schluessel = "bu:1"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+
+[[eintrag]]
+schluessel = "bu:2"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:3"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:4"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "Kennzahl stimmt mit `UST_ANDERER_SATZ` überein (35; die Steuer 36 nennt die Tabelle nicht); der Satz galt nur vom 01.07. bis 31.12.2020 (§ 28 Abs. 2 UStG), die Tabelle nennt kein Ende"
+
+[[eintrag]]
+schluessel = "bu:5"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 4 (§ 28 Abs. 1 UStG)"
+
+[[eintrag]]
+schluessel = "bu:6"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "Kennzahl 66 wie `VST_7`, aber die kb führt keine Behandlung zu diesem Satz"
+
+[[eintrag]]
+schluessel = "bu:7"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 6"
+
+[[eintrag]]
+schluessel = "bu:8"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+
+[[eintrag]]
+schluessel = "bu:9"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+
+[[eintrag]]
+schluessel = "bu:10"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "Kennzahl 45 wie `NSTB_AUSLAND`; der Nettobetrag braucht den ausländischen Satz aus den EU-Feldern der Zeile"
+
+[[eintrag]]
+schluessel = "bu:11"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+
+[[eintrag]]
+schluessel = "bu:12"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:13"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:14"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 4"
+
+[[eintrag]]
+schluessel = "bu:15"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 4"
+
+[[eintrag]]
+schluessel = "bu:16"
+art = "bu"
+satz = "5"
+betrag = "aufgeschlagen"
+rueckfrage = "die Tabelle nennt Kennzahl 95 und 61; die kb führt für den Erwerb nur 89, 93 und 91"
+
+[[eintrag]]
+schluessel = "bu:17"
+art = "bu"
+satz = "16"
+betrag = "aufgeschlagen"
+rueckfrage = "wie Schlüssel 16"
+
+[[eintrag]]
+schluessel = "bu:18"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+
+[[eintrag]]
+schluessel = "bu:19"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+
+[[eintrag]]
+schluessel = "bu:44"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:46"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:47"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_EU_B2B"
+
+[[eintrag]]
+schluessel = "bu:49"
+art = "bu"
+rueckfrage = "in der Tabelle doppelt belegt und als alt gekennzeichnet"
+
+[[eintrag]]
+schluessel = "bu:91"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:92"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = true
+
+[[eintrag]]
+schluessel = "bu:94"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:95"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = true
+
+[[eintrag]]
+schluessel = "bu:96"
+art = "bu"
+satz = "5"
+betrag = "brutto"
+rueckfrage = "die Tabelle nennt keine Kennzahl; der abziehbare Anteil ist in der kb offen"
+
+[[eintrag]]
+schluessel = "bu:97"
+art = "bu"
+satz = "16"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 96"
+
+[[eintrag]]
+schluessel = "bu:98"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 96"
+
+[[eintrag]]
+schluessel = "bu:99"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 96"
+
+[[eintrag]]
+schluessel = "bu:100"
+art = "bu"
+betrag = "brutto"
+feld119 = { "19" = "UST_19", "7" = "UST_7" }
+
+[[eintrag]]
+schluessel = "bu:101"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:102"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:171"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+
+[[eintrag]]
+schluessel = "bu:173"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_MIT_VST"
+
+[[eintrag]]
+schluessel = "bu:181"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+
+[[eintrag]]
+schluessel = "bu:184"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_OHNE_VST"
+
+[[eintrag]]
+schluessel = "bu:185"
+art = "bu"
+betrag = "ohne"
+behandlung = "KLEINUNTERNEHMER"
+
+[[eintrag]]
+schluessel = "bu:191"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+
+[[eintrag]]
+schluessel = "bu:200"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:201"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:202"
+art = "bu"
+betrag = "ohne"
+behandlung = "UST_13B_AUSGANG"
+
+[[eintrag]]
+schluessel = "bu:221"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:222"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:225"
+art = "bu"
+betrag = "brutto"
+feld119 = { "19" = "UST_19", "7" = "UST_7" }
+
+[[eintrag]]
+schluessel = "bu:226"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "UST_19"
+
+[[eintrag]]
+schluessel = "bu:227"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "UST_7"
+
+[[eintrag]]
+schluessel = "bu:231"
+art = "bu"
+betrag = "ohne"
+behandlung = "FREI_IGL"
+
+[[eintrag]]
+schluessel = "bu:240"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:250"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:260"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_AUSLAND"
+
+[[eintrag]]
+schluessel = "bu:270"
+art = "bu"
+betrag = "ohne"
+behandlung = "NSTB_EU_B2B"
+
+[[eintrag]]
+schluessel = "bu:280"
+art = "bu"
+betrag = "brutto"
+rueckfrage = "wie Schlüssel 10"
+
+[[eintrag]]
+schluessel = "bu:400"
+art = "bu"
+betrag = "brutto"
+feld119 = { "19" = "VST_19", "7" = "VST_7" }
+
+[[eintrag]]
+schluessel = "bu:401"
+art = "bu"
+satz = "19"
+betrag = "brutto"
+behandlung = "VST_19"
+
+[[eintrag]]
+schluessel = "bu:402"
+art = "bu"
+satz = "7"
+betrag = "brutto"
+behandlung = "VST_7"
+
+[[eintrag]]
+schluessel = "bu:490"
+art = "bu"
+betrag = "ohne"
+behandlung = "VST_KEINE"
+
+[[eintrag]]
+schluessel = "bu:501"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:502"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+feld43 = true
+ohne_vorsteuer = false
+
+[[eintrag]]
+schluessel = "bu:505"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_EU_19", "7" = "RC_EU_7" }
+
+[[eintrag]]
+schluessel = "bu:506"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_19"
+
+[[eintrag]]
+schluessel = "bu:507"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_EU_7"
+
+[[eintrag]]
+schluessel = "bu:510"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_AUSLAND_19", "7" = "RC_AUSLAND_7" }
+
+[[eintrag]]
+schluessel = "bu:511"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_19"
+
+[[eintrag]]
+schluessel = "bu:512"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_AUSLAND_7"
+
+[[eintrag]]
+schluessel = "bu:521"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_GRESTG"
+
+[[eintrag]]
+schluessel = "bu:522"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_GRESTG"
+
+[[eintrag]]
+schluessel = "bu:525"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_INLAND_SONST", "7" = "RC_INLAND_SONST" }
+
+[[eintrag]]
+schluessel = "bu:526"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:527"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:550"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "RC_INLAND_SONST", "7" = "RC_INLAND_SONST" }
+
+[[eintrag]]
+schluessel = "bu:551"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:552"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "bu:700"
+art = "bu"
+betrag = "aufgeschlagen"
+feld119 = { "19" = "IGE_19", "7" = "IGE_7" }
+
+[[eintrag]]
+schluessel = "bu:701"
+art = "bu"
+satz = "19"
+betrag = "aufgeschlagen"
+behandlung = "IGE_19"
+
+[[eintrag]]
+schluessel = "bu:702"
+art = "bu"
+satz = "7"
+betrag = "aufgeschlagen"
+behandlung = "IGE_7"
+
+[[eintrag]]
+schluessel = "bu:781"
+art = "bu"
+betrag = "ohne"
+behandlung = "IGE_FREI"
+
+[[eintrag]]
+schluessel = "feld43:7"
+art = "feld43"
+behandlung_19 = "RC_EU_19"
+behandlung_7 = "RC_EU_7"
+
+[[eintrag]]
+schluessel = "feld43:1"
+art = "feld43"
+behandlung_19 = "RC_AUSLAND_19"
+behandlung_7 = "RC_AUSLAND_7"
+
+[[eintrag]]
+schluessel = "feld43:3"
+art = "feld43"
+behandlung_19 = "RC_GRESTG"
+behandlung_7 = "RC_GRESTG"
+
+[[eintrag]]
+schluessel = "feld43:2"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:4"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:5"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:8"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:9"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:10"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:11"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:12"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:13"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:16"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"
+
+[[eintrag]]
+schluessel = "feld43:18"
+art = "feld43"
+behandlung_19 = "RC_INLAND_SONST"
+behandlung_7 = "RC_INLAND_SONST"

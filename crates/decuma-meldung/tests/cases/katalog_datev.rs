@@ -102,14 +102,15 @@ fn zuordnung(g: &Value) -> Zuordnung {
     }
 }
 
-/// The table of the rule data (art datev, 2026) for a Kontenrahmen.
-fn tabelle(kontenrahmen: &str) -> Zuordnung {
-    let alle = crate::inhalte();
-    let v = alle
+/// The table of the rule data (art datev) of the Wirtschaftsjahr `jahr` for a Kontenrahmen; a
+/// year without one asks every key and account (an empty table).
+fn tabelle(kontenrahmen: &str, jahr: i32) -> Zuordnung {
+    use chrono::Datelike;
+    crate::inhalte()
         .iter()
-        .find(|v| v.0 == decuma_regelwerk::Art::Datev && v.1 == "schluessel")
-        .expect("rule data datev schluessel");
-    datev::tabelle(v.3.as_array().unwrap(), &kontenrahmen.to_lowercase())
+        .find(|v| v.0 == decuma_regelwerk::Art::Datev && v.1 == "schluessel" && v.2.year() == jahr)
+        .map(|v| datev::tabelle(v.3.as_array().unwrap(), &kontenrahmen.to_lowercase()))
+        .unwrap_or_default()
 }
 
 /// The cases of the key table (datev-tabelle-*): each line resolved through the rule data and the
@@ -117,7 +118,13 @@ fn tabelle(kontenrahmen: &str) -> Zuordnung {
 /// by the Formulardefinition of the product (the line posted alone in March 2026).
 fn schluesseltabelle(r: &Regeln, f: &Value, g: &Value) -> Result<(), String> {
     let e = f.get("erwartet").ok_or("erwartet")?;
-    let mut zu = tabelle(s(g, "kontenrahmen").unwrap_or("SKR04"));
+    // The Wirtschaftsjahr from field 13 of the batch header (default 2026).
+    let jahr = f
+        .get("vorlauf_felder")
+        .and_then(|v| s(v, "13"))
+        .and_then(|d| d.get(..4)?.parse().ok())
+        .unwrap_or(2026);
+    let mut zu = tabelle(s(g, "kontenrahmen").unwrap_or("SKR04"), jahr);
     let gemerkt: Vec<(String, datev::Behandlung)> = liste(g, "gemerkt")
         .iter()
         .map(|x| {
@@ -158,7 +165,13 @@ fn schluesseltabelle(r: &Regeln, f: &Value, g: &Value) -> Result<(), String> {
         let z = &st.zeilen[n as usize - 1];
         // As the Umstieg: a treatment whose own Steuerschlüssel has another rate than the table
         // names is asked.
+        // As the Umstieg: a year whose table has no accounts asks every account with a function
+        // (here: one of the table 2026) used without a key.
+        let mit_funktion = |k: &String| zu.automatik.is_empty() && tabelle(s(g, "kontenrahmen").unwrap_or("SKR04"), 2026).automatik.contains_key(k);
         let r_ = match datev::steuer(z, &zu, 4, None) {
+            Ok(None) if z.bu.is_empty() && (mit_funktion(&z.soll) || mit_funktion(&z.haben)) => {
+                Err(datev::Offen::KontoUnbekannt { konto: z.soll.clone() })
+            }
             Ok(Some(x))
                 if r.regel(&x.eigener_schluessel)
                     .and_then(|k| k.satz)

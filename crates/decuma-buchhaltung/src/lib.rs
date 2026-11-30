@@ -157,6 +157,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<rechnung::Stornieren>(),
         entry::<rechnung::Korrigieren>(),
         entry::<rechnung::ZustimmungErfassen>(),
+        entry::<gutschrift::ObjectionRecord>(),
         entry::<rechnung::Einliefern>(),
         entry::<rechnung::Lesen>(),
         entry::<rechnung::ListeAbfrage>(),

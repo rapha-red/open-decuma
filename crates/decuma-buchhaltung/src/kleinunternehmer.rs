@@ -444,17 +444,9 @@ pub(crate) async fn nach_zahlung(ctx: &mut Ctx, buchung: Uuid, tag: NaiveDate) -
 /// all no, no Erwerb: the gross amount is an expense without Kennzahl (ustva-ku-022).
 pub(crate) async fn erwerb_pruefen(ctx: &mut Ctx, n: usize, tag: NaiveDate) -> Result<(), Error> {
     use decuma_mandant::mandant::Erwerbsschwelle;
-    let mut antworten = [None, None];
-    for (i, jahr) in [tag.year(), tag.year() - 1].into_iter().enumerate() {
-        let w: Option<Value> =
-            sqlx::query_scalar("select wert from stammdaten_stand where feld = 'erwerbsschwelle' and gueltig_ab = $1")
-                .bind(NaiveDate::from_ymd_opt(jahr, 1, 1))
-                .fetch_optional(ctx.db())
-                .await?;
-        antworten[i] = w.and_then(|w| serde_json::from_value::<Erwerbsschwelle>(w).ok());
-    }
+    let alle = decuma_mandant::mandant::erwerbsschwellen(ctx).await?;
     let jahr = tag.year();
-    match Erwerbsschwelle::erwerb(antworten[0].as_ref(), antworten[1].as_ref()) {
+    match Erwerbsschwelle::erwerb(jahr, &alle) {
         Some(true) => Ok(()),
         Some(false) => Err(Error::new(
             Code::Validation,

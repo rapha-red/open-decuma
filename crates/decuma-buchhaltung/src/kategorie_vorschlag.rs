@@ -159,8 +159,8 @@ pub(crate) async fn eu_issuer(ctx: &mut Ctx, f: &eingang::Felder) -> Result<bool
 pub const STEUERSCHULD_ANTWORTEN: [(&str, &str, &str); 4] = [
     (
         WERKLIEFERUNG,
-        "Werklieferung in Deutschland (Einbau oder Bearbeitung mit eigenem Material des Ausstellers)",
-        "Werklieferung in Germany (installation or processing with the issuer's own material)",
+        "Aussteller im Ausland oder in Nordirland, Werklieferung in Deutschland (Einbau oder Bearbeitung mit eigenem Material des Ausstellers)",
+        "Issuer abroad or in Northern Ireland, Werklieferung in Germany (installation or processing with the issuer's own material)",
     ),
     (
         DOMESTIC_WAREHOUSE,
@@ -209,8 +209,8 @@ pub const INLAND_ANTWORTEN: [(&str, &str, &str); 3] = [
     ),
     (
         ISSUER_MAY_NOT_SHOW_TAX,
-        "Der Aussteller durfte keine Steuer ausweisen (Kleinunternehmer oder steuerfreie Leistung)",
-        "The issuer may not show tax (small business or a tax-free supply)",
+        "Aussteller im Inland, der keine Steuer ausweisen durfte (Kleinunternehmer oder steuerfreie Leistung)",
+        "Issuer in Germany who may not show tax (small business or a tax-free supply)",
     ),
     (NONE_OF_THESE, "Nichts davon", "None of these"),
 ];
@@ -227,12 +227,33 @@ pub const ISSUER_MAY_NOT_SHOW_TAX_NEXT: (&str, &str) = (
     "Der Aussteller schuldet die ausgewiesene Steuer, sie ist keine Vorsteuer: Der Bruttobetrag wird ohne Vorsteuer als Aufwand gebucht. Fordere beim Aussteller eine berichtigte Rechnung ohne Steuer an.",
 );
 
+/// Goods from another member state or from Northern Ireland (§ 30 Abs. 1, 2 UStG, Abschnitt 1.10
+/// Abs. 3 UStAE: for goods Northern Ireland counts as Gemeinschaftsgebiet): an Erwerb, Kennzahl
+/// 89/93 and 61; while the invoice shows German tax nothing is booked (ustva-ig-erwerb-008, -009;
+/// ustva-rc-steuerschuldner-004, -006).
+pub const GOODS_ERWERB: &str = "goods_erwerb";
+pub const GOODS_FROM_XI: (&str, &str, &str) = (
+    GOODS_ERWERB,
+    "Ware aus Nordirland (innergemeinschaftlicher Erwerb)",
+    "Goods from Northern Ireland (innergemeinschaftlicher Erwerb)",
+);
+pub const GOODS_FROM_EU_OR_XI: (&str, &str, &str) = (
+    GOODS_ERWERB,
+    "Aussteller in einem anderen EU-Staat oder in Nordirland, Ware von dort (innergemeinschaftlicher Erwerb)",
+    "Issuer in another EU member state or in Northern Ireland, goods from there (innergemeinschaftlicher Erwerb)",
+);
+pub const GOODS_ERWERB_NEXT: (&str, &str) = (
+    "Goods from another member state or Northern Ireland are an innergemeinschaftlicher Erwerb: you owe the tax (Kennzahl 89 or 93 and 61), the German tax shown is no Vorsteuer. Decuma books it once the invoice shows no German tax: ask the supplier for a corrected invoice, then capture it with the Kategorie wareneinkauf_eu.",
+    "Ware aus einem anderen EU-Staat oder aus Nordirland ist ein innergemeinschaftlicher Erwerb: Du schuldest die Steuer (Kennzahl 89 oder 93 und 61), die ausgewiesene deutsche Steuer ist keine Vorsteuer. Decuma bucht ihn, sobald die Rechnung keine deutsche Steuer mehr ausweist: Fordere beim Lieferer eine berichtigte Rechnung an und erfasse sie dann mit der Kategorie Wareneinkauf aus einem anderen EU-Staat.",
+);
+
 /// Whether a code answers the question on who owes the tax (no Kategorie).
 pub fn steuerschuld_antwort(code: &str) -> bool {
-    STEUERSCHULD_ANTWORTEN
-        .iter()
-        .chain(&INLAND_ANTWORTEN)
-        .any(|a| a.0 == code)
+    code == GOODS_ERWERB
+        || STEUERSCHULD_ANTWORTEN
+            .iter()
+            .chain(&INLAND_ANTWORTEN)
+            .any(|a| a.0 == code)
 }
 
 /// Where the issuer sits, as far as the Belegdaten tell (USt-IdNr., Steuernummer, currency).
@@ -242,6 +263,9 @@ pub enum Seat {
     Eu,
     /// Another sign of abroad (a foreign identifier or currency, rechnungspruefung::ausland_moeglich).
     Abroad,
+    /// A USt-IdNr. of Northern Ireland (XI): third country for services, Gemeinschaftsgebiet for
+    /// goods (§ 30 UStG, Abschnitt 1.10 Abs. 2 Satz 2, Abs. 3 UStAE).
+    NorthernIreland,
     /// A German USt-IdNr. or Steuernummer and no sign of abroad.
     Domestic,
     Unknown,
@@ -251,6 +275,12 @@ pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Se
     if eu_issuer(ctx, f).await? {
         return Ok(Seat::Eu);
     }
+    if f.issuer_ust_idnr
+        .as_ref()
+        .is_some_and(|n| crate::partner::normalisieren(&n.wert).starts_with("XI"))
+    {
+        return Ok(Seat::NorthernIreland);
+    }
     if crate::rechnungspruefung::ausland_moeglich(f) {
         return Ok(Seat::Abroad);
     }
@@ -258,30 +288,113 @@ pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Se
         .issuer_ust_idnr
         .as_ref()
         .is_some_and(|n| crate::partner::normalisieren(&n.wert).starts_with("DE"));
-    Ok(if de || f.aussteller_steuernummer.is_some() {
-        Seat::Domestic
-    } else {
-        Seat::Unknown
+    if de || f.aussteller_steuernummer.is_some() {
+        return Ok(Seat::Domestic);
+    }
+    // The seat a person chose for this issuer before (seat_remember), when the Beleg tells none.
+    let Some(name) = f.aussteller.as_ref().map(|a| a.wert.clone()) else {
+        return Ok(Seat::Unknown);
+    };
+    let sitz: Option<String> = sqlx::query_scalar(
+        "select sitz from geschaeftspartner where archiviert_am is null and lower(name) = lower($1) and seat_chosen order by erstellt_am limit 1",
+    )
+    .bind(name)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(match sitz.as_deref() {
+        Some("inland") => Seat::Domestic,
+        Some("eu") => Seat::Eu,
+        Some("drittland") => Seat::Abroad,
+        _ => Seat::Unknown,
     })
 }
 
+/// Regel 6: the seat an answer to the question on who owes the tax presumes, kept on the issuer
+/// (a Geschäftspartner of that name; a new supplier when there is none) for its later invoices,
+/// when the Beleg told none (§ 13b Abs. 7 Satz 1, 2 UStG; ustva-rc-steuerschuldner-006). An answer
+/// that presumes no seat keeps nothing.
+pub(crate) async fn seat_remember(ctx: &mut Ctx, vorgang: Uuid, antwort: &str, kategorien: &[String]) -> Result<(), Error> {
+    let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
+        .bind(vorgang)
+        .fetch_optional(ctx.db())
+        .await?;
+    let Some(beleg) = beleg else { return Ok(()) };
+    let Some(f) = eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder) else {
+        return Ok(());
+    };
+    let Some(name) = f.aussteller.as_ref().map(|a| a.wert.trim().to_string()).filter(|n| !n.is_empty()) else {
+        return Ok(());
+    };
+    if issuer_seat(ctx, &f).await? != Seat::Unknown {
+        return Ok(());
+    }
+    let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(());
+    };
+    let (_, alle) = crate::regeln::kategorien(ctx, datum).await?;
+    let key_of = |k: &str| {
+        alle.iter()
+            .find(|x| x.schluessel == k)
+            .map(|x| x.steuerschluessel.values().cloned().collect::<Vec<_>>())
+            .unwrap_or_default()
+    };
+    let keys: Vec<String> = kategorien.iter().flat_map(|k| key_of(k)).collect();
+    let sitz = match antwort {
+        GOODS_ERWERB => Some("eu"),
+        ISSUER_MAY_NOT_SHOW_TAX => Some("inland"),
+        _ if keys.iter().any(|k| k.starts_with("RC_EU_") || k.starts_with("IGE_")) => Some("eu"),
+        _ if keys.iter().any(|k| k.starts_with("RC_AUSLAND_")) => Some("drittland"),
+        _ => None,
+    };
+    let Some(sitz) = sitz else { return Ok(()) };
+    let n = sqlx::query("update geschaeftspartner set sitz = $2, seat_chosen = true where archiviert_am is null and lower(name) = lower($1)")
+        .bind(&name)
+        .bind(sitz)
+        .execute(ctx.db())
+        .await?
+        .rows_affected();
+    if n == 0 {
+        // ponytail: the country is not known, only the seat; land stays empty until the person sets it.
+        sqlx::query(
+            "insert into geschaeftspartner (mandant_id, id, rollen, name, land, sitz, erstellt_am, seat_chosen)
+             values ($1, $2, array['lieferant'], $3, $4, $5, $6, true)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(&name)
+        .bind(if sitz == "inland" { "DE" } else { "" })
+        .bind(sitz)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
+    Ok(())
+}
+
 /// The answers offered by seat (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Ausgewiesene
-/// deutsche Steuer ohne erkennbare Grundlage", Regel 1): abroad, the recipient-owed Kategorien and
-/// `STEUERSCHULD_ANTWORTEN`; at home, `INLAND_ANTWORTEN`; unknown, both (none preselected, Regel 2).
+/// deutsche Steuer ohne erkennbare Grundlage", Regeln 1, 5 and 6): abroad, the recipient-owed
+/// Kategorien and `STEUERSCHULD_ANTWORTEN`, for Northern Ireland (XI) also goods from there; at
+/// home, `INLAND_ANTWORTEN`; unknown, all of them, each seat-dependent one naming the seat it
+/// presumes (none preselected, Regel 2).
 pub fn answers_by_seat(seat: Seat) -> Vec<(&'static str, &'static str, &'static str)> {
-    match seat {
-        Seat::Eu | Seat::Abroad => STEUERSCHULD_ANTWORTEN.to_vec(),
-        Seat::Domestic => INLAND_ANTWORTEN.to_vec(),
+    let mut a = match seat {
+        Seat::Eu | Seat::Abroad | Seat::NorthernIreland => STEUERSCHULD_ANTWORTEN.to_vec(),
+        Seat::Domestic => return INLAND_ANTWORTEN.to_vec(),
         Seat::Unknown => {
             let mut a: Vec<_> = STEUERSCHULD_ANTWORTEN
                 .iter()
                 .filter(|a| a.0 != NONE_OF_THESE)
                 .copied()
                 .collect();
+            a.push(GOODS_FROM_EU_OR_XI);
             a.extend(INLAND_ANTWORTEN);
-            a
+            return a;
         }
+    };
+    if seat == Seat::NorthernIreland {
+        a.insert(0, GOODS_FROM_XI);
     }
+    a
 }
 
 /// German tax shown without a basis the reading recognises (reading flag `tax_shown_without_basis`,
@@ -325,7 +438,7 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
                         && r.steuer_schuldet.as_deref() == Some("empfaenger")
                         && match seat {
                             Seat::Eu => eu,
-                            Seat::Abroad => ausland,
+                            Seat::Abroad | Seat::NorthernIreland => ausland,
                             _ => eu || ausland,
                         }
                 },
@@ -373,6 +486,7 @@ pub(crate) async fn steuerschuld_answer(ctx: &mut Ctx, beleg: Uuid) -> Result<Op
         .iter()
         .chain(&INLAND_ANTWORTEN)
         .map(|a| a.0)
+        .chain([GOODS_ERWERB])
         .collect();
     Ok(sqlx::query_scalar(
         "select r.antwort from beleg b join rueckfrage r on r.vorgang_id = b.vorgang_id
@@ -423,6 +537,7 @@ pub(crate) async fn steuerschuld_beantworten(ctx: &mut Ctx, vorgang: Uuid, antwo
     }
     eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
     let next = match antwort {
+        GOODS_ERWERB => Some(GOODS_ERWERB_NEXT),
         WERKLIEFERUNG => Some(WERKLIEFERUNG_NEXT),
         NONE_OF_THESE => Some(NONE_OF_THESE_NEXT),
         _ => None,

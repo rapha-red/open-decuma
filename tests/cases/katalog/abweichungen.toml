@@ -16,6 +16,11 @@ herleitung = "Not expressible without the database runner: invoice.issue refuses
 # fix40: cases the database proves (questions and answers of a read case).
 
 [[abweichung]]
+id = "ustva-kor-gutschrift-14-2-004"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: credit_note.record_objection books Kennzahl 69 -112.15 in the period the objection reached the customer (after the repayment when the excess was paid) and marks the base of the turnover without a period, so that period carries the check zeitraum_offen (not computable, as the case expects); a Storno of the declaring Buchung after its month is refused (gutschrift::storno_guard); proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
+
+[[abweichung]]
 id = "ustva-ku-020"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: buchung.record of a customer's self-billing credit note showing more tax than owed is refused until self_billing_tax is given; a Kleinunternehmer is refused declare_excess (next step: object, and a tax adviser for a declaration) and books with object, nothing in Kennzahl 69 (gutschrift::excess, unit test kind_split_and_answers); proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."

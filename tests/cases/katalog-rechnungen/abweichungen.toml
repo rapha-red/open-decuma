@@ -199,3 +199,13 @@ herleitung = "Not expressible without the database: the answer deduct anyway is 
 id = "re-lesen-011"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: a capture of an asset of a kind without one proposed useful life is refused until useful_life_years is given (reading::flag_hold); proved by work1.rs a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without."
+
+[[abweichung]]
+id = "re-lesen-012"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: question.answer deduct on the invoice-defect question is refused without a rationale (reading::answer, next step: give the reason); with one it is answered and the command log keeps it; wait and without need none; proved by work1.rs a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without."
+
+[[abweichung]]
+id = "re-lesen-013"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: buchung.record of a Beleg whose reading found a dish at 19 percent is refused while that finding holds the case and a line draws 19 percent Vorsteuer; a 2026 Bewirtung captured with 19 percent only asks only_drinks (erfassung::einziger_satz_pruefen, Vorsteuer 2.85 after the answer); both rates without itemised positions book as captured with the hint bewirtung_items_unclear; proved by work1.rs a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture."

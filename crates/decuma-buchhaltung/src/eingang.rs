@@ -3700,8 +3700,12 @@ impl Command for RueckfrageBeantworten {
             let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
             ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
+            crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &[]).await?;
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
         } else if art == "kategorie_waehlen" {
+            let mut gewaehlt: Vec<String> = p.inputs.values().cloned().collect();
+            gewaehlt.push(p.antwort.clone());
+            crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &gewaehlt).await?;
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
             crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang, &p.inputs).await?;
         } else {
