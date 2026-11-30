@@ -83,13 +83,28 @@ pub fn offered(e: &decuma_commands::Entry) -> bool {
 }
 
 /// A payload schema as a tool carries it: without what a client does not read (`$schema`, the
-/// type's `title`, `"default": null` of every optional field).
+/// type's `title`, `"default": null` of every optional field, the width of an integer, line breaks of
+/// a description, the description of an optional field's type where the field has its own).
 fn compact(mut v: Value) -> Value {
     fn walk(v: &mut Value) {
         match v {
             Value::Object(o) => {
                 if o.get("default").is_some_and(Value::is_null) {
                     o.remove("default");
+                }
+                if o.get("format")
+                    .and_then(Value::as_str)
+                    .is_some_and(|f| f.contains("int"))
+                {
+                    o.remove("format");
+                }
+                if let Some(Value::String(d)) = o.get_mut("description") {
+                    *d = d.replace('\n', " ");
+                    if let Some(Value::Array(a)) = o.get_mut("anyOf") {
+                        for x in a.iter_mut().filter_map(Value::as_object_mut) {
+                            x.remove("description");
+                        }
+                    }
                 }
                 o.values_mut().for_each(walk);
             }

@@ -298,7 +298,7 @@ pub struct BelegdatenEingabe {
     pub positions: Option<Vec<PositionEingabe>>,
 }
 
-/// One itemised position as the person states it (eingang::PositionFelder).
+/// One itemised position as the person states it.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BelegPositionInput")]
 #[serde(deny_unknown_fields)]

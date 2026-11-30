@@ -922,6 +922,8 @@ fn intern(text: &str) -> Option<String> {
         "nicht verifiziert",
         "StB-Frage",
         "nicht amtlich belegt",
+        // A path in the code.
+        "::",
     ]
     .into_iter()
     .find(|x| t.contains(x))
@@ -979,7 +981,8 @@ fn the_mcp_tool_list_stays_small() {
     let total: usize = tools.iter().map(size).sum();
     let largest = tools.iter().max_by_key(|t| size(t)).unwrap();
     // 2026-11-29: 840,774 characters and 22,781 for the largest before the compaction (ADR 0018),
-    // 606,337 and 17,649 (buchung_record) after.
+    // 606,337 and 17,649 (buchung_record) after. 2026-11-30, with the rules of § 14c, Bewirtung and
+    // useful life in the capture: 630,000 and 17,870.
     assert!(total <= 650_000, "{total}");
     assert!(size(largest) <= 18_000, "{}", largest["name"]);
     // A list names the columns its filter takes; another key is refused by the schema already.

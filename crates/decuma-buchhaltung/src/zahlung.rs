@@ -56,8 +56,8 @@ use decuma_commands::konflikt;
 pub enum Art {
     Forderung,
     Verbindlichkeit,
-    /// An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received
-    /// (crate::anzahlung); posten_id is the Rechnung.
+    /// An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received;
+    /// posten_id is the Rechnung.
     Anzahlung,
 }
 

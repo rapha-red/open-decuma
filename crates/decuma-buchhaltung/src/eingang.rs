@@ -298,7 +298,7 @@ pub enum Belegart {
     /// The Gewinnermittlung and the Bescheide of a Betrieb.
     Betriebsunterlage,
     /// A credit note: the correction of a received invoice or a self-billing Gutschrift of § 14
-    /// Abs. 2 Satz 5 UStG (gutschrift::classify); held for the person, nothing proposed to book.
+    /// Abs. 2 Satz 5 UStG; held for the person, nothing proposed to book.
     CreditNote,
     /// A Mahnung: no invoice under § 14 UStG, no new claim; nothing is proposed to book.
     DunningNotice,
@@ -322,7 +322,7 @@ pub struct ZeileFelder {
 }
 
 /// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
-/// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+/// the lines per rate; it books nothing itself, the checks read it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PositionFelder {
@@ -2452,8 +2452,7 @@ pub struct BelegLesen;
 
 impl Command for BelegLesen {
     const NAME: &'static str = "beleg.get";
-    const DESCRIPTION: &'static str =
-        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.";
+    const DESCRIPTION: &'static str = "Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.";
     const KIND: Kind = Kind::Query;
     type Payload = BelegId;
     type Output = Beleg;
@@ -2717,7 +2716,7 @@ pub struct VorgangLesen;
 
 impl Command for VorgangLesen {
     const NAME: &'static str = "case.get";
-    const DESCRIPTION: &'static str = "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.";
+    const DESCRIPTION: &'static str = "Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Vorgang;

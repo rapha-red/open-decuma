@@ -1578,7 +1578,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays. */
+        /** Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG) with the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays. */
         post: operations["credit_note.record_objection"];
         delete?: never;
         options?: never;
@@ -6083,7 +6083,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen. */
+        /** Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen. */
         post: operations["beleg.get"];
         delete?: never;
         options?: never;
@@ -6253,7 +6253,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step. */
+        /** Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step. */
         post: operations["case.get"];
         delete?: never;
         options?: never;
@@ -11614,7 +11614,7 @@ export interface components {
              */
             size: number;
         };
-        /** @description One itemised position as the person states it (eingang::PositionFelder). */
+        /** @description One itemised position as the person states it. */
         BelegPositionInput: {
             /** @default null */
             brutto?: string | number | null;
@@ -20388,7 +20388,7 @@ export interface components {
         };
         /**
          * @description One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
-         *     the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+         *     the lines per rate; it books nothing itself, the checks read it.
          */
         PositionFelder: {
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
@@ -21771,7 +21771,7 @@ export interface components {
             size: number;
         };
         /**
-         * @description Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+         * @description The person's choice on a self-billing credit note that shows more tax than the
          *     Mandant owes (`buchung.record` `self_billing_tax`).
          */
         SelfBillingTax: "object" | "declare_excess";

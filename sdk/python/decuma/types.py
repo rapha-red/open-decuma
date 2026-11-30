@@ -1440,7 +1440,7 @@ class BelegMitInhalt(TypedDict):
 
 
 class BelegPositionInput(TypedDict):
-    "One itemised position as the person states it (eingang::PositionFelder)."
+    "One itemised position as the person states it."
     brutto: NotRequired[Decimal | str | None]
     drink: NotRequired[bool | None]
     steuersatz: NotRequired[Decimal | str | None]
@@ -6612,7 +6612,7 @@ class PositionEingabe(TypedDict):
 
 
 class PositionFelder(TypedDict):
-    "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it (reading::reading_checks)."
+    "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it."
     brutto: NotRequired[BelegfeldDecimal | None]
     drink: NotRequired[bool | None]
     steuersatz: NotRequired[BelegfeldDecimal | None]
@@ -11149,7 +11149,7 @@ class Methods:
         return self.command("cost_center.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def credit_note_record_objection(self, payload: ObjectionPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ObjectionRecorded:
-        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays."
+        "Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG) with the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays."
         return self.command("credit_note.record_objection", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:
@@ -12201,7 +12201,7 @@ class Methods:
         return self.query("bank_transaction.list", payload)
 
     def beleg_get(self, payload: BelegId) -> Beleg:
-        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen."
+        "Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen."
         return self.query("beleg.get", payload)
 
     def beleg_list(self, payload: Listenabfrage | None = None) -> ListeBelegzeile:
@@ -12241,7 +12241,7 @@ class Methods:
         return self.query("business_partner.list", payload)
 
     def case_get(self, payload: EingangVorgangId) -> Vorgang:
-        "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step."
+        "Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step."
         return self.query("case.get", payload)
 
     def cash_book_get(self, payload: BuchPayload) -> Kassenbuch:

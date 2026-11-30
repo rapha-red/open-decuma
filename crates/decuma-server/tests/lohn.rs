@@ -3017,7 +3017,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("frist.list", jahr.clone(), Rows),
         ("search", json!({ "text": "Lohn" }), Rows),
         ("search", json!({ "text": "Anna" }), Rows),
-        ("search", suche("Anna Beispiel"), Rows),
+        ("search", suche("Beispiel"), Rows),
         ("search", suche(&zweck), Rows),
         ("search", suche(&betrag), Rows),
         ("search", suche(&tag), Rows),
@@ -3149,7 +3149,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
     // A Buchung by hand with the amount and day of the open payroll line: the warning names the
     // line only to who sees payroll.
     let hand = |wer: String, warnt: bool| {
-        let (i, m, offen, betrag, tag) = (&i, &m, &offen, betrag.replace(',', "."), tag.clone());
+        let (i, m, betrag, tag) = (&i, &m, betrag.replace(',', "."), tag.clone());
         async move {
             let datum: Vec<&str> = tag.rsplit('.').collect();
             let zeilen = json!([{ "konto": "6855", "side": "debit", "amount": betrag },
@@ -3163,7 +3163,11 @@ async fn payroll_rows_only_with_sieht_lohn() {
                     json!({ "date": datum.join("-"), "text": "Entgelt", "rows": zeilen, "eigenbeleg": eigen }),
                 )
                 .await;
-            assert_eq!(r.to_string().contains(offen), warnt, "{r}");
+            assert_eq!(
+                r.to_string().contains("open_bank_transaction_same_amount"),
+                warnt,
+                "{r}"
+            );
             assert_eq!(r.to_string().contains("Anna Beispiel"), warnt, "{r}");
             i.ok(&wer, m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
                 .await;

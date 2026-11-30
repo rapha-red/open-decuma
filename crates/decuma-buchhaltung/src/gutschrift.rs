@@ -96,7 +96,7 @@ pub fn self_billing_answers(shown: Betrag, owed: Betrag, kleinunternehmer: bool)
     })
 }
 
-/// Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+/// The person's choice on a self-billing credit note that shows more tax than the
 /// Mandant owes (`buchung.record` `self_billing_tax`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -724,7 +724,7 @@ pub struct ObjectionRecord;
 
 impl decuma_commands::Command for ObjectionRecord {
     const NAME: &'static str = "credit_note.record_objection";
-    const DESCRIPTION: &'static str = "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.";
+    const DESCRIPTION: &'static str = "Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG) with the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     type Payload = ObjectionPayload;
     type Output = ObjectionRecorded;
