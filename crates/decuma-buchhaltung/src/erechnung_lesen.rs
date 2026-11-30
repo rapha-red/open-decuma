@@ -113,8 +113,8 @@ impl EInvoice {
 }
 
 /// (path of local names joined by '/', text) for every element with text; an amount with a currency
-/// also as `path@<currency>` (a second tax total, BT-111, differs from the first only by it); the
-/// syntax error else.
+/// also as `path@<currency>` (a second tax total, BT-111, differs from the first only by it), a
+/// quantity as `path@<unit>` (BT-130); the syntax error else.
 fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
     if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
         return Err("a document type declaration is not allowed".into());
@@ -129,10 +129,11 @@ fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
     loop {
         match r.read_event().map_err(|e| fehler(&e, &r))? {
             Event::Start(e) => {
-                currency = e
-                    .try_get_attribute("currencyID")
-                    .map_err(|e| fehler(&e, &r))?
-                    .map(|a| String::from_utf8_lossy(&a.value).into_owned());
+                currency = None;
+                for name in ["currencyID", "unitCode"] {
+                    let a = e.try_get_attribute(name).map_err(|e| fehler(&e, &r))?;
+                    currency = currency.or(a.map(|a| String::from_utf8_lossy(&a.value).into_owned()));
+                }
                 stapel.push(String::from_utf8_lossy(e.local_name().as_ref()).into_owned());
             }
             Event::End(_) => {
@@ -193,6 +194,22 @@ impl K {
             .filter(|(p, _)| p.ends_with(pfad))
             .map(|x| x.1.clone())
             .collect()
+    }
+    /// Whether every position is billed by time (BT-130) or by the kilowatt hour: a service, or energy,
+    /// whose period counts with its last day.
+    fn units_of_time(&self) -> bool {
+        self.0
+            .iter()
+            .filter_map(|(p, _)| {
+                let (p, u) = p.rsplit_once('@')?;
+                ["InvoicedQuantity", "CreditedQuantity", "BilledQuantity"]
+                    .iter()
+                    .any(|q| p.ends_with(q))
+                    .then_some(u)
+            })
+            .map(|u| matches!(u, "HUR" | "DAY" | "WEE" | "MON" | "ANN" | "KWH"))
+            .reduce(|a, b| a && b)
+            .unwrap_or(false)
     }
     fn betrag(&self, pfad: &str) -> Option<Betrag> {
         self.erst(pfad).and_then(|x| x.parse().ok())
@@ -544,6 +561,7 @@ pub fn xml(text: &str) -> Gelesen {
         return Gelesen::KeinStandard { kennung };
     }
     let mut felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
+    felder.goods_or_service_open = !k.units_of_time();
     let schema: Vec<String> = [
         (felder.rechnungsnummer.is_none(), "the invoice number (BT-1) is missing"),
         (
@@ -698,6 +716,17 @@ mod tests {
             Some(vec![x("9.50", "2026-03-31"), x("9.50", "2026-04-30")])
         );
         assert_eq!(split(&["50.00", "40.00"]), None, "not the net of the breakdown: asked");
+        // What the positions bill: by time (or the kilowatt hour) a service, by the piece open.
+        let open = |t: &str| match xml(t) {
+            Gelesen::ERechnung { felder, .. } => felder.goods_or_service_open,
+            _ => panic!("not read"),
+        };
+        let unit = |u: &str| {
+            t.replace("\"HUR\"", &format!("\"{u}\""))
+                .replace("\"C62\"", &format!("\"{u}\""))
+        };
+        assert_eq!(["MON", "KWH", "C62"].map(|u| open(&unit(u))), [false, false, true]);
+        assert!(open(&t), "by time and by the piece");
         assert_eq!(head(&without, "", "2026-11-30"), None);
         assert_eq!(head(&without, "2026-11-01", ""), None);
         assert_eq!(

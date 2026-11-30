@@ -313,6 +313,12 @@ pub struct BelegdatenEingabe {
     /// per section unless every section leads to the same period.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_sections: Vec<eingang::SupplySection>,
+    /// Internal: the end of a period whose beginning the Beleg does not state.
+    #[serde(skip)]
+    pub(crate) read_period_end: Option<NaiveDate>,
+    /// Internal: Felder::goods_or_service_open of the reading.
+    #[serde(skip)]
+    pub(crate) goods_or_service_open: bool,
 }
 
 /// The latest provable day an invoice was in possession, with its evidence.
@@ -415,8 +421,7 @@ impl BelegdatenEingabe {
                     ),
                 ));
             }
-            // Only an end is no period (Abschnitt 14.5 Abs. 16 Nr. 4 Satz 6 UStAE): asked, the end as proposal.
-            *day = day.or(to.filter(|_| from.is_some()));
+            *day = day.or(to);
             Ok(())
         };
         day(self.supply_from, self.supply_to, &mut self.leistungsdatum)?;
@@ -518,8 +523,12 @@ impl BelegdatenEingabe {
             };
         }
         let day = |x: &NaiveDate| x.to_string();
-        // A period in the payload is the day.
-        if self.supply_to.is_none() && self.leistungsdatum.is_none() {
+        // A period in the payload is the day. Half a period of the structured part (no day was read with
+        // it) is none: its end is the proposal of the question (kb Nummer 1c).
+        self.goods_or_service_open = read.goods_or_service_open;
+        let half = read.leistungsdatum.is_none() && read.supply_from.is_none();
+        self.read_period_end = read.supply_to.as_ref().filter(|_| half).map(|x| x.wert);
+        if self.supply_to.is_none() && self.leistungsdatum.is_none() && !half {
             (self.supply_from, self.supply_to) = (
                 read.supply_from
                     .as_ref()
@@ -688,6 +697,7 @@ impl BelegdatenEingabe {
                 })
                 .collect(),
             supply_sections: self.supply_sections.clone(),
+            goods_or_service_open: false,
             dispatched_on: None,
             dispatch: None,
             order_email: None,
@@ -836,6 +846,11 @@ pub struct Erfassung {
     /// on this supply is deducted; asked for a section over the turn of the year.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_tax_share: Option<regeln::InputTaxShare>,
+    /// What an E-Rechnung with a period bills, where its category does not say it and the days of the
+    /// period lead to different periods of the Vorsteuer: for a service the last day counts; for goods
+    /// give the day of the delivery as leistungsdatum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_kind: Option<crate::supply_date::SupplyKind>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -1475,6 +1490,38 @@ pub(crate) async fn erfassen(
             }
             leistung = d.supply_sections.iter().map(|s| s.to).max();
         }
+        // A period that may bill goods: each delivery has its own day, so it is asked where the days lead
+        // to different periods (kb Nummer 1c; catalog re-lesen-021, number 12).
+        let (from, to) = match z.supply_to {
+            Some(_) => (z.supply_from, z.supply_to),
+            None => (d.supply_from, d.supply_to),
+        };
+        if d.goods_or_service_open
+            && e.supply_kind.is_none()
+            && regel.meldezeitraum == "leistung_und_rechnung"
+            && erstattet.is_none()
+            && z.kategorie
+                .as_deref()
+                .is_none_or(|k| !crate::supply_date::service_category(k))
+            && let (Some(from), Some(to), Some(r)) = (from, to, tage.rechnung)
+            && leistung == Some(to)
+        {
+            let vaz = crate::rechnungsbesitz::vaz(ctx, r).await?;
+            let possession = tage.erhalten.unwrap_or(r);
+            // Paid on the Beleg: with it every day counts in the period of the possession.
+            if !vorab
+                && crate::supply_date::days_differ(&vaz, from, to, possession)
+                && !service_remembered(ctx, &d, z.kategorie.as_deref()).await?
+            {
+                return Err(validation(
+                    format!("line {n}: the invoice bills the period {from} to {to}; whether it is goods or a service decides the period of the Vorsteuer"),
+                    format!("Zeile {n}: Die Rechnung nennt den Zeitraum {} bis {}; ob sie Ware oder eine Dienstleistung betrifft, bestimmt den Zeitraum der Vorsteuer. Ware oder Dienstleistung?", DE.tag(from), DE.tag(to)),
+                )
+                .next(format!("A service: confirm supply_kind service (retry_payload), {to} counts. Goods: give supply_kind goods and the day of the delivery as leistungsdatum, one row per delivery."))
+                .next_de(format!("Dienstleistung: bestätige sie, es zählt der {}. Ware: gib den Tag der Lieferung als Leistungsdatum an, je Lieferung eine Zeile.", DE.tag(to)))
+                .retry(serde_json::json!({ "supply_kind": "service" })));
+            }
+        }
         // Tax the recipient owes hangs on the supply, not on the printed date (kb umsatzsteuer/
         // reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt").
         if empfaenger && leistung.is_none() && erstattet.is_none() {
@@ -1497,7 +1544,7 @@ pub(crate) async fn erfassen(
                     let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, r).await?;
                     // Only the end of a period is stated: that day is the proposal (kb Nummer 1c).
                     let mut q = crate::supply_date::question(r, d.belegart, brutto, grenze);
-                    if let (None, Some(end)) = (d.supply_from, d.supply_to) {
+                    if let Some(end) = d.read_period_end {
                         q.proposal = end;
                     }
                     return Err(q.error(n, &regel.bezeichnung));
@@ -2809,6 +2856,7 @@ impl Command for BelegdatenKorrigieren {
         if p.belegdaten.positions.is_none() {
             felder.positions = vorher.as_ref().map(|f| f.positions.clone()).unwrap_or_default();
         }
+        felder.goods_or_service_open = vorher.as_ref().is_some_and(|f| f.goods_or_service_open);
         if aktiv.is_none() {
             ust_idnr_format(ctx, &felder).await?;
         }
@@ -3018,6 +3066,23 @@ enum Umgerechnet {
     Euro(Option<(crate::waehrung::Kurs, Value)>),
     /// No rate for the month: the capture waits with the Rückfrage `kurs_fehlt`.
     KursFehlt(Erfasst),
+}
+
+/// Whether a person said before that the periods of this issuer and category bill a service.
+async fn service_remembered(ctx: &mut Ctx, d: &BelegdatenEingabe, category: Option<&str>) -> Result<bool, Error> {
+    let (Some(issuer), Some(category)) = (d.aussteller.as_deref(), category) else {
+        return Ok(false);
+    };
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from buchung b where b.actor->>'kind' = 'human' and b.erfassung->>'supply_kind' = 'service'
+           and lower(trim(b.erfassung->'belegdaten'->>'issuer')) = lower(trim($1))
+           and b.erfassung->'belegdaten'->'rows' @> jsonb_build_array(jsonb_build_object('category', $2::text))
+           and not exists (select 1 from buchung s where s.storno_von = b.id))",
+    )
+    .bind(issuer)
+    .bind(category)
+    .fetch_one(ctx.db())
+    .await?)
 }
 
 /// Converts the amounts of a capture in a foreign currency to euro, line by line before any sum,

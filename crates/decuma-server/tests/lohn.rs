@@ -4442,7 +4442,7 @@ async fn export_without_payroll_holds_no_payroll() {
     let auszug_beleg = liefern(auszug.clone()).await;
     sqlx::query(
         "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
-         select $1, gen_random_uuid(), $2::uuid, 'struktur', '{}', now(), '{\"belegart\": {\"wert\": \"kontoauszug\", \"zustand\": \"gelesen\"}}'",
+         select $1, gen_random_uuid(), $2::uuid, 'struktur', '{}', now(), '{\"belegart\": {\"wert\": \"kontoauszug\", \"zustand\": \"gelesen\"}, \"leistung\": {\"wert\": \"KANARIE\", \"zustand\": \"gelesen\"}}'",
     )
     .bind(mandant)
     .bind(&auszug_beleg)

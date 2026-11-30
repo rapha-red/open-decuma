@@ -9,7 +9,8 @@
 //! 2. The payroll ids: the rows of the one filter of every read (`richtlinie::lohn_zeilen`), every
 //!    id of the payroll tables, the Belege and Vorgänge that belong to payroll Buchungen only.
 //! 3. A row of any other table is left out when it names a payroll id anywhere (key or value), the
-//!    account of an employee, a payroll Command, or a Lohnsteuer-Anmeldung; its own id then counts as payroll too, until
+//!    account of an employee, a payroll Command, a Lohnsteuer-Anmeldung, or was read from a bank statement once the
+//!    Mandant has payroll; its own id then counts as payroll too, until
 //!    nothing more is found (an Event leads to its webhook deliveries, a Freigabe to its
 //!    Übermittlung).
 //! 4. A stored file goes along only when a row that stays refers to it and no left-out row does;
@@ -127,7 +128,11 @@ impl OhneLohn {
                 let weg = s.weg.entry(t.clone()).or_default();
                 while let Some(r) = rows.try_next().await? {
                     let v: Value = r.try_get(1)?;
-                    let raus = lohn_darin(&v, &ids) || decuma_mandant::richtlinie::nennt_iban(&v, &ibans);
+                    // What was read from a bank statement holds its lines. (A credit from an employee's account
+                    // is left out too: its row names that account.)
+                    let raus = hat_lohn && t == "belegdaten" && v["felder"]["belegart"]["wert"] == "kontoauszug"
+                        || lohn_darin(&v, &ids)
+                        || decuma_mandant::richtlinie::nennt_iban(&v, &ibans);
                     if raus {
                         weg.push(r.try_get(0)?);
                         if let Some(id) = v["id"].as_str().and_then(|x| x.parse().ok()) {

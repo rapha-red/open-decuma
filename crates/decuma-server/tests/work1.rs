@@ -1617,6 +1617,55 @@ async fn the_structured_part_of_an_e_rechnung_caps_the_vorsteuer() {
     i.ende().await;
 }
 
+/// An E-Rechnung bills 15 March to 14 April by the piece, received in March (catalog re-lesen-021,
+/// numbers 3 and 12): a category that may be goods is asked, a service is not; the answer of a person
+/// holds for the issuer and category.
+#[tokio::test]
+async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("ware-oder-dienst@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap()
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-12-08", "2026-04-08");
+    let (a, e) = (
+        xml.find("<cac:Delivery>").unwrap(),
+        xml.find("</cac:Delivery>").unwrap() + "</cac:Delivery>".len(),
+    );
+    let xml = format!("{}{}", &xml[..a], &xml[e..]).replace(
+        "<cac:AccountingSupplierParty>",
+        "<cac:InvoicePeriod><cbc:StartDate>2026-03-15</cbc:StartDate><cbc:EndDate>2026-04-14</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>",
+    );
+    let record = async |nr: &str, category: &str, kind: Value| {
+        let x = xml.replace("RE-2026-0100", nr);
+        let x = format!("{x}<!-- {nr} -->");
+        let d = i
+            .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(x) }))
+            .await;
+        let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+        let z = &b["belegdaten"]["felder"]["zeilen"][0];
+        i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "supply_kind": kind, "belegdaten": {
+            "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-03-25",
+            "rows": [{ "category": category, "netto": z["netto"]["wert"], "steuersatz": "19", "steuer": z["steuer"]["wert"] }] } }))
+            .await
+    };
+    let (s, r) = record("P-1", "software_inland", Value::Null).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = record("P-2", "buerobedarf", Value::Null).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
+    let (s, r) = record("P-3", "buerobedarf", json!("service")).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = record("P-4", "buerobedarf", Value::Null).await;
+    assert_eq!(s, 200, "{r}");
+    assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_none());
+    i.ende().await;
+}
+
 /// The ceiling over several Belege (kb hinweise-beim-lesen-eines-belegs.md, "Bildteil": only for an
 /// E-Rechnung, 209.00 tax each): an invoice that is no E-Rechnung beside one lifts it; a document
 /// that is no invoice, or a copy of the E-Rechnung, does not; lines naming their Beleg are held

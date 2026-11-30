@@ -796,7 +796,7 @@ pub(crate) async fn folgt_buchen(
         None => {}
     }
     // A Kategorie whose deduction the Beleg decides (Bewirtung, gifts, cars) waits for the invoice.
-    if matches!(f.kategorie, "bewirtung" | "geschenke") || !k.rueckfrage_einziger_satz.is_empty() {
+    if matches!(f.kategorie, "bewirtung" | "geschenk" | "kleidung") || !k.rueckfrage_einziger_satz.is_empty() {
         return Err(validation(
             "what of this Kategorie is deductible is decided by its Beleg",
             "Was in dieser Kategorie abziehbar ist, entscheidet ihr Beleg.",

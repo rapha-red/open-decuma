@@ -426,6 +426,10 @@ pub struct Felder {
     /// month's base fee): their periods, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_sections: Vec<SupplySection>,
+    /// An E-Rechnung whose positions are not billed by time: its period does not say whether it is of
+    /// goods (each delivery its own day) or of a service (the last day).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub goods_or_service_open: bool,
     /// The day the goods were sent, as printed ("Versandt am"), and what that day means.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispatched_on: Option<Feld<NaiveDate>>,
@@ -1938,6 +1942,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             e_rechnung_weg: None,
             self_billing_tax: None,
             input_tax_share: None,
+            supply_kind: None,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,
@@ -1949,7 +1954,12 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 // A section over the turn of the year: its day is derived, or asked, at the capture.
                 leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
                 supply_from: f.supply_from.as_ref().map(|x| x.wert),
-                supply_to: f.supply_to.as_ref().map(|x| x.wert),
+                // Half a period gives no day (a printed one that does has its Leistungsdatum).
+                supply_to: f
+                    .supply_to
+                    .as_ref()
+                    .filter(|_| f.leistungsdatum.is_some() || f.supply_from.is_some())
+                    .map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 received_latest: None,
@@ -1969,6 +1979,8 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 zeilen,
                 positions: None,
                 supply_sections: f.supply_sections.clone(),
+                read_period_end: None,
+                goods_or_service_open: false,
             },
             erstattung: false,
             refunded_on: None,

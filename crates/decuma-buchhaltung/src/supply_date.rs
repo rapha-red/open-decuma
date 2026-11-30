@@ -73,6 +73,37 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
     }
 }
 
+/// What a period of an E-Rechnung bills.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SupplyKind {
+    Goods,
+    Service,
+}
+
+/// Whether the category alone says that the period bills a service, which counts with its last day
+/// (kb Nummer 1c, "Ware oder sonstige Leistung": software, telephone, rent, advice, advertising).
+pub fn service_category(category: &str) -> bool {
+    [
+        "software",
+        "telefon",
+        "miete",
+        "beratung",
+        "buchfuehrung",
+        "jahresabschluss",
+        "werbung",
+    ]
+    .iter()
+    .any(|p| category.starts_with(p))
+}
+
+/// Whether the days of a period of deliveries lead to different periods of the Vorsteuer: the day of
+/// the delivery, not before the invoice is there (kb Nummer 1c; `vaz`: the Voranmeldungszeitraum).
+pub fn days_differ(vaz: &str, from: NaiveDate, to: NaiveDate, possession: NaiveDate) -> bool {
+    let period = |d: NaiveDate| crate::rechnungsbesitz::kennung(vaz, d.max(possession));
+    period(from) != period(to)
+}
+
 /// The question for the day of the supply of a Beleg that names none: the Belegdatum as the
 /// proposal. `only_same_month`: an invoice above the small-amount limit (it lacks a required
 /// detail), where the proposal holds only when the supply was in the month of the invoice
@@ -266,6 +297,11 @@ mod tests {
             ),
             (Some(d("2026-04-14")), None, Some(d("2026-03-31")))
         );
+        // Collective invoice of goods, possession on 30 March (re-lesen-021, numbers 11 and 12).
+        let days = |vaz, a, b| days_differ(vaz, d(a), d(b), d("2026-03-30"));
+        assert!(!days("monat", "2026-02-15", "2026-03-15") && days("monat", "2026-03-15", "2026-04-14"));
+        assert!(days("quartal", "2026-03-15", "2026-04-14") && !days("quartal", "2026-02-15", "2026-03-31"));
+        assert!(service_category("software_inland") && !service_category("buerobedarf"));
         assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));
     }
 }

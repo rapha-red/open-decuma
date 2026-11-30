@@ -229,7 +229,8 @@ lohnlauf_korrektur = "the corrections of payroll runs"
 lsta_zahl_arbeitnehmer = "the number of employees in the Lohnsteuer-Anmeldung"
 sv_meldung_vermerk = "the marks on the Meldungen to the Sozialversicherung"
 
-# Tables exported without the rows that name payroll (an id, a payroll Command, a Lohnsteuer-Anmeldung).
+# Tables exported without the rows that name payroll (an id, the account of an employee, a payroll
+# Command, a Lohnsteuer-Anmeldung) or were read from a bank statement.
 # A table belongs here only when each payroll row in it names payroll that way.
 [without_payroll_rows]
 tables = [
