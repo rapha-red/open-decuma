@@ -156,17 +156,40 @@ impl Command for Fortsetzen {
             .fetch_all(ctx.db())
             .await?;
         let registry = ctx.registry.clone();
+        // A payroll Regel only with "Sieht Lohn", as rule.activate: it stays paused.
+        let mut bleiben = vec![];
         for id in ids {
             let r = crate::regel::lesen(ctx, id).await?;
+            if crate::regel::lohn_verwehrt(ctx, &r.regel).await? {
+                bleiben.push(id);
+                continue;
+            }
             crate::schluessel_klasse(ctx, r.regel.klasse(&registry)).await?;
         }
-        let posten = pausierte(ctx, Some(&p.grund)).await?;
+        if !bleiben.is_empty() {
+            let n = bleiben.len();
+            ctx.warn(
+                "payroll_rules_stay_paused",
+                &format!("{n} Regeln for payroll stay paused: switching them on needs the right \"Sees payroll\"."),
+                &if n == 1 {
+                    "Eine Regel für den Lohn bleibt pausiert: Sie einzuschalten braucht das Recht „Sieht Lohn“."
+                        .to_string()
+                } else {
+                    format!(
+                        "{n} Regeln für den Lohn bleiben pausiert: Sie einzuschalten braucht das Recht „Sieht Lohn“."
+                    )
+                },
+            );
+        }
+        let mut posten = pausierte(ctx, Some(&p.grund)).await?;
+        posten.retain(|x| x.art != "regel" || x.id.is_none_or(|id| !bleiben.contains(&id)));
         sqlx::query(
             "update regel set aktiv = true, pausiert_durch = null, pausiert_durch_am = null, geaendert_am = $2
-             where pausiert_durch = $1",
+             where pausiert_durch = $1 and id <> all($3)",
         )
         .bind(&p.grund)
         .bind(ctx.now)
+        .bind(&bleiben)
         .execute(ctx.db())
         .await?;
         serie::fortsetzen_alle(ctx, &p.grund).await?;

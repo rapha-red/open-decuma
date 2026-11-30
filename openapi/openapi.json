@@ -31482,8 +31482,12 @@
             ]
           },
           "bank_transaction_id": {
+            "description": "Absent on a line paying payroll for whoever lacks \"Sieht Lohn\".",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "posting_date": {
             "format": "date",
@@ -31494,7 +31498,6 @@
           }
         },
         "required": [
-          "bank_transaction_id",
           "posting_date",
           "amount",
           "zeile"
@@ -37136,7 +37139,8 @@
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
-              "number"
+              "number",
+              "null"
             ]
           },
           "cases": {
@@ -37146,9 +37150,13 @@
             "type": "array"
           },
           "count": {
+            "description": "Absent with `brutto` when it counts payroll, for whoever lacks \"Sieht Lohn\".",
             "format": "uint",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "rationale": {
             "type": "string"
@@ -37168,8 +37176,6 @@
           "am",
           "actor",
           "rationale",
-          "count",
-          "brutto",
           "uebersprungen",
           "cases"
         ],

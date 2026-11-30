@@ -684,6 +684,12 @@ pub trait Command: Send + Sync + 'static {
 
     fn handle(payload: Self::Payload, ctx: &mut Ctx) -> impl Future<Output = Result<Self::Output, Error>> + Send;
 
+    /// The stored first result as a repeated idempotency key answers it: an output that depends on
+    /// the rights of the caller is cut to those of now.
+    fn replayed(out: Value, _ctx: &mut Ctx) -> impl Future<Output = Result<Value, Error>> + Send {
+        async { Ok(out) }
+    }
+
     /// The amount a condition of the Freigaberichtlinie compares ("Buchung up to an amount");
     /// none means a conditional row asks.
     fn betrag(_payload: &Self::Payload) -> Option<Betrag> {
@@ -722,6 +728,7 @@ pub struct Entry {
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
     run: Run,
+    replayed: Run,
 }
 
 impl Entry {
@@ -798,6 +805,9 @@ pub fn entry<C: Command>() -> Entry {
             serde_json::to_value(out).map_err(|e| Error::new(Code::Internal, e.to_string()))
         })
     }
+    fn replayed<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
+        Box::pin(C::replayed(v, ctx))
+    }
     Entry {
         name: C::NAME,
         description: C::DESCRIPTION,
@@ -823,6 +833,7 @@ pub fn entry<C: Command>() -> Entry {
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
         run: run::<C>,
+        replayed: replayed::<C>,
     }
 }
 
@@ -1553,10 +1564,11 @@ impl Executor {
         if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await? == Decision::AskHuman {
             return Err(needs_confirmation(entry, &call.payload));
         }
-        if let Some(first) = wiederholung(&mut tx, entry, call).await? {
-            return Ok(first);
-        }
+        let first = wiederholung(&mut tx, entry, call).await?;
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
+        if let Some(first) = first {
+            return (entry.replayed)(first, &mut ctx).await;
+        }
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
         let Ctx {
             mut tx,
@@ -1687,10 +1699,11 @@ impl Executor {
             if pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await? == Decision::AskHuman {
                 return Err(needs_confirmation(entry, &call.payload));
             }
-            if let Some(first) = wiederholung(&mut tx, entry, &call).await? {
-                return Ok(first);
-            }
+            let first = wiederholung(&mut tx, entry, &call).await?;
             let mut ctx = self.ctx(tx, &call, now, services, true);
+            if let Some(first) = first {
+                return (entry.replayed)(first, &mut ctx).await;
+            }
             let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
             let Ctx { tx, warnungen, .. } = ctx;
             tx.rollback().await?;

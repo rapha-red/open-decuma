@@ -1113,6 +1113,18 @@ pub struct VorgelegteZeile {
 }
 
 impl VorgelegteZeile {
+    /// A debit to one of these accounts (of employees) as bank_transaction.list shows it to a
+    /// member without "Sieht Lohn": amount, days and bank reference stay.
+    pub(crate) fn ohne_lohn(mut self, ibans: &std::collections::BTreeSet<String>) -> Self {
+        let iban = self.iban.as_deref().map(|i| i.replace(' ', "").to_uppercase());
+        if self.betrag < Betrag::ZERO && iban.is_some_and(|i| ibans.contains(&i)) {
+            self.name = Some("Lohnzahlung".into());
+            self.iban = None;
+            self.verwendungszweck = "Lohnzahlung".into();
+            self.ende_zu_ende_referenz = None;
+        }
+        self
+    }
     fn zeile(&self) -> Zeile {
         Zeile {
             buchungstag: self.buchungstag.unwrap_or_default(),
@@ -1583,6 +1595,9 @@ impl Command for BankdateiImportieren {
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiImport;
     type Output = Import;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: DateiImport, ctx: &mut Ctx) -> Result<Import, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
@@ -1714,6 +1729,9 @@ impl Command for BankumsaetzeEinliefern {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = Lieferung;
     type Output = Import;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: Lieferung, ctx: &mut Ctx) -> Result<Import, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
@@ -1893,6 +1911,9 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = BuchungstagFestlegung;
     type Output = VorgelegtEntschieden;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: BuchungstagFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "buchungstag_fehlt").await?;
@@ -1954,6 +1975,9 @@ impl Command for BankimportAnfangsdatumFestlegen {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AnfangsdatumFestlegung;
     type Output = VorgelegtEntschieden;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: AnfangsdatumFestlegung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "anfangsdatum_fehlt").await?;
@@ -2099,6 +2123,9 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = VorgelegtEntscheidung;
     type Output = VorgelegtEntschieden;
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
     async fn handle(p: VorgelegtEntscheidung, ctx: &mut Ctx) -> Result<VorgelegtEntschieden, Error> {
         mit_betrieb(ctx).await?;
         let (vorgang, b) = import_rueckfrage(ctx, p.rueckfrage_id, "bankumsaetze_vorgelegt").await?;

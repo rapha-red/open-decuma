@@ -2905,6 +2905,19 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    // An API-Schlüssel of that member acts within the member's rights.
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ohne, PASSWORT)
+        .await
+        .unwrap();
+    let k = i
+        .ok(
+            &ohne,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "administration"] }),
+        )
+        .await;
+    let schluessel = k["token"].as_str().unwrap().to_string();
     // What is payroll, read from the database itself: ids of the Buchungen (runs, payments, their
     // Stornos and Korrekturen, transitively) and of the Eigenbelege of the runs, and the names of
     // the persons employed. The seed holds a payment taken back, one recorded against a bank line
@@ -2944,11 +2957,22 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // An open Rückfrage on the case of a payroll line.
+    let frage: String = sqlx::query_scalar(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         select mandant_id, gen_random_uuid(), vorgang_id, 'bankumsatz_ohne_beleg', '[\"beleg_folgt\", \"kein_beleg\"]', 'offen', now()
+         from bankumsatz_vorgang where vorgang_id = $1::uuid returning id::text",
+    )
+    .bind(&fall)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let laeufe: Vec<String> = sqlx::query_scalar("select lohnzahlung::text from lohnlauf")
         .fetch_all(&pool)
         .await
         .unwrap();
     let mut geheim = ids;
+    geheim.push(frage.clone());
     // The names of the persons and the text of a run's Buchung ("Löhne und Gehälter" alone is
     // also the name of a Konto, which the reports show).
     geheim.extend(["Martin Muster", "Anna Beispiel", "Löhne und Gehälter 2026"].map(String::from));
@@ -3012,6 +3036,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("tax_payment.outlook", jahr.clone(), Clean),
         ("obligation.calendar", jahr.clone(), Clean),
         ("filing.list", liste.clone(), Clean),
+        ("filing.get", json!({ "meldung": "ustva-2026-12" }), Rows),
         ("mandant.readiness", json!({}), Clean),
         ("business_partner.list", liste.clone(), Clean),
         ("incoming_invoice.list", liste.clone(), Clean),
@@ -3031,6 +3056,17 @@ async fn payroll_rows_only_with_sieht_lohn() {
             Write,
         ),
         ("beleg.assign", json!({ "beleg_id": lohn_beleg }), Write),
+        (
+            "bank_transaction.clarify",
+            json!({ "bank_transaction_id": offen, "answer": "beleg_folgt" }),
+            Write,
+        ),
+        (
+            "question.answer",
+            json!({ "question_id": frage, "answer": "kein_beleg" }),
+            Write,
+        ),
+        ("question.withdraw", json!({ "question_id": frage }), Write),
     ];
     // Every case is checked; the failures are listed together.
     let mut fehler: Vec<String> = vec![];
@@ -3048,15 +3084,23 @@ async fn payroll_rows_only_with_sieht_lohn() {
             }
         };
         if *e == Write {
-            let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
-            pruefe(
-                (so, vo["code"].as_str()) == (404, Some("not_found")),
-                format!("not_found for the member, got {so} {vo}"),
-            );
+            for wer in [&ohne, &schluessel] {
+                let (so, vo) = i.post(&path, Some(wer), Some(&m), p.clone()).await;
+                pruefe(
+                    (so, vo["code"].as_str()) == (404, Some("not_found")),
+                    format!("not_found for the member and their key, got {so} {vo}"),
+                );
+            }
             continue;
         }
         let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
         let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+        // The key reads what its member reads (a notification is a person's).
+        let (sk, vk) = i.post(&path, Some(&schluessel), Some(&m), p.clone()).await;
+        pruefe(
+            (sk == so || *name == "notification.list") && leak(&vk).is_none(),
+            format!("the key of the member: {sk} {:?}", leak(&vk)),
+        );
         match e {
             Refused => {
                 pruefe(
@@ -3082,6 +3126,43 @@ async fn payroll_rows_only_with_sieht_lohn() {
         );
     }
     assert!(fehler.is_empty(), "{}", fehler.join("\n"));
+    // A bank document linked to a payroll payment carries no amount of it in the search.
+    let bank: i64 = sqlx::query_scalar(
+        "select y.nummer from beleg y join buchung_beleg x on x.beleg_id = y.id
+         join lohn_zahlung z on z.buchung_id = x.buchung_id
+         where exists (select 1 from bankumsatz u where u.beleg_id = y.id) limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+        let p = json!({ "text": bank.to_string(), "kind": "beleg" });
+        let (_, r) = i.q(wer, &m, "search", p).await;
+        assert_eq!(r["groups"][0]["hits"][0]["amount"].is_string(), sieht, "{r}");
+    }
+    // A Beleg filed with a payroll Buchung carries no booked amount of it in the list.
+    let zettel: String = sqlx::query_scalar(
+        "with b as (
+           insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
+           select mandant_id, gen_random_uuid(), 9001, sha256('zettel'), '{}', '{}', now() from lohnlauf limit 1 returning mandant_id, id)
+         insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+         select b.mandant_id, (select z.buchung_id from lohn_zahlung z
+             where not exists (select 1 from buchung s where s.storno_von = z.buchung_id) limit 1), b.id, now()
+         from b returning beleg_id::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (_, v) = i.q(wer, &m, "beleg.list", liste.clone()).await;
+        let z = v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["beleg_id"] == zettel.as_str())
+            .unwrap();
+        assert_eq!(z["amount_posted"].is_string(), sieht, "{z}");
+    }
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
         let (i, m) = (&i, m.clone());
@@ -3419,5 +3500,402 @@ async fn payroll_filter_cost() {
         median(schreiben),
         status.iter().collect::<std::collections::BTreeSet<_>>()
     );
+    i.ende().await;
+}
+
+/// "Sieht Lohn" in what Commands answer and do: the outputs of the Regeln (also a repeated request
+/// under the same idempotency key, and the history of them) show no payroll template, a test run
+/// and the history of a Regel no payroll row, and a Regel or a collective Abgleich acts on payroll
+/// only for who sees it.
+#[tokio::test]
+async fn payroll_in_command_outputs_only_with_sieht_lohn() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let (mit, mit_zugriff) = i.mitglied(&t, &m, "mit.lohn@example.org", true).await;
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    let lohn_buchung: String = sqlx::query_scalar("select unnest(buchungen)::text from lohnlauf limit 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let vorlage = |command: &str, payload: Value| {
+        json!({ "rule": { "name": command, "kind": "automatisierung", "trigger": "buchung.posted",
+            "action": { "command": command, "payload": payload } } })
+    };
+    // A payroll Command, and another Command that names a payroll row.
+    let lohn = vorlage(
+        "payroll_run.finalize",
+        json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
+    );
+    let nennt = vorlage("buchung.storno", json!({ "buchung_id": lohn_buchung }));
+    for regel in [&lohn, &nennt] {
+        let id = i.ok(&t, &m, "rule.create", regel.clone()).await["rule_id"].clone();
+        let p = json!({ "rule_id": id });
+        let (_, g) = i.q(&ohne, &m, "rule.get", p.clone()).await;
+        assert!(g["action"]["payload"].is_null(), "rule.get: {g}");
+        let (_, l) = i.q(&ohne, &m, "rule.list", json!({})).await;
+        let z = l["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["rule_id"] == id)
+            .unwrap();
+        assert!(z["action"]["payload"].is_null(), "rule.list: {z}");
+        let v = i.ok(&ohne, &m, "rule.pause", p.clone()).await;
+        assert!(v["action"]["payload"].is_null(), "rule.pause: {v}");
+        let (_, v) = i.q(&t, &m, "rule.get", p.clone()).await;
+        assert!(v["action"]["payload"].is_object(), "the Inhaber reads it: {v}");
+        // The history of the Command that created it.
+        let seq: i64 =
+            sqlx::query_scalar("select seq from command_log where command = 'rule.create' and result->>'rule_id' = $1")
+                .bind(id.as_str().unwrap())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let (_, h) = i.q(&t, &m, "history.get", json!({ "seq": seq })).await;
+        assert!(h["payload"]["rule"]["action"]["payload"].is_object(), "{h}");
+        let (_, h) = i.q(&ohne, &m, "history.get", json!({ "seq": seq })).await;
+        assert!(
+            !h["payload"]["rule"]["action"]["payload"].is_object() && !h["result"]["action"]["payload"].is_object(),
+            "history.get: {h}"
+        );
+    }
+    // A repeated request is answered within the rights as they are now.
+    let id = i.ok(&t, &m, "rule.create", lohn.clone()).await["rule_id"].clone();
+    let wiederholt = |name: &'static str| {
+        let (i, m, mit, id) = (&i, &m, &mit, &id);
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/commands/{name}", i.url))
+                .bearer_auth(mit)
+                .header("decuma-mandant", m)
+                .header("idempotency-key", name)
+                .json(&json!({ "payload": { "rule_id": id } }))
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let rechte = |lohn: bool| json!({ "access_id": mit_zugriff, "permissions": { "verwalten": true, "lohn": lohn } });
+    for name in ["rule.activate", "rule.pause"] {
+        let (s, v) = wiederholt(name).await;
+        assert!(s == 200 && v["action"]["payload"].is_object(), "{name}: {s} {v}");
+    }
+    i.ok(&t, &m, "access.set_permissions", rechte(false)).await;
+    let (s, v) = wiederholt("rule.pause").await;
+    assert!(
+        s == 200 && v["action"]["payload"].is_null(),
+        "rule.pause repeated: {s} {v}"
+    );
+    let (s, v) = wiederholt("rule.activate").await;
+    assert!(
+        s != 200 || v["action"]["payload"].is_null(),
+        "rule.activate repeated: {s} {v}"
+    );
+    // A test run over Events of the books, and what a Regel did.
+    let probe = vorlage("buchung.storno", json!({ "buchung_id": "{{buchung_id}}" }));
+    let lohn_ids: Vec<String> = sqlx::query_scalar(
+        "select unnest(buchungen)::text from lohnlauf union select buchung_id::text from lohn_zahlung",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (s, v) = i.q(wer, &m, "rule.test", probe.clone()).await;
+        assert_eq!(s, 200, "{v}");
+        let text = v.to_string();
+        assert_eq!(
+            lohn_ids.iter().any(|x| text.contains(x.as_str())),
+            sieht,
+            "rule.test: {v}"
+        );
+    }
+    sqlx::query(
+        "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message)
+         values (gen_random_uuid(), $1::uuid, now(), $2, 'payroll_run.finalize', '{}', 'conflict', 'Anna Beispiel')",
+    )
+    .bind(&m)
+    .bind(json!({ "kind": "regel", "id": id }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (_, v) = i.q(wer, &m, "rule.history", json!({ "rule_id": id })).await;
+        assert_eq!(v.to_string().contains("Anna Beispiel"), sieht, "rule.history: {v}");
+    }
+    // Applying a payroll Regel again is for who could run its Command.
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": id })).await;
+    let erneut = json!({ "rule_id": id, "rollback_id": lohn_buchung });
+    let (s, v) = i.cmd(&t, &m, "rule.apply_again", erneut.clone()).await;
+    assert_eq!(
+        (s, v["code"].as_str()),
+        (404, Some("not_found")),
+        "no such Rücknahme: {v}"
+    );
+    let erneut = json!({ "rule_id": id, "rollback_id": decuma_core::Uuid::new_v4() });
+    let (s, v) = i.cmd(&ohne, &m, "rule.apply_again", erneut).await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    // The collective Abgleich links a payroll payment only for who sees payroll.
+    let n = sqlx::query(
+        "insert into bankumsatz (mandant_id, id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta,
+             betrag, name, iban, verwendungszweck, bankreferenz, kennung)
+         select u.mandant_id, gen_random_uuid(), u.bankkonto_id, u.einlieferung_id, u.beleg_id, 99, z.datum, z.datum,
+             -z.betrag, u.name, u.iban, 'Lohn November', 'BANKREF-X', sha256('x')
+         from bankumsatz u, lohn_zahlung z
+         where u.name = 'Anna Beispiel' and z.monat = '2026-11-01' and z.schluessel like 'nettolohn-%'
+           and z.betrag = (select -x.betrag from bankumsatz x where x.betrag < -1000 limit 1) limit 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(n, 1);
+    let v = i.ok(&ohne, &m, "bank_transaction.assign_matching", json!({})).await;
+    assert_eq!(v["count"], 0, "{v}");
+    let v = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
+    assert_eq!(v["count"], 1, "{v}");
+    // Resuming what a reason paused: without the right the payroll Regeln stay paused, with a warning.
+    let andere = vorlage("webhook.send", json!({}));
+    let andere = i.ok(&t, &m, "rule.create", andere).await["rule_id"].clone();
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": andere })).await;
+    let grund = json!({ "reason": "downgrade" });
+    i.ok(&t, &m, "automation.pause", grund.clone()).await;
+    let aktiv = || async {
+        let v: Vec<bool> =
+            sqlx::query_scalar("select aktiv from regel where id::text = any($1) order by (id::text = $2) desc")
+                .bind([id.as_str().unwrap().to_string(), andere.as_str().unwrap().to_string()].to_vec())
+                .bind(id.as_str().unwrap())
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        (v[0], v[1])
+    };
+    assert_eq!(aktiv().await, (false, false));
+    let v = i.ok(&ohne, &m, "automation.resume", grund.clone()).await;
+    assert!(codes(&v).contains(&"payroll_rules_stay_paused".to_string()), "{v}");
+    assert!(!v["posten"].to_string().contains(id.as_str().unwrap()), "{v}");
+    assert_eq!(aktiv().await, (false, true));
+    i.ok(&t, &m, "automation.resume", grund).await;
+    assert_eq!(aktiv().await, (true, true));
+    // The lines an import held back: a debit to the stored account of an employee is neutral, as
+    // the same line is once it is a Bankumsatz; every other line stays as imported.
+    let fall: String = sqlx::query_scalar(
+        "with v as (
+           insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+           select $1::uuid, gen_random_uuid(), (select id from betrieb limit 1), 'rueckfrage', now(), '{}', now() returning id)
+         insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select $1::uuid, gen_random_uuid(), v.id, 'bankumsaetze_vorgelegt', '[]', 'offen', now(), jsonb_build_object('zeilen', jsonb_build_array(
+           jsonb_build_object('nr', 1, 'position', 1, 'amount', '-3059.68', 'name', 'Anna Beispiel', 'remittance_info', 'Entgelt Anna Beispiel',
+             'iban', (select b.iban from arbeitnehmer_bankverbindung b join arbeitnehmer a on a.id = b.arbeitnehmer_id
+                      where a.name = 'Anna Beispiel' and b.iban is not null limit 1)),
+           jsonb_build_object('nr', 2, 'position', 2, 'amount', '-20.00', 'name', 'Papier Muster KG', 'remittance_info', 'Papier',
+             'iban', 'DE00000000000000000001'))) from v returning vorgang_id::text", // leakguard: allow (synthetic)
+    )
+    .bind(&m)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (s, v) = i.q(wer, &m, "case.get", json!({ "case_id": fall })).await;
+        assert_eq!(s, 200, "{v}");
+        assert_eq!(v.to_string().contains("Anna Beispiel"), sieht, "case.get: {v}");
+        let text = v.to_string();
+        assert!(text.contains("3059.68") && text.contains("Papier Muster KG"), "{v}");
+    }
+    // The Rücknahme of a Regel that booked payroll: its preview is refused without the right, the
+    // list of Rücknahmen shows the rest. The entries of the log as a Regel's run leaves them.
+    let eintrag = |command: &'static str, actor: Value, payload: Value, result: Value| {
+        let (pool, m) = (&pool, &m);
+        async move {
+            let seq: i64 = sqlx::query_scalar(
+                "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
+                 select mandant_id, seq + 1, at, $2, $3, $4, $5, hash, sha256('x')
+                 from command_log where mandant_id = $1::uuid order by seq desc limit 1 returning seq",
+            )
+            .bind(m)
+            .bind(actor)
+            .bind(command)
+            .bind(payload)
+            .bind(result)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            seq
+        }
+    };
+    let seq = eintrag(
+        "buchung.record",
+        json!({ "kind": "regel", "id": andere }),
+        json!({}),
+        json!({ "buchung_id": lohn_buchung }),
+    )
+    .await;
+    sqlx::query(
+        "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select mandant_id, seq + 1, gen_random_uuid(), 'buchung.posted', jsonb_build_object('buchung_id', $2::text), at, $3
+         from event where mandant_id = $1::uuid order by seq desc limit 1",
+    )
+    .bind(&m)
+    .bind(&lohn_buchung)
+    .bind(seq)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let frei: String = sqlx::query_scalar("select id::text from buchung where text = 'Einzahlung Stammkapital'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    eintrag(
+        "rule.roll_back",
+        json!({ "kind": "human" }),
+        json!({ "rule_id": andere }),
+        json!({ "rollback_id": decuma_core::Uuid::new_v4(), "rationale": "x", "count": 0, "brutto": "0.00", "cases": [],
+            "uebersprungen": [{ "buchung_id": lohn_buchung, "reason": "folgeregel" }, { "buchung_id": frei, "reason": "folgeregel" }] }),
+    )
+    .await;
+    let p = json!({ "rule_id": andere });
+    let (s, v) = i.q(&t, &m, "rule.rollback_preview", p.clone()).await;
+    assert!(s == 200 && v.to_string().contains(&lohn_buchung), "{s} {v}");
+    let (s, v) = i.q(&ohne, &m, "rule.rollback_preview", p.clone()).await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (_, v) = i.q(wer, &m, "rule.rollbacks", p.clone()).await;
+        assert_eq!(v.to_string().contains(&lohn_buchung), sieht, "rule.rollbacks: {v}");
+        assert!(v.to_string().contains(&frei), "{v}");
+        // Sums that count payroll Buchungen are absent as well.
+        assert_eq!(v[0]["count"].is_null(), !sieht, "{v}");
+        assert_eq!(v[0]["brutto"].is_null(), !sieht, "{v}");
+    }
+    // Applying again: the cases of payroll only for who sees it, the others for both.
+    let lohn_fall: String = sqlx::query_scalar(
+        "select b.vorgang_id::text from bankumsatz_vorgang b join vorgang v on v.id = b.vorgang_id where v.zustand = 'rueckfrage' limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let rollback = decuma_core::Uuid::new_v4();
+    eintrag(
+        "rule.roll_back",
+        json!({ "kind": "human" }),
+        json!({ "rule_id": andere }),
+        json!({ "rollback_id": rollback, "rationale": "x", "count": 2, "brutto": "0.00", "uebersprungen": [],
+            "cases": [lohn_fall, fall] }),
+    )
+    .await;
+    for (wer, sieht) in [(&ohne, false), (&t, true)] {
+        let v = i
+            .ok(
+                wer,
+                &m,
+                "rule.apply_again",
+                json!({ "rule_id": andere, "rollback_id": rollback }),
+            )
+            .await;
+        let text = v.to_string();
+        assert!(text.contains(&fall), "{v}");
+        assert_eq!(text.contains(&lohn_fall), sieht, "rule.apply_again: {v}");
+    }
+    // A Rücknahme of payroll without the right: refused, and nothing is reversed.
+    i.ok(&t, &m, "rule.pause", json!({ "rule_id": andere })).await;
+    let (_, v) = i.q(&t, &m, "rule.rollback_preview", p.clone()).await;
+    let stornos = || async {
+        sqlx::query_scalar::<_, i64>("select count(*) from buchung where storno_von is not null")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let vorher = stornos().await;
+    let mut zurueck = p.clone();
+    zurueck["preview_hash"] = v["preview_hash"].clone();
+    zurueck["rationale"] = json!("Synthetisch");
+    let (s, v) = i.cmd(&ohne, &m, "rule.roll_back", zurueck).await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    assert_eq!(stornos().await, vorher);
+    // A repeated Rücknahme is answered within the rights as they are now.
+    let konto: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'mit.lohn@example.org'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let einmal = json!({ "rule_id": andere, "preview_hash": "x", "rationale": "y" });
+    sqlx::query(
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, idempotency_key, prev_hash, hash)
+         select mandant_id, seq + 1, at, $2, 'rule.roll_back', $3, $4, 'einmal', hash, sha256('x')
+         from command_log where mandant_id = $1::uuid order by seq desc limit 1",
+    )
+    .bind(&m)
+    .bind(json!({ "kind": "human", "account_id": konto }))
+    .bind(&einmal)
+    .bind(json!({ "rollback_id": decuma_core::Uuid::new_v4(), "count": 1, "brutto": "9.00",
+        "stornos": [{ "buchung_id": lohn_buchung, "storno_id": frei }] }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/rule.roll_back", i.url))
+        .bearer_auth(&mit)
+        .header("decuma-mandant", &m)
+        .header("idempotency-key", "einmal")
+        .json(&json!({ "payload": einmal }))
+        .send()
+        .await
+        .unwrap();
+    let (s, v) = (r.status().as_u16(), r.json::<Value>().await.unwrap());
+    assert!(s == 200 && !v.to_string().contains(&lohn_buchung), "{s} {v}");
+    assert!(v["count"].is_null() && v["brutto"].is_null(), "{v}");
+    // A Meldung with an unresolved bank line of payroll: who may give the Freigabe but not see
+    // payroll reads that a person who sees it settles the line or gives the Freigabe.
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &mit, PASSWORT)
+        .await
+        .unwrap();
+    i.ok(
+        &t,
+        &m,
+        "access.set_permissions",
+        json!({ "access_id": mit_zugriff, "permissions": { "verwalten": true, "release": true, "lohn": false } }),
+    )
+    .await;
+    let (s, v) = i.q(&mit, &m, "filing.get", json!({ "meldung": "ustva-2026-12" })).await;
+    assert_eq!(s, 200, "{v}");
+    let offen = v["open_bank_transactions"].as_array().unwrap();
+    assert!(
+        offen
+            .iter()
+            .any(|b| b["bank_transaction_id"].is_null() && b["zeile"].as_str().unwrap().starts_with("Lohnzahlung")),
+        "{v}"
+    );
+    assert_eq!(v["release_missing"]["code"], "bankumsaetze_lohn", "{v}");
+    let (s, v) = i
+        .cmd(
+            &mit,
+            &m,
+            "filing.release",
+            json!({ "meldung": "ustva-2026-12", "hash": v["stand_hash"], "werte": v["stand"]["werte"], "checked": true }),
+        )
+        .await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    assert!(v["detail"].as_str().unwrap().contains("Sieht Lohn"), "{v}");
+    assert!(!v.to_string().contains("Anna Beispiel"), "{v}");
     i.ende().await;
 }

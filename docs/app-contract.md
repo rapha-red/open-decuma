@@ -689,7 +689,7 @@ Payroll of a Betrieb month by month (issue #133, ADR 0040), backend first; scree
 
 ### Who sees payroll rows
 
-Without "Sieht Lohn" a team member (and an API-Schlüssel, Regel or webhook acting for one) reads no payroll row anywhere; the aggregates stay complete. Payroll rows are the Buchungen of a payroll run, the payroll payments, their Stornos and Korrekturen (transitively), the Eigenbelege of the runs, the bank lines linked to one of these Buchungen or debits to an account stored for an employee, now or earlier (compared without spaces and case; also before they are linked), and the case of such a bank line.
+Without "Sieht Lohn" a team member (and an API-Schlüssel, Regel or webhook acting for one) reads no payroll row anywhere; the aggregates stay complete. Payroll rows are the Buchungen of a payroll run, the payroll payments, their Stornos and Korrekturen (transitively), the Eigenbelege of the runs, the bank lines linked to one of these Buchungen or debits to an account stored for an employee, now or earlier (compared without spaces and case; also before they are linked), and the case of such a bank line with its Rückfragen.
 
 - Journal, `buchung.get`, `beleg.list`, `beleg.get`, `inbox.list`, `case.get`, `search`, `history.list`, `history.get`, `event.poll`: payroll rows are left out (`not_found` for one asked by id; `history.get` of a payroll Command's own entry is `not_allowed`). A history entry is left out as a whole when any id in its payload or result is a payroll row (a bank import with one salary line included).
 - `konto.ledger_sheet` and `report.liquidity`: one neutral line `Lohn <YYYY-MM>` per payroll month and kind with the sum, no person, text, Gegenkonto or Beleg; the account sheet dates it on the payment day of the month's run, the liquidity forecast on the earliest due day of the kind. Balances and the forecast stay those of the books.
@@ -697,6 +697,10 @@ Without "Sieht Lohn" a team member (and an API-Schlüssel, Regel or webhook acti
 - Reports (Salden, BWA, GuV, Bilanz, UStVA, Kontensummen) count every row.
 - `mandant.export`, `datev.export`, `check.export` and `beleg.export_zip` hold every row and need "Sieht Lohn".
 - A Command that names a payroll row by id (`buchung.storno`, `buchung.correct`, `bank_transaction.assign`, ...) answers `not_found`; so does switching on or changing a Regel whose action names one.
+- `rule.*`, `confirmation.list`, `history.get` and a repeated idempotency key show no payload of a payroll Regel (nor one that names a payroll row); `rule.test`, `rule.history` and `rule.rollbacks` leave payroll rows out; `rule.rollback_preview` and `rule.roll_back` of a selection with payroll are `not_allowed`; `rule.apply_again` of a payroll Regel is `not_allowed`, of any other Regel it leaves the payroll cases alone; `automation.resume` leaves payroll Regeln paused (warning `payroll_rules_stay_paused`); `bank_transaction.assign_matching` links no payroll row.
+- `filing.get` and `filing.list`: an unresolved bank line of payroll is neutral (`Lohnzahlung`, no id) and an open payroll case is not listed; it still keeps the Freigabe back (`release_missing` `bankumsaetze_lohn`, `filing.release` `not_allowed`): a person with "Sieht Lohn" settles it or gives the Freigabe.
+- `beleg.list`: the booked amount and the payment state come from the first Buchung that is no payroll.
+- The lines an import held back (`case.get`, `questions[].rows`): a debit to an account stored for an employee is neutral as in `bank_transaction.list`.
 - A Regel and a webhook act with the lesser rights of the person who created it and the one who changed it last; one without a known creator runs with a team member's standard rights (Verwalten; no "Sieht Lohn", no Freigabe). Only a change of a Regel's action or condition, or of a webhook's URL or event types, makes the editor a co-owner; a new name or description does not.
 ### Master data
 

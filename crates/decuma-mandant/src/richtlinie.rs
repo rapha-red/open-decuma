@@ -408,7 +408,8 @@ pub struct Lohnzeile {
 /// "Sieht Lohn". The one filter of every read and of every write by id of Buchungen, Belege and
 /// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
 /// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
-/// these Buchungen with the case of such a Bankumsatz. Aggregates (Salden, reports) count them all.
+/// these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case. Aggregates
+/// (Salden, reports) count them all.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     // Once per query (its transaction reads one state); a Command changes the books, so reads again.
     type Verborgen = std::collections::BTreeMap<Uuid, Lohnzeile>;
@@ -462,6 +463,8 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
            union all select beleg_id, monat, 'lauf' from lohnlauf
            union all select id, monat, 'bank' from u
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
+           union all select r.id, u.monat, 'bank' from rueckfrage r
+             join bankumsatz_vorgang v on v.vorgang_id = r.vorgang_id join u on u.id = v.umsatz_id
          )
          select a.id, a.monat, a.art,
                 coalesce((select max(r.lohnzahlung) from lohnlauf r where r.monat = a.monat), a.monat)
@@ -473,6 +476,22 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
         .into_iter()
         .map(|(id, monat, art, tag)| (id, Lohnzeile { monat, art, tag }))
         .collect())
+}
+
+/// The accounts stored for employees, now or earlier (without spaces, upper case), a debit to which
+/// is payroll; empty with "Sieht Lohn". For a bank line that is no Bankumsatz yet (held back by an
+/// import): the part of [`lohn_verborgen`] that can judge it already.
+pub async fn lohn_ibans_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeSet<String>, Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(Default::default());
+    }
+    Ok(sqlx::query_scalar::<_, String>(
+        "select distinct upper(replace(iban, ' ', '')) from arbeitnehmer_bankverbindung where iban is not null",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect())
 }
 
 fn uuids(v: &serde_json::Value, f: &mut impl FnMut(Uuid) -> bool) -> bool {
@@ -491,6 +510,60 @@ fn nennt_ids(v: &serde_json::Value) -> bool {
 /// Whether a payload, result or Event names (any id anywhere in it) a hidden payroll row.
 pub fn nennt(v: &serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) -> bool {
     !verborgen.is_empty() && uuids(v, &mut |i| verborgen.contains_key(&i))
+}
+
+/// Whether the payload of a Command a Regel, confirmation or log entry names is payroll: of a
+/// payroll Command, or naming a hidden payroll row.
+pub fn lohnvorlage(
+    command: &str,
+    payload: &serde_json::Value,
+    verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>,
+) -> bool {
+    ist_lohn(command) || nennt(payload, verborgen)
+}
+
+/// A stored payload or result without the payroll templates in it (`{command, payload}` anywhere,
+/// see [`lohnvorlage`]), unless the Actor of the context has "Sieht Lohn".
+pub async fn ohne_lohnvorlagen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<serde_json::Value, Error> {
+    fn leeren(v: &mut serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) {
+        match v {
+            serde_json::Value::Array(a) => a.iter_mut().for_each(|x| leeren(x, verborgen)),
+            serde_json::Value::Object(o) => {
+                if let (Some(c), Some(p)) = (o.get("command").and_then(|c| c.as_str()), o.get("payload"))
+                    && lohnvorlage(c, p, verborgen)
+                {
+                    o.insert("payload".into(), serde_json::Value::Null);
+                }
+                o.values_mut().for_each(|x| leeren(x, verborgen));
+            }
+            _ => {}
+        }
+    }
+    if !sieht_lohn(ctx).await? {
+        let verborgen = lohn_verborgen(ctx).await?;
+        leeren(&mut v, &verborgen);
+    }
+    Ok(v)
+}
+
+/// A stored result without the list entries that name a payroll row, unless the Actor of the
+/// context has "Sieht Lohn".
+pub async fn ohne_lohnzeilen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<serde_json::Value, Error> {
+    fn weg(v: &mut serde_json::Value, verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>) {
+        match v {
+            serde_json::Value::Array(a) => {
+                a.retain(|x| !nennt(x, verborgen));
+                a.iter_mut().for_each(|x| weg(x, verborgen));
+            }
+            serde_json::Value::Object(o) => o.values_mut().for_each(|x| weg(x, verborgen)),
+            _ => {}
+        }
+    }
+    let verborgen = lohn_verborgen(ctx).await?;
+    if !verborgen.is_empty() {
+        weg(&mut v, &verborgen);
+    }
+    Ok(v)
 }
 
 /// For a team member without "Sieht Lohn": a payload naming a hidden payroll row (any id in it)
