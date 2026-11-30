@@ -1001,12 +1001,13 @@ async fn a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
     i.ende().await;
 }
 
-/// Statements and rows read, as sqlx logs them, of what names a bank table; every other line is left out.
+/// Statements that read Bankumsätze, and the rows they returned, as sqlx logs them. Left out: what
+/// payment.record reads of the payments of its Posten beside the warning.
 fn bank_reads(log: &std::sync::Mutex<Vec<u8>>) -> (usize, usize) {
     let text = String::from_utf8(std::mem::take(&mut *log.lock().unwrap())).unwrap();
     let rows: Vec<usize> = text
         .lines()
-        .filter(|l| l.contains("sqlx::query") && (l.contains("bankumsatz") || l.contains("bankkonto")))
+        .filter(|l| l.contains("sqlx::query") && (l.contains("from bankumsatz") || l.contains("join bankumsatz")))
         .filter_map(|l| {
             l.split("rows_returned=")
                 .nth(1)?
@@ -1037,6 +1038,9 @@ async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
     }
     let log = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
     let l = log.clone();
+    // With one subscriber alive, tracing asks the thread that meets a callsite first, which may be
+    // another test's without one; a second subscriber makes it ask them all.
+    let _other = tracing::Dispatch::new(tracing_subscriber::fmt().with_max_level(tracing::Level::DEBUG).finish());
     let _log = tracing::subscriber::set_default(
         tracing_subscriber::fmt()
             .with_max_level(tracing::Level::DEBUG)

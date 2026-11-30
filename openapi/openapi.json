@@ -7568,7 +7568,7 @@
           },
           "empfaenger": {
             "default": null,
-            "description": "Invoice datum: the recipient's name.",
+            "description": "The recipient's name.",
             "type": [
               "string",
               "null"
@@ -7583,7 +7583,7 @@
           },
           "issuer_postal_address": {
             "default": null,
-            "description": "Invoice datum: full address of the issuer.",
+            "description": "Full address of the issuer.",
             "type": [
               "string",
               "null"
@@ -7591,7 +7591,7 @@
           },
           "issuer_steuernummer": {
             "default": null,
-            "description": "Invoice datum: the issuer's Steuernummer.",
+            "description": "The issuer's Steuernummer.",
             "type": [
               "string",
               "null"
@@ -7599,7 +7599,7 @@
           },
           "issuer_ust_idnr": {
             "default": null,
-            "description": "Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a\nwarning, never a refusal.",
+            "description": "The issuer's USt-IdNr.; one without the format of its member state is a warning, never a refusal.",
             "type": [
               "string",
               "null"
@@ -7607,7 +7607,7 @@
           },
           "leistung": {
             "default": null,
-            "description": "Invoice datum: quantity and kind of the goods, or extent and kind of the service.",
+            "description": "Quantity and kind of the goods, or extent and kind of the service.",
             "type": [
               "string",
               "null"
@@ -7644,7 +7644,7 @@
           },
           "rechnung_erhalten_am": {
             "default": null,
-            "description": "Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and\nEingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the\ncapture, not in the Belegdaten record.",
+            "description": "Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and\nEingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).",
             "format": "date",
             "type": [
               "string",
@@ -7660,14 +7660,14 @@
           },
           "recipient_postal_address": {
             "default": null,
-            "description": "Invoice datum: the recipient's address.",
+            "description": "The recipient's address.",
             "type": [
               "string",
               "null"
             ]
           },
           "recipient_ust_idnr": {
-            "description": "Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared\nwith the Mandant's own when the name differs.",
+            "description": "The number printed as the recipient's (USt-IdNr. or Steuernummer).",
             "type": [
               "string",
               "null"
@@ -14859,7 +14859,7 @@
           },
           "wait_for_amendment": {
             "default": false,
-            "description": "The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked\nwithout Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked \"wartet auf\nberichtigte Rechnung\" until incoming_invoice.receive_amendment.",
+            "description": "The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross\nas the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.",
             "type": "boolean"
           }
         },
@@ -35393,7 +35393,7 @@
           },
           "latest_confirmed": {
             "default": false,
-            "description": "The day itself is not known and several periods of one year are possible: the period of\nthis latest day is confirmed.",
+            "description": "Several periods of one year are possible: confirms the period of this day.",
             "type": "boolean"
           },
           "on": {
@@ -41884,7 +41884,7 @@
             "type": "string"
           },
           "next_command": {
-            "description": "A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify\nwith this id as bank_transaction_id).",
+            "description": "A Bankumsatz waiting for its Rückfrage: the Command that answers it. bank_transaction.clarify\ntakes this id as bank_transaction_id, the others the question_id of its bank_transaction.list row.",
             "type": [
               "string",
               "null"
@@ -42648,7 +42648,7 @@
                 "type": "null"
               }
             ],
-            "description": "The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its\nanswer codes."
+            "description": "The open Rückfrage (state rueckfrage), the oldest of several: its `command` answers it with one\nof its answer codes."
           },
           "remittance_info": {
             "type": "string"
@@ -44729,7 +44729,7 @@
                 "type": "null"
               }
             ],
-            "description": "The open Rückfrage: its id, answer codes and the Command that answers it."
+            "description": "The open Rückfrage, the oldest of several: its id, answer codes and the Command that answers it."
           },
           "question_open": {
             "type": "boolean"
@@ -46782,7 +46782,7 @@
           },
           "steuer": {
             "default": null,
-            "description": "The tax amount as the invoice shows it. Above the small-amount limit the check of the\ninvoice reads it as \"the invoice shows the tax amount\": give it when the invoice does. When\nabsent it is computed per line to the cent, and that check warns.",
+            "description": "The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with\na warning above the small-amount limit (the invoice shows no tax amount).",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
