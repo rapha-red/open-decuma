@@ -330,21 +330,21 @@ test('E-Mail für Belege: Adresse auf der Karte mit Kopieren, die Nachrichten de
   await keinQuerscrollen(page)
 })
 
-test('Benachrichtigungen: ein Anlass aus bleibt aus; Push nur mit dem Schalter der Installation', async ({ page }) => {
+test('Benachrichtigungen: E-Mail je Anlass, ohne Wahl aus; Push nur mit dem Schalter der Installation', async ({ page }) => {
   await konto(page, { mandant: 'Glocke Muster GmbH' })
   await page.goto('/#/konto/du/benachrichtigungen')
   const sheet = page.getByRole('dialog', { name: 'Benachrichtigungen' })
-  await expect(sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' })).toBeChecked()
+  await expect(sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' })).not.toBeChecked()
   // web_push is off in this installation: no push column, no permission step.
   await expect(sheet.getByText('Push auf diesem Gerät')).toHaveCount(0)
   await a11y(page)
-  await sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' }).uncheck()
+  await sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' }).check()
   await sheet.getByLabel(/Erinnern, wenn eine Frist/).fill('10')
   await sheet.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.locator('.toast')).toContainText('Gespeichert.')
   await page.goto('/#/konto/du/benachrichtigungen')
   await page.reload()
-  await expect(sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' })).not.toBeChecked()
+  await expect(sheet.getByRole('switch', { name: 'Rückfrage: E-Mail' })).toBeChecked()
   await expect(sheet.getByLabel(/Erinnern, wenn eine Frist/)).toHaveValue('10')
   await page.goto('/#/benachrichtigungen')
   await expect(page.getByRole('heading', { name: 'Nichts Neues' })).toBeVisible()
