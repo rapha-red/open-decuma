@@ -38,6 +38,22 @@ pub struct Stammdaten<'a> {
     pub steuernummer: &'a str,
     /// GMBH or UG.
     pub rechtsform: &'a str,
+    /// The W-IdNr. with its Unterscheidungsmerkmal (17 characters), if recorded.
+    pub w_idnr: Option<&'a str>,
+    /// The kind of the business, if recorded.
+    pub art_des_unternehmens: Option<&'a str>,
+    /// The Wirtschaftsjahr before, if there was one.
+    pub vorjahr: Option<(NaiveDate, NaiveDate)>,
+}
+
+/// "Musterstraße 1" as street and house number; a line whose last word is no number stays the street
+/// (Leitfaden B.14.3.1.16; the same split as the Fragebogen).
+pub fn strasse_und_nummer(s: &str) -> (&str, Option<&str>) {
+    let s = s.trim();
+    match s.rsplit_once(' ') {
+        Some((str_, nr)) if nr.starts_with(|c: char| c.is_ascii_digit()) => (str_.trim(), Some(nr)),
+        _ => (s, None),
+    }
 }
 
 /// The kind of balance sheet (GCD Bilanzart).
@@ -260,13 +276,25 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
     wert(w, "genInfo.report.period.fiscalYearBegin", &i.beginn.to_string());
     wert(w, "genInfo.report.period.fiscalYearEnd", &i.ende.to_string());
     wert(w, "genInfo.report.period.balSheetClosingDate", &i.stichtag.to_string());
-    // No value of the previous year is reported.
-    for n in [
-        "genInfo.report.period.fiscalPreviousYearBegin",
-        "genInfo.report.period.fiscalPreviousYearEnd",
-        "genInfo.report.period.balSheetClosingDatePreviousYear",
+    // Master data the product holds have a value, what is missing is NIL (Leitfaden B.14.2.3; kb
+    // jahresabschluss/e-bilanz-xbrl-instanz.md, "Werte statt NIL bei Stammdaten"); never for the first
+    // Wirtschaftsjahr or an Eröffnungsbilanz (ERiC 170405006 to 170405010).
+    let oder = |w: &mut String, n: &str, v: Option<&str>| match v.filter(|v| !v.trim().is_empty()) {
+        Some(v) => wert(w, n, v),
+        None => {
+            let _ = writeln!(w, "  {}", nil(n));
+        }
+    };
+    let vorjahr = st
+        .vorjahr
+        .filter(|v| !eb && v.0 <= v.1 && v.1 < i.beginn)
+        .map(|v| (v.0.to_string(), v.1.to_string()));
+    for (n, v) in [
+        ("fiscalPreviousYearBegin", vorjahr.as_ref().map(|v| v.0.as_str())),
+        ("fiscalPreviousYearEnd", vorjahr.as_ref().map(|v| v.1.as_str())),
+        ("balSheetClosingDatePreviousYear", vorjahr.as_ref().map(|v| v.1.as_str())),
     ] {
-        let _ = writeln!(w, "  {}", nil(n));
+        oder(w, &format!("genInfo.report.period.{n}"), v);
     }
     wert(w, "genInfo.company.id.name", st.name);
     wahl(
@@ -279,16 +307,24 @@ pub fn instanz(i: &Instanz) -> Result<String, Vec<String>> {
         r#"  <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="{D}">{}</de-gcd:genInfo.company.id.idNo.type.companyId.ST13>{}</de-gcd:genInfo.company.id.idNo>"#,
         st.steuernummer,
         ["STID", "STWID", "BF4"]
-            .map(|k| nil(&format!("genInfo.company.id.idNo.type.companyId.{k}")))
+            .map(|k| {
+                let n = format!("genInfo.company.id.idNo.type.companyId.{k}");
+                match st.w_idnr.filter(|_| k == "STWID") {
+                    Some(v) => format!(r#"<de-gcd:{n} contextRef="{D}">{}</de-gcd:{n}>"#, esc(v)),
+                    None => nil(&n),
+                }
+            })
             .concat()
     );
-    wert(w, "genInfo.company.id.location.street", st.strasse);
-    let _ = writeln!(w, "  {}", nil("genInfo.company.id.location.houseNo"));
+    let (strasse, nummer) = strasse_und_nummer(st.strasse);
+    wert(w, "genInfo.company.id.location.street", strasse);
+    oder(w, "genInfo.company.id.location.houseNo", nummer);
     wert(w, "genInfo.company.id.location.zipCode", st.plz);
     wert(w, "genInfo.company.id.location.city", st.ort);
-    let _ = writeln!(w, "  {}", nil("genInfo.company.id.location.country"));
+    // ponytail: the recorded address has no country, a Mandant sits in Germany; a field when one does not.
+    wert(w, "genInfo.company.id.location.country", "Deutschland");
     wahl(w, "genInfo.company.id.incomeClassification", &["trade"]);
-    let _ = writeln!(w, "  {}", nil("genInfo.company.id.business"));
+    oder(w, "genInfo.company.id.business", st.art_des_unternehmens);
     for (n, kind) in [
         (
             "entityWithTaxablePurposeBusiness",

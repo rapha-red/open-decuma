@@ -678,6 +678,25 @@ pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
         "Es gilt der gedruckte Betrag: Buche die Rechnung mit den gedruckten Beträgen und fordere beim Aussteller eine berichtigte Rechnung an (§ 31 Abs. 5 UStDV).",
     ),
 ];
+/// Opens a question with choices that only a person answers; nothing is booked by the answer.
+pub async fn ask(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    (en, de): (&str, &str),
+    answers: &[(&str, &str, &str)],
+) -> Result<(), Error> {
+    let c: Vec<Choice> = answers
+        .iter()
+        .map(|(code, en, de)| choice(code, en, de, vec![]))
+        .collect();
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!(en);
+    bezug["frage_de"] = json!(de);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
 /// The marker of the question on a handwritten amount in its `bezug`.
 pub const HANDWRITTEN: &str = "handwritten_amount";
 

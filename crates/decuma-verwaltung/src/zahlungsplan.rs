@@ -23,7 +23,8 @@ pub struct Zeile {
     /// The year the payment belongs to (of the Bescheid, the period, the Vorauszahlungen).
     #[serde(rename = "year")]
     pub jahr: i32,
-    /// meldung, sondervorauszahlung, vorauszahlung or bescheid.
+    /// meldung, sondervorauszahlung, vorauszahlung, bescheid, or bank (a payment of or to the Finanzamt
+    /// for a Voranmeldung not recorded here; a refund is negative).
     #[serde(rename = "kind")]
     pub art: String,
     #[serde(rename = "name")]
@@ -489,6 +490,62 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         ));
     }
 
+    // A payment of or to the Finanzamt for a Voranmeldung filed elsewhere and not recorded here: the
+    // bank line is the evidence (vw-zahl-023). Booked ones stay in the plan of their year.
+    let gebucht: Vec<(String, Betrag, NaiveDate, Option<String>)> = sqlx::query_as(
+        "select s.schluessel, u.betrag, u.buchungstag, u.verwendungszweck from steuerzahlung s join bankumsatz u on u.id = s.bankumsatz_id
+          where s.art = 'bank' and extract(year from u.buchungstag)::int = $1",
+    )
+    .bind(jahr)
+    .fetch_all(ctx.db())
+    .await?;
+    let bekannt: Vec<String> = sqlx::query_scalar("select distinct meldung from uebermittelt")
+        .fetch_all(ctx.db())
+        .await?;
+    let mut bank: Vec<(String, Betrag, NaiveDate, i32, u32)> = vec![];
+    for (schluessel, b, tag, text) in gebucht {
+        if let Some((y, m)) = zahlung::umsatzsteuer_monat(text.as_deref().unwrap_or_default()) {
+            bank.push((schluessel, b, tag, y, m));
+        }
+    }
+    for u in decuma_buchhaltung::abgleich::offene(ctx).await? {
+        let amt = norm(u.name.as_deref().unwrap_or_default()).contains("finanz")
+            || norm(u.name.as_deref().unwrap_or_default()).contains("bundeskasse")
+            || (!norm(&stnr).is_empty() && norm(&u.verwendungszweck).contains(&norm(&stnr)));
+        if u.buchungstag.year() != jahr || !amt {
+            continue;
+        }
+        if let Some((y, m)) = zahlung::umsatzsteuer_monat(&u.verwendungszweck)
+            && !bekannt.contains(&format!("ustva-{y}-{m:02}"))
+        {
+            bank.push((format!("bank-{}-{y}-{m:02}", u.umsatz_id), u.betrag, u.buchungstag, y, m));
+        }
+    }
+    for (schluessel, b, tag, y, m) in bank {
+        let k = format!("{} {y}", MONATE[m as usize - 1]);
+        zeilen.push(zeile(
+            schluessel,
+            "umsatzsteuer",
+            "bank",
+            format!("Umsatzsteuer {k}"),
+            None,
+            Some(tag),
+            Some(-b),
+            &k,
+        ));
+        if let Some(z) = zeilen.last_mut() {
+            z.jahr = y;
+            z.naechster_schritt = Some(
+                ctx.sprache
+                    .pick(
+                        "Amount per bank; the Voranmeldung is not recorded here. Check it and book it (tax_payment.reconcile).",
+                        "Betrag laut Bank; die Voranmeldung ist hier nicht erfasst. Prüfen und buchen",
+                    )
+                    .into(),
+            );
+        }
+    }
+
     // The Bankumsatz of a payment: the live link of its Buchung (made here or in the Abgleich).
     let bezahlt: Vec<(String, NaiveDate, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
         "select s.schluessel, s.gezahlt_am, s.buchung_id,
@@ -527,6 +584,16 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
             z.bankumsatz_id = *umsatz;
         }
         if z.bankumsatz_id.is_some() || (z.zustand == "bezahlt" && z.buchung_id.is_none()) {
+            continue;
+        }
+        if z.art == "bank" {
+            if let Some(u) = offen
+                .iter()
+                .find(|u| z.schluessel.starts_with(&format!("bank-{}-", u.umsatz_id)))
+            {
+                z.kandidat = Some(u.umsatz_id);
+                z.kandidat_datum = Some(u.buchungstag);
+            }
             continue;
         }
         let passend: Vec<(Uuid, NaiveDate)> = offen
@@ -975,7 +1042,8 @@ async fn buchen(
         leistung_meldedatum: None,
         kostenstelle_id: None,
     };
-    let regel = |k: &str| w.text_opt(&format!("konto_{}_{k}", z.art));
+    let quelle = if z.art == "bank" { "meldung" } else { z.art.as_str() };
+    let regel = |k: &str| w.text_opt(&format!("konto_{quelle}_{k}"));
     let text = match begruendung {
         Some(g) => format!("Zahlung {}, {}; Konto von Hand: {g}", z.bezeichnung, z.verwendungszweck),
         None => format!("Zahlung {}, {}", z.bezeichnung, z.verwendungszweck),
@@ -984,6 +1052,81 @@ async fn buchen(
     // The release of an unused Gewerbesteuerrückstellung, a second Buchung.
     let mut aufloesung = None;
     match (konto, regel(&z.steuerart)) {
+        (Some(k), _) if z.art == "bank" => {
+            let seite = if betrag > Betrag::ZERO { Seite::Soll } else { Seite::Haben };
+            zeilen.push(zeile(k, seite, betrag.abs()));
+        }
+        (None, Some(k)) if z.art == "bank" => {
+            let k = kplan.konto_der_regel(&k)?;
+            // The claims and debts of the opening values on the Umsatzsteuer Konten, as far as they are open.
+            let ab = journal::eroeffnung(ctx, b, Some(datum)).await?;
+            let steuerkonten: Vec<String> = kplan
+                .konten
+                .values()
+                .filter(|x| x.art == "steuer" && x.nummer != k)
+                .map(|x| x.nummer.clone())
+                .collect();
+            let offen: Vec<(String, Betrag)> = sqlx::query_as(
+                "select l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end)
+                   from buchungszeile l join buchung b on b.id = l.buchung_id
+                  where b.betrieb_id = $1 and l.konto = any($2) and l.steuerschluessel is null and b.datum between $3 and $4
+                  group by 1 order by 1",
+            )
+            .bind(b)
+            .bind(&steuerkonten)
+            .bind(ab)
+            .bind(datum)
+            .fetch_all(ctx.db())
+            .await?;
+            let erstattung = betrag < Betrag::ZERO;
+            let offen: Vec<(String, Betrag)> = offen
+                .into_iter()
+                .map(|(k, s)| (k, if erstattung { s } else { -s }))
+                .filter(|(_, s)| ab.is_some() && *s > Betrag::ZERO)
+                .collect();
+            if offen.len() > 1 {
+                return Err(validation(
+                    "several Umsatzsteuer Konten carry an opening balance; which one this amount settles is yours to say",
+                    "Mehrere Umsatzsteuerkonten haben einen Anfangsbestand; welchen dieser Betrag ausgleicht, sagst du.",
+                )
+                .next("Give the Konto (konto) and a Begründung.")
+                .next_de("Gib das Konto mit einer Begründung an."));
+            }
+            let (anfang, bestand) = offen.into_iter().next().unwrap_or((k.clone(), Betrag::ZERO));
+            let gebucht: bool = sqlx::query_scalar(
+                "select exists(select 1 from buchungszeile l join buchung x on x.id = l.buchung_id
+                  where x.betrieb_id = $1 and l.steuerschluessel is not null
+                    and to_char(l.meldedatum, 'YYYY-MM') = right($2, 7))",
+            )
+            .bind(b)
+            .bind(&z.schluessel)
+            .fetch_one(ctx.db())
+            .await?;
+            let g = zahlung::gegenkonto(betrag.abs(), bestand, gebucht);
+            let seite = if erstattung { Seite::Haben } else { Seite::Soll };
+            for (k, x) in [(anfang, g.anfangsbestand), (k, g.vorauszahlungen)] {
+                if !x.is_zero() {
+                    zeilen.push(zeile(k, seite, x));
+                }
+            }
+            if g.rueckfrage {
+                let v = decuma_buchhaltung::eingang::vorgang_anlegen(ctx, b).await?;
+                decuma_buchhaltung::reading::ask(
+                    ctx,
+                    v,
+                    (
+                        &format!("{}: neither an opening claim nor bookings of the period are there. Is the claim missing in the opening values (the year before), or bookings of this year?", z.bezeichnung),
+                        &format!("{}: Es gibt weder einen Anspruch im Anfangsbestand noch Vorgänge des Zeitraums. Fehlt der Anspruch im Anfangsbestand (Vorjahr), oder fehlen Vorgänge dieses Jahres?", z.bezeichnung),
+                    ),
+                    &[
+                        ("opening_claim_missing", "The opening claim is missing", "Der Anspruch im Anfangsbestand fehlt"),
+                        ("bookings_missing", "Bookings of this year are missing", "Vorgänge dieses Jahres fehlen"),
+                        ("other", "Neither", "Weder noch"),
+                    ],
+                )
+                .await?;
+            }
+        }
         (Some(k), _) => zeilen.push(zeile(k, Seite::Soll, betrag)),
         // A final payment of a previous year against its Rückstellung (kb jahresabschluss/abschlussbuchungen.md,
         // section 9): the Rückstellung up to its amount, an excess on the tax for previous years; an
@@ -1042,7 +1185,11 @@ async fn buchen(
             .next_de("Gib das Konto an, auf das die Zahlung gehört, mit einer Begründung."));
         }
     }
-    zeilen.push(zeile(bank.into(), Seite::Haben, betrag));
+    zeilen.push(zeile(
+        bank.into(),
+        if betrag > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
+        betrag.abs(),
+    ));
     let neu = |text: String, zeilen| Neu {
         betrieb: b,
         datum,
@@ -1116,6 +1263,24 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
     let z = zeile_im_plan(ctx, p.jahr, &p.schluessel).await?;
     if z.zustand == "bezahlt" {
         return Err(schon_bezahlt());
+    }
+    if z.art == "bank" {
+        if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+            return Err(
+                Error::new(Code::NeedsHuman, "a person confirms the amount the bank shows for a Voranmeldung filed elsewhere")
+                    .de("Den Betrag laut Bank zu einer außerhalb abgegebenen Voranmeldung bestätigt ein Mensch.")
+                    .next("Ask a person of the Mandant to reconcile this row.")
+                    .next_de("Bitte eine Person, diese Zeile abzugleichen."),
+            );
+        }
+        if p.bankumsatz_id.is_none() {
+            return Err(validation(
+                "this row is booked with its Bankumsatz",
+                "Diese Zeile wird mit ihrem Bankumsatz gebucht.",
+            )
+            .next("Use tax_payment.reconcile with the Bankumsatz.")
+            .next_de("Nutze den Abgleich mit dem Bankumsatz."));
+        }
     }
     let begruendung = p.begruendung.as_deref().map(str::trim).filter(|g| !g.is_empty());
     if p.konto.is_some() {
@@ -1234,7 +1399,7 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
     )
     .await?;
     let mut saeumniszuschlag = None;
-    if let (Some(f), Some(b)) = (z.faellig, z.betrag) {
+    if let (Some(f), Some(b)) = (z.faellig.filter(|_| z.art != "bank"), z.betrag) {
         let w = crate::kalender::werte(ctx, "zahlungen", f).await?;
         // With a mandate the payment counts as made on the due day: no Säumniszuschlag.
         let weg = if z.lastschrift {

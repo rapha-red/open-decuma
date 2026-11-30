@@ -638,6 +638,8 @@ pub struct MandantDaten {
     ort: String,
     nummer: String,
     rechtsform: &'static str,
+    w_idnr: Option<String>,
+    vorjahr: Option<(NaiveDate, NaiveDate)>,
 }
 
 impl MandantDaten {
@@ -649,6 +651,10 @@ impl MandantDaten {
             ort: &self.ort,
             steuernummer: &self.nummer,
             rechtsform: self.rechtsform,
+            w_idnr: self.w_idnr.as_deref(),
+            // ponytail: the product records no Art des Unternehmens of a Kapitalgesellschaft; NIL until it does.
+            art_des_unternehmens: None,
+            vorjahr: self.vorjahr,
         }
     }
 }
@@ -722,7 +728,25 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
             ));
         }
     };
+    let w_idnr: Option<String> = sqlx::query_scalar::<_, Option<String>>("select wirtschafts_idnr from mandant")
+        .fetch_one(ctx.db())
+        .await?
+        .filter(|w| decuma_mandant::merkmale::w_idnr_ok(w));
+    // The whole calendar year before, when the books show the business existed before it; a first or
+    // short year before is not derived.
+    let vor = |m, d| NaiveDate::from_ymd_opt(chrono::Datelike::year(&ende) - 1, m, d).expect("date");
+    let bestand: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung where datum < $1)
+            or exists(select 1 from stammdaten_stand where feld = 'taetigkeit_beginn' and (wert #>> '{}') < $2)",
+    )
+    .bind(vor(1, 1))
+    .bind(vor(1, 1).to_string())
+    .fetch_one(ctx.db())
+    .await?;
+    let vorjahr = (bestand && !eroeffnung).then(|| (vor(1, 1), vor(12, 31)));
     Ok(MandantDaten {
+        w_idnr,
+        vorjahr,
         name,
         strasse: strasse.unwrap_or_default(),
         plz: plz.unwrap_or_default(),

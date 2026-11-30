@@ -1800,6 +1800,23 @@ impl Command for Freigeben {
             let folge = f.folge.clone().unwrap_or_default();
             ctx.warn("frist_expired", &folge, &folge);
         }
+        // The bank showed a payment for this period filed elsewhere (tax_payment.reconcile): another
+        // transmission would correct it (§ 153 AO).
+        if let Some(period) = s.meldung.strip_prefix("ustva-").filter(|_| s.gesendet.is_empty()) {
+            let filed_elsewhere: bool = sqlx::query_scalar(
+                "select exists(select 1 from steuerzahlung where art = 'bank' and schluessel like 'bank-%' and right(schluessel, length($1)) = $1)",
+            )
+            .bind(period)
+            .fetch_one(ctx.db())
+            .await?;
+            if filed_elsewhere {
+                ctx.warn(
+                    "period_filed_elsewhere",
+                    "The Finanzamt already paid or collected for this period: a Voranmeldung was filed elsewhere. Transmitting this one would be a corrected Voranmeldung; record the first one as filed elsewhere (filing.record_external) if that is what it is.",
+                    "Für diesen Zeitraum hat das Finanzamt schon gezahlt oder eingezogen: Eine Voranmeldung wurde außerhalb abgegeben. Diese wäre eine berichtigte Voranmeldung; erfasse die erste als extern abgegeben, wenn das so ist.",
+                );
+            }
+        }
         Ok(Freigegeben {
             freigabe_id: id,
             meldung: s.meldung,

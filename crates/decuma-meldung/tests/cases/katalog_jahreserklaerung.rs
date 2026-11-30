@@ -2183,6 +2183,12 @@ fn instanz_aus(
             ort: "Musterstadt",
             steuernummer: &st13(),
             rechtsform,
+            w_idnr: None,
+            art_des_unternehmens: Some("Softwareentwicklung"),
+            vorjahr: Some((
+                NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+            )),
         },
         beginn: d(1, 1),
         ende: d(12, 31),
@@ -2445,6 +2451,9 @@ fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<
             ort: "Musterstadt",
             steuernummer,
             rechtsform: "GMBH",
+            w_idnr: None,
+            art_des_unternehmens: None,
+            vorjahr: None,
         },
         beginn: d(1, 4),
         ende: d(12, 31),
@@ -2655,6 +2664,9 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 ort: "Musterstadt",
                 steuernummer: bf4,
                 rechtsform: "GMBH",
+                w_idnr: None,
+                art_des_unternehmens: None,
+                vorjahr: None,
             },
             beginn: d(1, 1),
             ende: d(12, 31),
@@ -2844,6 +2856,9 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                         ort: "Musterstadt",
                         steuernummer: st,
                         rechtsform: "GMBH",
+                        w_idnr: None,
+                        art_des_unternehmens: None,
+                        vorjahr: None,
                     },
                     beginn: d(2026, 1, 1),
                     ende: d(2026, 12, 31),
@@ -3414,6 +3429,64 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         }
         // The count of the Mussfelder the writer takes care of, by module and report part, and that the file
         // holds each GCD one; UKV and MicroBilG are not built.
+        // The recorded master data of the GCD module have a value, the rest is NIL.
+        "ja-ebilanz-055" => {
+            use decuma_erklaerung::ebilanz_xbrl::{Bilanzart, Instanz, Stammdaten, instanz};
+            let l = decuma_erklaerung::ebilanz::Lauf {
+                werte: Default::default(),
+                nil: vec![],
+                kontennachweis: vec![],
+                auffang_konten: vec![],
+                auffang_anteil: Betrag::ZERO,
+                bilanzgewinn: false,
+            };
+            for (x, soll) in arr(g, "datensaetze").iter().zip(arr(e, "ergebnis")) {
+                let d = |v: &Value| v.as_str().and_then(|x| x.parse::<NaiveDate>().ok()).unwrap();
+                let wj = arr(x, "wirtschaftsjahr");
+                let eb = s(x, "bilanzart") == Some("EB");
+                let vor = arr(x, "vorjahr");
+                let leer = |k| s(x, k).filter(|v| !v.is_empty());
+                let i = Instanz {
+                    art: if eb { Bilanzart::Eroeffnungsbilanz } else { Bilanzart::Jahresabschluss },
+                    stammdaten: Stammdaten {
+                        name: "Muster GmbH",
+                        strasse: s(x, "strasse").unwrap(),
+                        plz: "12345",
+                        ort: "Musterstadt",
+                        steuernummer: &st13(),
+                        rechtsform: "GMBH",
+                        w_idnr: leer("w_idnr"),
+                        art_des_unternehmens: leer("art_des_unternehmens"),
+                        vorjahr: (vor.len() == 2).then(|| (d(&vor[0]), d(&vor[1]))),
+                    },
+                    beginn: d(&wj[0]),
+                    ende: d(&wj[1]),
+                    stichtag: d(if eb { &wj[0] } else { &wj[1] }),
+                    am: NaiveDate::from_ymd_opt(2028, 3, 1).unwrap(),
+                    lauf: &l,
+                    positionen: &[],
+                    bvv: &Bvv::default(),
+                    anlagen: &Anlagenspiegel::default(),
+                };
+                let xml = instanz(&i).map_err(|h| h.join(" "))?;
+                for (k, v) in soll.as_table().unwrap() {
+                    let Some(v) = v.as_str() else { continue };
+                    let ok = if v == "NIL" {
+                        xml.contains(&format!(r#".{k} contextRef="D-AKTJAHR" xsi:nil="true"/>"#))
+                    } else {
+                        xml.contains(&format!(r#".{k} contextRef="D-AKTJAHR">{v}</de-gcd:"#))
+                    };
+                    if !ok {
+                        diff.push(format!("{:?} {k}: expected {v}", x["nr"]));
+                    }
+                }
+                if !xml.contains(r#"companyId.STID contextRef="D-AKTJAHR" xsi:nil="true"/>"#)
+                    || !xml.contains(r#"shareholder.name contextRef="D-AKTJAHR" xsi:nil="true"/>"#)
+                {
+                    diff.push(format!("{:?}: shareholder or STID", x["nr"]));
+                }
+            }
+        }
         "ja-ebilanz-054" => {
             // Only a Sonderbilanz gives these two a value (onlyPermittedForSoBil_ErgBil, Leitfaden B.17): NIL here,
             // and no Konto leads to them.
@@ -4214,7 +4287,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         | "ja-ebilanz-015" | "ja-ebilanz-016" | "ja-ebilanz-017" | "ja-ebilanz-019" | "ja-ebilanz-020"
         | "ja-ebilanz-021" | "ja-ebilanz-022" | "ja-ebilanz-023" | "ja-ebilanz-024" | "ja-ebilanz-025"
         | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030"
-        | "ja-ebilanz-054" => {
+        | "ja-ebilanz-054" | "ja-ebilanz-055" => {
             return xbrl_fall(r, id, g, e);
         }
         "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" | "ja-ebilanz-053" => {

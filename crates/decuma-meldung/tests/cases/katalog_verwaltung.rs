@@ -730,6 +730,30 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // A refund for a Voranmeldung filed elsewhere, from its bank line.
+        "vw-zahl-023" => {
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let b = b_(x, "gutschrift");
+                let k = z::gegenkonto(
+                    b,
+                    b_(x, "anfangsbestand_forderung"),
+                    x["vorgaenge_gebucht"].as_bool().unwrap_or(false),
+                );
+                let claim = s(soll_, &["haben"]).is_some_and(|h| h.contains("Anfangsbestand"));
+                let frage = soll_["rueckfrage"].as_bool().unwrap_or(false);
+                let ok = z::umsatzsteuer_monat(&s(x, &["zweck"]).unwrap_or_default()).is_some()
+                    && k.rueckfrage == frage
+                    && (if claim { k.anfangsbestand } else { k.vorauszahlungen }) == b_(soll_, "betrag");
+                if !ok {
+                    diff.push(format!("nr {}: {k:?}", x["nr"]));
+                }
+            }
+        }
         // The Bescheid hint of a natürliche Person only with a Betrieb: Einkommensteuer, the Gewerbesteuer
         // with a Gewerbebetrieb (vw-zahl-021).
         "vw-zahl-021" => {
@@ -3889,6 +3913,31 @@ fn merkmale(f: &Value) -> Result<(), String> {
             }
             if betrieb.contains(&"ust_idnr".to_string()) || person.iter().any(|x| x != "idnr" && x.contains("idnr")) {
                 diff.push("an identifier at the wrong holder".into());
+            }
+        }
+        "vw-idm-008" => {
+            for (x, soll_) in g["datensaetze"]
+                .as_array()
+                .ok_or("datensaetze")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let art = s(x, &["art"]).unwrap_or_default();
+                let nr = s(x, &["w_idnr"]).filter(|n| !n.is_empty());
+                let bilanz = art.starts_with("E-Bilanz");
+                let wert = match &nr {
+                    Some(n) if bilanz => n.to_string(),
+                    Some(n) => m::w_idnr_anmeldung(n).unwrap_or("nicht im Datensatz").to_string(),
+                    None if bilanz => "NIL".into(),
+                    None => "nicht im Datensatz".into(),
+                };
+                let jahr: i32 = art.rsplit(' ').next().and_then(|j| j.parse().ok()).unwrap_or(0);
+                let hint = m::w_idnr_hint(jahr, nr.as_deref())
+                    .filter(|_| !bilanz)
+                    .map_or("keiner", |h| h.0);
+                if s(soll_, &["wert"]).as_deref() != Some(wert.as_str()) || s(soll_, &["hinweis"]).as_deref() != Some(hint) {
+                    diff.push(format!("nr {}: {wert} {hint}", x["nr"]));
+                }
             }
         }
         // The official procedure of the Identifikationsnummer (vw-idm-007): test numbers in test mode only.

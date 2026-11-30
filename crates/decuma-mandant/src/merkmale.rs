@@ -54,6 +54,25 @@ pub fn w_idnr_ok(s: &str) -> bool {
         .is_some_and(|(n, u)| ust_idnr_ok(n) && ziffern(u, 5))
 }
 
+/// The W-IdNr. as the Voranmeldung, the Dauerfristverlängerung and the Sondervorauszahlung carry it: eleven
+/// characters without the Unterscheidungsmerkmal (field WIdNr; kb foundation/steuerliche-
+/// identifikationsmerkmale.md, "W-IdNr. in der Voranmeldung und in der E-Bilanz"); none is never derived.
+pub fn w_idnr_anmeldung(s: &str) -> Option<&str> {
+    w_idnr_ok(s).then(|| s.trim().split_once('-').map_or("", |x| x.0))
+}
+
+/// The official hint that a data set of a year from 2026 names no W-IdNr. (rule WIdNr_Hinweis).
+pub const W_IDNR_HINT: &str = "11085154";
+
+/// Whether the official validation gives that hint: from 2026, without a number; never an error.
+pub fn w_idnr_hint(year: i32, recorded: Option<&str>) -> Option<(&'static str, &'static str, &'static str)> {
+    (year >= 2026 && recorded.and_then(w_idnr_anmeldung).is_none()).then_some((
+        W_IDNR_HINT,
+        "The W-IdNr. is optional. If you were notified of one, enter it in the master data.",
+        "Die W-IdNr. ist freiwillig. Wurde dir eine mitgeteilt, trag sie in den Stammdaten ein.",
+    ))
+}
+
 /// The refusal of a Wirtschafts-Identifikationsnummer where a Steuernummer or USt-IdNr. belongs: it
 /// does not fill § 14 Abs. 4 Satz 1 Nr. 2 UStG ("derzeit erfüllt die W-IdNr. nicht die in § 14 UStG
 /// aufgeführten Anforderungen", BZSt) and replaces neither number in 2026.

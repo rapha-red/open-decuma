@@ -127,6 +127,9 @@ impl Command for AngabeSetzen {
                 || p.zeile
                     .strip_prefix(crate::euer_befehle::WAIVER)
                     .is_some_and(|k| k.parse::<Uuid>().is_ok() && matches!(p.wert.as_str(), Some("business" | "private")))
+                || p.zeile
+                    .strip_prefix(crate::euer_befehle::SETTLEMENT)
+                    .is_some_and(|k| k.parse::<Uuid>().is_ok() && matches!(p.wert.as_str(), Some("payment" | "reduction")))
                 // Home office and car (`home_office.*`, `car.*`), each value checked by its kind.
                 || crate::euer_abzug::pruefen(&p.zeile, &p.wert)?);
         let feststellung = p.meldungsart == crate::feststellung_befehle::FESTSTELLUNG

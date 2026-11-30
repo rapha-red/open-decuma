@@ -536,3 +536,38 @@ mod tests {
         assert_eq!(monatsbeginn(d, 2), NaiveDate::from_ymd_opt(2027, 3, 1).unwrap());
     }
 }
+
+/// The month of a Voranmeldung a payment of the Finanzamt names in its text ("UMS.ST 04/2026 ERSTATT."):
+/// (year, month). Only a text that names the Umsatzsteuer.
+// ponytail: months only ("MM/YYYY"); a quarter is asked once a Finanzamt's wording for it is known.
+pub fn umsatzsteuer_monat(text: &str) -> Option<(i32, u32)> {
+    let t = text.to_uppercase();
+    if !["UMS.ST", "UMSATZST", "UST"].iter().any(|w| t.contains(w)) {
+        return None;
+    }
+    t.split(|c: char| !(c.is_ascii_digit() || c == '/')).find_map(|w| {
+        let (m, y) = w.split_once('/')?;
+        let (m, y): (u32, i32) = (m.parse().ok()?, (y.len() == 4).then(|| y.parse().ok())??);
+        (1..=12).contains(&m).then_some((y, m))
+    })
+}
+
+/// Where an amount of the Finanzamt for a Voranmeldung filed outside the product is booked (kb
+/// verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Erstattung oder Zahlung zu einer außerhalb des
+/// Programms abgegebenen Anmeldung"; catalog vw-zahl-023): against the opening claim up to its balance,
+/// the rest on the prepayments, never income; asked when neither a claim nor Vorgänge are there.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Gegenkonto {
+    pub anfangsbestand: Betrag,
+    pub vorauszahlungen: Betrag,
+    pub rueckfrage: bool,
+}
+
+pub fn gegenkonto(betrag: Betrag, anfangsbestand: Betrag, vorgaenge_gebucht: bool) -> Gegenkonto {
+    let auf = betrag.min(anfangsbestand.max(Betrag::ZERO));
+    Gegenkonto {
+        anfangsbestand: auf,
+        vorauszahlungen: betrag - auf,
+        rueckfrage: betrag > auf && !vorgaenge_gebucht && auf.is_zero(),
+    }
+}
