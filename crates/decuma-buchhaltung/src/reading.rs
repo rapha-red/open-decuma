@@ -48,6 +48,12 @@ pub enum FindingCode {
     DunningNotice,
     /// A credit note (correction or self-billing, gutschrift::classify): held for the person.
     CreditNote,
+    /// A restaurant bill with a dish at the standard rate where food takes the reduced one: only
+    /// the tax legally owed is Vorsteuer (§ 12 Abs. 2 Nr. 15, § 14c Abs. 1 UStG); no proposal.
+    BewirtungFoodStandardRate,
+    /// A restaurant bill without itemised positions, or with a position named only by a code: the
+    /// proof of the Bewirtung is incomplete (BMF-Schreiben vom 19.11.2025, Rn. 6); a hint only.
+    BewirtungItemsUnclear,
 }
 
 impl FindingCode {
@@ -56,7 +62,10 @@ impl FindingCode {
     pub fn gates(self) -> bool {
         !matches!(
             self,
-            FindingCode::UstIdnrFormat | FindingCode::IssuerUnknown | FindingCode::KindByTotal
+            FindingCode::UstIdnrFormat
+                | FindingCode::IssuerUnknown
+                | FindingCode::KindByTotal
+                | FindingCode::BewirtungItemsUnclear
         )
     }
 
@@ -72,6 +81,8 @@ impl FindingCode {
             FindingCode::KindByTotal => "kind_by_total",
             FindingCode::DunningNotice => "dunning_notice",
             FindingCode::CreditNote => "credit_note",
+            FindingCode::BewirtungFoodStandardRate => "bewirtung_food_standard_rate",
+            FindingCode::BewirtungItemsUnclear => "bewirtung_items_unclear",
         }
     }
 
@@ -117,6 +128,14 @@ impl FindingCode {
                 "A credit note corrects an invoice you received or bills a supply of yours; Decuma books it only with you.",
                 "Eine Gutschrift korrigiert eine Rechnung, die du erhalten hast, oder rechnet über eine Leistung von dir ab; Decuma bucht sie nur mit dir.",
             ),
+            FindingCode::BewirtungFoodStandardRate => (
+                "This restaurant bill shows a dish at 19 percent; for food served on site 7 percent applies from 1 January 2026, and only the tax legally owed is Vorsteuer. Ask the issuer for a corrected invoice; Decuma proposes no Buchung for it.",
+                "Diese Restaurantrechnung weist eine Speise mit 19 Prozent aus; für Speisen an Ort und Stelle gilt ab dem 01.01.2026 7 Prozent, und Vorsteuer ist nur die gesetzlich geschuldete Steuer. Fordere beim Aussteller eine berichtigte Rechnung an; Decuma schlägt dafür keine Buchung vor.",
+            ),
+            FindingCode::BewirtungItemsUnclear => (
+                "For the deduction of a Bewirtung the bill names each dish and drink; a total or a mere code is not enough. Ask the restaurant for an itemised bill.",
+                "Für den Abzug einer Bewirtung bezeichnet die Rechnung jede Speise und jedes Getränk einzeln; eine Summe oder eine bloße Nummer reicht nicht. Fordere beim Restaurant eine Rechnung mit Einzelpositionen an.",
+            ),
         }
     }
 }
@@ -138,6 +157,76 @@ pub struct CheckContext {
     pub max_age_days: i64,
     /// A Leistungsdatum more than this many days from the Belegdatum is out of range.
     pub max_supply_gap_days: i64,
+    /// The standard rate a restaurant bill may not show on food on the day of the supply (the
+    /// question `rueckfrage_einziger_satz` of the Kategorie bewirtung); none before 2026.
+    pub bewirtung_food_rate: Option<Betrag>,
+}
+
+// ponytail: a word list of dishes, no judgement on the bill (kb bewirtung-und-gemischt-genutzte-
+// kosten.md: a position not recognisable as food is booked as shown); extend when misses show up.
+const SPEISEN: [&str; 44] = [
+    "schnitzel",
+    "steak",
+    "suppe",
+    "salat",
+    "pizza",
+    "pasta",
+    "nudel",
+    "spaghetti",
+    "burger",
+    "pommes",
+    "braten",
+    "fisch",
+    "lachs",
+    "huhn",
+    "hähnchen",
+    "haehnchen",
+    "menü",
+    "menue",
+    "gericht",
+    "brot",
+    "dessert",
+    "kuchen",
+    "torte",
+    "wurst",
+    "käse",
+    "gulasch",
+    "risotto",
+    "lasagne",
+    "curry",
+    "sandwich",
+    "frühstück",
+    "vorspeise",
+    "hauptspeise",
+    "nachspeise",
+    "beilage",
+    "kartoffel",
+    "gemüse",
+    "filet",
+    "knödel",
+    "spätzle",
+    "maultasche",
+    "flammkuchen",
+    "omelett",
+    "tapas",
+];
+/// Words that name no dish or drink: a position named only by them and numbers is a code.
+const CODE_WOERTER: [&str; 9] = [
+    "artikel", "art", "pos", "position", "nr", "item", "plu", "produkt", "ware",
+];
+
+/// Whether a position text names a dish (a word of `SPEISEN` in it, case-insensitive).
+pub fn is_food(text: &str) -> bool {
+    let t = text.to_lowercase();
+    SPEISEN.iter().any(|w| t.contains(w))
+}
+
+/// Whether a position is named only by letters, numbers or symbols ("Artikel 12").
+pub fn code_only(text: &str) -> bool {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+        .all(|w| CODE_WOERTER.contains(&w) || w.chars().count() < 2)
 }
 
 // ponytail: plausibility spans, no rule of law; configurable per installation if one asks.
@@ -241,6 +330,40 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
         && !c.known_issuers.iter().any(|n| same_name(&a.wert, n))
     {
         add(FindingCode::IssuerUnknown, vec![]);
+    }
+    // A restaurant bill from 2026: each itemised position (kb umsatzsteuer/bewirtung-und-gemischt-
+    // genutzte-kosten.md, "Ergebnis", Beleg mit beiden Sätzen; BMF-Schreiben vom 19.11.2025, Rn. 6;
+    // catalog re-lesen-004).
+    let bewirtung = matches!(f.belegart.as_ref().map(|x| x.wert), Some(Belegart::BewirtungBeleg))
+        || f.zeilen
+            .iter()
+            .any(|z| z.kategorie.as_ref().is_some_and(|k| k.wert == "bewirtung"));
+    if let (true, Some(satz)) = (bewirtung, c.bewirtung_food_rate) {
+        let speise: Vec<String> = f
+            .positions
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.steuersatz
+                    .as_ref()
+                    .is_some_and(|s| s.wert.normalize() == satz.normalize())
+                    && p.drink.map_or_else(|| is_food(&p.text.wert), |d| !d)
+            })
+            .map(|(i, _)| format!("positions.{i}.steuersatz"))
+            .collect();
+        if !speise.is_empty() {
+            add(FindingCode::BewirtungFoodStandardRate, speise);
+        }
+        let code: Vec<String> = f
+            .positions
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| code_only(&p.text.wert))
+            .map(|(i, _)| format!("positions.{i}.text"))
+            .collect();
+        if f.positions.is_empty() || !code.is_empty() {
+            add(FindingCode::BewirtungItemsUnclear, code);
+        }
     }
     match f.belegart.as_ref().map(|x| x.wert) {
         Some(Belegart::DunningNotice) => add(FindingCode::DunningNotice, vec![]),
@@ -379,8 +502,24 @@ pub fn flags_of(o: &ReadingOutcome) -> Vec<FlagCode> {
         .collect()
 }
 
-/// The flags of the last reading of a Beleg, as committed (Event `beleg.reading_outcome`).
-pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagCode>, Error> {
+/// Whether the reading flagged a handwritten change of an amount (its field names brutto, netto,
+/// steuer or a rate).
+pub fn handwritten_amount(o: &ReadingOutcome) -> bool {
+    let flags = match o {
+        ReadingOutcome::Flagged { flags } => flags,
+        ReadingOutcome::Question(q) => &q.flags,
+        _ => return false,
+    };
+    flags.iter().any(|f| {
+        f.code == FlagCode::HandwrittenAddition
+            && f.field
+                .as_deref()
+                .is_some_and(|x| ["brutto", "netto", "steuer"].iter().any(|a| x.contains(a)))
+    })
+}
+
+/// The outcome of the last reading of a Beleg, as committed (Event `beleg.reading_outcome`).
+async fn stored_outcome(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<ReadingOutcome>, Error> {
     let o: Option<Value> = sqlx::query_scalar(
         "select payload->'outcome' from event where type = 'beleg.reading_outcome' and payload->>'beleg_id' = $1::text
          order by seq desc limit 1",
@@ -388,15 +527,160 @@ pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagC
     .bind(beleg)
     .fetch_optional(ctx.db())
     .await?;
-    Ok(o.and_then(|o| serde_json::from_value::<ReadingOutcome>(o).ok())
+    Ok(o.and_then(|o| serde_json::from_value::<ReadingOutcome>(o).ok()))
+}
+
+/// The flags of the last reading of a Beleg, as committed (Event `beleg.reading_outcome`).
+pub(crate) async fn stored_flags(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<FlagCode>, Error> {
+    Ok(stored_outcome(ctx, beleg)
+        .await?
         .map(|o| flags_of(&o))
         .unwrap_or_default())
 }
 
-/// Whether a person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
+/// The answers to "who changed the amount and why" (kb buchfuehrung/hinweise-beim-lesen-eines-
+/// belegs.md, "Handschriftliche Änderung eines Betrags"; Abschnitt 14.11 Abs. 2, 10.1 Abs. 5 Satz 3
+/// UStAE, § 17 Abs. 1 UStG, § 31 Abs. 5 UStDV), with the next step each one gives.
+pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
+    (
+        "issuer_at_issue",
+        "The issuer changed it when he issued the invoice",
+        "Der Aussteller hat ihn beim Ausstellen geändert",
+        "The changed amount is the invoice: confirm or correct the Belegdaten to it, then book.",
+        "Der geänderte Betrag ist die Rechnung: Bestätige oder korrigiere die Belegdaten darauf, dann buche.",
+    ),
+    (
+        "tip_for_staff",
+        "A tip for the staff was added",
+        "Ein Trinkgeld für das Personal wurde ergänzt",
+        "The Vorsteuer comes only from the printed amount; the tip is an expense without Vorsteuer: book it as a line of its own with VST_KEINE.",
+        "Die Vorsteuer kommt nur aus dem gedruckten Betrag; das Trinkgeld ist Aufwand ohne Vorsteuer: Buche es als eigene Zeile ohne Vorsteuer.",
+    ),
+    (
+        "agreed_reduction",
+        "A price reduction was agreed later",
+        "Eine Minderung wurde nachträglich vereinbart",
+        "The invoice stays as printed: book it with the printed amounts; the reduction lowers the Vorsteuer in the period it was agreed (§ 17 Abs. 1 UStG).",
+        "Die Rechnung bleibt wie gedruckt: Buche sie mit den gedruckten Beträgen; die Minderung kürzt die Vorsteuer im Zeitraum der Vereinbarung (§ 17 Abs. 1 UStG).",
+    ),
+    (
+        "recipient_or_unknown",
+        "I changed it, or I do not know who did",
+        "Ich habe ihn geändert, oder ich weiß nicht, wer",
+        "The printed amount counts: book the invoice with the printed amounts and ask the issuer for a corrected invoice (§ 31 Abs. 5 UStDV).",
+        "Es gilt der gedruckte Betrag: Buche die Rechnung mit den gedruckten Beträgen und fordere beim Aussteller eine berichtigte Rechnung an (§ 31 Abs. 5 UStDV).",
+    ),
+];
+/// The marker of the question on a handwritten amount in its `bezug`.
+pub const HANDWRITTEN: &str = "handwritten_amount";
+
+/// Opens the question who changed an amount by hand and why, once per Vorgang, for a reading that
+/// flagged it (`handwritten_amount`): checking the Belegdaten alone does not settle which amount counts.
+pub(crate) async fn open_handwritten_question(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid) -> Result<(), Error> {
+    let da: bool = sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = $2 and bezug->>$3 = 'true')",
+    )
+    .bind(vorgang)
+    .bind(QUESTION)
+    .bind(HANDWRITTEN)
+    .fetch_one(ctx.db())
+    .await?;
+    if da {
+        return Ok(());
+    }
+    let c: Vec<Choice> = HANDWRITTEN_ANSWERS
+        .iter()
+        .map(|(code, en, de, _, _)| choice(code, en, de, vec![]))
+        .collect();
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!("An amount on this Beleg was changed by hand. Who changed it, and why?");
+    bezug["frage_de"] = json!("Ein Betrag auf diesem Beleg wurde von Hand geändert. Wer hat ihn geändert, und warum?");
+    bezug["beleg_id"] = json!(beleg);
+    bezug[HANDWRITTEN] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
+/// The marker of the question on the day of the supply of an own invoice in its `bezug`.
+pub const OWN_SUPPLY_DATE: &str = "own_supply_date";
+pub const CONFIRM_SUPPLY_DATE: &str = "confirm_supply_date";
+
+/// An own invoice without a day of the supply under Sollversteuerung (kb buchfuehrung/
+/// belegfunktion-und-aufbewahrung.md, "Tag der Leistung, wenn der Beleg keinen nennt", "Eigene
+/// Rechnung als Beleg", Regel 8; § 13 Abs. 1 Nr. 1 Buchst. a UStG; re-lesen-002): the day is asked
+/// with the Belegdatum as proposal, valid only when confirmed; the Voranmeldung of the Belegdatum's
+/// period is held until the answer (decuma_meldung, check `own_supply_date_open`). No question under
+/// Istversteuerung or for a Kleinunternehmer. True when the question is open.
+pub(crate) async fn open_own_supply_date_question(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    beleg: Uuid,
+    f: &Felder,
+) -> Result<bool, Error> {
+    let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(false);
+    };
+    let st = crate::regeln::status(ctx, datum).await?;
+    if st.ist || st.kleinunternehmer || f.leistungsdatum.is_some() || f.supply_period.is_some() {
+        return Ok(false);
+    }
+    let da: Option<String> = sqlx::query_scalar(
+        "select zustand from rueckfrage where vorgang_id = $1 and art = $2 and bezug->>$3 = 'true' order by erstellt_am desc limit 1",
+    )
+    .bind(vorgang)
+    .bind(QUESTION)
+    .bind(OWN_SUPPLY_DATE)
+    .fetch_optional(ctx.db())
+    .await?;
+    if let Some(z) = da {
+        return Ok(z != "beantwortet");
+    }
+    let c = vec![choice(
+        CONFIRM_SUPPLY_DATE,
+        "Confirm the day of the supply",
+        "Tag der Leistung bestätigen",
+        vec![ChoiceInput {
+            field: "leistungsdatum".into(),
+            input: ChoiceInputKind::Date,
+            proposal: Some(datum.to_string()),
+            options: vec![],
+        }],
+    )];
+    let mut bezug = choices_bezug(
+        &c,
+        Some((
+            "The invoice names no day of the supply (§ 14 Abs. 4 Satz 1 Nr. 6 UStG); the proposal is the Belegdatum and holds only when you confirm it. Add the day to the invoice (§ 31 Abs. 5 UStDV).",
+            "Die Rechnung nennt keinen Tag der Leistung (§ 14 Abs. 4 Satz 1 Nr. 6 UStG); der Vorschlag ist das Belegdatum und gilt erst, wenn du ihn bestätigst. Ergänze den Tag auf der Rechnung (§ 31 Abs. 5 UStDV).",
+        )),
+        None,
+    );
+    bezug["frage_en"] = json!("When did you perform the supply of this invoice?");
+    bezug["frage_de"] = json!("Wann hast du die Leistung dieser Rechnung erbracht?");
+    bezug["beleg_id"] = json!(beleg);
+    bezug["belegdatum"] = json!(datum);
+    bezug[OWN_SUPPLY_DATE] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &[CONFIRM_SUPPLY_DATE], bezug).await?;
+    Ok(true)
+}
+
+/// Whether the question on a handwritten amount of this Beleg is open (asked and not answered).
+async fn handwritten_open(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from beleg b join rueckfrage r on r.vorgang_id = b.vorgang_id
+           where b.id = $1 and r.art = $2 and r.bezug->>$3 = 'true' and r.zustand <> 'beantwortet')",
+    )
+    .bind(beleg)
+    .bind(QUESTION)
+    .bind(HANDWRITTEN)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// Whether the person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
 /// reading of the Beleg: the act that settles a picture differing from the data (or a handwritten
 /// amount) of that reading; the other gating flags are settled by their own answers (flag_hold).
-/// Only a person's correction counts: a program or an automated Actor did not look at the picture.
+/// Only a correction a person sent counts (`by_person`): an automated one is applied but checks nothing.
 // ponytail: scans the command log of the Mandant by command name; only runs for a flagged Beleg.
 async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
@@ -433,6 +717,24 @@ fn hold_tax_shown() -> Error {
     )
     .next("Answer the open question of this case (what was purchased, where the issuer sits), or choose the Kategorie under which you owe the tax as the recipient.")
     .next_de("Beantworte die offene Rückfrage dieses Vorgangs (was bezogen wurde, wo der Aussteller sitzt), oder wähle die Kategorie, unter der du als Leistungsempfänger die Steuer schuldest.")
+}
+
+fn hold_handwritten() -> Error {
+    crate::validation(
+        "an amount on this Beleg was changed by hand: which amount counts depends on who changed it and why",
+        "Ein Betrag auf diesem Beleg wurde von Hand geändert: Welcher Betrag gilt, hängt davon ab, wer ihn geändert hat und warum.",
+    )
+    .next("Answer the open question of this case: who changed the amount and why.")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs: wer den Betrag geändert hat und warum.")
+}
+
+fn hold_may_not_show() -> Error {
+    crate::validation(
+        "you answered that the issuer may not show tax: he owes it, and it is no Vorsteuer",
+        "Du hast geantwortet, dass der Aussteller keine Steuer ausweisen durfte: Er schuldet sie, und sie ist keine Vorsteuer.",
+    )
+    .next("Book the gross amount without Vorsteuer (Steuerschlüssel VST_KEINE) and ask the issuer for a corrected invoice without tax.")
+    .next_de("Buche den Bruttobetrag ohne Vorsteuer und fordere beim Aussteller eine berichtigte Rechnung ohne Steuer an.")
 }
 
 fn hold_paid() -> Error {
@@ -480,14 +782,34 @@ impl Booking<'_> {
                     Some(d) => crate::erfassung::zeilen_regeln(ctx, d, &e.belegdaten.zeilen).await?,
                     None => vec![None; e.belegdaten.zeilen.len()],
                 };
+                // A kind with one proposed useful life records it; a kind without one needs the
+                // years (kb hinweise-beim-lesen-eines-belegs.md, "Nutzungsdauer: wann sie erfasst
+                // ist"; re-lesen-011).
+                let arten = match e.belegdaten.belegdatum {
+                    Some(d) if e.belegdaten.zeilen.iter().any(|z| z.wirtschaftsgut.is_some()) => {
+                        crate::regeln::version(ctx, "abschluss", "anlagearten", d)
+                            .await
+                            .map(|v| crate::anlage::arten(&v.inhalt))
+                            .unwrap_or_default()
+                    }
+                    _ => vec![],
+                };
+                // A kind without linear AfA (land, buildings, under construction) has no useful life to choose.
+                let vorgeschlagen = |k: &str| {
+                    arten
+                        .iter()
+                        .any(|a| a.schluessel == k && (a.jahre.is_some() || a.afa != "linear"))
+                };
                 Probe {
                     recipient_tax_not_unpaid: e.bezahlt.is_none()
                         && e.belegdaten.zeilen.iter().zip(&regeln).any(|(z, r)| shown(r, z.steuer)),
                     regeln,
                     useful_life: e.belegdaten.zeilen.iter().any(|z| {
-                        z.wirtschaftsgut
-                            .as_ref()
-                            .is_some_and(|w| w.art.is_some() || w.restnutzungsdauer.is_some())
+                        z.wirtschaftsgut.as_ref().is_some_and(|w| {
+                            w.restnutzungsdauer.is_some()
+                                || w.useful_life_years.is_some_and(|j| j > 0)
+                                || w.art.as_deref().is_some_and(vorgeschlagen)
+                        })
                     }),
                     waits: e.auf_berichtigung_warten,
                 }
@@ -533,9 +855,11 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 /// refused (ADR 0039), whoever sends it and whatever Vorschlag it replays. A correction
 /// (`korrigiert`) passes only for the corrected Buchung's own Beleg read before it was posted.
 /// - image_part_differs (and a handwritten amount): until the person checked the Belegdaten
-///   (beleg_data.correct after the reading).
-/// - tax_shown_without_basis: while the question on who owes the tax is not answered with the
-///   issuer owing it (Kennzahl 66), only lines whose tax the recipient owes (RC_*, IGE_*) pass:
+///   (beleg_data.correct by a person after the reading); a handwritten amount also until the person answered
+///   who changed it and why (kb hinweise-beim-lesen-eines-belegs.md, re-lesen-007).
+/// - tax_shown_without_basis: answered "issuer may not show tax", no Vorsteuer from the invoice;
+///   while the question on who owes the tax is not answered with the issuer owing it (Kennzahl 66),
+///   only lines whose tax the recipient owes (RC_*, IGE_*) pass:
 ///   no Vorsteuer of the issuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2
 ///   UStAE) and no line without tax that drops the reverse charge (kb umsatzsteuer/reverse-
 ///   charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland": without an
@@ -543,11 +867,16 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 ///   "Folgen für die Software" 5). With already_paid and the tax shown on a line whose tax the
 ///   recipient owes, the base is open while paid and not refunded (kb, "Offene Punkte"; catalog
 ///   ustva-rc-falscher-ausweis-001): refused unless the capture states it unpaid.
-/// - invoice_to_request, description_too_vague: until the person chose deduct anyway, wait for
-///   the corrected invoice or without Vorsteuer for good (kb buchfuehrung/belegfunktion-und-
+/// - invoice_to_request, description_too_vague: only the Vorsteuer, until the person chose deduct
+///   anyway (not offered without invoice character), wait for the invoice or without Vorsteuer for
+///   good (kb buchfuehrung/belegfunktion-und-
 ///   aufbewahrung.md, "Warten auf eine berichtigte Eingangsrechnung", Regel 1); after wait or
 ///   without, no Vorsteuer from the invoice unless the capture waits.
-/// - useful_life_choice: until the capture records the kind of the asset (its useful life).
+/// - useful_life_choice: until the capture records the useful life: a kind with one proposed
+///   useful life, the years for a kind without one, or the remaining useful life of a part.
+/// - an invoice that should have been an e-invoice (rechnungspruefung::at_reading, its question):
+///   no Vorsteuer from the invoice before the answer; after wait or without, only while the
+///   capture waits (BMF vom 15.10.2024, Rn. 56 to 59).
 pub(crate) async fn flag_hold(
     ctx: &mut Ctx,
     beleg: Uuid,
@@ -555,7 +884,8 @@ pub(crate) async fn flag_hold(
     korrigiert: Option<Uuid>,
 ) -> Result<Option<Error>, Error> {
     let flags = stored_flags(ctx, beleg).await?;
-    if !flags.iter().any(|c| flag_gates(*c)) {
+    let e_invoice = e_invoice_answer(ctx, beleg).await?;
+    if !flags.iter().any(|c| flag_gates(*c)) && e_invoice.is_none() {
         return Ok(None);
     }
     if let Some(k) = korrigiert
@@ -564,31 +894,52 @@ pub(crate) async fn flag_hold(
         return Ok(None);
     }
     let p = booking.probe(ctx).await?;
+    let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
+    match e_invoice.as_ref().map(Option::as_deref) {
+        Some(None) if vorsteuer => return Ok(Some(hold_e_invoice())),
+        Some(Some(WAIT_FOR_AMENDMENT | WITHOUT_VORSTEUER)) if vorsteuer && !p.waits => {
+            return Ok(Some(hold_defect_answered()));
+        }
+        _ => {}
+    }
     if flags.contains(&FlagCode::ImagePartDiffers) && !checked_after_reading(ctx, beleg).await? {
         return Ok(Some(hold_check()));
+    }
+    if flags.contains(&FlagCode::ImagePartDiffers) && handwritten_open(ctx, beleg).await? {
+        return Ok(Some(hold_handwritten()));
     }
     if flags.contains(&FlagCode::TaxShownWithoutBasis) {
         if flags.contains(&FlagCode::AlreadyPaid) && p.recipient_tax_not_unpaid {
             return Ok(Some(hold_paid()));
         }
+        use crate::kategorie_vorschlag as kv;
         let nur_empfaenger = !p.regeln.is_empty() && p.regeln.iter().all(|r| r.as_ref().is_some_and(empfaenger));
-        if !nur_empfaenger && !crate::kategorie_vorschlag::issuer_owes_confirmed(ctx, beleg).await? {
-            return Ok(Some(hold_tax_shown()));
+        match kv::steuerschuld_answer(ctx, beleg).await?.as_deref() {
+            Some(a) if kv::ISSUER_OWES_ANSWERS.contains(&a) => {}
+            // § 14c Abs. 1 UStG, Abschnitt 15.2 Abs. 1 Satz 2 UStAE: never Vorsteuer from it.
+            Some(kv::ISSUER_MAY_NOT_SHOW_TAX) if vorsteuer => return Ok(Some(hold_may_not_show())),
+            Some(kv::ISSUER_MAY_NOT_SHOW_TAX) => {}
+            _ if !nur_empfaenger => return Ok(Some(hold_tax_shown())),
+            _ => {}
         }
     }
     if flags
         .iter()
         .any(|c| matches!(c, FlagCode::InvoiceToRequest | FlagCode::DescriptionTooVague))
     {
+        // Only the Vorsteuer is held, not the expense: the document stays a Beleg (§ 15 Abs. 1
+        // Satz 1 Nr. 1 Satz 2, § 14 Abs. 4 Satz 1 Nr. 5 UStG; kb buchfuehrung/hinweise-beim-lesen-
+        // eines-belegs.md, re-lesen-006): booked without Vorsteuer it passes before the answer.
         match defect_answer(ctx, beleg).await?.as_deref() {
-            None => return Ok(Some(hold_defect())),
-            Some(DEDUCT) => {}
-            Some(_) => {
-                let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
-                if vorsteuer && !p.waits {
-                    return Ok(Some(hold_defect_answered()));
-                }
+            None if vorsteuer => return Ok(Some(hold_defect())),
+            None => {}
+            // No invoice character: never "deduct anyway" (re-lesen-009), whatever was stored.
+            Some(DEDUCT) if flags.contains(&FlagCode::InvoiceToRequest) && vorsteuer => {
+                return Ok(Some(hold_defect_answered()));
             }
+            Some(DEDUCT) => {}
+            Some(_) if vorsteuer && !p.waits => return Ok(Some(hold_defect_answered())),
+            Some(_) => {}
         }
     }
     if flags.contains(&FlagCode::UsefulLifeChoice) && !p.useful_life {
@@ -599,11 +950,11 @@ pub(crate) async fn flag_hold(
 
 fn hold_defect() -> Error {
     crate::validation(
-        "this Beleg is no complete invoice (see its Hinweise): whether its Vorsteuer is deducted is your choice, and the question of this case is open",
-        "Dieser Beleg ist keine vollständige Rechnung (siehe seine Hinweise): Ob du die Vorsteuer daraus abziehst, entscheidest du, und die Rückfrage dieses Vorgangs ist offen.",
+        "this Beleg is no complete invoice (see its Hinweise): its Vorsteuer waits for your answer to the question of this case",
+        "Dieser Beleg ist keine vollständige Rechnung (siehe seine Hinweise): Seine Vorsteuer wartet auf deine Antwort auf die Rückfrage dieses Vorgangs.",
     )
-    .next("Answer the open question of this case: deduct the Vorsteuer anyway, wait for the corrected invoice, or book without Vorsteuer for good.")
-    .next_de("Beantworte die offene Rückfrage dieses Vorgangs: Vorsteuer trotzdem abziehen, auf die berichtigte Rechnung warten oder endgültig ohne Vorsteuer buchen.")
+    .next("Answer the open question of this case, or book the Beleg without Vorsteuer (Steuerschlüssel VST_KEINE).")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs oder buche den Beleg ohne Vorsteuer.")
 }
 
 fn hold_defect_answered() -> Error {
@@ -620,8 +971,8 @@ fn hold_useful_life() -> Error {
         "this purchase needs a useful life, and that is your choice: it is booked only with the kind of the asset, which records it",
         "Für diese Anschaffung ist eine Nutzungsdauer zu wählen, und das entscheidest du: Gebucht wird sie nur mit der Art des Anlageguts, die sie festhält.",
     )
-    .next("Capture the purchase with wirtschaftsgut and its kind (asset.kinds), or with gehoert_zu and the remaining useful life.")
-    .next_de("Erfasse die Anschaffung als Wirtschaftsgut mit seiner Art oder, als Teil eines Anlageguts, mit dessen Restnutzungsdauer.")
+    .next("Capture the purchase with wirtschaftsgut and its kind (asset.kinds); for a kind without proposed years also useful_life_years; or with gehoert_zu and the remaining useful life.")
+    .next_de("Erfasse die Anschaffung als Wirtschaftsgut mit seiner Art, bei einer Art ohne vorgeschlagene Nutzungsdauer auch mit den Jahren, oder, als Teil eines Anlageguts, mit dessen Restnutzungsdauer.")
 }
 
 /// The answer to the `invoice_defect` question of this Beleg's Vorgang, if given.
@@ -662,7 +1013,11 @@ pub(crate) async fn open_defect_question(
     if da {
         return Ok(());
     }
-    let c = vec![
+    // A document without invoice character (delivery note, pro forma) gives no Vorsteuer: only wait
+    // or without (§ 14 Abs. 1 Satz 1, § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 14.1 Abs. 1
+    // Satz 5 UStAE; re-lesen-009). A vague description keeps all three ways (re-lesen-008).
+    let ohne_rechnung = flags.contains(&FlagCode::InvoiceToRequest);
+    let mut c = vec![
         choice(
             DEDUCT,
             "Deduct the Vorsteuer anyway (your responsibility)",
@@ -671,8 +1026,60 @@ pub(crate) async fn open_defect_question(
         ),
         choice(
             WAIT_FOR_AMENDMENT,
-            "Wait for a corrected invoice",
-            "Auf eine berichtigte Rechnung warten",
+            if ohne_rechnung {
+                "Wait for the invoice"
+            } else {
+                "Wait for a corrected invoice"
+            },
+            if ohne_rechnung {
+                "Auf die Rechnung warten"
+            } else {
+                "Auf eine berichtigte Rechnung warten"
+            },
+            vec![],
+        ),
+        choice(
+            WITHOUT_VORSTEUER,
+            "Book without Vorsteuer for good",
+            "Endgültig ohne Vorsteuer buchen",
+            vec![],
+        ),
+    ];
+    if ohne_rechnung {
+        c.remove(0);
+    }
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!("This Beleg is no complete invoice (see its Hinweise). How do you want to book it?");
+    bezug["frage_de"] =
+        json!("Dieser Beleg ist keine vollständige Rechnung (siehe seine Hinweise). Wie willst du ihn buchen?");
+    bezug["beleg_id"] = json!(beleg);
+    bezug["invoice_defect"] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
+/// Opens the question on an invoice that should have been an e-invoice (rechnungspruefung::
+/// at_reading): wait for the e-invoice, the way of Rn. 58 or 59, or without Vorsteuer (kb
+/// accounting/e-rechnung.md, "Vorsteuerabzug bei falschem Format"; BMF vom 15.10.2024, Rn. 56 to 59).
+pub(crate) async fn open_e_invoice_question(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid) -> Result<(), Error> {
+    let c = vec![
+        choice(
+            WAIT_FOR_AMENDMENT,
+            "Request the e-invoice and wait for it (booked without Vorsteuer until it arrives)",
+            "E-Rechnung anfordern und auf sie warten (bis dahin ohne Vorsteuer gebucht)",
+            vec![],
+        ),
+        choice(
+            "objektiver_nachweis",
+            "Deduct the Vorsteuer: its material conditions are proven otherwise (Rn. 58)",
+            "Vorsteuer abziehen: Die Voraussetzungen des Abzugs sind anders nachgewiesen (Rn. 58)",
+            vec![],
+        ),
+        choice(
+            "uebergangsregel_angenommen",
+            "Deduct the Vorsteuer: I could assume the issuer may still send another invoice (Rn. 59)",
+            "Vorsteuer abziehen: Ich konnte annehmen, dass der Aussteller noch eine andere Rechnung schicken darf (Rn. 59)",
             vec![],
         ),
         choice(
@@ -684,13 +1091,37 @@ pub(crate) async fn open_defect_question(
     ];
     let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
     let mut bezug = choices_bezug(&c, None, None);
-    bezug["frage_en"] = json!("This Beleg is no complete invoice (see its Hinweise). How do you want to book it?");
-    bezug["frage_de"] =
-        json!("Dieser Beleg ist keine vollständige Rechnung (siehe seine Hinweise). Wie willst du ihn buchen?");
+    bezug["frage_en"] =
+        json!("This invoice is no e-invoice although the issuer had to send one. How do you want to book it?");
+    bezug["frage_de"] = json!(
+        "Diese Rechnung ist keine E-Rechnung, obwohl der Aussteller eine schicken musste. Wie willst du sie buchen?"
+    );
     bezug["beleg_id"] = json!(beleg);
-    bezug["invoice_defect"] = json!(true);
+    bezug[crate::rechnungspruefung::E_INVOICE_REQUIRED] = json!(true);
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
     Ok(())
+}
+
+/// The e-invoice question of this Beleg: None when it has none, else its answer once given.
+async fn e_invoice_answer(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Option<String>>, Error> {
+    Ok(sqlx::query_scalar(
+        "select r.antwort from rueckfrage r where r.art = $2 and r.bezug->>'beleg_id' = $1::text and r.bezug->>$3 = 'true'
+          order by r.erstellt_am desc limit 1",
+    )
+    .bind(beleg)
+    .bind(QUESTION)
+    .bind(crate::rechnungspruefung::E_INVOICE_REQUIRED)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+fn hold_e_invoice() -> Error {
+    crate::validation(
+        "this invoice is no e-invoice although the issuer had to send one: in principle it gives no Vorsteuer, and the question of this case is open",
+        "Diese Rechnung ist keine E-Rechnung, obwohl der Aussteller eine schicken musste: Dem Grunde nach gibt sie keinen Vorsteuerabzug, und die Rückfrage dieses Vorgangs ist offen.",
+    )
+    .next("Answer the open question of this case: wait for the e-invoice, name the way the Vorsteuer rests on (Rn. 58 or 59), or book without Vorsteuer.")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs: auf die E-Rechnung warten, den Weg des Vorsteuerabzugs nennen (Rn. 58 oder 59) oder ohne Vorsteuer buchen.")
 }
 
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
@@ -735,7 +1166,7 @@ fn flag_text(c: FlagCode) -> (&'static str, &'static str) {
     }
 }
 
-fn code_of<T: Serialize>(c: &T) -> String {
+pub(crate) fn code_of<T: Serialize>(c: &T) -> String {
     serde_json::to_value(c)
         .ok()
         .and_then(|v| v.as_str().map(String::from))
@@ -809,7 +1240,17 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         .fetch_all(ctx.db())
         .await?;
     mandant_names.extend(name);
+    let bewirtung_food_rate = match crate::regeln::kategorien(ctx, tag).await {
+        Ok((_, k)) => k
+            .iter()
+            .find(|k| k.schluessel == "bewirtung")
+            .and_then(|k| k.rueckfrage_einziger_satz.first())
+            .and_then(|f| f.satz.parse().ok()),
+        Err(e) if e.code == decuma_commands::Code::Validation => None,
+        Err(e) => return Err(e),
+    };
     Ok(CheckContext {
+        bewirtung_food_rate,
         today: ctx.heute(),
         rates,
         ust_formats,
@@ -844,6 +1285,73 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
     })
 }
 
+/// Whether a person sends this call. A reading hold exists so that a person checks the Beleg (kb
+/// buchfuehrung/hinweise-beim-lesen-eines-belegs.md, table, "Was den Beleg freigibt": "Person
+/// bestätigt oder berichtigt die Belegdaten"; ADR 0039): a correction by an Agent, an
+/// API-Schlüssel, a Regel or the installation is applied to the data but releases no reading hold,
+/// whatever the approval policy lets that Actor write alone; nor does its new reading of the Beleg
+/// (beleg.read_again, eingang::mit_port_lesen). Answers to questions follow the policy.
+pub(crate) fn by_person(ctx: &Ctx) -> bool {
+    matches!(ctx.actor, decuma_commands::Actor::Human { .. })
+}
+
+pub(crate) fn hold_needs_person(ctx: &mut Ctx) {
+    ctx.warn(
+        "hold_needs_person",
+        "The correction is saved; the Beleg stays held until a person checks it (see its Hinweise) and confirms or corrects its Belegdaten.",
+        "Die Korrektur ist gespeichert; der Beleg bleibt angehalten, bis eine Person ihn anhand seiner Hinweise geprüft und seine Belegdaten bestätigt oder korrigiert hat.",
+    );
+}
+
+/// The reading holds after a logged correction of the Belegdaten (beleg_data.correct), released
+/// only by a person (`by_person`):
+/// - a picture differing from the data or a handwritten amount: settled by the correction itself
+///   (`checked_after_reading`, read by flag_hold); here only the warning when it does not count.
+/// - a dish at 19 percent: a correction that shows the flagged position is no dish lifts the hold
+///   (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis", Erfassung von Hand;
+///   GoBD Rz. 111; catalog re-lesen-014): the check runs again on the corrected record (`f`, the
+///   kind of Beleg as before when the correction names none).
+pub(crate) async fn holds_after_correction(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    f: &Felder,
+    belegart: Option<crate::eingang::Feld<Belegart>>,
+) -> Result<(), Error> {
+    if !by_person(ctx) && stored_flags(ctx, beleg).await?.contains(&FlagCode::ImagePartDiffers) {
+        hold_needs_person(ctx);
+    }
+    let code = FindingCode::BewirtungFoodStandardRate.as_str();
+    let held: Option<(Uuid, Option<serde_json::Value>)> =
+        sqlx::query_as("select v.id, v.held from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1")
+            .bind(beleg)
+            .fetch_optional(ctx.db())
+            .await?;
+    let Some((v, Some(held))) = held else { return Ok(()) };
+    let held: Vec<String> = serde_json::from_value(held).unwrap_or_default();
+    if !held.iter().any(|h| h == code) {
+        return Ok(());
+    }
+    let mut pruef = f.clone();
+    pruef.belegart = pruef.belegart.or(belegart);
+    if findings(ctx, &pruef)
+        .await?
+        .iter()
+        .any(|x| x.code == FindingCode::BewirtungFoodStandardRate)
+    {
+        return Ok(());
+    }
+    if !by_person(ctx) {
+        hold_needs_person(ctx);
+        return Ok(());
+    }
+    let rest: Vec<String> = held.into_iter().filter(|h| h != code).collect();
+    crate::eingang::set_held(ctx, v, &rest).await?;
+    if rest.is_empty() {
+        ctx.emit("case.ready", serde_json::json!({ "vorgang_id": v, "beleg_id": beleg }));
+    }
+    Ok(())
+}
+
 /// The findings on Belegdaten `f` now.
 pub(crate) async fn findings(ctx: &mut Ctx, f: &Felder) -> Result<Vec<Finding>, Error> {
     let c = check_context(ctx, f).await?;
@@ -851,16 +1359,22 @@ pub(crate) async fn findings(ctx: &mut Ctx, f: &Felder) -> Result<Vec<Finding>, 
 }
 
 /// Applies the checks to Belegdaten about to be written: marks the fields, warns each code
-/// (for the caller's log), and returns whether one of them holds the case for the person.
-pub(crate) async fn apply(ctx: &mut Ctx, f: &mut Felder) -> Result<(bool, bool), Error> {
+/// (for the caller's log), and returns the codes that hold the case for the person.
+pub(crate) async fn apply(ctx: &mut Ctx, f: &mut Felder) -> Result<(Vec<String>, bool), Error> {
     let found = findings(ctx, f).await?;
     mark(f, &found);
     for x in &found {
         let (en, de) = x.code.text();
         ctx.warn(x.code.as_str(), en, de);
     }
+    let mut held: Vec<String> = found
+        .iter()
+        .filter(|x| x.code.gates())
+        .map(|x| x.code.as_str().to_string())
+        .collect();
+    held.dedup();
     Ok((
-        found.iter().any(|x| x.code.gates()),
+        held,
         found.iter().any(|x| {
             matches!(
                 x.code,
@@ -1235,6 +1749,20 @@ pub(crate) async fn answer(
             ),
         ));
     }
+    // "Deduct anyway" rests on facts outside the defective invoice; the Unternehmer bears the
+    // burden of proof (Abschnitt 15.2 Abs. 2 Satz 4 UStAE): a product rule asks for the reason
+    // (kb hinweise-beim-lesen-eines-belegs.md, "Wer die Wahl trifft"; re-lesen-012).
+    if bezug["invoice_defect"] == json!(true)
+        && antwort == DEDUCT
+        && ctx.begruendung().is_none_or(|b| b.trim().is_empty())
+    {
+        return Err(crate::validation(
+            "deducting the Vorsteuer anyway needs the reason why the deduction holds",
+            "Für „Vorsteuer trotzdem abziehen“ fehlt der Grund, warum der Abzug trotzdem zusteht.",
+        )
+        .next("Answer again with the reason as rationale (for example where the missing detail is documented).")
+        .next_de("Antworte erneut und gib den Grund an (zum Beispiel, wo die fehlende Angabe belegt ist)."));
+    }
     let beleg: Uuid = bezug["beleg_id"]
         .as_str()
         .and_then(|s| s.parse().ok())
@@ -1263,6 +1791,11 @@ pub(crate) async fn answer(
     crate::eingang::belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?;
     let flags = stored_flags(ctx, beleg).await?;
     crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag, &flags).await?;
+    if bezug[HANDWRITTEN] == json!(true)
+        && let Some((code, _, _, en, de)) = HANDWRITTEN_ANSWERS.iter().find(|a| a.0 == antwort)
+    {
+        ctx.warn(code, en, de);
+    }
     // The choice shapes the Vorschlag: waiting books without Vorsteuer until the corrected invoice
     // (incoming_invoice.receive_amendment); without Vorsteuer for good books the gross amount.
     if bezug["question_kind"] == json!(QuestionKind::MissingSupplyDate) || bezug["invoice_defect"] == json!(true) {

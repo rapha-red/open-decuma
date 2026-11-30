@@ -1343,6 +1343,74 @@ async fn the_days_of_the_supply_without_vorsteuer_are_one_list_before_the_close(
     assert!(l[0]["posten"].to_string().contains("folgende Geschäftsjahr"), "{l:?}");
 }
 
+/// The day confirmed in the list before the close is the Beleg's one day of the supply: a later
+/// capture with Vorsteuer reads it and asks nothing, the Vorsteuer counts in December (kb
+/// belegfunktion-und-aufbewahrung.md, "Belege ohne Buchung am Jahresende", Nummer 7; catalog
+/// re-lesen-005 nr 2).
+#[tokio::test]
+async fn the_confirmed_day_of_the_supply_is_read_by_a_later_capture() {
+    let i = start("2027-02-15T10:00:00Z").await;
+    let (t, m) = i.gmbh().await;
+    let d: Value = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .header("content-type", "application/pdf")
+        .body(b"%PDF-1.4\n% Kassenbon\n%%EOF\n".to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "kleinbetragsrechnung", "issuer": "Papier Muster KG", "belegdatum": "2026-12-15",
+            "rows": [{ "brutto": "59.50" }] } }),
+    )
+    .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-12-15", "text": "Bürobedarf", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "6815", "side": "debit", "amount": "59.50" },
+            { "konto": "1800", "side": "credit", "amount": "59.50" }] }),
+        )
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "closing.set_input",
+        json!({ "year": 2026, "schluessel": "leistungstage", "wert": { "confirmed": true, "days": {} } }),
+    )
+    .await;
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": { "belegart": "kleinbetragsrechnung", "issuer": "Papier Muster KG",
+            "belegdatum": "2026-12-15", "rechnung_erhalten_am": "2026-12-15",
+            "rows": [{ "category": "buerobedarf", "brutto": "59.50", "steuersatz": "19" }] } }),
+    )
+    .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-12" })).await;
+    let kz66 = l["kennzahlen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == "66")
+        .map(|w| w["gemeldet"].clone());
+    assert_eq!(kz66, Some(json!("9.50")), "{l}");
+}
+
 /// The dry run of a Command (`dry_run: true`, od-ext tools point 1): the handler runs in a transaction that is
 /// rolled back. A Buchung in the locked 2026 shows the handler's refusal with its next step (command.check cannot
 /// see it); one in 2027 shows what executing returns; an invitation is not mailed; and nothing stays: rows, the

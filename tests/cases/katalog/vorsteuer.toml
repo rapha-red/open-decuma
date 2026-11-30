@@ -40,7 +40,7 @@ erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{
 [[fall]]
 id = "ustva-vst-006"
 quelle_kb = "kb/umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, Abschnitt „Ergebnis“ (Café oder Coffee-to-go)"
-norm = "§ 15 Abs. 1a Satz 1 UStG in Verbindung mit § 12 Nr. 1 EStG"
+norm = "§ 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 2.3 Abs. 1a Satz 3, Abschnitt 15.2 Abs. 1 Satz 1 UStAE; R 8.1 Abs. 1 Satz 1 KStR (kein § 12 EStG bei Körperschaften)"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "kein Vorsteuerabzug", steuersatz = "7", netto = "20.00", steuer = "1.40", leistungsdatum = "2026-05-25", rechnungsdatum = "2026-05-25", gegenpartei = "Unternehmer, Inland" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 

@@ -81,6 +81,12 @@ struct KGegeben {
     antrag_nach_14c_abs_2_satz_5_gestellt_am: Option<NaiveDate>,
     #[serde(default)]
     zustimmung_des_finanzamts: Option<toml::Value>,
+    /// A document the case asks about (a credit note, own invoices): no Vorgang of the Voranmeldung;
+    /// such cases are compared with the database (abweichungen.toml).
+    #[serde(default)]
+    dokument: Option<toml::Value>,
+    #[serde(default)]
+    dokumente: Option<toml::Value>,
     #[serde(default)]
     vorsteuerabzug_beim_rechnungsempfaenger: Option<bool>,
     #[serde(default)]
@@ -94,6 +100,11 @@ struct KGegeben {
     /// Periods named without events (the line 55 case of the 2025 catalog).
     #[serde(default)]
     zeitraeume: Vec<String>,
+    /// Events of the master data over the years (a Verzicht and its revocations, ustva-ku-024).
+    #[serde(default)]
+    ereignisse: Vec<toml::Value>,
+    #[serde(default)]
+    warenbezuege: Vec<toml::Value>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -127,6 +138,15 @@ struct Mandant {
     schwelle_3a_abs_5: Option<String>,
     #[serde(default)]
     taetigkeit_seit: Option<String>,
+    /// A Kleinunternehmer's facts on the Erwerbsschwelle (§ 1a Abs. 3 to 5 UStG).
+    #[serde(default)]
+    erwerbe_vorjahr: Option<Betrag>,
+    #[serde(default)]
+    erwerbe_laufendes_jahr_erwartet: Option<Betrag>,
+    #[serde(default)]
+    ust_idnr_gegenueber_lieferer_verwendet: Option<bool>,
+    #[serde(default)]
+    verzicht_auf_erwerbsschwelle: Option<bool>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -193,6 +213,11 @@ struct Vorgang {
     zu_vorgang: Option<u32>,
     #[serde(default)]
     wirksam_am: Option<NaiveDate>,
+    /// What the customer owes after an objection to a self-billing credit note (the database
+    /// proves the objection: credit_note.record_objection).
+    #[serde(default)]
+    #[allow(dead_code)]
+    gesamtbetrag_danach: Option<Betrag>,
     #[serde(default)]
     vereinbart_am: Option<NaiveDate>,
     #[serde(default)]
@@ -469,6 +494,21 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
         return match (v.richtung.as_str(), v.netto, v.steuer) {
             ("Ausgang", Some(n), Some(s)) if s == steuer_aus_netto(n, Betrag::from(19)) => Ok(Some("UST_19".into())),
             ("Ausgang", Some(n), Some(s)) if s == steuer_aus_netto(n, Betrag::from(7)) => Ok(Some("UST_7".into())),
+            // German tax shown on an incoming invoice without a basis: the question who owes it
+            // (kategorie_vorschlag::answers_by_seat); an issuer at home stated a Kleinunternehmer
+            // answers "may not show tax" (gross without Vorsteuer, Regel 3); without an answer
+            // nothing is booked (Regel 4).
+            ("Eingang", Some(_), Some(s)) if !s.is_zero() => {
+                use decuma_buchhaltung::kategorie_vorschlag::{ISSUER_MAY_NOT_SHOW_TAX, Seat, answers_by_seat};
+                let gp = v.gegenpartei.as_deref().unwrap_or_default();
+                let antwort = (gp.contains("Inland") && gp.contains("Kleinunternehmer"))
+                    .then_some(ISSUER_MAY_NOT_SHOW_TAX)
+                    .filter(|a| answers_by_seat(Seat::Domestic).iter().any(|x| x.0 == *a));
+                match antwort {
+                    Some(_) => Ok(Some("VST_KEINE".into())),
+                    None => Err("refused: who owes the tax shown is not answered".into()),
+                }
+            }
             (_, _, Some(_)) => Err(nicht_abbildbar("tax shown at no rate of the rule data")),
             _ => Ok(None),
         };
@@ -884,8 +924,13 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             // German tax shown where the recipient owes it: dropped while unpaid, as the capture does.
             let regel = r.schluessel.iter().find(|x| x.schluessel == key);
             let bezahlt = !v.zahlungen.is_empty();
-            let steuer = regel.map_or(v.steuer, |x| {
-                decuma_buchhaltung::journal::ausgewiesen_beim_empfaenger(x, v.steuer, bezahlt)
+            // A tax the catalog states as 0.00 on a line whose tax the recipient owes is no tax shown
+            // (the corrected invoice without German tax, ustva-rc-falscher-ausweis-004).
+            let typed = v.steuer.filter(|s| {
+                !(s.is_zero() && regel.is_some_and(|x| x.steuer_schuldet.as_deref() == Some("empfaenger")))
+            });
+            let steuer = regel.map_or(typed, |x| {
+                decuma_buchhaltung::journal::ausgewiesen_beim_empfaenger(x, typed, bezahlt)
             });
             (v.netto, v.brutto, steuer)
         };
@@ -1264,7 +1309,10 @@ fn vergleichen(r: &Regeln, p: &Periode, lauf: &Lauf) -> Vec<String> {
     let alle: BTreeSet<&String> = ist_kz.keys().chain(soll_kz.keys()).collect();
     for k in alle {
         let (a, b) = (ist_kz.get(k), soll_kz.get(k));
-        if a != b && !(a.is_none() && b.is_some_and(String::is_empty)) {
+        // A Kennzahl the catalog states as 0.00 (nothing to declare, kz 66 of ustva-rc-steuerschuldner-*)
+        // is one the engine leaves empty; only Kennzahl 83 is always reported.
+        let leer = |x: &String| x.is_empty() || (x == "0.00" && k != "83");
+        if a != b && !(a.is_none() && b.is_some_and(leer)) {
             diff.push(format!(
                 "Kz {k}: got {}, expected {}",
                 a.map_or("-", |s| s),
@@ -1712,15 +1760,188 @@ fn bewirtung_fall(k: &KFall) -> Result<Gedeckt, String> {
     }
 }
 
+/// A Kleinunternehmer's purchase of goods from another member state (kb kleinunternehmer-19-
+/// ustg.md, "Folgen für die Software" Nr. 8): the answers of master_data.set_from `erwerbsschwelle`
+/// as the given facts state them decide (Erwerbsschwelle::erwerb). A treatment "innergemeinschaftlicher
+/// Erwerb" stated by the case is the person's yes (ustva-ku-003) and runs as a Voranmeldung case;
+/// no answer is a refusal (ustva-ku-023); all no is the gross amount as expense, no Kennzahl
+/// (ustva-ku-022).
+fn erwerb_ku_fall(k: &KFall) -> Option<Result<Gedeckt, String>> {
+    use decuma_mandant::mandant::Erwerbsschwelle;
+    let m = &k.gegeben.mandant;
+    let v = k.gegeben.vorgaenge.iter().find(|v| {
+        v.kategorie.as_deref() == Some("Wareneinkauf aus einem anderen Mitgliedstaat")
+            || v.behandlung.as_deref() == Some("innergemeinschaftlicher Erwerb")
+    })?;
+    if !m.besteuerung.starts_with("Kleinunternehmer") {
+        return None;
+    }
+    // § 1a Abs. 3 Nr. 2 UStG: 12.500 Euro (kb kleinunternehmer-19-ustg.md, Nr. 8).
+    let grenze = Betrag::from(12500);
+    let antwort = match (m.ust_idnr_gegenueber_lieferer_verwendet, m.verzicht_auf_erwerbsschwelle) {
+        (None, None) if v.behandlung.is_some() => Some(Erwerbsschwelle {
+            ust_idnr_used_or_waiver: true,
+            new_vehicle_or_excise_goods: false,
+            above_threshold: false,
+            waiver_revoked: false,
+        }),
+        (None, None) => None,
+        (a, b) => Some(Erwerbsschwelle {
+            ust_idnr_used_or_waiver: a.unwrap_or(false) || b.unwrap_or(false),
+            new_vehicle_or_excise_goods: false,
+            above_threshold: m.erwerbe_vorjahr.is_some_and(|x| x > grenze)
+                || m.erwerbe_laufendes_jahr_erwartet.is_some_and(|x| x > grenze),
+            waiver_revoked: false,
+        }),
+    };
+    let jahr = 2026;
+    let eintraege: Vec<_> = antwort.into_iter().map(|a| (jahr, a)).collect();
+    Some(match Erwerbsschwelle::erwerb(jahr, &eintraege) {
+        Some(true) => return None,
+        None if k.erwartet_ablehnung == Some(true) => Ok(Gedeckt::new()),
+        None => Err("refused: no answers on the Erwerbsschwelle".into()),
+        Some(false) => {
+            let aufwand = v.netto.unwrap_or_default() + v.auslaendische_steuer.unwrap_or_default();
+            let e = |n: &str| k.erwartet.get(n).and_then(|x| x.as_str()).map(str::to_owned);
+            let soll = (e("aufwand"), e("vorsteuer"), e("kennzahlen"));
+            if soll == (Some(aufwand.to_string()), Some("0.00".into()), Some("keine".into()))
+                && k.erwartet
+                    .get("innergemeinschaftlicher_erwerb")
+                    .and_then(|x| x.as_bool())
+                    == Some(false)
+            {
+                Ok(Gedeckt::new())
+            } else {
+                Err(format!(
+                    "no Erwerb: expense {aufwand} without Vorsteuer and Kennzahl, the case expects {soll:?}"
+                ))
+            }
+        }
+    })
+}
+
+/// A Verzicht on the Erwerbsschwelle over the years (ustva-ku-024): each event is a
+/// master_data.set_from `erwerbsschwelle` of the year it takes effect (a use of the USt-IdNr. in
+/// its own year, a revocation in the year of its effect, checked by
+/// Erwerbsschwelle::earliest_revocation); each purchase is an Erwerb by Erwerbsschwelle::erwerb.
+/// The other answers of a year are no (the case states every purchase below the threshold).
+fn verzicht_fall(k: &KFall) -> Result<Gedeckt, String> {
+    use chrono::Datelike;
+    use decuma_mandant::mandant::Erwerbsschwelle;
+    let g = &k.gegeben;
+    let s = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).unwrap_or_default().to_string();
+    let n = |v: &toml::Value| v.get("nr").and_then(|x| x.as_integer());
+    let tag =
+        |v: &toml::Value, f: &str| NaiveDate::parse_from_str(&s(v, f), "%Y-%m-%d").map_err(|e| format!("{f}: {e}"));
+    let erwartet = |f: &str, nr: Option<i64>| {
+        k.erwartet
+            .get(f)
+            .and_then(|x| x.as_array())
+            .and_then(|a| a.iter().find(|x| n(x) == nr).cloned())
+    };
+    let leer = Erwerbsschwelle {
+        ust_idnr_used_or_waiver: false,
+        new_vehicle_or_excise_goods: false,
+        above_threshold: false,
+        waiver_revoked: false,
+    };
+    let mut eintraege: Vec<(i32, Erwerbsschwelle)> = vec![];
+    for e in &g.ereignisse {
+        let art = s(e, "art");
+        let (jahr, x) = if art.starts_with("Widerruf") {
+            let ab = art.rsplit(' ').next().unwrap_or_default();
+            let ab = NaiveDate::parse_from_str(ab, "%Y-%m-%d").map_err(|e| format!("Wirkung: {e}"))?;
+            (
+                ab.year(),
+                Erwerbsschwelle {
+                    waiver_revoked: true,
+                    ..leer
+                },
+            )
+        } else {
+            (
+                tag(e, "datum")?.year(),
+                Erwerbsschwelle {
+                    ust_idnr_used_or_waiver: true,
+                    ..leer
+                },
+            )
+        };
+        let mut mit = eintraege.clone();
+        mit.retain(|y| y.0 != jahr);
+        mit.push((jahr, x));
+        let ok = !x.waiver_revoked || Erwerbsschwelle::earliest_revocation(jahr, &mit).is_ok();
+        if let Some(soll) = erwartet("ereignisse", n(e))
+            && soll.get("angenommen").and_then(|x| x.as_bool()) != Some(ok)
+        {
+            return Err(format!("event {:?}: accepted {ok}, the case expects {soll}", n(e)));
+        }
+        if ok {
+            eintraege = mit;
+        }
+    }
+    for w in &g.warenbezuege {
+        let jahr = tag(w, "datum")?.year();
+        let mut mit = eintraege.clone();
+        if w.get("ust_idnr_verwendet").and_then(|x| x.as_bool()) == Some(true) && !mit.iter().any(|x| x.0 == jahr) {
+            mit.push((
+                jahr,
+                Erwerbsschwelle {
+                    ust_idnr_used_or_waiver: true,
+                    ..leer
+                },
+            ));
+        }
+        let ist = Erwerbsschwelle::erwerb(jahr, &mit).unwrap_or(false);
+        let soll = erwartet("warenbezuege", n(w)).ok_or("warenbezug without expectation")?;
+        if soll.get("erwerb").and_then(|x| x.as_bool()) != Some(ist) {
+            return Err(format!("purchase {:?}: Erwerb {ist}, the case expects {soll}", n(w)));
+        }
+        if ist {
+            let netto: Betrag = s(w, "netto").parse().map_err(|_| "netto")?;
+            let steuer = decuma_buchhaltung::regeln::steuer_aus_netto(netto, Betrag::from(19));
+            if s(&soll, "steuer") != format!("{steuer:.2}") {
+                return Err(format!("purchase {:?}: tax {steuer}, the case expects {soll}", n(w)));
+            }
+        }
+    }
+    Ok(Gedeckt::new())
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    if k.gegeben.dokument.is_some() || k.gegeben.dokumente.is_some() {
+        return Err(nicht_abbildbar(
+            "a document asked about, no Vorgang of the Voranmeldung",
+        ));
+    }
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
     }
     if k.id == "ustva-vst-028" {
         return bewirtung_fall(k);
     }
+    // The Storno of a declared excess after its Voranmeldungszeitraum (gutschrift::storno_guard).
+    if k.id == "ustva-kor-gutschrift-14-2-009" {
+        let vaz = if k.gegeben.mandant.zeitraumart == "Kalendervierteljahr" {
+            "quartal"
+        } else {
+            "monat"
+        };
+        let tag = |n: usize| k.gegeben.vorgaenge[n].rechnungsdatum.ok_or("rechnungsdatum");
+        let gesperrt = decuma_buchhaltung::gutschrift::excess_storno_blocked(vaz, tag(0)?, tag(1)?);
+        return match (gesperrt, k.erwartet_ablehnung) {
+            (true, Some(true)) => Ok(Gedeckt::new()),
+            x => Err(format!("Storno blocked {x:?}")),
+        };
+    }
     if k.id.starts_with("ustva-2025-") && !k.id.contains('.') {
         return jahr_2025_fall(k);
+    }
+    if !k.gegeben.ereignisse.is_empty() {
+        return verzicht_fall(k);
+    }
+    if let Some(x) = erwerb_ku_fall(k) {
+        return x;
     }
     // A fee captured under its Kategorie (the given sentence, rule data kategorie) at the rate given:
     // the Kategorie says what the fee is (payment_or_platform_fee), the capture refuses 7 percent and
@@ -1735,6 +1956,19 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             .flat_map(|(_, _, e)| e.as_array().cloned().unwrap_or_default())
             .find(|e| e["satz"] == satz.as_str())
             .ok_or(format!("no Kategorie {satz}"))?;
+        // An issuer in Northern Ireland (XI) under an EU service Kategorie (ustva-rc-steuerschuldner-008).
+        let xi = v.gegenpartei.as_deref().is_some_and(|g| g.contains("(XI)"));
+        let key = v
+            .steuersatz
+            .as_deref()
+            .and_then(|r| kat["steuerschluessel"][r].as_str())
+            .unwrap_or_default();
+        if let Err(e) = decuma_buchhaltung::erfassung::eu_service_for_xi(1, key, xi) {
+            return match (e.next_step_de.is_some(), k.erwartet_ablehnung) {
+                (true, Some(true)) => Ok(Gedeckt::new()),
+                _ => Err(format!("refused: {}", e.message)),
+            };
+        }
         let gebuehr = kat["payment_or_platform_fee"] == true;
         if gebuehr != v.leistungsart.as_deref().is_some_and(|l| l.starts_with("Gebühr")) {
             return Err(format!(

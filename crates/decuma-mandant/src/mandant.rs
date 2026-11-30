@@ -1006,6 +1006,76 @@ pub struct AbPayload {
     /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
     #[serde(default)]
     pub requested_returns: Option<Vec<String>>,
+    /// A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
+    /// (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
+    /// Verzicht binds until a revocation, which takes effect at the earliest on 1 January of the
+    /// second year after it (§ 1a Abs. 4 Satz 3 UStG).
+    #[serde(default)]
+    pub erwerbsschwelle: Option<Erwerbsschwelle>,
+}
+
+// kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
+/// The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Erwerbsschwelle {
+    /// The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
+    /// declared (§ 1a Abs. 4 UStG).
+    pub ust_idnr_used_or_waiver: bool,
+    /// New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG).
+    pub new_vehicle_or_excise_goods: bool,
+    /// The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or
+    /// are expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).
+    pub above_threshold: bool,
+    /// The Verzicht is revoked from this year on; at the earliest from the second year after the
+    /// last year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).
+    #[serde(default)]
+    pub waiver_revoked: bool,
+}
+
+impl Erwerbsschwelle {
+    /// Whether a purchase of goods from another member state in `jahr` is an Erwerb, from the
+    /// answers per year (`eintraege`, any order): any yes of the year, or a use of the USt-IdNr. or
+    /// Verzicht of the year or an earlier one not revoked since (kb kleinunternehmer-19-ustg.md,
+    /// Nr. 8; ustva-ku-024); else none, even if the Erwerbe exceed the threshold later in the year
+    /// (Abschnitt 1a.1 Abs. 2 Satz 5 UStAE). None: the year is not answered and nothing binds.
+    pub fn erwerb(jahr: i32, eintraege: &[(i32, Self)]) -> Option<bool> {
+        let letzte = |f: fn(&Self) -> bool| eintraege.iter().filter(|(j, e)| *j <= jahr && f(e)).map(|x| x.0).max();
+        let bindet = match (letzte(|e| e.ust_idnr_used_or_waiver), letzte(|e| e.waiver_revoked)) {
+            (Some(v), Some(w)) => v >= w,
+            (v, _) => v.is_some(),
+        };
+        match eintraege.iter().find(|x| x.0 == jahr) {
+            Some((_, a)) => Some(bindet || a.new_vehicle_or_excise_goods || a.above_threshold),
+            None => bindet.then_some(true),
+        }
+    }
+
+    /// A revocation in `jahr`: refused before the second year after the last year with a use or
+    /// Verzicht (the binding covers that year and the next); the first year it may take effect.
+    pub fn earliest_revocation(jahr: i32, eintraege: &[(i32, Self)]) -> Result<(), i32> {
+        match eintraege
+            .iter()
+            .filter(|(j, e)| *j <= jahr && e.ust_idnr_used_or_waiver)
+            .map(|x| x.0)
+            .max()
+        {
+            Some(v) if jahr < v + 2 => Err(v + 2),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The answers on the Erwerbsschwelle per year (master data `erwerbsschwelle`, newest entry of
+/// each year).
+pub async fn erwerbsschwellen(ctx: &mut Ctx) -> Result<Vec<(i32, Erwerbsschwelle)>, Error> {
+    let rows: Vec<(NaiveDate, Value)> =
+        sqlx::query_as("select gueltig_ab, wert from stammdaten_stand where feld = 'erwerbsschwelle'")
+            .fetch_all(ctx.db())
+            .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(d, w)| Some((d.year(), serde_json::from_value(w).ok()?)))
+        .collect())
 }
 
 /// The yearly returns a request of the Finanzamt can name: the Meldungsarten of frist.list
@@ -1118,7 +1188,8 @@ impl Command for StammdatenAbSetzen {
             && (p.gewerbeertrag.is_some()
                 || p.wirtschaftlicher_geschaeftsbetrieb_receipts.is_some()
                 || p.fehlbetrag_festgestellt.is_some()
-                || p.requested_returns.is_some())
+                || p.requested_returns.is_some()
+                || p.erwerbsschwelle.is_some())
             || p.wirtschaftlicher_geschaeftsbetrieb_receipts
                 .is_some_and(|b| b.is_sign_negative())
         {
@@ -1129,6 +1200,21 @@ impl Command for StammdatenAbSetzen {
             .de("gewerbeertrag, wirtschaftlicher_geschaeftsbetrieb_receipts (0 oder mehr), fehlbetrag_festgestellt und requested_returns gehören zu einem Jahr und gelten ab seinem 1. Januar.")
             .next(format!("Set valid_from to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze valid_from auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        if let Some(e) = p.erwerbsschwelle.filter(|e| e.waiver_revoked) {
+            let jahr = p.gueltig_ab.year();
+            let mut alle = erwerbsschwellen(ctx).await?;
+            alle.retain(|x| x.0 != jahr);
+            alle.push((jahr, e));
+            if let Err(ab) = Erwerbsschwelle::earliest_revocation(jahr, &alle) {
+                return Err(Error::new(
+                    Code::Validation,
+                    format!("the use of the USt-IdNr. or the Verzicht binds until 31 December {}; a revocation takes effect from 1 January {ab} at the earliest (§ 1a Abs. 4 Satz 3 UStG)", ab - 1),
+                )
+                .de(format!("Die Verwendung der USt-IdNr. oder der Verzicht bindet bis zum 31.12.{}; ein Widerruf wirkt frühestens ab dem 01.01.{ab} (§ 1a Abs. 4 Satz 3 UStG).", ab - 1))
+                .next(format!("Record the revocation with valid_from {ab}-01-01 or later."))
+                .next_de(format!("Erfasse den Widerruf für den 01.01.{ab} oder später.")));
+            }
         }
         if (p.steuerbeguenstigt.is_some()
             || p.unternehmer.is_some()
@@ -1362,6 +1448,7 @@ impl Command for StammdatenAbSetzen {
             ("gewerbeertrag", json!(p.gewerbeertrag)),
             ("fehlbetrag_festgestellt", json!(p.fehlbetrag_festgestellt)),
             ("requested_returns", json!(p.requested_returns)),
+            ("erwerbsschwelle", json!(p.erwerbsschwelle)),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;

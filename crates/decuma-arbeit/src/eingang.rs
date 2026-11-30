@@ -453,6 +453,7 @@ type NRow = (
     Option<Uuid>,
     Vec<Uuid>,
     Option<Uuid>,
+    Option<Value>,
 );
 
 fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
@@ -467,8 +468,21 @@ fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
         einlieferung_id,
         beleg_ids,
         rueckfrage_id,
+        refusal,
     ) = r;
-    let warnungen = if grund.as_deref() == Some("absender_nicht_erlaubt") {
+    let warnungen = if let Some(x) = refusal {
+        // The reason the installation's policy gave; the sender heard only a neutral refusal.
+        vec![decuma_commands::Warnung {
+            code: "refused_by_policy".into(),
+            text: s
+                .pick(
+                    x["en"].as_str().unwrap_or_default(),
+                    x["de"].as_str().or(x["en"].as_str()).unwrap_or_default(),
+                )
+                .into(),
+            next_command: None,
+        }]
+    } else if grund.as_deref() == Some("absender_nicht_erlaubt") {
         vec![decuma_commands::Warnung {
             code: "absender_nicht_erlaubt".into(),
             text: s
@@ -498,7 +512,7 @@ fn nachricht(r: NRow, s: Sprache) -> EmailNachricht {
 }
 
 const N_SQL: &str =
-    "id, message_id, von, betreff, empfangen_am, ergebnis, grund, einlieferung_id, beleg_ids, rueckfrage_id";
+    "id, message_id, von, betreff, empfangen_am, ergebnis, grund, einlieferung_id, beleg_ids, rueckfrage_id, refusal";
 
 pub struct EmailLesen;
 
@@ -698,6 +712,10 @@ pub struct EmpfangenPayload {
     /// The receiver stopped reading at the limit.
     #[serde(default)]
     pub zu_gross: bool,
+    /// The number of attachments of the message, counted by the receiver before the call, so a
+    /// Freigaberichtlinie that limits Belege sees what one message brings (each may become one).
+    #[serde(default)]
+    pub attachments: usize,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -882,6 +900,24 @@ pub async fn zustellen(
         .fetch_optional(&exec.pool)
         .await?;
     let mandant = mandant.ok_or_else(unbekannt)?;
+    // A message accepted before is answered as known before any policy is asked, so the retry of
+    // a stored message is never refused by a limit it counted towards already.
+    let m = mime::parse(raw.unwrap_or_default());
+    let message_id = m
+        .message_id
+        .clone()
+        .unwrap_or_else(|| hex::encode(sha256(raw.unwrap_or_default())));
+    let mut tx = decuma_commands::begin(&exec.pool, Target::Mandant(MandantId(mandant))).await?;
+    let frueher: Option<(Uuid, Option<Uuid>, Vec<Uuid>)> = sqlx::query_as(
+        "select id, einlieferung_id, beleg_ids from email_nachricht where message_id = $1 and ergebnis = 'angenommen'",
+    )
+    .bind(&message_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    drop(tx);
+    if let (Some((id, e, b)), false) = (frueher, zu_gross) {
+        return Ok(json!({ "result": "bekannt", "reason": null, "message_id": id, "delivery_id": e, "beleg_ids": b }));
+    }
     exec.execute(Call {
         actor: Actor::System { name: "email".into() },
         session: None,
@@ -894,12 +930,60 @@ pub async fn zustellen(
             "von": von,
             "message": base64::engine::general_purpose::STANDARD.encode(raw.unwrap_or_default()),
             "zu_gross": zu_gross,
+            "attachments": m.anhaenge.len(),
         }),
         idempotency_key: None,
         begruendung: Some("E-Mail-Empfang".into()),
         origin: None,
     })
     .await
+}
+
+/// A message the installation's policy refused before `email.receive` ran (`e`): recorded for the
+/// Mandant as refused with the policy's reason, at most once per sender and hour (the sender is
+/// not authenticated). The sender hears only a neutral refusal (smtp).
+pub async fn policy_refusal_record(exec: &Executor, an: &str, von: &str, raw: &[u8], e: &Error) -> Result<(), Error> {
+    let an = adresse_von(an);
+    let Some((lokal, _)) = an.rsplit_once('@') else {
+        return Ok(());
+    };
+    let mandant: Option<Uuid> = sqlx::query_scalar("select mandant from empfangsadresse where adresse = $1")
+        .bind(lokal)
+        .fetch_optional(&exec.pool)
+        .await?;
+    let Some(m) = mandant else { return Ok(()) };
+    let mut tx = decuma_commands::begin(&exec.pool, Target::Mandant(MandantId(m))).await?;
+    let von = adresse_von(von);
+    let now = exec.clock.now();
+    let kuerzlich: bool = sqlx::query_scalar(
+        "select exists(select 1 from email_nachricht where von = $1 and grund = 'refused_by_policy'
+           and empfangen_am > $2 - interval '1 hour')",
+    )
+    .bind(&von)
+    .bind(now)
+    .fetch_one(&mut *tx)
+    .await?;
+    if kuerzlich {
+        return Ok(());
+    }
+    let msg = mime::parse(raw);
+    let message_id = msg.message_id.clone().unwrap_or_else(|| hex::encode(sha256(raw)));
+    let betreff: Option<String> = msg.betreff.map(|b| b.chars().take(500).collect());
+    sqlx::query(
+        "insert into email_nachricht (mandant_id, id, message_id, von, betreff, empfangen_am, ergebnis, grund, refusal)
+         values ($1, $2, $3, $4, $5, $6, 'abgelehnt', 'refused_by_policy', $7)",
+    )
+    .bind(m)
+    .bind(Uuid::new_v4())
+    .bind(&message_id)
+    .bind(&von)
+    .bind(&betreff)
+    .bind(now)
+    .bind(json!({ "en": e.message, "de": e.message_de }))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Whether a refused sender was listed for this address within the last hour: then a further

@@ -305,6 +305,9 @@ pub struct KategorieRegel {
     #[serde(default, skip_serializing)]
     #[schemars(skip)]
     pub rueckfrage_kleinunternehmer: Option<String>,
+    /// Help texts shown with the Kategorie (where it applies and where not).
+    #[serde(default)]
+    pub help: Vec<String>,
     /// The knowledge base document the tax treatment rests on. Internal (ADR 0039).
     #[serde(skip_serializing)]
     #[schemars(skip)]

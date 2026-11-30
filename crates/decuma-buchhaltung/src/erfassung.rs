@@ -221,6 +221,11 @@ pub struct WirtschaftsgutEingabe {
     /// which the person confirms (R 7.4 Abs. 9 EStR).
     #[serde(default)]
     pub restnutzungsdauer: Option<u32>,
+    /// The useful life in years the person chose (an AfA-Tabelle position or her own figure):
+    /// required for a kind without a single proposal (asset.kinds without `years`, e.g.
+    /// bga_sonstige, maschine), § 7 Abs. 1 EStG.
+    #[serde(default)]
+    pub useful_life_years: Option<u32>,
 }
 
 /// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
@@ -287,6 +292,25 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileErfassung>,
+    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
+    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<PositionEingabe>>,
+}
+
+/// One itemised position as the person states it (eingang::PositionFelder).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BelegPositionInput")]
+#[serde(deny_unknown_fields)]
+pub struct PositionEingabe {
+    pub text: String,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
+    /// True when the position is a drink or anything but a dish, false when it is a dish.
+    #[serde(default)]
+    pub drink: Option<bool>,
 }
 
 fn feld<T>(v: &Option<T>) -> Option<Feld<T>>
@@ -325,6 +349,20 @@ impl BelegdatenEingabe {
                     steuersatz: feld(&z.steuersatz),
                     steuer: feld(&z.steuer),
                     brutto: feld(&z.brutto),
+                })
+                .collect(),
+            positions: self
+                .positions
+                .iter()
+                .flatten()
+                .map(|p| eingang::PositionFelder {
+                    text: Feld {
+                        wert: p.text.clone(),
+                        zustand: Zustand::Gelesen,
+                    },
+                    steuersatz: feld(&p.steuersatz),
+                    brutto: feld(&p.brutto),
+                    drink: p.drink,
                 })
                 .collect(),
             lohnsteuerbescheinigung: Default::default(),
@@ -451,6 +489,11 @@ pub struct Erfassung {
     /// rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
     #[serde(default)]
     pub e_rechnung_weg: Option<crate::rechnungspruefung::FormWeg>,
+    /// A customer's self-billing credit note that shows more tax than you owe for the supply:
+    /// object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
+    /// capture is refused, a Kleinunternehmer can only object.
+    #[serde(default)]
+    pub self_billing_tax: Option<crate::gutschrift::Choice>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
@@ -709,7 +752,34 @@ pub(crate) async fn erfassen(
     let mut teile: Vec<Teil> = vec![];
     let mut zusatz = vec![];
     let mut ohne_rechnung = false;
-    einziger_satz_pruefen(&e, &d.zeilen, &kategorien)?;
+    // A customer's self-billing credit note is the invoice: its total gives the amounts, the
+    // lines the Kategorie and rate (gutschrift::gross_per_line).
+    let gutschrift = match (e.beleg_id, e.erstattung) {
+        (Some(b), false) => crate::gutschrift::self_billing(ctx, b).await?,
+        _ => None,
+    };
+    if let Some(f) = &gutschrift {
+        let gross = crate::gutschrift::gross_per_line(f, d.zeilen.len())?;
+        for (z, g) in d.zeilen.iter_mut().zip(gross) {
+            (z.brutto, z.netto, z.steuer) = (Some(g), None, None);
+        }
+    }
+    // The finding of a dish at 19 percent first: "only drinks" does not lift it.
+    let einzeln = bewirtung_von_hand(ctx, &e, &d.zeilen, &kategorien).await?;
+    einziger_satz_pruefen(&e, &d.zeilen, &kategorien, einzeln)?;
+    // An issuer with a USt-IdNr. of Northern Ireland, as captured or as read.
+    let gelesen = match e.beleg_id {
+        Some(b) => eingang::verlauf(ctx, b)
+            .await?
+            .into_iter()
+            .find_map(|x| x.felder.issuer_ust_idnr.map(|u| u.wert)),
+        None => None,
+    };
+    let xi = d
+        .issuer_ust_idnr
+        .clone()
+        .or(gelesen)
+        .is_some_and(|u| crate::partner::normalisieren(&u).starts_with("XI"));
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {
@@ -738,10 +808,12 @@ pub(crate) async fn erfassen(
             ));
         }
         satz_erster.get_or_insert(k.satz.clone());
+        // An Erwerb Kategorie: the answers on the Erwerbsschwelle decide it (erwerb_pruefen below).
+        let erwerb = !k.steuerschluessel.is_empty() && k.steuerschluessel.values().all(|s| s.starts_with("IGE_"));
         if let Some(frage) = k
             .rueckfrage_kleinunternehmer
             .as_ref()
-            .filter(|_| status.kleinunternehmer)
+            .filter(|_| status.kleinunternehmer && !erwerb)
         {
             return Err(validation(
                 format!("line {n}: Kategorie {kname} is not booked for a Kleinunternehmer; the Beleg is asked about"),
@@ -821,6 +893,10 @@ pub(crate) async fn erfassen(
             }
         };
         let regel = plan.regel(&key)?.clone();
+        eu_service_for_xi(n, &key, xi)?;
+        if status.kleinunternehmer && key.starts_with("IGE_") {
+            crate::kleinunternehmer::erwerb_pruefen(ctx, n, d.leistungsdatum.unwrap_or(belegdatum)).await?;
+        }
         let passt = (k.richtung == "ausgabe") == (regel.richtung == "eingang");
         if !passt {
             return Err(validation(
@@ -1148,8 +1224,12 @@ pub(crate) async fn erfassen(
             z.meldedatum = None;
         }
     }
+    // A correction booked in part (up to the open rest, gutschrift::correction_proposal) keeps
+    // the gross of the document.
+    let teil_einer_korrektur = e.erstattung && d.belegart == Some(Belegart::CreditNote);
     if let Some(b) = d.brutto
         && b != brutto_summe
+        && !(teil_einer_korrektur && b > brutto_summe)
     {
         unstimmig(
             ctx,
@@ -1272,6 +1352,58 @@ pub(crate) async fn erfassen(
     if status.ist && sofort && !ausgabe {
         bei_zahlung(&plan, &mut zeilen, belegdatum);
     }
+    // A customer's self-billing credit note showing more tax than owed (kb skonto-anzahlung-
+    // forderungsausfall.md, "Erhaltene Gutschrift", Nummer 5): the excess in Kennzahl 69 on the
+    // day of its issue (§ 13 Abs. 1 Nr. 3 UStG), or the objection.
+    if let (Some(f), false) = (&gutschrift, ausgabe) {
+        let owed = zeilen
+            .iter()
+            .filter(|z| z.rolle == Some(journal::Rolle::Steuer))
+            .map(|z| z.betrag)
+            .sum();
+        if let Some(mehr) =
+            crate::gutschrift::excess_at_capture(ctx, f, owed, status_einnahme.kleinunternehmer, e.self_billing_tax)?
+        {
+            let a = journal::ableiten(
+                &plan,
+                &Basis {
+                    konto: String::new(),
+                    seite: Seite::Haben,
+                    betrag: mehr,
+                    ist_brutto: false,
+                    steuer: None,
+                    schluessel: "UST_14C".into(),
+                    vorsteuer_abziehbar: false,
+                    kostenstelle_id: None,
+                },
+                &Tage {
+                    rechnung: Some(belegdatum),
+                    ..tage
+                },
+            )?;
+            zeilen.extend(a.zeilen);
+            // The Entgelt is the total less the tax owed, so the receivable stays the total: the
+            // excess is no revenue, a line without key on the revenue Konto takes it out (no
+            // Kennzahl). ponytail: one Konto, the first base line's.
+            let erloes = zeilen
+                .iter()
+                .find(|z| z.rolle == Some(journal::Rolle::Basis))
+                .map(|z| z.konto.clone())
+                .ok_or_else(|| crate::internal("credit note without base line"))?;
+            zeilen.push(Zeile {
+                konto: erloes,
+                seite: Seite::Soll,
+                betrag: mehr,
+                steuerschluessel: None,
+                steuerschluessel_ab: None,
+                rolle: None,
+                meldedatum: None,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+            });
+        }
+    }
     let s = journal::saldo(&zeilen);
     let (seite, betrag) = if s > Betrag::ZERO {
         (Seite::Haben, s)
@@ -1334,6 +1466,15 @@ pub(crate) async fn erfassen(
     e.vorgang_id = Some(vorgang);
     // The Belegdaten keep the amounts in the Beleg's own currency.
     let mut felder = e.belegdaten.felder();
+    // What a capture cannot state stays from the record before it: a credit note's reference and
+    // its type code (gutschrift::lage reads them again).
+    if let Some(vor) = eingang::verlauf(ctx, beleg).await?.into_iter().next() {
+        felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
+        felder.invoice_type_code = vor.felder.invoice_type_code;
+        if e.belegdaten.positions.is_none() {
+            felder.positions = vor.felder.positions;
+        }
+    }
     ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
     let vorsteuer_aus_rechnung = zeilen.iter().any(|z| {
@@ -1590,6 +1731,12 @@ pub(crate) async fn erfassen(
     )
     .await?;
     eingang::als_gebucht(ctx, vorgang).await?;
+    // A supplier's correction left open reduces the open rest of the invoice it corrects (kb
+    // skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3).
+    if e.erstattung && ausgabe && gegenkonto == plan.konto_der_rolle("verbindlichkeiten")? {
+        let tag = e.refunded_on.unwrap_or(belegdatum);
+        crate::gutschrift::reduce_original(ctx, beleg, buchung_id, brutto_summe, tag, &gegenkonto).await?;
+    }
     for (text, w, satz, gegen, gesellschafter) in wertabgaben {
         sqlx::query(
             "insert into wertabgabe (mandant_id, id, betrieb_id, buchung_id, bezeichnung, netto, privat, satz, monate, erster_monat, gegenkonto, gesellschafter_id, erfasst_am)
@@ -1709,6 +1856,9 @@ pub(crate) async fn erfassen(
             format!("Anzahlung verrechnet mit {}", p.text),
         )
         .await?;
+    }
+    if e.beleg_id.is_some() {
+        ersetzt_original(ctx, beleg, buchung_id).await?;
     }
     if let Some(g) = e.geschaeftspartner_id {
         crate::partner::einer(ctx, g).await?;
@@ -1880,11 +2030,7 @@ async fn aussteller_pruefen(
             Ok(None)
         }
         (Formbefund::Umsatzgrenze, _) => {
-            ctx.warn(
-                "e_rechnung_umsatzgrenze",
-                &format!("For a service of {jahr} the issuer may send another invoice than an e-invoice only if his Gesamtumsatz of the previous year was at most {} (§ 27 Abs. 38 Nr. 2 UStG). Unless you know otherwise, you may rely on it (BMF of 15.10.2024, Rn. 59).", u.nr_2.umsatz_vorjahr_bis.unwrap_or_default()),
-                &format!("Für eine Leistung aus {jahr} darf der Aussteller eine andere als eine E-Rechnung nur schicken, wenn sein Gesamtumsatz im Vorjahr höchstens {} betrug (§ 27 Abs. 38 Nr. 2 UStG). Weißt du nichts anderes, darfst du davon ausgehen (BMF vom 15.10.2024, Rn. 59).", DE.eur(u.nr_2.umsatz_vorjahr_bis.unwrap_or_default())),
-            );
+            rp::warn_umsatzgrenze(ctx, &u, jahr);
             Ok(None)
         }
         (Formbefund::Frei, _) => Ok(None),
@@ -2095,6 +2241,14 @@ impl Command for BelegdatenKorrigieren {
             .next_de("Bestätige mit korrektur_buchen: true."));
         }
         let mut felder = p.belegdaten.felder();
+        let vorher = eingang::verlauf(ctx, p.beleg_id)
+            .await?
+            .into_iter()
+            .next()
+            .map(|d| d.felder);
+        if p.belegdaten.positions.is_none() {
+            felder.positions = vorher.as_ref().map(|f| f.positions.clone()).unwrap_or_default();
+        }
         if aktiv.is_none() {
             ust_idnr_format(ctx, &felder).await?;
         }
@@ -2107,6 +2261,7 @@ impl Command for BelegdatenKorrigieren {
         let begruendung = ctx.begruendung().map(str::to_owned);
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
+        crate::reading::holds_after_correction(ctx, p.beleg_id, &felder, vorher.and_then(|f| f.belegart)).await?;
         let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
             vorschlag_nach_korrektur(ctx, p.beleg_id, &felder).await?;
             return Ok(Korrigiert {
@@ -2145,6 +2300,66 @@ async fn ust_idnr_format(ctx: &mut Ctx, f: &Felder) -> Result<(), Error> {
             "ust_idnr_format",
             &format!("USt-IdNr. {n} does not have the format of its member state."),
             &format!("Die USt-IdNr. {n} hat nicht das Format ihres Mitgliedstaats."),
+        );
+    }
+    Ok(())
+}
+
+/// A corrected invoice without the German tax shown replaces its original that was never booked
+/// because of that tax (reading flag tax_shown_without_basis): one supply, one capture (kb
+/// umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem
+/// Ausland", tax shown and paid at capture; catalog ustva-rc-falscher-ausweis-004). The original
+/// Beleg, found by the number the correction names and the same issuer, is linked to the new
+/// Buchung and its case closed as booked, so it is not captured a second time.
+async fn ersetzt_original(ctx: &mut Ctx, beleg: Uuid, buchung_id: Uuid) -> Result<(), Error> {
+    // The number as read: a capture writes its own record without it (BelegdatenEingabe).
+    let verlauf = eingang::verlauf(ctx, beleg).await?;
+    let Some(nr) = verlauf
+        .iter()
+        .find_map(|d| d.felder.corrects_invoice_number.as_ref())
+        .map(|n| n.wert.trim().to_string())
+    else {
+        return Ok(());
+    };
+    let aussteller = verlauf
+        .iter()
+        .find_map(|d| d.felder.aussteller.as_ref())
+        .map(|a| a.wert.clone())
+        .unwrap_or_default();
+    let kandidaten: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "select b.id, b.vorgang_id from beleg b
+          where b.id <> $1 and not exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)
+            and (select d.felder->'rechnungsnummer'->>'wert' from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.nr desc limit 1) = $2
+            and (select d.felder->'aussteller'->>'wert' from belegdaten d where d.beleg_id = b.id order by d.erfasst_am desc, d.nr desc limit 1) = $3",
+    )
+    .bind(beleg)
+    .bind(&nr)
+    .bind(&aussteller)
+    .fetch_all(ctx.db())
+    .await?;
+    for (original, vorgang) in kandidaten {
+        if !crate::reading::stored_flags(ctx, original)
+            .await?
+            .contains(&crate::reading::FlagCode::TaxShownWithoutBasis)
+        {
+            continue;
+        }
+        sqlx::query(
+            "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am) values ($1, $2, $3, $4)",
+        )
+        .bind(ctx.target.id())
+        .bind(buchung_id)
+        .bind(original)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        if let Some(v) = vorgang {
+            eingang::zustand_setzen(ctx, v, "gebucht").await?;
+        }
+        ctx.warn(
+            "original_replaced",
+            "The corrected invoice replaces the original invoice; the original is kept with this Buchung.",
+            "Die berichtigte Rechnung ersetzt die ursprüngliche; die ursprüngliche wird bei dieser Buchung aufbewahrt.",
         );
     }
     Ok(())
@@ -2903,6 +3118,23 @@ fn begrenzt_pruefen(e: &Erfassung, kategorie: Option<&str>) -> Result<(), Error>
     }
 }
 
+/// A service of an issuer in Northern Ireland (USt-IdNr. XI) is no service of another member
+/// state: Northern Ireland belongs to the Gemeinschaftsgebiet only for goods (§ 13b Abs. 7 Satz 2
+/// UStG; Abschnitt 1.10 Abs. 2 Satz 2 UStAE; kb reverse-charge-eingangsleistungen.md, Regel 5;
+/// catalog ustva-rc-steuerschuldner-008): a line of § 13b Abs. 1 (RC_EU_, Kennzahl 46/47) for
+/// such an issuer is refused, the outside-EU Kategorie (Kennzahl 84/85) is the next step.
+pub fn eu_service_for_xi(n: usize, key: &str, xi: bool) -> Result<(), Error> {
+    if !(xi && key.starts_with("RC_EU_")) {
+        return Ok(());
+    }
+    Err(validation(
+        format!("line {n}: the issuer has a USt-IdNr. of Northern Ireland (XI); a service from there is no service from another EU member state"),
+        format!("Zeile {n}: Der Aussteller hat eine USt-IdNr. aus Nordirland (XI); eine sonstige Leistung von dort ist keine Leistung aus einem anderen EU-Staat."),
+    )
+    .next("Capture the line with the Kategorie for a service from outside the EU (the tax is yours to owe there too).")
+    .next_de("Erfasse die Zeile mit der Kategorie für eine Leistung von außerhalb der EU; auch dort schuldest du die Steuer."))
+}
+
 /// A Kategorie whose lines all show one rate it asks about (`rueckfrage_einziger_satz`): a
 /// restaurant Beleg from 2026 with 19 percent on Speisen or a flat "Speisen und Getränke" (kb
 /// umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis", Restaurant; § 12 Abs. 2
@@ -2915,18 +3147,21 @@ pub fn einziger_satz<'a>(k: &'a regeln::KategorieRegel, saetze: &[String]) -> Op
         .find(|f| !saetze.is_empty() && saetze.iter().all(|s| *s == f.satz))
 }
 
+/// A Beleg with itemised positions is checked per position (reading::reading_checks), and a line
+/// without Vorsteuer claims no deduction: neither asks.
 fn einziger_satz_pruefen(
     e: &Erfassung,
     zeilen: &[ZeileErfassung],
     kategorien: &[regeln::KategorieRegel],
+    einzeln: bool,
 ) -> Result<(), Error> {
-    if e.bewirtung.as_ref().is_some_and(|b| b.only_drinks) {
+    if einzeln || e.bewirtung.as_ref().is_some_and(|b| b.only_drinks) {
         return Ok(());
     }
     for k in kategorien.iter().filter(|k| !k.rueckfrage_einziger_satz.is_empty()) {
         let saetze: Vec<String> = zeilen
             .iter()
-            .filter(|z| z.kategorie.as_deref() == Some(k.schluessel.as_str()))
+            .filter(|z| z.kategorie.as_deref() == Some(k.schluessel.as_str()) && !ohne_vorsteuer(z))
             .map(|z| satz_text(z.steuersatz))
             .collect();
         if let Some(f) = einziger_satz(k, &saetze) {
@@ -2942,6 +3177,69 @@ fn einziger_satz_pruefen(
         }
     }
     Ok(())
+}
+
+/// A restaurant Beleg from 2026 captured by hand (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-
+/// kosten.md, "Ergebnis", Erfassung von Hand; re-lesen-013): while its reading's finding of a dish
+/// at 19 percent holds the case, no line at that rate (only the tax legally owed is Vorsteuer, §
+/// 12 Abs. 2 Nr. 15 UStG, Abschnitt 15.2 Abs. 1 UStAE); both rates without itemised positions book
+/// as captured with the hint of BMF vom 19.11.2025, Rn. 6. One rate alone asks (einziger_satz_pruefen).
+/// A line without Vorsteuer (VST_KEINE) claims no deduction (Abschnitt 15.2 Abs. 1 Satz 1, 2 UStAE).
+fn ohne_vorsteuer(z: &ZeileErfassung) -> bool {
+    z.steuerschluessel.as_deref() == Some(regeln::VST_KEINE)
+}
+
+/// Returns whether the Beleg's Belegdaten name itemised positions.
+async fn bewirtung_von_hand(
+    ctx: &mut Ctx,
+    e: &Erfassung,
+    zeilen: &[ZeileErfassung],
+    kategorien: &[regeln::KategorieRegel],
+) -> Result<bool, Error> {
+    let Some(satz) = kategorien
+        .iter()
+        .find(|k| k.schluessel == "bewirtung")
+        .and_then(|k| k.rueckfrage_einziger_satz.first())
+        .map(|f| f.satz.clone())
+    else {
+        return Ok(false);
+    };
+    let bewirtung: Vec<String> = zeilen
+        .iter()
+        .filter(|z| z.kategorie.as_deref() == Some("bewirtung") && !ohne_vorsteuer(z))
+        .map(|z| satz_text(z.steuersatz))
+        .collect();
+    if bewirtung.is_empty() {
+        return Ok(false);
+    }
+    let felder = match e.beleg_id {
+        Some(b) => eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+        None => None,
+    };
+    if let Some(b) = e.beleg_id
+        && bewirtung.contains(&satz)
+    {
+        let gehalten: bool = sqlx::query_scalar(
+            "select coalesce(v.held ? $2, false) from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1",
+        )
+        .bind(b)
+        .bind(crate::reading::FindingCode::BewirtungFoodStandardRate.as_str())
+        .fetch_optional(ctx.db())
+        .await?
+        .unwrap_or(false);
+        if gehalten {
+            let (en, de) = crate::reading::FindingCode::BewirtungFoodStandardRate.text();
+            return Err(Error::new(Code::Conflict, en).de(de)
+                .next(format!("Capture no line at {satz} percent with Vorsteuer for this Beleg until a corrected invoice is read (beleg.read_again), or correct the position in the Belegdaten if it is no dish (beleg_data.correct); a capture without Vorsteuer (VST_KEINE) is possible."))
+                .next_de(format!("Erfasse für diesen Beleg keine Zeile mit {satz} Prozent mit Vorsteuer, bis eine berichtigte Rechnung gelesen ist, oder korrigiere die Position in den Belegdaten, wenn sie keine Speise ist; ohne Vorsteuer kannst du ihn erfassen.")));
+        }
+    }
+    let einzeln = felder.is_some_and(|f| !f.positions.is_empty());
+    if !einzeln && bewirtung.iter().any(|s| *s != satz) && bewirtung.contains(&satz) {
+        let (en, de) = crate::reading::FindingCode::BewirtungItemsUnclear.text();
+        ctx.warn(crate::reading::FindingCode::BewirtungItemsUnclear.as_str(), en, de);
+    }
+    Ok(einzeln)
 }
 
 fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: String) -> Result<(), Error> {

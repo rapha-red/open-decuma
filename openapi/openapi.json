@@ -40,6 +40,18 @@
               "null"
             ]
           },
+          "erwerbsschwelle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erwerbsschwelle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year\n(§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a\nVerzicht binds until a revocation, which takes effect at the earliest on 1 January of the\nsecond year after it (§ 1a Abs. 4 Satz 3 UStG)."
+          },
           "fehlbetrag_festgestellt": {
             "default": null,
             "description": "A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,\nvalid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).",
@@ -7084,12 +7096,27 @@
               "null"
             ]
           },
+          "credit_note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreditNoteInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A received credit note: its kind and the invoice it corrects; null for any other Beleg."
+          },
           "dublette_von": {
             "format": "uuid",
             "type": [
               "string",
               "null"
             ]
+          },
+          "e_invoice": {
+            "$ref": "#/components/schemas/EInvoice",
+            "description": "Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a\nsonstige Rechnung, with the profile of a structured file and the validation report of a\nfile that failed the syntax or schema check."
           },
           "eigenbeleg": true,
           "eingang_am": {
@@ -7167,7 +7194,8 @@
           "history",
           "buchungen",
           "can_read_again",
-          "hints"
+          "hints",
+          "e_invoice"
         ],
         "type": "object"
       },
@@ -7280,6 +7308,45 @@
           "media_type",
           "eingang_am",
           "content"
+        ],
+        "type": "object"
+      },
+      "BelegPositionInput": {
+        "additionalProperties": false,
+        "description": "One itemised position as the person states it (eingang::PositionFelder).",
+        "properties": {
+          "brutto": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "drink": {
+            "default": null,
+            "description": "True when the position is a drink or anything but a dish, false when it is a dish.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "default": null,
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
         ],
         "type": "object"
       },
@@ -7498,6 +7565,16 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "positions": {
+            "description": "The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps\nthose of the record before; a correction states them, e.g. that a position is a drink.",
+            "items": {
+              "$ref": "#/components/schemas/BelegPositionInput"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -10811,6 +10888,52 @@
         ],
         "type": "object"
       },
+      "CreditNoteInfo": {
+        "description": "A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction\nthe invoice it corrects.",
+        "properties": {
+          "corrects_beleg_id": {
+            "description": "The Beleg of the booked invoice it corrects, once found.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "corrects_invoice_number": {
+            "description": "The number of the invoice it refers to, as read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CreditNoteKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "CreditNoteKind": {
+        "oneOf": [
+          {
+            "const": "correction",
+            "description": "The supplier corrects an invoice to the Mandant (kaufmännische Gutschrift, E-Rechnung type\n381 or 384): the name \"Gutschrift\" alone brings no § 14c (Abschnitt 14c.1 Abs. 3 Satz 4 UStAE).",
+            "type": "string"
+          },
+          {
+            "const": "self_billing",
+            "description": "The customer bills a supply of the Mandant (type 389): an outgoing invoice of the Mandant.",
+            "type": "string"
+          },
+          {
+            "const": "unclear",
+            "description": "Issuer and content do not settle it: the person is asked, nothing is booked.",
+            "type": "string"
+          }
+        ]
+      },
       "CutSide": {
         "enum": [
           "employment",
@@ -11802,6 +11925,54 @@
           "pdf"
         ],
         "type": "string"
+      },
+      "EInvoice": {
+        "description": "The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`).",
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/EInvoiceClass"
+          },
+          "is_e_invoice": {
+            "type": "boolean"
+          },
+          "profile": {
+            "description": "The specification identifier (BT-24) of a structured file, if it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "validation_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Kept with the Beleg when its invoice file failed the syntax or schema check."
+          }
+        },
+        "required": [
+          "is_e_invoice",
+          "classification"
+        ],
+        "type": "object"
+      },
+      "EInvoiceClass": {
+        "oneOf": [
+          {
+            "const": "e_rechnung",
+            "description": "Read from structured data of a standard profile (§ 14 Abs. 1 Satz 6 UStG).",
+            "type": "string"
+          },
+          {
+            "const": "sonstige_rechnung",
+            "description": "Any other invoice: paper, PDF, picture, another profile, a malformed file.",
+            "type": "string"
+          }
+        ]
       },
       "EbilanzDatei": {
         "properties": {
@@ -13956,6 +14127,13 @@
             "description": "The local part of the recipient address.",
             "type": "string"
           },
+          "attachments": {
+            "default": 0,
+            "description": "The number of attachments of the message, counted by the receiver before the call, so a\nFreigaberichtlinie that limits Belege sees what one message brings (each may become one).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "message": {
             "default": "",
             "description": "The raw message, base64; kept out of the Command-Log (empty when refused before DATA).",
@@ -14443,6 +14621,18 @@
               "string",
               "null"
             ]
+          },
+          "self_billing_tax": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelfBillingTax"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A customer's self-billing credit note that shows more tax than you owe for the supply:\nobject to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a\ncapture is refused, a Kleinunternehmer can only object."
           },
           "text": {
             "default": null,
@@ -15652,6 +15842,34 @@
           "steuerart",
           "konto",
           "rueckstellung"
+        ],
+        "type": "object"
+      },
+      "Erwerbsschwelle": {
+        "description": "The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG).",
+        "properties": {
+          "above_threshold": {
+            "description": "The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or\nare expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).",
+            "type": "boolean"
+          },
+          "new_vehicle_or_excise_goods": {
+            "description": "New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG).",
+            "type": "boolean"
+          },
+          "ust_idnr_used_or_waiver": {
+            "description": "The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was\ndeclared (§ 1a Abs. 4 UStG).",
+            "type": "boolean"
+          },
+          "waiver_revoked": {
+            "default": false,
+            "description": "The Verzicht is revoked from this year on; at the earliest from the second year after the\nlast year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ust_idnr_used_or_waiver",
+          "new_vehicle_or_excise_goods",
+          "above_threshold"
         ],
         "type": "object"
       },
@@ -17115,6 +17333,13 @@
             },
             "description": "A Lohnsteuerbescheinigung: the amounts by their number on the printout (\"3\", \"4\", \"22a\",\n...).",
             "type": "object"
+          },
+          "positions": {
+            "description": "The itemised positions as printed, when the reader gives them.",
+            "items": {
+              "$ref": "#/components/schemas/PositionFelder"
+            },
+            "type": "array"
           },
           "rechnungsnummer": {
             "anyOf": [
@@ -21277,6 +21502,21 @@
         ],
         "type": "object"
       },
+      "Held": {
+        "description": "Why a case waits for the person: the codes of the checks, flags and questions that hold it\n(a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,\n`e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,\n`other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.",
+        "properties": {
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "type": "object"
+      },
       "Herkunft": {
         "description": "Where the Kategorie of a line of a Vorschlag came from.",
         "oneOf": [
@@ -23468,6 +23708,14 @@
           "abgerufen_am": {
             "format": "date",
             "type": "string"
+          },
+          "help": {
+            "default": [],
+            "description": "Help texts shown with the Kategorie (where it applies and where not).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "konto": {
             "type": "string"
@@ -30931,6 +31179,91 @@
         ],
         "type": "object"
       },
+      "ObjectionPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "buchung_id": {
+            "description": "The Buchung of the credit note that declared the excess.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "excess_repaid_on": {
+            "default": null,
+            "description": "The day the customer was repaid the difference, when the total is reduced and the customer\nhad paid more than the reduced total.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reached_customer_on": {
+            "description": "The day the objection reached the customer.",
+            "format": "date",
+            "type": "string"
+          },
+          "total_after_objection": {
+            "default": null,
+            "description": "What the customer owes after the objection: the credit note's total when it stays, or the\nlower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it\nthe Command is refused with this question.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "buchung_id",
+          "reached_customer_on"
+        ],
+        "type": "object"
+      },
+      "ObjectionRecorded": {
+        "properties": {
+          "amount": {
+            "description": "The reduction of Kennzahl 69.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "base_reduction": {
+            "description": "The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the\ntotal stays.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "description": "The Buchung that reduces Kennzahl 69.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "date": {
+            "description": "The day the reduction counts.",
+            "format": "date",
+            "type": "string"
+          },
+          "tax_reduction": {
+            "description": "The reduction of the tax on the supply; zero when the total stays.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "buchung_id",
+          "date",
+          "amount",
+          "base_reduction",
+          "tax_reduction"
+        ],
+        "type": "object"
+      },
       "Offen": {
         "description": "A point the engine does not decide. The texts describe the household's case and never the state\nof our sources.",
         "properties": {
@@ -32958,6 +33291,46 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "PositionFelder": {
+        "additionalProperties": false,
+        "description": "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it (reading::reading_checks).",
+        "properties": {
+          "brutto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldDecimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drink": {
+            "description": "A person's statement in a correction (beleg_data.correct): true when the position is a drink\nor anything but a dish, false when it is a dish. It decides over the recognition by name.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "steuersatz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldDecimal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "$ref": "#/components/schemas/Belegfeldstring"
+          }
+        },
+        "required": [
+          "text"
+        ],
         "type": "object"
       },
       "PostPrivateUse": {
@@ -37311,6 +37684,21 @@
           "content_hash"
         ],
         "type": "object"
+      },
+      "SelfBillingTax": {
+        "description": "Rule 5: the person's choice on a self-billing credit note that shows more tax than the\nMandant owes (`buchung.record` `self_billing_tax`).",
+        "oneOf": [
+          {
+            "const": "object",
+            "description": "The Mandant objects: the credit note loses the effect of an invoice (§ 14 Abs. 2 Satz 6\nUStG); the supply is booked with the tax owed, nothing in Kennzahl 69.",
+            "type": "string"
+          },
+          {
+            "const": "declare_excess",
+            "description": "The Mandant keeps it and declares the excess under § 14c Abs. 1 UStG in Kennzahl 69.",
+            "type": "string"
+          }
+        ]
       },
       "SendenPayload": {
         "additionalProperties": false,
@@ -42733,6 +43121,25 @@
         ],
         "type": "object"
       },
+      "ValidationReport": {
+        "properties": {
+          "file_hash": {
+            "description": "SHA-256 of the checked file, hex.",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_hash",
+          "findings"
+        ],
+        "type": "object"
+      },
       "VazVorschlag": {
         "description": "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `master_data.set_from` from the day of the start).",
         "properties": {
@@ -43741,6 +44148,17 @@
                 "type": "null"
               }
             ]
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Held"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the case waits for the person after its reading, and why; null when its reading\nreleased it (`case.ready`) or it is booked or closed."
           },
           "hints": {
             "description": "The Hinweise of its Belege (`belege[].hints`), each once.",
@@ -45151,6 +45569,16 @@
           "selbstaendig_nutzbar": {
             "description": "Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.",
             "type": "boolean"
+          },
+          "useful_life_years": {
+            "default": null,
+            "description": "The useful life in years the person chose (an AfA-Tabelle position or her own figure):\nrequired for a kind without a single proposal (asset.kinds without `years`, e.g.\nbga_sonstige, maschine), § 7 Abs. 1 EStG.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -56346,6 +56774,103 @@
         "summary": "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.",
         "tags": [
           "cost_center"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/credit_note.record_objection": {
+      "post": {
+        "operationId": "credit_note.record_objection",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ObjectionPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectionRecorded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.",
+        "tags": [
+          "credit_note"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",

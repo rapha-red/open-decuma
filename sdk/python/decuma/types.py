@@ -16,6 +16,7 @@ class AbPayload(TypedDict):
     besteuerungsart: NotRequired[Besteuerungsart | None]
     bundesfinanzamtsnummer: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
+    erwerbsschwelle: NotRequired[Erwerbsschwelle | None]
     fehlbetrag_festgestellt: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
@@ -1395,7 +1396,9 @@ class Beleg(TypedDict):
     buchungen: list[str]
     can_read_again: bool
     case_id: NotRequired[str | None]
+    credit_note: NotRequired[CreditNoteInfo | None]
     dublette_von: NotRequired[str | None]
+    e_invoice: EInvoice
     eigenbeleg: NotRequired[Any]
     eingang_am: str
     hints: list[Hint]
@@ -1437,6 +1440,14 @@ class BelegMitInhalt(TypedDict):
     size: int
 
 
+class BelegPositionInput(TypedDict):
+    "One itemised position as the person states it (eingang::PositionFelder)."
+    brutto: NotRequired[Decimal | str | None]
+    drink: NotRequired[bool | None]
+    steuersatz: NotRequired[Decimal | str | None]
+    text: str
+
+
 class Belegdaten(TypedDict):
     "One record of Belegdaten."
     beleg_id: str
@@ -1463,6 +1474,7 @@ class BelegdatenEingabe(TypedDict):
     issuer_ust_idnr: NotRequired[str | None]
     leistung: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
+    positions: NotRequired[list[BelegPositionInput] | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
     recipient_postal_address: NotRequired[str | None]
@@ -2103,6 +2115,13 @@ class CostCenterTotals(TypedDict):
     result_comparison: Decimal | str
 
 
+class CreditNoteInfo(TypedDict):
+    "A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction\nthe invoice it corrects."
+    corrects_beleg_id: NotRequired[str | None]
+    corrects_invoice_number: NotRequired[str | None]
+    kind: CreditNoteKind
+
+
 class DarlehenNeu(TypedDict):
     amount: Decimal | str
     end: str
@@ -2311,6 +2330,14 @@ class DokumentePayload(TypedDict):
 class Durchsucht(TypedDict):
     felder: list[str]
     kind: str
+
+
+class EInvoice(TypedDict):
+    "The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`)."
+    classification: EInvoiceClass
+    is_e_invoice: bool
+    profile: NotRequired[str | None]
+    validation_report: NotRequired[ValidationReport | None]
 
 
 class EbilanzDatei(TypedDict):
@@ -2751,6 +2778,7 @@ class Empfangen(TypedDict):
 
 class EmpfangenPayload(TypedDict):
     an: str
+    attachments: NotRequired[int]
     message: NotRequired[str]
     von: str
     zu_gross: NotRequired[bool]
@@ -2844,6 +2872,7 @@ class Erfassung(TypedDict):
     refund: NotRequired[bool]
     refunded: NotRequired[bool | None]
     refunded_on: NotRequired[str | None]
+    self_billing_tax: NotRequired[SelfBillingTax | None]
     text: NotRequired[str | None]
     typical_work_clothing: NotRequired[bool | None]
     wait_for_amendment: NotRequired[bool]
@@ -3082,6 +3111,14 @@ class Erwartet(TypedDict):
     laut_bescheid: NotRequired[Decimal | str | None]
     rueckstellung: Decimal | str
     steuerart: str
+
+
+class Erwerbsschwelle(TypedDict):
+    "The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG)."
+    above_threshold: bool
+    new_vehicle_or_excise_goods: bool
+    ust_idnr_used_or_waiver: bool
+    waiver_revoked: NotRequired[bool]
 
 
 class EstAbweichung(TypedDict):
@@ -3397,6 +3434,7 @@ class Felder(TypedDict):
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
+    positions: NotRequired[list[PositionFelder]]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
@@ -4185,6 +4223,11 @@ class HashPayload(TypedDict):
     hash: str
 
 
+class Held(TypedDict):
+    "Why a case waits for the person: the codes of the checks, flags and questions that hold it\n(a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,\n`e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,\n`other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel."
+    codes: list[str]
+
+
 class HerkunftGelesen(TypedDict):
     "As read from the Beleg."
     quelle: Literal["gelesen"]
@@ -4632,6 +4675,7 @@ class Katalogeintrag(TypedDict):
 class Kategorie(TypedDict):
     "A Kategorie: the sentence a user sees, standing for a Konto and a Steuerschlüssel per rate."
     abgerufen_am: str
+    help: NotRequired[list[str]]
     konto: str
     konto_je_schluessel: NotRequired[dict[str, str]]
     nachfrage: NotRequired[str | None]
@@ -6134,6 +6178,21 @@ class NutzungsdauerAendern(TypedDict):
     years: int
 
 
+class ObjectionPayload(TypedDict):
+    buchung_id: str
+    excess_repaid_on: NotRequired[str | None]
+    reached_customer_on: str
+    total_after_objection: NotRequired[Decimal | str | None]
+
+
+class ObjectionRecorded(TypedDict):
+    amount: Decimal | str
+    base_reduction: Decimal | str
+    buchung_id: str
+    date: str
+    tax_reduction: Decimal | str
+
+
 class Offen(TypedDict):
     "A point the engine does not decide. The texts describe the household's case and never the state\nof our sources."
     art: OffenArt
@@ -6542,6 +6601,14 @@ class PositionEingabe(TypedDict):
     service_kind: NotRequired[ServiceKind | None]
     steuersatz: NotRequired[Decimal | str | None]
     unit: NotRequired[str | None]
+
+
+class PositionFelder(TypedDict):
+    "One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside\nthe lines per rate; it books nothing itself, the checks read it (reading::reading_checks)."
+    brutto: NotRequired[BelegfeldDecimal | None]
+    drink: NotRequired[bool | None]
+    steuersatz: NotRequired[BelegfeldDecimal | None]
+    text: Belegfeldstring
 
 
 class PostPrivateUse(TypedDict):
@@ -8516,6 +8583,11 @@ class UstIdErgebnis(TypedDict):
     ust_idnr: str
 
 
+class ValidationReport(TypedDict):
+    file_hash: str
+    findings: list[str]
+
+
 class VazVorschlag(TypedDict):
     "The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never\nset silently (the confirmation is `master_data.set_from` from the day of the start)."
     bestaetigt: NotRequired[Voranmeldungszeitraum | None]
@@ -8711,6 +8783,7 @@ class Vorgang(TypedDict):
     created_at: str
     created_by: Any
     done: NotRequired[Erledigt | None]
+    held: NotRequired[Held | None]
     hints: list[Hint]
     next_step: EingangSchritt
     posted_at: NotRequired[str | None]
@@ -9013,6 +9086,7 @@ class WirtschaftsgutEingabe(TypedDict):
     kind: NotRequired[str | None]
     restnutzungsdauer: NotRequired[int | None]
     selbstaendig_nutzbar: bool
+    useful_life_years: NotRequired[int | None]
 
 
 class Woche(TypedDict):
@@ -9532,11 +9606,13 @@ BuchungenMarkierung = Literal["fremdueblichkeit", "vertrag_fehlt", "soll_saldo_g
 CaptureProblem = Literal["unreadable", "low_resolution", "too_dark", "glare", "blurred", "too_far", "cut_off"]
 ChoiceInputKind = Literal["text", "date", "choice", "id"]
 ContributionEstimateProcedure = Literal["expected_amount", "previous_month"]
+CreditNoteKind = Literal["correction", "self_billing", "unclear"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
+EInvoiceClass = Literal["e_rechnung", "sonstige_rechnung"]
 EingangGrund = Literal["kein_geschaeftsvorfall", "privat", "doppelt", "kein_beleg", "sonstiges"]
 Einkunftsart = Literal["gewerbebetrieb", "selbstaendige_arbeit", "nichtselbstaendige_arbeit", "vermietung_und_verpachtung", "sonstige_einkuenfte"]
 Einlage = Literal["bar", "sach"]
@@ -9605,6 +9681,7 @@ Registrierung = Literal["offen", "geschlossen"]
 Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
 Seat = Literal["inland", "drittland", "eu"]
 Seite = Literal["debit", "credit"]
+SelfBillingTax = Literal["object", "declare_excess"]
 ServiceKind = Literal["catalog", "on_site", "streamed", "property", "electronic", "other"]
 Side = Literal["debit", "credit"]
 Sitz = Literal["inland", "eu", "drittland"]
@@ -9811,6 +9888,8 @@ CostCenterCreatePayload = KostenstelleNeu
 CostCenterCreateOutput = Kostenstelle
 CostCenterDeletePayload = KostenstelleId
 CostCenterDeleteOutput = KostenstelleId
+CreditNoteRecordObjectionPayload = ObjectionPayload
+CreditNoteRecordObjectionOutput = ObjectionRecorded
 DatevExportOutput = DatevExport
 DauerfristverlaengerungEndPayload = DauerfristBeendenPayload
 DauerfristverlaengerungEndOutput = DauerfristBeendet
@@ -11058,6 +11137,10 @@ class Methods:
     def cost_center_delete(self, payload: KostenstelleId, *, idempotency_key: str | None = None, rationale: str | None = None) -> KostenstelleId:
         "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived."
         return self.command("cost_center.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def credit_note_record_objection(self, payload: ObjectionPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ObjectionRecorded:
+        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays."
+        return self.command("credit_note.record_objection", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:
         "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes."

@@ -1569,6 +1569,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/credit_note.record_objection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays. */
+        post: operations["credit_note.record_objection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/datev.export": {
         parameters: {
             query?: never;
@@ -9113,6 +9130,14 @@ export interface components {
              */
             dauerfristverlaengerung?: boolean | null;
             /**
+             * @description A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
+             *     (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
+             *     Verzicht binds until a revocation, which takes effect at the earliest on 1 January of the
+             *     second year after it (§ 1a Abs. 4 Satz 3 UStG).
+             * @default null
+             */
+            erwerbsschwelle?: components["schemas"]["Erwerbsschwelle"] | null;
+            /**
              * @description A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
              *     valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
              * @default null
@@ -11509,8 +11534,16 @@ export interface components {
             can_read_again: boolean;
             /** Format: uuid */
             case_id?: string | null;
+            /** @description A received credit note: its kind and the invoice it corrects; null for any other Beleg. */
+            credit_note?: components["schemas"]["CreditNoteInfo"] | null;
             /** Format: uuid */
             dublette_von?: string | null;
+            /**
+             * @description Whether the Beleg is an E-Rechnung (read from structured data of a standard profile) or a
+             *     sonstige Rechnung, with the profile of a structured file and the validation report of a
+             *     file that failed the syntax or schema check.
+             */
+            e_invoice: components["schemas"]["EInvoice"];
             eigenbeleg?: unknown;
             /** Format: date-time */
             eingang_am: string;
@@ -11586,6 +11619,19 @@ export interface components {
              * @description Size in bytes.
              */
             size: number;
+        };
+        /** @description One itemised position as the person states it (eingang::PositionFelder). */
+        BelegPositionInput: {
+            /** @default null */
+            brutto?: string | number | null;
+            /**
+             * @description True when the position is a drink or anything but a dish, false when it is a dish.
+             * @default null
+             */
+            drink?: boolean | null;
+            /** @default null */
+            steuersatz?: string | number | null;
+            text: string;
         };
         Belegart: ("rechnung" | "kleinbetragsrechnung" | "fahrausweis" | "vertrag" | "sonstiges" | "eigenbeleg" | "lohnsteuerbescheinigung") | "kontoauszug" | "versicherungsbescheinigung" | "spendenquittung" | "handwerkerrechnung" | "mietunterlage" | "rentenbescheinigung" | "betriebsunterlage" | "credit_note" | "dunning_notice" | "bewirtung_beleg";
         /** @description One record of Belegdaten. */
@@ -11668,6 +11714,11 @@ export interface components {
              * @default null
              */
             leistungsdatum?: string | null;
+            /**
+             * @description The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
+             *     those of the record before; a correction states them, e.g. that a position is a drink.
+             */
+            positions?: components["schemas"]["BelegPositionInput"][] | null;
             /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
@@ -12752,6 +12803,21 @@ export interface components {
             result: string | number;
             result_comparison: string | number;
         };
+        /**
+         * @description A received credit note as `beleg.get` shows it (`credit_note`): its kind, and for a correction
+         *     the invoice it corrects.
+         */
+        CreditNoteInfo: {
+            /**
+             * Format: uuid
+             * @description The Beleg of the booked invoice it corrects, once found.
+             */
+            corrects_beleg_id?: string | null;
+            /** @description The number of the invoice it refers to, as read. */
+            corrects_invoice_number?: string | null;
+            kind: components["schemas"]["CreditNoteKind"];
+        };
+        CreditNoteKind: "correction" | "self_billing" | "unclear";
         /** @enum {string} */
         CutSide: "employment" | "business";
         DarlehenNeu: {
@@ -13134,6 +13200,16 @@ export interface components {
         };
         /** @enum {string} */
         EFormat: "zugferd" | "xrechnung" | "pdf";
+        /** @description The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`). */
+        EInvoice: {
+            classification: components["schemas"]["EInvoiceClass"];
+            is_e_invoice: boolean;
+            /** @description The specification identifier (BT-24) of a structured file, if it has one. */
+            profile?: string | null;
+            /** @description Kept with the Beleg when its invoice file failed the syntax or schema check. */
+            validation_report?: components["schemas"]["ValidationReport"] | null;
+        };
+        EInvoiceClass: "e_rechnung" | "sonstige_rechnung";
         EbilanzDatei: {
             /** @description The XBRL instance, UTF-8. */
             content: string;
@@ -13894,6 +13970,13 @@ export interface components {
             /** @description The local part of the recipient address. */
             an: string;
             /**
+             * Format: uint
+             * @description The number of attachments of the message, counted by the receiver before the call, so a
+             *     Freigaberichtlinie that limits Belege sees what one message brings (each may become one).
+             * @default 0
+             */
+            attachments?: number;
+            /**
              * @description The raw message, base64; kept out of the Command-Log (empty when refused before DATA).
              * @default
              */
@@ -14129,6 +14212,13 @@ export interface components {
              * @default null
              */
             refunded_on?: string | null;
+            /**
+             * @description A customer's self-billing credit note that shows more tax than you owe for the supply:
+             *     object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
+             *     capture is refused, a Kleinunternehmer can only object.
+             * @default null
+             */
+            self_billing_tax?: components["schemas"]["SelfBillingTax"] | null;
             /** @default null */
             text?: string | null;
             /**
@@ -14512,6 +14602,27 @@ export interface components {
             /** @description The Steuerrückstellung of the Jahresabschluss: the Abschlusszahlung to expect. */
             rueckstellung: string | number;
             steuerart: string;
+        };
+        /** @description The three questions before the first Erwerb of a Kleinunternehmer (§ 1a Abs. 3 to 5 UStG). */
+        Erwerbsschwelle: {
+            /**
+             * @description The Entgelte for such Erwerbe (without those of Abs. 5) exceeded 12.500 Euro last year or
+             *     are expected to exceed it this year (§ 1a Abs. 3 Nr. 2 UStG, Abschnitt 1a.1 Abs. 2 UStAE).
+             */
+            above_threshold: boolean;
+            /** @description New vehicles or goods subject to excise duty (§ 1a Abs. 5 UStG). */
+            new_vehicle_or_excise_goods: boolean;
+            /**
+             * @description The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
+             *     declared (§ 1a Abs. 4 UStG).
+             */
+            ust_idnr_used_or_waiver: boolean;
+            /**
+             * @description The Verzicht is revoked from this year on; at the earliest from the second year after the
+             *     last year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).
+             * @default false
+             */
+            waiver_revoked?: boolean;
         };
         EstAbweichung: {
             berechnet?: string | null;
@@ -14913,6 +15024,8 @@ export interface components {
             lohnsteuerbescheinigung?: {
                 [key: string]: components["schemas"]["BelegfeldDecimal"];
             };
+            /** @description The itemised positions as printed, when the reader gives them. */
+            positions?: components["schemas"]["PositionFelder"][];
             rechnungsnummer?: components["schemas"]["Belegfeldstring"] | null;
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
@@ -16354,6 +16467,15 @@ export interface components {
             /** @description SHA-256 of the content, hex. */
             hash: string;
         };
+        /**
+         * @description Why a case waits for the person: the codes of the checks, flags and questions that hold it
+         *     (a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,
+         *     `e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,
+         *     `other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.
+         */
+        Held: {
+            codes: string[];
+        };
         /** @description Where the Kategorie of a line of a Vorschlag came from. */
         Herkunft: {
             /** @constant */
@@ -17017,6 +17139,11 @@ export interface components {
         Kategorie: {
             /** Format: date */
             abgerufen_am: string;
+            /**
+             * @description Help texts shown with the Kategorie (where it applies and where not).
+             * @default []
+             */
+            help?: string[];
             konto: string;
             /**
              * @description A Konto other than `konto` for the answer with this Steuerschlüssel (a platform fee that is
@@ -19542,6 +19669,53 @@ export interface components {
             /** Format: uint32 */
             years: number;
         };
+        ObjectionPayload: {
+            /**
+             * Format: uuid
+             * @description The Buchung of the credit note that declared the excess.
+             */
+            buchung_id: string;
+            /**
+             * Format: date
+             * @description The day the customer was repaid the difference, when the total is reduced and the customer
+             *     had paid more than the reduced total.
+             * @default null
+             */
+            excess_repaid_on?: string | null;
+            /**
+             * Format: date
+             * @description The day the objection reached the customer.
+             */
+            reached_customer_on: string;
+            /**
+             * @description What the customer owes after the objection: the credit note's total when it stays, or the
+             *     lower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it
+             *     the Command is refused with this question.
+             * @default null
+             */
+            total_after_objection?: string | number | null;
+        };
+        ObjectionRecorded: {
+            /** @description The reduction of Kennzahl 69. */
+            amount: string | number;
+            /**
+             * @description The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
+             *     total stays.
+             */
+            base_reduction: string | number;
+            /**
+             * Format: uuid
+             * @description The Buchung that reduces Kennzahl 69.
+             */
+            buchung_id: string;
+            /**
+             * Format: date
+             * @description The day the reduction counts.
+             */
+            date: string;
+            /** @description The reduction of the tax on the supply; zero when the total stays. */
+            tax_reduction: string | number;
+        };
         /**
          * @description A point the engine does not decide. The texts describe the household's case and never the state
          *     of our sources.
@@ -20200,6 +20374,20 @@ export interface components {
             steuersatz?: string | number | null;
             /** @default null */
             unit?: string | null;
+        };
+        /**
+         * @description One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
+         *     the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+         */
+        PositionFelder: {
+            brutto?: components["schemas"]["BelegfeldDecimal"] | null;
+            /**
+             * @description A person's statement in a correction (beleg_data.correct): true when the position is a drink
+             *     or anything but a dish, false when it is a dish. It decides over the recognition by name.
+             */
+            drink?: boolean | null;
+            steuersatz?: components["schemas"]["BelegfeldDecimal"] | null;
+            text: components["schemas"]["Belegfeldstring"];
         };
         PostPrivateUse: {
             /**
@@ -21571,6 +21759,11 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        /**
+         * @description Rule 5: the person's choice on a self-billing credit note that shows more tax than the
+         *     Mandant owes (`buchung.record` `self_billing_tax`).
+         */
+        SelfBillingTax: "object" | "declare_excess";
         SendenPayload: {
             /** @description The body's `daten`. */
             data: unknown;
@@ -23525,6 +23718,11 @@ export interface components {
             status?: string | null;
             ust_idnr: string;
         };
+        ValidationReport: {
+            /** @description SHA-256 of the checked file, hex. */
+            file_hash: string;
+            findings: string[];
+        };
         /**
          * @description The Voranmeldungszeitraum the rule gives a new company, for the person to confirm; it is never
          *     set silently (the confirmation is `master_data.set_from` from the day of the start).
@@ -23841,6 +24039,11 @@ export interface components {
             created_at: string;
             created_by: unknown;
             done?: components["schemas"]["Erledigt"] | null;
+            /**
+             * @description Whether the case waits for the person after its reading, and why; null when its reading
+             *     released it (`case.ready`) or it is booked or closed.
+             */
+            held?: components["schemas"]["Held"] | null;
             /** @description The Hinweise of its Belege (`belege[].hints`), each once. */
             hints: components["schemas"]["Hint"][];
             next_step: components["schemas"]["EingangSchritt"];
@@ -24288,6 +24491,14 @@ export interface components {
             restnutzungsdauer?: number | null;
             /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to. */
             selbstaendig_nutzbar: boolean;
+            /**
+             * Format: uint32
+             * @description The useful life in years the person chose (an AfA-Tabelle position or her own figure):
+             *     required for a kind without a single proposal (asset.kinds without `years`, e.g.
+             *     bga_sonstige, maschine), § 7 Abs. 1 EStG.
+             * @default null
+             */
+            useful_life_years?: number | null;
         };
         Woche: {
             ausgaenge: string | number;
@@ -29490,6 +29701,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KostenstelleId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "credit_note.record_objection": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ObjectionPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectionRecorded"];
                 };
             };
             /** @description Problem */

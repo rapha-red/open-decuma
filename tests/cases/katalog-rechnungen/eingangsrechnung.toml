@@ -25,10 +25,10 @@ erwartet = { belegart = "Kleinbetragsrechnung", rechnerisch = "250,00 x 19 / 119
 
 [[fall]]
 id = "re-eingang-004"
-quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kleinbetragsrechnung und Fahrausweis“ (250,01 nicht; Rechnung über 250 Euro mit nur den Mindestangaben)"
-norm = "§ 33 Satz 1 UStDV; § 14 Abs. 4 Satz 1 UStG"
+quelle_kb = "kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kleinbetragsrechnung und Fahrausweis“ (250,01 nicht; Rechnung über 250 Euro mit nur den Mindestangaben; Folgen für die Software, Warnung je Nummer)"
+norm = "§ 33 Satz 1 UStDV; § 14 Abs. 4 Satz 1 Nr. 1, 2, 4, 6, 7 und 8 UStG"
 gegeben = { beleg = { brutto = "250.01", steuersatz = "19", angaben = ["Name und Anschrift des Ausstellers", "Ausstellungsdatum", "Menge und Art der Leistung", "Bruttobetrag und Steuersatz"] } }
-erwartet = { belegart_kleinbetragsrechnung = false, warnungen = ["Leistungsempfänger (Nr. 1)", "Steuernummer oder USt-IdNr. (Nr. 2)", "Rechnungsnummer (Nr. 4)", "Zeitpunkt der Leistung (Nr. 6)", "Entgelt und Steuerbetrag getrennt (Nr. 7 und 8)"], vorsteuer_selbsttaetig = false }
+erwartet = { belegart_kleinbetragsrechnung = false, warnungen = ["Leistungsempfänger (Nr. 1)", "Steuernummer oder USt-IdNr. (Nr. 2)", "Rechnungsnummer (Nr. 4)", "Zeitpunkt der Leistung (Nr. 6)", "Entgelt (Nr. 7)", "Steuerbetrag (Nr. 8)"], vorsteuer_selbsttaetig = false }
 
 [[fall]]
 id = "re-eingang-005"
@@ -221,7 +221,7 @@ erwartet = { ergebnis = [{ nr = 1, datum = "2026-04-08", skr04 = { soll = [{ kon
 
 [[fall]]
 id = "re-eingang-032"
-quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5)"
-norm = "§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG; Abschnitt 14.3 Abs. 4 Satz 7, 14c.1 Abs. 3 Satz 1 und 2 UStAE"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5, Punkt 5a)"
+norm = "§ 10 Abs. 1 Satz 2, § 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG; Abschnitt 14.3 Abs. 4 Satz 7, 14c.1 Abs. 3 Satz 1 und 2 UStAE"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat" }, dokument = { titel = "Gutschrift", aussteller = "Kunde", vereinbarung_mit_dem_kunden = "vorher vereinbart", leistung = "Lieferung zu 7 Prozent", netto = "1000.00", steuer = "190.00", steuersatz_angegeben = "19" } }

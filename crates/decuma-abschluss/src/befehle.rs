@@ -726,6 +726,26 @@ impl Command for AnlageAnlegen {
                 "Gib der Anlage eine Bezeichnung.",
             ));
         }
+        // What the capture of the purchase recorded about the asset (its kind, the useful life the
+        // person chose) fills what the call leaves out: asked once, not again (fix41).
+        let erfasst: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(
+            "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint
+               from buchung b, jsonb_array_elements(b.erfassung->'belegdaten'->'rows') z
+              where b.id = $1 and z ? 'wirtschaftsgut' and z->'wirtschaftsgut' <> 'null'::jsonb",
+        )
+        .bind(p.buchung_id)
+        .fetch_all(ctx.db())
+        .await?;
+        let mut p = p;
+        if let [(kind, years)] = &erfasst[..] {
+            p.art = p.art.or(kind.clone());
+            if p.jahre.is_none()
+                && let Some(n) = years.and_then(|n| u32::try_from(n).ok())
+            {
+                p.jahre = Some(n);
+                p.begruendung = p.begruendung.or(Some("Bei der Erfassung des Kaufs gewählt".into()));
+            }
+        }
         let art = art_der_anlage(ctx, &j, p.art.as_deref(), &konto).await?;
         // Land, buildings, Anlagen im Bau and Finanzanlagen follow their kind (no useful life, a
         // rate, the split): on a Konto of no kind nothing is created.
@@ -1764,14 +1784,18 @@ pub struct Pruefung {
 /// The check `leistungstage` (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Belege ohne
 /// Buchung am Jahresende", Nummer 6; "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4,
 /// Bilanzierung): the booked small-amount invoices and tickets of the year without a day of the
-/// supply from which no Vorsteuer can arise, each with its Belegdatum as the proposal. One answer
+/// supply from which no Vorsteuer can arise, and the Belege booked while waiting for the corrected
+/// invoice, each with its Belegdatum as the proposal. One answer
 /// confirms the list: `closing.set_input` with schluessel `leistungstage` and wert `{ "confirmed":
 /// true, "days": { "<Beleg number>": "YYYY-MM-DD" } }` (a day the person names instead of the
 /// proposal). A day after the Stichtag moves the expense to the next year; Decuma books nothing.
 async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
     use decuma_buchhaltung::eingang::{Belegart, Felder};
-    let rows: Vec<(i64, Value)> = sqlx::query_as(
-        "select b.nummer, d.felder from beleg b left join vorgang v on v.id = b.vorgang_id
+    // A Beleg booked while it waits for the corrected invoice (no day of the supply, no Vorsteuer)
+    // is listed too (Nummer 6; re-lesen-001).
+    let rows: Vec<(i64, Value, bool)> = sqlx::query_as(
+        "select b.nummer, d.felder, exists(select 1 from berichtigung_erwartet e where e.beleg_id = b.id and e.zugang is null)
+           from beleg b left join vorgang v on v.id = b.vorgang_id
            join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
          where (v.id is null or v.betrieb_id = $1) and exists (select 1 from buchung_beleg x where x.beleg_id = b.id)
          order by b.nummer",
@@ -1784,17 +1808,17 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
         .is_ok_and(|s| s.kleinunternehmer);
     let belege: Vec<(i64, NaiveDate, Option<NaiveDate>, bool)> = rows
         .into_iter()
-        .filter_map(|(nr, f)| {
+        .filter_map(|(nr, f, wartet)| {
             let f: Felder = serde_json::from_value(f).ok()?;
             let art = f.belegart.as_ref().map(|b| b.wert);
-            if !matches!(art, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis)) {
+            if !wartet && !matches!(art, Some(Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis)) {
                 return None;
             }
             Some((
                 nr,
                 f.belegdatum.as_ref()?.wert,
                 f.leistungsdatum.as_ref().map(|x| x.wert),
-                decuma_buchhaltung::supply_date::vorsteuer_possible(&f, ku),
+                !wartet && decuma_buchhaltung::supply_date::vorsteuer_possible(&f, ku),
             ))
         })
         .collect();
@@ -1837,8 +1861,8 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
         .into(),
         text: tx(
             ctx,
-            format!("{} small-amount invoices and tickets of {jahr} without a day of the supply and without Vorsteuer.", liste.len()),
-            format!("{} Kleinbetragsrechnungen und Fahrausweise aus {jahr} ohne Tag der Leistung und ohne Vorsteuer.", liste.len()),
+            format!("{} Belege of {jahr} without a day of the supply and without Vorsteuer.", liste.len()),
+            format!("{} Belege aus {jahr} ohne Tag der Leistung und ohne Vorsteuer.", liste.len()),
         ),
         betrag: None,
         ort: format!("#/steuern/jahresabschluss/{jahr}/buchungen"),
@@ -1852,6 +1876,70 @@ async fn leistungstage(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
                 "Bestätige die Tage der Liste mit einer Antwort, oder gib einen anderen Tag an, wo ein Beleg abweicht.",
             )
         }),
+    })
+}
+
+/// The check `gutschrift_rest` (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Erhaltene
+/// Gutschrift", Nummer 3; catalog ja-abschluss-052): a supplier's correction of the year whose part
+/// on consideration already paid is not booked yet (it counts only when the money comes back or is
+/// offset, Abschnitt 17.1 Abs. 2 Satz 3 UStAE): listed with the open part; Decuma books nothing.
+async fn gutschrift_rest(ctx: &mut Ctx, j: &Jahr) -> Result<Pruefung, Error> {
+    let rows: Vec<(i64, Betrag, Betrag)> = sqlx::query_as(
+        "select b.nummer, (d.felder->'brutto'->>'wert')::numeric,
+                coalesce((select sum(l.betrag) from buchung_beleg bb join buchung x on x.id = bb.buchung_id join buchungszeile l on l.buchung_id = x.id
+                   where bb.beleg_id = b.id and l.seite = 'soll' and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)), 0)
+           from beleg b left join vorgang v on v.id = b.vorgang_id
+           join lateral (select felder from belegdaten x where x.beleg_id = b.id order by x.erfasst_am desc, x.nr desc limit 1) d on true
+          where (v.id is null or v.betrieb_id = $1) and d.felder->'belegart'->>'wert' = 'credit_note'
+            and d.felder->'corrects_invoice_number' is not null
+            and (d.felder->'belegdatum'->>'wert')::date between $2 and $3
+            and exists (select 1 from buchung_beleg bb where bb.beleg_id = b.id)
+          order by b.nummer",
+    )
+    .bind(j.betrieb)
+    .bind(j.beginn)
+    .bind(j.stichtag)
+    .fetch_all(ctx.db())
+    .await?;
+    let posten: Vec<String> = rows
+        .iter()
+        .filter(|(_, brutto, gebucht)| brutto > gebucht)
+        .map(|(nr, brutto, gebucht)| {
+            let rest = *brutto - *gebucht;
+            tx(
+                ctx,
+                format!("Beleg {nr}: {} of the correction concern consideration already paid and are not booked: record the repayment or the offset; until then no correction of the Vorsteuer.", eur_en(rest)),
+                format!("Beleg {nr}: {} Euro der Korrektur betreffen schon gezahltes Entgelt und sind nicht gebucht: Erfasse die Rückzahlung oder Verrechnung; bis dahin keine Berichtigung der Vorsteuer.", euro(rest)),
+            )
+        })
+        .collect();
+    let jahr = j.jahr;
+    Ok(Pruefung {
+        schluessel: "gutschrift_rest".into(),
+        stand: if posten.is_empty() { "geprueft" } else { "hinweis" }.into(),
+        text: tx(
+            ctx,
+            format!(
+                "{} corrections of suppliers of {jahr} with a part on consideration already paid that is not booked.",
+                posten.len()
+            ),
+            format!(
+                "{} Korrekturen von Lieferanten aus {jahr} mit einem nicht gebuchten Teil auf schon gezahltes Entgelt.",
+                posten.len()
+            ),
+        ),
+        betrag: None,
+        ort: format!("#/steuern/jahresabschluss/{jahr}/buchungen"),
+        markierung: None,
+        steuerschluessel: None,
+        naechster_schritt: (!posten.is_empty()).then(|| {
+            tx(
+                ctx,
+                "Record the repayment or the offset when it happens (bank_transaction.assign or payment.record).",
+                "Erfasse die Rückzahlung oder Verrechnung, wenn sie geschieht.",
+            )
+        }),
+        posten,
     })
 }
 
@@ -1989,6 +2077,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
     }
     out.push(p);
     out.push(leistungstage(ctx, j).await?);
+    out.push(gutschrift_rest(ctx, j).await?);
     let ohne: i64 = sqlx::query_scalar(
         "select count(*) from bankumsatz u join bankkonto k on k.id = u.bankkonto_id where k.betrieb_id = $1 and u.buchungstag between $2 and $3
            and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)

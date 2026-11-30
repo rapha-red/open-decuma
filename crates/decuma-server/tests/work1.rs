@@ -1249,6 +1249,70 @@ async fn a_kleinunternehmer_keeps_the_reverse_charge_key_without_kennzahl_67() {
     i.ende().await;
 }
 
+/// A Kleinunternehmer books an Erwerb only after the answers on the Erwerbsschwelle of the year
+/// (kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8; catalog
+/// ustva-ku-003, -022, -023): none, refused; all no, refused with the gross expense as next step;
+/// a Verzicht of the year before still binds.
+#[tokio::test]
+async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
+    let i = start().await;
+    let (t, m) = i.gmbh("ku-erwerb@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let b = i.beleg_am(&t, &m, "KE-1", "500.00", "2026-08-11").await;
+    let e = json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": { "issuer": "Muster Handel GmbH",
+        "belegdatum": "2026-08-11", "leistungsdatum": "2026-08-11", "rechnungsnummer": "KE-1", "brutto": "500.00",
+        "rows": [{ "category": "wareneinkauf_eu", "netto": "500.00", "steuersatz": "19" }] } });
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
+    assert!(s == 422 && r.to_string().contains("drei Angaben"), "{r}");
+    let antworten = |v: bool| json!({ "ust_idnr_used_or_waiver": v, "new_vehicle_or_excise_goods": false, "above_threshold": false });
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "erwerbsschwelle": antworten(false) }),
+    )
+    .await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
+    assert!(
+        s == 422 && r.to_string().contains("kein innergemeinschaftlicher Erwerb"),
+        "{r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "erwerbsschwelle": antworten(true) }),
+    )
+    .await;
+    i.ok(&t, &m, "buchung.record", e).await;
+    // The Verzicht of 2025 binds 2025 and 2026; a revocation takes effect from 2027 at the earliest
+    // and ends it then (ustva-ku-024).
+    let widerruf = json!({ "ust_idnr_used_or_waiver": false, "new_vehicle_or_excise_goods": false, "above_threshold": false, "waiver_revoked": true });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            json!({ "valid_from": "2026-01-01", "erwerbsschwelle": widerruf }),
+        )
+        .await;
+    assert!(s == 422 && r.to_string().contains("01.01.2027"), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2027-01-01", "erwerbsschwelle": widerruf }),
+    )
+    .await;
+    i.ende().await;
+}
+
 /// An issuer with the USt-IdNr. of another member state showing German tax is asked about whatever
 /// the reading port flagged (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen bei
 /// einer Rechnung aus dem Ausland": without an answer to the first question the product does not
@@ -1368,6 +1432,195 @@ async fn a_gating_flag_holds_every_capture_until_the_person_checked_the_beleg() 
     .await;
     let r = i.ok(&t, &m, "buchung.record", e).await;
     assert!(r["buchung_id"].is_string(), "{r}");
+    // A handwritten amount: checking the Belegdaten is not enough, the person answers who changed
+    // it and why (kb hinweise-beim-lesen-eines-belegs.md, re-lesen-007).
+    let b3 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "FH-3",
+            felder("FH-3"),
+            json!({ "outcome": "flagged", "flags": [{ "code": "handwritten_addition", "field": "brutto" }] }),
+        )
+        .await;
+    let v3 = i.vorgang(&t, &m, &b3).await;
+    let mut e3 = v3["proposal"]["erfassung"].clone();
+    e3["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b3["beleg_id"], "belegdaten": e3["belegdaten"] }),
+    )
+    .await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e3.clone()).await;
+    assert_eq!(s, 422, "{r}");
+    let q = v3["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["choices"].to_string().contains("tip_for_staff"))
+        .unwrap_or_else(|| panic!("{v3}"));
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "recipient_or_unknown" }),
+        )
+        .await;
+    assert!(codes_of(&a).contains(&"recipient_or_unknown".to_string()), "{a}");
+    i.ok(&t, &m, "buchung.record", e3).await;
+    i.ende().await;
+}
+
+/// A correction by an automated Actor (here an Agent the policy lets write alone) is applied but
+/// lifts no reading hold: the check exists so that a person looks at the Beleg (kb buchfuehrung/
+/// hinweise-beim-lesen-eines-belegs.md, table, "Person bestätigt oder berichtigt die Belegdaten";
+/// ADR 0039). `hold_needs_person` says so; the same correction by the person releases the hold.
+async fn agent_darf_buchen(i: &I, t: &str, m: &str) -> Actor {
+    i.ok(
+        t,
+        m,
+        "approval_policy.set_cell",
+        json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    Actor::Agent { id: Uuid::new_v4() }
+}
+
+#[tokio::test]
+async fn an_agent_correction_leaves_an_image_part_differs_hold() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("hold-bild@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let b = i
+        .beleg_mit(&t, &m, "HP-1", buerobedarf("HP-1"), flags(&["image_part_differs"]))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": e["belegdaten"] });
+    let r = i
+        .exec_als(agent, &m, "beleg_data.correct", korrektur.clone())
+        .await
+        .unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn an_agent_correction_leaves_a_handwritten_amount_hold() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("hold-hand@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let b = i
+        .beleg_mit(
+            &t,
+            &m,
+            "HP-2",
+            buerobedarf("HP-2"),
+            json!({ "outcome": "flagged", "flags": [{ "code": "handwritten_addition", "field": "brutto" }] }),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["choices"].to_string().contains("tip_for_staff"))
+        .unwrap();
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "recipient_or_unknown" }),
+    )
+    .await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": e["belegdaten"] });
+    let r = i
+        .exec_als(agent, &m, "beleg_data.correct", korrektur.clone())
+        .await
+        .unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn an_agent_correction_leaves_the_bewirtung_food_hold() {
+    let i = start().await;
+    let (t, m) = i.gmbh("hold-speise@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "HP-3",
+            json!({ "belegart": f("bewirtung_beleg"), "aussteller": f("Gasthaus Muster"),
+            "belegdatum": f("2026-03-12"), "leistungsdatum": f("2026-03-12"), "rechnungsnummer": f("HP-3"),
+            "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }],
+            "positions": [{ "text": f("Fischers Helles"), "steuersatz": f("19"), "brutto": f("23.80") }] }),
+        )
+        .await;
+    let korrektur = json!({ "beleg_id": b["beleg_id"], "belegdaten": { "issuer": "Gasthaus Muster", "belegdatum": "2026-03-12",
+        "leistungsdatum": "2026-03-12", "rows": [{ "category": "bewirtung", "steuersatz": "19", "brutto": "23.80" }],
+        "positions": [{ "text": "Fischers Helles", "steuersatz": "19", "brutto": "23.80", "drink": true }] } });
+    let gehalten = |v: &Value| v["held"].to_string().contains("bewirtung_food");
+    assert!(gehalten(&i.vorgang(&t, &m, &b).await));
+    let r = i
+        .exec_als(agent, &m, "beleg_data.correct", korrektur.clone())
+        .await
+        .unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert!(gehalten(&i.vorgang(&t, &m, &b).await));
+    i.ok(&t, &m, "beleg_data.correct", korrektur).await;
+    assert!(!gehalten(&i.vorgang(&t, &m, &b).await));
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn an_agent_reread_leaves_the_hold_of_the_earlier_reading() {
+    let i = start().await;
+    let (t, m) = i.gmbh("hold-neu@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let gehalten = |v: &Value| v["held"].to_string().contains("not_a_beleg");
+    let mut belege = vec![];
+    for n in ["HP-4", "HP-5"] {
+        let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(pdf(n)));
+        i.fake.outcome(
+            &hash,
+            serde_json::from_value(json!({ "outcome": "not_a_beleg", "reason": "other" })).unwrap(),
+        );
+        let b = i.beleg_gelesen(&t, &m, n, buerobedarf(n)).await;
+        assert!(gehalten(&i.vorgang(&t, &m, &b).await));
+        i.fake
+            .outcome(&hash, serde_json::from_value(json!({ "outcome": "filled" })).unwrap());
+        belege.push(b);
+    }
+    let r = i
+        .exec_als(
+            agent,
+            &m,
+            "beleg.read_again",
+            json!({ "beleg_id": belege[0]["beleg_id"] }),
+        )
+        .await
+        .unwrap();
+    assert!(codes(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    assert!(gehalten(&i.vorgang(&t, &m, &belege[0]).await));
+    i.ok(&t, &m, "beleg.read_again", json!({ "beleg_id": belege[1]["beleg_id"] }))
+        .await;
+    assert!(!gehalten(&i.vorgang(&t, &m, &belege[1]).await));
     i.ende().await;
 }
 
@@ -1483,8 +1736,8 @@ async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
             .iter()
             .map(|c| c["code"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["deduct", "wait_for_amendment", "without_vorsteuer"],
-        "{v}"
+        ["wait_for_amendment", "without_vorsteuer"],
+        "no invoice character: no deduct anyway (re-lesen-009): {v}"
     );
     let mut mit = v["proposal"]["erfassung"].clone();
     mit["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
@@ -1509,13 +1762,695 @@ async fn a_beleg_that_is_no_complete_invoice_asks_deduct_wait_or_without() {
     let e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
     assert_eq!(e["belegdaten"]["rows"][0]["steuerschluessel"], "VST_KEINE", "{e}");
     i.ok(&t, &m, "buchung.record", e).await;
+    // A vague description keeps all three ways; only the Vorsteuer waits: the expense books
+    // without Vorsteuer before the answer (re-lesen-006, -008).
+    let vage = i
+        .beleg_mit(&t, &m, "GM-3", buerobedarf("GM-3"), flags(&["description_too_vague"]))
+        .await;
+    let v = i.vorgang(&t, &m, &vage).await;
+    let q = &v["questions"][0];
+    assert_eq!(q["choices"].as_array().unwrap().len(), 3, "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let mut ohne = e.clone();
+    ohne["belegdaten"]["rows"] =
+        json!([{ "category": "buerobedarf", "steuerschluessel": "VST_KEINE", "brutto": "119.00" }]);
+    assert_eq!(i.cmd(&t, &m, "buchung.record", e.clone()).await.0, 422);
+    i.ok(&t, &m, "buchung.record", ohne).await;
+    let vage = i
+        .beleg_mit(&t, &m, "GM-4", buerobedarf("GM-4"), flags(&["description_too_vague"]))
+        .await;
+    let v = i.vorgang(&t, &m, &vage).await;
+    let q = &v["questions"][0];
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    // Deduct anyway needs a reason (re-lesen-012); answered with one, the log keeps actor, time
+    // and reason (re-lesen-010).
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "deduct" }),
+        )
+        .await;
+    assert_eq!(s, 422, "no reason: {r}");
+    let (s, r) = i
+        .post(
+            "/v1/commands/question.answer",
+            &t,
+            Some(&m),
+            json!({ "payload": { "question_id": q["question_id"], "answer": "deduct" }, "rationale": "Steuernummer auf früheren Rechnungen" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let mut db = i.admin().await;
+    let (actor, grund): (Value, Option<String>) = sqlx::query_as(
+        "select actor, begruendung from command_log where command = 'question.answer' and payload->>'question_id' = $1",
+    )
+    .bind(q["question_id"].as_str().unwrap())
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert!(
+        !actor.is_null() && grund.as_deref() == Some("Steuernummer auf früheren Rechnungen"),
+        "{actor}"
+    );
+    i.ok(&t, &m, "buchung.record", e).await;
     let n = i
         .beleg_mit(&t, &m, "GM-2", buerobedarf("GM-2"), flags(&["useful_life_choice"]))
         .await;
     let mut e = i.vorgang(&t, &m, &n).await["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
-    let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
     assert_eq!(s, 422, "{r}");
+    // A kind without one proposed useful life needs the years (re-lesen-011).
+    e["belegdaten"]["rows"][0]["wirtschaftsgut"] = json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige" });
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
+    assert!(s == 422 && r.to_string().contains("Nutzungsdauer zu wählen"), "{r}");
+    i.ende().await;
+}
+
+/// Belegdaten of a complete domestic invoice, 1,200.00 net at 19 Prozent, of a supply on `tag`
+/// (synthetic; catalog re-eingang-001 and -014).
+fn vollstaendige_rechnung(n: &str, tag: &str) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    json!({ "belegart": f("rechnung"), "aussteller": f("Beratung Muster GmbH"), "aussteller_anschrift": f("Musterweg 1, 12345 Musterstadt"),
+        "aussteller_steuernummer": f("12/345/67890"), "empfaenger": f("Muster GmbH"), "empfaenger_anschrift": f("Musterstraße 1, 12345 Musterstadt"), // leakguard: allow
+        "belegdatum": f(tag), "leistungsdatum": f(tag), "rechnungsnummer": f(n), "brutto": f("1428.00"), "leistung": f("Beratung"),
+        "zeilen": [{ "kategorie": f("beratung"), "netto": f("1200.00"), "steuersatz": f("19"), "steuer": f("228.00"), "brutto": f("1428.00") }] })
+}
+
+/// The invoice checks of the capture run when a Beleg is read (review od-ext-reading-gaps 1a to 1c):
+/// a PDF invoice from an issuer at home for a supply of 2028, when an e-invoice was due, asks the
+/// three ways and proposes no Vorsteuer before the answer (kb accounting/e-rechnung.md,
+/// "Vorsteuerabzug bei falschem Format"; BMF vom 15.10.2024, Rn. 56 to 59; catalog re-eingang-014);
+/// an invoice a cent above the small-amount limit with only the data of § 33 UStDV warns once per
+/// missing datum of § 14 Abs. 4 Satz 1 UStG, by its code (catalog re-eingang-004). Both wait for the
+/// person, typed in `case.get` `held`.
+#[tokio::test]
+async fn the_invoice_checks_of_the_capture_hold_a_read_beleg() {
+    let i = start().await;
+    let (t, m) = i.gmbh("pruefung-lesen@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let bon = json!({ "belegart": f("rechnung"), "aussteller": f("Muster Markt"), "aussteller_anschrift": f("Marktplatz 1, 12345 Musterstadt"),
+        "belegdatum": f("2026-03-30"), "brutto": f("250.01"), "leistung": f("Büromaterial"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "steuersatz": f("19"), "brutto": f("250.01") }] });
+    let b = i.beleg_gelesen(&t, &m, "PL-1", bon).await;
+    let mut w: Vec<String> = codes(&b)
+        .into_iter()
+        .filter_map(|c| c.strip_prefix("invoice_detail_missing.").map(String::from))
+        .collect();
+    w.sort();
+    assert_eq!(
+        w,
+        [
+            "entgelt",
+            "leistungszeitpunkt",
+            "name_anschrift_empfaenger",
+            "rechnungsnummer",
+            "steuernummer_leistender",
+            "steuersatz_und_betrag"
+        ],
+        "{b}"
+    );
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["held"], json!({ "codes": ["invoice_detail_missing"] }), "{v}");
+    // E-invoice due: a supply of 2028.
+    i.clock.set("2028-03-01T09:00:00Z".parse().unwrap());
+    let (t, m) = i.gmbh("pruefung-lesen-2028@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let b = i
+        .beleg_gelesen(&t, &m, "PL-2", vollstaendige_rechnung("PL-2", "2028-02-10"))
+        .await;
+    assert!(codes(&b).contains(&"e_invoice_required".to_string()), "{b}");
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["held"], json!({ "codes": ["e_invoice_required"] }), "{v}");
+    assert!(v["proposal"].is_null(), "{v}");
+    let q = &v["questions"][0];
+    assert_eq!(
+        q["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "wait_for_amendment",
+            "objektiver_nachweis",
+            "uebergangsregel_angenommen",
+            "without_vorsteuer"
+        ],
+        "{v}"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2028-02-10", "text": "Beratung", "belege": [b["beleg_id"]],
+        "rows": [{ "konto": "6837", "side": "debit", "amount": "1200.00", "steuerschluessel": "VST_19" },
+                 { "konto": "3300", "side": "credit", "amount": "1428.00" }] }),
+        )
+        .await;
+    assert!(
+        s == 422 && r.to_string().contains("keine E-Rechnung"),
+        "no Vorsteuer before the answer: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "objektiver_nachweis" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["held"].is_null(), "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert_eq!(e["e_rechnung_weg"], "objektiver_nachweis", "{v}");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2028-02-10");
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
+/// The E-Rechnung status of every Beleg (review od-ext-reading-gaps 2): an XML invoice file that
+/// is no well-formed XML is no E-Rechnung but a sonstige Rechnung, with its validation report kept
+/// (kb accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, section 6 "Validierung"; catalog
+/// re-eingang-015 Datei 1), and is not sent to the reading port; a PDF read by the port is a
+/// sonstige Rechnung without a report.
+#[tokio::test]
+async fn every_beleg_states_whether_it_is_an_e_rechnung() {
+    let i = start().await;
+    let (t, m) = i.gmbh("e-rechnung-status@example.com").await;
+    let kaputt = b"<?xml version=\"1.0\"?><Invoice><ID>R-1</ID><IssueDate>2026-03-01";
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(kaputt) }))
+        .await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    assert!(codes(&b).contains(&"e_invoice_malformed".to_string()), "{b}");
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    let e = &g["e_invoice"];
+    assert_eq!(
+        (
+            &e["is_e_invoice"],
+            &e["classification"],
+            &e["validation_report"]["file_hash"]
+        ),
+        (&json!(false), &json!("sonstige_rechnung"), &d["hash"]),
+        "{g}"
+    );
+    assert!(!e["validation_report"]["findings"].as_array().unwrap().is_empty());
+    assert!(g["reading_failure"].is_null() && g["belegdaten"].is_null(), "{g}");
+    let p = i.beleg_gelesen(&t, &m, "ES-1", buerobedarf("ES-1")).await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": p["beleg_id"] })).await;
+    assert_eq!(
+        g["e_invoice"],
+        json!({ "is_e_invoice": false, "classification": "sonstige_rechnung" })
+    );
+    i.ende().await;
+}
+
+/// A received credit note whose issuer is no Geschäftspartner but has a booked invoice of the
+/// Mandant is a correction of that invoice (review od-ext-reading-gaps 3; kb buchfuehrung/skonto-
+/// anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", rules 1 to 3 and 6): its Vorschlag
+/// takes Kategorie and Steuerschlüssel from the original's line and the amounts from the
+/// correction, as a refund on its date against the open rest; `beleg.get` names kind and original.
+#[tokio::test]
+async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
+    let i = start().await;
+    let (t, m) = i.gmbh("gutschrift-vorschlag@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let o = i.beleg_gelesen(&t, &m, "GC-1", buerobedarf("GC-1")).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    e["paid"] = json!("noch_offen");
+    let ob = i.ok(&t, &m, "buchung.record", e).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
+        "rechnungsnummer": f("GS-7"), "corrects_invoice_number": f("GC-1"), "brutto": f("59.50"),
+        "zeilen": [{ "steuersatz": f("19"), "brutto": f("59.50") }] });
+    let b = i.beleg_gelesen(&t, &m, "GC-2", gs).await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(
+        g["credit_note"],
+        json!({ "kind": "correction", "corrects_beleg_id": o["beleg_id"], "corrects_invoice_number": "GC-1" }),
+        "{g}"
+    );
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["questions"].as_array().unwrap().is_empty(), "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    let z = &e["belegdaten"]["rows"][0];
+    assert_eq!(
+        (
+            &e["refund"],
+            &e["refunded_on"],
+            &e["paid"],
+            &z["category"],
+            &z["steuerschluessel"],
+            &z["brutto"],
+            &z["steuer"]
+        ),
+        (
+            &json!(true),
+            &json!("2026-03-31"),
+            &json!("noch_offen"),
+            &json!("buerobedarf"),
+            &json!("VST_19"),
+            &json!("59.50"),
+            &json!("9.50")
+        ),
+        "{v}"
+    );
+    assert!(
+        v["held"]["codes"].as_array().unwrap().contains(&json!("credit_note")),
+        "{v}"
+    );
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-31");
+    i.ok(&t, &m, "buchung.record", e).await;
+    // Booked, it reduces the open rest of the invoice it corrects (rule 3).
+    let op = i
+        .q(&t, &m, "open_item.get", json!({ "open_item_id": ob["buchung_id"] }))
+        .await;
+    assert_eq!(op["remainder"], json!("59.50"), "{op}");
+    // Without a reference the kind is asked; the person's answers lead to the same Vorschlag.
+    let ohne = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
+        "rechnungsnummer": f("GS-8"), "brutto": f("23.80"), "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }] });
+    let b = i.beleg_gelesen(&t, &m, "GC-3", ohne).await;
+    for (art, antwort, inputs) in [
+        ("credit_note_kind", "corrects_received_invoice", json!({})),
+        (
+            "credit_note_original",
+            "original_given",
+            json!({ "corrects_invoice_number": "GC-1" }),
+        ),
+    ] {
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["kind"] == art && q["state"] == "offen")
+            .unwrap_or_else(|| panic!("{art}: {v}"))
+            .clone();
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": antwort, "inputs": inputs }),
+        )
+        .await;
+    }
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["steuer"],
+        json!("3.80"),
+        "{v}"
+    );
+    i.ende().await;
+}
+
+/// The example of the kb (skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3;
+/// catalog ja-abschluss-052): a correction of 357.00 to an invoice of 1,190.00 paid with 952.00
+/// books 238.00 (38.00 less Vorsteuer in February), closes the open rest, and the check before the
+/// close lists the 119.00 on consideration already paid as open.
+#[tokio::test]
+async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
+    let i = start().await;
+    let (t, m) = i.gmbh("gutschrift-rest@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let rechnung = json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-01-12"),
+        "leistungsdatum": f("2026-01-12"), "rechnungsnummer": f("GR-1"), "brutto": f("1190.00"), "leistung": f("Bürobedarf"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
+    let o = i.beleg_gelesen(&t, &m, "GR-1", rechnung).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-01-12");
+    e["paid"] = json!("noch_offen");
+    let ob = i.ok(&t, &m, "buchung.record", e).await;
+    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": ob["buchung_id"], "amount": "952.00" }], "date": "2026-01-26", "weg": "bank" }))
+        .await;
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-02-20"),
+        "rechnungsnummer": f("GK-1"), "corrects_invoice_number": f("GR-1"), "brutto": f("357.00"),
+        "zeilen": [{ "steuersatz": f("19"), "steuer": f("57.00"), "brutto": f("357.00") }] });
+    let b = i.beleg_gelesen(&t, &m, "GK-1", gs).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert_eq!(e["belegdaten"]["rows"][0]["brutto"], json!("238.00"), "{v}");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-02-20");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let op = i
+        .q(&t, &m, "open_item.get", json!({ "open_item_id": ob["buchung_id"] }))
+        .await;
+    assert_eq!(op["remainder"], json!("0.00"), "{op}");
+    assert_eq!(i.kz(&t, &m, "ustva-2026-02", "66").await.as_deref(), Some("-38"));
+    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+    let c = w["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["schluessel"] == "gutschrift_rest")
+        .unwrap_or_else(|| panic!("{w}"))
+        .clone();
+    assert_eq!(c["stand"], "hinweis", "{c}");
+    assert!(c["posten"].to_string().contains("119,00"), "{c}");
+    i.ende().await;
+}
+
+/// A customer's self-billing credit note showing 19 percent on a 7 percent supply (kb skonto-
+/// anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 5; catalog re-eingang-032,
+/// ustva-kor-gutschrift-14-2-002, ustva-ku-020): booking it is refused until the person objects or
+/// declares the excess; the amounts come from the credit note's total (1,190.00 x 7 / 107 = 77.85,
+/// Entgelt 1,112.15 in February, excess 112.15 in Kennzahl 69 in March), the receivable stays
+/// 1,190.00; a Kleinunternehmer can only object. Showing 7 percent on a 19 percent supply is no
+/// question: 1,070.00 x 19 / 119 = 170.84 with a hint (ustva-kor-gutschrift-14-2-005).
+#[tokio::test]
+async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
+    let i = start().await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    for (mail, ku, satz, variante) in [
+        ("gs-regel@example.com", false, "19", "gleich"),
+        ("gs-minder@example.com", false, "19", "minder"),
+        ("gs-bezahlt@example.com", false, "19", "bezahlt"),
+        ("gs-klein@example.com", true, "19", ""),
+        ("gs-niedrig@example.com", false, "7", ""),
+    ] {
+        let (t, m) = i.gmbh(mail).await;
+        i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": ku })).await;
+        let (steuer, brutto) = if satz == "19" {
+            ("190.00", "1190.00")
+        } else {
+            ("70.00", "1070.00")
+        };
+        let felder = json!({ "belegart": f("credit_note"), "aussteller": f("Handel Muster AG"), "belegdatum": f("2026-03-03"),
+            "leistungsdatum": f("2026-02-27"), "rechnungsnummer": f("GS-1"), "brutto": f(brutto),
+            "zeilen": [{ "netto": f("1000.00"), "steuersatz": f(satz), "steuer": f(steuer), "brutto": f(brutto) }] });
+        let b = i.beleg_gelesen(&t, &m, mail, felder).await;
+        for (art, antwort) in [
+            ("credit_note_kind", "bills_own_supply"),
+            ("self_billing_agreement", "agreed"),
+        ] {
+            let v = i.vorgang(&t, &m, &b).await;
+            let q = v["questions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|q| q["kind"] == art && q["state"] == "offen")
+                .unwrap_or_else(|| panic!("{art}: {v}"))
+                .clone();
+            i.ok(
+                &t,
+                &m,
+                "question.answer",
+                json!({ "question_id": q["question_id"], "answer": antwort }),
+            )
+            .await;
+        }
+        let kategorie = match (ku, satz) {
+            (true, _) => "erloes_kleinunternehmer",
+            (false, "19") => "erloes_inland_7",
+            _ => "erloes_inland_19",
+        };
+        let record = |wahl: Option<&str>| {
+            let mut e = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "issuer": "Handel Muster AG",
+                "belegdatum": "2026-03-03", "leistungsdatum": "2026-02-27", "rows": [{ "category": kategorie }] } });
+            if let Some(w) = wahl {
+                e["self_billing_tax"] = json!(w);
+            }
+            e
+        };
+        if satz == "7" {
+            let r = i.ok(&t, &m, "buchung.record", record(None)).await;
+            assert!(codes(&r).contains(&"self_billing_tax_too_low".to_string()), "{r}");
+            assert_eq!(
+                (
+                    i.kz(&t, &m, "ustva-2026-02", "81").await.as_deref(),
+                    i.kz(&t, &m, "ustva-2026-02", "z13.steuer").await.as_deref(),
+                    i.kz(&t, &m, "ustva-2026-03", "69").await,
+                ),
+                (Some("899"), Some("170.84"), None),
+            );
+            continue;
+        }
+        let (s, r) = i.cmd(&t, &m, "buchung.record", record(None)).await;
+        assert_eq!(s, 422, "{r}");
+        let (s, r) = i.cmd(&t, &m, "buchung.record", record(Some("declare_excess"))).await;
+        if ku {
+            assert_eq!(s, 422, "a Kleinunternehmer only objects: {r}");
+            let r = i.ok(&t, &m, "buchung.record", record(Some("object"))).await;
+            assert!(codes(&r).contains(&"self_billing_objected".to_string()), "{r}");
+        } else {
+            assert_eq!(s, 200, "{r}");
+            assert_eq!(
+                (
+                    i.kz(&t, &m, "ustva-2026-02", "86").await.as_deref(),
+                    i.kz(&t, &m, "ustva-2026-02", "z14.steuer").await.as_deref(),
+                    i.kz(&t, &m, "ustva-2026-03", "69").await.as_deref(),
+                ),
+                (Some("1112"), Some("77.85"), Some("112.15")),
+            );
+            let op = i
+                .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
+                .await;
+            assert_eq!(op["remainder"], json!("1190.00"), "{op}");
+            // Objection after the declaration: no Storno back into March (ustva-kor-gutschrift-14-2-009);
+            // what the customer owes afterwards decides (-004, -006 to -008; op-gutschrift-002, -003).
+            let (s, e) = i
+                .cmd(&t, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
+                .await;
+            assert_eq!(s, 409, "{e}");
+            if variante != "minder" {
+                i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": r["buchung_id"], "amount": "1190.00" }], "date": "2026-03-20", "weg": "bank" }))
+                    .await;
+            }
+            let einspruch = |total: Option<&str>, rueck: Option<&str>| json!({ "buchung_id": r["buchung_id"], "reached_customer_on": "2026-04-15", "total_after_objection": total, "excess_repaid_on": rueck });
+            let kz = async |p: &str| {
+                (
+                    i.kz(&t, &m, p, "69").await,
+                    i.kz(&t, &m, p, "86").await,
+                    i.kz(&t, &m, p, "z14.steuer").await,
+                )
+            };
+            let s = |x: &str| Some(x.to_string());
+            match variante {
+                "gleich" => {
+                    // Without the answer a question (-008); above the total refused.
+                    let (st, e) = i
+                        .cmd(&t, &m, "credit_note.record_objection", einspruch(None, None))
+                        .await;
+                    assert_eq!(st, 422, "{e}");
+                    assert!(e.to_string().contains("schuldet dein Kunde"), "{e}");
+                    let (st, e) = i
+                        .cmd(&t, &m, "credit_note.record_objection", einspruch(Some("1200.00"), None))
+                        .await;
+                    assert_eq!(st, 422, "{e}");
+                    // Unchanged total: Kennzahl 69 only, in the period it reached the customer, paid or not.
+                    let o = i
+                        .ok(&t, &m, "credit_note.record_objection", einspruch(Some("1190.00"), None))
+                        .await;
+                    assert_eq!(o["date"], "2026-04-15", "{o}");
+                    assert_eq!(kz("ustva-2026-04").await, (s("-112.15"), None, None));
+                    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "69").await, s("112.15"));
+                    let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
+                    assert!(
+                        !april["checks"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false),
+                        "{april}"
+                    );
+                }
+                "minder" => {
+                    // Reduced and unpaid: Kennzahl 69 and the supply in the receipt period; the
+                    // Forderung falls to 1,070.00.
+                    let o = i
+                        .ok(&t, &m, "credit_note.record_objection", einspruch(Some("1070.00"), None))
+                        .await;
+                    assert_eq!(
+                        (o["base_reduction"].as_str(), o["tax_reduction"].as_str()),
+                        (Some("112.15"), Some("7.85")),
+                        "{o}"
+                    );
+                    assert_eq!(kz("ustva-2026-04").await, (s("-112.15"), s("-112"), s("-7.85")));
+                    let op = i
+                        .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
+                        .await;
+                    assert_eq!(op["remainder"], json!("1070.00"), "{op}");
+                }
+                _ => {
+                    // Reduced and paid: only once the difference is repaid (the later day).
+                    let (st, e) = i
+                        .cmd(&t, &m, "credit_note.record_objection", einspruch(Some("1070.00"), None))
+                        .await;
+                    assert_eq!(st, 409, "{e}");
+                    let o = i
+                        .ok(
+                            &t,
+                            &m,
+                            "credit_note.record_objection",
+                            einspruch(Some("1070.00"), Some("2026-05-10")),
+                        )
+                        .await;
+                    assert_eq!(o["date"], "2026-05-10", "{o}");
+                    assert_eq!(kz("ustva-2026-04").await, (None, None, None));
+                    assert_eq!(kz("ustva-2026-05").await, (s("-112.15"), s("-112"), s("-7.85")));
+                }
+            }
+        }
+    }
+    i.ende().await;
+}
+
+/// A restaurant Beleg of 2026 captured by hand (kb bewirtung-und-gemischt-genutzte-kosten.md,
+/// "Ergebnis", Erfassung von Hand; catalog re-lesen-013): the reading's finding of a dish at 19
+/// percent holds a capture at 19 percent; without itemised positions 19 percent alone asks "only
+/// drinks?" (2.85 Vorsteuer after the answer), both rates book as captured (1.40 + 1.90) with the
+/// hint of Rn. 6.
+#[tokio::test]
+async fn a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture() {
+    let i = start().await;
+    let (t, m) = i.gmbh("bewirtung-hand@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let zeile = |satz: &str, brutto: &str| json!({ "steuersatz": f(satz), "brutto": f(brutto) });
+    let beleg = |n: &str, tag: &str, zeilen: Vec<Value>, positions: Value| {
+        json!({ "belegart": f("bewirtung_beleg"), "aussteller": f("Gasthaus Muster"), "belegdatum": f(tag), "leistungsdatum": f(tag),
+            "rechnungsnummer": f(n), "zeilen": zeilen, "positions": positions })
+    };
+    let erfassen = |b: &Value, tag: &str, rows: Vec<(&str, &str)>, nur_getraenke: bool| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "bank", "belegdaten": { "issuer": "Gasthaus Muster", "belegdatum": tag, "leistungsdatum": tag,
+            "rows": rows.iter().map(|(s, br)| json!({ "category": "bewirtung", "steuersatz": s, "brutto": br })).collect::<Vec<_>>() },
+            "bewirtung": { "occasion": "Projektbesprechung", "participants": ["Erika Muster"], "only_drinks": nur_getraenke } })
+    };
+    let b1 = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-1",
+            beleg(
+                "BW-1",
+                "2026-03-11",
+                vec![zeile("19", "23.80")],
+                json!([{ "text": f("Rumpsteak"), "steuersatz": f("19"), "brutto": f("23.80") }]),
+            ),
+        )
+        .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b1, "2026-03-11", vec![("19", "23.80")], false),
+        )
+        .await;
+    assert_eq!(s, 409, "the finding holds the hand capture: {r}");
+    // re-lesen-014: "only drinks" never lifts it; without Vorsteuer the capture passes.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b1, "2026-03-11", vec![("19", "23.80")], true),
+        )
+        .await;
+    assert_eq!(s, 409, "only_drinks does not lift the finding: {r}");
+    let mut ohne = erfassen(&b1, "2026-03-11", vec![("19", "23.80")], false);
+    ohne["belegdaten"]["rows"][0]["steuerschluessel"] = json!("VST_KEINE");
+    i.ok(&t, &m, "buchung.record", ohne).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await, None);
+    // A logged correction showing the flagged position is a drink lifts it: 23.80 x 19 / 119 = 3.80.
+    let b4 = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-4",
+            beleg(
+                "BW-4",
+                "2026-03-12",
+                vec![zeile("19", "23.80")],
+                json!([{ "text": f("Fischers Helles"), "steuersatz": f("19"), "brutto": f("23.80") }]),
+            ),
+        )
+        .await;
+    assert_eq!(
+        i.cmd(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b4, "2026-03-12", vec![("19", "23.80")], false)
+        )
+        .await
+        .0,
+        409,
+        "the word list took the drink for a dish"
+    );
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b4["beleg_id"], "belegdaten": { "issuer": "Gasthaus Muster", "belegdatum": "2026-03-12",
+        "leistungsdatum": "2026-03-12", "rows": [{ "category": "bewirtung", "steuersatz": "19", "brutto": "23.80" }],
+        "positions": [{ "text": "Fischers Helles", "steuersatz": "19", "brutto": "23.80", "drink": true }] } }),
+    )
+    .await;
+    assert!(
+        i.vorgang(&t, &m, &b4).await["held"]
+            .to_string()
+            .find("bewirtung_food")
+            .is_none()
+    );
+    let mut e4 = erfassen(&b4, "2026-03-12", vec![("19", "23.80")], false);
+    e4["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-12");
+    i.ok(&t, &m, "buchung.record", e4).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await.as_deref(), Some("3.8"));
+    let b2 = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-2",
+            beleg("BW-2", "2026-04-02", vec![zeile("19", "17.85")], json!([])),
+        )
+        .await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b2, "2026-04-02", vec![("19", "17.85")], false),
+        )
+        .await;
+    assert_eq!(s, 422, "19 percent alone asks: {r}");
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        erfassen(&b2, "2026-04-02", vec![("19", "17.85")], true),
+    )
+    .await;
+    let b3 = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-3",
+            beleg(
+                "BW-3",
+                "2026-04-01",
+                vec![zeile("7", "21.40"), zeile("19", "11.90")],
+                json!([]),
+            ),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            erfassen(&b3, "2026-04-01", vec![("7", "21.40"), ("19", "11.90")], false),
+        )
+        .await;
+    assert!(codes(&r).contains(&"bewirtung_items_unclear".to_string()), "{r}");
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("6.15"));
     i.ende().await;
 }
 
@@ -1599,6 +2534,8 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         .await;
     assert_eq!(a["state"], "vorgeschlagen", "{a}");
     let v = i.vorgang(&t, &m, b).await;
+    // The answered question no longer holds the case (repin37); the capture gate stays.
+    assert!(v["held"].is_null(), "{v}");
     let e = v["proposal"]["erfassung"].clone();
     let gebucht = i.ok(&t, &m, "buchung.record", e.clone()).await;
     let g = i
@@ -1705,6 +2642,309 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
     assert!(
         r5.to_string().contains("noch offen") || r5.to_string().contains("noch_offen"),
         "{r5}"
+    );
+    // The issuer's corrected invoice without German tax replaces the original: one capture, net
+    // base, period of the supply; the original is linked and its case closed (catalog
+    // ustva-rc-falscher-ausweis-004).
+    let mut k = felder("BS-5K", Some("software_eu"));
+    k["corrects_invoice_number"] = f("BS-5");
+    k["zeilen"][0] = json!({ "netto": f("1000.00"), "brutto": f("1000.00"), "kategorie": f("software_eu") });
+    k["brutto"] = f("1000.00");
+    let bk = i.beleg_gelesen(&t, &m, "BS-5K", k).await;
+    let mut ek = i.vorgang(&t, &m, &bk).await["proposal"]["erfassung"].clone();
+    ek["paid"] = json!("bank");
+    let r = i.ok(&t, &m, "buchung.record", ek).await;
+    assert!(codes_of(&r).contains(&"original_replaced".to_string()), "{r}");
+    assert_eq!(i.vorgang(&t, &m, &b5).await["state"], "gebucht");
+    assert_eq!(kz("46").await, Some("2000".into()));
+    // BS-1, captured unpaid on its net amount, is paid later with the tax shown: the excess is no
+    // Vorsteuer and no change of the base; asked whether it is refunded, "not refunded" refused
+    // (catalog ustva-rc-falscher-ausweis-003).
+    let konto = i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 3), "opening_balance": "5000.00", "opened_on": "2026-01-01" })).await;
+    let u = i.ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
+        "opening_balance": { "amount": "5000.00", "date": "2026-03-31" }, "closing_balance": { "amount": "3810.00", "date": "2026-03-31" },
+        "umsaetze": [{ "posting_date": "2026-03-31", "amount": "-1190.00", "name": "Beispiel Software Ltd.", "remittance_info": "BS-1" }] })).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u["bank_transaction_ids"][0], "posten": [gebucht["buchung_id"]] }),
+    )
+    .await;
+    assert_eq!(kz("46").await, Some("2000".into()), "no change of the base");
+    let mut db = i.admin().await;
+    let q: Uuid = sqlx::query_scalar(
+        "select id from rueckfrage where art = 'ueberzahlung' and bezug->>'tax_shown_paid' = 'true'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q, "answer": "nicht_erstattet" }),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q, "answer": "wird_erstattet" }),
+    )
+    .await;
+    i.ende().await;
+}
+
+/// German tax shown by an issuer at home who may not show it (a Kleinunternehmer): the question on
+/// who owes it opens for him too, with the answers of an issuer at home and none preselected; "may
+/// not show tax" proposes the gross amount without Vorsteuer and refuses Vorsteuer from it (kb
+/// reverse-charge-eingangsleistungen.md, "Ausgewiesene deutsche Steuer ohne erkennbare Grundlage",
+/// catalog ustva-rc-steuerschuldner-001 and -003).
+#[tokio::test]
+async fn a_domestic_issuer_showing_tax_without_basis_is_asked_who_owes_it() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("inlandsausweis@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = json!({ "belegart": f("rechnung"), "aussteller": f("Muster Werkstatt"),
+        "aussteller_steuernummer": f("21/815/08150"), // leakguard: allow
+        "belegdatum": f("2026-05-12"), "leistungsdatum": f("2026-05-12"), "rechnungsnummer": f("MW-1"),
+        "brutto": f("119.00"), "leistung": f("Reparatur"),
+        "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00"), "kategorie": f("buerobedarf") }] });
+    let b = i
+        .beleg_mit(&t, &m, "MW-1", felder, flags(&["tax_shown_without_basis"]))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["proposal"].is_null(), "{v}");
+    let r = &v["questions"][0];
+    let mut codes_r: Vec<&str> = r["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["code"].as_str().unwrap())
+        .collect();
+    codes_r.sort();
+    assert_eq!(
+        codes_r,
+        ["issuer_may_not_show_tax", "issuer_owes", "none_of_these"],
+        "{v}"
+    );
+    assert!(r["vorschlag"].is_null(), "no answer preselected: {r}");
+    // Without an answer nothing books, not even without Vorsteuer (Regel 4).
+    let ohne = json!({ "beleg_id": b["beleg_id"], "belegdaten": { "aussteller": "Muster Werkstatt",
+        "belegdatum": "2026-05-12", "leistungsdatum": "2026-05-12", "rechnungsnummer": "MW-1",
+        "rows": [{ "category": "buerobedarf", "steuerschluessel": "VST_KEINE", "brutto": "119.00" }] } });
+    assert_eq!(i.cmd(&t, &m, "buchung.record", ohne.clone()).await.0, 422);
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": r["question_id"], "answer": "issuer_may_not_show_tax" }),
+        )
+        .await;
+    assert!(codes_of(&a).contains(&"issuer_may_not_show_tax".to_string()), "{a}");
+    let e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+    assert!(
+        e.to_string().contains("VST_KEINE") && !e.to_string().contains("VST_19"),
+        "{e}"
+    );
+    // Vorsteuer from it stays refused after the answer (Regel 3).
+    let mut mit = ohne.clone();
+    mit["belegdaten"]["rows"][0] = json!({ "category": "buerobedarf", "steuerschluessel": "VST_19", "netto": "100.00", "steuer": "19.00", "steuersatz": "19" });
+    assert_eq!(i.cmd(&t, &m, "buchung.record", mit).await.0, 422);
+    i.ok(&t, &m, "buchung.record", e).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-05", "66").await, None);
+    i.ende().await;
+}
+
+/// Who owes the German tax shown by an issuer from Northern Ireland or of unknown seat (kb reverse-
+/// charge-eingangsleistungen.md, "Ausgewiesene deutsche Steuer ohne erkennbare Grundlage", Regeln
+/// 5 and 6; catalog ustva-rc-steuerschuldner-004 to -006): XI gets the third-country Kategorien
+/// (never § 13b Abs. 1) and "goods from Northern Ireland", which books nothing while German tax is
+/// shown; an unknown seat gets every answer, each naming its seat, and the seat chosen stays with
+/// the issuer for its next invoice.
+#[tokio::test]
+async fn northern_ireland_and_an_unknown_seat_name_the_seat_of_each_answer() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("sitz@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = |n: &str, aussteller: &str, ustid: Option<&str>| {
+        let mut x = json!({ "belegart": f("rechnung"), "aussteller": f(aussteller), "belegdatum": f("2026-07-10"),
+            "leistungsdatum": f("2026-07-08"), "rechnungsnummer": f(n), "brutto": f("595.00"), "leistung": f("Lizenz"),
+            "zeilen": [{ "netto": f("500.00"), "steuersatz": f("19"), "steuer": f("95.00"), "brutto": f("595.00") }] });
+        if let Some(u) = ustid {
+            x["issuer_ust_idnr"] = f(u);
+        }
+        x
+    };
+    let antworten = |v: &Value| -> Vec<String> {
+        v["questions"][0]["antworten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["code"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let xi = i
+        .beleg_mit(
+            &t,
+            &m,
+            "XI-1",
+            felder("XI-1", "Muster Ltd Belfast", Some("XI123456789")),
+            flags(&["tax_shown_without_basis"]),
+        ) // leakguard: allow
+        .await;
+    let v = i.vorgang(&t, &m, &xi).await;
+    let a = antworten(&v);
+    assert!(
+        a.contains(&"goods_erwerb".into()) && a.contains(&"software_drittland".into()),
+        "{v}"
+    );
+    assert!(!a.iter().any(|x| x.ends_with("_eu")), "no § 13b Abs. 1 for XI: {v}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": v["questions"][0]["question_id"], "answer": "goods_erwerb" }),
+        )
+        .await;
+    assert!(codes_of(&r).contains(&"goods_erwerb".to_string()), "{r}");
+    assert!(i.vorgang(&t, &m, &xi).await["proposal"].is_null());
+    // Unknown seat: every answer, the seat-dependent ones naming theirs; the choice stays.
+    let u1 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "U-1",
+            felder("U-1", "Beispiel Cloud", None),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &u1).await;
+    let a = antworten(&v);
+    for x in [
+        "goods_erwerb",
+        "werklieferung",
+        "issuer_may_not_show_tax",
+        "software_eu",
+        "software_drittland",
+    ] {
+        assert!(a.contains(&x.to_string()), "{x}: {v}");
+    }
+    let texte = v["questions"][0].to_string();
+    assert!(
+        texte.contains("Nordirland") && texte.contains("Aussteller im Inland"),
+        "{texte}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }),
+    )
+    .await;
+    let u2 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "U-2",
+            felder("U-2", "Beispiel Cloud", None),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let v2 = i.vorgang(&t, &m, &u2).await;
+    let a = antworten(&v2);
+    assert!(
+        a.contains(&"software_eu".to_string()) && !a.contains(&"issuer_may_not_show_tax".to_string()),
+        "seat EU kept: {a:?}"
+    );
+    // The question names the kept seat and lets the person change it (Regel 6).
+    assert!(
+        v2["questions"][0].to_string().contains("anderen EU-Staat sitzt") && a.contains(&"seat_change".to_string()),
+        "{v2}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v2["questions"][0]["question_id"], "answer": "seat_change" }),
+    )
+    .await;
+    let v2 = i.vorgang(&t, &m, &u2).await;
+    let offen: Vec<&Value> = v2["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|q| q["state"] == "offen")
+        .collect();
+    let a: Vec<&str> = offen[0]["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["code"].as_str().unwrap())
+        .collect();
+    assert!(
+        a.contains(&"issuer_may_not_show_tax") && a.contains(&"software_drittland"),
+        "{v2}"
+    );
+    // Goods "from another member state or Northern Ireland" keep no seat: a later service of that
+    // issuer is offered both § 13b answers with their seat (ustva-rc-steuerschuldner-007).
+    let g1 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "G-1",
+            felder("G-1", "Beispiel Handel", None),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &g1).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "goods_erwerb" }),
+    )
+    .await;
+    let g2 = i
+        .beleg_mit(
+            &t,
+            &m,
+            "G-2",
+            felder("G-2", "Beispiel Handel", None),
+            flags(&["tax_shown_without_basis"]),
+        )
+        .await;
+    let a = antworten(&i.vorgang(&t, &m, &g2).await);
+    assert!(
+        a.contains(&"software_eu".to_string())
+            && a.contains(&"software_drittland".to_string())
+            && !a.contains(&"seat_change".to_string()),
+        "no seat kept: {a:?}"
+    );
+    // An issuer with an XI USt-IdNr. under an EU service Kategorie is refused (-008); the help texts
+    // name Northern Ireland (kat-aus-017, -018).
+    let mut x = felder("XI-2", "Muster Ltd Belfast", Some("XI123456789")); // leakguard: allow
+    x["zeilen"] = json!([{ "netto": f("500.00"), "brutto": f("500.00") }]);
+    let xi2 = i.beleg_gelesen(&t, &m, "XI-2", x).await;
+    let (st, e) = i
+        .cmd(&t, &m, "buchung.record", json!({ "beleg_id": xi2["beleg_id"], "paid": "noch_offen", "belegdaten": { "issuer": "Muster Ltd Belfast",
+            "issuer_ust_idnr": "XI123456789", "belegdatum": "2026-07-10", "leistungsdatum": "2026-07-08", "rows": [{ "category": "software_eu", "netto": "500.00", "steuersatz": "19" }] } })) // leakguard: allow
+        .await;
+    assert!(st == 422 && e.to_string().contains("Nordirland (XI)"), "{st} {e}");
+    let k = i
+        .q(&t, &m, "category.list", json!({ "date": "2026-07-10" }))
+        .await
+        .to_string();
+    assert!(
+        k.contains("Nicht für Nordirland") && k.contains("Auch Nordirland") && k.contains("Auch Ware aus Nordirland"),
+        "{k}"
     );
     i.ende().await;
 }
@@ -2473,6 +3713,94 @@ async fn the_inbound_webhook_takes_each_request_once() {
     i.ende().await;
 }
 
+/// A policy of the installation (a plan's limit) refuses `email.receive`.
+struct MailLimit(Arc<dyn decuma_commands::Policy>);
+
+impl decuma_commands::Policy for MailLimit {
+    fn admit<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Access, decuma_commands::Error>> {
+        self.0.admit(db, actor, target)
+    }
+    fn decide<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a decuma_commands::Entry,
+        payload: &'a Value,
+    ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
+        if entry.name == "email.receive" {
+            return Box::pin(async {
+                Err(decuma_commands::Error::new(
+                    decuma_commands::Code::NotAllowed,
+                    "the Tarif Basis allows 100 mails a month",
+                )
+                .de("Der Tarif Basis erlaubt 100 E-Mails im Monat."))
+            });
+        }
+        self.0.decide(db, actor, target, entry, payload)
+    }
+}
+
+/// A policy's refusal of a mail (fix41 item 10): the third-party sender hears a neutral 550, never
+/// the policy's text (it can name the plan); the Mandant sees the mail as refused with the reason.
+#[tokio::test]
+async fn a_policy_refusal_of_a_mail_is_neutral_for_the_sender_and_listed_for_the_mandant() {
+    let i = start().await;
+    let (t, m) = i.gmbh("limit@example.com").await;
+    let a = i.ok(&t, &m, "email_inbound.create_address", json!({})).await["address"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut exec = i.app.exec.clone();
+    exec.policy = Arc::new(MailLimit(exec.policy.clone()));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(decuma_arbeit::smtp::dienen(l, exec));
+    let s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let (r, mut w) = s.into_split();
+    let mut r = tokio::io::BufReader::new(r);
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let mut zeile = String::new();
+    let mut sag = async |x: &str| -> String {
+        if !x.is_empty() {
+            w.write_all(format!("{x}\r\n").as_bytes()).await.unwrap();
+        }
+        loop {
+            zeile.clear();
+            r.read_line(&mut zeile).await.unwrap();
+            if zeile.as_bytes().get(3) != Some(&b'-') {
+                return zeile.clone();
+            }
+        }
+    };
+    sag("").await;
+    sag("EHLO muster.example").await;
+    sag("MAIL FROM:<rechnung@example.org>").await;
+    assert!(sag(&format!("RCPT TO:<{a}>")).await.starts_with("250"));
+    assert!(sag("DATA").await.starts_with("354"));
+    let raw = String::from_utf8(mail("limit1@example.org", &[("a.pdf", &pdf("A"))], "")).unwrap();
+    let antwort = sag(&format!("{raw}.")).await;
+    assert_eq!(antwort.trim_end(), "550 5.7.1 refused");
+    sag("QUIT").await;
+    let liste = i.q(&t, &m, "email_inbound.get", json!({})).await;
+    let n = &liste["messages"][0];
+    assert_eq!(
+        (n["result"].as_str(), n["reason"].as_str()),
+        (Some("abgelehnt"), Some("refused_by_policy")),
+        "{liste}"
+    );
+    assert!(
+        n.to_string().contains("Tarif Basis"),
+        "the Mandant sees the reason: {n}"
+    );
+    i.ende().await;
+}
+
 fn mail(id: &str, anhaenge: &[(&str, &[u8])], text: &str) -> Vec<u8> {
     let mut s = format!(
         "Message-ID: <{id}>\r\nFrom: Lieferant <rechnung@example.org>\r\nSubject: Rechnung\r\nContent-Type: multipart/mixed; boundary=\"g\"\r\n\r\n--g\r\nContent-Type: text/html\r\n\r\n{text}\r\n"
@@ -2527,6 +3855,15 @@ async fn mail_for_the_address_becomes_one_einlieferung_and_refusals_are_listed()
         (r2["result"].as_str(), r2["delivery_id"].clone()),
         (Some("bekannt"), r1["delivery_id"].clone())
     );
+    // The known message is answered before the Command (no policy asks again, rev-d90); the one
+    // call carries the count of attachments for a policy that limits Belege.
+    let n: Vec<i64> = sqlx::query_scalar(
+        "select (payload->>'attachments')::bigint from command_log where command = 'email.receive' order by seq",
+    )
+    .fetch_all(&mut i.admin().await)
+    .await
+    .unwrap();
+    assert_eq!(n, [2]);
     let unbekannt = decuma_arbeit::eingang::zustellen(exec, "niemand-123@example.net", von, Some(&zwei), false).await;
     assert_eq!(unbekannt.unwrap_err().code, decuma_commands::Code::NotFound);
     let ohne = decuma_arbeit::eingang::zustellen(exec, &a, von, Some(&mail("m2@example.org", &[], "Hallo")), false)

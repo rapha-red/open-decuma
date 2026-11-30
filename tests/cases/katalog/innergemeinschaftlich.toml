@@ -78,3 +78,17 @@ quelle_kb = "kb/umsatzsteuer/rundung-und-berechnung-voranmeldung.md, Abschnitt �
 norm = "§ 15 Abs. 1 Satz 1 Nr. 3 UStG; Jahresdokumentation der Datenart UStVA 2026, Regel `UstVA_Kz61_ohne_Kz89_Kz93_Kz95` (Regelart Hinweis); Vordruck USt 1 A 2026 Zeile 39 und 50"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, nur_arithmetik = true, eingetragen = { zeitraum = "2026-05", kennzahlen = { 61 = "190.00" } } }
 erwartet = { zeitraum = [{ zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "61", zeile = 39, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "-190.00" }], ergebnis = "Überschuss", warnung = "Kennzahl 61 ist gefüllt, ohne dass im selben Zeitraum ein innergemeinschaftlicher Erwerb in Kennzahl 89, 93 oder 95 steht; die Schnittstelle gibt dazu einen Hinweis aus. Zuordnung prüfen." }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-008"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Rückfragen bei einer Rechnung aus dem Ausland“ (Innergemeinschaftlicher Erwerb, Rechnung weist deutsche Steuer aus) und „Offene Punkte“"
+norm = "§ 1a Abs. 1, § 3 Abs. 6 Satz 1, § 10 Abs. 1 Satz 1 und 2, § 14c Abs. 1, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 13b.13 Abs. 1 Satz 1, 14c.1 Abs. 1 Satz 7 Nr. 4, 15.2 Abs. 1 Satz 2 UStAE"
+erwartet_status = "nicht_berechenbar"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-02-06", rechnungsdatum = "2026-02-10", gegenpartei = "Unternehmer mit USt-IdNr., Österreich" }] }
+
+[[fall]]
+id = "ustva-ig-erwerb-009"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ausgewiesene deutsche Steuer ohne erkennbare Grundlage: wer schuldet sie“ (Regel 5); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Meldezeitraum je Kennzahl“ (89, 61)"
+norm = "§ 30 Abs. 1 und 2, § 1a Abs. 1, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 1.10 Abs. 3 Satz 1 und 2, 1a.1 Abs. 1 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", vorsteuerabzug = "voll", netto = "2000.00", leistungsdatum = "2026-07-28", rechnungsdatum = "2026-08-04", gegenpartei = "Unternehmer mit USt-IdNr., Nordirland (XI)" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-07", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-08", vorgaenge = [1], kennzahlen = [{ kz = "89", zeile = 25, gemeldet = "2000", exakt = "2000.00" }, { feld = "Steuer Zeile 25", zeile = 25, gemeldet = "380.00" }, { kz = "61", zeile = 39, gemeldet = "380.00" }, { kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }

@@ -38,6 +38,11 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
 
 
+def portiert(pfad):
+    with open(pfad) as f:
+        return f.readline().startswith("# Ported by scripts/katalog-port.py")
+
+
 def ohne_prosa(v, prosa=PROSA):
     if isinstance(v, dict):
         # A yes/no under a prose name (an expected `hinweis = true`) is a value, not prose.
@@ -96,7 +101,7 @@ def main():
         dst = os.path.join(ROOT, "tests/cases", ziel)
         os.makedirs(dst, exist_ok=True)
         for alt in os.listdir(dst):
-            if alt.endswith(".toml") and alt != "abweichungen.toml" and (not einzeln or alt in einzeln):
+            if alt.endswith(".toml") and (not einzeln or alt in einzeln) and portiert(os.path.join(dst, alt)):
                 os.remove(os.path.join(dst, alt))
         dateien = git(repo, "ls-tree", "--name-only", commit, f"testfaelle/{name}/").decode().split()
         if einzeln:

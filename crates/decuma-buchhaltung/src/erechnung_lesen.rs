@@ -36,36 +36,129 @@ pub enum Gelesen {
     },
     /// A structured file of a profile that does not meet the standard: an ordinary document.
     KeinStandard { kennung: String },
+    /// An invoice file that fails the syntax or schema check: no E-Rechnung but a "sonstige
+    /// Rechnung" (kb accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, section 6
+    /// "Validierung"; BMF vom 15.10.2025, Rn. 6a, 6b, 35a; catalog re-eingang-015 Datei 1).
+    Fehlerhaft { findings: Vec<String> },
     /// No structured invoice data.
     Keine,
 }
 
-/// (path of local names joined by '/', text) for every element with text.
-fn knoten(xml: &str) -> Option<Vec<(String, String)>> {
+/// The E-Rechnung status of a Beleg (`beleg.get` `e_invoice`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct EInvoice {
+    pub is_e_invoice: bool,
+    pub classification: EInvoiceClass,
+    /// The specification identifier (BT-24) of a structured file, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// Kept with the Beleg when its invoice file failed the syntax or schema check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation_report: Option<ValidationReport>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EInvoiceClass {
+    /// Read from structured data of a standard profile (§ 14 Abs. 1 Satz 6 UStG).
+    ERechnung,
+    /// Any other invoice: paper, PDF, picture, another profile, a malformed file.
+    SonstigeRechnung,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct ValidationReport {
+    /// SHA-256 of the checked file, hex.
+    pub file_hash: String,
+    pub findings: Vec<String>,
+}
+
+impl EInvoice {
+    /// The status of a file read as `g` (hash hex); None when it carries no invoice data.
+    pub fn of(g: &Gelesen, file_hash: &str) -> Option<EInvoice> {
+        let sonstige = |profile, validation_report| EInvoice {
+            is_e_invoice: false,
+            classification: EInvoiceClass::SonstigeRechnung,
+            profile,
+            validation_report,
+        };
+        match g {
+            Gelesen::ERechnung { kennung, .. } => Some(EInvoice {
+                is_e_invoice: true,
+                classification: EInvoiceClass::ERechnung,
+                profile: Some(kennung.clone()),
+                validation_report: None,
+            }),
+            Gelesen::KeinStandard { kennung } => Some(sonstige(Some(kennung.clone()), None)),
+            Gelesen::Fehlerhaft { findings } => Some(sonstige(
+                None,
+                Some(ValidationReport {
+                    file_hash: file_hash.into(),
+                    findings: findings.clone(),
+                }),
+            )),
+            Gelesen::Keine => None,
+        }
+    }
+
+    /// A Beleg without structured invoice data.
+    pub fn none() -> EInvoice {
+        EInvoice {
+            is_e_invoice: false,
+            classification: EInvoiceClass::SonstigeRechnung,
+            profile: None,
+            validation_report: None,
+        }
+    }
+}
+
+/// (path of local names joined by '/', text) for every element with text; the syntax error else.
+fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
     if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
-        return None;
+        return Err("a document type declaration is not allowed".into());
     }
     let mut r = Reader::from_str(xml);
     let mut stapel: Vec<String> = vec![];
     let mut out = vec![];
+    let fehler = |e: &dyn std::fmt::Display, r: &Reader<&[u8]>| {
+        format!("not well-formed XML at byte {}: {e}", r.buffer_position())
+    };
     loop {
-        match r.read_event().ok()? {
+        match r.read_event().map_err(|e| fehler(&e, &r))? {
             Event::Start(e) => stapel.push(String::from_utf8_lossy(e.local_name().as_ref()).into_owned()),
             Event::End(_) => {
-                stapel.pop();
+                if stapel.pop().is_none() {
+                    return Err(fehler(&"closing tag without opening tag", &r));
+                }
             }
             Event::Text(t) => {
-                let s = t.decode().ok()?.trim().to_string();
+                let s = t.decode().map_err(|e| fehler(&e, &r))?.trim().to_string();
                 if !s.is_empty() {
-                    let s = quick_xml::escape::unescape(&s).ok()?.into_owned();
+                    let s = quick_xml::escape::unescape(&s)
+                        .map_err(|e| fehler(&e, &r))?
+                        .into_owned();
                     out.push((stapel.join("/"), s));
                 }
             }
+            Event::Eof if !stapel.is_empty() => return Err(fehler(&"unclosed element", &r)),
             Event::Eof => break,
             _ => {}
         }
     }
-    Some(out)
+    Ok(out)
+}
+
+/// Whether a text that is no well-formed XML still means to be an invoice file.
+fn sieht_wie_rechnung_aus(text: &str) -> bool {
+    [
+        "<Invoice",
+        "<CreditNote",
+        "CrossIndustryInvoice",
+        ":Invoice",
+        ":CreditNote",
+    ]
+    .iter()
+    .any(|m| text.contains(m))
 }
 
 fn feld<T>(wert: T) -> Option<Feld<T>> {
@@ -236,9 +329,13 @@ fn cii(k: &K) -> Felder {
     }
 }
 
-/// Reads an XML file (UBL or CII).
+/// Reads an XML file (UBL or CII). A file that is no well-formed XML, or an invoice that lacks
+/// the number or the issue date the schema requires, is `Fehlerhaft`.
 pub fn xml(text: &str) -> Gelesen {
-    let Some(n) = knoten(text) else { return Gelesen::Keine };
+    let n = match knoten(text) {
+        Ok(n) => n,
+        Err(e) => return Gelesen::Fehlerhaft { findings: vec![e] },
+    };
     let k = K(n);
     let wurzel =
         k.0.first()
@@ -254,6 +351,20 @@ pub fn xml(text: &str) -> Gelesen {
         return Gelesen::KeinStandard { kennung };
     }
     let mut felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
+    let schema: Vec<String> = [
+        (felder.rechnungsnummer.is_none(), "the invoice number (BT-1) is missing"),
+        (
+            felder.belegdatum.is_none(),
+            "the issue date (BT-2) is missing or no date",
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|x| x.1.to_string())
+    .collect();
+    if !schema.is_empty() {
+        return Gelesen::Fehlerhaft { findings: schema };
+    }
     // A credit note, a corrected invoice or a self-billed invoice (BT-3; kb skonto-anzahlung-
     // forderungsausfall.md, "Erhaltene Gutschrift", Nummer 1): the reading classifies it.
     if felder
@@ -305,6 +416,7 @@ pub fn pdf(bytes: &[u8]) -> Gelesen {
         };
         match xml(&inhalt) {
             Gelesen::Keine => {}
+            Gelesen::Fehlerhaft { .. } if !sieht_wie_rechnung_aus(&inhalt) => {}
             g => return g,
         }
         i = d + e;
@@ -353,6 +465,29 @@ mod tests {
                 "urn:beispiel:ein-anderes-profil",
             );
         assert!(matches!(xml(&t), Gelesen::KeinStandard { .. }));
-        assert_eq!(xml("<!DOCTYPE x><Invoice/>"), Gelesen::Keine);
+        assert_eq!(xml("<Lieferschein><Nr>1</Nr></Lieferschein>"), Gelesen::Keine);
+    }
+
+    /// catalog re-eingang-015 Datei 1: a file that fails the syntax or schema check is no
+    /// E-Rechnung but a sonstige Rechnung, with its validation report.
+    #[test]
+    fn a_malformed_invoice_file_is_a_sonstige_rechnung() {
+        let t = std::fs::read_to_string(wurzel().join("tests/fixtures/e-rechnung/rechnung-ubl.xml")).unwrap();
+        let kaputt = &t[..t.len() / 2];
+        for g in [
+            xml(kaputt),
+            xml("<!DOCTYPE x><Invoice/>"),
+            xml(&t.replace("<cbc:ID>RE-2026-0100</cbc:ID>", "")),
+        ] {
+            let e = EInvoice::of(&g, "ab").unwrap();
+            assert_eq!(
+                (e.is_e_invoice, e.classification),
+                (false, EInvoiceClass::SonstigeRechnung),
+                "{g:?}"
+            );
+            assert!(!e.validation_report.unwrap().findings.is_empty());
+        }
+        let e = EInvoice::of(&xml(&t), "ab").unwrap();
+        assert_eq!((e.is_e_invoice, e.validation_report), (true, None));
     }
 }

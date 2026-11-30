@@ -500,6 +500,7 @@ impl Command for Eintragen {
                     prepayments: None,
                     deducted_on_invoice: None,
                     e_rechnung_weg: None,
+                    self_billing_tax: None,
                     beleg_id: Some(t.beleg_id),
                     eigenbeleg: None,
                     vorgang_id: None,

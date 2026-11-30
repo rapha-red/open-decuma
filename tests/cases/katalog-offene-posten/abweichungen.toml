@@ -442,3 +442,18 @@ herleitung = "Not expressible without the database runner: Posten, bookings, mat
 id = "op-anzahlung-018"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database runner: Posten, bookings, matching, statements, Verzug. Covered by the database test crates/decuma-server/tests/books4.rs endrechnung_des_lieferanten."
+
+[[abweichung]]
+id = "op-gutschrift-001"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the declared excess on a self-billing credit note books Forderung 1,190.00, Erlös 1,112.15 (UST_7 base) with a line without key Soll 112.15 on the same Erlös Konto (balance 1,000.00), USt 77.85 and § 14c USt 112.15; Kennzahl 86 1,112.15 in February, Kennzahl 69 112.15 in March; there is no reconciliation of revenue Konten against Kennzahl 86 to label the difference (fix43 open point); proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
+
+[[abweichung]]
+id = "op-gutschrift-002"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the objection with an unchanged total books § 14c USt an Erlöse 112.15 (Erlös back to 1,112.15), the Forderung stays 1,190.00; proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
+
+[[abweichung]]
+id = "op-gutschrift-003"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database runner: the objection with a total reduced to 1,070.00 books § 14c USt 112.15 and USt 7 percent 7.85 against the Forderung 120.00 (a Verrechnung on the open item, rest 1,070.00), Kennzahl 86 -112.15 / -7.85 and 69 -112.15 in the receipt period; proved by crates/decuma-server/tests/work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."

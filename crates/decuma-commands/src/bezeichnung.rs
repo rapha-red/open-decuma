@@ -807,6 +807,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("invoice.send", "Rechnung sent", "Rechnung gesendet"),
     ("invoice.storno", "Rechnung cancelled", "Rechnung storniert"),
     (
+        "credit_note.record_objection",
+        "Objection to the credit note recorded",
+        "Widerspruch gegen die Gutschrift erfasst",
+    ),
+    (
         "invoice.record_consent_14c",
         "Consent of the Finanzamt recorded",
         "Zustimmung des Finanzamts erfasst",

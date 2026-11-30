@@ -712,6 +712,34 @@ pub(crate) async fn ueberzahlung_sperrt_posten(ctx: &mut Ctx, p: &OffenerPosten)
     Ok(false)
 }
 
+/// Whether the Rechnung of `p` was booked with tax the recipient owes on the net amount while the
+/// issuer showed German tax (a Beleg read with tax_shown_without_basis): a payment above it may
+/// contain the tax shown, which is no Vorsteuer, no expense and no change of the base until it is
+/// clear whether it is refunded (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rückfragen
+/// bei einer Rechnung aus dem Ausland", later payment with the tax amount; catalog
+/// ustva-rc-falscher-ausweis-003).
+pub(crate) async fn tax_shown_overpaid(ctx: &mut Ctx, p: &OffenerPosten) -> Result<bool, Error> {
+    let rc: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchungszeile where buchung_id = $1 and rolle = 'basis'
+           and (steuerschluessel like 'RC_%' or steuerschluessel like 'IGE_%'))",
+    )
+    .bind(p.buchung_id)
+    .fetch_one(ctx.db())
+    .await?;
+    if !rc {
+        return Ok(false);
+    }
+    for b in p.beleg_ids.clone() {
+        if crate::reading::stored_flags(ctx, b)
+            .await?
+            .contains(&crate::reading::FlagCode::TaxShownWithoutBasis)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// How a line of the Rechnung becomes due at a payment.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Zaehlt {
