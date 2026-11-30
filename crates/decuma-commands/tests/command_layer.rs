@@ -134,6 +134,32 @@ impl Command for BeispielInnen {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Frei {
+    data: Value,
+}
+
+/// Takes any JSON; `data.inner` (text) is passed as a number to the same Command inside itself.
+struct BeispielFrei;
+impl Command for BeispielFrei {
+    const NAME: &'static str = "beispiel.frei";
+    const DESCRIPTION: &'static str = "Sample Command with a free payload.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Frei;
+    type Output = Value;
+    async fn handle(p: Frei, ctx: &mut Ctx) -> Result<Value, Error> {
+        match p.data["inner"].as_str() {
+            Some(n) => {
+                let n: i64 = n.parse().unwrap();
+                ctx.ausfuehren("beispiel.frei", json!({ "data": { "n": n } }), None)
+                    .await
+            }
+            None => Ok(json!({})),
+        }
+    }
+}
+
 /// Whether the Actor could run `beispiel.buchen` here (Ctx::darf).
 struct BeispielDarf;
 impl Command for BeispielDarf {
@@ -293,6 +319,7 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielInstallation>(),
         entry::<BeispielInstallationAbfrage>(),
         entry::<BeispielInnen>(),
+        entry::<BeispielFrei>(),
         entry::<BeispielDarf>(),
         entry::<BeispielKritisch>(),
         entry::<BeispielLesen>(),
@@ -749,6 +776,48 @@ async fn run_by_holds_for_a_command_run_inside_another() {
         .unwrap_err();
     assert_eq!(e.code, Code::NotAllowed, "{e:?}");
     assert!(e.message.contains("run by the installation only"), "{e:?}");
+    h.db.drop().await.unwrap();
+}
+
+/// An integer beyond 2^53 - 1 deep in a payload is refused with its field, in execute, with an
+/// idempotency key, in command.check, in the dry run and inside another Command: RFC 8785 has no form for
+/// it and the log entry cannot be hashed.
+#[tokio::test]
+async fn an_integer_beyond_the_safe_range_is_refused() {
+    let h = setup(Arc::new(AllowAll)).await;
+    let a = Target::Mandant(A);
+    let frei = |n: Value| call(human(), a, "beispiel.frei", json!({ "data": { "tief": [{ "n": n }] } }));
+    let ok = |e: Error| {
+        assert_eq!(e.code, Code::Validation, "{e:?}");
+        assert!(e.message.contains("n: "), "{e:?}");
+    };
+    for n in [9_007_199_254_740_993_i64, -9_007_199_254_740_993] {
+        let e = h.exec.execute(frei(json!(n))).await.unwrap_err();
+        assert!(e.message.starts_with("data.tief[0].n"), "{e:?}");
+        ok(e);
+        let mut c = frei(json!(n));
+        c.idempotency_key = Some("k".into());
+        ok(h.exec.execute(c).await.unwrap_err());
+        let r = h.exec.dry_run(frei(json!(n))).await.unwrap();
+        assert_eq!(r["code"], "validation", "{r}");
+        let r = h
+            .exec
+            .query(call(
+                human(),
+                a,
+                "command.check",
+                json!({ "command": "beispiel.frei", "payload": { "data": { "n": n } } }),
+            ))
+            .await;
+        // Refused as the payload of command.check itself.
+        ok(r.unwrap_err());
+        let inner = json!({ "data": { "inner": n.to_string() } });
+        ok(h.exec
+            .execute(call(human(), a, "beispiel.frei", inner))
+            .await
+            .unwrap_err());
+    }
+    h.exec.execute(frei(json!(9_007_199_254_740_991_i64))).await.unwrap();
     h.db.drop().await.unwrap();
 }
 

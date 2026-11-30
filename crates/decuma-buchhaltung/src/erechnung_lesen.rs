@@ -112,20 +112,29 @@ impl EInvoice {
     }
 }
 
-/// (path of local names joined by '/', text) for every element with text; the syntax error else.
+/// (path of local names joined by '/', text) for every element with text; an amount with a currency
+/// also as `path@<currency>` (a second tax total, BT-111, differs from the first only by it); the
+/// syntax error else.
 fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
     if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
         return Err("a document type declaration is not allowed".into());
     }
     let mut r = Reader::from_str(xml);
     let mut stapel: Vec<String> = vec![];
+    let mut currency: Option<String> = None;
     let mut out = vec![];
     let fehler = |e: &dyn std::fmt::Display, r: &Reader<&[u8]>| {
         format!("not well-formed XML at byte {}: {e}", r.buffer_position())
     };
     loop {
         match r.read_event().map_err(|e| fehler(&e, &r))? {
-            Event::Start(e) => stapel.push(String::from_utf8_lossy(e.local_name().as_ref()).into_owned()),
+            Event::Start(e) => {
+                currency = e
+                    .try_get_attribute("currencyID")
+                    .map_err(|e| fehler(&e, &r))?
+                    .map(|a| String::from_utf8_lossy(&a.value).into_owned());
+                stapel.push(String::from_utf8_lossy(e.local_name().as_ref()).into_owned());
+            }
             Event::End(_) => {
                 if stapel.pop().is_none() {
                     return Err(fehler(&"closing tag without opening tag", &r));
@@ -137,7 +146,11 @@ fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
                     let s = quick_xml::escape::unescape(&s)
                         .map_err(|e| fehler(&e, &r))?
                         .into_owned();
-                    out.push((stapel.join("/"), s));
+                    let pfad = stapel.join("/");
+                    if let Some(c) = currency.take() {
+                        out.push((format!("{pfad}@{c}"), s.clone()));
+                    }
+                    out.push((pfad, s));
                 }
             }
             Event::Eof if !stapel.is_empty() => return Err(fehler(&"unclosed element", &r)),
@@ -204,6 +217,16 @@ fn tag(s: Option<String>) -> Option<NaiveDate> {
         .ok()
 }
 
+/// BT-111, the total tax in the accounting currency, read when that currency (BT-6) is the euro and
+/// the invoice is in another one (BT-5): XRechnung 3.0.2, 11.12 and BR-53.
+fn tax_total_euro(k: &K, invoice: &str, accounting: &str, total: &str) -> Option<Feld<Betrag>> {
+    let foreign = k.erst(invoice).is_some_and(|w| w != "EUR");
+    (foreign && k.erst(accounting).as_deref() == Some("EUR"))
+        .then(|| k.betrag(&format!("{total}@EUR")))
+        .flatten()
+        .and_then(feld)
+}
+
 /// VAT breakdown (BG-23) to lines: one per category and rate.
 fn zeilen(netto: Vec<String>, steuer: Vec<String>, satz: Vec<String>) -> Vec<ZeileFelder> {
     netto
@@ -262,6 +285,7 @@ fn ubl(k: &K) -> Felder {
             .or(Some(k.alle("CreditNoteLine/Item/Name").join("; ")).filter(|s| !s.is_empty()))
             .and_then(feld),
         waehrung: k.erst("DocumentCurrencyCode").filter(|w| w != "EUR").and_then(feld),
+        tax_total_euro: tax_total_euro(k, "DocumentCurrencyCode", "TaxCurrencyCode", "TaxTotal/TaxAmount"),
         brutto: k.betrag("LegalMonetaryTotal/TaxInclusiveAmount").and_then(feld),
         zeilen: zeilen(
             k.alle("TaxTotal/TaxSubtotal/TaxableAmount"),
@@ -317,6 +341,12 @@ fn cii(k: &K) -> Felder {
             .erst("ApplicableHeaderTradeSettlement/InvoiceCurrencyCode")
             .filter(|w| w != "EUR")
             .and_then(feld),
+        tax_total_euro: tax_total_euro(
+            k,
+            "ApplicableHeaderTradeSettlement/InvoiceCurrencyCode",
+            "ApplicableHeaderTradeSettlement/TaxCurrencyCode",
+            "SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount",
+        ),
         brutto: k
             .betrag("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount")
             .and_then(feld),
@@ -454,6 +484,43 @@ mod tests {
         assert_eq!(f.zeilen[0].netto.as_ref().unwrap().wert.to_string(), "1099.99");
         assert_eq!(f.zeilen[0].steuer.as_ref().unwrap().wert.to_string(), "209.00");
         assert!(f.waehrung.is_none());
+    }
+
+    /// BT-5, BT-6 and BT-111 in both syntaxes (re-lesen-018): the tax total in euro is told from the
+    /// one in the invoice currency by its currencyID, read only when BT-6 is the euro.
+    #[test]
+    fn reads_the_tax_total_in_euro_of_an_invoice_in_a_foreign_currency() {
+        let ubl = std::fs::read_to_string(wurzel().join("tests/fixtures/e-rechnung/rechnung-ubl.xml"))
+            .unwrap()
+            .replace("EUR", "CHF")
+            .replace(
+                "</cbc:DocumentCurrencyCode>",
+                "</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>EUR</cbc:TaxCurrencyCode>",
+            )
+            .replace(
+                "</cac:TaxTotal>",
+                "</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">225.17</cbc:TaxAmount></cac:TaxTotal>",
+            );
+        let cii = r#"<CrossIndustryInvoice><ExchangedDocumentContext><GuidelineSpecifiedDocumentContextParameter><ID>urn:cen.eu:en16931:2017</ID></GuidelineSpecifiedDocumentContextParameter></ExchangedDocumentContext>
+            <ExchangedDocument><ID>R-1</ID><IssueDateTime><DateTimeString format="102">20261012</DateTimeString></IssueDateTime></ExchangedDocument>
+            <SupplyChainTradeTransaction><ApplicableHeaderTradeSettlement><TaxCurrencyCode>EUR</TaxCurrencyCode><InvoiceCurrencyCode>CHF</InvoiceCurrencyCode>
+            <ApplicableTradeTax><CalculatedAmount>209.00</CalculatedAmount><BasisAmount>1100.00</BasisAmount><RateApplicablePercent>19</RateApplicablePercent></ApplicableTradeTax>
+            <SpecifiedTradeSettlementHeaderMonetarySummation><TaxTotalAmount currencyID="CHF">209.00</TaxTotalAmount><TaxTotalAmount currencyID="EUR">225.17</TaxTotalAmount></SpecifiedTradeSettlementHeaderMonetarySummation>
+            </ApplicableHeaderTradeSettlement></SupplyChainTradeTransaction></CrossIndustryInvoice>"#;
+        for t in [ubl.as_str(), cii] {
+            let Gelesen::ERechnung { felder: f, .. } = xml(t) else {
+                panic!("not read")
+            };
+            assert_eq!(f.waehrung.unwrap().wert, "CHF");
+            assert_eq!(f.zeilen.len(), 1);
+            assert_eq!(f.zeilen[0].steuer.as_ref().unwrap().wert.to_string(), "209.00");
+            assert_eq!(f.tax_total_euro.unwrap().wert.to_string(), "225.17");
+            let other = t.replace(">EUR<", ">USD<").replace("\"EUR\"", "\"USD\"");
+            let Gelesen::ERechnung { felder: f, .. } = xml(&other) else {
+                panic!("not read")
+            };
+            assert!(f.tax_total_euro.is_none(), "BT-6 is not the euro");
+        }
     }
 
     #[test]

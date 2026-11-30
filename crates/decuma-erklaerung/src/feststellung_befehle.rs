@@ -384,7 +384,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         w.and_then(|w| betrag(w.get("jahresergebnis")))
     } else {
         let x = crate::euer_befehle::rechnen(ctx, jahr, None).await?;
-        if !x.rueckfragen.is_empty() {
+        if !x.rueckfragen.is_empty() || x.unsupported.is_some() {
             return Ok(Berechnung::leer(wartet_euer(jahr)));
         }
         Some(x.e.zeilen.get(&x.formular.gewinn).copied().unwrap_or_default())

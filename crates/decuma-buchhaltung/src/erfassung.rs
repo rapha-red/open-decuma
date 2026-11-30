@@ -370,6 +370,7 @@ impl BelegdatenEingabe {
             supply_date_as_invoice_date: None,
             corrects_invoice_number: None,
             invoice_type_code: None,
+            tax_total_euro: None,
         }
     }
 }
@@ -2412,6 +2413,39 @@ pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
     }
 }
 
+impl Erfassung {
+    /// Paid as captured (bank, card, cash, privately), not left open.
+    pub(crate) fn paid_on_capture(&self) -> bool {
+        matches!(
+            self.bezahlt,
+            Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
+        )
+    }
+}
+
+/// The Vorsteuer from the invoice a captured line states or implies by its rate, in the line's currency.
+fn captured_vorsteuer(
+    z: &ZeileErfassung,
+    kategorien: &[regeln::KategorieRegel],
+    plan: &journal::Plan,
+) -> Option<Betrag> {
+    let k = kategorien
+        .iter()
+        .find(|k| Some(&k.schluessel) == z.kategorie.as_ref())?;
+    let key = match (&z.steuerschluessel, z.steuersatz) {
+        (Some(s), _) => s,
+        (None, Some(x)) => k.steuerschluessel.get(&satz_text(Some(x)))?,
+        (None, None) => k.steuerschluessel.values().next()?,
+    };
+    let r = plan.regel(key).ok().filter(|r| r.vorsteuer_aus_rechnung())?;
+    z.steuer.or_else(|| match (z.netto, z.brutto) {
+        (Some(n), Some(b)) => Some(b - n),
+        (Some(n), None) => Some(regeln::steuer_aus_netto(n, r.satz?)),
+        (None, Some(b)) => Some(regeln::steuer_aus_brutto(b, r.satz?)),
+        _ => None,
+    })
+}
+
 enum Umgerechnet {
     /// The amounts are in euro now; the rate and the original amounts per line, or None for EUR.
     Euro(Option<(crate::waehrung::Kurs, Value)>),
@@ -2460,11 +2494,8 @@ async fn umrechnen(
         plan.regel(key)
             .is_ok_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger") && r.richtung == "eingang")
     });
-    let gezahlt = matches!(
-        e.bezahlt,
-        Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
-    );
     let belegdatum = d.belegdatum.unwrap_or(leistung);
+    let gezahlt = e.paid_on_capture();
     let monat = crate::ausgaben::kursmonat(einnahme, ist, empfaenger, leistung, gezahlt.then_some(belegdatum))
         .map_err(|x| match x {
             crate::ausgaben::OhneKursmonat::IstOhneVereinnahmung => validation(
@@ -2481,6 +2512,14 @@ async fn umrechnen(
             .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Beträge in Euro, Monat für Monat."),
         })?;
     let Some(k) = crate::waehrung::finden(ctx, &w, monat).await? else {
+        if let Some(b) = e.beleg_id {
+            let tax = d
+                .zeilen
+                .iter()
+                .filter_map(|z| captured_vorsteuer(z, kategorien, plan))
+                .sum();
+            crate::reading::ceiling_in_currency(ctx, b, &w, tax).await?;
+        }
         return kurs_fehlt(ctx, e, betrieb, &w, monat).await.map(Umgerechnet::KursFehlt);
     };
     let um = |b: &mut Option<Betrag>| {

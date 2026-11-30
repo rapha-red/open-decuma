@@ -2975,6 +2975,7 @@ class ErklaerungVermerkt(TypedDict):
 
 
 class ErlassenPayload(TypedDict):
+    business_reason: NotRequired[bool | None]
     date: str
     lieferant_verzichtet: NotRequired[bool]
     open_item_id: str
@@ -3439,6 +3440,7 @@ class Felder(TypedDict):
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
     supply_period: NotRequired[Belegfeldstring | None]
+    tax_total_euro: NotRequired[BelegfeldDecimal | None]
     waehrung: NotRequired[Belegfeldstring | None]
     zeilen: NotRequired[list[ZeileFelder]]
 

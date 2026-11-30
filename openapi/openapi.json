@@ -15112,6 +15112,14 @@
       "ErlassenPayload": {
         "additionalProperties": false,
         "properties": {
+          "business_reason": {
+            "default": null,
+            "description": "Whether the waiver has a business reason (a rebate, goodwill, a dispute). Asked when the\nprofit is determined by an Einnahmenüberschussrechnung and the rest is above the small\ndifference of the Abgleich; a waiver for private reasons is not booked.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "date": {
             "description": "The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.",
             "format": "date",
@@ -17379,6 +17387,17 @@
               }
             ],
             "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day."
+          },
+          "tax_total_euro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldDecimal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR)."
           },
           "waehrung": {
             "anyOf": [

@@ -1732,6 +1732,74 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // What settles an item without a payment counts nothing, an Aufrechnung counts (kb, "Die EÜR
+        // als Bericht über ein doppeltes Journal"; the rows of the database: work1.rs
+        // the_euer_counts_only_what_was_paid).
+        "ja-euer-024" | "ja-euer-025" | "ja-euer-026" => {
+            use chrono::Datelike;
+            use eu::{Settlement as S, paid};
+            let v = arr(g, "vorgaenge");
+            let tag = |v: &Value| d(s(v, "datum").unwrap());
+            let w = |v: &Value, k: &str| b(v, k).unwrap();
+            // (net, tax, amount settled, how, day) of an expense or of money back on it (negative).
+            let (mut p, mut p27) = (vec![], vec![]);
+            let mut zahlt = |net: Betrag, tax: Betrag, amount: Betrag, how: S, t: NaiveDate| {
+                let sign = Betrag::from(if amount < Betrag::ZERO { -1 } else { 1 });
+                let (n, u) = eu::teilen(net, tax, paid(amount.abs(), how));
+                let x = einzel(52, sign * n, sign * u, Some(58), t);
+                let liste = if t.year() == 2026 { &mut p } else { &mut p27 };
+                liste.push(x);
+                (n, u)
+            };
+            let (n, u) = (w(&v[0], "netto"), w(&v[0], "vorsteuer"));
+            let ist = match id {
+                "ja-euer-024" => {
+                    let teil = w(&v[1], "betrag");
+                    let split = decuma_buchhaltung::gutschrift::split_at_open_rest(w(&v[2], "betrag"), n + u - teil);
+                    zahlt(n, u, teil, S::Paid, tag(&v[1]));
+                    zahlt(n, u, split.now, S::Reduction, tag(&v[2]));
+                    gleich(&mut diff, &v[3], "betrag", split.on_refund);
+                    zahlt(n, u, -split.on_refund, S::Paid, tag(&v[3]));
+                    None
+                }
+                "ja-euer-025" => {
+                    zahlt(n, u, n + u, S::Paid, tag(&v[0]));
+                    let (bn, bu) = (w(&v[2], "netto"), w(&v[2], "vorsteuer"));
+                    let (geld, gegen) = (w(&v[3], "betrag"), w(&v[3], "aufgerechnet"));
+                    let x = zahlt(bn, bu, geld, S::Paid, tag(&v[3]));
+                    let y = zahlt(bn, bu, gegen, S::Paid, tag(&v[3]));
+                    let z = zahlt(n, u, -gegen, S::Paid, tag(&v[3]));
+                    Some([("rechnung_b", (x.0 + y.0, x.1 + y.1)), ("rueckzahlung_aus_a", z)])
+                }
+                _ => {
+                    let money = w(&v[1], "betrag");
+                    zahlt(n, u, n + u, S::Discount { money }, tag(&v[1]));
+                    None
+                }
+            };
+            for (jahr, k, p) in [(2026, "jahr_2026", &p), (2027, "jahr_2027", &p27)] {
+                let Some(soll) = e.get(k).and_then(Value::as_table) else {
+                    continue;
+                };
+                let erg = eu::berechnen(jahr, &f26(), p, &[]);
+                for (key, w) in soll {
+                    let ok = match key.strip_prefix("zeile_").and_then(|x| x.parse().ok()) {
+                        Some(z) => zeile(&erg, z) == w.as_str().and_then(|x| x.parse().ok()),
+                        None if key == "wirkung_auf_den_gewinn" => {
+                            Some(z0(&erg, 98)) == w.as_str().and_then(|x| x.parse().ok())
+                        }
+                        None => ist.as_ref().is_some_and(|i| {
+                            i.iter().any(|(name, (n, u))| {
+                                name == key && b(w, "netto") == Some(*n) && b(w, "vorsteuer") == Some(*u)
+                            })
+                        }),
+                    };
+                    if !ok {
+                        diff.push(format!("{k} {key}: engine {:?} {ist:?}, expected {w}", erg.zeilen));
+                    }
+                }
+            }
+        }
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {

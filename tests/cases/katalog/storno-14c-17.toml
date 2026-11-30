@@ -239,3 +239,10 @@ quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt �
 norm = "§ 10 Abs. 1 Satz 2, § 17 Abs. 1 Satz 1, § 22 Abs. 2 Nr. 1 Satz 2 UStG"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "Widerspruch nach § 14 Abs. 2 Satz 6 UStG", steuer = "-112.15", rechnungsdatum = "2026-06-15", gesamtbetrag_danach = "1665.00", gegenpartei = "Unternehmer, Inland" }] }
+
+[[fall]]
+id = "ustva-kor-gutschrift-14-2-014"
+quelle_kb = "kb/buchfuehrung/skonto-anzahlung-forderungsausfall.md, Abschnitt „Erhaltene Gutschrift: Rechnungskorrektur oder Gutschrift nach § 14 Abs. 2 Satz 5 UStG“ (Nummer 5, Punkt 5c, zum Teil gezahlt)"
+norm = "§ 17 Abs. 1 Satz 1 und 8 UStG; Abschnitt 14c.1 Abs. 5 Satz 4 und Beispiel Satz 3, 17.1 Abs. 2 Satz 3 („soweit“) und Abs. 10 Satz 2 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "Widerspruch nach § 14 Abs. 2 Satz 6 UStG", steuer = "-112.15", rechnungsdatum = "2026-06-15", zahlungen = [{ datum = "2026-04-10", brutto = "1150.00" }], gesamtbetrag_danach = "1070.00", rueckzahlung_noetig = true, rueckzahlung_am = "2026-08-10", gegenpartei = "Unternehmer, Inland" }] }

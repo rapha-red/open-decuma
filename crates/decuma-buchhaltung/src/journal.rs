@@ -959,7 +959,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
             })
             .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
             .sum();
-        crate::reading::vorsteuer_ceiling(ctx, &neu.belege, vorsteuer).await?;
+        crate::reading::vorsteuer_ceiling(ctx, &neu.belege, neu.erfassung.as_ref(), vorsteuer).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
     let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();

@@ -735,12 +735,63 @@ async fn person_hold(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Error>, Error>
     Ok((hand && handwritten_open(ctx, beleg).await?).then(hold_handwritten))
 }
 
-/// The tax the structured part of an E-Rechnung shows (Belegdaten read from its data): the most
-/// Vorsteuer a Buchung of it carries (Abschnitt 14.4 Abs. 3, 14c.1 Abs. 4a Satz 4 UStAE; kb
-/// hinweise-beim-lesen-eines-belegs.md, "Bildteil"). None: no E-Rechnung (another profile, a file
-/// with a format error, data without an invoice file) or a supply before 2025.
-/// ponytail: an E-Rechnung in a foreign currency has no ceiling; convert it when one comes up.
-async fn structured_tax(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Betrag>, Error> {
+/// What the structured part of an E-Rechnung shows: the most Vorsteuer a Buchung of it carries
+/// (Abschnitt 14.4 Abs. 3, 14c.1 Abs. 4a Satz 4 UStAE; kb hinweise-beim-lesen-eines-belegs.md,
+/// "Bildteil").
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructuredTax {
+    /// The sum of the tax rows (BT-117), in the currency of the invoice.
+    pub tax: Betrag,
+    pub rows: usize,
+    /// None: euro.
+    pub currency: Option<String>,
+    /// BT-111 with BT-6 EUR.
+    pub euro_total: Option<Betrag>,
+    pub supply: NaiveDate,
+}
+
+impl StructuredTax {
+    /// None: no ceiling, the file is no E-Rechnung (another profile, a format error) or the supply
+    /// lies before 2025.
+    pub fn of(is_e_invoice: bool, f: &Felder) -> Option<Self> {
+        let supply = f.leistungsdatum.as_ref().or(f.belegdatum.as_ref())?.wert;
+        let rows: Vec<Betrag> = f.zeilen.iter().filter_map(|z| Some(z.steuer.as_ref()?.wert)).collect();
+        (is_e_invoice && supply >= NaiveDate::from_ymd_opt(2025, 1, 1).expect("day")).then(|| Self {
+            tax: rows.iter().sum(),
+            rows: rows.len(),
+            currency: f.waehrung.as_ref().map(|w| w.wert.clone()).filter(|w| w != "EUR"),
+            euro_total: f.tax_total_euro.as_ref().map(|x| x.wert),
+            supply,
+        })
+    }
+
+    /// A cent per tax row is rounding of the conversion, no excess (a value of the product).
+    fn rounding(&self) -> Betrag {
+        Betrag::new(i64::try_from(self.rows).unwrap_or(1), 2)
+    }
+
+    /// The ceiling in euro and the most a Buchung may carry: in a foreign currency converted with
+    /// the rate of the Beleg (§ 16 Abs. 6 Satz 1 UStG). BT-111 never replaces that rate; lower by
+    /// more than the rounding it is the ceiling itself, higher it changes nothing.
+    pub fn ceiling_euro(&self, rate: Option<Betrag>) -> Option<(Betrag, Betrag)> {
+        if self.currency.is_none() {
+            return Some((self.tax, self.tax));
+        }
+        let c = crate::ausgaben::umrechnen(self.tax, rate?);
+        Some(match self.euro_total {
+            Some(e) if e < c - self.rounding() => (e, e),
+            _ => (c, c + self.rounding()),
+        })
+    }
+
+    /// Whether `tax`, captured in the currency of the invoice, is more than it shows (no rate: the
+    /// Belegdaten are checked all the same).
+    pub fn exceeded_in_currency(&self, tax: Betrag) -> bool {
+        tax > self.tax + self.rounding()
+    }
+}
+
+async fn structured_tax(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<StructuredTax>, Error> {
     let felder: Option<Value> = sqlx::query_scalar(
         "select d.felder from belegdaten d where d.beleg_id = $1 and d.quelle = 'struktur'
            and (select e.payload->'e_invoice'->>'is_e_invoice' from event e where e.type = $2
@@ -751,42 +802,91 @@ async fn structured_tax(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Betrag>, Er
     .bind(crate::eingang::E_INVOICE_EVENT)
     .fetch_optional(ctx.db())
     .await?;
-    let Some(f) = felder.and_then(|f| serde_json::from_value::<Felder>(f).ok()) else {
-        return Ok(None);
-    };
-    let supply = f.leistungsdatum.as_ref().or(f.belegdatum.as_ref()).map(|d| d.wert);
-    let euro = f.waehrung.as_ref().is_none_or(|w| w.wert == "EUR");
-    Ok(
-        (euro && supply.is_some_and(|d| d >= NaiveDate::from_ymd_opt(2025, 1, 1).expect("day")))
-            .then(|| f.zeilen.iter().filter_map(|z| z.steuer.as_ref()).map(|s| s.wert).sum()),
-    )
+    Ok(felder
+        .and_then(|f| serde_json::from_value::<Felder>(f).ok())
+        .and_then(|f| StructuredTax::of(true, &f)))
 }
 
 /// Refuses a Buchung with more Vorsteuer from an invoice than the structured part of the
-/// E-Rechnungen it cites shows, whoever sends it (re-lesen-016); less is allowed, never raised.
-pub(crate) async fn vorsteuer_ceiling(ctx: &mut Ctx, belege: &[Uuid], vorsteuer: Betrag) -> Result<(), Error> {
+/// E-Rechnungen it cites shows, whoever sends it (re-lesen-016); less is allowed, never raised. An
+/// invoice in a foreign currency is compared in euro with the rate of the capture `erfassung` (the
+/// month of the supply, of an earlier payment; re-lesen-018); without a rate nothing is booked.
+pub(crate) async fn vorsteuer_ceiling(
+    ctx: &mut Ctx,
+    belege: &[Uuid],
+    erfassung: Option<&Value>,
+    vorsteuer: Betrag,
+) -> Result<(), Error> {
     if vorsteuer <= Betrag::ZERO {
         return Ok(());
     }
-    let mut max: Option<Betrag> = None;
+    let (mut ceiling, mut most) = (Betrag::ZERO, Betrag::ZERO);
+    let mut any = false;
     for b in belege {
-        if let Some(t) = structured_tax(ctx, *b).await? {
-            max = Some(max.unwrap_or_default() + t);
+        let Some(t) = structured_tax(ctx, *b).await? else {
+            continue;
+        };
+        any = true;
+        let mut rate = None;
+        if let Some(w) = &t.currency {
+            let month = rate_month(erfassung, t.supply);
+            let Some(k) = crate::waehrung::finden(ctx, w, month).await? else {
+                return Err(crate::validation(
+                    format!("there is no exchange rate for {w} in {}; the Vorsteuer of this invoice cannot be converted", month.format("%Y-%m")),
+                    format!("Für {w} im {} gibt es keinen Umrechnungskurs; die Vorsteuer dieser Rechnung lässt sich nicht umrechnen.", crate::DE.monat(month)),
+                )
+                .next("Enter the rate of the official publication (exchange_rate.record), or capture the Beleg in its currency: it then waits for the rate.")
+                .next_de("Trag den Kurs der amtlichen Veröffentlichung ein oder erfasse den Beleg in seiner Währung: Er wartet dann auf den Kurs."));
+            };
+            rate = Some(k.kurs);
         }
+        let (c, m) = t
+            .ceiling_euro(rate)
+            .ok_or_else(|| crate::internal("ceiling without a rate"))?;
+        ceiling += c;
+        most += m;
     }
-    let Some(max) = max.filter(|m| vorsteuer > *m) else {
+    if !any || vorsteuer <= most {
         return Ok(());
+    }
+    Err(ceiling_exceeded(vorsteuer, ceiling, None))
+}
+
+/// The first day of the month whose rate converts the invoice (ausgaben::kursmonat): as captured,
+/// else as its structured part says.
+fn rate_month(erfassung: Option<&Value>, supply: NaiveDate) -> NaiveDate {
+    let e = erfassung.and_then(|e| serde_json::from_value::<crate::erfassung::Erfassung>(e.clone()).ok());
+    let supply = e.as_ref().and_then(|e| e.belegdaten.leistungsdatum).unwrap_or(supply);
+    let paid = e.and_then(|e| e.paid_on_capture().then_some(e.belegdaten.belegdatum)?);
+    crate::ausgaben::monat(paid.filter(|p| *p < supply).unwrap_or(supply))
+}
+
+/// The same check in the currency of the invoice, for a capture that waits for its rate: refuses
+/// captured tax above what the structured part shows.
+pub(crate) async fn ceiling_in_currency(ctx: &mut Ctx, beleg: Uuid, currency: &str, tax: Betrag) -> Result<(), Error> {
+    match structured_tax(ctx, beleg).await? {
+        Some(t) if t.currency.as_deref() == Some(currency) && t.exceeded_in_currency(tax) => {
+            Err(ceiling_exceeded(tax, t.tax, Some(currency)))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn ceiling_exceeded(vorsteuer: Betrag, max: Betrag, currency: Option<&str>) -> Error {
+    let de = |b: Betrag| match currency {
+        Some(w) => crate::DE.eur(b).replace('€', w),
+        None => crate::DE.eur(b),
     };
-    Err(crate::validation(
+    crate::validation(
         format!("{vorsteuer} Vorsteuer is more than the structured part of the invoice shows ({max}); Vorsteuer is deductible only from that part"),
         format!(
             "{} Vorsteuer ist mehr, als der strukturierte Teil der Rechnung ausweist ({}); nur daraus ist Vorsteuer abziehbar.",
-            crate::DE.eur(vorsteuer),
-            crate::DE.eur(max)
+            de(vorsteuer),
+            de(max)
         ),
     )
-    .next("Ask the issuer for a corrected invoice, or capture the amounts of the structured part.")
-    .next_de("Fordere beim Aussteller eine berichtigte Rechnung an oder erfasse die Beträge des strukturierten Teils."))
+    .next(format!("Ask the issuer for a corrected invoice, or capture the amounts of the structured part (at most {max} Vorsteuer)."))
+    .next_de(format!("Fordere beim Aussteller eine berichtigte Rechnung an oder erfasse die Beträge des strukturierten Teils (höchstens {} Vorsteuer).", de(max)))
 }
 
 /// The warning when an answer would book a capture `flag_hold` holds.
