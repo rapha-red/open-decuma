@@ -1484,6 +1484,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/command.batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one Command for up to 100 items (question.answer of one kind with one answer, buchung.record of proposals unchanged, bank_transaction.assign to the only match, confirmation.accept and .reject). Each item runs on its own, with its own rationale, policy decision and log entry; what is refused is listed per item and the others run. dry_run checks the items without executing them. */
+        post: operations["command.batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/confirmation.accept": {
         parameters: {
             query?: never;
@@ -8352,6 +8369,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/question.groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group. */
+        post: operations["question.groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/quote.get": {
         parameters: {
             query?: never;
@@ -11495,6 +11529,77 @@ export interface components {
             satz: string | number;
             /** Format: date */
             valid_from: string;
+        };
+        BatchItem: {
+            /**
+             * @description Without it the key of the call counts, with the item's position.
+             * @default null
+             */
+            idempotency_key?: string | null;
+            payload: unknown;
+            /**
+             * @description Stored with this item's log entry; an Agent gives one per item. Without it the rationale of
+             *     the call counts (a person's or an API-Schlüssel's).
+             * @default null
+             */
+            rationale?: string | null;
+            /**
+             * @description `seen` of the list the item was chosen from (`inbox.list`, `question.groups`): the item runs
+             *     only while that still holds. Required of a person for `buchung.record` and `question.answer`.
+             * @default null
+             */
+            seen?: string | null;
+        };
+        BatchOutput: {
+            /**
+             * Format: uuid
+             * @description In the history of every item that ran now (`history.list`, filter batch_id); `results` names
+             *     the batch of each item.
+             */
+            batch_id: string;
+            /** Format: uint */
+            done: number;
+            /** Format: uint */
+            not_done: number;
+            /** @description One per item, in order. */
+            results: components["schemas"]["BatchResult"][];
+            /** @description Each once, with the items it holds for. */
+            shared_warnings: components["schemas"]["BatchWarning"][];
+        };
+        BatchPayload: {
+            /** @description One Command for all items. */
+            command: string;
+            /** @description 1 to 100 items, at most 256 KiB together. */
+            items: components["schemas"]["BatchItem"][];
+        };
+        BatchResult: {
+            /**
+             * Format: uuid
+             * @description The batch its log entry names: this one, or of an item run before (a repeated key) the one it
+             *     ran in; absent when it ran in none or did not run.
+             */
+            batch_id?: string | null;
+            code?: string | null;
+            detail?: string | null;
+            next_command?: string | null;
+            next_step?: string | null;
+            /**
+             * Format: uint
+             * @description Of the item in the batch, from 0.
+             */
+            position: number;
+            /** @description Run before under its idempotency key: its first result, nothing ran now. */
+            replayed?: boolean;
+            /** @description Of the result: its ids and state. */
+            result?: unknown;
+            status: components["schemas"]["BatchStatus"];
+        };
+        BatchStatus: ("done" | "refused") | "needs_human" | "not_run";
+        BatchWarning: {
+            code: string;
+            /** @description The items it holds for. */
+            positions: number[];
+            text: string;
         };
         Beantwortet: {
             /**
@@ -21016,6 +21121,39 @@ export interface components {
             abgerufen_am: string;
             url: string;
         };
+        QuestionGroup: {
+            answers: components["schemas"]["EingangSchritt"][];
+            /** Format: uint */
+            count: number;
+            issuer: string;
+            items: components["schemas"]["QuestionGroupItem"][];
+            kind: string;
+            question: string;
+            /** @description The sum of the EUR amounts. */
+            total: string | number;
+            /**
+             * Format: uint
+             * @description Items with another currency or no amount, not in `total`.
+             */
+            without_total: number;
+        };
+        QuestionGroupItem: {
+            amount?: string | number | null;
+            /** Format: uuid */
+            case_id: string;
+            /** @description ISO 4217, when not EUR. */
+            currency?: string | null;
+            /** @description Issuer, date and invoice number of its Beleg. */
+            line: string;
+            /** Format: uuid */
+            question_id: string;
+            /** @description For `seen` of its item of command.batch. */
+            seen: string;
+        };
+        QuestionGroups: {
+            /** @description Two or more questions one answer fits, the largest first. */
+            groups: components["schemas"]["QuestionGroup"][];
+        };
         QuestionKind: ("supply_date" | "tax_amount" | "category" | "asset_kind" | "hospitality" | "document_kind") | "missing_supply_date" | "other_recipient";
         /**
          * @description One answer of a reading question: the key is a value of the field, the texts are what the
@@ -24114,6 +24252,8 @@ export interface components {
             /** @description For the filters: the kind and id of the Actor. */
             actor_art: string;
             actor_id?: string | null;
+            /** @description The batch the entry was an item of (`command.batch`). */
+            batch_id?: string | null;
             change?: components["schemas"]["Aenderung"][] | null;
             command: string;
             objekt?: components["schemas"]["VerlaufObjekt"] | null;
@@ -24154,6 +24294,8 @@ export interface components {
             /** @description For the filters: the kind and id of the Actor. */
             actor_art: string;
             actor_id?: string | null;
+            /** @description The batch the entry was an item of (`command.batch`). */
+            batch_id?: string | null;
             command: string;
             objekt?: components["schemas"]["VerlaufObjekt"] | null;
             objekt_art?: string | null;
@@ -24393,6 +24535,11 @@ export interface components {
             /** @description The open Rückfrage, the oldest of several: its id, answer codes and the Command that answers it. */
             question?: components["schemas"]["OpenQuestion"] | null;
             question_open: boolean;
+            /**
+             * @description Of a proposal: the fingerprint of it and of the Belegdaten it rests on, for `seen` of an item
+             *     of command.batch with buchung.record.
+             */
+            seen?: string | null;
             state: string;
             /** @description One line: Aussteller and Belegdatum, or the day the Beleg arrived. */
             zeile: string;
@@ -29787,6 +29934,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AbschlussErfasst"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "command.batch": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["BatchPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOutput"];
                 };
             };
             /** @description Problem */
@@ -48006,6 +48201,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushSchluessel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "question.groups": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionGroups"];
                 };
             };
             /** @description Problem */

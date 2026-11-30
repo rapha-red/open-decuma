@@ -7805,3 +7805,250 @@ async fn the_backfill_marks_an_agent_cell_a_person_set_before_the_mark() {
     );
     i.ende().await;
 }
+
+// ---------- batch (ADR 0056) ----------
+
+/// A batch never turns "ask" into "allow" and gives no right its sender lacks: an Agent whose
+/// Buchungen ask gets needs_human per item and books nothing, and owes a rationale per item; a key
+/// that only reads and a member who only reads run nothing; a Regel sends no batch; only a person
+/// confirms. The sender's retry with the same key runs nothing twice.
+#[tokio::test]
+async fn a_batch_runs_each_item_with_the_senders_own_rights() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("sammel-rechte@example.com").await;
+    let mut p = vec![];
+    for n in ["B-1", "B-2"] {
+        i.entscheidung.danach(antwort(&[("buerobedarf", 0.97)]));
+        let b = i.beleg_ohne_kategorie(&t, &m, n).await;
+        let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+        e["case_id"] = b["case_id"].clone();
+        let l = i.q(&t, &m, "inbox.list", json!({})).await;
+        let row = l["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["case_id"] == b["case_id"])
+            .unwrap();
+        p.push((e, row["seen"].clone()));
+    }
+    let call = json!({ "command": "buchung.record", "items": [{ "payload": p[0].0, "seen": p[0].1 },
+        { "payload": p[1].0, "seen": p[1].1, "rationale": "Vorschlag" }] });
+    let first = |v: &Value| {
+        let r = &v["results"];
+        [0, 1].map(|n| {
+            (
+                r[n]["status"].as_str().unwrap().to_string(),
+                r[n]["code"].as_str().unwrap_or_default().to_string(),
+            )
+        })
+    };
+    let is = |s: &str, c: &str| (s.to_string(), c.to_string());
+    let mut db = i.admin().await;
+    let target = Target::Mandant(MandantId(m.parse().unwrap()));
+    let send = |actor: Actor, dry: bool| {
+        let (exec, mut c) = (i.app.exec.clone(), als(actor, target, "command.batch", call.clone()));
+        c.begruendung = Some("für alle".into());
+        async move {
+            if dry {
+                exec.dry_run(c).await.map(|v| v["output"].clone())
+            } else {
+                exec.execute(c).await
+            }
+        }
+    };
+    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let v = send(agent.clone(), false).await.unwrap();
+    assert_eq!(
+        first(&v),
+        [is("needs_human", "needs_human"), is("needs_human", "needs_human")],
+        "{v}"
+    );
+    // Allowed to book alone, the Agent still owes each item's own rationale.
+    i.ok(
+        &t,
+        &m,
+        "approval_policy.set_cell",
+        json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    let v = send(agent, true).await.unwrap();
+    assert_eq!(first(&v), [is("refused", "validation"), is("done", "")], "{v}");
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Nur lesen", "approval_classes": [] }),
+        )
+        .await;
+    let v = send(
+        Actor::ApiSchluessel {
+            id: key["id"].as_str().unwrap().parse().unwrap(),
+        },
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        first(&v),
+        [is("refused", "not_allowed"), is("refused", "not_allowed")],
+        "{v}"
+    );
+    let e = send(Actor::Regel { id: Uuid::new_v4() }, false).await.unwrap_err();
+    assert_eq!(e.code.as_str(), "not_allowed");
+    let rule = json!({ "rule": { "name": "x", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "command.batch", "payload": {} } } });
+    let (s, r) = i.cmd(&t, &m, "rule.create", rule).await;
+    assert!(
+        s == 422 && r["detail"].as_str().unwrap().contains("command.batch"),
+        "{r}"
+    );
+    let (tm, access) = i.mitglied(&t, &m, "liest@example.com", Value::Null).await;
+    i.ok(
+        &t,
+        &m,
+        "access.set_read_only",
+        json!({ "access_id": access, "nur_lesen": true }),
+    )
+    .await;
+    let v = i.ok(&tm, &m, "command.batch", call.clone()).await;
+    assert_eq!(
+        first(&v),
+        [is("refused", "not_allowed"), is("refused", "not_allowed")],
+        "{v}"
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from buchung")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    // The Inhaber, then the same call again: the stored results, nothing twice.
+    let account: Uuid = sqlx::query_scalar("select account_id from account where email = 'sammel-rechte@example.com'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    // Two at once on one Mandant: one runs, the other is told to wait.
+    let human = Actor::Human {
+        account_id: decuma_core::AccountId(account),
+    };
+    let (a, b) = tokio::join!(send(human.clone(), true), send(human, true));
+    let codes = [&a, &b].map(|r| r.as_ref().err().map(|e| e.code.as_str()));
+    assert!(codes.contains(&Some("conflict")) && codes.contains(&None), "{codes:?}");
+    let mut batches = vec![];
+    for n in 0..2 {
+        let mut c = als(
+            Actor::Human {
+                account_id: decuma_core::AccountId(account),
+            },
+            target,
+            "command.batch",
+            call.clone(),
+        );
+        c.idempotency_key = Some("sammel-1".into());
+        let v = i.app.exec.execute(c).await.unwrap();
+        assert_eq!(first(&v), [is("done", ""), is("done", "")], "{v}");
+        assert_eq!(v["results"][0]["replayed"] == json!(true), n == 1, "{v}");
+        batches.push((v["batch_id"].clone(), v["results"][0]["batch_id"].clone()));
+        let n: i64 = sqlx::query_scalar("select count(*) from buchung")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
+    }
+    assert_eq!(batches[0].0, batches[0].1);
+    assert_eq!(batches[1].1, batches[0].0, "a repeated item names the batch it ran in");
+    let c = i.q(&t, &m, "history.check", json!({})).await;
+    assert!(c["fault"].is_null(), "{c}");
+    i.ende().await;
+}
+
+/// Confirmations in a batch: a Regel's capture equal to the proposal of a case nothing holds, of one
+/// Regel; another payload, a Command that sends, posts or links several, another Regel: each on its
+/// own. Only a person confirms.
+#[tokio::test]
+async fn a_batch_confirms_proposals_of_one_regel_and_nothing_that_leaves_the_books() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("sammel-bestaetigung@example.com").await;
+    let mut db = i.admin().await;
+    let mut p = vec![];
+    for n in ["C-1", "C-2", "C-3"] {
+        i.entscheidung.danach(antwort(&[("buerobedarf", 0.97)]));
+        let b = i.beleg_ohne_kategorie(&t, &m, n).await;
+        let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+        e["case_id"] = b["case_id"].clone();
+        p.push(e);
+    }
+    let mut rules = vec![];
+    for n in ["Regel A", "Regel B"] {
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "rule.create",
+                json!({ "rule": { "name": n, "kind": "automatisierung", "trigger": "case.ready",
+                    "action": { "command": "webhook.send", "payload": {} } } }),
+            )
+            .await;
+        rules.push(r["rule_id"].as_str().unwrap().parse::<Uuid>().unwrap());
+    }
+    let mut changed = p[1].clone();
+    changed["paid"] = json!("bank");
+    let mut ids = vec![];
+    for (rule, command, payload) in [
+        (rules[0], "buchung.record", p[0].clone()),
+        (rules[0], "buchung.record", changed),
+        (rules[0], "invoice.send", json!({})),
+        (rules[0], "buchung.post", json!({})),
+        (rules[0], "bank_transaction.assign_matching", json!({})),
+        (rules[1], "buchung.record", p[1].clone()),
+        (rules[0], "buchung.record", p[2].clone()),
+    ] {
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+             values ($1, $2, $3, $4, $5, $6, 'offen', now())",
+        )
+        .bind(m.parse::<Uuid>().unwrap())
+        .bind(id)
+        .bind(rule)
+        .bind(command)
+        .bind(payload)
+        .bind(format!("Regel {rule}, Event {id}"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let items: Vec<Value> = ids
+        .iter()
+        .map(|x| json!({ "payload": { "bestaetigung_id": x } }))
+        .collect();
+    let call = json!({ "command": "confirmation.accept", "items": items });
+    let target = Target::Mandant(MandantId(m.parse().unwrap()));
+    let agent = als(
+        Actor::Agent { id: Uuid::new_v4() },
+        target,
+        "command.batch",
+        call.clone(),
+    );
+    let v = i.app.exec.execute(agent).await.unwrap();
+    assert_eq!(v["done"], 0, "{v}");
+    let v = i.ok(&t, &m, "command.batch", call).await;
+    let s: Vec<&str> = v["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        s,
+        ["done", "refused", "refused", "refused", "refused", "refused", "done"],
+        "{v}"
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from bestaetigung where zustand = 'offen'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(n, 5);
+    i.ende().await;
+}

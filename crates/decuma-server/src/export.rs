@@ -421,7 +421,7 @@ async fn schreiben(
         "select json_build_object('mandant_id', mandant_id, 'seq', seq,
             'at', to_char(at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'actor', actor,
             'command', command, 'payload', payload, 'result', result, 'freigabeklasse', freigabeklasse,
-            'begruendung', begruendung, 'prev_hash', encode(prev_hash, 'hex'), 'hash', encode(hash, 'hex'), 'origin', origin)::text
+            'begruendung', begruendung, 'prev_hash', encode(prev_hash, 'hex'), 'hash', encode(hash, 'hex'), 'origin', origin, 'batch_id', batch_id)::text
          from command_log t where {} order by seq",
         zeilen("command_log")
     )))

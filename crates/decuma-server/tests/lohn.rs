@@ -3886,6 +3886,47 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     .unwrap()
     .rows_affected();
     assert_eq!(n, 1);
+    // Nor an item of a batch that names it (ADR 0056).
+    let (u, z): (decuma_core::Uuid, decuma_core::Uuid) = sqlx::query_as(
+        "select u.id, z.buchung_id from bankumsatz u, lohn_zahlung z
+         where u.bankreferenz = 'BANKREF-X' and z.schluessel like 'nettolohn-%' and z.buchung_id is not null limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let v = i
+        .ok(
+            &ohne,
+            &m,
+            "command.batch",
+            json!({ "command": "bank_transaction.assign", "items": [{ "payload": { "bank_transaction_id": u, "zahlung_buchung_id": z } }] }),
+        )
+        .await;
+    assert_eq!(
+        (&v["results"][0]["status"], &v["results"][0]["code"]),
+        (&json!("refused"), &json!("not_found")),
+        "{v}"
+    );
+    // Nor a confirmation whose Command names it: it says no more than that Command would.
+    let b = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select mandant_id, $1, id, 'bank_transaction.assign', $2, 'Regel x, batch', 'offen', now() from regel limit 1",
+    )
+    .bind(b)
+    .bind(json!({ "bank_transaction_id": u, "zahlung_buchung_id": z }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let v = i
+        .ok(
+            &ohne,
+            &m,
+            "command.batch",
+            json!({ "command": "confirmation.accept", "items": [{ "payload": { "bestaetigung_id": b } }] }),
+        )
+        .await;
+    assert_eq!(v["results"][0]["code"], "not_found", "{v}");
     let v = i.ok(&ohne, &m, "bank_transaction.assign_matching", json!({})).await;
     assert_eq!(v["count"], 0, "{v}");
     let v = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;

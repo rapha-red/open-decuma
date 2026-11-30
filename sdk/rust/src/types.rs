@@ -2255,6 +2255,88 @@ pub struct Basiszins {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BatchItem {
+    /// Without it the key of the call counts, with the item's position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
+    pub payload: serde_json::Value,
+    /// Stored with this item's log entry; an Agent gives one per item. Without it the rationale of
+    /// the call counts (a person's or an API-Schlüssel's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rationale: Option<String>,
+    /// `seen` of the list the item was chosen from (`inbox.list`, `question.groups`): the item runs
+    /// only while that still holds. Required of a person for `buchung.record` and `question.answer`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BatchOutput {
+    /// In the history of every item that ran now (`history.list`, filter batch_id); `results` names
+    /// the batch of each item.
+    pub batch_id: uuid::Uuid,
+    pub done: u64,
+    pub not_done: u64,
+    /// One per item, in order.
+    pub results: Vec<BatchResult>,
+    /// Each once, with the items it holds for.
+    pub shared_warnings: Vec<BatchWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BatchPayload {
+    /// One Command for all items.
+    pub command: String,
+    /// 1 to 100 items, at most 256 KiB together.
+    pub items: Vec<BatchItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BatchResult {
+    /// The batch its log entry names: this one, or of an item run before (a repeated key) the one it
+    /// ran in; absent when it ran in none or did not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_step: Option<String>,
+    /// Of the item in the batch, from 0.
+    pub position: u64,
+    /// Run before under its idempotency key: its first result, nothing ran now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replayed: Option<bool>,
+    /// Of the result: its ids and state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+    pub status: BatchStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BatchStatus {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "needs_human")]
+    NeedsHuman,
+    #[serde(rename = "not_run")]
+    NotRun,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BatchWarning {
+    pub code: String,
+    /// The items it holds for.
+    pub positions: Vec<u64>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Beantwortet {
     /// When the answer completed the Vorschlag and it was booked at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11986,6 +12068,41 @@ pub struct Quelle {
     pub url: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuestionGroup {
+    pub answers: Vec<EingangSchritt>,
+    pub count: u64,
+    pub issuer: String,
+    pub items: Vec<QuestionGroupItem>,
+    pub kind: String,
+    pub question: String,
+    /// The sum of the EUR amounts.
+    pub total: rust_decimal::Decimal,
+    /// Items with another currency or no amount, not in `total`.
+    pub without_total: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuestionGroupItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
+    pub case_id: uuid::Uuid,
+    /// ISO 4217, when not EUR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    /// Issuer, date and invoice number of its Beleg.
+    pub line: String,
+    pub question_id: uuid::Uuid,
+    /// For `seen` of its item of command.batch.
+    pub seen: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuestionGroups {
+    /// Two or more questions one answer fits, the largest first.
+    pub groups: Vec<QuestionGroup>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum QuestionKind {
     #[serde(rename = "supply_date")]
@@ -15195,6 +15312,9 @@ pub struct VerlaufDetail {
     pub actor_art: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<String>,
+    /// The batch the entry was an item of (`command.batch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<Vec<Aenderung>>,
     pub command: String,
@@ -15246,6 +15366,9 @@ pub struct Verlaufseintrag {
     pub actor_art: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor_id: Option<String>,
+    /// The batch the entry was an item of (`command.batch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_id: Option<String>,
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objekt: Option<VerlaufObjekt>,
@@ -15487,6 +15610,10 @@ pub struct Vorgangszeile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<OpenQuestion>,
     pub question_open: bool,
+    /// Of a proposal: the fingerprint of it and of the Belegdaten it rests on, for `seen` of an item
+    /// of command.batch with buchung.record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
     pub state: String,
     /// One line: Aussteller and Belegdatum, or the day the Beleg arrived.
     pub zeile: String,
@@ -16928,6 +17055,8 @@ pub type CheckExportPayload = PruefungPayload;
 pub type CheckExportOutput = PruefungDateien;
 pub type ClosingSetInputPayload = AbschlussAngabePayload;
 pub type ClosingSetInputOutput = AbschlussErfasst;
+pub type CommandBatchPayload = BatchPayload;
+pub type CommandBatchOutput = BatchOutput;
 pub type ConfirmationAcceptPayload = BestaetigungPayload;
 pub type ConfirmationAcceptOutput = RegelEntschieden;
 pub type ConfirmationRejectPayload = BestaetigungPayload;
@@ -17726,6 +17855,8 @@ pub type PruefvermerkListPayload = PruefvermerkMeldungPayload;
 pub type PruefvermerkListOutput = Vec<Pruefvermerk>;
 pub type PushKeyPayload = Leer;
 pub type PushKeyOutput = PushSchluessel;
+pub type QuestionGroupsPayload = Leer;
+pub type QuestionGroupsOutput = QuestionGroups;
 pub type QuoteGetPayload = AngebotId;
 pub type QuoteGetOutput = Angebot;
 pub type QuoteListPayload = Listenabfrage;
@@ -18519,6 +18650,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<AbschlussErfasst>, crate::Error> {
         self.command("closing.set_input", payload, opts).await
+    }
+    /// Run one Command for up to 100 items (question.answer of one kind with one answer, buchung.record of proposals unchanged, bank_transaction.assign to the only match, confirmation.accept and .reject). Each item runs on its own, with its own rationale, policy decision and log entry; what is refused is listed per item and the others run. dry_run checks the items without executing them.
+    pub async fn command_batch(
+        &self,
+        payload: &BatchPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<BatchOutput>, crate::Error> {
+        self.command("command.batch", payload, opts).await
     }
     /// Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
     pub async fn confirmation_accept(
@@ -21399,6 +21538,10 @@ impl crate::Client {
     /// The VAPID public key the browser subscribes with.
     pub async fn push_key(&self, payload: &Leer) -> Result<crate::Outcome<PushSchluessel>, crate::Error> {
         self.query("push.key", payload).await
+    }
+    /// The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.
+    pub async fn question_groups(&self, payload: &Leer) -> Result<crate::Outcome<QuestionGroups>, crate::Error> {
+        self.query("question.groups", payload).await
     }
     /// One Angebot with its state and the Rechnung made from it.
     pub async fn quote_get(&self, payload: &AngebotId) -> Result<crate::Outcome<Angebot>, crate::Error> {

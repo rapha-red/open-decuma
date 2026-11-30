@@ -3,17 +3,22 @@
   // "Beleg hochladen" leads to the scanning view. A Vorgang opens as a sheet below the queue and
   // closes back to it with its filters; `neu` is the capture form, `import` the bank file import,
   // `einstellungen` the duplicates and the mapping profiles. The tab "Zahlungen" is Zahlungen.svelte.
-  // Vorschläge can be selected (one by one or all of the page) and booked together, each as proposed.
+  // Vorschläge can be selected (one by one or all of the filtered list) and booked together, each as
+  // proposed; questions one answer fits stand above the queue.
   import Glosse from '../lib/Glosse.svelte'
   import { command, query, type Schemas } from '../lib/api'
   import { untrack } from 'svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { seg, route, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
+  import { liste } from '../lib/liste'
+  import { sammeln, type Ergebnis, type Nicht, type Posten } from '../lib/sammeln'
+  import Sammelergebnis from '../lib/Sammelergebnis.svelte'
+  import Fragengruppen from '../lib/Fragengruppen.svelte'
   import { geld, zurueck, dorthin, kategorien } from '../lib/buch'
   import { zaehlen } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
-  import Table, { type Col } from '../lib/Table.svelte'
+  import Table, { type Col, type ListParams } from '../lib/Table.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -40,34 +45,71 @@
     { key: 'state', label: t('eingang.stand'), sort: true, options: ZUSTAENDE.map((x) => [x, t(`zustand.${x}` as Key)]), value: (z) => t(`zustand.${z.state}` as Key) },
     { key: 'created_at', label: t('eingang.eingegangen'), sort: true, date: true, value: (z) => datum(z.created_at) },
   ])
-  // Bulk: the Vorschläge of the shown page that are selected; each is booked as it is proposed.
-  let zeilen = $state<Z[]>([])
+  // Several at once: the Vorschläge of the filtered list over all its pages; each is booked as it is
+  // proposed, on its own (command.batch), and what did not run is listed.
+  let vorschlaege = $state<Z[]>([])
   let wahl = $state<string[]>([])
-  const vorschlaege = $derived(zeilen.filter((z) => z.state === 'vorgeschlagen').map((z) => z.case_id))
-  const alleGewaehlt = $derived(vorschlaege.length > 0 && vorschlaege.every((id) => wahl.includes(id)))
+  const gewaehlt = $derived(vorschlaege.filter((z) => wahl.includes(z.case_id)))
+  const euro = $derived(gewaehlt.filter((z) => z.amount != null && (!z.currency || z.currency === 'EUR')))
+  const summe = $derived(euro.reduce((c, z) => c + Math.round(Number(z.amount) * 100), 0) / 100)
+  const alleGewaehlt = $derived(vorschlaege.length > 0 && gewaehlt.length === vorschlaege.length)
   let bucht = $state(false)
+  let ergebnis = $state<Ergebnis | null>(null)
   let bulkFehler = $state<unknown>(null)
+  let runde = 0
+  let gefiltert = ''
+  async function vorschlaegeLaden(p: ListParams) {
+    const n = ++runde
+    // Another filter is another list: what was chosen in the one before is chosen no more.
+    const f = JSON.stringify([p.q, p.von, p.bis, p.filter])
+    if (f !== gefiltert) wahl = []
+    gefiltert = f
+    const zustand = p.filter?.state
+    const stand = Array.isArray(zustand) ? zustand : zustand ? [zustand] : []
+    const alle: Z[] = []
+    if (!stand.length || stand.includes('vorgeschlagen')) {
+      for (let seite = 1; ; seite++) {
+        const r = await liste<Z>('inbox.list', { ...p, filter: { ...p.filter, state: ['vorgeschlagen'] }, seite, pro: 500 })
+        alle.push(...r.rows)
+        if (!r.rows.length || alle.length >= r.gefiltert) break
+      }
+    }
+    if (n !== runde) return
+    // A proposal that changed since it was chosen is chosen no more.
+    const vorher = new Map(vorschlaege.map((z) => [z.case_id, z.seen]))
+    vorschlaege = alle
+    wahl = wahl.filter((id) => alle.some((z) => z.case_id === id && z.seen === vorher.get(id)))
+  }
+  function fertig(e: Ergebnis) {
+    ergebnis = e
+    zaehlen()
+    reload++
+  }
   async function buchenGewaehlt() {
     bucht = true
     bulkFehler = null
-    let n = 0
-    let fragen = 0
+    ergebnis = null
     try {
-      for (const id of wahl) {
-        const v = await query('case.get', { case_id: id })
-        if (!v.proposal) continue
-        const r = await command('buchung.record', { ...v.proposal.erfassung, case_id: id })
-        if (r.buchung_id) n++
-        else fragen++
+      const zeilen = [...gewaehlt]
+      const posten: Posten[] = []
+      const geaendert: Nicht[] = []
+      for (let i = 0; i < zeilen.length; i += 6) {
+        const v = await Promise.all(zeilen.slice(i, i + 6).map((z) => query('case.get', { case_id: z.case_id })))
+        v.forEach((x, k) => {
+          const z = zeilen[i + k]
+          const href = `#/eingang/${z.case_id}`
+          // Bound to what the list showed (seen): a proposal changed since is listed, not booked.
+          if (x.proposal && z.seen) posten.push({ name: z.zeile, href, seen: z.seen, payload: { ...x.proposal.erfassung, case_id: z.case_id } })
+          else geaendert.push({ name: z.zeile, href, grund: t('sammel.geaendert') })
+        })
       }
+      const e = await sammeln('buchung.record', posten)
+      wahl = []
+      fertig({ ...e, von: zeilen.length, nicht: [...e.nicht, ...geaendert] })
     } catch (e) {
       bulkFehler = e
     } finally {
-      wahl = []
       bucht = false
-      zaehlen()
-      reload++
-      if (n || fragen) toast(fragen ? t('eingang.bulk.fertig_fragen', { n, m: fragen }) : t('eingang.bulk.fertig', { n }))
     }
   }
   let anzahl = $state<number | null>(null)
@@ -109,20 +151,22 @@
     <Naechster text={t('eingang.leer')} action={t('eingang.hochladen')} href="#/startseite/scannen" />
   {/if}
   <Rechnungsbesitz {reload} geaendert={() => reload++} />
+  {#if ergebnis}<Sammelergebnis e={ergebnis} zu={() => (ergebnis = null)} neu={fertig} />{/if}
+  <Fragengruppen {reload} {fertig} />
   {#if vorschlaege.length}
     <div class="auswahl" role="group" aria-label={t('eingang.bulk.label')}>
-      <label class="check"><input type="checkbox" checked={alleGewaehlt} onchange={() => (wahl = alleGewaehlt ? [] : [...vorschlaege])} /> {t('eingang.bulk.alle')}</label>
-      {#if wahl.length}
-        <strong role="status">{t('eingang.bulk.n', { n: wahl.length })}</strong>
-        <button type="button" class="btn primary" disabled={bucht} onclick={buchenGewaehlt}>{t('eingang.bulk.buchen')}</button>
-        <button type="button" class="link-btn" onclick={() => (wahl = [])}>{t('eingang.bulk.leeren')}</button>
+      <label class="check"><input type="checkbox" disabled={bucht} checked={alleGewaehlt} onchange={() => (wahl = alleGewaehlt ? [] : vorschlaege.map((z) => z.case_id))} /> {t('sammel.alle', { n: vorschlaege.length })}</label>
+      {#if gewaehlt.length}
+        <strong role="status">{t('sammel.was', { n: gewaehlt.length, summe: geld(summe.toFixed(2)) })}{#if euro.length < gewaehlt.length} {t('sammel.ohne', { n: gewaehlt.length - euro.length })}{/if}</strong>
+        <button type="button" class="btn primary" disabled={bucht} onclick={buchenGewaehlt}>{bucht ? t('sammel.laeuft') : t('eingang.bulk.buchen')}</button>
+        <button type="button" class="link-btn" disabled={bucht} onclick={() => (wahl = [])}>{t('eingang.bulk.leeren')}</button>
       {/if}
     </div>
   {/if}
   <Refusal error={bulkFehler} />
-  <Table label={t('nav.eingang')} columns={cols} liste="inbox.list" csv="eingang.csv" {reload} onpage={(p) => ((anzahl = p.gesamt), (zeilen = p.rows), (wahl = wahl.filter((id) => p.rows.some((r) => r.case_id === id))))}>
+  <Table label={t('nav.eingang')} columns={cols} liste="inbox.list" csv="eingang.csv" {reload} onpage={(p, params) => ((anzahl = p.gesamt), vorschlaegeLaden(params).catch((e) => (bulkFehler = e)))}>
     {#snippet cell(z, c)}
-      {#if c.key === 'zeile'}{#if z.state === 'vorgeschlagen'}<input class="wahl" type="checkbox" aria-label={t('eingang.bulk.eine', { was: z.zeile })} bind:group={wahl} value={z.case_id} />{/if}<a href={offen(z.case_id)}>{z.zeile}</a>
+      {#if c.key === 'zeile'}{#if z.state === 'vorgeschlagen'}<input class="wahl" type="checkbox" disabled={bucht} aria-label={t('eingang.bulk.eine', { was: z.zeile })} bind:group={wahl} value={z.case_id} />{/if}<a href={offen(z.case_id)}>{z.zeile}</a>
       {:else if c.key === 'amount'}<span class="betrag">{c.value(z)}</span>
       {:else if c.key === 'state'}<span class="status" class:attn={z.state === 'rueckfrage'} class:an={z.state === 'vorgeschlagen' || z.state === 'gelesen'}><Glosse text={c.value(z)} /></span>
       {:else}<Glosse text={c.value(z)} />{/if}

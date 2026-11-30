@@ -2579,8 +2579,12 @@ impl Command for Erfassen {
     const DESCRIPTION: &'static str = "Capture a Beleg (what a payload of a read Beleg leaves out comes from its stored Belegdaten; a value that differs from them is a warning read_value_overridden): its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
+    const BATCH: bool = true;
     type Payload = Erfassung;
     type Output = Erfasst;
+    async fn batch_check(p: Erfassung, ctx: &mut Ctx) -> Result<decuma_commands::batch::Checked, Error> {
+        crate::batch::record(p, ctx).await
+    }
     async fn handle(mut p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
         if let Some(b) = p.beleg_id {
             let read = eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder);

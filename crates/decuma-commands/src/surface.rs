@@ -180,7 +180,7 @@ pub enum Ergebnis {
     Abgelehnt,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "BefehlPruefung")]
 pub struct Pruefung {
     #[serde(rename = "result")]
@@ -223,8 +223,18 @@ impl Command for BefehlPruefen {
         // the same refusal (ADR 0047); only one that does not exist here is unknown.
         let entry = registry
             .get(&p.befehl)
+            .filter(|e| e.name != crate::batch::NAME)
             .filter(|e| e.kind == Kind::Command && e.scope == ctx.target.scope())
             .ok_or_else(|| {
+                // Its items are decided one by one: no one verdict holds for all.
+                if p.befehl == crate::batch::NAME {
+                    return crate::validation(
+                        "a batch has no verdict of its own",
+                        "Eine Sammelausführung hat kein eigenes Ergebnis der Prüfung.",
+                    )
+                    .next("Send command.batch with dry_run: it answers per item.")
+                    .next_de("Sende command.batch mit dry_run: das antwortet je Eintrag.");
+                }
                 Error::new(Code::UnknownCommand, format!("unknown command: {}", p.befehl))
                     .de(format!("Unbekannter Befehl: {}", p.befehl))
                     .next("List your tools with access.tools.")
