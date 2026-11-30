@@ -1261,6 +1261,43 @@ mod tests {
     }
 
     /// api-run H6: the warning says the Vorsteuer is booked and names the fields to add.
+    /// The Mandant's own number beside another issuer is the recipient's; an own
+    /// invoice (its name, or made out to somebody else) keeps it.
+    #[test]
+    fn the_own_number_of_another_issuer_is_the_recipients() {
+        use crate::eingang::{Feld, Zustand};
+        let t = |x: &str| {
+            Some(Feld {
+                wert: x.to_string(),
+                zustand: Zustand::Gelesen,
+            })
+        };
+        let own = OwnSigns {
+            names: vec!["Muster GmbH".into()],
+            ust_idnr: Some("DE999999999".into()), // leakguard: allow
+            ..Default::default()
+        };
+        let run = |issuer: &str, recipient: Option<&str>| {
+            let mut f = Felder {
+                aussteller: t(issuer),
+                empfaenger: recipient.and_then(t),
+                issuer_ust_idnr: t("DE 999999999"), // leakguard: allow
+                ..Default::default()
+            };
+            own_number_is_recipients(&mut f, &own);
+            (f.issuer_ust_idnr.is_some(), f.recipient_ust_idnr.map(|x| x.zustand))
+        };
+        assert_eq!(
+            run("Beispiel Cloud Inc", Some("Muster GmbH")),
+            (false, Some(Zustand::Gelesen))
+        );
+        assert_eq!(run("Beispiel Cloud Inc", None), (false, Some(Zustand::BittePruefen)));
+        assert_eq!(run("Beispiel Cloud Inc", Some("Kunde AG")), (true, None));
+        assert_eq!(run("Muster GmbH", Some("Kunde AG")), (true, None));
+        assert!(own.named("Muster") && own.named("Mustre GmbH") && own.named("Muster GmbH, z. Hd. Erika Beispiel"));
+        assert!(!own.named("Muster Vertriebs GmbH") && !own.named("Muster GmbH & Co. KG") && !own.named("Muster UG"));
+    }
+
     #[test]
     fn warnung_sagt_was_gebucht_ist_und_welche_felder_fehlen() {
         let f = Felder {

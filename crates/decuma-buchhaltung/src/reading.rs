@@ -1764,8 +1764,8 @@ pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
     }
     Some(Choices {
         question: (
-            "The invoice names no time of the supply. How do you want to book it?",
-            "Die Rechnung nennt keinen Zeitpunkt der Leistung. Wie willst du sie buchen?",
+            "No time of the supply was found on the pages of the invoice. How do you want to book it?",
+            "Auf den Seiten der Rechnung wurde kein Zeitpunkt der Leistung gefunden. Wie willst du sie buchen?",
         ),
         choices: vec![
             choice(DEDUCT, "Deduct the Vorsteuer", "Vorsteuer abziehen", vec![tag]),
@@ -1970,6 +1970,84 @@ pub(crate) async fn open_question(
     )
     .await?;
     Ok(id)
+}
+
+/// The question for the time of a supply whose tax the recipient owes and whose Beleg names none
+/// (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt"; catalog
+/// ustva-rc-ohne-zeitpunkt-001, -003): an open fact, no defect of the invoice, so nobody waits for a
+/// correction. Each answer is a day, the proposal holds only once confirmed; a payment before that
+/// day then moves the paid part into its period by the Abgleich.
+// ponytail: asked per Beleg; the answer remembered per issuer comes with the rules of P3.
+pub fn recipient_owed_day_choices(belegdatum: Option<NaiveDate>) -> Vec<Choice> {
+    let day = |proposal: Option<NaiveDate>| {
+        vec![ChoiceInput {
+            field: "leistungsdatum".into(),
+            input: ChoiceInputKind::Date,
+            proposal: proposal.map(|d| d.to_string()),
+            options: vec![],
+        }]
+    };
+    vec![
+        choice(
+            "supplied_in_invoice_month",
+            "Supplied in the month of the invoice",
+            "Im Monat der Rechnung erbracht",
+            day(belegdatum),
+        ),
+        choice(
+            "section",
+            "A past, running or future period: its last day",
+            "Ein abgelaufener, laufender oder künftiger Zeitraum: sein letzter Tag",
+            day(None),
+        ),
+        choice("one_day", "Supplied on one day", "An einem Tag erbracht", day(None)),
+    ]
+}
+
+/// Whether the recipient may owe the tax of a Beleg: no German tax shown and an issuer abroad, or a
+/// line with a Kategorie whose key says so.
+pub(crate) async fn recipient_may_owe(ctx: &mut Ctx, f: &Felder) -> Result<bool, Error> {
+    use crate::kategorie_vorschlag::Seat;
+    if crate::supply_date::vorsteuer_possible(f, false) || f.zeilen.is_empty() {
+        return Ok(false);
+    }
+    if matches!(
+        crate::kategorie_vorschlag::issuer_seat(ctx, f).await?,
+        Seat::Eu | Seat::Abroad | Seat::NorthernIreland
+    ) {
+        return Ok(true);
+    }
+    let tag = crate::rechnungspruefung::pruef_tag(f, ctx.heute());
+    let (Ok((_, kategorien)), Ok((_, keys))) = (
+        crate::regeln::kategorien(ctx, tag).await,
+        crate::regeln::schluessel(ctx, tag).await,
+    ) else {
+        return Ok(false);
+    };
+    Ok(f.zeilen
+        .iter()
+        .filter_map(|z| z.kategorie.as_ref())
+        .filter_map(|k| kategorien.iter().find(|x| x.schluessel == k.wert))
+        .flat_map(|k| k.steuerschluessel.values())
+        .any(|k| keys.iter().any(|r| &r.schluessel == k && empfaenger(r))))
+}
+
+/// Opens that question.
+pub(crate) async fn ask_recipient_owed_day(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    beleg: Uuid,
+    f: &Felder,
+) -> Result<(), Error> {
+    let c = recipient_owed_day_choices(f.belegdatum.as_ref().map(|d| d.wert));
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!("No time of the supply was found on the pages. When was the service performed?");
+    bezug["frage_de"] = json!("Auf den Seiten wurde kein Leistungszeitpunkt gefunden. Wann wurde die Leistung erbracht?");
+    bezug["beleg_id"] = json!(beleg);
+    bezug["question_kind"] = json!(QuestionKind::MissingSupplyDate);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
 }
 
 /// Asks for the day of the supply of the case's Beleg when its data name none and Vorsteuer can

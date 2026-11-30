@@ -1329,6 +1329,17 @@ pub(crate) async fn erfassen(
             .filter(|_| k.richtung != "ausgabe")
             .or(z.leistungsdatum)
             .or(tage.leistung);
+        // Tax the recipient owes hangs on the supply, not on the printed date (kb umsatzsteuer/
+        // reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt").
+        if empfaenger && leistung.is_none() && erstattet.is_none() {
+            return Err(validation(
+                format!("line {n}: no day of the supply was found on the Beleg; it decides the period of {key}"),
+                format!("Zeile {n}: Auf dem Beleg wurde kein Tag der Leistung gefunden; er bestimmt den Zeitraum für „{}“.", regel.bezeichnung),
+            )
+            .next(format!("Proposal: {belegdatum}, when the service was supplied in the month of the invoice; confirm it (retry_payload), or give the day, or the last day of the period (supply_from, supply_to)."))
+            .next_de(format!("Vorschlag: {}, wenn die Leistung im Monat der Rechnung erbracht wurde; bestätige ihn, oder gib den Tag oder den Zeitraum der Leistung an.", DE.tag(belegdatum)))
+            .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": belegdatum } })));
+        }
         if regel.meldezeitraum == "leistung_und_rechnung" && erstattet.is_none() {
             match (leistung, tage.rechnung) {
                 // Waiting for the corrected invoice: no Vorsteuer now, the day comes with the

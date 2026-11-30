@@ -1248,6 +1248,21 @@ pub(crate) async fn mit_port_lesen(
             .await
             .is_ok_and(|s| s.kleinunternehmer);
         let ohne_vorsteuer = !crate::supply_date::vorsteuer_possible(&felder, ku);
+        let recipient_owed_day = ohne_vorsteuer
+            && matches!(
+                &outcome,
+                O::Filled | O::Flagged { .. } | O::Question(crate::reading::ReadingQuestion {
+                    kind: crate::reading::QuestionKind::MissingSupplyDate | crate::reading::QuestionKind::SupplyDate,
+                    ..
+                })
+            )
+            && felder.leistungsdatum.is_none()
+            && crate::reading::recipient_may_owe(ctx, &felder).await?;
+        let gesperrt = if recipient_owed_day {
+            [gesperrt, vec![crate::reading::QUESTION.into()]].concat()
+        } else {
+            gesperrt
+        };
         match &outcome {
             O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
                 let name = felder.empfaenger.as_ref().map(|x| x.wert.clone());
@@ -1290,6 +1305,9 @@ pub(crate) async fn mit_port_lesen(
                     gutschrift_fragen(ctx, v, beleg, &felder).await?;
                 }
             }
+        }
+        if recipient_owed_day {
+            crate::reading::ask_recipient_owed_day(ctx, v, beleg, &felder).await?;
         }
     }
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
