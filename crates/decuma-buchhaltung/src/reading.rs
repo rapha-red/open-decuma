@@ -55,6 +55,15 @@ pub enum FindingCode {
     /// A restaurant bill without itemised positions, or with a position named only by a code: the
     /// proof of the Bewirtung is incomplete (BMF-Schreiben vom 19.11.2025, Rn. 6); a hint only.
     BewirtungItemsUnclear,
+    /// More was charged than the bill asks and nothing names the difference: a tip?
+    TipUnlabelled,
+    /// A tip is printed on the bill and only the total with it exceeds the limit of a
+    /// Kleinbetragsrechnung, but the bill names no recipient.
+    TipRecipientMissing,
+    /// A service charge wholly at the higher rate beside food at the lower one.
+    ServiceChargeRate,
+    /// The tip is named on the card slip only; a hint.
+    TipOnCardSlip,
 }
 
 impl FindingCode {
@@ -67,6 +76,7 @@ impl FindingCode {
                 | FindingCode::IssuerUnknown
                 | FindingCode::KindByTotal
                 | FindingCode::BewirtungItemsUnclear
+                | FindingCode::TipOnCardSlip
         )
     }
 
@@ -84,6 +94,10 @@ impl FindingCode {
             FindingCode::CreditNote => "credit_note",
             FindingCode::BewirtungFoodStandardRate => "bewirtung_food_standard_rate",
             FindingCode::BewirtungItemsUnclear => "bewirtung_items_unclear",
+            FindingCode::TipUnlabelled => "tip_unlabelled",
+            FindingCode::TipRecipientMissing => "tip_recipient_missing",
+            FindingCode::ServiceChargeRate => "service_charge_rate",
+            FindingCode::TipOnCardSlip => "tip_on_card_slip",
         }
     }
 
@@ -133,6 +147,22 @@ impl FindingCode {
                 "This restaurant bill shows a dish at 19 percent; for food served on site 7 percent applies from 1 January 2026, and only the tax legally owed is Vorsteuer. Ask the issuer for a corrected invoice; Decuma proposes no Buchung for it.",
                 "Diese Restaurantrechnung weist eine Speise mit 19 Prozent aus; für Speisen an Ort und Stelle gilt ab dem 01.01.2026 7 Prozent, und Vorsteuer ist nur die gesetzlich geschuldete Steuer. Fordere beim Aussteller eine berichtigte Rechnung an; Decuma schlägt dafür keine Buchung vor.",
             ),
+            FindingCode::TipUnlabelled => (
+                "More was paid than the bill asks. Proposal: a tip for the staff (an expense without Vorsteuer, on a line of its own); confirm it, or say what the difference is.",
+                "Es wurde mehr bezahlt, als die Rechnung verlangt. Vorschlag: Trinkgeld für das Personal (Aufwand ohne Vorsteuer, als eigene Zeile); bestätige es oder sag, wofür der Mehrbetrag ist.",
+            ),
+            FindingCode::TipRecipientMissing => (
+                "With the printed tip the bill exceeds the limit of a Kleinbetragsrechnung and names no recipient. Until it is clear who the recipient is, there is no Vorsteuer: ask the restaurant for a bill with your name.",
+                "Mit dem gedruckten Trinkgeld liegt die Rechnung über der Grenze der Kleinbetragsrechnung und nennt keinen Rechnungsempfänger. Bis der Empfänger geklärt ist, gibt es keine Vorsteuer: Lass dir eine Rechnung auf deinen Namen geben.",
+            ),
+            FindingCode::ServiceChargeRate => (
+                "The service charge shows only the higher rate although the bill has food at the lower one; it shares the rates of food and drinks. Check the rate, or ask the restaurant for a corrected bill.",
+                "Der Bedienungszuschlag steht ganz unter dem höheren Steuersatz, obwohl die Rechnung Speisen zum niedrigeren Satz enthält; er teilt die Sätze der Speisen und Getränke. Prüfe den Steuersatz oder lass dir eine berichtigte Rechnung geben.",
+            ),
+            FindingCode::TipOnCardSlip => (
+                "The tip stands on the card slip only; have the staff receipt it on the bill next time.",
+                "Das Trinkgeld steht nur auf dem Kartenbeleg; lass es dir beim nächsten Mal vom Personal auf der Rechnung quittieren.",
+            ),
             FindingCode::BewirtungItemsUnclear => (
                 "For the deduction of a Bewirtung the bill names each dish and drink; a total or a mere code is not enough. Ask the restaurant for an itemised bill.",
                 "Für den Abzug einer Bewirtung bezeichnet die Rechnung jede Speise und jedes Getränk einzeln; eine Summe oder eine bloße Nummer reicht nicht. Fordere beim Restaurant eine Rechnung mit Einzelpositionen an.",
@@ -161,6 +191,24 @@ pub struct CheckContext {
     /// The standard rate a restaurant bill may not show on food on the day of the supply (the
     /// question `rueckfrage_einziger_satz` of the Kategorie bewirtung); none before 2026.
     pub bewirtung_food_rate: Option<Betrag>,
+    /// The limit of a Kleinbetragsrechnung that day (§ 33 Satz 1 UStDV).
+    pub small_invoice_limit: Option<Betrag>,
+}
+
+/// A printed tip inside the total of the bill: the total is taken without it, so that the lines add
+/// up and the limit of a Kleinbetragsrechnung is compared without it (kb umsatzsteuer/bewirtung-und-
+/// gemischt-genutzte-kosten.md, "Trinkgeld"; Abschnitt 10.1 Abs. 5 Satz 3 UStAE).
+pub fn tip_outside_total(f: &mut Felder) {
+    let Some(tip) = f.tip.as_ref().map(|t| t.wert) else {
+        return;
+    };
+    let lines: Betrag = f.zeilen.iter().filter_map(|z| z.brutto.as_ref()).map(|b| b.wert).sum();
+    if let Some(b) = f.brutto.as_mut()
+        && !lines.is_zero()
+        && b.wert == lines + tip
+    {
+        b.wert = lines;
+    }
 }
 
 // ponytail: a word list of dishes, no judgement on the bill (kb bewirtung-und-gemischt-genutzte-
@@ -315,6 +363,32 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
     }
     if !datum.is_empty() {
         add(FindingCode::DateOutOfRange, datum);
+    }
+    let total = f.brutto_gesamt();
+    let tip = f.tip.as_ref().map(|t| t.wert).filter(|t| *t > Betrag::ZERO);
+    let evidence = f.tip_evidence.as_ref().map(|e| e.wert);
+    if let (Some(t), Some(paid)) = (total, f.amount_charged.as_ref().map(|a| a.wert))
+        && paid > t + tip.unwrap_or_default()
+    {
+        add(FindingCode::TipUnlabelled, vec!["amount_charged".into()]);
+    }
+    if let (Some(t), Some(tip), Some(limit)) = (total, tip, c.small_invoice_limit)
+        && evidence == Some(crate::eingang::TipEvidence::Printed)
+        && t <= limit
+        && t + tip > limit
+        && f.empfaenger.is_none()
+    {
+        add(FindingCode::TipRecipientMissing, vec!["empfaenger".into()]);
+    }
+    if tip.is_some() && evidence == Some(crate::eingang::TipEvidence::CardSlip) {
+        add(FindingCode::TipOnCardSlip, vec!["tip".into()]);
+    }
+    let rate = |z: &crate::eingang::ZeileFelder| z.steuersatz.as_ref().map(|s| s.wert);
+    if let Some(low) = f.zeilen.iter().filter_map(rate).min()
+        && !f.service_charge.is_empty()
+        && f.service_charge.iter().filter_map(rate).all(|r| r > low)
+    {
+        add(FindingCode::ServiceChargeRate, vec!["service_charge".into()]);
     }
     let eigener_name = f
         .aussteller
@@ -1535,7 +1609,9 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         Err(e) if e.code == decuma_commands::Code::Validation => None,
         Err(e) => return Err(e),
     };
+    let small_invoice_limit = crate::rechnungspruefung::kleinbetrag_grenze(ctx, tag).await.ok();
     Ok(CheckContext {
+        small_invoice_limit,
         bewirtung_food_rate,
         today: ctx.heute(),
         rates,

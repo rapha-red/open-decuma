@@ -555,6 +555,48 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
         }
         return Some(Ok(()));
     }
+    if id == "op-waehrung-022" {
+        // The lines due with the payment of own revenue in a foreign currency under Istversteuerung.
+        use decuma_buchhaltung::journal::{Rolle, Seite, Zeile};
+        use decuma_buchhaltung::zahlung::{AtPayment, convert_at_payment};
+        let x = |t: &str| t.parse::<decuma_core::Betrag>().unwrap();
+        let (beleg, kurse) = (g.get("beleg")?, g.get("kurse")?.as_array()?);
+        let (net, tax) = (b(beleg, "entgelt")?, b(beleg, "steuer")?);
+        let rate = |i: usize| b(&kurse[i], "ein_euro_in_usd");
+        let (bn, bt) = (a::umrechnen(net, rate(0)?), a::umrechnen(tax, rate(0)?));
+        let z = |konto: &str, seite, betrag, rolle: Option<Rolle>| Zeile {
+            konto: konto.into(),
+            seite,
+            betrag,
+            steuerschluessel: rolle.map(|_| "UST_19".to_string()),
+            steuerschluessel_ab: None,
+            rolle,
+            meldedatum: None,
+            bei_zahlung: rolle.is_some(),
+            leistung_meldedatum: None,
+            kostenstelle_id: None,
+        };
+        let mut lines = vec![
+            z("erloes", Seite::Soll, bn, None),
+            z("erloes", Seite::Haben, bn, Some(Rolle::Basis)),
+            z("nicht_faellig", Seite::Soll, bt, None),
+            z("umsatzsteuer", Seite::Haben, bt, Some(Rolle::Steuer)),
+        ];
+        let gain = convert_at_payment(&mut lines, AtPayment::new((net, tax), (bn, bt), rate(1)?));
+        let u = e?.get("umsatzsteuer")?.as_array()?.first()?;
+        let money = b(g.get("zahlung")?, "gutschrift_eur")?;
+        let loss = a::kursdifferenz(bn + bt, money, true);
+        let ok = Some(lines[1].betrag) == b(u, "bemessungsgrundlage")
+            && Some(lines[3].betrag) == b(u, "steuer")
+            && lines[0].betrag == lines[1].betrag
+            && (lines[2].betrag, gain) == (x("164.96"), x("1.07"))
+            && loss == ("6881", x("13.17"));
+        return Some(if ok {
+            Ok(())
+        } else {
+            Err(format!("{lines:?} {gain} {loss:?}"))
+        });
+    }
     if id.starts_with("op-waehrung") {
         let beleg = g.get("beleg")?;
         let ist = g

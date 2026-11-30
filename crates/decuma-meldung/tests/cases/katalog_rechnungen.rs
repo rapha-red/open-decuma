@@ -2457,6 +2457,41 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        // The invoice to follow: gross without Vorsteuer, then the tax moves in the period of supply and
+        // possession; the rows of the database: books4.rs an_expense_whose_invoice_follows.
+        "re-eingang-034" => {
+            use decuma_buchhaltung::anzahlung::follows_refusal;
+            use decuma_buchhaltung::partner::Sitz;
+            for b in liste(g, "vorgaenge") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let home = s(b, "lieferant").is_some_and(|l| l.contains("Inland"));
+                let supply = tag(b, "leistungsdatum")?;
+                let refused = follows_refusal(
+                    if home { Sitz::Inland } else { Sitz::Eu },
+                    !home,
+                    supply,
+                    tag(b, "zahlung")?,
+                );
+                let soll_code = match n {
+                    3 => Some("prepayment"),
+                    4 => Some("recipient_owes"),
+                    _ => None,
+                };
+                soll(&format!("Nr. {n}"), refused, soll_code)?;
+                let Some(r) = b.get("rechnung").filter(|r| r.is_table()) else {
+                    continue;
+                };
+                let m = x.get("mit_rechnung").ok_or("mit_rechnung")?;
+                let tax = decuma_buchhaltung::regeln::steuer_aus_brutto(betrag(s(b, "betrag").ok_or("betrag")?), betrag("19"));
+                soll(&format!("Nr. {n}: tax"), Some(tax), s(m, "vorsteuer").map(betrag))?;
+                // Prepaid (no expense yet): payment and invoice; else the later of supply and possession.
+                let possession = tag(r, "erhalten")?;
+                let day = if refused.is_some() { possession } else { possession.max(supply) };
+                soll(&format!("Nr. {n}: period"), Some(day.format("%Y-%m").to_string().as_str()), s(m, "zeitraum"))?;
+            }
+            Ok(())
+        }
         "re-eingang-033" => {
             use decuma_buchhaltung::regeln::{LatestPossession as L, latest_possession};
             for b in liste(g, "belege") {
@@ -2621,6 +2656,7 @@ fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Str
             max_age_days: rd::MAX_AGE_DAYS,
             max_supply_gap_days: rd::MAX_SUPPLY_GAP_DAYS,
             bewirtung_food_rate: rate,
+            small_invoice_limit: None,
         };
         let found = rd::reading_checks(&f, &c);
         let frage = found
@@ -2687,6 +2723,134 @@ fn bmf_rate(currency: &str, month: &str) -> Option<Betrag> {
         .flat_map(|v| v.3.as_array().into_iter().flatten())
         .find(|k| k["waehrung"] == currency && k["monat"] == month)
         .and_then(|k| k["kurs"].as_str()?.parse::<Betrag>().ok())
+}
+
+/// re-lesen-020: a tip outside the tax lines (reading::reading_checks, eingang::vorschlag_aus): no
+/// Vorsteuer from it, no mismatch of the sum, split like the Bewirtung; the service charge is Entgelt.
+fn trinkgeld_fall(g: &Value, e: &Value, limit: Betrag) -> Result<(), String> {
+    use decuma_buchhaltung::eingang::{Belegart, Feld, Felder, TipEvidence, ZeileFelder, Zustand, vorschlag_aus};
+    use decuma_buchhaltung::reading as rd;
+    fn feld<T>(wert: T) -> Feld<T> {
+        Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        }
+    }
+    let zeile = |brutto: Betrag, satz: &str| ZeileFelder {
+        kategorie: Some(feld("bewirtung".to_string())),
+        steuersatz: Some(feld(betrag(satz))),
+        steuer: Some(feld(decuma_buchhaltung::regeln::steuer_aus_brutto(brutto, betrag(satz)))),
+        brutto: Some(feld(brutto)),
+        ..Default::default()
+    };
+    for b in liste(g, "belege") {
+        let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+        let x = nr(e, n)?;
+        let bill = betrag(s(b, "rechnung").ok_or("rechnung")?);
+        let charge = liste(b, "bedienungszuschlag");
+        let mut zeilen = match n {
+            5 | 7 => vec![zeile(betrag("224.30"), "7"), zeile(betrag("23.80"), "19")],
+            _ => vec![zeile(betrag("85.60"), "7"), zeile(betrag("23.80"), "19")],
+        };
+        let mut service = vec![];
+        for c in charge {
+            let z = zeile(
+                betrag(s(c, "netto").ok_or("netto")?) + betrag(s(c, "steuer").ok_or("steuer")?),
+                s(c, "steuersatz").ok_or("satz")?,
+            );
+            zeilen.push(z.clone());
+            service.push(z);
+        }
+        let (tip, evidence) = [
+            ("trinkgeld_gedruckt", TipEvidence::Printed),
+            ("trinkgeld_vom_personal_quittiert", TipEvidence::Receipted),
+            ("trinkgeld_auf_kartenbeleg", TipEvidence::CardSlip),
+        ]
+        .into_iter()
+        .find_map(|(k, ev)| Some((betrag(s(b, k)?), ev)))
+        .unzip();
+        let mut f = Felder {
+            belegart: Some(feld(Belegart::BewirtungBeleg)),
+            belegdatum: Some(feld(tag_fest())),
+            brutto: Some(feld(
+                bill + tip
+                    .filter(|_| evidence == Some(TipEvidence::Printed))
+                    .unwrap_or_default(),
+            )),
+            zeilen,
+            tip: tip.map(feld),
+            tip_evidence: evidence.map(feld),
+            amount_charged: s(b, "kartenbeleg").or(s(b, "gezahlt")).map(|x| feld(betrag(x))),
+            service_charge: service,
+            occasion: Some(feld("Projektbesprechung".into())),
+            participants: Some(feld("Erika Muster, Max Beispiel".into())),
+            ..Default::default()
+        };
+        rd::tip_outside_total(&mut f);
+        let c = rd::CheckContext {
+            today: tag_fest(),
+            rates: vec![betrag("7"), betrag("19")],
+            ust_formats: vec![],
+            known_issuers: vec![],
+            mandant_names: vec![],
+            mandant_ust_idnr: None,
+            max_age_days: rd::MAX_AGE_DAYS,
+            max_supply_gap_days: rd::MAX_SUPPLY_GAP_DAYS,
+            bewirtung_food_rate: None,
+            small_invoice_limit: Some(limit),
+        };
+        let found: Vec<_> = rd::reading_checks(&f, &c).into_iter().map(|x| x.code).collect();
+        let wort = format!("Beleg {n}");
+        let frage = found.iter().any(|x| x.gates());
+        soll(&wort, frage, x.get("frage").and_then(Value::as_bool) == Some(true))?;
+        soll(&wort, found.contains(&rd::FindingCode::SumMismatch), false)?;
+        let code = match n {
+            4 => Some(rd::FindingCode::TipUnlabelled),
+            7 => Some(rd::FindingCode::TipRecipientMissing),
+            8 => Some(rd::FindingCode::ServiceChargeRate),
+            _ => None,
+        };
+        soll(&wort, code.is_none_or(|c| found.contains(&c)), true)?;
+        if n == 2 {
+            soll(&wort, found.contains(&rd::FindingCode::TipOnCardSlip), true)?;
+        }
+        if x.get("kleinbetragsrechnung").and_then(Value::as_bool) == Some(true) {
+            f.belegart = Some(feld(Belegart::Rechnung));
+            let total = f.brutto_gesamt();
+            rd::kind_by_total(&mut f, limit, total, false);
+            soll(&wort, f.belegart.as_ref().map(|b| b.wert), Some(Belegart::Kleinbetragsrechnung))?;
+        }
+        if let Some(t) = s(x, "trinkgeld") {
+            soll(&wort, f.tip.as_ref().map(|t| t.wert).unwrap_or_default(), betrag(t))?;
+        }
+        let v = vorschlag_aus(decuma_core::Uuid::nil(), &f).ok_or("no proposal")?.erfassung;
+        soll(&format!("{wort}: occasion"), v.bewirtung.is_some(), true)?;
+        // Per line: the Vorsteuer of its rate, none on the tip; the rest 70 and 30.
+        let (mut vst, mut ab, mut nicht, mut gesamt) = (Betrag::ZERO, Betrag::ZERO, Betrag::ZERO, Betrag::ZERO);
+        for z in &v.belegdaten.zeilen {
+            let brutto = z.brutto.ok_or("brutto")?;
+            let u = match z.steuerschluessel.as_deref() {
+                Some("VST_KEINE") => Betrag::ZERO,
+                _ => decuma_buchhaltung::regeln::steuer_aus_brutto(brutto, z.steuersatz.ok_or("satz")?),
+            };
+            let (a, na) = decuma_buchhaltung::ausgaben::bewirtung(brutto - u, Betrag::from(70));
+            vst += u;
+            ab += a;
+            nicht += na;
+            gesamt += brutto;
+        }
+        for (k, ist) in [("vorsteuer", vst), ("abziehbar", ab), ("nicht_abziehbar", nicht), ("verbindlichkeit", gesamt)] {
+            if let Some(w) = s(x, k) {
+                soll(&format!("{wort}: {k}"), ist, betrag(w))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The day of a synthetic restaurant bill of 2026.
+fn tag_fest() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 4, 2).unwrap()
 }
 
 /// re-lesen-017 and -018: the ceiling of the Vorsteuer by the structured part of an E-Rechnung
@@ -2800,6 +2964,14 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "eingang" => eingang_fall(r, id, &g, e),
         "format" => format_fall(id, e),
         "lesen" if id == "re-lesen-004" => bewirtung_positionen_fall(r, &g, e),
+        "lesen" if id == "re-lesen-020" => {
+            let (_, _, v) = r
+                .roh
+                .iter()
+                .find(|(a, k, _)| *a == Art::Grenze && k == "kleinbetragsrechnung")
+                .ok_or("grenze kleinbetragsrechnung")?;
+            trinkgeld_fall(&g, e, betrag(v[0]["betrag"].as_str().ok_or("betrag")?))
+        }
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }

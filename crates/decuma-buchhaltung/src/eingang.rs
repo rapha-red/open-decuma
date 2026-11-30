@@ -422,11 +422,36 @@ pub struct Felder {
     /// The itemised positions as printed, when the reader gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub positions: Vec<PositionFelder>,
+    /// A tip for the staff outside the tax lines; `brutto` is the total without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<Feld<Betrag>>,
+    /// Where the tip is named: printed on the bill, receipted by the staff, or on the card slip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_evidence: Option<Feld<TipEvidence>>,
+    /// The amount charged by the card slip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_charged: Option<Feld<Betrag>>,
+    /// A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_charge: Vec<ZeileFelder>,
+    /// Occasion and participants of a Bewirtung as written on the bill (participants by comma).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occasion: Option<Feld<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub participants: Option<Feld<String>>,
     // Internal: Privat 1
     /// A Lohnsteuerbescheinigung: the amounts by their number on the printout ("3", "4", "22a",
     /// ...).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipEvidence {
+    Printed,
+    Receipted,
+    CardSlip,
 }
 
 impl Felder {
@@ -440,6 +465,9 @@ impl Felder {
             || z(self.rechnungsnummer.as_ref().map(|f| f.zustand))
             || z(self.brutto.as_ref().map(|f| f.zustand))
             || z(self.recipient_ust_idnr.as_ref().map(|f| f.zustand))
+            || z(self.tip.as_ref().map(|f| f.zustand))
+            || z(self.occasion.as_ref().map(|f| f.zustand))
+            || z(self.participants.as_ref().map(|f| f.zustand))
             || self
                 .lohnsteuerbescheinigung
                 .values()
@@ -1232,6 +1260,7 @@ pub(crate) async fn mit_port_lesen(
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     crate::supply_date::from_reading(&mut felder, false);
+    crate::reading::tip_outside_total(&mut felder);
     let grenze =
         crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
             .await?;
@@ -1810,7 +1839,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
     if f.zeilen.is_empty() || f.belegdatum.is_none() || keine_buchung(f.belegart.as_ref().map(|b| b.wert)) {
         return None;
     }
-    let zeilen = f
+    let mut zeilen = f
         .zeilen
         .iter()
         .map(|z| {
@@ -1831,6 +1860,31 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
+    // A tip is no Entgelt: no Vorsteuer, split like the Bewirtung it belongs to (kb
+    // umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Buchung mit Trinkgeld").
+    if let Some(tip) = f.tip.as_ref().map(|t| t.wert).filter(|t| *t > Betrag::ZERO) {
+        zeilen.push(crate::erfassung::ZeileErfassung {
+            kategorie: Some(
+                zeilen
+                    .iter()
+                    .find_map(|z| z.kategorie.clone().filter(|k| k == "bewirtung"))
+                    .or_else(|| zeilen.first()?.kategorie.clone())?,
+            ),
+            brutto: Some(tip),
+            steuerschluessel: Some("VST_KEINE".into()),
+            ..Default::default()
+        });
+    }
+    let bewirtung = match (&f.occasion, &f.participants) {
+        (Some(o), Some(p)) if !o.wert.trim().is_empty() && !p.wert.trim().is_empty() => {
+            Some(crate::erfassung::Bewirtung {
+                anlass: o.wert.clone(),
+                teilnehmer: p.wert.split(',').map(|t| t.trim().to_string()).collect(),
+                only_drinks: false,
+            })
+        }
+        _ => None,
+    };
     let satz = satz(
         f.aussteller.as_ref().map(|a| a.wert.as_str()),
         f.brutto_gesamt(),
@@ -1863,7 +1917,10 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 received_latest: None,
-                brutto: f.brutto.as_ref().map(|x| x.wert),
+                brutto: f
+                    .brutto
+                    .as_ref()
+                    .map(|x| x.wert + f.tip.as_ref().map_or(Betrag::ZERO, |t| t.wert.max(Betrag::ZERO))),
                 waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
                 skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
                 aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
@@ -1881,7 +1938,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,
-            bewirtung: None,
+            bewirtung,
             gift: None,
             typical_work_clothing: None,
             gesellschafter_id: None,

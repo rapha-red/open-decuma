@@ -726,6 +726,11 @@ pub async fn rechnen_bis(
                 }
             }
         }
+        // The declared tax of the month of receipt stays in its line (the exchange lines hold the rest).
+        if l.iter().any(|x| kurs.contains(&x.0)) && z.art == "forderung" {
+            let t = haben(l, |k, _| kontoart(k) == "steuer");
+            posten.push(einzeln(rg.steuer, t, *tag));
+        }
         for x in l.iter().filter(|x| kurs.contains(&x.0)) {
             let gewinn = if x.1 == "haben" { x.2 } else { -x.2 };
             let schuld = z.art == "verbindlichkeit";

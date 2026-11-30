@@ -679,6 +679,12 @@ impl BelegdatenEingabe {
                     drink: p.drink,
                 })
                 .collect(),
+            tip: None,
+            tip_evidence: None,
+            amount_charged: None,
+            service_charge: vec![],
+            occasion: None,
+            participants: None,
             lohnsteuerbescheinigung: Default::default(),
             supply_from: feld(&self.supply_from),
             supply_to: feld(&self.supply_to),
@@ -2953,14 +2959,10 @@ async fn umrechnen(
     let belegdatum = d.belegdatum.unwrap_or(leistung);
     let gezahlt = e.paid_on_capture();
     let rate_month = |supply: NaiveDate| {
-        crate::ausgaben::kursmonat(einnahme, ist, supply, gezahlt.then_some(belegdatum)).map_err(|x| match x {
-            crate::ausgaben::OhneKursmonat::IstOhneVereinnahmung => validation(
-                "under Istversteuerung revenue in a foreign currency is converted at the rate of the month of receipt (§ 16 Abs. 6 Satz 2 UStG), which this capture does not record",
-                "Bei Istversteuerung wird eine Einnahme in fremder Währung mit dem Kurs des Monats der Vereinnahmung umgerechnet (§ 16 Abs. 6 Satz 2 UStG); diesen Monat kennt die Erfassung nicht.",
-            )
-            .next("Capture it when it is paid (Wie bezahlt? bank or bar).")
-            .next_de("Erfasse sie, wenn sie bezahlt ist (Wie bezahlt? Bank oder bar)."),
-        })
+        // Revenue not received yet under Istversteuerung: booked at the rate of the supply, its tax is
+        // noted only; the payment takes the rate of its own month (zahlung::convert_at_payment).
+        crate::ausgaben::kursmonat(einnahme, ist && gezahlt, supply, gezahlt.then_some(belegdatum))
+            .map_err(|x| crate::internal(format!("{x:?}")))
     };
     let mut rates: Vec<crate::waehrung::Kurs> = vec![];
     for z in &d.zeilen {

@@ -226,19 +226,9 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: a Buchung of an E-Rechnung with more Vorsteuer than its structured part shows is refused, also from a person (reading::vorsteuer_ceiling); proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."
 
 [[abweichung]]
-id = "re-eingang-034"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
-
-[[abweichung]]
 id = "re-lesen-019"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without a reader: the printed dispatch date of shipped goods is read as the day of the supply (reading contract, ADR 0045); without one the day is asked (supply_date::question). The periods of the numbers 1 and 2 are those of any day of the supply (catalog ustva-vst-029)."
-
-[[abweichung]]
-id = "re-lesen-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
 
 [[abweichung]]
 id = "re-lesen-021"
