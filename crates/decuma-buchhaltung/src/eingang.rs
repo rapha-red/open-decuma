@@ -1268,6 +1268,16 @@ pub(crate) async fn mit_port_lesen(
             )
             && felder.leistungsdatum.is_none()
             && crate::reading::recipient_may_owe(ctx, &felder).await?;
+        let issuer_answer = if recipient_owed_day {
+            crate::reading::apply_issuer_answer(ctx, &mut felder).await?
+        } else {
+            None
+        };
+        let recipient_owed_day = recipient_owed_day && issuer_answer.is_none();
+        if issuer_answer.is_some() {
+            belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
+        }
+        let kein_vorschlag = kein_vorschlag || issuer_answer == Some(crate::supply_date::IssuerAnswer::PrepaidOther);
         let gesperrt = if recipient_owed_day {
             [gesperrt, vec![crate::reading::QUESTION.into()]].concat()
         } else {
@@ -1877,6 +1887,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             gesellschafter_id: None,
             erstattet: None,
             prepaid_period: None,
+            paid_in_advance: false,
         },
     })
 }

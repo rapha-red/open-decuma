@@ -76,16 +76,11 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: the later payment above the booked net amount is linked by bank_transaction.assign, which opens the question whether the tax shown is refunded (rueckfrage ueberzahlung, tax_shown_paid, the period of the payment blocked); not refunded is refused; proved by crates/decuma-server/tests/work1.rs a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteuer."
 
 [[abweichung]]
-id = "ustva-rc-guthaben-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the question per issuer (what prepaid credits are for; not supplied before the month before the invoice) and its remembered answer. Until then a document without a day of the supply is refused at the capture and nothing is declared."
+id = "ustva-rc-abschnitt-006"
+urteil = "nicht_vergleichbar"
+herleitung = "A table of effects per answer, not a Meldung. Built for a Kleinunternehmer: asked before anything is booked, proposal the last day (erfassung); the part of the old year entered by the person is not built, it stays asked."
 
 [[abweichung]]
-id = "ustva-rc-guthaben-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the question per issuer (what prepaid credits are for; not supplied before the month before the invoice) and its remembered answer. Until then a document without a day of the supply is refused at the capture and nothing is declared."
-
-[[abweichung]]
-id = "ustva-rc-ohne-zeitpunkt-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the question per issuer (what prepaid credits are for; not supplied before the month before the invoice) and its remembered answer. Until then a document without a day of the supply is refused at the capture and nothing is declared."
+id = "ustva-rc-abschnitt-007"
+urteil = "nicht_vergleichbar"
+herleitung = "Facts per Eingangsleistung, not a Meldung. Built: the question for a Kleinunternehmer; a line with partly deductible Vorsteuer is refused anyway. Not built: the status of both calendar years and the master datum on exempt turnover."

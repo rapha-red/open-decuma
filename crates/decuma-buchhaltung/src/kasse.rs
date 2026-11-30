@@ -525,6 +525,7 @@ impl Command for Eintragen {
                     gesellschafter_id: None,
                     erstattet: None,
                     prepaid_period: None,
+                    paid_in_advance: false,
                 };
                 let r = erfassung::erfassen(ctx, e, None, None, Some((k.konto.clone(), None)))
                     .await

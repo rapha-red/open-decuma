@@ -242,7 +242,61 @@ fn zeilen(netto: Vec<String>, steuer: Vec<String>, satz: Vec<String>) -> Vec<Zei
         .collect()
 }
 
+/// The time of the supply of the structured part (§ 14 Abs. 4 Satz 1 Nr. 6 UStG, Abschnitt 14.5 Abs. 16
+/// Satz 4, Nr. 4 UStAE; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag der Leistung",
+/// Nummer 1c; catalog re-lesen-021): BT-72, or the period of the lines (BT-134, BT-135), else of the
+/// invoice (BT-73, BT-74) with its last day. A day and a period of different months, half a period
+/// and lines whose periods end on different days leave the day open: it is asked.
+// ponytail: the lines here are the tax breakdown, so periods per position are asked, not split.
+fn supply_time(
+    delivered: Option<NaiveDate>,
+    lines: usize,
+    line_periods: (Vec<String>, Vec<String>),
+    header: (Option<String>, Option<String>),
+) -> SupplyTime {
+    let month = |d: NaiveDate| d.format("%Y-%m").to_string();
+    let days = |v: Vec<String>| v.into_iter().filter_map(|x| tag(Some(x))).collect::<Vec<_>>();
+    let (starts, ends) = (days(line_periods.0), days(line_periods.1));
+    let header = (tag(header.0), tag(header.1));
+    let (from, to) = if starts.is_empty() && ends.is_empty() {
+        header
+    } else if starts.len() == lines && ends.len() == lines && ends.iter().all(|e| e == &ends[0]) {
+        (starts.iter().min().copied(), Some(ends[0]))
+    } else {
+        // Several periods, or not on every line.
+        return (None, None, None);
+    };
+    match (delivered, from, to) {
+        (Some(d), _, Some(t)) if month(d) != month(t) => (None, None, None),
+        (Some(d), _, _) => (feld(d), None, None),
+        (None, Some(f), Some(t)) if f <= t => (feld(t), feld(f), feld(t)),
+        _ => (None, None, None),
+    }
+}
+
+/// The day, and the period it is the last day of.
+type SupplyTime = (
+    Option<Feld<NaiveDate>>,
+    Option<Feld<NaiveDate>>,
+    Option<Feld<NaiveDate>>,
+);
+
 fn ubl(k: &K) -> Felder {
+    let line = |t: &str| {
+        let mut v = k.alle(&format!("InvoiceLine/InvoicePeriod/{t}"));
+        v.extend(k.alle(&format!("CreditNoteLine/InvoicePeriod/{t}")));
+        v
+    };
+    let head = |t: &str| {
+        k.erst(&format!("Invoice/InvoicePeriod/{t}"))
+            .or(k.erst(&format!("CreditNote/InvoicePeriod/{t}")))
+    };
+    let (leistungsdatum, supply_from, supply_to) = supply_time(
+        tag(k.erst("Delivery/ActualDeliveryDate")),
+        k.alle("InvoiceLine/ID").len() + k.alle("CreditNoteLine/ID").len(),
+        (line("StartDate"), line("EndDate")),
+        (head("StartDate"), head("EndDate")),
+    );
     let sp = "AccountingSupplierParty/Party/";
     let bp = "AccountingCustomerParty/Party/";
     let a = |p: &str, t: &str| k.erst(&format!("{p}PostalAddress/{t}"));
@@ -256,7 +310,9 @@ fn ubl(k: &K) -> Felder {
             .and_then(feld),
         corrects_invoice_number: k.erst("BillingReference/InvoiceDocumentReference/ID").and_then(feld),
         belegdatum: tag(k.erst("Invoice/IssueDate").or(k.erst("CreditNote/IssueDate"))).and_then(feld),
-        leistungsdatum: tag(k.erst("Delivery/ActualDeliveryDate")).and_then(feld),
+        leistungsdatum,
+        supply_from,
+        supply_to,
         aussteller: k
             .erst(&format!("{sp}PartyLegalEntity/RegistrationName"))
             .or(k.erst(&format!("{sp}PartyName/Name")))
@@ -300,6 +356,23 @@ fn ubl(k: &K) -> Felder {
 }
 
 fn cii(k: &K) -> Felder {
+    let line = |t: &str| {
+        k.alle(&format!(
+            "SpecifiedLineTradeSettlement/BillingSpecifiedPeriod/{t}/DateTimeString"
+        ))
+    };
+    let head = |t: &str| {
+        k.erst(&format!(
+            "ApplicableHeaderTradeSettlement/BillingSpecifiedPeriod/{t}/DateTimeString"
+        ))
+    };
+    let (leistungsdatum, supply_from, supply_to) = supply_time(
+        tag(k.erst("ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString")),
+        k.alle("IncludedSupplyChainTradeLineItem/AssociatedDocumentLineDocument/LineID")
+            .len(),
+        (line("StartDateTime"), line("EndDateTime")),
+        (head("StartDateTime"), head("EndDateTime")),
+    );
     let ag = "ApplicableHeaderTradeAgreement/";
     let a = |p: &str, t: &str| k.erst(&format!("{ag}{p}/PostalTradeAddress/{t}"));
     let st = "ApplicableHeaderTradeSettlement/ApplicableTradeTax/";
@@ -314,7 +387,9 @@ fn cii(k: &K) -> Felder {
             .erst("ApplicableHeaderTradeSettlement/InvoiceReferencedDocument/IssuerAssignedID")
             .and_then(feld),
         belegdatum: tag(k.erst("ExchangedDocument/IssueDateTime/DateTimeString")).and_then(feld),
-        leistungsdatum: tag(k.erst("ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString")).and_then(feld),
+        leistungsdatum,
+        supply_from,
+        supply_to,
         aussteller: k.erst(&format!("{ag}SellerTradeParty/Name")).and_then(feld),
         aussteller_anschrift: adresse([
             a("SellerTradeParty", "LineOne"),
@@ -470,6 +545,56 @@ mod tests {
 
     fn wurzel() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// re-lesen-021: the day from BT-72, BG-14 and BG-26 of the structured part.
+    #[test]
+    fn the_period_of_the_structured_part_gives_its_last_day() {
+        let t = std::fs::read_to_string(wurzel().join("tests/fixtures/e-rechnung/rechnung-ubl.xml")).unwrap();
+        let cut = |t: &str, a: &str, e: &str| {
+            let (i, j) = (t.find(a).unwrap(), t.find(e).unwrap() + e.len());
+            format!("{}{}", &t[..i], &t[j..])
+        };
+        let without = cut(&t, "<cac:Delivery>", "</cac:Delivery>");
+        let period = |a: &str, b: &str| {
+            let p = |n: &str, d: &str| match d {
+                "" => String::new(),
+                d => format!("<cbc:{n}>{d}</cbc:{n}>"),
+            };
+            format!(
+                "<cac:InvoicePeriod>{}{}</cac:InvoicePeriod>",
+                p("StartDate", a),
+                p("EndDate", b)
+            )
+        };
+        let at = |t: &str, tag: &str, p: &str| t.replace(tag, &format!("{p}{tag}"));
+        let day = |t: &str| match xml(t) {
+            Gelesen::ERechnung { felder, .. } => felder.leistungsdatum.map(|d| d.wert.to_string()),
+            _ => panic!("not read"),
+        };
+        let head = |t: &str, a: &str, b: &str| day(&at(t, "<cac:AccountingSupplierParty>", &period(a, b)));
+        let line = |t: &str, a: &str, b: &str| day(&at(t, "<cac:Item>", &period(a, b)));
+        assert_eq!(
+            head(&without, "2026-10-15", "2026-11-14").as_deref(),
+            Some("2026-11-14")
+        );
+        assert_eq!(
+            head(&t, "2026-11-01", "2026-11-30").as_deref(),
+            Some("2026-11-20"),
+            "BT-72 of the same month"
+        );
+        assert_eq!(
+            head(&t, "2026-12-01", "2026-12-31"),
+            None,
+            "a day and a period of other months"
+        );
+        assert_eq!(head(&without, "", "2026-11-30"), None);
+        assert_eq!(head(&without, "2026-11-01", ""), None);
+        assert_eq!(
+            line(&without, "2026-10-01", "2026-10-31").as_deref(),
+            Some("2026-10-31")
+        );
+        assert_eq!(day(&without), None);
     }
 
     /// The worked example of the kb (section 7.3, accepted by the KoSIT validator) read back.

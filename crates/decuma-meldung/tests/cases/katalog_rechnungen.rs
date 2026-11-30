@@ -2357,8 +2357,8 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             let a = gs::self_billing_answers(betrag(s(d, "steuer").unwrap_or_default()), owed, false);
             soll("asked", a.is_some(), true)
         }
-        "re-eingang-035" | "re-eingang-037" => {
-            let own = rp::OwnSigns {
+        "re-eingang-035" | "re-eingang-037" | "re-eingang-038" => {
+            let mut own = rp::OwnSigns {
                 names: vec!["Muster GmbH".into()],
                 brands: vec!["Musterwerk".into()],
                 address: None,
@@ -2370,6 +2370,11 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
                 let x = nr(e, n)?;
                 let name = s(b, "empfaenger").filter(|n| *n != "keiner");
+                // Recorded as a Beschäftigte after an earlier answer.
+                own.people.truncate(1);
+                if s(b, "person").is_some_and(|p| p.contains("festgehalten")) {
+                    own.people.extend(name.map(String::from));
+                }
                 let number = match s(b, "ust_idnr_empfaenger") {
                     Some("eigene") => txt("DE 999 999 999"), // leakguard: allow
                     Some("fremde") => txt("DE111111111"),    // leakguard: allow
@@ -2400,7 +2405,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 let abroad = s(b, "art").is_some_and(|a| a.contains("im Ausland"));
                 let ku = s(b, "art").is_some_and(|a| a.contains("ohne Vorsteuerabzug"));
                 let ask = rp::recipient_ask(&f, f.brutto_gesamt(), grenze()?, ku, abroad, name, &own);
-                if id == "re-eingang-035" {
+                if id != "re-eingang-037" {
                     let q = match ask {
                         rp::RecipientAsk::Ask(q) => Some(q),
                         _ => None,
@@ -2414,6 +2419,9 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                                 .then_some(EmpfaengerAntwort::WirSindGemeint),
                         ),
                     )?;
+                    if id == "re-eingang-038" {
+                        continue;
+                    }
                     let finding =
                         rp::recipient_finding(name, None, f.recipient_ust_idnr.as_ref().map(|x| x.wert.as_str()), &own);
                     soll(

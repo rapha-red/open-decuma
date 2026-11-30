@@ -116,7 +116,7 @@
 
     {#if letzte}
       <p class="note" class:attn={m.state === 'berichtigung_noetig'}>
-        {t(letzte.weg === 'extern' ? 'meldung.extern' : 'meldung.sent', { datum: datum(letzte.transmitted_on) })} <span class="mono">{letzte.transferticket}</span>
+        {t(letzte.weg === 'extern' ? 'meldung.extern' : 'meldung.sent', { datum: datum(letzte.transmitted_on) })} <span class="mono">{letzte.transferticket ?? ''}</span>
       </p>
     {/if}
     {#if m.deviations.length}<Vergleich {m} />{/if}
@@ -209,7 +209,7 @@
         <h2 class="list-head">{t('meldung.versionen')}</h2>
         <ul class="plain versionen">
           {#each m.versions as v (v.version)}
-            <li>{t('meldung.versionen.v', { n: v.version, weg: t(`meldung.weg.${v.weg}` as Key), datum: datum(v.transmitted_on), ticket: v.transferticket })} · {t(v.state === 'berichtigt' ? 'zustand.berichtigt' : 'zustand.uebermittelt')}</li>
+            <li>{t('meldung.versionen.v', { n: v.version, weg: t(`meldung.weg.${v.weg}` as Key), datum: datum(v.transmitted_on), ticket: v.transferticket ?? '-' })} · {t(v.state === 'berichtigt' ? 'zustand.berichtigt' : 'zustand.uebermittelt')}</li>
           {/each}
         </ul>
       </section>

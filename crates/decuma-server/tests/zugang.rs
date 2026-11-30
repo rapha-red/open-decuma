@@ -2,7 +2,7 @@
 //! deletion. Against a local instance through REST, CLI or MCP. Needs DECUMA_DEV_POSTGRES_URL.
 
 use std::io::Write as _;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use decuma_cli::Client;
 use decuma_commands::{Actor, Call, Code, Command, Ctx, Entry, Error, Freigabeklasse, Registry, Target, entry};
@@ -12,6 +12,8 @@ use decuma_store::DevDatabase;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
+
+use crate::common::server_log;
 
 const PASSWORT: &str = "Muster-Passwort-4711";
 
@@ -113,33 +115,6 @@ fn registry() -> Registry {
 }
 
 // ---------- harness ----------
-
-static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
-
-struct Buf(Arc<Mutex<Vec<u8>>>);
-impl std::io::Write for Buf {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(b);
-        Ok(b.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-fn server_log() -> Arc<Mutex<Vec<u8>>> {
-    LOG.get_or_init(|| {
-        let buf = Arc::new(Mutex::new(Vec::new()));
-        let b = buf.clone();
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .with_writer(move || Buf(b.clone()))
-            .try_init()
-            .ok();
-        buf
-    })
-    .clone()
-}
 
 fn admin_url() -> String {
     std::env::var("DECUMA_DEV_POSTGRES_URL").expect("DECUMA_DEV_POSTGRES_URL")
@@ -1415,6 +1390,28 @@ async fn run_by_is_enforced_by_the_executor() {
         }
     }
     assert!(geprueft >= 10, "{geprueft}");
+    // The election behind payment_provider.set_receipt_method is closed on its side door too.
+    let mut call = Call {
+        name: "payment_provider.create".into(),
+        address: None,
+        sprache: Default::default(),
+        payload: json!({ "name": "Zahldienst Muster", "seat": "eu", "receipt_method": "bank_credit" }),
+        actor: Actor::ApiSchluessel { id: key },
+        target: Target::Mandant(mid),
+        begruendung: None,
+        idempotency_key: None,
+        session: None,
+        origin: None,
+    };
+    let e = i
+        .app
+        .exec
+        .execute(call.clone())
+        .await
+        .expect_err("the election by a key");
+    assert_eq!(e.code, Code::NeedsHuman, "{e:?}");
+    call.payload = json!({ "name": "Zahldienst Muster", "seat": "eu" });
+    i.app.exec.execute(call).await.unwrap();
     i.db.drop().await.unwrap();
 }
 

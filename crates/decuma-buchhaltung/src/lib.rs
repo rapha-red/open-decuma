@@ -75,6 +75,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::Zuordnen>(),
         entry::<eingang::Zusammenfuehren>(),
         entry::<eingang::RueckfrageBeantworten>(),
+        entry::<reading::IssuerAnswerList>(),
+        entry::<reading::IssuerAnswerRevoke>(),
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<kategorie_vorschlag::KategorieVorschlagen>(),
         entry::<kategorie_vorschlag::BankumsatzKategorieVorschlagen>(),

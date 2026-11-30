@@ -563,7 +563,8 @@ pub(crate) async fn berechnen(
 pub struct Gesendet {
     pub version: i32,
     pub weg: String,
-    pub transferticket: String,
+    /// None: recorded as filed outside with another evidence.
+    pub transferticket: Option<String>,
     pub uebermittelt_am: NaiveDate,
     pub werte: BTreeMap<String, String>,
     pub protokoll: Option<Vec<u8>>,
@@ -573,7 +574,7 @@ pub struct Gesendet {
 
 pub(crate) async fn gesendet(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Gesendet>, Error> {
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(i32, String, String, NaiveDate, Value, Option<Vec<u8>>, bool)> = sqlx::query_as(
+    let rows: Vec<(i32, String, Option<String>, NaiveDate, Value, Option<Vec<u8>>, bool)> = sqlx::query_as(
         "select u.version, u.weg, e.transferticket, e.uebermittelt_am, u.stand -> 'werte', e.protokoll_datei,
                 coalesce(u.stammdaten ->> 'besteuerungsart' = 'ist', false)
          from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id

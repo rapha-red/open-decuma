@@ -45,6 +45,7 @@
 
   let werte = $state<Record<string, string>>({})
   let ticket = $state('')
+  let nachweis = $state('')
   let am = $state('')
   let datei = $state<File | null>(null)
   let busy = $state(false)
@@ -66,7 +67,7 @@
         const v = werte[k.kennzahl!]?.trim()
         if (v) w[k.kennzahl!] = alsWert(v, euro(k))
       }
-      const r = await ausfuehren('filing.record_external', { meldung, transmitted_on: am, transferticket: ticket.trim(), werte: w, log: protokoll })
+      const r = await ausfuehren('filing.record_external', { meldung, transmitted_on: am, transferticket: ticket.trim(), evidence: nachweis.trim(), werte: w, log: protokoll })
       toast([t('extern.gespeichert'), ...(r.warnings ?? []).map((x) => x.text)].join(' '))
       go(`/steuern/${r.meldung ?? meldung}`)
     } catch (x) {
@@ -107,9 +108,12 @@
         {/if}
       </fieldset>
       <div class="paar">
-        <label class="field"><span>{t('hand.ticket')}</span><input class="mono" bind:value={ticket} autocomplete="off" required /></label>
+        <label class="field"><span>{t('hand.ticket')}</span><input class="mono" bind:value={ticket} autocomplete="off" required={!nachweis.trim()} /></label>
         <label class="field"><span>{t('extern.am')}</span><input type="date" bind:value={am} max={heute()} required /></label>
       </div>
+      {#if !ticket.trim()}
+        <label class="field"><span>{t('extern.nachweis')}</span><input bind:value={nachweis} autocomplete="off" /></label>
+      {/if}
       <div class="field">
         <span>{t('extern.protokoll')}</span>
         <div class="actions left">

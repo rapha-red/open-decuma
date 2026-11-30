@@ -1922,6 +1922,45 @@ fn verzicht_fall(k: &KFall) -> Result<Gedeckt, String> {
     Ok(Gedeckt::new())
 }
 
+/// What a person answered for an issuer (supply_date::IssuerAnswer), as the product applies it to a
+/// Beleg without a time of the supply: the day, or the overview of the use as its own Belege.
+fn issuer_answers(k: &mut KFall) -> Result<(), String> {
+    use decuma_buchhaltung::supply_date::IssuerAnswer as A;
+    let mut out = vec![];
+    for v in std::mem::take(&mut k.gegeben.vorgaenge) {
+        let a = match (v.guthaben_fuer.as_deref(), v.bestaetigt_je_aussteller.as_deref()) {
+            (Some(g), _) if g.starts_with("nur eigene sonstige Leistungen") => Some(A::PrepaidOwnServices),
+            (Some(g), _) if g.starts_with("auch Leistungen anderer Anbieter") => Some(A::PrepaidOther),
+            (None, Some("nicht vor dem Vormonat der Rechnung erbracht")) => Some(A::SuppliedInInvoiceMonth),
+            (Some("unbekannt") | None, None) => None,
+            x => return Err(nicht_abbildbar(&format!("an answer per issuer {x:?}"))),
+        };
+        match (a, v.rechnungsdatum) {
+            (Some(a), Some(b)) => match a.day(b, v.gutschrift) {
+                Some(d) => out.push(Vorgang {
+                    leistungsdatum: Some(d),
+                    ..v
+                }),
+                None => {
+                    for x in &v.verbrauch {
+                        let feld = |n: &str| x[n].as_str().unwrap_or_default().to_string();
+                        out.push(Vorgang {
+                            netto: feld("netto").parse().ok(),
+                            leistungsdatum: feld("bis").parse().ok(),
+                            rechnungsdatum: feld("bis").parse().ok(),
+                            zahlungen: vec![],
+                            ..v.clone()
+                        });
+                    }
+                }
+            },
+            _ => out.push(v),
+        }
+    }
+    k.gegeben.vorgaenge = out;
+    Ok(())
+}
+
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if k.gegeben.dokument.is_some() || k.gegeben.dokumente.is_some() {
         return Err(nicht_abbildbar(
@@ -2280,7 +2319,7 @@ pub fn alle(r: &Regeln) -> Ergebnis {
                     v.leistungsdatum = NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").ok();
                 }
             }
-            let mut res = fall(r, &k);
+            let mut res = issuer_answers(&mut k).and_then(|()| fall(r, &k));
             if !ids.insert(k.id.clone()) {
                 res = Err("duplicate id".into());
             }

@@ -1139,6 +1139,7 @@ export const S = {
   'extern.euro': { de: 'volle Euro', en: 'full euros' },
   'extern.cent': { de: 'mit Cent', en: 'with cents' },
   'extern.weitere': { de: 'weitere Kennzahlen', en: 'further Kennzahlen' },
+  'extern.nachweis': { de: 'Ohne Transferticket: was die Abgabe zeigt (Kopie der Anmeldung, Bericht der Beratung, Abrechnung des Finanzamts)', en: 'Without a Transferticket: what shows the filing (copy of the filing, adviser’s report, statement of the Finanzamt)' },
   'extern.am': { de: 'Abgegeben am', en: 'Handed in on' },
   'extern.protokoll': { de: 'Übertragungsprotokoll', en: 'Übertragungsprotokoll' },
   'extern.protokoll.waehlen': { de: 'Datei wählen', en: 'Choose a file' },

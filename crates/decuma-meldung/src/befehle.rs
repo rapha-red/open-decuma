@@ -147,7 +147,8 @@ pub struct Freigabe {
 pub struct Version {
     pub version: i32,
     pub weg: String,
-    pub transferticket: String,
+    /// Null: recorded as filed outside with another evidence.
+    pub transferticket: Option<String>,
     #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
     /// uebermittelt or berichtigt.
@@ -232,6 +233,9 @@ pub struct Meldung {
     /// Bankumsätze of the period whose effect is unknown; each needs a reason at the Freigabe.
     #[serde(rename = "open_bank_transactions", alias = "offene_bankumsaetze")]
     pub offene_bankumsaetze: Vec<OffenerBankumsatz>,
+    /// Invoices that are here while their supply ends after the period, unpaid by its end: paid in
+    /// the period after all (link the bank line), the paid part counts in it.
+    pub unpaid_sections: Vec<decuma_buchhaltung::zahlung::UnpaidSection>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
     #[serde(rename = "versions")]
@@ -853,7 +857,23 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         .last()
         .map(|g| abweichungen(def, &g.werte, &s.b.werte))
         .unwrap_or_default();
-    let hinweise = hinweise_von(s, &bank);
+    let mut hinweise = hinweise_von(s, &bank);
+    let unpaid_sections = if s.bereits_uebermittelt() {
+        vec![]
+    } else {
+        decuma_buchhaltung::zahlung::unpaid_sections(ctx, s.z.bis).await?
+    };
+    if !unpaid_sections.is_empty() {
+        let n = unpaid_sections.len();
+        hinweise.push(hinweis(
+            "unpaid_sections",
+            tx(
+                s.sp,
+                format!("{n} {} for a supply that ends after this period {} not recorded as paid. Paid in this period? Then link the bank line: the paid part counts in this period.", plural(n, "invoice", "invoices"), plural(n, "is", "are")),
+                format!("{n} {} über eine Leistung, die nach diesem Zeitraum endet, {} nicht als bezahlt erfasst. In diesem Zeitraum bezahlt? Dann ordne den Bankumsatz zu: Der gezahlte Teil zählt in diesem Zeitraum.", plural(n, "Rechnung", "Rechnungen"), plural(n, "ist", "sind")),
+            ),
+        ));
+    }
     let wege = wege(ctx)
         .into_iter()
         .filter(|w| w.meldungsarten().contains(&MELDUNGSART))
@@ -894,6 +914,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         naechster_schritt: naechster_schritt(s, &offen, &bank, lohn),
         offene_vorgaenge: offen,
         offene_bankumsaetze: bank,
+        unpaid_sections,
         freigabe,
         versionen,
         abweichungen: abw,
@@ -1149,7 +1170,7 @@ impl Command for Liste {
                 version: s.nummer,
                 betrag,
                 frist: s.frist.clone(),
-                transferticket: g.map(|g| g.transferticket.clone()),
+                transferticket: g.and_then(|g| g.transferticket.clone()),
                 uebermittelt_am: g.map(|g| g.uebermittelt_am),
                 aktion: naechster_schritt(&s, &offen, &bank, lohn),
                 hinweise: hinweise_von(&s, &bank),
@@ -1812,7 +1833,8 @@ fn verfallen() -> Error {
 }
 
 /// The layer above the port: the Freigabe check, the record of Transferticket and protocol and the
-/// change to übermittelt are the same for every way.
+/// change to übermittelt are the same for every way. `angenommen`: the Transferticket, empty for one
+/// recorded as filed outside without it (`grund` then names the evidence).
 #[allow(clippy::too_many_arguments)]
 async fn ergebnis_speichern(
     ctx: &mut Ctx,
@@ -1832,7 +1854,7 @@ async fn ergebnis_speichern(
     .bind(ctx.target.id())
     .bind(uebermittlung_id)
     .bind(if angenommen.is_some() { "angenommen" } else { "abgelehnt" })
-    .bind(angenommen)
+    .bind(angenommen.filter(|t| !t.is_empty()))
     .bind(grund)
     .bind(angenommen.map(|_| am))
     .bind(protokoll)
@@ -1844,7 +1866,7 @@ async fn ergebnis_speichern(
     ctx.emit(
         "transmission.result",
         serde_json::json!({ "meldung": s.meldung, "version": s.nummer, "uebermittlung_id": uebermittlung_id,
-            "ergebnis": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen }),
+            "ergebnis": if angenommen.is_some() { "angenommen" } else { "abgelehnt" }, "transferticket": angenommen.filter(|t| !t.is_empty()) }),
     );
     if angenommen.is_some() {
         let r = sqlx::query(
@@ -2062,7 +2084,13 @@ pub struct ExternPayload {
     pub meldung: String,
     #[serde(rename = "transmitted_on")]
     pub uebermittelt_am: NaiveDate,
+    /// The Transferticket; without it `evidence` is needed.
+    #[serde(default)]
     pub transferticket: String,
+    /// Without a Transferticket: what shows the filing and its values (the copy of the filing, the
+    /// adviser's report, a statement of the Finanzamt).
+    #[serde(default)]
+    pub evidence: String,
     /// Kennzahl to value as transmitted: full euros for a Bemessungsgrundlage, cents otherwise.
     pub werte: BTreeMap<String, String>,
     /// SHA-256 hex of the portal's protocol stored through POST /v1/files.
@@ -2085,17 +2113,20 @@ pub struct ExternErfassen;
 
 impl Command for ExternErfassen {
     const NAME: &'static str = "filing.record_external";
-    const DESCRIPTION: &'static str = "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket, the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.";
+    const DESCRIPTION: &'static str = "Records a Voranmeldung filed outside the product (extern abgegeben): date, Transferticket (or, without it, the evidence of the filing), the transmitted Kennzahlen and optionally the portal's protocol. The period is festgeschrieben; the values are a record and never used as computed values.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = ExternPayload;
     type Output = Extern;
     async fn handle(p: ExternPayload, ctx: &mut Ctx) -> Result<Extern, Error> {
         let ticket = p.transferticket.trim().to_string();
-        if ticket.is_empty() {
+        let evidence = p.evidence.trim().to_string();
+        if ticket.is_empty() && evidence.is_empty() {
             return Err(validation(
-                "the Transferticket is empty",
-                "Das Transferticket ist leer.",
-            ));
+                "give the Transferticket, or the evidence of the filing",
+                "Gib das Transferticket an oder den Nachweis der Abgabe.",
+            )
+            .next("Send transferticket, or evidence: the copy of the filing, the adviser's report or a statement of the Finanzamt.")
+            .next_de("Trag das Transferticket ein oder den Nachweis: die Kopie der Anmeldung, den Bericht der Beratung oder eine Abrechnung des Finanzamts."));
         }
         if p.uebermittelt_am > ctx.heute() {
             return Err(validation(
@@ -2195,7 +2226,8 @@ impl Command for ExternErfassen {
         });
         let h = crate::hash(&stand_ext);
         let id = uebermittlung_anlegen(ctx, &s, None, "extern", &stand_ext, &h, None).await?;
-        ergebnis_speichern(ctx, &s, id, Some(&ticket), None, None, datei, p.uebermittelt_am).await?;
+        let grund = (!evidence.is_empty()).then_some(evidence.as_str());
+        ergebnis_speichern(ctx, &s, id, Some(&ticket), grund, None, datei, p.uebermittelt_am).await?;
         let abw = abweichungen(def, &werte, &s.b.werte);
         if !abw.is_empty() {
             let kz = abw
@@ -2255,8 +2287,13 @@ pub struct Organkreis;
 
 impl Command for Organkreis {
     const NAME: &'static str = "organkreis.answer";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
+        "whether the business belongs to an Organkreis is a finding of fact and law about the whole company",
+        "ob das Unternehmen zu einem Organkreis gehört, ist eine Feststellung über die ganze Gesellschaft.",
+    ));
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
-    const DESCRIPTION: &'static str = "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.";
+    const DESCRIPTION: &'static str = "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company.";
     type Payload = OrgankreisPayload;
     type Output = OrgankreisAntwort;
     async fn handle(p: OrgankreisPayload, ctx: &mut Ctx) -> Result<OrgankreisAntwort, Error> {

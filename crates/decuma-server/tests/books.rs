@@ -1893,6 +1893,82 @@ async fn the_reader_knows_the_mandant_and_a_kleinunternehmer_gets_no_vorsteuer()
     i.ende().await;
 }
 
+/// The time of a supply whose tax the recipient owes, answered by a person, holds for the issuer's
+/// later Belege until revoked (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rechnung ohne
+/// Leistungszeitpunkt", Nummer 3); credit counts with the last day of its month, or is no supply.
+#[tokio::test]
+async fn a_person_answers_once_per_issuer_until_revoked() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("aussteller@example.com").await;
+    let deliver = async |nr: &str, issuer: &str| {
+        let f = json!({ "belegart": g("rechnung"), "aussteller": g(issuer), "belegdatum": g("2026-03-10"),
+            "rechnungsnummer": g(nr), "brutto": g("80.00"),
+            "zeilen": [{ "netto": g("80.00"), "brutto": g("80.00"), "kategorie": g("software_eu") }] });
+        let b = gelesen_mit(&i, &t, &m, nr, Some(f), json!({ "outcome": "filled" })).await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+        let open: Vec<Value> = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|q| q["kind"] == "reading_question")
+            .cloned()
+            .collect();
+        (
+            open,
+            d["belegdaten"]["felder"]["leistungsdatum"]["wert"].clone(),
+            v["proposal"].clone(),
+        )
+    };
+    let answer = async |q: &Value, code: &str, inputs: Value| {
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": code, "inputs": inputs }),
+        )
+        .await
+    };
+    let (q, _, _) = deliver("W-1", "Wolke Muster Ltd").await;
+    assert_eq!(q.len(), 1, "{q:?}");
+    answer(
+        &q[0],
+        "supplied_in_invoice_month",
+        json!({ "leistungsdatum": "2026-03-10" }),
+    )
+    .await;
+    let (q, day, _) = deliver("W-2", "Wolke Muster Ltd.").await;
+    assert!(q.is_empty() && day == "2026-03-10", "{q:?} {day}");
+    let l = i.q(&t, &m, "issuer_answer.list", json!({})).await;
+    assert_eq!(
+        (l["rows"].as_array().unwrap().len(), l["rows"][0]["answer"].as_str()),
+        (1, Some("supplied_in_invoice_month")),
+        "{l}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "issuer_answer.revoke",
+        json!({ "question_id": l["rows"][0]["question_id"] }),
+    )
+    .await;
+    let (q, day, _) = deliver("W-3", "Wolke Muster Ltd").await;
+    assert!(q.len() == 1 && day.is_null(), "{q:?} {day}");
+    // Credit: own services count with the month of the credit; any other use is no supply.
+    let (q, _, _) = deliver("G-1", "Guthaben Muster AG").await;
+    answer(&q[0], "prepaid_own_services", json!({ "credited_on": "2026-03-10" })).await;
+    let (q, day, _) = deliver("G-2", "Guthaben Muster AG").await;
+    assert!(q.is_empty() && day == "2026-03-31", "{q:?} {day}");
+    let (q, _, _) = deliver("P-1", "Plattform Muster AG").await;
+    answer(&q[0], "prepaid_other", json!({})).await;
+    let (q, day, proposal) = deliver("P-2", "Plattform Muster AG").await;
+    assert!(
+        q.is_empty() && day.is_null() && proposal.is_null(),
+        "{q:?} {day} {proposal}"
+    );
+    i.ende().await;
+}
+
 /// An invoice above the limit without a time of the supply (kb belegfunktion-und-aufbewahrung.md,
 /// "Tag der Leistung, wenn der Beleg keinen nennt", Regel 5; catalog re-eingang-025): one question
 /// with three choices, the day inside "deduct" with the Belegdatum as proposal and its note; the
@@ -2004,6 +2080,35 @@ async fn a_missing_supply_date_is_one_question_with_choices() {
         )
         .await;
     assert_eq!(a["state"], "erledigt_ohne_buchung", "{a}");
+    i.ende().await;
+}
+
+/// An own brand (mandant.set_brands) spares the question about the recipient of a
+/// small receipt (re-eingang-037).
+#[tokio::test]
+async fn an_own_brand_is_a_sign_of_the_mandant() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("marke@example.com").await;
+    i.ok(&t, &m, "mandant.set_brands", json!({ "brands": ["Musterwerk"] }))
+        .await;
+    for (nr, recipient, asked) in [("m1", "Musterwerk", 0), ("m2", "Erika Beispiel", 1)] {
+        let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
+        f["rechnungsnummer"] = g(nr);
+        f["empfaenger"] = g(recipient);
+        let b = gelesen_mit(
+            &i,
+            &t,
+            &m,
+            nr,
+            Some(f),
+            json!({ "outcome": "question", "kind": "other_recipient" }),
+        )
+        .await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let n = v["questions"].as_array().unwrap().iter();
+        let n = n.filter(|q| q["kind"] == "empfaenger_weicht_ab").count();
+        assert_eq!(n, asked, "{recipient}: {v}");
+    }
     i.ende().await;
 }
 

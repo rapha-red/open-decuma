@@ -479,6 +479,54 @@ pub(crate) async fn einer(ctx: &mut Ctx, id: Uuid) -> Result<OffenerPosten, Erro
         .ok_or_else(|| not_found("Offener Posten", "Diesen Offenen Posten"))
 }
 
+/// An incoming invoice that is here while its supply or section ends after a Voranmeldungszeitraum,
+/// with no payment recorded in or before it.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct UnpaidSection {
+    pub open_item_id: Uuid,
+    pub text: String,
+    pub invoice_number: Option<String>,
+    /// The invoice date.
+    pub date: NaiveDate,
+    /// The last day of the supply or section.
+    pub supply_to: Option<NaiveDate>,
+    pub remainder: Betrag,
+}
+
+/// Their list at the end of a Voranmeldungszeitraum: a payment in it would move the tax of the paid
+/// part into it (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und
+/// offener Posten"; § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG).
+pub async fn unpaid_sections(ctx: &mut Ctx, bis: NaiveDate) -> Result<Vec<UnpaidSection>, Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct b.id from buchung b join buchungszeile l on l.buchung_id = b.id
+         where b.datum <= $1 and l.meldedatum > $1 and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id)",
+    )
+    .bind(bis)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut out = vec![];
+    for id in ids {
+        out.extend(
+            alle(ctx, bis, Some(id))
+                .await?
+                .into_iter()
+                .filter(|p| p.art == Art::Verbindlichkeit && p.rest > Betrag::ZERO)
+                .filter(|p| p.leistungsdatum.is_some_and(|l| l > bis))
+                .map(|p| UnpaidSection {
+                    open_item_id: p.posten_id,
+                    text: p.text,
+                    invoice_number: p.rechnungsnummer,
+                    date: p.datum,
+                    supply_to: p.leistungsdatum,
+                    remainder: p.rest,
+                }),
+        );
+    }
+    out.sort_by_key(|x| (x.date, x.open_item_id));
+    Ok(out)
+}
+
 /// The role of the Konto of "privat ausgelegt", as the capture of Books 1 books it: the Gesellschafter
 /// of a Kapitalgesellschaft is owed the refund, the Einzelunternehmer makes a Privateinlage (kb
 /// buchfuehrung/zahlungsstand-eines-belegs.md). eG and eingetragener Verein: refused, no rule here.

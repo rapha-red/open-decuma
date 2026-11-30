@@ -183,3 +183,45 @@ quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR
 norm = "§ 4 Abs. 3 Satz 1, § 11 Abs. 2 Satz 1 EStG; Anleitung zur Anlage EÜR 2026, Zeile 58"
 gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-09-01", beschreibung = "Eingangsrechnung Arbeitsmittel, 2 Prozent Skonto binnen zehn Tagen", netto = "1000.00", vorsteuer = "190.00" }, { nr = 2, datum = "2026-09-08", beschreibung = "Zahlung vom Bankkonto, Skonto 23,80 abgezogen, Posten ausgeglichen", betrag = "1166.20" }] }
 erwartet = { jahr_2026 = { zeile_52 = "980.00", zeile_58 = "186.20", zeile_76 = "1166.20" } }
+
+[[fall]]
+id = "ja-euer-027"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Minderung des Preises eines Anlageguts)"
+norm = "§ 255 Abs. 1 Satz 3 HGB; § 7 Abs. 2 Satz 2 EStG; R 7.3 Abs. 4 Satz 2 und R 7.4 Abs. 9 Satz 3 EStR (entsprechend); Anleitung zur Anlage AVEÜR 2026 (negativer Zugangsbetrag)"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-01-12", beschreibung = "Anlagegut A geliefert und bezahlt, Nutzungsdauer 5 Jahre, lineare AfA", netto = "6000.00", vorsteuer = "1140.00" }, { nr = 2, datum = "2027-03-10", beschreibung = "Nachlass zu A, Rückzahlung am selben Tag", netto = "600.00", vorsteuer = "114.00" }, { nr = 3, datum = "2026-07-06", beschreibung = "Anlagegut B geliefert und bezahlt, Nutzungsdauer 3 Jahre, lineare AfA", netto = "5400.00", vorsteuer = "1026.00" }, { nr = 4, datum = "2027-05-11", beschreibung = "Nachlass zu B, Rückzahlung am selben Tag", netto = "500.00", vorsteuer = "95.00" }, { nr = 5, datum = "2026-02-09", beschreibung = "Anlagegut C geliefert und bezahlt, einjährige Nutzungsdauer, 2026 voll abgeschrieben", netto = "1200.00", vorsteuer = "228.00" }, { nr = 6, datum = "2027-04-13", beschreibung = "Nachlass zu C, Rückzahlung am selben Tag", netto = "100.00", vorsteuer = "19.00" }, { nr = 7, datum = "2026-01-19", beschreibung = "Bewegliches Anlagegut D geliefert und bezahlt, Nutzungsdauer 10 Jahre, AfA in fallenden Jahresbeträgen 30 Prozent", netto = "10000.00", vorsteuer = "1900.00" }, { nr = 8, datum = "2027-06-15", beschreibung = "Nachlass zu D, Rückzahlung am selben Tag", netto = "1000.00", vorsteuer = "190.00" }] }
+erwartet = { gut_a = { afa_2026 = "1200.00", zugang_2027 = "-600.00", afa_2027 = "1050.00", afa_2028 = "1050.00", buchwert_ende_2027 = "3150.00" }, gut_b = { afa_2026 = "900.00", zugang_2027 = "-500.00", afa_2027 = "1600.00", afa_2028 = "1600.00", afa_2029 = "800.00", buchwert_ende_2029 = "0.00" }, gut_c = { afa_2026 = "1200.00", zugang_2027 = "0.00", gewinnerhoehung_2027 = "100.00" }, gut_d = { afa_2026 = "3000.00", zugang_2027 = "-1000.00", afa_2027 = "1800.00", buchwert_ende_2027 = "4200.00" } }
+
+[[fall]]
+id = "ja-euer-028"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Minderung über dem Buchwert, geringwertiges Wirtschaftsgut)"
+norm = "§ 6 Abs. 2 Satz 1 EStG; R 6.13 Abs. 4 Satz 1 EStR (Spiegelbild)"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-11-09", beschreibung = "Geringwertiges Wirtschaftsgut geliefert und bezahlt, Sofortabzug", netto = "800.00", vorsteuer = "152.00" }, { nr = 2, datum = "2027-02-09", beschreibung = "Rechnungskorrektur und Rückzahlung am selben Tag", netto = "80.00", vorsteuer = "15.20" }] }
+erwartet = { jahr_2026 = { zeile_37 = "800.00", zeile_58 = "152.00" }, jahr_2027 = { wirkung_auf_den_gewinn = "95.20", davon_steuer = "15.20" } }
+
+[[fall]]
+id = "ja-euer-029"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Bankentgelt, Kursdifferenz)"
+norm = "§ 4 Abs. 4, § 11 EStG; § 16 Abs. 6 Satz 1 UStG"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-10-06", beschreibung = "Ausgangsrechnung 1.000,00 und 190,00, Kunde zahlt voll, die Bank behält ihr ausgewiesenes Entgelt ein", gutschrift = "1185.50", entgelt_der_bank = "4.50" }, { nr = 2, datum = "2026-11-12", beschreibung = "Rechnung eines ausländischen Anbieters (§ 13b UStG) über 100,00 USD, Leistung Oktober 2026, gebucht mit 89,27", belastung = "91.50" }, { nr = 3, datum = "2026-11-16", beschreibung = "Eingangsrechnung über 1.000,00 CHF und 190,00 CHF deutsche Steuer, Leistung Oktober 2026, gebucht mit 1.077,35 und 204,70", belastung = "1290.00" }] }
+erwartet = { vorgang_1 = { zeile_15 = "1000.00", zeile_17 = "190.00", bankentgelt = "4.50" }, vorgang_2 = { ausgabe = "91.50", kursdifferenz_eigene_zeile = "0.00" }, vorgang_3 = { zeile_58 = "204.70", ausgabe = "1085.30", kursdifferenz_eigene_zeile = "0.00" } }
+
+[[fall]]
+id = "ja-euer-030"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Vorschüsse, Anzahlungen)"
+norm = "§ 11 Abs. 1 Satz 1 und Abs. 2 Satz 1, § 4 Abs. 3 Satz 3 EStG; R 4.5 Abs. 2 Satz 2 EStR"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-12-15", beschreibung = "Anzahlung des Kunden auf Anzahlungsrechnung vereinnahmt", netto = "500.00", steuer = "95.00" }, { nr = 2, datum = "2027-03-10", beschreibung = "Rest der Schlussrechnung vom Februar 2027 (2.000,00 und 380,00) vereinnahmt", betrag = "1785.00" }, { nr = 3, datum = "2026-12-16", beschreibung = "Eigene Anzahlung auf Arbeitsmittel mit Anzahlungsrechnung gezahlt", netto = "200.00", vorsteuer = "38.00" }, { nr = 4, datum = "2026-12-17", beschreibung = "Eigene Anzahlung auf ein abnutzbares Anlagegut mit Anzahlungsrechnung gezahlt, Lieferung Januar 2027", netto = "3000.00", vorsteuer = "570.00" }] }
+erwartet = { jahr_2026 = { zeile_15 = "500.00", zeile_17 = "95.00", zeile_52 = "200.00", zeile_58 = "608.00", afa = "0.00" }, jahr_2027 = { zeile_15 = "1500.00", zeile_17 = "285.00" } }
+
+[[fall]]
+id = "ja-euer-031"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (übernommenes Journal)"
+norm = "§ 11 Abs. 1 Satz 1 und Abs. 2 Satz 1 EStG; H 11 „Aufrechnung“ EStH 2025"
+gegeben = { zeilen = [{ nr = 1, soll = "Kreditor", haben = "Bank" }, { nr = 2, soll = "Kreditor", haben = "Aufwand" }, { nr = 3, soll = "Erlösschmälerung", haben = "Debitor" }, { nr = 4, soll = "Forderungsverlust", haben = "Debitor" }, { nr = 5, soll = "Kreditor", haben = "Umsatzerlös" }, { nr = 6, soll = "Kreditor", haben = "Debitor" }, { nr = 7, soll = "Kreditor", haben = "Bestandskonto Anlagevermögen" }, { nr = 8, soll = "Kreditor", haben = "Rückstellung" }] }
+erwartet = { art = [{ nr = 1, art = "Zahlung" }, { nr = 2, art = "Minderung" }, { nr = 3, art = "Minderung" }, { nr = 4, art = "Minderung" }, { nr = 5, art = "Aufrechnung" }, { nr = 6, art = "Aufrechnung" }, { nr = 7, art = "Minderung der Anschaffungskosten" }, { nr = 8, art = "Rückfrage" }] }
+
+[[fall]]
+id = "ja-euer-032"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Rechnung mit mehreren Steuersätzen)"
+norm = "§ 11 Abs. 2 Satz 1 EStG; H 11 „Aufrechnung“ EStH 2025 (Aufteilung: Festlegung des Produkts)"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-11-03", beschreibung = "Eingangsrechnung 1.000,00 zu 19 Prozent und 1.000,00 zu 7 Prozent", betrag = "2260.00" }, { nr = 2, datum = "2026-11-17", beschreibung = "Teilzahlung ohne Bestimmung", betrag = "1130.00" }, { nr = 3, datum = "2027-01-12", beschreibung = "Korrektur: die Zeile zu 7 Prozent entfällt ganz", betrag = "1070.00" }, { nr = 4, datum = "2027-01-26", beschreibung = "Zahlung des Rests", betrag = "60.00" }] }
+erwartet = { jahr_2026 = { netto_19 = "500.00", vorsteuer_19 = "95.00", netto_7 = "500.00", vorsteuer_7 = "35.00" }, jahr_2027 = { netto_19 = "500.00", vorsteuer_19 = "95.00", netto_7 = "-500.00", vorsteuer_7 = "-35.00", wirkung_auf_den_gewinn = "-60.00" } }

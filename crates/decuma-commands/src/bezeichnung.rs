@@ -850,6 +850,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("rule.roll_back", "Regel taken back", "Regel zurückgenommen"),
     ("question.answer", "Rückfrage answered", "Rückfrage beantwortet"),
+    (
+        "issuer_answer.revoke",
+        "Answer for an issuer revoked",
+        "Antwort zu einem Aussteller zurückgenommen",
+    ),
     ("question.withdraw", "Rückfrage withdrawn", "Rückfrage zurückgezogen"),
     (
         "recurring_invoice.update",

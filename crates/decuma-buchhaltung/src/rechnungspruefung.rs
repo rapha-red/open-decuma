@@ -692,6 +692,14 @@ fn one_slip(a: &str, b: &str) -> bool {
     }
 }
 
+/// Only a person "z. Hd." beside the own number (re-eingang-038): a contact, the company unnamed.
+fn to_the_attention(name: &str) -> bool {
+    let n: String = name.to_lowercase().split_whitespace().collect();
+    ["z.hd.", "z.h.", "zhd.", "zuhänden", "attn"]
+        .iter()
+        .any(|p| n.starts_with(p))
+}
+
 /// The recipient of an incoming invoice, name and number together (same kb section, table "USt-IdNr.
 /// des Empfängers auf der Rechnung"; catalog re-eingang-035).
 pub fn recipient_finding(
@@ -715,7 +723,7 @@ pub fn recipient_finding(
     }
     if own.named(name) {
         EmpfaengerBefund::OwnNumber
-    } else if own.person(name) {
+    } else if own.person(name) || to_the_attention(name) {
         EmpfaengerBefund::OwnNumberOtherPerson
     } else {
         EmpfaengerBefund::AndererEmpfaenger

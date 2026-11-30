@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use decuma_core::{Clock, SettableClock, Uuid};
 use decuma_regelwerk::Datei;
@@ -26,6 +26,35 @@ pub struct Opened {
     pub app: App,
     /// The variables of the seed (empty without one).
     pub vars: BTreeMap<String, String>,
+}
+
+static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+
+struct Buf(Arc<Mutex<Vec<u8>>>);
+impl std::io::Write for Buf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The log of this process at TRACE: one subscriber and one buffer for every test file, since a
+/// process takes only one (tests run in one process with `cargo test`).
+pub fn server_log() -> Arc<Mutex<Vec<u8>>> {
+    LOG.get_or_init(|| {
+        let buf = Arc::new(Mutex::new(Vec::new()));
+        let b = buf.clone();
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || Buf(b.clone()))
+            .try_init()
+            .ok();
+        buf
+    })
+    .clone()
 }
 
 pub fn admin_url() -> String {

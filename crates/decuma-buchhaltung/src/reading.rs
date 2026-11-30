@@ -5,13 +5,14 @@
 //! the person (ADR 0039): no Regel acts on it and nothing is booked without the person.
 
 use chrono::NaiveDate;
-use decuma_commands::{Ctx, Error, Sprache};
+use decuma_commands::{Command, Ctx, Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 pub use decuma_ports::{FlagCode, NotABelegKind, QuestionKind, ReadingFlag, ReadingOutcome, ReadingQuestion};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::eingang::{Belegart, Felder, Zustand};
+use crate::eingang::{Belegart, Feld, Felder, Zustand};
+use crate::supply_date::IssuerAnswer;
 
 /// The Rückfrage a reading question opens.
 pub const QUESTION: &str = "reading_question";
@@ -1982,7 +1983,7 @@ pub(crate) async fn open_question(
 /// ustva-rc-ohne-zeitpunkt-001, -003): an open fact, no defect of the invoice, so nobody waits for a
 /// correction. Each answer is a day, the proposal holds only once confirmed; a payment before that
 /// day then moves the paid part into its period by the Abgleich.
-// ponytail: asked per Beleg; the answer remembered per issuer comes with the rules of P3.
+/// A person's answer of [`IssuerAnswer`] holds for the issuer's later Belege (`issuer_answer`).
 pub fn recipient_owed_day_choices(belegdatum: Option<NaiveDate>) -> Vec<Choice> {
     let day = |proposal: Option<NaiveDate>| {
         vec![ChoiceInput {
@@ -2005,8 +2006,201 @@ pub fn recipient_owed_day_choices(belegdatum: Option<NaiveDate>) -> Vec<Choice> 
             "Ein abgelaufener, laufender oder künftiger Zeitraum: sein letzter Tag",
             day(None),
         ),
+        choice(
+            "paid_in_advance",
+            "Paid in advance, no period agreed: the day of the payment",
+            "Im Voraus gezahlt, kein Zeitraum vereinbart: der Tag der Zahlung",
+            day(None),
+        ),
         choice("one_day", "Supplied on one day", "An einem Tag erbracht", day(None)),
+        choice(
+            IssuerAnswer::PrepaidOwnServices.code(),
+            "Credit, usable only for this issuer's own services at one tax rate and not refundable at any time: the day it was credited",
+            "Guthaben, nur für eigene Leistungen dieses Ausstellers zu einem Steuersatz und nicht jederzeit zurückzahlbar: der Tag der Gutschrift",
+            vec![ChoiceInput {
+                field: CREDITED_ON.into(),
+                input: ChoiceInputKind::Date,
+                proposal: belegdatum.map(|d| d.to_string()),
+                options: vec![],
+            }],
+        ),
+        choice(
+            IssuerAnswer::PrepaidOther.code(),
+            "Credit, also usable for other providers, tax rates or goods, or refundable at any time",
+            "Guthaben, auch für andere Anbieter, Steuersätze oder Waren verwendbar oder jederzeit zurückzahlbar",
+            vec![],
+        ),
     ]
+}
+
+/// The mark of that question among the reading questions.
+const RECIPIENT_OWED: &str = "recipient_owed";
+/// The input of [`IssuerAnswer::PrepaidOwnServices`]: the day the credit was credited.
+const CREDITED_ON: &str = "credited_on";
+/// The mark in the bezug of an answered question: a person's answer held for the issuer, with the
+/// issuer it holds for. Revoking sets `revoked_at`.
+pub(crate) const ISSUER: &str = "issuer";
+
+/// The issuer an answer is remembered for: its USt-IdNr., else its name.
+pub(crate) fn issuer_key(f: &Felder) -> Option<String> {
+    let plain = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    [&f.issuer_ust_idnr, &f.aussteller]
+        .into_iter()
+        .flatten()
+        .map(|x| plain(&x.wert))
+        .find(|k| !k.is_empty())
+}
+
+/// The answer a person gave for the issuer, where every standing answer for it is the same: an
+/// issuer of subscriptions and of credit is asked each time.
+async fn issuer_answer(ctx: &mut Ctx, f: &Felder) -> Result<Option<IssuerAnswer>, Error> {
+    let Some(key) = issuer_key(f) else { return Ok(None) };
+    let codes: Vec<String> = sqlx::query_scalar(
+        "select distinct antwort from rueckfrage where art = $1 and zustand = 'beantwortet'
+         and bezug->>'issuer' = $2 and bezug->>'revoked_at' is null",
+    )
+    .bind(QUESTION)
+    .bind(key)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(match codes.as_slice() {
+        [c] => IssuerAnswer::of(c),
+        _ => None,
+    })
+}
+
+/// Applies the issuer's answer to a reading without a time of the supply whose tax the recipient
+/// owes: the day it gives, or the hold of credit that is no supply itself.
+pub(crate) async fn apply_issuer_answer(ctx: &mut Ctx, f: &mut Felder) -> Result<Option<IssuerAnswer>, Error> {
+    let Some(belegdatum) = f.belegdatum.clone() else {
+        return Ok(None);
+    };
+    let Some(a) = issuer_answer(ctx, f).await? else {
+        return Ok(None);
+    };
+    if let Some(wert) = a.day(belegdatum.wert, None) {
+        f.leistungsdatum = Some(Feld {
+            wert,
+            zustand: belegdatum.zustand,
+        });
+        ctx.warn(
+            "supply_day_by_issuer_answer",
+            &format!("No time of the supply was found on the pages; the answer given for this issuer applies ({wert}). issuer_answer.list shows it, issuer_answer.revoke ends it."),
+            &format!("Auf den Seiten wurde kein Leistungszeitpunkt gefunden; es gilt die Antwort zu diesem Aussteller ({}). Du kannst sie jederzeit zurücknehmen.", crate::DE.tag(wert)),
+        );
+    } else {
+        prepaid_other_hint(ctx);
+    }
+    Ok(Some(a))
+}
+
+/// Credit that is no supply itself: what comes instead.
+fn prepaid_other_hint(ctx: &mut Ctx) {
+    ctx.warn(
+        "prepaid_credit_no_supply",
+        "Buying this credit is no supply: nothing is declared for it. Deliver the overview of the use of each period as a Beleg; the tax arises with the use.",
+        "Der Kauf dieses Guthabens ist keine Leistung: Dafür wird nichts angemeldet. Reich die Verbrauchsübersicht je Zeitraum als Beleg ein; die Steuer entsteht mit dem Verbrauch.",
+    );
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IssuerAnswerId {
+    pub question_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "IssuerAnswer")]
+pub struct IssuerAnswerRow {
+    /// The question it was given to: the id to revoke it by.
+    pub question_id: Uuid,
+    pub case_id: Uuid,
+    /// The issuer as the Beleg names it.
+    pub issuer: Option<String>,
+    pub answer: String,
+    pub answered_at: chrono::DateTime<chrono::Utc>,
+    pub revoked_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct IssuerAnswers {
+    pub rows: Vec<IssuerAnswerRow>,
+}
+
+pub struct IssuerAnswerList;
+
+impl Command for IssuerAnswerList {
+    const NAME: &'static str = "issuer_answer.list";
+    const DESCRIPTION: &'static str = "The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included.";
+    const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
+    type Payload = crate::eingang::Leer;
+    type Output = IssuerAnswers;
+    async fn handle(_: crate::eingang::Leer, ctx: &mut Ctx) -> Result<IssuerAnswers, Error> {
+        type Row = (
+            Uuid,
+            Uuid,
+            Option<String>,
+            String,
+            chrono::DateTime<chrono::Utc>,
+            Option<chrono::DateTime<chrono::Utc>>,
+        );
+        let rows: Vec<Row> = sqlx::query_as(
+            "select id, vorgang_id, bezug->>'issuer_name', antwort, beantwortet_am, (bezug->>'revoked_at')::timestamptz
+             from rueckfrage where art = $1 and zustand = 'beantwortet' and bezug ? 'issuer'
+             order by beantwortet_am desc, id",
+        )
+        .bind(QUESTION)
+        .fetch_all(ctx.db())
+        .await?;
+        Ok(IssuerAnswers {
+            rows: rows
+                .into_iter()
+                .map(|r| IssuerAnswerRow {
+                    question_id: r.0,
+                    case_id: r.1,
+                    issuer: r.2,
+                    answer: r.3,
+                    answered_at: r.4,
+                    revoked_at: r.5,
+                })
+                .collect(),
+        })
+    }
+}
+
+pub struct IssuerAnswerRevoke;
+
+impl Command for IssuerAnswerRevoke {
+    const NAME: &'static str = "issuer_answer.revoke";
+    const DESCRIPTION: &'static str = "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays.";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
+    const ANHALTEN: bool = true;
+    type Payload = IssuerAnswerId;
+    type Output = IssuerAnswerId;
+    async fn handle(p: IssuerAnswerId, ctx: &mut Ctx) -> Result<IssuerAnswerId, Error> {
+        let n = sqlx::query(
+            "update rueckfrage set bezug = bezug || jsonb_build_object('revoked_at', coalesce(bezug->>'revoked_at', $3))
+             where id = $1 and art = $2 and zustand = 'beantwortet' and bezug ? 'issuer'",
+        )
+        .bind(p.question_id)
+        .bind(QUESTION)
+        .bind(ctx.now.to_rfc3339())
+        .execute(ctx.db())
+        .await?
+        .rows_affected();
+        if n == 0 {
+            return Err(
+                crate::not_found("answer for an issuer", "Diese Antwort zu einem Aussteller")
+                    .next("issuer_answer.list shows the answers that apply."),
+            );
+        }
+        Ok(p)
+    }
 }
 
 /// Whether the recipient may owe the tax of a Beleg: no German tax shown and an issuer abroad, or a
@@ -2047,6 +2241,7 @@ pub(crate) async fn ask_recipient_owed_day(ctx: &mut Ctx, vorgang: Uuid, beleg: 
         json!("Auf den Seiten wurde kein Leistungszeitpunkt gefunden. Wann wurde die Leistung erbracht?");
     bezug["beleg_id"] = json!(beleg);
     bezug["question_kind"] = json!(QuestionKind::MissingSupplyDate);
+    bezug[RECIPIENT_OWED] = json!(true);
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
     Ok(())
 }
@@ -2191,8 +2386,18 @@ pub(crate) async fn answer(
         Some(field) => set_field(&alt, field, antwort.trim())?,
         None => alt,
     };
-    for (field, value) in inputs {
+    for (field, value) in inputs.iter().filter(|(f, _)| *f != CREDITED_ON) {
         felder = set_field(&felder, field, value.trim())?;
+    }
+    let issuer_answer = IssuerAnswer::of(antwort).filter(|_| bezug[RECIPIENT_OWED] == json!(true));
+    let credited: Option<NaiveDate> = inputs.get(CREDITED_ON).and_then(|d| d.trim().parse().ok());
+    if let (Some(a), Some(b)) = (issuer_answer, felder.belegdatum.clone())
+        && a != IssuerAnswer::SuppliedInInvoiceMonth
+    {
+        felder.leistungsdatum = a.day(b.wert, credited).map(|wert| Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        });
     }
     sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
         .bind(rueckfrage)
@@ -2200,7 +2405,32 @@ pub(crate) async fn answer(
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
-    let (gesperrt, kein_vorschlag) = apply(ctx, &mut felder).await?;
+    // A person's answer holds for the issuer's later Belege; a program's for this Beleg only. The
+    // invoice month and credit of the invoice's month are what a later Beleg can repeat.
+    let repeats = match (felder.belegdatum.as_ref(), issuer_answer) {
+        (_, Some(IssuerAnswer::PrepaidOther)) => true,
+        (Some(b), Some(a)) => {
+            let month = |d: NaiveDate| d.format("%Y-%m").to_string();
+            let day = credited.or(felder.leistungsdatum.as_ref().map(|d| d.wert));
+            a.day(b.wert, None).is_some() && day.map(month) == Some(month(b.wert))
+        }
+        _ => false,
+    };
+    if repeats
+        && by_person(ctx)
+        && let Some(key) = issuer_key(&felder)
+    {
+        sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
+            .bind(rueckfrage)
+            .bind(json!({ ISSUER: key, "issuer_name": felder.aussteller.as_ref().map(|a| &a.wert) }))
+            .execute(ctx.db())
+            .await?;
+    }
+    let (gesperrt, mut kein_vorschlag) = apply(ctx, &mut felder).await?;
+    if issuer_answer == Some(IssuerAnswer::PrepaidOther) {
+        kein_vorschlag = true;
+        prepaid_other_hint(ctx);
+    }
     let begruendung = ctx.begruendung().map(str::to_owned);
     crate::eingang::belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?;
     let flags = stored_flags(ctx, beleg).await?;
@@ -2239,7 +2469,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::eingang::{Feld, ZeileFelder};
+    use crate::eingang::ZeileFelder;
 
     fn b(s: &str) -> Betrag {
         s.parse().unwrap()

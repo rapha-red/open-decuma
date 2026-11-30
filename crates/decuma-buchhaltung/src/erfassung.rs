@@ -782,6 +782,10 @@ pub struct Erfassung {
     /// payment's or the supply's); asked when absent.
     #[serde(default)]
     pub prepaid_period: Option<PrepaidPeriod>,
+    /// A bank line without a Beleg whose service was not over when it was paid: the payment of the
+    /// Belegdatum decides the period of tax the recipient owes (bank_transaction.clarify).
+    #[serde(skip)]
+    pub paid_in_advance: bool,
     /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
     /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
     /// berichtigte Rechnung" until incoming_invoice.receive_amendment.
@@ -1306,11 +1310,13 @@ pub(crate) async fn erfassen(
         // eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten").
         let paid_before = empfaenger
             && regel.anzahlung_bei_zahlung
-            && matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt | Bezahlt::Card))
-            && supply.is_some_and(|l| belegdatum < l);
+            && (e.paid_in_advance
+                || matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt | Bezahlt::Card))
+                    && supply.is_some_and(|l| belegdatum < l));
         if empfaenger
             && regel.anzahlung_bei_zahlung
             && e.bezahlt == Some(Bezahlt::Bank)
+            && !paid_before
             && supply.is_some_and(|l| belegdatum < l && DE.monat(belegdatum) != DE.monat(l))
         {
             return Err(validation(
@@ -1445,6 +1451,9 @@ pub(crate) async fn erfassen(
                         _ if paid_before => l.min(belegdatum),
                         _ => l,
                     }),
+                    // The payment before the supply decides also without an invoice (§ 13b Abs. 4
+                    // Satz 2 UStG), not the month after it.
+                    rechnung: if paid_before { Some(belegdatum) } else { tage.rechnung },
                     ..tage
                 },
             },
@@ -2526,6 +2535,11 @@ async fn abweichung_vom_gelesenen(ctx: &mut Ctx, beleg: Uuid, f: &Felder, brutto
     .await?;
     let Some(g) = gelesen else { return Ok(()) };
     let g: Felder = serde_json::from_value(g).map_err(internal)?;
+    // Read in a foreign currency and captured in another one: converted amounts differ by nature.
+    let currency = |f: &Felder| f.waehrung.as_ref().map_or("EUR".into(), |w| w.wert.clone());
+    if currency(&g) != currency(f) {
+        return Ok(());
+    }
     let mut paare: Vec<(String, String, Betrag, Betrag)> = vec![];
     if let Some(gb) = &g.brutto {
         paare.push((

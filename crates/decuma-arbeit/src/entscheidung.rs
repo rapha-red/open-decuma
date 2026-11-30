@@ -58,6 +58,7 @@ impl Entscheider {
         let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
         let umsaetze: Vec<Uuid> = sqlx::query_scalar(
             "select bv.umsatz_id from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
+             join bankumsatz u on u.id = bv.umsatz_id and u.betrag < 0
              where r.art = 'bankumsatz_ohne_beleg' and r.zustand = 'offen' and r.bezug->>'entschieden' is null
              order by r.erstellt_am, bv.umsatz_id",
         )

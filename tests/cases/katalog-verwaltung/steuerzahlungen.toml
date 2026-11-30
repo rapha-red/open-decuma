@@ -155,3 +155,10 @@ quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „
 norm = "§ 36 Abs. 4 Satz 1 EStG; § 31 Abs. 1 KStG; § 122 Abs. 2 Nr. 1 AO; § 108 Abs. 3 AO; § 188 Abs. 2 BGB"
 gegeben = { mandant = { art = "GmbH" }, vorlauf_tage = 7, eingaben = [{ nr = 1, zahlung = "Körperschaftsteuer 2026, Abschlusszahlung laut Bescheid", betrag = "1200.00", bescheid_datum = "2027-07-12", faellig_laut_bescheid = "2027-08-18" }, { nr = 2, zahlung = "Körperschaftsteuer 2026, Abschlusszahlung laut Bescheid", betrag = "1200.00", bescheid_datum = "2027-07-12", faellig_laut_bescheid = "nicht erfasst" }] }
 erwartet = { ergebnisse = [{ nr = 1, frist = "2027-08-18", erinnerung_am = "2027-08-11", grundlage = "Fälligkeitstag laut Bescheid" }, { nr = 2, frist = "2027-08-16", erinnerung_am = "2027-08-09", grundlage = "ein Monat nach der Bekanntgabe am 2027-07-16" }] }
+
+[[fall]]
+id = "vw-zahl-023"
+quelle_kb = "kb/verwaltung/steuerzahlungen-und-vorauszahlungen.md, Abschnitt „Erstattung oder Zahlung zu einer außerhalb des Programms abgegebenen Anmeldung“"
+norm = "§ 168 AO; § 218 Abs. 1 Satz 2 AO; § 147 Abs. 1 Nr. 5 AO"
+gegeben = { mandant = { art = "GmbH", kontenrahmen = "SKR04" }, eingaben = [{ nr = 1, gutschrift = "250.00", zweck = "UMS.ST 04/2026 ERSTATT.", anfangsbestand_forderung = "250.00", vorgaenge_gebucht = false }, { nr = 2, gutschrift = "250.00", zweck = "UMS.ST 04/2026 ERSTATT.", anfangsbestand_forderung = "0.00", vorgaenge_gebucht = true }, { nr = 3, gutschrift = "250.00", zweck = "UMS.ST 12/2025 ERSTATT.", anfangsbestand_forderung = "0.00", vorgaenge_gebucht = false }] }
+erwartet = { ergebnisse = [{ nr = 1, haben = "Forderung Umsatzsteuer (Anfangsbestand)", betrag = "250.00", rueckfrage = false, transferticket_noetig = false }, { nr = 2, haben = "3820", betrag = "250.00", rueckfrage = false, transferticket_noetig = false }, { nr = 3, haben = "3820", betrag = "250.00", rueckfrage = true, transferticket_noetig = false }], neue_uebermittlung_des_zeitraums = "Warnung: wäre eine berichtigte Voranmeldung" }

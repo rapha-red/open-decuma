@@ -3527,6 +3527,112 @@ async fn payout_of_a_payment_provider() {
     i.ende().await;
 }
 
+/// Tax the recipient owes and the payment (kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
+/// "Abschnitt, Zahlung und offener Posten"; § 13b Abs. 4 Satz 2 UStG): a bank line without a Beleg is
+/// asked whether it was paid in advance, the payment then decides the period; an invoice of a section
+/// ending after the period is listed on its Voranmeldung until it is paid.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_before_the_supply_decides_the_period_and_an_unpaid_section_is_listed() {
+    let i = start("2026-04-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("voraus@example.org", "juristische_person", "soll", false)
+        .await;
+    let konto = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[
+                ("2026-03-28", "-100.00", "Wolke Muster Inc", "Abo"),
+                ("2026-03-29", "-30.00", "Server Muster Inc", "Server"),
+            ],
+        )
+        .await;
+    let eb = json!({ "rationale": "Keine Rechnung erhältlich", "empfaenger": "Wolke Muster Inc", "zweck": "Abo" });
+    let mut p = json!({ "bank_transaction_id": u[0], "answer": "kein_beleg", "category": "software_drittland", "eigenbeleg": eb });
+    let (s, e) = i.cmd(&t, &m, "bank_transaction.clarify", p.clone()).await;
+    assert_eq!(
+        (s, &e["retry_payload"]),
+        (422, &json!({ "paid_in_advance": true })),
+        "{e}"
+    );
+    p["paid_in_advance"] = json!(true);
+    i.ok(&t, &m, "bank_transaction.clarify", p.clone()).await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "84").await["exakt"]), b("100.00"));
+    // Supplied before the payment and never invoiced: the month after the supply.
+    p = json!({ "bank_transaction_id": u[1], "answer": "kein_beleg", "category": "software_drittland", "eigenbeleg": eb, "supply_to": "2026-03-29" });
+    i.ok(&t, &m, "bank_transaction.clarify", p).await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "84").await["exakt"]), b("100.00"));
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "84").await["exakt"]), b("30.00"));
+    // The section of an EU provider ends in April, the invoice is of March.
+    let bel = i.beleg(&t, &m, "EU-1").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+        "belegart": "rechnung", "issuer": "Anbieter Muster Ltd", "belegdatum": "2026-03-15", "rechnungsnummer": "EU-1",
+        "supply_from": "2026-03-15", "supply_to": "2026-04-14",
+        "rows": [{ "category": "software_eu", "netto": "60.00" }] } }),
+    )
+    .await;
+    let f = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    let l = &f["unpaid_sections"];
+    assert_eq!(
+        (l.as_array().unwrap().len(), &l[0]["supply_to"], dec(&l[0]["remainder"])),
+        (1, &json!("2026-04-14"), b("60.00")),
+        "{f}"
+    );
+    assert!(
+        f["notices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["code"] == "unpaid_sections"),
+        "{f}"
+    );
+    let f = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
+    assert_eq!(f["unpaid_sections"], json!([]));
+    i.ende().await;
+}
+
+/// The two refusals of a section whose tax the recipient owes, each with a retry that succeeds: paid
+/// by bank before its last day in another month (the bank line gives the day), and over the turn of the
+/// year without full deduction (ustva-rc-abschnitt-006: asked, proposal the last day).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_section_paid_by_bank_or_over_the_turn_of_the_year_is_asked() {
+    let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let record = async |t: &str, m: &str, nr: &str, paid: &str, day: Option<&str>| {
+        let bel = i.beleg(t, m, nr).await;
+        let mut d = json!({ "belegart": "rechnung", "issuer": "Anbieter Muster Ltd", "belegdatum": "2026-12-15",
+            "rechnungsnummer": nr, "supply_from": "2026-12-15", "supply_to": "2027-01-14",
+            "rows": [{ "category": "software_eu", "netto": "310.00" }] });
+        if let Some(day) = day {
+            d["leistungsdatum"] = json!(day);
+        }
+        i.cmd(
+            t,
+            m,
+            "buchung.record",
+            json!({ "beleg_id": bel["beleg_id"], "paid": paid, "belegdaten": d }),
+        )
+        .await
+    };
+    let (t, m) = i.mandant("bank@example.org", "juristische_person", "soll", false).await;
+    let (s, e) = record(&t, &m, "B-1", "bank", None).await;
+    assert_eq!((s, &e["retry_payload"]), (422, &json!({ "paid": "noch_offen" })), "{e}");
+    let (s, e) = record(&t, &m, "B-2", "noch_offen", None).await;
+    assert_eq!(s, 200, "{e}");
+    let (t, m) = i.mandant("jahr@example.org", "natuerliche_person", "soll", true).await;
+    let (s, e) = record(&t, &m, "J-1", "noch_offen", None).await;
+    let retry = json!({ "belegdaten": { "leistungsdatum": "2027-01-14" } });
+    assert_eq!((s, &e["retry_payload"]), (422, &retry), "{e}");
+    let (s, e) = record(&t, &m, "J-2", "noch_offen", Some("2027-01-14")).await;
+    assert_eq!(s, 200, "{e}");
+    i.ende().await;
+}
+
 /// Card payments (kb belegfunktion-und-aufbewahrung.md, rule 7): the later bank movement confirms
 /// a card payment and moves nothing; a movement of another amount, one that returns it, and none
 /// at all while the statements run on each ask a Rückfrage, and the Vorsteuer stays in its month.
