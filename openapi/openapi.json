@@ -441,6 +441,17 @@
               "number"
             ]
           },
+          "payout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayoutOf"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "It is marked as the payout of a payment provider."
+          },
           "question": {
             "anyOf": [
               {
@@ -450,6 +461,13 @@
                 "type": "null"
               }
             ]
+          },
+          "refundable": {
+            "description": "A credit not linked: the earlier payments without an invoice it may refund (refund_of_payment).",
+            "items": {
+              "$ref": "#/components/schemas/RefundablePayment"
+            },
+            "type": "array"
           },
           "state": {
             "type": "string"
@@ -467,7 +485,8 @@
           "matches",
           "candidates",
           "assignments",
-          "balance_after"
+          "balance_after",
+          "refundable"
         ],
         "type": "object"
       },
@@ -588,6 +607,25 @@
             "default": null,
             "description": "With beleg_folgt on a debit: an own Anzahlung paid before the supplier's Anzahlungsrechnung.\nIt is booked gross on the Anzahlung Konto of this kind; capturing the Anzahlungsrechnung into\nthe same Vorgang later moves its tax share to the Vorsteuer."
           },
+          "refund_in_currency": {
+            "default": null,
+            "description": "The same, when that payment was in a foreign currency the statement does not name: the\nrefunded amount in it.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "refund_of": {
+            "default": null,
+            "description": "With refund_of_payment: the bank_transaction_id of the payment that is refunded.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "steuersatz": {
             "default": null,
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -597,9 +635,18 @@
               "null"
             ]
           },
+          "supply_from": {
+            "default": null,
+            "description": "With supply_to: the first day of the section; the same day says that the service was supplied\non one day, not before the payment of that day.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "supply_to": {
             "default": null,
-            "description": "The same: the last day of the service instead; paid before it, the payment decides.",
+            "description": "The same: the last day of the service instead; paid by the end of it, the payment decides.",
             "format": "date",
             "type": [
               "string",
@@ -655,6 +702,15 @@
             "format": "uuid",
             "type": "string"
           },
+          "customer_paid_on": {
+            "default": null,
+            "description": "A payout of a payment provider: the day the customers' payments arrived there by its report.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "difference": {
             "anyOf": [
               {
@@ -694,6 +750,27 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "provider_payments": {
+            "default": null,
+            "description": "The same: the payments recorded before (payment.record, weg payment_provider) it carries.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "receipt_day": {
+            "default": null,
+            "description": "The same, when the contract leaves the day open: the day a person states.",
+            "format": "date",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -2001,6 +2078,21 @@
           "name": {
             "default": null,
             "description": "The readable part before the random one (default: from the Mandant's name).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "AdvanceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_paid_on": {
+            "default": null,
+            "description": "The day they arrived, when known.",
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -4429,12 +4521,21 @@
         ]
       },
       "Antwort": {
-        "enum": [
-          "beleg_folgt",
-          "kein_beleg",
-          "privat"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "beleg_folgt",
+              "kein_beleg",
+              "privat"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "refund_of_payment",
+            "description": "A credit refunds an earlier payment without an invoice (`refund_of`).",
+            "type": "string"
+          }
+        ]
       },
       "AntwortVorschlag": {
         "properties": {
@@ -7595,6 +7696,14 @@
               "null"
             ]
           },
+          "issuer_answer": {
+            "description": "The time of the supply comes from an earlier answer for the issuer (its question_id).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issuer_postal_address": {
             "default": null,
             "description": "Full address of the issuer.",
@@ -7642,6 +7751,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "prepaid_credit": {
+            "description": "The Beleg buys credit that is taxed with the purchase; `leistungsdatum` is the day it was\ncredited (absent: known only to lie in the month of the invoice).",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -7782,6 +7898,23 @@
         "properties": {
           "wert": {
             "$ref": "#/components/schemas/Skonto"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
+          }
+        },
+        "required": [
+          "wert",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "BelegfeldUuid": {
+        "additionalProperties": false,
+        "properties": {
+          "wert": {
+            "format": "uuid",
+            "type": "string"
           },
           "zustand": {
             "$ref": "#/components/schemas/Zustand"
@@ -10869,6 +11002,64 @@
         },
         "type": "object"
       },
+      "ConfirmPaymentsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "The first and the last day of the period (a Voranmeldungszeitraum or several).",
+            "format": "date",
+            "type": "string"
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_provider_id",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "ContractAnswer": {
+        "description": "An answer about the contract.",
+        "properties": {
+          "answered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/ProviderContract"
+          }
+        },
+        "required": [
+          "contract",
+          "answered_at"
+        ],
+        "type": "object"
+      },
+      "ContractPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "$ref": "#/components/schemas/ProviderContract"
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_provider_id",
+          "contract"
+        ],
+        "type": "object"
+      },
       "ContributionEstimate": {
         "properties": {
           "lines": {
@@ -11767,6 +11958,48 @@
         "required": [
           "year",
           "transferticket"
+        ],
+        "type": "object"
+      },
+      "DayByAnswer": {
+        "description": "A Beleg of a period whose time of the supply comes from an earlier answer for the issuer.",
+        "properties": {
+          "beleg_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "beleg_number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "buchung_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leistungsdatum": {
+            "description": "Absent: credit, known only to lie in the month of the invoice.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beleg_id",
+          "beleg_number",
+          "buchung_id",
+          "question_id"
         ],
         "type": "object"
       },
@@ -17530,6 +17763,17 @@
             ],
             "description": "The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected\ninvoice, 389 self-billed invoice."
           },
+          "issuer_answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldUuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time of the supply comes from an earlier answer for the issuer: its question_id\n(issuer_answer.list), not from the Beleg."
+          },
           "issuer_ust_idnr": {
             "anyOf": [
               {
@@ -17575,6 +17819,17 @@
               "$ref": "#/components/schemas/PositionFelder"
             },
             "type": "array"
+          },
+          "prepaid_credit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beleg buys credit that is taxed with the purchase: `leistungsdatum` is the day it was\ncredited (absent: known only to lie in the month of the invoice); the period is the one of that\nmonth."
           },
           "rechnungsnummer": {
             "anyOf": [
@@ -17661,6 +17916,16 @@
               }
             ],
             "description": "The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR)."
+          },
+          "units": {
+            "description": "The units of the positions, each once: the codes of an E-Rechnung (BT-130), else as printed\n(Stunde, Tag, Woche, Monat, Jahr, kWh).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "waehrung": {
             "anyOf": [
@@ -22697,6 +22962,27 @@
         },
         "required": [
           "question_id"
+        ],
+        "type": "object"
+      },
+      "IssuerAnswerRevoked": {
+        "properties": {
+          "beleg_ids": {
+            "description": "The earlier Belege whose time of the supply came from it: they stay as they are.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "beleg_ids"
         ],
         "type": "object"
       },
@@ -29853,6 +30139,17 @@
       "MarkPayoutPayload": {
         "additionalProperties": false,
         "properties": {
+          "advance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdvanceInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The payout is an advance: credited before the customers' payments arrived at the provider."
+          },
           "bank_transaction_id": {
             "format": "uuid",
             "type": "string"
@@ -29923,6 +30220,13 @@
           "checks": {
             "items": {
               "$ref": "#/components/schemas/FormularPruefung"
+            },
+            "type": "array"
+          },
+          "days_by_answer": {
+            "description": "Belege that count in the period and whose time of the supply comes from an earlier answer for\nthe issuer: a person can change the day of each.",
+            "items": {
+              "$ref": "#/components/schemas/DayByAnswer"
             },
             "type": "array"
           },
@@ -30033,6 +30337,13 @@
               "null"
             ]
           },
+          "tax_by_sum": {
+            "description": "Kennzahlen whose declared tax differs from the booked tax lines by rounding.",
+            "items": {
+              "$ref": "#/components/schemas/TaxBySum"
+            },
+            "type": "array"
+          },
           "unpaid_sections": {
             "description": "Invoices that are here while their supply ends after the period, unpaid by its end: paid in\nthe period after all (link the bank line), the paid part counts in it.",
             "items": {
@@ -30090,6 +30401,8 @@
           "open_cases",
           "open_bank_transactions",
           "unpaid_sections",
+          "days_by_answer",
+          "tax_by_sum",
           "versions",
           "deviations",
           "organkreis",
@@ -30663,23 +30976,6 @@
           "version",
           "amount",
           "action"
-        ],
-        "type": "object"
-      },
-      "MethodPayload": {
-        "additionalProperties": false,
-        "properties": {
-          "payment_provider_id": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "receipt_method": {
-            "$ref": "#/components/schemas/ReceiptMethod"
-          }
-        },
-        "required": [
-          "payment_provider_id",
-          "receipt_method"
         ],
         "type": "object"
       },
@@ -32514,11 +32810,19 @@
               "string",
               "null"
             ]
+          },
+          "filed_periods": {
+            "description": "The transmitted Voranmeldungen the answer changes the meaning of; nothing is corrected by\nitself.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "answer",
-          "answered_at"
+          "answered_at",
+          "filed_periods"
         ],
         "type": "object"
       },
@@ -32998,9 +33302,34 @@
       },
       "PaymentProvider": {
         "properties": {
+          "contract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderContract"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until a person answered (payment_provider.set_contract or the Rückfrage)."
+          },
+          "contract_answers": {
+            "description": "Every answer, the newest last.",
+            "items": {
+              "$ref": "#/components/schemas/ContractAnswer"
+            },
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "filed_periods": {
+            "description": "The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"
@@ -33009,23 +33338,12 @@
             "format": "uuid",
             "type": "string"
           },
-          "receipt_method": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ReceiptMethod"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null until chosen (payment_provider.set_receipt_method or the Rückfrage)."
-          },
-          "receipt_method_since": {
-            "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
+          "payouts_to_review": {
+            "description": "Payouts whose payments still count on another day than the contract says.",
+            "items": {
+              "$ref": "#/components/schemas/PayoutToReview"
+            },
+            "type": "array"
           },
           "seat": {
             "$ref": "#/components/schemas/Seat"
@@ -33035,7 +33353,37 @@
           "payment_provider_id",
           "name",
           "seat",
+          "contract_answers",
+          "payouts_to_review",
+          "filed_periods",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "PaymentsConfirmed": {
+        "properties": {
+          "confirmed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_provider_id",
+          "from",
+          "to",
+          "confirmed_at"
         ],
         "type": "object"
       },
@@ -33050,7 +33398,7 @@
             "type": "string"
           },
           "question_id": {
-            "description": "The Rückfrage for the receipt method (Istversteuerung, no method chosen yet).",
+            "description": "The Rückfrage about the contract (Istversteuerung, not answered yet).",
             "format": "uuid",
             "type": [
               "string",
@@ -33061,6 +33409,65 @@
         "required": [
           "bank_transaction_id",
           "payment_provider_id"
+        ],
+        "type": "object"
+      },
+      "PayoutOf": {
+        "properties": {
+          "contract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderContract"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the contract with the provider says; null: not answered."
+          },
+          "day_needed": {
+            "description": "Under Istversteuerung the day of receipt is needed with the link.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_provider_id",
+          "name",
+          "day_needed"
+        ],
+        "type": "object"
+      },
+      "PayoutToReview": {
+        "description": "A payout linked to its payments on the day it was credited, while the contract counts another\nday (or is open): the day of each payment is taken from the provider's report.",
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "counted_on": {
+            "description": "The day it counted as received so far.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_transaction_id",
+          "counted_on",
+          "amount"
         ],
         "type": "object"
       },
@@ -34723,6 +35130,26 @@
           }
         ]
       },
+      "ProviderContract": {
+        "description": "What the contract with a payment provider says.",
+        "oneOf": [
+          {
+            "const": "collects",
+            "description": "The provider collects the payments for the Unternehmer.",
+            "type": "string"
+          },
+          {
+            "const": "buys_claim",
+            "description": "The provider buys the claims (factoring).",
+            "type": "string"
+          },
+          {
+            "const": "platform_is_customer",
+            "description": "The platform is the customer itself (buys in its own name).",
+            "type": "string"
+          }
+        ]
+      },
       "ProviderList": {
         "properties": {
           "rows": {
@@ -34740,19 +35167,19 @@
       "ProviderNew": {
         "additionalProperties": false,
         "properties": {
-          "name": {
-            "type": "string"
-          },
-          "receipt_method": {
+          "contract": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ReceiptMethod"
+                "$ref": "#/components/schemas/ProviderContract"
               },
               {
                 "type": "null"
               }
             ],
             "default": null
+          },
+          "name": {
+            "type": "string"
           },
           "seat": {
             "$ref": "#/components/schemas/Seat"
@@ -35465,25 +35892,6 @@
           {
             "const": "own_letter",
             "description": "An own letter about this invoice.",
-            "type": "string"
-          }
-        ]
-      },
-      "ReceiptMethod": {
-        "oneOf": [
-          {
-            "const": "customer_payment",
-            "description": "The day the customer paid the provider.",
-            "type": "string"
-          },
-          {
-            "const": "available_balance",
-            "description": "The day the amount became available in the balance at the provider.",
-            "type": "string"
-          },
-          {
-            "const": "bank_credit",
-            "description": "The day the payout is credited to the Bankkonto.",
             "type": "string"
           }
         ]
@@ -36928,6 +37336,62 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "RefundablePayment": {
+        "description": "An earlier payment a credit may refund.",
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The payment was in this currency: refund_in_currency is needed when the statement of the\nrefund does not name it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paid_in_currency": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "remainder": {
+            "description": "What is not refunded yet.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "bank_transaction_id",
+          "date",
+          "amount",
+          "remainder"
+        ],
         "type": "object"
       },
       "Regel": {
@@ -41571,6 +42035,42 @@
           "action",
           "result",
           "objekt"
+        ],
+        "type": "object"
+      },
+      "TaxBySum": {
+        "description": "A Kennzahl whose declared tax differs from the sum of its booked tax lines.",
+        "properties": {
+          "booked": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "declared": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "difference": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kennzahl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kennzahl",
+          "booked",
+          "declared",
+          "difference"
         ],
         "type": "object"
       },
@@ -46387,7 +46887,7 @@
             ]
           },
           "date": {
-            "description": "The day the money moved (for a receipt the day of the credit).",
+            "description": "The day the money moved (for a receipt the day of the credit; weg payment_provider: the day\nthe customer's payment arrived at the provider by its report).",
             "format": "date",
             "type": "string"
           },
@@ -46406,6 +46906,15 @@
           "gesellschafter_id": {
             "default": null,
             "description": "Personengesellschaft, privat_ausgelegt: the Gesellschafter and the answer to \"Wird der Betrag\nerstattet?\" (false: Einlage; true is refused).",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payment_provider_id": {
+            "default": null,
+            "description": "With weg payment_provider.",
             "format": "uuid",
             "type": [
               "string",
@@ -46468,12 +46977,21 @@
         "type": "object"
       },
       "ZahlungWeg": {
-        "enum": [
-          "bank",
-          "bar",
-          "privat_ausgelegt"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "bank",
+              "bar",
+              "privat_ausgelegt"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "payment_provider",
+            "description": "The customer's payment arrived at a payment provider; the payout to the bank follows.",
+            "type": "string"
+          }
+        ]
       },
       "ZahlungsplanJahrPayload": {
         "additionalProperties": false,
@@ -46884,6 +47402,14 @@
               "null"
             ]
           },
+          "delivered_on": {
+            "description": "The same: the line is goods, delivered on this day.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "foreign_vat": {
             "default": null,
             "description": "A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):\nnever Vorsteuer; the base of the line is asked.",
@@ -46891,6 +47417,13 @@
             "type": [
               "string",
               "number",
+              "null"
+            ]
+          },
+          "is_service": {
+            "description": "An invoice over a period: the line is a service (true), so its last day counts; a person's\nanswer holds for the issuer's later invoices of the Kategorie.",
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -53054,7 +53587,7 @@
             "cookie": []
           }
         ],
-        "summary": "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.",
+        "summary": "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.",
         "tags": [
           "bank_transaction"
         ],
@@ -53442,7 +53975,7 @@
             "cookie": []
           }
         ],
-        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a question asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
+        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
         "tags": [
           "bank_transaction"
         ],
@@ -66284,7 +66817,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IssuerAnswerId"
+                  "$ref": "#/components/schemas/IssuerAnswerRevoked"
                 }
               }
             },
@@ -66309,7 +66842,7 @@
             "cookie": []
           }
         ],
-        "summary": "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays.",
+        "summary": "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for.",
         "tags": [
           "issuer_answer"
         ],
@@ -72012,9 +72545,106 @@
             "cookie": []
           }
         ],
-        "summary": "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.",
+        "summary": "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt, payment_provider): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.",
         "tags": [
           "payment"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/payment_provider.confirm_payments": {
+      "post": {
+        "operationId": "payment_provider.confirm_payments",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ConfirmPaymentsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsConfirmed"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only.",
+        "tags": [
+          "payment_provider"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
@@ -72109,7 +72739,7 @@
             "cookie": []
           }
         ],
-        "summary": "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out.",
+        "summary": "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally what the contract says (contract: collects, buys_claim, platform_is_customer), by a person only: a program leaves it out.",
         "tags": [
           "payment_provider"
         ],
@@ -72124,9 +72754,9 @@
         }
       }
     },
-    "/v1/commands/payment_provider.set_receipt_method": {
+    "/v1/commands/payment_provider.set_contract": {
       "post": {
-        "operationId": "payment_provider.set_receipt_method",
+        "operationId": "payment_provider.set_contract",
         "parameters": [
           {
             "description": "A repeated key returns the first result without running the Command again.",
@@ -72163,7 +72793,7 @@
                     "$ref": "#/components/schemas/Origin"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/MethodPayload"
+                    "$ref": "#/components/schemas/ContractPayload"
                   },
                   "rationale": {
                     "description": "Why the Actor issues this; stored in the Command-Log.",
@@ -72206,7 +72836,7 @@
             "cookie": []
           }
         ],
-        "summary": "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back.",
+        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.",
         "tags": [
           "payment_provider"
         ],
@@ -92735,7 +93365,7 @@
             "cookie": []
           }
         ],
-        "summary": "The payment providers of the Mandant with seat and receipt method, by name.",
+        "summary": "The payment providers of the Mandant with seat, what the contract says, and the payouts to review, by name.",
         "tags": [
           "payment_provider"
         ],
