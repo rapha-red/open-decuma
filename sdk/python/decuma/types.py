@@ -10881,11 +10881,11 @@ class Methods:
         return self.command("api_key.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def approval_policy_set(self, payload: RichtlinieSetzenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gesetzt:
-        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant."
+        "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits."
         return self.command("approval_policy.set", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def approval_policy_set_cell(self, payload: ZellePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Tabelle:
-        "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed."
+        "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits."
         return self.command("approval_policy.set_cell", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def asset_complete(self, payload: FertigstellenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AnlageZeile:

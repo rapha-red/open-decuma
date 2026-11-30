@@ -50643,7 +50643,7 @@
             "cookie": []
           }
         ],
-        "summary": "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant.",
+        "summary": "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.",
         "tags": [
           "approval_policy"
         ],
@@ -50740,7 +50740,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed.",
+        "summary": "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.",
         "tags": [
           "approval_policy"
         ],
