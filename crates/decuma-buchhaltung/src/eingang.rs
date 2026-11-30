@@ -375,6 +375,18 @@ pub struct Felder {
     /// the Belegdatum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_date_as_invoice_date: Option<Feld<bool>>,
+    /// The Beleg buys credit that is taxed with the purchase: `leistungsdatum` is the day it was
+    /// credited (absent: known only to lie in the month of the invoice); the period is the one of that
+    /// month.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepaid_credit: Option<Feld<bool>>,
+    /// The time of the supply comes from an earlier answer for the issuer: its question_id
+    /// (issuer_answer.list), not from the Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_answer: Option<Feld<Uuid>>,
+    /// An E-Rechnung: the unit codes of its positions (BT-130), each once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<Feld<String>>,
     /// The number of the invoice a credit note or correction refers to (E-Rechnung BT-25).
@@ -1267,11 +1279,16 @@ pub(crate) async fn mit_port_lesen(
                     })
             )
             && felder.leistungsdatum.is_none()
+            && felder.prepaid_credit.is_none()
             && crate::reading::recipient_may_owe(ctx, &felder).await?;
-        let issuer_answer = if recipient_owed_day {
+        let remembered = if recipient_owed_day {
             crate::reading::apply_issuer_answer(ctx, &mut felder).await?
         } else {
-            None
+            crate::reading::Applied::Ask(None)
+        };
+        let (issuer_answer, proposed) = match remembered {
+            crate::reading::Applied::Holds(a) => (Some(a), None),
+            crate::reading::Applied::Ask(p) => (None, p),
         };
         let recipient_owed_day = recipient_owed_day && issuer_answer.is_none();
         if issuer_answer.is_some() {
@@ -1327,7 +1344,7 @@ pub(crate) async fn mit_port_lesen(
             }
         }
         if recipient_owed_day {
-            crate::reading::ask_recipient_owed_day(ctx, v, beleg, &felder).await?;
+            crate::reading::ask_recipient_owed_day(ctx, v, beleg, &felder, proposed).await?;
         }
     }
     Ok(verlauf(ctx, beleg).await?.into_iter().next())
@@ -1860,6 +1877,8 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
                 supply_from: f.supply_from.as_ref().map(|x| x.wert),
                 supply_to: f.supply_to.as_ref().map(|x| x.wert),
+                prepaid_credit: f.prepaid_credit.as_ref().map(|x| x.wert),
+                issuer_answer: f.issuer_answer.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 received_latest: None,

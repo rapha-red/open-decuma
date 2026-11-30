@@ -3829,3 +3829,248 @@ async fn gift_vorsteuer_above_the_freigrenze() {
         "{r}"
     );
 }
+
+/// A receipt day answered before the question about the contract (kb soll-und-istversteuerung.md,
+/// "Vereinnahmung über Zahlungsdienstleister", Regel 8): migration 0156 asks "available balance" and
+/// "bank credit" again and replaces an open question with the three days, per Mandant as the owner under
+/// forced row-level security; "customer payment" is a provider that collects. The earlier setting no
+/// longer counts: the period waits, and after the answer the payouts counted on the credit are named.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_earlier_receipt_day_is_asked_again() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let mut mandanten = vec![];
+    for (email, st) in [("a", "ist"), ("b", "ist"), ("c", "soll")] {
+        let (t, m) = i
+            .mandant(&format!("vorher-{email}@example.org"), "juristische_person", st, false)
+            .await;
+        let p = i
+            .ok(
+                &t,
+                &m,
+                "payment_provider.create",
+                json!({ "name": format!("Muster Pay {email}"), "seat": "inland" }),
+            )
+            .await["payment_provider_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        mandanten.push((t, m, p));
+    }
+    let (ta, a, pa) = &mandanten[0];
+    let (tb, b, pb) = &mandanten[1];
+    let (tc, c, pc) = &mandanten[2];
+    i.ok(
+        ta,
+        a,
+        "payment_provider.create",
+        json!({ "name": "Muster Kartendienst", "seat": "inland" }),
+    )
+    .await;
+    // A: a payout linked on the day of its credit, the method "bank credit". B: the old question is open.
+    let konto = i.bankkonto(ta, a).await;
+    let (s, p) = i
+        .erfassen(
+            ta,
+            a,
+            "RE-300",
+            "2026-06-01",
+            "erloes_inland_19",
+            "100.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    assert_eq!(s, 200, "{p}");
+    let u = i
+        .liefern(ta, a, &konto, &[("2026-07-02", "119.00", "Muster Pay", "Auszahlung")])
+        .await;
+    i.ok(
+        ta,
+        a,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u[0], "posten": [p["buchung_id"]] }),
+    )
+    .await;
+    let konto = i.bankkonto(tb, b).await;
+    let v = i
+        .liefern(tb, b, &konto, &[("2026-07-03", "50.00", "Muster Pay", "Auszahlung")])
+        .await;
+    let mark = i
+        .ok(
+            tb,
+            b,
+            "bank_transaction.mark_payout",
+            json!({ "bank_transaction_id": v[0], "payment_provider_id": pb }),
+        )
+        .await;
+    for sql in [
+        format!("insert into auszahlung (mandant_id, id, umsatz_id, zahlungsdienstleister_id, erfasst_am) values ('{a}', gen_random_uuid(), '{}', '{pa}', now())", u[0]),
+        format!("update zahlungsdienstleister set vereinnahmung = 'bank_credit', vereinnahmung_seit = '2026-01-01' where id = '{pa}'"),
+        "update zahlungsdienstleister set vereinnahmung = 'customer_payment', vereinnahmung_seit = '2026-01-01' where name = 'Muster Kartendienst'".into(),
+        format!("update zahlungsdienstleister set vereinnahmung = 'available_balance', vereinnahmung_seit = '2026-01-01' where id = '{pc}'"),
+        format!(
+            "update rueckfrage set art = 'payout_receipt_method', antworten = '[\"customer_payment\", \"available_balance\", \"bank_credit\"]' where id = '{}'",
+            mark["question_id"].as_str().unwrap()
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut admin).await.unwrap();
+    }
+    // The earlier setting no longer counts, whether or not the migration asked yet.
+    assert_eq!(
+        offen(&i, ta, a, "ustva-2026-07", "payment_provider_contract")
+            .await
+            .len(),
+        1
+    );
+
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../decuma-store/migrations/0156_payment_provider_contract.sql"
+    );
+    let sql = std::fs::read_to_string(file).unwrap();
+    let backfill = format!("do $${}", sql.split_once("do $$").unwrap().1);
+    let without_mandant = backfill.replace("perform set_config('decuma.mandant_id', m::text, true);", "");
+    assert_ne!(backfill, without_mandant);
+    let read = "select m.anzeigename || ' ' || coalesce(r.bezug->>'zeile', '') || ' ' || r.art || ' ' || r.zustand
+         from rueckfrage r join mandant m using (mandant_id)
+         where r.art in ('payout_receipt_method', 'payment_provider_contract') order by m.erstellt_am, r.art desc";
+    let mut owner = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.owner)
+        .await
+        .unwrap();
+    let bypasses: bool =
+        sqlx::query_scalar("select rolsuper or rolbypassrls from pg_roles where rolname = current_user")
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+    assert!(!bypasses, "the owner role must not bypass row-level security");
+    let before: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
+    assert_eq!(before.len(), 1, "{before:?}");
+    // Without the Mandant set the owner reads no row: the run is green and changes nothing.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(without_mandant))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    let broken: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
+    assert_eq!(broken, before);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    let after: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
+    println!("before {before:#?}\nwithout the Mandant {broken:#?}\nafter {after:#?}");
+    let of = async |m: &str, art: &str, z: &str| -> i64 {
+        let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        sqlx::query_scalar("select count(*) from rueckfrage where mandant_id = $1::uuid and art = $2 and zustand = $3")
+            .bind(m)
+            .bind(art)
+            .bind(z)
+            .fetch_one(&mut db)
+            .await
+            .unwrap()
+    };
+    let (old, new) = ("payout_receipt_method", "payment_provider_contract");
+    assert_eq!(
+        (
+            of(a, new, "offen").await,
+            of(b, new, "offen").await,
+            of(c, new, "offen").await
+        ),
+        (1, 1, 0)
+    );
+    assert_eq!((of(b, old, "zurueckgezogen").await, of(b, old, "offen").await), (1, 0));
+
+    // B: in the case of the old question, answerable; its period waits.
+    let q = rueckfragen(&i, new).await;
+    assert_eq!(q.len(), 2, "{q:?}");
+    assert_eq!(offen(&i, tb, b, "ustva-2026-07", new).await.len(), 1);
+    let l = i.q(tc, c, "payment_provider.list", json!({})).await;
+    assert!(l["rows"][0]["contract"].is_null(), "{l}");
+    let l = i.q(ta, a, "payment_provider.list", json!({})).await;
+    assert_eq!(l["rows"][0]["name"], "Muster Kartendienst", "{l}");
+    assert_eq!(
+        (&l["rows"][0]["contract"], &l["rows"][1]["contract"]),
+        (&json!("collects"), &Value::Null),
+        "{l}"
+    );
+    let mine = q
+        .iter()
+        .find(|(_, bezug)| bezug["payment_provider_id"] == json!(pa))
+        .unwrap();
+    i.ok(
+        ta,
+        a,
+        "question.answer",
+        json!({ "question_id": mine.0, "answer": "collects" }),
+    )
+    .await;
+    let l = i.q(ta, a, "payment_provider.list", json!({})).await;
+    let p = &l["rows"][1];
+    assert_eq!(
+        (&p["contract"], &p["payouts_to_review"][0]["counted_on"]),
+        (&json!("collects"), &json!("2026-07-02")),
+        "{p}"
+    );
+    assert!(offen(&i, ta, a, "ustva-2026-07", new).await.is_empty());
+    assert_eq!(offen(&i, ta, a, "ustva-2026-07", "payout_receipt_day").await.len(), 1);
+    i.ende().await;
+}
+
+/// Credit of the issuer's own services (catalog ustva-rc-guthaben-005): the period is the month of the
+/// credit, the day itself decides Kennzahl 67 when the taxation changes inside the month; without the
+/// day it is asked then, and the last day of the month is recorded nowhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_day_of_a_credit_decides_the_deduction() {
+    let i = start("2026-05-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("guthaben@example.org", "juristische_person", "soll", true)
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-03-18", "kleinunternehmer": false }),
+    )
+    .await;
+    let record = async |nr: &str, credited: Option<&str>| {
+        let b = i.beleg(&t, &m, nr).await;
+        i.cmd(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": b, "paid": "noch_offen", "belegdaten": { "issuer": "Guthaben Muster Ltd", "belegdatum": "2026-03-12",
+                "rechnungsnummer": nr, "prepaid_credit": true, "leistungsdatum": credited,
+                "rows": [{ "category": "software_eu", "netto": "50.00" }] } }),
+        )
+        .await
+    };
+    let (s, e) = record("G-0", None).await;
+    assert!(
+        s == 422 && e["detail"].as_str().unwrap().contains("Tag der Gutschrift"),
+        "{e}"
+    );
+    for (nr, day) in [("G-1", "2026-03-10"), ("G-2", "2026-03-20")] {
+        let (s, r) = record(nr, Some(day)).await;
+        assert_eq!(s, 200, "{r}");
+        let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        let (counts, vorsteuer, recorded): (Option<chrono::NaiveDate>, bool, Option<String>) = sqlx::query_as(
+            "select max(l.meldedatum), bool_or(l.rolle = 'vorsteuer'),
+               (select d.felder->'leistungsdatum'->>'wert' from buchung_beleg x join belegdaten d using (beleg_id)
+                where x.buchung_id = $1::uuid order by d.nr desc limit 1)
+             from buchungszeile l where l.buchung_id = $1::uuid",
+        )
+        .bind(r["buchung_id"].as_str().unwrap())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(counts.map(|d| d.to_string()).as_deref(), Some("2026-03-31"));
+        assert_eq!((vorsteuer, recorded.as_deref()), (nr == "G-2", Some(day)), "{nr}");
+    }
+    i.ende().await;
+}

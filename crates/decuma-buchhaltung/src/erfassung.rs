@@ -46,6 +46,13 @@ pub struct ZeileErfassung {
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
+    /// An E-Rechnung over a period: the line is a service (true), so its last day counts; a person's
+    /// answer holds for the issuer's later invoices of the Kategorie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_service: Option<bool>,
+    /// The same: the line is goods, delivered on this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivered_on: Option<NaiveDate>,
     // Internal: kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md
     /// Also used privately (an Einzelunternehmer only): what is used, the business share and, for
     /// an object, its assignment.
@@ -253,6 +260,13 @@ pub struct BelegdatenEingabe {
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
+    /// The Beleg buys credit that is taxed with the purchase; `leistungsdatum` is the day it was
+    /// credited (absent: known only to lie in the month of the invoice).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepaid_credit: Option<bool>,
+    /// The time of the supply comes from an earlier answer for the issuer (its question_id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_answer: Option<Uuid>,
     #[serde(default)]
     pub rechnungsnummer: Option<String>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
@@ -543,6 +557,8 @@ impl BelegdatenEingabe {
             &mut overrides,
         );
         value!(belegart);
+        value!(prepaid_credit);
+        value!(issuer_answer);
         text!(aussteller, aussteller);
         text!(aussteller_anschrift, aussteller_anschrift);
         text!(aussteller_steuernummer, aussteller_steuernummer);
@@ -682,6 +698,9 @@ impl BelegdatenEingabe {
             lohnsteuerbescheinigung: Default::default(),
             supply_from: feld(&self.supply_from),
             supply_to: feld(&self.supply_to),
+            prepaid_credit: feld(&self.prepaid_credit),
+            issuer_answer: feld(&self.issuer_answer),
+            units: None,
             supply_period: None,
             supply_date_as_invoice_date: None,
             corrects_invoice_number: None,
@@ -689,6 +708,51 @@ impl BelegdatenEingabe {
             tax_total_euro: None,
         }
     }
+}
+
+struct EInvoicePeriod {
+    units: Vec<String>,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+}
+
+/// The unit codes and the period of an E-Rechnung as read; none: the Beleg is none.
+async fn e_invoice_period(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<EInvoicePeriod>, Error> {
+    let f: Option<serde_json::Value> = sqlx::query_scalar(
+        "select felder from belegdaten where beleg_id = $1 and felder ? 'units' order by nr limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(f.map(|f| {
+        let day = |k: &str| f[k]["wert"].as_str().and_then(|d| d.parse().ok());
+        EInvoicePeriod {
+            units: serde_json::from_value(f["units"].clone()).unwrap_or_default(),
+            from: day("supply_from"),
+            to: day("supply_to"),
+        }
+    }))
+}
+
+/// Whether a person said "a service" for a line of this issuer and Kategorie before (kb, Nummer 1c).
+async fn service_before(ctx: &mut Ctx, d: &BelegdatenEingabe, kategorie: &str) -> Result<bool, Error> {
+    let rows: Vec<serde_json::Value> = sqlx::query_scalar(
+        "select b.erfassung->'belegdaten' from buchung b
+         where b.erfassung->'belegdaten'->'rows' @> $1 and b.actor->>'kind' = 'human' and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id)",
+    )
+    .bind(serde_json::json!([{ "category": kategorie, "is_service": true }]))
+    .fetch_all(ctx.db())
+    .await?;
+    let key = |x: &str| x.to_lowercase().replace(' ', "");
+    let id = |u: &Option<String>| u.as_deref().map(key);
+    Ok(rows.into_iter().any(|v| {
+        let of = |f: &str| v[f].as_str().map(str::to_string);
+        match (id(&of("issuer_ust_idnr")), id(&d.issuer_ust_idnr)) {
+            (Some(a), Some(b)) => a == b,
+            _ => d.aussteller.is_some() && id(&of("issuer")) == id(&d.aussteller),
+        }
+    }))
 }
 
 /// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
@@ -935,6 +999,31 @@ pub(crate) async fn erfassen(
             "Eine Erfassung hat eine Zeile je Steuersatz.",
         ));
     }
+    for z in &mut d.zeilen {
+        z.leistungsdatum = z.delivered_on.or(z.leistungsdatum);
+    }
+    if d.zeilen.iter().all(|z| z.delivered_on.is_some()) {
+        d.leistungsdatum = d.zeilen.iter().filter_map(|z| z.delivered_on).max();
+    }
+    // Another day than the earlier answer gives is the person's own.
+    if d.issuer_answer.is_some() && d.leistungsdatum.is_some_and(|l| l != belegdatum) {
+        d.issuer_answer = None;
+    }
+    let credit = d.prepaid_credit == Some(true);
+    let credit_month = credit.then(|| d.leistungsdatum.unwrap_or(belegdatum));
+    if credit && d.leistungsdatum.is_none() {
+        // The day decides the deduction when the taxation changes inside the month.
+        let last = crate::supply_date::credit_counts_with(belegdatum);
+        let first = chrono::Datelike::with_day(&belegdatum, 1).unwrap_or(belegdatum);
+        if regeln::status(ctx, first).await?.kleinunternehmer != regeln::status(ctx, last).await?.kleinunternehmer {
+            return Err(validation(
+                "the taxation changes in the month of the credit: the day it was credited decides whether the tax you owe is deducted",
+                "In dem Monat ändert sich die Besteuerung: Der Tag der Gutschrift entscheidet, ob du die geschuldete Steuer abziehst.",
+            )
+            .next("Give the day the credit was credited as leistungsdatum.")
+            .next_de("Trag den Tag der Gutschrift als Leistungsdatum ein."));
+        }
+    }
     // The Kategorie version of the day of the supply (its rate), the Belegdatum without one.
     let (_, kategorien) = regeln::kategorien(ctx, d.leistungsdatum.unwrap_or(belegdatum)).await?;
     let plan = journal::plan(ctx, betrieb, belegdatum, true).await?;
@@ -949,7 +1038,9 @@ pub(crate) async fn erfassen(
         ));
     }
     let tage = Tage {
-        leistung: d.leistungsdatum,
+        leistung: credit_month
+            .map(crate::supply_date::credit_counts_with)
+            .or(d.leistungsdatum),
         // An Eigenbeleg is no invoice (§ 14 Abs. 1 UStG; kb buchfuehrung/eigenbeleg.md).
         rechnung: if e.eigenbeleg.is_some() { None } else { Some(belegdatum) },
         erhalten: match (d.rechnung_erhalten_am, e.beleg_id) {
@@ -1298,7 +1389,7 @@ pub(crate) async fn erfassen(
         let vorab = regel.vorsteuer_aus_rechnung()
             && matches!(e.bezahlt, Some(Bezahlt::Bar | Bezahlt::PrivatAusgelegt | Bezahlt::Card));
         let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
-        let supply = z.leistungsdatum.or(d.leistungsdatum);
+        let supply = z.leistungsdatum.or(tage.leistung);
         // Paid by card, in cash or privately on the Belegdatum, before the last day of the section:
         // the payment decides (§ 13b Abs. 4 Satz 2 UStG; kb umsatzsteuer/reverse-charge-
         // eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten").
@@ -1327,7 +1418,13 @@ pub(crate) async fn erfassen(
             .next_de("Erfasse sie als noch offen und ordne den Bankumsatz zu; eine Zahlung vor diesem Tag rückt den gezahlten Teil in ihren Zeitraum.")
             .retry(serde_json::json!({ "paid": "noch_offen" })));
         }
-        if regel.anzahlung_bei_zahlung && bezahlt && !vorab && !paid_before && supply.is_some_and(|l| l > heute) {
+        if regel.anzahlung_bei_zahlung
+            && bezahlt
+            && !vorab
+            && !paid_before
+            && !credit
+            && supply.is_some_and(|l| l > heute)
+        {
             return Err(validation(
                 format!("line {n}: paid before the performance: for an Anzahlung the payment decides the period of {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), and the capture does not record its day"),
                 format!("Zeile {n}: Vor der Leistung bezahlt: Bei einer Anzahlung bestimmt die Zahlung den Zeitraum für {key} (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG), und deren Tag erfasst die Erfassung nicht."),
@@ -1387,6 +1484,50 @@ pub(crate) async fn erfassen(
             .next(format!("Proposal: {belegdatum}, when the service was supplied in the month of the invoice; confirm it (retry_payload), or give the day, or the last day of the period (supply_from, supply_to)."))
             .next_de(format!("Vorschlag: {}, wenn die Leistung im Monat der Rechnung erbracht wurde; bestätige ihn, oder gib den Tag oder den Zeitraum der Leistung an.", DE.tag(belegdatum)))
             .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": belegdatum } })));
+        }
+        if let (true, Some(b), None) = (abziehbar && regel.vorsteuer_aus_rechnung(), e.beleg_id, erstattet)
+            && let Some(read) = e_invoice_period(ctx, b).await?
+            && let (Some(from), Some(to)) = (
+                z.supply_from.or(d.supply_from).or(read.from),
+                z.supply_to.or(d.supply_to).or(read.to),
+            )
+            // Another day than the last one was stated: it answers the question.
+            && (z.delivered_on.is_some() || z.leistungsdatum.or(d.leistungsdatum).is_none_or(|l| l == to))
+        {
+            if let Some(day) = z.delivered_on {
+                if !(from..=to).contains(&day) {
+                    return Err(validation(
+                        format!("line {n}: delivered_on {day} lies outside the period of the Beleg, {from} to {to}"),
+                        format!(
+                            "Zeile {n}: Der Tag der Lieferung ({}) liegt nicht im Zeitraum des Belegs ({} bis {}).",
+                            DE.tag(day),
+                            DE.tag(from),
+                            DE.tag(to)
+                        ),
+                    ));
+                }
+            } else if z.is_service != Some(true) {
+                let period = crate::supply_date::SupplyPeriod {
+                    from,
+                    to,
+                    held: tage.erhalten.or(tage.eingang).unwrap_or(belegdatum),
+                    paid: vorab.then_some(belegdatum),
+                };
+                let kind = crate::supply_date::supply_kind(Some(kname), &read.units);
+                let same = crate::zahlungsdienstleister::same_period(ctx, period.vorsteuer(from), period.vorsteuer(to))
+                    .await?;
+                if period.asks(kind, same)
+                    && !(kind == crate::supply_date::SupplyKind::Open && service_before(ctx, &d, kname).await?)
+                {
+                    return Err(validation(
+                        format!("line {n}: goods or a service? The period {from} to {to} gives different periods of the Vorsteuer for goods"),
+                        format!("Zeile {n}: Ware oder Dienstleistung? Der Zeitraum {} bis {} führt bei Ware zu verschiedenen Zeiträumen der Vorsteuer.", DE.tag(from), DE.tag(to)),
+                    )
+                    .retry(serde_json::json!({ "belegdaten": { "rows": [{ "is_service": true }] } }))
+                    .next("Give is_service true for the line (its last day counts; a person's answer holds for the issuer and Kategorie), or delivered_on, the day the goods were delivered (several deliveries: one line per day).")
+                    .next_de("Gib für die Zeile an, dass es eine Dienstleistung ist (dann zählt der letzte Tag), oder den Tag der Lieferung der Ware (mehrere Lieferungen: eine Zeile je Tag)."));
+                }
+            }
         }
         if regel.meldezeitraum == "leistung_und_rechnung" && erstattet.is_none() {
             match (leistung, tage.rechnung) {

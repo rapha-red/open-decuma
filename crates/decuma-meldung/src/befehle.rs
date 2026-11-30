@@ -236,6 +236,9 @@ pub struct Meldung {
     /// Invoices that are here while their supply ends after the period, unpaid by its end: paid in
     /// the period after all (link the bank line), the paid part counts in it.
     pub unpaid_sections: Vec<decuma_buchhaltung::zahlung::UnpaidSection>,
+    /// Belege that count in the period and whose time of the supply comes from an earlier answer for
+    /// the issuer: a person can change the day of each.
+    pub days_by_answer: Vec<decuma_buchhaltung::reading::DayByAnswer>,
     /// Kennzahlen whose declared tax differs from the booked tax lines by rounding.
     pub tax_by_sum: Vec<crate::formular::TaxBySum>,
     #[serde(rename = "release")]
@@ -877,6 +880,19 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    let days_by_answer = decuma_buchhaltung::reading::days_by_answer(ctx, s.z.von, s.z.bis).await?;
+    if !days_by_answer.is_empty() {
+        let n: Vec<String> = days_by_answer.iter().map(|b| b.beleg_number.to_string()).collect();
+        let n = n.join(", ");
+        hinweise.push(hinweis(
+            "days_by_answer",
+            tx(
+                s.sp,
+                format!("The time of the supply comes from an earlier answer for the issuer (Beleg {n}). If it was another one, correct it at the Beleg."),
+                format!("Der Leistungszeitpunkt stammt aus einer früheren Antwort zum Aussteller (Beleg {n}). War es ein anderer, korrigiere ihn am Beleg."),
+            ),
+        ));
+    }
     let tax_by_sum = crate::formular::tax_by_sum(&s.b.ergebnis);
     if !tax_by_sum.is_empty() {
         let each = |sp: Sprache| {
@@ -953,6 +969,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         offene_vorgaenge: offen,
         offene_bankumsaetze: bank,
         unpaid_sections,
+        days_by_answer,
         tax_by_sum,
         freigabe,
         versionen,

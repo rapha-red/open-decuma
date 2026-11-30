@@ -124,7 +124,11 @@
   }
 
   // The Rückfrage of a Bankumsatz without candidate: typed answers through bank_transaction.clarify.
-  let antwort = $state<'kein_beleg' | 'privat' | 'anzahlung' | null>(null)
+  let antwort = $state<'kein_beleg' | 'privat' | 'anzahlung' | 'refund_of_payment' | null>(null)
+  // The credit refunds an earlier payment without an invoice; a payment in a foreign currency needs the amount in it.
+  let refundOf = $state('')
+  let refundInCurrency = $state('')
+  const refunded = $derived(a?.refundable.find((x) => x.bank_transaction_id === refundOf))
   // "Beleg folgt" for an own Anzahlung paid before the supplier's invoice: booked on the Anzahlung Konto of what is ordered.
   const ARTEN = ['service', 'goods', 'intangible_asset', 'equipment', 'machinery', 'building', 'land'] as const
   let bestellt = $state<(typeof ARTEN)[number]>('service')
@@ -134,7 +138,11 @@
   const saetze = $derived(kat ? Object.keys(kat.steuerschluessel) : [])
   function frage(code: string) {
     if (code === 'beleg_folgt') return klaeren('beleg_folgt')
-    antwort = code as 'kein_beleg' | 'privat' | 'anzahlung'
+    antwort = code as NonNullable<typeof antwort>
+    if (code === 'refund_of_payment') {
+      refundOf = a!.refundable.length === 1 ? a!.refundable[0].bank_transaction_id : ''
+      refundInCurrency = ''
+    }
     if (code === 'kein_beleg' && !kats.length) kategorien(a!.umsatz.posting_date).then((k) => (kats = k.filter((x) => x.richtung === (betrag > 0 ? 'einnahme' : 'ausgabe'))), (e) => (error = e))
   }
   async function klaeren(code: string, e?: SubmitEvent) {
@@ -148,8 +156,10 @@
         answer: (code === 'anzahlung' ? 'beleg_folgt' : code) as 'beleg_folgt',
         category: code === 'kein_beleg' ? eb.kategorie : undefined,
         steuersatz: code === 'kein_beleg' && eb.satz ? eb.satz : undefined,
-        eigenbeleg: folgt ? undefined : { rationale: eb.begruendung.trim(), empfaenger: eb.empfaenger.trim(), zweck: eb.zweck.trim() },
+        eigenbeleg: folgt || code === 'refund_of_payment' ? undefined : { rationale: eb.begruendung.trim(), empfaenger: eb.empfaenger.trim(), zweck: eb.zweck.trim() },
         prepayment_for: code === 'anzahlung' ? bestellt : undefined,
+        refund_of: code === 'refund_of_payment' ? refundOf : undefined,
+        refund_in_currency: code === 'refund_of_payment' && refunded?.currency && cent(refundInCurrency) ? dezimal(cent(refundInCurrency)!) : undefined,
       })
       toast(t(r.buchung_id ? 'toast.gebucht' : 'toast.beantwortet'))
       antwort = null
@@ -194,6 +204,7 @@
         {#if a.question.command === 'bank_transaction.clarify'}<div class="actions left">
           {#each a.question.antworten as x (x.code)}<button type="button" class={a.question.proposal?.answer === x.code ? 'btn primary' : 'btn'} aria-pressed={antwort === x.code || a.question.proposal?.answer === x.code} disabled={busy} onclick={() => frage(x.code)}>{x.text}</button>{/each}
           {#if betrag < 0 && a.question.antworten.some((x) => x.code === 'beleg_folgt')}<button type="button" class="btn" aria-pressed={antwort === 'anzahlung'} disabled={busy} onclick={() => frage('anzahlung')}>{t('abgleich.anzahlung')}</button>{/if}
+          {#if a.refundable.length}<button type="button" class="btn" aria-pressed={antwort === 'refund_of_payment'} disabled={busy} onclick={() => frage('refund_of_payment')}>{t('abgleich.refund')}</button>{/if}
         </div>{/if}
       </div>
       {#if antwort}
@@ -219,6 +230,23 @@
               <label for="kl-bestellt">{t('erfassen.anzahlung.was')}</label>
               <select id="kl-bestellt" bind:value={bestellt}>{#each ARTEN as x (x)}<option value={x}>{t(`erfassen.anzahlung.${x}` as Key)}</option>{/each}</select>
             </div>
+          {:else if antwort === 'refund_of_payment'}
+            <fieldset>
+              <legend>{t('abgleich.refund.of')}</legend>
+              <ul class="rows kandidaten">
+                {#each a.refundable as x (x.bank_transaction_id)}
+                  <li>
+                    <label class="kandidat">
+                      <input type="radio" name="refund-of" value={x.bank_transaction_id} bind:group={refundOf} required />
+                      <span><span class="strong">{x.name}</span><br /><span class="quiet small">{datum(x.date)} · {t('abgleich.refund.rest', { betrag: geld(x.remainder) })}</span></span>
+                      <span class="betrag">{geld(x.amount)}</span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+            </fieldset>
+            {#if refunded?.currency}<label class="field"><span>{t('abgleich.refund.currency', { waehrung: refunded.currency, betrag: String(refunded.paid_in_currency) })}</span><input inputmode="decimal" bind:value={refundInCurrency} required data-testid="refund-in-currency" /></label>{/if}
+            <p class="quiet">{t('abgleich.refund.l')}</p>
           {:else}
           <fieldset>
             <legend><Glosse text={t('eigenbeleg.titel')} imLink /></legend>

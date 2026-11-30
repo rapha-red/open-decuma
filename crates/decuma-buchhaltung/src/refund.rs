@@ -74,6 +74,10 @@ pub struct RefundablePayment {
     pub amount: Betrag,
     /// What is not refunded yet.
     pub remainder: Betrag,
+    /// The payment was in this currency: refund_in_currency is needed when the statement of the
+    /// refund does not name it.
+    pub currency: Option<String>,
+    pub paid_in_currency: Option<Betrag>,
 }
 
 struct Payment {
@@ -132,7 +136,14 @@ pub(crate) async fn candidates(ctx: &mut Ctx, l: &Lage, u: &Bankumsatz) -> Resul
         if let Some(p) = payment(ctx, l, v.umsatz_id).await?
             && p.paid - p.before >= u.betrag
         {
+            let foreign = in_currency(ctx, v, p.buchung_id).await?;
+            let stated = foreign
+                .as_ref()
+                .is_some_and(|(w, _)| u.original.as_ref().is_some_and(|o| &o.currency == w));
+            let (currency, paid_in_currency) = foreign.filter(|_| !stated).unzip();
             out.push(RefundablePayment {
+                currency,
+                paid_in_currency,
                 bank_transaction_id: v.umsatz_id,
                 date: v.buchungstag,
                 name: v.name.clone(),
@@ -142,6 +153,20 @@ pub(crate) async fn candidates(ctx: &mut Ctx, l: &Lage, u: &Bankumsatz) -> Resul
         }
     }
     Ok(out)
+}
+
+/// What was paid in a foreign currency: by its conversion, else as the statement names it.
+async fn in_currency(ctx: &mut Ctx, paid: &Bankumsatz, buchung: Uuid) -> Result<Option<(String, Betrag)>, Error> {
+    let converted: Option<(String, Betrag)> = sqlx::query_as(
+        "select u.waehrung, sum(coalesce((z->>'brutto')::numeric, (z->>'netto')::numeric + coalesce((z->>'steuer')::numeric, 0), 0))
+         from umrechnung u, jsonb_array_elements(u.betraege) z where u.buchung_id = $1 group by u.waehrung",
+    )
+    .bind(buchung)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(converted
+        .or(paid.original.as_ref().map(|o| (o.currency.clone(), o.amount.abs())))
+        .filter(|(w, x)| w != "EUR" && *x > Betrag::ZERO))
 }
 
 type Row = (
@@ -187,16 +212,7 @@ pub(crate) async fn book(
             "Die Zahlung liegt nach der Erstattung.",
         ));
     }
-    // The payment in a foreign currency: by its conversion, else as the statement names it.
-    let converted: Option<(String, Betrag)> = sqlx::query_as(
-        "select u.waehrung, sum(coalesce((z->>'brutto')::numeric, (z->>'netto')::numeric + coalesce((z->>'steuer')::numeric, 0), 0))
-         from umrechnung u, jsonb_array_elements(u.betraege) z where u.buchung_id = $1 group by u.waehrung",
-    )
-    .bind(p.buchung_id)
-    .fetch_optional(ctx.db())
-    .await?;
-    let foreign = converted.or(first.original.as_ref().map(|o| (o.currency.clone(), o.amount.abs())));
-    let amount = match foreign.filter(|(w, x)| w != "EUR" && *x > Betrag::ZERO) {
+    let amount = match self::in_currency(ctx, first, p.buchung_id).await? {
         None => u.betrag,
         Some((w, paid)) => {
             let stated = u.original.as_ref().filter(|o| o.currency == w).map(|o| o.amount.abs());

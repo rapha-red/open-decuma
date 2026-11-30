@@ -145,7 +145,10 @@ pub struct OffenerPosten {
     /// The day the Rechnung was held (Vorsteuer paid before the performance).
     #[serde(skip)]
     pub rechnung_erhalten: Option<NaiveDate>,
-    /// The supply is a section (a period with a last day, not one day).
+    /// The day the supply counts with, when it is not `leistungsdatum` (credit: the end of its month).
+    #[serde(skip)]
+    pub counts_with: Option<NaiveDate>,
+    /// The supply is a section (a period with a last day, not one day), or the month of a credit.
     #[serde(skip)]
     pub section: bool,
     /// Due date, where the source carried one (an imported invoice).
@@ -336,6 +339,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         };
         let f = felder.unwrap_or_default();
         let wert = |k: &str| f[k]["wert"].as_str().map(str::to_string);
+        let credit = crate::supply_date::credit_day(&f);
         let tage = (bezug - datum).num_days();
         out.push(OffenerPosten {
             posten_id: id,
@@ -347,7 +351,8 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             rechnungsnummer: wert("rechnungsnummer").or(belegfeld1),
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
             rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
-            section: wert("supply_from").is_some() && wert("supply_from") != wert("supply_to"),
+            counts_with: credit,
+            section: credit.is_some() || wert("supply_from").is_some() && wert("supply_from") != wert("supply_to"),
             faellig_am,
             beleg_ids,
             betrag,
@@ -452,6 +457,7 @@ async fn anzahlungen(
             rechnungsnummer: Some(nummer),
             leistungsdatum: leistung,
             rechnung_erhalten: None,
+            counts_with: None,
             section: false,
             faellig_am: None,
             beleg_ids: beleg.into_iter().collect(),
@@ -652,7 +658,17 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
                 } else {
                     p.rechnung_erhalten
                 };
-                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, p.section, besitz, datum, ist, ku, betrag);
+                zaehlt = self::zaehlt(
+                    r,
+                    Some(md),
+                    p.counts_with.or(p.leistungsdatum),
+                    p.section,
+                    besitz,
+                    datum,
+                    ist,
+                    ku,
+                    betrag,
+                );
             }
         }
         let zeile = Zeile {

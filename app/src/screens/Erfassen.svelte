@@ -8,13 +8,13 @@
   // capture goes through `bank_transaction.assign`, which links it.
   import { command, query, type Warnung } from '../lib/api'
   import { zaehlen } from '../lib/app.svelte'
-  import { t } from '../lib/i18n.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
   import { go, route } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { cent, dezimal, kategorien, fragtErhalten, fragtLeistung, fragtVorab, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, kategorien, fragtErhalten, fragtLeistung, fragtVorab, fragtWare, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -157,7 +157,8 @@
         <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
       {#if !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
-      {#if fragtVorab(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
+      {#if fragtWare(error)}<div class="actions left" data-testid="ware"><button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.istLeistung)} onclick={() => zeilen.forEach((z) => ((z.istLeistung = true), (z.geliefertAm = undefined)))}>{t('ware.dienstleistung')}</button>{#if f.leistungsdatum}<button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.geliefertAm)} onclick={() => zeilen.forEach((z) => ((z.geliefertAm = f.leistungsdatum), (z.istLeistung = undefined)))}>{t('ware.geliefert', { tag: datum(f.leistungsdatum) })}</button>{/if}</div>{/if}
+          {#if fragtVorab(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
       {#if mitVorsteuer(zeilen, liste) && (f.erhalten || fragtErhalten(error))}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>
         {#if !f.erhalten && f.belegdatum}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="erhalten-vorschlag" use:tip={t('erfassen.erhalten.vorschlag.tip')} onclick={() => (f.erhalten = f.belegdatum)}>{t('erfassen.erhalten.vorschlag')}</button></div>{/if}

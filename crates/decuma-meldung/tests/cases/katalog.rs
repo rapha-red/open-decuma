@@ -112,6 +112,9 @@ struct KGegeben {
     /// Credits asked which payment they refund (ustva-rc-erstattung-003).
     #[serde(default)]
     kontoumsaetze: Vec<toml::Value>,
+    /// Belege of an issuer asked or not (ustva-rc-ohne-zeitpunkt-004), credit by its day (-guthaben-005).
+    #[serde(default)]
+    belege: Vec<toml::Value>,
     /// Answers about an Organschaft (ustva-organ-001).
     #[serde(default)]
     lagen: Vec<toml::Value>,
@@ -705,7 +708,9 @@ fn betrag(s: &str) -> Betrag {
 
 fn tag(s: &str) -> NaiveDate {
     let d = s.trim_start_matches("ab ");
-    NaiveDate::parse_from_str(d, "%d.%m.%Y").expect("a date dd.mm.yyyy")
+    d.parse()
+        .or_else(|_| NaiveDate::parse_from_str(d, "%d.%m.%Y"))
+        .expect("a date dd.mm.yyyy or ISO")
 }
 
 /// The master data and Buchungen of the product for the case.
@@ -1375,6 +1380,151 @@ fn payout_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                     "{p}: transmitted {} difference {unterschied}",
                     wert(&vorher, "81")?
                 ));
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+/// Credit (ustva-rc-guthaben-005): the period and the rate month of the day, the deduction by the day
+/// itself; the last day of the month is computed only.
+fn credit_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::supply_date::{IssuerAnswer, credit_counts_with};
+    let mut diff = vec![];
+    for (b, e) in k
+        .gegeben
+        .belege
+        .iter()
+        .zip(k.erwartet["ergebnis"].as_array().ok_or("ergebnis")?)
+    {
+        let day = |f: &str| b.get(f).and_then(|x| x.as_str()).map(tag);
+        let s = |f: &str| e.get(f).and_then(|x| x.as_str()).unwrap_or_default();
+        let credited = day("gutschrift").ok_or("gutschrift")?;
+        let invoice = credited;
+        let recorded = IssuerAnswer::PrepaidOwnServices
+            .day(invoice, Some(credited))
+            .ok_or("day")?;
+        if recorded != credited {
+            diff.push(format!("{credited}: recorded as {recorded}"));
+        }
+        let mut g = Gegeben {
+            besteuerungsart: Some("soll".into()),
+            kleinunternehmer: day("uebergang_zur_regelbesteuerung").is_some(),
+            regelbesteuerung_ab: day("uebergang_zur_regelbesteuerung"),
+            ..Default::default()
+        };
+        let counts = credit_counts_with(recorded);
+        g.buchung = vec![Buchung {
+            schluessel: "RC_EU_19".into(),
+            netto: Some("50.00".parse().unwrap()),
+            leistung: Some(counts),
+            rechnung: Some(invoice),
+            // erfassung takes the status of the recorded day.
+            vorsteuer_abziehbar: Some(!ustva::Stammdaten(&g).kleinunternehmer(recorded)),
+            ..Default::default()
+        }];
+        let l = melden(r, k, &g, s("zeitraum"))?.ok_or("no Meldung")?;
+        for f in ["46", "47", "67"] {
+            let ist = l.ergebnis.wert(f).map(|w| w.gemeldet).unwrap_or_default();
+            if betrag(s(&format!("kz_{f}"))) != ist {
+                diff.push(format!("{credited}: Kz {f} {ist}"));
+            }
+        }
+        if counts.format("%Y-%m").to_string() != s("kursmonat") {
+            diff.push(format!("{credited}: rate month of {counts}"));
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+/// How far an answer for an issuer reaches (ustva-rc-ohne-zeitpunkt-004): the first Beleg of a
+/// software service, 46/47, is answered "in the month of the invoice"; a later one of 04.05.2026.
+fn remembered_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::supply_date::{IssuerAnswer as A, IssuerFacts, Remembered, remembered};
+    let facts = IssuerFacts {
+        ust_idnr: Some("a".into()),
+        name: Some("muster".into()),
+        seat: "eu".into(),
+        treatment: "46".into(),
+        categories: vec!["software_eu".into()],
+    };
+    let mut diff = vec![];
+    for (b, e) in k
+        .gegeben
+        .belege
+        .iter()
+        .zip(k.erwartet["ergebnis"].as_array().ok_or("ergebnis")?)
+    {
+        let s = |f: &str| b.get(f).and_then(|x| x.as_str());
+        let nr = b.get("nr").and_then(|x| x.as_integer()).unwrap_or_default();
+        // Only a person's answer stands.
+        let mut standing = vec![];
+        if s("antwort_von") == Some("Person") {
+            standing.push((facts.clone(), A::SuppliedInInvoiceMonth));
+        }
+        if s("weitere_geltende_antwort").is_some() {
+            standing.push((facts.clone(), A::PrepaidOther));
+        }
+        let mut later = facts.clone();
+        if s("kategorie").is_some() {
+            later.categories = vec!["werbung_eu".into()];
+        }
+        if s("ust_idnr_des_ausstellers").is_some() {
+            later.ust_idnr = Some("b".into());
+        }
+        if s("behandlung").is_some() {
+            later.treatment = "84".into();
+        }
+        let invoice = tag("2026-05-04");
+        let stated = s("beleg_nennt")
+            .and_then(|z| z.split_once(" bis "))
+            .map(|(_, to)| tag(to));
+        let answer = remembered(&standing, &later, s("vorsteuerabzug") != Some("keiner"));
+        let day = stated.or(match answer {
+            Remembered::Holds(a) => a.day(invoice, None),
+            _ => None,
+        });
+        if e.get("frage").and_then(|x| x.as_bool()) != Some(day.is_none()) {
+            diff.push(format!("{nr}: {answer:?}"));
+            continue;
+        }
+        if e.get("vorschlag").is_some() && answer != Remembered::Proposal(A::SuppliedInInvoiceMonth) {
+            diff.push(format!("{nr}: proposal {answer:?}"));
+        }
+        if let (Some(p), Some(day)) = (e.get("zeitraum").and_then(|x| x.as_str()), day) {
+            let g = Gegeben {
+                besteuerungsart: Some("soll".into()),
+                buchung: vec![Buchung {
+                    schluessel: "RC_EU_19".into(),
+                    netto: Some("80.00".parse().unwrap()),
+                    leistung: Some(day),
+                    section: stated.is_some(),
+                    rechnung: Some(invoice),
+                    zahlung: vec![Zahlung {
+                        storniert: None,
+                        datum: s("bezahlt").map(tag).ok_or("bezahlt")?,
+                        betrag: None,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            for m in ["2026-04", "2026-05", "2026-06"] {
+                let kz = melden(r, k, &g, m)?
+                    .and_then(|l| l.ergebnis.wert("46").map(|w| w.gemeldet))
+                    .unwrap_or_default();
+                let soll = if m == p { betrag("80") } else { Betrag::ZERO };
+                if kz != soll {
+                    diff.push(format!("{nr}: {m} Kz 46 {kz}"));
+                }
             }
         }
     }
@@ -2170,9 +2320,13 @@ fn issuer_answers(k: &mut KFall) -> Result<(), String> {
             x => return Err(nicht_abbildbar(&format!("an answer per issuer {x:?}"))),
         };
         match (a, v.rechnungsdatum) {
-            (Some(a), Some(b)) => match a.day(b, v.gutschrift) {
+            (Some(a), Some(b)) => match a.day(b, v.gutschrift).or(a.credit().then_some(b)) {
                 Some(d) => out.push(Vorgang {
-                    leistungsdatum: Some(d),
+                    leistungsdatum: Some(if a.credit() {
+                        decuma_buchhaltung::supply_date::credit_counts_with(d)
+                    } else {
+                        d
+                    }),
                     ..v
                 }),
                 None => {
@@ -2232,6 +2386,13 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if !k.gegeben.lagen.is_empty() {
         return organ_fall(k);
+    }
+    if !k.gegeben.belege.is_empty() {
+        return if k.gegeben.belege[0].get("gutschrift").is_some() {
+            credit_day_fall(r, k)
+        } else {
+            remembered_fall(r, k)
+        };
     }
     // A credit refunds a payment in these books, within it (refund::check); else it is asked.
     if !k.gegeben.kontoumsaetze.is_empty() {

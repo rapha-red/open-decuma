@@ -21,6 +21,8 @@ export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgeleg
 // The refusal names the day of receipt: in German in plain words, in English by its field.
 /** The refusal asks for the day of the supply (the Beleg names none) with the Belegdatum as the proposal. */
 export const fragtLeistung = (e: unknown) => e instanceof Problem && /keinen Tag der Leistung|no day of the supply/.test(`${e.detail}`)
+/** The refusal asks whether the lines of an E-Rechnung over a period are goods or a service. */
+export const fragtWare = (e: unknown) => e instanceof Problem && /Ware oder Dienstleistung|goods or a service/.test(`${e.detail}`)
 /** The refusal asks for the period of a Beleg paid before its supply in a later month. */
 export const fragtVorab = (e: unknown) => e instanceof Problem && /vor der Leistung am|before the supply on/.test(`${e.detail}`)
 export const fragtErhalten = (e: unknown) => e instanceof Problem && /rechnung_erhalten_am|Rechnung erhalten am/.test(`${e.detail} ${e.next_step ?? ''}`)
