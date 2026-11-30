@@ -3114,14 +3114,18 @@ pub struct DatevExportieren;
 impl Command for DatevExportieren {
     const NAME: &'static str = "datev.export";
     const NUR_LESEND: bool = true;
-    const DESCRIPTION: &'static str = "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.";
+    const DESCRIPTION: &'static str = "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial stack). An unchanged period exports to identical bytes.";
     type Payload = DatevExportPayload;
     type Output = DatevExport;
+    async fn replayed(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
+        decuma_mandant::richtlinie::export_wiederholt(ctx, out).await
+    }
     async fn handle(p: DatevExportPayload, ctx: &mut Ctx) -> Result<DatevExport, Error> {
         let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
         if p.von > p.bis {
             return Err(validation("von lies after bis", "Der Beginn liegt nach dem Ende."));
         }
+        decuma_mandant::richtlinie::export_ohne_lohn_pruefen(ctx, betrieb, p.von, p.bis).await?;
         let (berater, mandant): (Option<i32>, Option<i32>) =
             sqlx::query_as("select datev_beraternummer, datev_mandantennummer from betrieb where id = $1")
                 .bind(betrieb)

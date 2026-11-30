@@ -25,6 +25,7 @@ pub mod einmal;
 pub mod export;
 mod mcp;
 pub mod oauth;
+mod ohne_lohn;
 pub mod ratenbegrenzung;
 pub mod referenzkurse;
 mod run;

@@ -90,7 +90,9 @@ fn capture_cases() {
 }
 
 /// Acceptance: preparation under two seconds per page, for a 12 megapixel phone photo.
+/// Wall clock, so outside the gate.
 #[test]
+#[ignore = "wall clock on an idle machine: scripts/test.sh timing"]
 fn twelve_megapixels_under_two_seconds() {
     let c = Capture {
         width: 3000,

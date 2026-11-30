@@ -1321,7 +1321,24 @@ async fn search_cases() {
     // English lines, the same first hit.
     let r = i.q(&t, &m, "search", json!({ "text": "BWA" })).await;
     assert_eq!(r["groups"][0]["hits"][0]["href"], "#/auswertungen/bwa", "{r}");
+}
 
+/// The search answers fast on the seed. Wall clock, so outside the gate.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "wall clock on an idle machine: scripts/test.sh timing"]
+async fn search_latency() {
+    let i = seeded("2026-11-28T09:00:00Z", Some("muster-gmbh")).await;
+    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    decuma_auswertung::wissen::laden(
+        &i.app.exec.pool,
+        Some(&wurzel.join("tests/fixtures/knowledge")),
+        "https://kb.example",
+    )
+    .await
+    .unwrap();
+    let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
+    let (_, l) = i.post("/v1/queries/mandant.list", Some(&t), None, json!({})).await;
+    let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
     // 95th percentile under 100 ms on the seed (the server's own time, one round trip each).
     let mut ms = vec![];
     for q in [

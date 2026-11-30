@@ -966,7 +966,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key. */
+        /** Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); without the right "Sieht Lohn" without the Belege that touch payroll (payroll_included false); returns a reference valid for 10 minutes for this session or key. */
         post: operations["beleg.export_zip"];
         delete?: never;
         options?: never;
@@ -1459,7 +1459,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. */
+        /** The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. Without the right "Sieht Lohn" a period with payroll is refused (never a partial file). */
         post: operations["check.export"];
         delete?: never;
         options?: never;
@@ -1612,7 +1612,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes. */
+        /** Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. Without the right "Sieht Lohn" a period with payroll is refused (never a partial stack). An unchanged period exports to identical bytes. */
         post: operations["datev.export"];
         delete?: never;
         options?: never;
@@ -3516,7 +3516,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key. */
+        /** Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; without the right "Sieht Lohn" the same without payroll, marked as incomplete (payroll_included false); returns a download reference valid for 10 minutes for this session or key. */
         post: operations["mandant.export"];
         delete?: never;
         options?: never;
@@ -15049,6 +15049,11 @@ export interface components {
         Export: {
             /** @description Path of the download on this instance (`GET`), with the same credentials and headers. */
             download_url: string;
+            /**
+             * @description Whether the file is complete. False for a person without "Sieht Lohn": payroll is left out,
+             *     and the file says so.
+             */
+            payroll_included: boolean;
             /** Format: date-time */
             valid_until: string;
         };
@@ -25405,11 +25410,14 @@ export interface components {
         Zurueckgenommen: {
             /** Format: uint */
             abgleiche: number;
-            brutto: string | number;
+            brutto?: string | number | null;
             /** @description The Vorgänge back in the Eingang, as one group. */
             cases: string[];
-            /** Format: uint */
-            count: number;
+            /**
+             * Format: uint
+             * @description Absent with `brutto` in a repeated answer when it counts payroll, for whoever lacks "Sieht Lohn".
+             */
+            count?: number | null;
             /** Format: uint */
             drafts: number;
             nicht_ruecknehmbar: components["schemas"]["NichtRuecknehmbar"][];

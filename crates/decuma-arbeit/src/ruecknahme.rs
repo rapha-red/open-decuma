@@ -1058,9 +1058,10 @@ pub struct Zurueckgenommen {
     pub regel_id: Uuid,
     #[serde(rename = "rationale")]
     pub begruendung: String,
+    /// Absent with `brutto` in a repeated answer when it counts payroll, for whoever lacks "Sieht Lohn".
     #[serde(rename = "count")]
-    pub anzahl: usize,
-    pub brutto: Betrag,
+    pub anzahl: Option<usize>,
+    pub brutto: Option<Betrag>,
     pub stornos: Vec<StornoPaar>,
     /// The Vorgänge back in the Eingang, as one group.
     #[serde(rename = "cases")]
@@ -1339,8 +1340,8 @@ impl Command for Zuruecknehmen {
             ruecknahme_id: id,
             regel_id: p.regel_id,
             begruendung,
-            anzahl: v.anzahl,
-            brutto,
+            anzahl: Some(v.anzahl),
+            brutto: Some(brutto),
             stornos,
             vorgaenge,
             abgleiche: v.abgleiche,

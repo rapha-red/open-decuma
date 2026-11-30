@@ -16,4 +16,4 @@ A picture taken badly is read badly, whoever reads it. A blurred, dark or cut-of
 
 Considered: preparing in the browser only (an API client would get no gate); refusing in `file.store` (the original of a poor photo would be lost, and a person may need to keep it); a corner and perspective fit (more code; the main axis suffices for the synthetic catalog and the photos that read badly will show whether it is needed).
 
-Consequence: the limits are configuration, set on the synthetic case catalog (`tests/cases/capture/quality.toml`); an installation tunes them on its own captures. Preparation runs inside the storing Command, under two seconds per 12 megapixel page (`twelve_megapixels_under_two_seconds`, optimized build).
+Consequence: the limits are configuration, set on the synthetic case catalog (`tests/cases/capture/quality.toml`); an installation tunes them on its own captures. Preparation runs inside the storing Command, under two seconds per 12 megapixel page (`twelve_megapixels_under_two_seconds`, optimized build, `scripts/test.sh timing`).

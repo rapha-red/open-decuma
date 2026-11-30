@@ -17186,6 +17186,10 @@
             "description": "Path of the download on this instance (`GET`), with the same credentials and headers.",
             "type": "string"
           },
+          "payroll_included": {
+            "description": "Whether the file is complete. False for a person without \"Sieht Lohn\": payroll is left out,\nand the file says so.",
+            "type": "boolean"
+          },
           "valid_until": {
             "format": "date-time",
             "type": "string"
@@ -17193,7 +17197,8 @@
         },
         "required": [
           "download_url",
-          "valid_until"
+          "valid_until",
+          "payroll_included"
         ],
         "type": "object"
       },
@@ -47986,7 +47991,8 @@
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
-              "number"
+              "number",
+              "null"
             ]
           },
           "cases": {
@@ -47998,9 +48004,13 @@
             "type": "array"
           },
           "count": {
+            "description": "Absent with `brutto` in a repeated answer when it counts payroll, for whoever lacks \"Sieht Lohn\".",
             "format": "uint",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "drafts": {
             "format": "uint",
@@ -48063,8 +48073,6 @@
           "rollback_id",
           "rule_id",
           "rationale",
-          "count",
-          "brutto",
           "stornos",
           "cases",
           "abgleiche",
@@ -53872,7 +53880,7 @@
             "cookie": []
           }
         ],
-        "summary": "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.",
+        "summary": "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); without the right \"Sieht Lohn\" without the Belege that touch payroll (payroll_included false); returns a reference valid for 10 minutes for this session or key.",
         "tags": [
           "beleg"
         ],
@@ -56685,7 +56693,7 @@
             "cookie": []
           }
         ],
-        "summary": "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.",
+        "summary": "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial file).",
         "tags": [
           "check"
         ],
@@ -57558,7 +57566,7 @@
             "cookie": []
           }
         ],
-        "summary": "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.",
+        "summary": "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial stack). An unchanged period exports to identical bytes.",
         "tags": [
           "datev"
         ],
@@ -68378,7 +68386,7 @@
             "cookie": []
           }
         ],
-        "summary": "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.",
+        "summary": "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; without the right \"Sieht Lohn\" the same without payroll, marked as incomplete (payroll_included false); returns a download reference valid for 10 minutes for this session or key.",
         "tags": [
           "mandant"
         ],

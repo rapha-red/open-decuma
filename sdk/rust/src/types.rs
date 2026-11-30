@@ -5908,6 +5908,9 @@ pub struct EstimateStep {
 pub struct Export {
     /// Path of the download on this instance (`GET`), with the same credentials and headers.
     pub download_url: String,
+    /// Whether the file is complete. False for a person without "Sieht Lohn": payroll is left out,
+    /// and the file says so.
+    pub payroll_included: bool,
     pub valid_until: chrono::DateTime<chrono::Utc>,
 }
 
@@ -16506,10 +16509,13 @@ pub struct Zuordnung {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zurueckgenommen {
     pub abgleiche: u64,
-    pub brutto: rust_decimal::Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brutto: Option<rust_decimal::Decimal>,
     /// The Vorgänge back in the Eingang, as one group.
     pub cases: Vec<uuid::Uuid>,
-    pub count: u64,
+    /// Absent with `brutto` in a repeated answer when it counts payroll, for whoever lacks "Sieht Lohn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
     pub drafts: u64,
     pub nicht_ruecknehmbar: Vec<NichtRuecknehmbar>,
     pub periods: Vec<RuecknahmeZeitraum>,
@@ -18209,7 +18215,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<EingangEingeliefert>, crate::Error> {
         self.command("beleg.deliver", payload, opts).await
     }
-    /// Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
+    /// Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); without the right "Sieht Lohn" without the Belege that touch payroll (payroll_included false); returns a reference valid for 10 minutes for this session or key.
     pub async fn beleg_export_zip(
         &self,
         payload: &Leer,
@@ -18442,7 +18448,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Kassensturz>, crate::Error> {
         self.command("cash_count.record", payload, opts).await
     }
-    /// The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column.
+    /// The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. Without the right "Sieht Lohn" a period with payroll is refused (never a partial file).
     pub async fn check_export(
         &self,
         payload: &PruefungPayload,
@@ -18514,7 +18520,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ObjectionRecorded>, crate::Error> {
         self.command("credit_note.record_objection", payload, opts).await
     }
-    /// Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.
+    /// Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. Without the right "Sieht Lohn" a period with payroll is refused (never a partial stack). An unchanged period exports to identical bytes.
     pub async fn datev_export(
         &self,
         payload: &DatevExportPayload,
@@ -19427,7 +19433,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<MandantGeloescht>, crate::Error> {
         self.command("mandant.delete", payload, opts).await
     }
-    /// Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.
+    /// Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; without the right "Sieht Lohn" the same without payroll, marked as incomplete (payroll_included false); returns a download reference valid for 10 minutes for this session or key.
     pub async fn mandant_export(
         &self,
         payload: &Leer,

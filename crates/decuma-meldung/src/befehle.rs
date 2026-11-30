@@ -820,6 +820,8 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         abgerufen_am: r.4,
         verifikation: r.5,
     }));
+    // A payroll case only with "Sieht Lohn" (the filter of every read).
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     let freigabe = match &s.freigabe {
         Some(f) => Some(Freigabe {
             freigabe_id: f.id,
@@ -828,7 +830,12 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             zustand: s.freigabe_zustand.unwrap_or("verfallen").into(),
             von: f.actor.clone(),
             am: f.erstellt_am,
-            ohne_vorgaenge: f.ohne_vorgaenge.clone(),
+            ohne_vorgaenge: f
+                .ohne_vorgaenge
+                .iter()
+                .copied()
+                .filter(|v| !verborgen.contains_key(v))
+                .collect(),
             uebermittlung: crate::uebermittlung(ctx, f.id).await?,
         }),
         None => None,

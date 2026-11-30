@@ -3021,8 +3021,8 @@ async fn payroll_bank_lines_in_search_and_logged_warnings() {
 /// "Sieht Lohn" in every read (ADR 0040), on the payroll seed: a team member without the right
 /// gets no payroll row (the Buchungen of a run, the payroll payments and their Stornos, the
 /// payroll Eigenbeleg, an employee's name) from any query, while the aggregates (Salden, reports)
-/// stay complete, equal to the Inhaber's; the Inhaber reads the payroll rows. The complete exports
-/// (DATEV, audit, Belege ZIP) hold payroll rows and need the right as `mandant.export` does.
+/// stay complete, equal to the Inhaber's; the Inhaber reads the payroll rows. A DATEV or audit file of
+/// a period with payroll is refused (the ZIPs: `export_without_payroll_holds_no_payroll`).
 #[tokio::test]
 async fn payroll_rows_only_with_sieht_lohn() {
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
@@ -3115,7 +3115,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
     };
     // Rows: the Inhaber reads payroll rows, the member gets the rest without them. Gone: the
     // member gets not_found. Same: an aggregate, equal for both. Clean: no payroll row for the
-    // member. Refused: a complete export, refused without the right. Write: a Command naming a
+    // member. Refused: a file never made in part, refused without the right. Write: a Command naming a
     // payroll row, not_found for the member (run last: on a red run it changes the books).
     #[derive(Debug, PartialEq)]
     enum E {
@@ -3176,7 +3176,6 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("recurring_expense.list", liste.clone(), Clean),
         ("datev.export", zeitraum.clone(), Refused),
         ("check.export", zeitraum.clone(), Refused),
-        ("beleg.export_zip", json!({}), Refused),
         ("buchung.storno", json!({ "buchung_id": lohn_buchung }), Write),
         (
             "buchung.correct",
@@ -3834,7 +3833,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     let fall: String = sqlx::query_scalar(
         "with v as (
            insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
-           select $1::uuid, gen_random_uuid(), (select id from betrieb limit 1), 'rueckfrage', now(), '{}', now() returning id)
+           select $1::uuid, gen_random_uuid(), (select id from betrieb limit 1), 'rueckfrage', '2026-12-30T10:00:00Z', '{}', now() returning id)
          insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
          select $1::uuid, gen_random_uuid(), v.id, 'bankumsaetze_vorgelegt', '[]', 'offen', now(), jsonb_build_object('zeilen', jsonb_build_array(
            jsonb_build_object('nr', 1, 'position', 1, 'amount', '-3059.68', 'name', 'Anna Beispiel', 'remittance_info', 'Entgelt Anna Beispiel',
@@ -4024,6 +4023,58 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
             assert_eq!(da, sieht, "history.list: {command}");
         }
     }
+    let einmal = json!({});
+    sqlx::query(
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, idempotency_key, prev_hash, hash)
+         select mandant_id, seq + 1, at, $2, 'bank_transaction.assign_matching', $3, $4, 'einmal', hash, sha256('x')
+         from command_log where mandant_id = $1::uuid order by seq desc limit 1",
+    )
+    .bind(&m)
+    .bind(json!({ "kind": "human", "account_id": konto }))
+    .bind(&einmal)
+    .bind(json!({ "count": 1, "assigned": [{ "bank_transaction_id": frei, "buchung_id": lohn_buchung }] }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    for name in ["bank_transaction.assign_matching", "check.export"] {
+        if name == "check.export" {
+            sqlx::query(
+                "insert into command_log (mandant_id, seq, at, actor, command, payload, result, idempotency_key, prev_hash, hash)
+                 select mandant_id, seq + 1, at, $2, $3, $4, '{\"files\": []}', 'einmal', hash, sha256('x')
+                 from command_log where mandant_id = $1::uuid order by seq desc limit 1",
+            )
+            .bind(&m)
+            .bind(json!({ "kind": "human", "account_id": konto }))
+            .bind(name)
+            .bind(json!({ "von": "2026-01-01", "bis": "2026-01-31" }))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let p = if name == "check.export" {
+            json!({ "von": "2026-01-01", "bis": "2026-01-31" })
+        } else {
+            einmal.clone()
+        };
+        let r = i
+            .http
+            .post(format!("{}/v1/commands/{name}", i.url))
+            .bearer_auth(&mit)
+            .header("decuma-mandant", &m)
+            .header("idempotency-key", "einmal")
+            .header("accept-language", "de")
+            .json(&json!({ "payload": p }))
+            .send()
+            .await
+            .unwrap();
+        let (s, v) = (r.status().as_u16(), r.json::<Value>().await.unwrap());
+        if name == "check.export" {
+            assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+            assert!(v["detail"].as_str().unwrap().contains("ersten Anfrage"), "{v}");
+        } else {
+            assert!(s == 200 && !v.to_string().contains(&lohn_buchung), "{s} {v}");
+        }
+    }
     i.ok(
         &t,
         &m,
@@ -4091,5 +4142,657 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
     assert!(v["detail"].as_str().unwrap().contains("Sieht Lohn"), "{v}");
     assert!(!v.to_string().contains("Anna Beispiel"), "{v}");
+    // The Inhaber gives the Freigabe with a reason for the line; the member transmits it.
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let frei_geben = |meldung: &'static str| {
+        let (i, t, m) = (&i, &t, &m);
+        async move {
+            let (_, v) = i.q(t, m, "filing.get", json!({ "meldung": meldung })).await;
+            let bank: Vec<Value> = v["open_bank_transactions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| json!({ "bank_transaction_id": b["bank_transaction_id"], "reason": "Lohn" }))
+                .collect();
+            let faelle: Vec<&Value> = v["open_cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| &c["case_id"])
+                .collect();
+            let p = json!({ "meldung": meldung, "hash": v["stand_hash"], "werte": v["stand"]["werte"], "checked": true,
+                "without_cases": faelle, "without_bank_transactions": bank });
+            (p, v)
+        }
+    };
+    let (p, _) = frei_geben("ustva-2026-12").await;
+    i.ok(&t, &m, "filing.release", p).await;
+    let (_, v) = i.q(&mit, &m, "filing.get", json!({ "meldung": "ustva-2026-12" })).await;
+    let weg = v["wege"][0]["weg"].clone();
+    i.ok(
+        &mit,
+        &m,
+        "filing.transmit",
+        json!({ "meldung": "ustva-2026-12", "weg": weg }),
+    )
+    .await;
+    // An open payroll case keeps the Freigabe back for both; the member reads why, not which.
+    let versteckt: String = sqlx::query_scalar(
+        "with v as (
+           insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+           select $1::uuid, gen_random_uuid(), (select id from betrieb limit 1), 'vorgeschlagen', '2026-11-15T10:00:00Z', '{}', now() returning id)
+         insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id)
+         select $1::uuid, (select id from bankumsatz where position = 99), v.id from v returning vorgang_id::text",
+    )
+    .bind(&m)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (mut p, v) = frei_geben("ustva-2026-11").await;
+    assert!(v["open_cases"].to_string().contains(&versteckt), "{v}");
+    p["without_cases"] = json!([]);
+    let (s, v) = i.cmd(&t, &m, "filing.release", p.clone()).await;
+    assert_eq!((s, v["code"].as_str()), (409, Some("conflict")), "{v}");
+    let (s, v) = i.cmd(&mit, &m, "filing.release", p.clone()).await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    let (_, v) = i.q(&mit, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
+    assert_eq!(v["release_missing"]["code"], "bankumsaetze_lohn", "{v}");
+    assert!(!v.to_string().contains(&versteckt), "{v}");
+    // Released without it by the Inhaber: the Freigabe does not name it to the member.
+    p["without_cases"] = json!([versteckt]);
+    i.ok(&t, &m, "filing.release", p).await;
+    for (wer, sieht) in [(&t, true), (&mit, false)] {
+        let (_, v) = i.q(wer, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
+        assert_eq!(v["release"].to_string().contains(&versteckt), sieht, "{v}");
+    }
+    i.ende().await;
+}
+
+/// A ZIP of an export by file name, checked to be one.
+fn zip_dateien(zip: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip.to_vec())).unwrap();
+    (0..z.len())
+        .map(|n| {
+            let mut f = z.by_index(n).unwrap();
+            let mut b = vec![];
+            std::io::Read::read_to_end(&mut f, &mut b).unwrap();
+            (f.name().unwrap().to_string(), b)
+        })
+        .collect()
+}
+
+/// Exports for a member without "Sieht Lohn" (and the key of one): the two ZIPs come without
+/// payroll and say so; the DATEV and the audit file are refused for a period with payroll only.
+/// Every file of the ZIP and every row of every table is searched for the payroll of the seed and
+/// for rows planted in each kind of place payroll reaches; what is not payroll is all there.
+#[tokio::test]
+async fn export_without_payroll_holds_no_payroll() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+
+    // Every exported table is classified, in one class only.
+    let mut db = decuma_store::begin_mandant(&pool, decuma_core::MandantId(m.parse().unwrap()))
+        .await
+        .unwrap();
+    let alle: std::collections::BTreeSet<String> = decuma_server::export::tabellen(&mut db)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
+    db.rollback().await.unwrap();
+    let (lohn, zeilen) = decuma_store::payroll_classes();
+    let lohn: std::collections::BTreeSet<String> = lohn.into_keys().collect();
+    assert!(lohn.is_disjoint(&zeilen));
+    assert_eq!(
+        lohn.union(&zeilen).cloned().collect::<std::collections::BTreeSet<_>>(),
+        alle,
+        "a new Mandant table is classified in tables.toml ([payroll] or [without_payroll_rows])"
+    );
+
+    // Files: a payslip filed with a payroll payment, an ordinary receipt, a payslip nobody filed yet.
+    let datei = |text: &'static str| {
+        let (i, t, m) = (&i, t.clone(), m.clone());
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/files", i.url))
+                .bearer_auth(t)
+                .header("decuma-mandant", m)
+                .header("content-type", "application/pdf")
+                .body(format!("%PDF-1.4\n% {text}\n%%EOF\n"))
+                .send()
+                .await
+                .unwrap();
+            r.json::<Value>().await.unwrap()["hash"].as_str().unwrap().to_string()
+        }
+    };
+    let liefern = |hash: String| {
+        let (i, t, m) = (&i, t.clone(), m.clone());
+        async move {
+            let r = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [hash] })).await;
+            r["beleg_id"].as_str().unwrap().to_string()
+        }
+    };
+    let (zettel, quittung, lose) = (
+        datei("KANARIE Zettel").await,
+        datei("Quittung").await,
+        datei("KANARIE lose").await,
+    );
+    let zettel_beleg = liefern(zettel.clone()).await;
+    let quittung_beleg = liefern(quittung.clone()).await;
+    // An ordinary Buchung and an ordinary bank line in the file of a payroll line.
+    let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Kontoführung" });
+    let gebuehr = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-12-31", "text": "Kontoführung", "eigenbeleg": eigen,
+                "rows": [{ "konto": "6855", "side": "debit", "amount": "5.00" },
+                         { "konto": "1800", "side": "credit", "amount": "5.00" }] }),
+        )
+        .await["buchung_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // One row in each kind of place payroll reaches beyond its own tables: a Meldung with its
+    // Übermittlung and answer, a Prüfvermerk, a notification, a Regel and its confirmation, a
+    // refused attempt, an Event with its delivery, the e-mail that brought the payslip.
+    let mandant: decuma_core::Uuid = m.parse().unwrap();
+    for sql in [
+        "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+         select $1, (select buchung_id from lohn_zahlung limit 1), $2::uuid, now()",
+        "insert into email_nachricht (mandant_id, id, message_id, von, betreff, empfangen_am, ergebnis, beleg_ids)
+         select $1, gen_random_uuid(), 'm1', 'a@example.org', 'KANARIE', now(), 'angenommen', array[$2::uuid]",
+        "insert into meldung_freigabe (mandant_id, id, meldung, version, hash, stand, werte, formular, formular_ab, stammdaten, actor, erstellt_am)
+         select $1, $2::uuid, 'lsta-2026-01-x', 1, sha256('KANARIE'), '{}', '{\"42\": \"KANARIE\"}', 'lsta', '2026-01-01', '{}', '{}', now()",
+        "insert into uebermittlung (mandant_id, id, meldung, meldungsart, von, bis, version, weg, hash, stand, stammdaten, actor, begonnen_am, freigabe_id)
+         select $1, 'aaaaaaaa-0000-4000-8000-000000000001', 'lsta-2026-01-x', 'lohnsteuer_anmeldung', '2026-01-01', '2026-01-31', 1, 'mein_elster',
+                sha256('KANARIE'), '{\"k\": \"KANARIE\"}', '{}', '{}', now(), $2::uuid",
+        "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, grund, actor, erfasst_am)
+         select $1, 'aaaaaaaa-0000-4000-8000-000000000001', 'abgelehnt', 'KANARIE', '{}', now() where $2 <> ''",
+        "insert into pruefvermerk (mandant_id, id, meldung, version, hash, umfang, kommentar, actor, account_id, name, beruf, erstellt_am)
+         select $1, gen_random_uuid(), 'lsta-2026-01-x', 1, sha256('x'), 'ganz', 'KANARIE', '{}', gen_random_uuid(), 'x', 'steuerberater', now() where $2 <> ''",
+        "insert into benachrichtigung (mandant_id, id, empfaenger, anlass, schluessel, text, link, erstellt_am, daten)
+         select $1, gen_random_uuid(), gen_random_uuid(), 'freigabe_angefragt', 'k', 'KANARIE', null, now(), '{\"meldung\": \"lsta-2026-01-x\"}' where $2 <> ''",
+        "insert into regel (mandant_id, id, name, art, ausloeser, aktion, aktiv, erstellt_am, geaendert_am)
+         select $1, 'aaaaaaaa-0000-4000-8000-000000000002', 'KANARIE', 'automatisierung', 'case.ready',
+                '{\"command\": \"payroll_run.correct\", \"payload\": {}}', false, now(), now() where $2 <> ''",
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select $1, gen_random_uuid(), 'aaaaaaaa-0000-4000-8000-000000000002', 'buchung.post', '{\"betrag\": \"KANARIE\"}', 'x', 'offen', now() where $2 <> ''",
+        "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message)
+         select gen_random_uuid(), $1, now(), '{}', 'employee.update', '{\"arbeitslohn\": \"KANARIE\"}', 'validation', 'KANARIE' where $2 <> ''",
+        "insert into webhook (mandant_id, id, url, ereignisse, erstellt_am)
+         select $1, 'aaaaaaaa-0000-4000-8000-000000000003', 'http://hook.test/h', array['buchung.posted'], now() where $2 <> ''",
+        "insert into webhook_zustellung (mandant_id, id, webhook_id, event_id, ereignis_typ, erstellt_am, status, fehler)
+         select $1, gen_random_uuid(), 'aaaaaaaa-0000-4000-8000-000000000003', e.id, 'buchung.posted', now(), 'fehlgeschlagen', 'KANARIE'
+         from event e join lohn_zahlung z on z.buchung_id::text = e.payload->>'buchung_id' where $2 <> '' limit 1",
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select $1, gen_random_uuid(), (select vorgang_id from beleg where id = $2::uuid), 'x', '[]', 'offen', now(), '{\"frage_de\": \"KANARIE\"}'",
+    ] {
+        let n = sqlx::query(sql)
+            .bind(mandant)
+            .bind(&zettel_beleg)
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("{sql}: {e}"))
+            .rows_affected();
+        assert_eq!(n, 1, "{sql}");
+    }
+
+    // Two statement files without a Bankumsatz of their own (every line known from an overlapping
+    // one, or held back): a Beleg of the kind Kontoauszug, and a delivery of the file import.
+    let (auszug, import) = (datei("KANARIE Auszug").await, datei("KANARIE Import").await);
+    let auszug_beleg = liefern(auszug.clone()).await;
+    sqlx::query(
+        "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+         select $1, gen_random_uuid(), $2::uuid, 'struktur', '{}', now(), '{\"belegart\": {\"wert\": \"kontoauszug\", \"zustand\": \"gelesen\"}}'",
+    )
+    .bind(mandant)
+    .bind(&auszug_beleg)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
+         values ($1, gen_random_uuid(), 'datei_import', '{}', 'k-import', array[decode($2, 'hex')], now())",
+    )
+    .bind(mandant)
+    .bind(&import)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Rows with payroll text and no payroll id: held-back lines, the payload of a delivery, refused
+    // attempts (a delivery, a Freigabe), a payroll Command under its earlier name.
+    for sql in [
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select $1, gen_random_uuid(), (select vorgang_id from beleg where id = $2::uuid), 'bankumsaetze_vorgelegt', '[]', 'offen', now(),
+           jsonb_build_object('zeilen', jsonb_build_array(jsonb_build_object('name', 'KANARIE', 'amount', '-3059.68', 'iban',
+             (select lower(iban) from arbeitnehmer_bankverbindung where iban is not null limit 1))))",
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
+         select mandant_id, seq + 1, at, actor, 'bank_transaction.deliver', jsonb_build_object('rows', jsonb_build_array(
+           jsonb_build_object('name', 'KANARIE', 'iban', (select iban from arbeitnehmer_bankverbindung where iban is not null limit 1)))),
+           '{}', hash, sha256('x') from command_log where mandant_id = $1 and $2 <> '' order by seq desc limit 1",
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
+         select mandant_id, seq + 1, at, actor, 'arbeitnehmer.anlegen', '{\"name\": \"KANARIE\"}', '{}', hash, sha256('x')
+         from command_log where mandant_id = $1 and $2 <> '' order by seq desc limit 1",
+        "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message, message_de)
+         select gen_random_uuid(), $1, now(), '{}', 'filing.release', '{}', 'conflict', 'KANARIE', 'KANARIE' where $2 <> ''",
+        "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message)
+         select gen_random_uuid(), $1, now(), '{}', 'bank_transaction.deliver', '{\"name\": \"KANARIE\"}', 'validation', 'x' where $2 <> ''",
+        // A collective transfer: the linked line also pays an ordinary Buchung.
+        "insert into zuordnung (mandant_id, id, umsatz_id, buchung_id, betrag, eigene_buchung, angelegt_am)
+         select $1, gen_random_uuid(), (select umsatz_id from zuordnung limit 1), id, -5, false, now()
+         from buchung where text = 'Kontoführung' and $2 <> ''",
+    ] {
+        let n = sqlx::query(sql)
+            .bind(mandant)
+            .bind(&zettel_beleg)
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("{sql}: {e}"))
+            .rows_affected();
+        assert_eq!(n, 1, "{sql}");
+    }
+
+    // What is payroll, read from the database itself: ids, persons, accounts, amounts of payroll
+    // Buchungen that occur nowhere else, hashes of the documents.
+    let geheim: Vec<String> = sqlx::query_scalar(
+        "with recursive l(id) as (select unnest(buchungen) from lohnlauf union select buchung_id from lohn_zahlung
+           union select b.id from buchung b join l on b.storno_von = l.id or b.korrektur_von = l.id)
+         select id::text from l union select beleg_id::text from lohnlauf union select id::text from lohnlauf
+         union select id::text from arbeitnehmer union select id::text from lohn_zahlung union select id::text from krankenkasse
+         union select name from arbeitnehmer union select iban from arbeitnehmer_bankverbindung
+         union select encode(hash, 'hex') from lohn_dokument
+         union select z.betrag::text from buchungszeile z where z.buchung_id in (select id from l)
+           and z.betrag not in (select y.betrag from buchungszeile y where y.buchung_id not in (select id from l))
+         union select id::text from bankumsatz where name = 'Anna Beispiel'
+         union select vorgang_id::text from bankumsatz_vorgang",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(geheim.len() > 150);
+    let mut geheim: Vec<String> = geheim.into_iter().filter(|g| !g.is_empty()).collect();
+    geheim.extend(["KANARIE", "Löhne und Gehälter 2026", "Lohnabrechnung 2026"].map(String::from));
+
+    // The files of exports that hold every Buchung are in the log as well.
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_datev",
+        json!({ "beraternummer": 1001, "mandantennummer": 1 }),
+    )
+    .await;
+    for (name, von, bis) in [
+        ("check.export", "2026-01-01", "2026-01-31"),
+        ("datev.export", "2026-02-01", "2026-02-20"),
+    ] {
+        let v = i.ok(&t, &m, name, json!({ "von": von, "bis": bis })).await;
+        geheim.push(v["files"][0]["content"].as_str().unwrap().to_string());
+    }
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ohne, PASSWORT)
+        .await
+        .unwrap();
+    let (mit, mit_zugriff) = i.mitglied(&t, &m, "mit.lohn@example.org", true).await;
+    let leck = |b: &[u8]| {
+        let s = String::from_utf8_lossy(b).to_string();
+        // An amount stands alone: 5000.00 is no part of 25000.00.
+        geheim
+            .iter()
+            .find(|g| {
+                s.match_indices(g.as_str())
+                    .any(|(n, _)| !g.contains('.') || !s[..n].ends_with(|c: char| c.is_ascii_digit()))
+            })
+            .cloned()
+    };
+    let laden = |tk: String, url: String| {
+        let (i, m) = (&i, m.clone());
+        async move {
+            let r = i
+                .http
+                .get(format!("{}{url}", i.url))
+                .bearer_auth(tk)
+                .header("decuma-mandant", m)
+                .send()
+                .await
+                .unwrap();
+            let name = r
+                .headers()
+                .get("content-disposition")
+                .map(|h| h.to_str().unwrap().to_string())
+                .unwrap_or_default();
+            (r.status().as_u16(), name, r.bytes().await.unwrap().to_vec())
+        }
+    };
+    let url = |r: &Value| r["download_url"].as_str().unwrap().to_string();
+    // The warning of a deletion (its dry run): an export without payroll is not the export of today.
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    let warnt = || async {
+        let r = i
+            .http
+            .post(format!("{}/v1/commands/mandant.delete", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .json(&json!({ "payload": { "password": pw }, "dry_run": true }))
+            .send()
+            .await
+            .unwrap();
+        let v = r.json::<Value>().await.unwrap();
+        // Without the handler's output the answer says nothing about the warning.
+        assert!(v["output"].is_object(), "{v}");
+        codes(&v["output"]).contains(&"no_export".to_string())
+    };
+    for name in ["mandant.export", "beleg.export_zip"] {
+        let key = i
+            .ok(
+                &ohne,
+                &m,
+                "api_key.create",
+                json!({ "name": name, "approval_classes": [] }),
+            )
+            .await["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        for tk in [&ohne, &key] {
+            let r = i.ok(tk, &m, name, json!({})).await;
+            assert_eq!(r["payroll_included"], false, "{r}");
+            assert!(codes(&r).contains(&"export_without_payroll".to_string()), "{r}");
+            let (s, datei, zip) = laden(tk.clone(), url(&r)).await;
+            assert_eq!(s, 200);
+            assert!(datei.contains("-ohne-lohn-"), "{datei}");
+            let dateien = zip_dateien(&zip);
+            assert!(dateien.contains_key("OHNE-LOHN.txt"));
+            let manifest: Value = serde_json::from_slice(&dateien["manifest.json"]).unwrap();
+            assert_eq!(
+                (&manifest["complete"], &manifest["payroll_included"]),
+                (&json!(false), &json!(false))
+            );
+            assert!(
+                manifest["without_payroll"]["note_de"]
+                    .as_str()
+                    .unwrap()
+                    .contains("nicht vollständig")
+            );
+            let lecks: Vec<String> = dateien
+                .iter()
+                .filter_map(|(n, b)| leck(n.as_bytes()).or_else(|| leck(b)).map(|g| format!("{n}: {g}")))
+                .collect();
+            assert!(lecks.is_empty(), "{name}: {}", lecks.join("\n"));
+            // No file of theirs goes along (a row may name its hash).
+            for h in [&zettel, &lose, &auszug, &import] {
+                assert!(!dateien.keys().any(|n| n.contains(h.as_str())), "{name}: {h}");
+            }
+            assert!(
+                dateien.keys().any(|n| n.contains(&quittung)),
+                "{name}: the ordinary receipt is there"
+            );
+            if name == "beleg.export_zip" {
+                let weg = manifest["without_payroll"]["belege_left_out"].as_array().unwrap();
+                assert_eq!(weg.len(), 4, "three bank files and the payslip: {weg:?}");
+            }
+        }
+    }
+
+    assert!(warnt().await, "only exports without payroll so far");
+    // The complete exports hold each secret, or the search above proves nothing.
+    let r = i.ok(&t, &m, "mandant.export", json!({})).await;
+    assert_eq!(r["payroll_included"], true);
+    assert!(!warnt().await, "the complete export of today");
+    let (_, name, zip) = laden(t.clone(), url(&r)).await;
+    assert!(!name.contains("ohne-lohn"), "{name}");
+    let voll = zip_dateien(&zip);
+    let manifest: Value = serde_json::from_slice(&voll["manifest.json"]).unwrap();
+    assert_eq!(
+        (&manifest["complete"], &manifest["payroll_included"]),
+        (&json!(true), &json!(true))
+    );
+    let alles: String = voll
+        .iter()
+        .map(|(n, b)| format!("{n} {}", String::from_utf8_lossy(b)))
+        .collect();
+    for g in &geheim {
+        assert!(alles.contains(g.as_str()), "{g} is not in the complete export");
+    }
+
+    // What is not payroll is all there: the Buchungen, Belege and history entries the member reads.
+    let r = i.ok(&ohne, &m, "mandant.export", json!({})).await;
+    let (_, _, zip) = laden(ohne.clone(), url(&r)).await;
+    let teil = zip_dateien(&zip);
+    let tabelle = |d: &std::collections::BTreeMap<String, Vec<u8>>, t: &str| -> Vec<Value> {
+        serde_json::from_slice(&d[&format!("tabellen/{t}.json")]).unwrap()
+    };
+    let spalte =
+        |v: Vec<Value>, k: &str| -> std::collections::BTreeSet<String> { v.iter().map(|z| z[k].to_string()).collect() };
+    let alle_seiten = json!({ "per_page": 200 });
+    for (query, feld, tab, spalte_) in [
+        ("journal.list", "buchung_id", "buchung", "id"),
+        ("history.list", "seq", "command_log", "seq"),
+    ] {
+        let (_, v) = i.q(&ohne, &m, query, alle_seiten.clone()).await;
+        let mut gelesen = spalte(v["rows"].as_array().unwrap().clone(), feld);
+        let mut exportiert = spalte(tabelle(&teil, tab), spalte_);
+        if tab == "command_log" {
+            // The export itself is written after it read; entries of the test since then too.
+            let n = exportiert.len();
+            for x in sqlx::query_scalar::<_, i64>(
+                "select seq from command_log where command in ('datev.export', 'check.export')",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+            {
+                assert!(gelesen.remove(&x.to_string()), "history.list names it");
+            }
+            gelesen.retain(|s| exportiert.contains(s) || s.parse::<usize>().unwrap() <= n);
+            exportiert.retain(|s| gelesen.contains(s) || s.parse::<usize>().unwrap() <= n);
+        }
+        assert_eq!(gelesen, exportiert, "{query} and table {tab}");
+    }
+    assert!(spalte(tabelle(&teil, "buchung"), "id").contains(&format!("\"{gebuehr}\"")));
+    let (_, v) = i.q(&ohne, &m, "beleg.get", json!({ "beleg_id": quittung_beleg })).await;
+    assert!(v.to_string().contains(&quittung), "{v}");
+    for t in &zeilen {
+        let (a, b) = (tabelle(&voll, t), tabelle(&teil, t));
+        assert!(
+            b.len() <= a.len() || ["command_log", "command_attempt", "event"].contains(&t.as_str()),
+            "{t}"
+        );
+        // Tables payroll never reaches here are complete.
+        if [
+            "mandant",
+            "betrieb",
+            "bankkonto",
+            "geschaeftspartner",
+            "stammdaten_verlauf",
+            "kontenplan",
+            "zugriff",
+            "webhook",
+        ]
+        .contains(&t.as_str())
+        {
+            assert_eq!(a, b, "{t}");
+        }
+        let csv = String::from_utf8_lossy(&teil[&format!("tabellen/{t}.csv")])
+            .lines()
+            .count();
+        assert!(csv > b.len(), "{t}.csv has its header and the rows");
+    }
+    for t in &lohn {
+        assert!(!teil.keys().any(|n| n.starts_with(&format!("tabellen/{t}."))), "{t}");
+    }
+
+    // The independent script never calls the part complete.
+    let pfad = std::env::temp_dir().join(format!("decuma-ohne-lohn-{}.zip", decuma_core::Uuid::new_v4().simple()));
+    std::fs::write(&pfad, &zip).unwrap();
+    let out = std::process::Command::new("python3")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_export.py"))
+        .arg(&pfad)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    assert_eq!(out.status.code(), Some(3), "{stdout}");
+    assert!(
+        stdout.contains("NOT COMPLETE: payroll is left out") && stdout.contains("entries checked one by one"),
+        "{stdout}"
+    );
+    // Nor after someone relabels its manifest.
+    {
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&pfad).unwrap());
+        for (n, b) in &teil {
+            w.start_file(n.as_str(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            let b = if n == "manifest.json" {
+                let mut v: Value = serde_json::from_slice(b).unwrap();
+                v["complete"] = json!(true);
+                v["payroll_included"] = json!(true);
+                v.as_object_mut().unwrap().remove("without_payroll");
+                serde_json::to_vec(&v).unwrap()
+            } else {
+                b.clone()
+            };
+            std::io::Write::write_all(&mut w, &b).unwrap();
+        }
+        w.finish().unwrap();
+    }
+    let out = std::process::Command::new("python3")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_export.py"))
+        .arg(&pfad)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(&pfad);
+    assert_eq!(out.status.code(), Some(3), "{}", String::from_utf8_lossy(&out.stdout));
+
+    // A reference made with the right downloads nothing once the right is gone.
+    let r = i.ok(&mit, &m, "mandant.export", json!({})).await;
+    assert_eq!(r["payroll_included"], true);
+    i.ok(
+        &t,
+        &m,
+        "access.set_permissions",
+        json!({ "access_id": mit_zugriff, "permissions": { "verwalten": true, "lohn": false } }),
+    )
+    .await;
+    assert_eq!(laden(mit.clone(), url(&r)).await.0, 404);
+
+    // DATEV and audit: refused for a period with payroll, with the way out; a period without it is
+    // the same complete file the Inhaber gets.
+    for name in ["datev.export", "check.export"] {
+        let (s, r) = i
+            .cmd(&ohne, &m, name, json!({ "von": "2026-01-01", "bis": "2026-01-31" }))
+            .await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
+        assert!(r["detail"].as_str().unwrap().contains("Salden"), "{r}");
+        let ruhig = json!({ "von": "2026-01-01", "bis": "2026-01-20" });
+        let (so, o) = i.cmd(&ohne, &m, name, ruhig.clone()).await;
+        let (si, e) = i.cmd(&t, &m, name, ruhig).await;
+        assert_eq!((so, si), (200, 200), "{name}: {o} {e}");
+        assert_eq!(o["files"], e["files"], "{name}");
+    }
+    // Every table of the catalogue: a row planted in it that names a payroll Buchung is left out.
+    let mut con = pool.acquire().await.unwrap();
+    sqlx::raw_sql("set session_replication_role = replica")
+        .execute(&mut *con)
+        .await
+        .unwrap();
+    let lohn_buchung: String = sqlx::query_scalar("select unnest(buchungen)::text from lohnlauf limit 1")
+        .fetch_one(&mut *con)
+        .await
+        .unwrap();
+    // The Mandant's own row, and a table without a column that could name anything.
+    const OHNE_PLATZ: [&str; 2] = ["mandant", "eingang_webhook"];
+    let (mut gepflanzt, mut nicht) = (vec![], vec![]);
+    for t in zeilen.iter().filter(|t| !OHNE_PLATZ.contains(&t.as_str())) {
+        let spalten: Vec<(String, String, bool)> = sqlx::query_as(
+            "select column_name::text, udt_name::text, is_nullable = 'NO' and column_default is null and is_identity = 'NO' and is_generated = 'NEVER'
+             from information_schema.columns where table_schema = 'public' and table_name = $1 and is_generated = 'NEVER' and is_identity = 'NO'
+             order by ordinal_position",
+        )
+        .bind(t)
+        .fetch_all(&mut *con)
+        .await
+        .unwrap();
+        let ziel = ["jsonb", "text", "uuid"]
+            .iter()
+            .find_map(|u| spalten.iter().find(|s| s.1 == *u && s.0 != "mandant_id"))
+            .unwrap_or_else(|| panic!("{t} has no place for a reference"));
+        let (mut namen, mut werte) = (vec![], vec![]);
+        for (name, typ, pflicht) in &spalten {
+            let wert = if name == "mandant_id" {
+                format!("'{m}'")
+            } else if name == &ziel.0 {
+                match typ.as_str() {
+                    "jsonb" => format!("'{{\"x\": [\"{lohn_buchung}\"]}}'"),
+                    "text" => format!("'x {lohn_buchung}'"),
+                    _ => format!("'{lohn_buchung}'"),
+                }
+            } else if !pflicht {
+                continue;
+            } else {
+                match typ.as_str() {
+                    "uuid" => "gen_random_uuid()".into(),
+                    "int2" | "int4" | "int8" => "(random() * 30000 + 1000)::int".into(),
+                    "numeric" => "1".into(),
+                    "bool" => "false".into(),
+                    "date" => "'2026-06-01'".into(),
+                    "timestamptz" => "'2026-06-01T10:00:00Z'".into(),
+                    "bytea" => "sha256(gen_random_uuid()::text::bytea)".into(),
+                    "jsonb" => "'{}'".into(),
+                    x if x.starts_with('_') => "'{}'".into(),
+                    "text" | "varchar" => "gen_random_uuid()::text".into(),
+                    _ => "'x'".into(),
+                }
+            };
+            namen.push(format!("\"{name}\""));
+            werte.push(wert);
+        }
+        let checks: Vec<String> = sqlx::query_scalar(
+            "select conname::text from pg_constraint where conrelid = $1::regclass and contype = 'c'",
+        )
+        .bind(format!("\"{t}\""))
+        .fetch_all(&mut *con)
+        .await
+        .unwrap();
+        for c in checks {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "alter table \"{t}\" drop constraint \"{c}\""
+            )))
+            .execute(&mut *con)
+            .await
+            .unwrap();
+        }
+        let sql = format!(
+            "insert into \"{t}\" ({}) values ({})",
+            namen.join(", "),
+            werte.join(", ")
+        );
+        match sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone())).execute(&mut *con).await {
+            Ok(_) => gepflanzt.push(t.clone()),
+            Err(e) => nicht.push(format!("{sql}: {e}")),
+        }
+    }
+    assert!(nicht.is_empty(), "{}", nicht.join("\n"));
+    let r = i.ok(&ohne, &m, "mandant.export", json!({})).await;
+    let (_, _, zip) = laden(ohne.clone(), url(&r)).await;
+    let teil = zip_dateien(&zip);
+    for t in gepflanzt {
+        for ext in ["json", "csv"] {
+            let b = &teil[&format!("tabellen/{t}.{ext}")];
+            assert!(!String::from_utf8_lossy(b).contains(&lohn_buchung), "{t}.{ext}");
+        }
+    }
     i.ende().await;
 }

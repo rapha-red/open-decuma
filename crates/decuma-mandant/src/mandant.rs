@@ -1551,7 +1551,7 @@ pub(crate) async fn anzeigename(ctx: &mut Ctx, mandant: MandantId) -> Result<Str
     )
 }
 
-/// Whether the Mandant has an export from today (the day of the installation's time zone).
+/// Whether the Mandant has a complete export (payroll included) from today (the day of the installation's time zone).
 pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bool, Error> {
     let (von, bis) = ctx.zeitzone().grenzen(ctx.heute());
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
@@ -1560,7 +1560,7 @@ pub(crate) async fn export_heute(ctx: &mut Ctx, mandant: MandantId) -> Result<bo
         .await?;
     Ok(sqlx::query_scalar(
         "select exists(select 1 from command_log where mandant_id = $1 and command = 'mandant.export'
-           and at >= $2 and at < $3)",
+           and at >= $2 and at < $3 and coalesce(result->>'payroll_included', 'true') = 'true')",
     )
     .bind(mandant.0)
     .bind(von)

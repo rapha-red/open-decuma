@@ -412,10 +412,10 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     assert_eq!(liste["rows"][0]["mandant_id"], m);
     // Works in the Mandant within the capabilities.
     assert_eq!(i.cmd(&tm, &m, "file.store", json!({ "media_type": "application/pdf", "content": base64::engine::general_purpose::STANDARD.encode(pdf("T")) })).await.0, 200);
+    let r = i.ok(&tm, &m, "mandant.export", json!({})).await;
     assert_eq!(
-        i.cmd(&tm, &m, "mandant.export", json!({})).await.0,
-        403,
-        "the export of the whole Mandant holds payroll"
+        r["payroll_included"], false,
+        "without Sieht Lohn the export holds no payroll"
     );
     let (s, r) = i.cmd(&tm, &m, "master_data.set", json!({ "display_name": "X" })).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
@@ -6586,8 +6586,7 @@ async fn payroll_filing_needs_the_lohn_and_the_freigabe_right() {
     for e in i.app.exec.registry.iter() {
         let r = decuma_mandant::richtlinie::rechte_fuer(e);
         assert_eq!(
-            decuma_mandant::richtlinie::ist_lohn(e.name)
-                || decuma_mandant::richtlinie::VOLLSTAENDIGE_EXPORTE.contains(&e.name),
+            decuma_mandant::richtlinie::ist_lohn(e.name),
             r.contains(&"lohn"),
             "{}",
             e.name
@@ -6640,8 +6639,10 @@ async fn sieht_lohn_holds_on_every_other_way() {
     let (s, r) = lesen(ohne.clone()).await;
     assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
     assert_eq!(lesen(mit.clone()).await.0, 200);
-    assert_eq!(i.cmd(&ohne, &m, "mandant.export", json!({})).await.0, 403);
-    assert_eq!(i.cmd(&mit, &m, "mandant.export", json!({})).await.0, 200);
+    for (tk, alles) in [(&ohne, false), (&mit, true)] {
+        let (s, r) = i.cmd(tk, &m, "mandant.export", json!({})).await;
+        assert_eq!((s, r["payroll_included"].as_bool()), (200, Some(alles)), "{r}");
+    }
     let regel = json!({ "rule": { "name": "Lauf", "kind": "automatisierung", "trigger": "case.ready",
         "action": { "command": "payroll_run.correct", "payload": {} } } });
     let (s, r) = i.cmd(&ohne, &m, "rule.create", regel.clone()).await;
@@ -7022,17 +7023,12 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
         json!({ "meldung": "ustva-2026-02", "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true }),
     )
     .await;
-    // The export of the whole Mandant: only for persons who see everything.
-    let (s, r) = i.cmd(&bt, &m, "mandant.export", json!({})).await;
-    assert_eq!(
-        (s, r["next_step"].as_str()),
-        (
-            403,
-            Some("Bitte den Inhaber um den Export oder um das Recht „Sieht Lohn“.")
-        ),
-        "{r}"
-    );
-    assert!(r["detail"].as_str().unwrap().contains("alles"), "{r}");
+    // The export of the Mandant: without payroll for whoever lacks "Sieht Lohn".
+    let r = i.ok(&bt, &m, "mandant.export", json!({})).await;
+    assert_eq!(r["payroll_included"], false, "{r}");
+    // It is not the export of today a deletion asks for.
+    let r = i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    assert!(r["warnings"].to_string().contains("no_export"), "{r}");
     i.ende().await;
 }
 

@@ -186,7 +186,7 @@ Commands:
   beleg.deliver
           Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg.
   beleg.export_zip
-          Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
+          Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); without the right "Sieht Lohn" without the Belege that touch payroll (payroll_included false); returns a reference valid for 10 minutes for this session or key.
   beleg.get
           Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.
   beleg.list
@@ -684,7 +684,7 @@ Commands:
   mandant.delete
           Delete this Mandant with all its data and Belege.
   mandant.export
-          Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; returns a download reference valid for 10 minutes for this session or key.
+          Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; without the right "Sieht Lohn" the same without payroll, marked as incomplete (payroll_included false); returns a download reference valid for 10 minutes for this session or key.
   mandant.get
           Read the Mandant: master data, Personen and Betriebe.
   mandant.list
