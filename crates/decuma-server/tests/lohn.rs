@@ -3146,9 +3146,10 @@ async fn payroll_rows_only_with_sieht_lohn() {
            insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
            select mandant_id, gen_random_uuid(), 9001, sha256('zettel'), '{}', '{}', now() from lohnlauf limit 1 returning mandant_id, id)
          insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
-         select b.mandant_id, $1::uuid, b.id, now() from b returning beleg_id::text",
+         select b.mandant_id, (select z.buchung_id from lohn_zahlung z
+             where not exists (select 1 from buchung s where s.storno_von = z.buchung_id) limit 1), b.id, now()
+         from b returning beleg_id::text",
     )
-    .bind(&lohn_buchung)
     .fetch_one(&pool)
     .await
     .unwrap();
@@ -3160,7 +3161,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
             .iter()
             .find(|z| z["beleg_id"] == zettel.as_str())
             .unwrap();
-        assert_eq!(z["amount_booked"].is_string(), sieht, "{z}");
+        assert_eq!(z["amount_posted"].is_string(), sieht, "{z}");
     }
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
