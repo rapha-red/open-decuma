@@ -156,15 +156,18 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                         Ok(x) if x["result"] == "abgelehnt" && x["reason"] == "zu_gross" => {
                             "552 message over the size limit".into()
                         }
-                        Ok(x) if x["result"] == "abgelehnt" => {
-                            format!("550 refused: {}", x["reason"].as_str().unwrap_or("refused"))
-                        }
+                        // The sender is a third party: a refusal is neutral, its reason stays with
+                        // the Mandant (a policy may name the plan or a limit).
+                        Ok(x) if x["result"] == "abgelehnt" => "550 5.7.1 refused".into(),
                         Ok(_) => antwort,
                         Err(e) if e.code == Code::NotFound => "550 no such user".into(),
-                        // A refusal (a policy or limit, an invalid message) is permanent: the
-                        // sender hears why instead of retrying a mail that is never recorded.
+                        // A refusal (a policy or limit, an invalid message) is permanent, so the
+                        // sender does not retry; a policy's refusal is recorded for the Mandant.
                         Err(e) if matches!(e.code, Code::NotAllowed | Code::NeedsHuman | Code::Validation) => {
-                            format!("550 refused: {}", e.message.replace(['\r', '\n'], " "))
+                            if e.code != Code::Validation {
+                                let _ = crate::eingang::policy_refusal_record(exec, &ziel, &v, &daten, &e).await;
+                            }
+                            "550 5.7.1 refused".into()
                         }
                         Err(_) => "451 try again later".into(),
                     };

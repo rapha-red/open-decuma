@@ -1,0 +1,24 @@
+# Nachtrag 3 to kategorie ausgaben (regelwerk/README.md, "Nachtrag"; fix43): the help text of
+# wareneinkauf_eu names goods from Northern Ireland, which count as from the Gemeinschaftsgebiet (§ 30
+# Abs. 1, 2 UStG; Abschnitt 1.10 Abs. 3 UStAE; kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
+# Regel 5; catalog kat-aus-025).
+art = "kategorie"
+kennung = "ausgaben_nachtrag_3"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__30.html"
+abgerufen_am = 2026-11-30
+
+[verifikation]
+quelle = true # kb reverse-charge-eingangsleistungen.md, Regel 5, verified twice (kb-verify-q4a, q4b)
+zweite_ableitung = true # kat-aus-017, kat-aus-018, kat-aus-025, ustva-rc-steuerschuldner-008
+golden_tests = false
+
+[[eintrag]]
+schluessel = "wareneinkauf_eu.northern_ireland"
+ergaenzt = "wareneinkauf_eu"
+help = ["Auch Ware aus Nordirland (USt-IdNr. XI): Für Waren wird es wie ein anderer EU-Staat behandelt."]
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__30.html"
+abgerufen_am = 2026-11-30

@@ -199,6 +199,20 @@ erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", steuersatz = "19", netto = "300.00", steuer = "57.00", leistungsdatum = "2026-07-15", rechnungsdatum = "2026-07-15", gegenpartei = "Unternehmer, Sitz unbekannt" }] }
 
 [[fall]]
+id = "ustva-rc-steuerschuldner-007"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ausgewiesene deutsche Steuer ohne erkennbare Grundlage: wer schuldet sie“ (Regeln 2, 5 und 6)"
+norm = "§ 13b Abs. 1, Abs. 2 Nr. 1 und Abs. 7 Satz 1 und 2, § 30 Abs. 1 UStG; Abschnitt 1.10 Abs. 2 Satz 2 und Abs. 3 Satz 1 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", steuersatz = "19", netto = "800.00", steuer = "152.00", rechnungsdatum = "2026-07-10", gegenpartei = "Unternehmer, Sitz unbekannt" }, { nr = 2, richtung = "Eingang", steuersatz = "19", netto = "200.00", steuer = "38.00", leistungsdatum = "2026-08-05", rechnungsdatum = "2026-08-12", gegenpartei = "Unternehmer, Sitz unbekannt" }] }
+
+[[fall]]
+id = "ustva-rc-steuerschuldner-008"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Ausgewiesene deutsche Steuer ohne erkennbare Grundlage: wer schuldet sie“ (Regel 5, Bezeichnung der Kategorien)"
+norm = "§ 13b Abs. 1, Abs. 2 Nr. 1 und Abs. 7 Satz 2, § 30 Abs. 1 UStG; Abschnitt 1.10 Abs. 2 Satz 2 und Abs. 3 Satz 1 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", kategorie = "Software und Cloud-Dienste eines Unternehmers aus einem anderen EU-Staat (die Steuer schuldest du)", steuersatz = "19", netto = "300.00", leistungsdatum = "2026-09-01", rechnungsdatum = "2026-09-07", gegenpartei = "Unternehmer, Nordirland (XI)" }] }
+
+[[fall]]
 id = "ustva-rc-werklieferung-002"
 quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Rückfragen bei einer Rechnung aus dem Ausland“ (Werklieferung, Ort; Ware aus dem übrigen Gemeinschaftsgebiet)"
 norm = "§ 3 Abs. 6 Satz 1, § 1a Abs. 1, § 13 Abs. 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 3.12 Abs. 4 Satz 7 UStAE"

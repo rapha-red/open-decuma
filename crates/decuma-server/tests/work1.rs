@@ -1961,10 +1961,12 @@ async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
 async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
     let i = start().await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
-    for (mail, ku, satz) in [
-        ("gs-regel@example.com", false, "19"),
-        ("gs-klein@example.com", true, "19"),
-        ("gs-niedrig@example.com", false, "7"),
+    for (mail, ku, satz, variante) in [
+        ("gs-regel@example.com", false, "19", "gleich"),
+        ("gs-minder@example.com", false, "19", "minder"),
+        ("gs-bezahlt@example.com", false, "19", "bezahlt"),
+        ("gs-klein@example.com", true, "19", ""),
+        ("gs-niedrig@example.com", false, "7", ""),
     ] {
         let (t, m) = i.gmbh(mail).await;
         i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": ku })).await;
@@ -2044,34 +2046,62 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
                 .q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] }))
                 .await;
             assert_eq!(op["remainder"], json!("1190.00"), "{op}");
-            // Objection after the declaration (ustva-kor-gutschrift-14-2-004): no Storno back into
-            // March; Kennzahl 69 falls in the period the objection reached the customer, the line of
-            // the turnover is open there, so that period is not released.
+            // Objection after the declaration: no Storno back into March (ustva-kor-gutschrift-14-2-009);
+            // what the customer owes afterwards decides (-004, -006 to -008; op-gutschrift-002, -003).
             let (s, e) = i
                 .cmd(&t, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
                 .await;
             assert_eq!(s, 409, "{e}");
-            // Paid by the customer: reduced only once the excess is repaid (kb open point).
-            i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": r["buchung_id"], "amount": "1190.00" }], "date": "2026-03-20", "weg": "bank" }))
-                .await;
-            let einspruch = |rueck: Option<&str>| json!({ "buchung_id": r["buchung_id"], "reached_customer_on": "2026-03-25", "excess_repaid_on": rueck });
-            let (s, e) = i.cmd(&t, &m, "credit_note.record_objection", einspruch(None)).await;
-            assert_eq!(s, 409, "{e}");
-            let o = i
-                .ok(&t, &m, "credit_note.record_objection", einspruch(Some("2026-04-01")))
-                .await;
-            assert_eq!(o["date"], "2026-04-01", "{o}");
-            assert_eq!(i.kz(&t, &m, "ustva-2026-04", "69").await.as_deref(), Some("-112.15"));
-            assert_eq!(i.kz(&t, &m, "ustva-2026-03", "69").await.as_deref(), Some("112.15"));
-            let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
-            assert!(
-                april["checks"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false),
-                "{april}"
-            );
+            if variante != "minder" {
+                i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": r["buchung_id"], "amount": "1190.00" }], "date": "2026-03-20", "weg": "bank" }))
+                    .await;
+            }
+            let einspruch = |total: Option<&str>, rueck: Option<&str>| json!({ "buchung_id": r["buchung_id"], "reached_customer_on": "2026-04-15", "total_after_objection": total, "excess_repaid_on": rueck });
+            let kz = async |p: &str| {
+                (
+                    i.kz(&t, &m, p, "69").await,
+                    i.kz(&t, &m, p, "86").await,
+                    i.kz(&t, &m, p, "z14.steuer").await,
+                )
+            };
+            let s = |x: &str| Some(x.to_string());
+            match variante {
+                "gleich" => {
+                    // Without the answer a question (-008); above the total refused.
+                    let (st, e) = i.cmd(&t, &m, "credit_note.record_objection", einspruch(None, None)).await;
+                    assert_eq!(st, 422, "{e}");
+                    assert!(e.to_string().contains("schuldet dein Kunde"), "{e}");
+                    let (st, e) = i.cmd(&t, &m, "credit_note.record_objection", einspruch(Some("1200.00"), None)).await;
+                    assert_eq!(st, 422, "{e}");
+                    // Unchanged total: Kennzahl 69 only, in the period it reached the customer, paid or not.
+                    let o = i.ok(&t, &m, "credit_note.record_objection", einspruch(Some("1190.00"), None)).await;
+                    assert_eq!(o["date"], "2026-04-15", "{o}");
+                    assert_eq!(kz("ustva-2026-04").await, (s("-112.15"), None, None));
+                    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "69").await, s("112.15"));
+                    let april = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-04" })).await;
+                    assert!(!april.to_string().contains("zeitraum_offen"), "{april}");
+                }
+                "minder" => {
+                    // Reduced and unpaid: Kennzahl 69 and the supply in the receipt period; the
+                    // Forderung falls to 1,070.00.
+                    let o = i.ok(&t, &m, "credit_note.record_objection", einspruch(Some("1070.00"), None)).await;
+                    assert_eq!((o["base_reduction"].as_str(), o["tax_reduction"].as_str()), (Some("112.15"), Some("7.85")), "{o}");
+                    assert_eq!(kz("ustva-2026-04").await, (s("-112.15"), s("-112"), s("-7.85")));
+                    let op = i.q(&t, &m, "open_item.get", json!({ "open_item_id": r["buchung_id"] })).await;
+                    assert_eq!(op["remainder"], json!("1070.00"), "{op}");
+                }
+                _ => {
+                    // Reduced and paid: only once the difference is repaid (the later day).
+                    let (st, e) = i.cmd(&t, &m, "credit_note.record_objection", einspruch(Some("1070.00"), None)).await;
+                    assert_eq!(st, 409, "{e}");
+                    let o = i
+                        .ok(&t, &m, "credit_note.record_objection", einspruch(Some("1070.00"), Some("2026-05-10")))
+                        .await;
+                    assert_eq!(o["date"], "2026-05-10", "{o}");
+                    assert_eq!(kz("ustva-2026-04").await, (None, None, None));
+                    assert_eq!(kz("ustva-2026-05").await, (s("-112.15"), s("-112"), s("-7.85")));
+                }
+            }
         }
     }
     i.ende().await;
@@ -2120,6 +2150,41 @@ async fn a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture()
         )
         .await;
     assert_eq!(s, 409, "the finding holds the hand capture: {r}");
+    // re-lesen-014: "only drinks" never lifts it; without Vorsteuer the capture passes.
+    let (s, r) = i
+        .cmd(&t, &m, "buchung.record", erfassen(&b1, "2026-03-11", vec![("19", "23.80")], true))
+        .await;
+    assert_eq!(s, 409, "only_drinks does not lift the finding: {r}");
+    let mut ohne = erfassen(&b1, "2026-03-11", vec![("19", "23.80")], false);
+    ohne["belegdaten"]["rows"][0]["steuerschluessel"] = json!("VST_KEINE");
+    i.ok(&t, &m, "buchung.record", ohne).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await, None);
+    // A logged correction showing the flagged position is a drink lifts it: 23.80 x 19 / 119 = 3.80.
+    let b4 = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "BW-4",
+            beleg(
+                "BW-4",
+                "2026-03-12",
+                vec![zeile("19", "23.80")],
+                json!([{ "text": f("Fischers Helles"), "steuersatz": f("19"), "brutto": f("23.80") }]),
+            ),
+        )
+        .await;
+    assert_eq!(
+        i.cmd(&t, &m, "buchung.record", erfassen(&b4, "2026-03-12", vec![("19", "23.80")], false)).await.0,
+        409,
+        "the word list took the drink for a dish"
+    );
+    i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": b4["beleg_id"], "belegdaten": { "issuer": "Gasthaus Muster", "belegdatum": "2026-03-12",
+        "leistungsdatum": "2026-03-12", "rows": [{ "category": "bewirtung", "steuersatz": "19", "brutto": "23.80" }],
+        "positions": [{ "text": "Fischers Helles", "steuersatz": "19", "brutto": "23.80", "drink": true }] } }))
+        .await;
+    assert!(i.vorgang(&t, &m, &b4).await["held"].to_string().find("bewirtung_food").is_none());
+    i.ok(&t, &m, "buchung.record", erfassen(&b4, "2026-03-12", vec![("19", "23.80")], false)).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "66").await.as_deref(), Some("3.8"));
     let b2 = i
         .beleg_gelesen(
             &t,
@@ -2574,11 +2639,56 @@ async fn northern_ireland_and_an_unknown_seat_name_the_seat_of_each_answer() {
             flags(&["tax_shown_without_basis"]),
         )
         .await;
-    let a = antworten(&i.vorgang(&t, &m, &u2).await);
+    let v2 = i.vorgang(&t, &m, &u2).await;
+    let a = antworten(&v2);
     assert!(
         a.contains(&"software_eu".to_string()) && !a.contains(&"issuer_may_not_show_tax".to_string()),
         "seat EU kept: {a:?}"
     );
+    // The question names the kept seat and lets the person change it (Regel 6).
+    assert!(
+        v2["questions"][0].to_string().contains("anderen EU-Staat sitzt") && a.contains(&"seat_change".to_string()),
+        "{v2}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v2["questions"][0]["question_id"], "answer": "seat_change" }),
+    )
+    .await;
+    let v2 = i.vorgang(&t, &m, &u2).await;
+    let offen: Vec<&Value> = v2["questions"].as_array().unwrap().iter().filter(|q| q["state"] == "offen").collect();
+    let a: Vec<&str> = offen[0]["antworten"].as_array().unwrap().iter().map(|x| x["code"].as_str().unwrap()).collect();
+    assert!(a.contains(&"issuer_may_not_show_tax") && a.contains(&"software_drittland"), "{v2}");
+    // Goods "from another member state or Northern Ireland" keep no seat: a later service of that
+    // issuer is offered both § 13b answers with their seat (ustva-rc-steuerschuldner-007).
+    let g1 = i
+        .beleg_mit(&t, &m, "G-1", felder("G-1", "Beispiel Handel", None), flags(&["tax_shown_without_basis"]))
+        .await;
+    let v = i.vorgang(&t, &m, &g1).await;
+    i.ok(&t, &m, "question.answer", json!({ "question_id": v["questions"][0]["question_id"], "answer": "goods_erwerb" }))
+        .await;
+    let g2 = i
+        .beleg_mit(&t, &m, "G-2", felder("G-2", "Beispiel Handel", None), flags(&["tax_shown_without_basis"]))
+        .await;
+    let a = antworten(&i.vorgang(&t, &m, &g2).await);
+    assert!(
+        a.contains(&"software_eu".to_string()) && a.contains(&"software_drittland".to_string()) && !a.contains(&"seat_change".to_string()),
+        "no seat kept: {a:?}"
+    );
+    // An issuer with an XI USt-IdNr. under an EU service Kategorie is refused (-008); the help texts
+    // name Northern Ireland (kat-aus-017, -018).
+    let mut x = felder("XI-2", "Muster Ltd Belfast", Some("XI123456789")); // leakguard: allow
+    x["zeilen"] = json!([{ "netto": f("500.00"), "brutto": f("500.00") }]);
+    let xi2 = i.beleg_gelesen(&t, &m, "XI-2", x).await;
+    let (st, e) = i
+        .cmd(&t, &m, "buchung.record", json!({ "beleg_id": xi2["beleg_id"], "paid": "noch_offen", "belegdaten": { "issuer": "Muster Ltd Belfast",
+            "issuer_ust_idnr": "XI123456789", "belegdatum": "2026-07-10", "leistungsdatum": "2026-07-08", "rows": [{ "category": "software_eu", "netto": "500.00", "steuersatz": "19" }] } })) // leakguard: allow
+        .await;
+    assert!(st == 422 && e.to_string().contains("Nordirland (XI)"), "{st} {e}");
+    let k = i.q(&t, &m, "category.list", json!({ "date": "2026-07-10" })).await.to_string();
+    assert!(k.contains("Nicht für Nordirland") && k.contains("Auch Nordirland") && k.contains("Auch Ware aus Nordirland"), "{k}");
     i.ende().await;
 }
 
@@ -3343,6 +3453,87 @@ async fn the_inbound_webhook_takes_each_request_once() {
         .await
         .unwrap();
     assert_eq!(n, 2);
+    i.ende().await;
+}
+
+/// A policy of the installation (a plan's limit) refuses `email.receive`.
+struct MailLimit(Arc<dyn decuma_commands::Policy>);
+
+impl decuma_commands::Policy for MailLimit {
+    fn admit<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Access, decuma_commands::Error>> {
+        self.0.admit(db, actor, target)
+    }
+    fn decide<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a decuma_commands::Entry,
+        payload: &'a Value,
+    ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
+        if entry.name == "email.receive" {
+            return Box::pin(async {
+                Err(decuma_commands::Error::new(
+                    decuma_commands::Code::NotAllowed,
+                    "the Tarif Basis allows 100 mails a month",
+                )
+                .de("Der Tarif Basis erlaubt 100 E-Mails im Monat."))
+            });
+        }
+        self.0.decide(db, actor, target, entry, payload)
+    }
+}
+
+/// A policy's refusal of a mail (fix41 item 10): the third-party sender hears a neutral 550, never
+/// the policy's text (it can name the plan); the Mandant sees the mail as refused with the reason.
+#[tokio::test]
+async fn a_policy_refusal_of_a_mail_is_neutral_for_the_sender_and_listed_for_the_mandant() {
+    let i = start().await;
+    let (t, m) = i.gmbh("limit@example.com").await;
+    let a = i.ok(&t, &m, "email_inbound.create_address", json!({})).await["address"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut exec = i.app.exec.clone();
+    exec.policy = Arc::new(MailLimit(exec.policy.clone()));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(decuma_arbeit::smtp::dienen(l, exec));
+    let s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let (r, mut w) = s.into_split();
+    let mut r = tokio::io::BufReader::new(r);
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let mut zeile = String::new();
+    let mut sag = async |x: &str| -> String {
+        if !x.is_empty() {
+            w.write_all(format!("{x}\r\n").as_bytes()).await.unwrap();
+        }
+        loop {
+            zeile.clear();
+            r.read_line(&mut zeile).await.unwrap();
+            if zeile.as_bytes().get(3) != Some(&b'-') {
+                return zeile.clone();
+            }
+        }
+    };
+    sag("").await;
+    sag("EHLO muster.example").await;
+    sag("MAIL FROM:<rechnung@example.org>").await;
+    assert!(sag(&format!("RCPT TO:<{a}>")).await.starts_with("250"));
+    assert!(sag("DATA").await.starts_with("354"));
+    let raw = String::from_utf8(mail("limit1@example.org", &[("a.pdf", &pdf("A"))], "")).unwrap();
+    let antwort = sag(&format!("{raw}.")).await;
+    assert_eq!(antwort.trim_end(), "550 5.7.1 refused");
+    sag("QUIT").await;
+    let liste = i.q(&t, &m, "email_inbound.get", json!({})).await;
+    let n = &liste["messages"][0];
+    assert_eq!((n["result"].as_str(), n["reason"].as_str()), (Some("abgelehnt"), Some("refused_by_policy")), "{liste}");
+    assert!(n.to_string().contains("Tarif Basis"), "the Mandant sees the reason: {n}");
     i.ende().await;
 }
 

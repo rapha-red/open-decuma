@@ -347,7 +347,7 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
                 p.steuersatz
                     .as_ref()
                     .is_some_and(|s| s.wert.normalize() == satz.normalize())
-                    && is_food(&p.text.wert)
+                    && p.drink.map_or_else(|| is_food(&p.text.wert), |d| !d)
             })
             .map(|(i, _)| format!("positions.{i}.steuersatz"))
             .collect();
@@ -1282,6 +1282,40 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
         names,
         ust_idnr,
     })
+}
+
+/// A logged correction of the Belegdaten that shows the flagged position is no dish lifts the hold
+/// of the finding of a dish at 19 percent (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-
+/// kosten.md, "Ergebnis", Erfassung von Hand; GoBD Rz. 111; catalog re-lesen-014): the check runs
+/// again on the corrected record (`f`, the kind of Beleg as before when the correction names none).
+pub(crate) async fn food_hold_after_correction(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    f: &Felder,
+    belegart: Option<crate::eingang::Feld<Belegart>>,
+) -> Result<(), Error> {
+    let code = FindingCode::BewirtungFoodStandardRate.as_str();
+    let held: Option<(Uuid, Option<serde_json::Value>)> =
+        sqlx::query_as("select v.id, v.held from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1")
+            .bind(beleg)
+            .fetch_optional(ctx.db())
+            .await?;
+    let Some((v, Some(held))) = held else { return Ok(()) };
+    let held: Vec<String> = serde_json::from_value(held).unwrap_or_default();
+    if !held.iter().any(|h| h == code) {
+        return Ok(());
+    }
+    let mut pruef = f.clone();
+    pruef.belegart = pruef.belegart.or(belegart);
+    if findings(ctx, &pruef).await?.iter().any(|x| x.code == FindingCode::BewirtungFoodStandardRate) {
+        return Ok(());
+    }
+    let rest: Vec<String> = held.into_iter().filter(|h| h != code).collect();
+    crate::eingang::set_held(ctx, v, &rest).await?;
+    if rest.is_empty() {
+        ctx.emit("case.ready", serde_json::json!({ "vorgang_id": v, "beleg_id": beleg }));
+    }
+    Ok(())
 }
 
 /// The findings on Belegdaten `f` now.

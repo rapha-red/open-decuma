@@ -209,3 +209,8 @@ herleitung = "Not expressible without the database: question.answer deduct on th
 id = "re-lesen-013"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: buchung.record of a Beleg whose reading found a dish at 19 percent is refused while that finding holds the case and a line draws 19 percent Vorsteuer; a 2026 Bewirtung captured with 19 percent only asks only_drinks (erfassung::einziger_satz_pruefen, Vorsteuer 2.85 after the answer); both rates without itemised positions book as captured with the hint bewirtung_items_unclear; proved by work1.rs a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture."
+
+[[abweichung]]
+id = "re-lesen-014"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: while the finding of a dish at 19 percent holds the case, buchung.record with only_drinks stays refused; a line with VST_KEINE passes (0.00); beleg_data.correct stating the position is a drink (positions[].drink) runs the food check again and clears the hold, the capture at 19 percent then books 3.80 (erfassung::bewirtung_von_hand, reading::food_hold_after_correction); a corrected invoice read again lifts it as a new reading; proved by work1.rs a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture. The pure check of a position marked as a drink is reading::reading_checks."

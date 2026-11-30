@@ -331,6 +331,10 @@ pub struct PositionFelder {
     pub steuersatz: Option<Feld<Betrag>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<Feld<Betrag>>,
+    /// A person's statement in a correction (beleg_data.correct): true when the position is a drink
+    /// or anything but a dish, false when it is a dish. It decides over the recognition by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drink: Option<bool>,
 }
 
 /// The fields of one Belegdaten record; a field that is absent was not read.
@@ -1742,6 +1746,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 empfaenger_anschrift: f.empfaenger_anschrift.as_ref().map(|x| x.wert.clone()),
                 leistung: f.leistung.as_ref().map(|x| x.wert.clone()),
                 zeilen,
+                positions: None,
             },
             erstattung: false,
             refunded_on: None,
@@ -3699,6 +3704,8 @@ impl Command for RueckfrageBeantworten {
             zustand_setzen(ctx, vorgang, z).await?;
             let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
             ctx.warn("self_billing_not_agreed", en, de);
+        } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::SEAT_CHANGE.0 {
+            crate::kategorie_vorschlag::seat_forget(ctx, vorgang).await?;
         } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
             crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &[]).await?;
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;

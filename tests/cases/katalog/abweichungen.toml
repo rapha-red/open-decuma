@@ -18,7 +18,22 @@ herleitung = "Not expressible without the database runner: invoice.issue refuses
 [[abweichung]]
 id = "ustva-kor-gutschrift-14-2-004"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: credit_note.record_objection books Kennzahl 69 -112.15 in the period the objection reached the customer (after the repayment when the excess was paid) and marks the base of the turnover without a period, so that period carries the check zeitraum_offen (not computable, as the case expects); a Storno of the declaring Buchung after its month is refused (gutschrift::storno_guard); proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice."
+herleitung = "Not expressible without the database: credit_note.record_objection with total_after_objection equal to the credit note's total books § 14c USt an Erlöse, Kennzahl 69 -112.15 in the period the objection reached the customer, paid or not (gutschrift::objection_reduction, unit test kind_split_and_answers); proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant gleich)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-006"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: credit_note.record_objection with a reduced total of 1,070.00, unpaid, reduces Kennzahl 69 by 112.15 and Kennzahl 86 by 112.15 / 7.85 (the legal tax out of the new total) in the receipt period against the Forderung; proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant minder)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-007"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: with the reduced total already paid the objection is refused without excess_repaid_on and counts on the later of both days (2026-08-10 in the case); proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant bezahlt)."
+
+[[abweichung]]
+id = "ustva-kor-gutschrift-14-2-008"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: credit_note.record_objection without total_after_objection is refused with the question what the customer owes afterwards; proved by work1.rs a_self_billing_credit_note_showing_too_much_tax_needs_the_choice (variant gleich)."
 
 [[abweichung]]
 id = "ustva-ku-020"

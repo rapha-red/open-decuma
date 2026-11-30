@@ -292,6 +292,24 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileErfassung>,
+    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
+    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<PositionEingabe>>,
+}
+
+/// One itemised position as the person states it (eingang::PositionFelder).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PositionEingabe {
+    pub text: String,
+    #[serde(default)]
+    pub steuersatz: Option<Betrag>,
+    #[serde(default)]
+    pub brutto: Option<Betrag>,
+    /// True when the position is a drink or anything but a dish, false when it is a dish.
+    #[serde(default)]
+    pub drink: Option<bool>,
 }
 
 fn feld<T>(v: &Option<T>) -> Option<Feld<T>>
@@ -332,7 +350,20 @@ impl BelegdatenEingabe {
                     brutto: feld(&z.brutto),
                 })
                 .collect(),
-            positions: vec![],
+            positions: self
+                .positions
+                .iter()
+                .flatten()
+                .map(|p| eingang::PositionFelder {
+                    text: Feld {
+                        wert: p.text.clone(),
+                        zustand: Zustand::Gelesen,
+                    },
+                    steuersatz: feld(&p.steuersatz),
+                    brutto: feld(&p.brutto),
+                    drink: p.drink,
+                })
+                .collect(),
             lohnsteuerbescheinigung: Default::default(),
             supply_period: None,
             supply_date_as_invoice_date: None,
@@ -727,8 +758,21 @@ pub(crate) async fn erfassen(
         }
     }
     // The finding of a dish at 19 percent first: "only drinks" does not lift it.
-    bewirtung_von_hand(ctx, &e, &d.zeilen, &kategorien).await?;
-    einziger_satz_pruefen(&e, &d.zeilen, &kategorien)?;
+    let einzeln = bewirtung_von_hand(ctx, &e, &d.zeilen, &kategorien).await?;
+    einziger_satz_pruefen(&e, &d.zeilen, &kategorien, einzeln)?;
+    // An issuer with a USt-IdNr. of Northern Ireland, as captured or as read.
+    let gelesen = match e.beleg_id {
+        Some(b) => eingang::verlauf(ctx, b)
+            .await?
+            .into_iter()
+            .find_map(|x| x.felder.issuer_ust_idnr.map(|u| u.wert)),
+        None => None,
+    };
+    let xi = d
+        .issuer_ust_idnr
+        .clone()
+        .or(gelesen)
+        .is_some_and(|u| crate::partner::normalisieren(&u).starts_with("XI"));
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {
@@ -842,6 +886,7 @@ pub(crate) async fn erfassen(
             }
         };
         let regel = plan.regel(&key)?.clone();
+        eu_service_for_xi(n, &key, xi)?;
         if status.kleinunternehmer && key.starts_with("IGE_") {
             crate::kleinunternehmer::erwerb_pruefen(ctx, n, d.leistungsdatum.unwrap_or(belegdatum)).await?;
         }
@@ -1419,6 +1464,9 @@ pub(crate) async fn erfassen(
     if let Some(vor) = eingang::verlauf(ctx, beleg).await?.into_iter().next() {
         felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
         felder.invoice_type_code = vor.felder.invoice_type_code;
+        if e.belegdaten.positions.is_none() {
+            felder.positions = vor.felder.positions;
+        }
     }
     ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
@@ -2184,6 +2232,10 @@ impl Command for BelegdatenKorrigieren {
             .next_de("Bestätige mit korrektur_buchen: true."));
         }
         let mut felder = p.belegdaten.felder();
+        let vorher = eingang::verlauf(ctx, p.beleg_id).await?.into_iter().next().map(|d| d.felder);
+        if p.belegdaten.positions.is_none() {
+            felder.positions = vorher.as_ref().map(|f| f.positions.clone()).unwrap_or_default();
+        }
         if aktiv.is_none() {
             ust_idnr_format(ctx, &felder).await?;
         }
@@ -2196,6 +2248,7 @@ impl Command for BelegdatenKorrigieren {
         let begruendung = ctx.begruendung().map(str::to_owned);
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
+        crate::reading::food_hold_after_correction(ctx, p.beleg_id, &felder, vorher.and_then(|f| f.belegart)).await?;
         let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
             vorschlag_nach_korrektur(ctx, p.beleg_id, &felder).await?;
             return Ok(Korrigiert {
@@ -3052,6 +3105,23 @@ fn begrenzt_pruefen(e: &Erfassung, kategorie: Option<&str>) -> Result<(), Error>
     }
 }
 
+/// A service of an issuer in Northern Ireland (USt-IdNr. XI) is no service of another member
+/// state: Northern Ireland belongs to the Gemeinschaftsgebiet only for goods (§ 13b Abs. 7 Satz 2
+/// UStG; Abschnitt 1.10 Abs. 2 Satz 2 UStAE; kb reverse-charge-eingangsleistungen.md, Regel 5;
+/// catalog ustva-rc-steuerschuldner-008): a line of § 13b Abs. 1 (RC_EU_, Kennzahl 46/47) for
+/// such an issuer is refused, the outside-EU Kategorie (Kennzahl 84/85) is the next step.
+pub fn eu_service_for_xi(n: usize, key: &str, xi: bool) -> Result<(), Error> {
+    if !(xi && key.starts_with("RC_EU_")) {
+        return Ok(());
+    }
+    Err(validation(
+        format!("line {n}: the issuer has a USt-IdNr. of Northern Ireland (XI); a service from there is no service from another EU member state"),
+        format!("Zeile {n}: Der Aussteller hat eine USt-IdNr. aus Nordirland (XI); eine sonstige Leistung von dort ist keine Leistung aus einem anderen EU-Staat."),
+    )
+    .next("Capture the line with the Kategorie for a service from outside the EU (the tax is yours to owe there too).")
+    .next_de("Erfasse die Zeile mit der Kategorie für eine Leistung von außerhalb der EU; auch dort schuldest du die Steuer."))
+}
+
 /// A Kategorie whose lines all show one rate it asks about (`rueckfrage_einziger_satz`): a
 /// restaurant Beleg from 2026 with 19 percent on Speisen or a flat "Speisen und Getränke" (kb
 /// umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis", Restaurant; § 12 Abs. 2
@@ -3064,18 +3134,21 @@ pub fn einziger_satz<'a>(k: &'a regeln::KategorieRegel, saetze: &[String]) -> Op
         .find(|f| !saetze.is_empty() && saetze.iter().all(|s| *s == f.satz))
 }
 
+/// A Beleg with itemised positions is checked per position (reading::reading_checks), and a line
+/// without Vorsteuer claims no deduction: neither asks.
 fn einziger_satz_pruefen(
     e: &Erfassung,
     zeilen: &[ZeileErfassung],
     kategorien: &[regeln::KategorieRegel],
+    einzeln: bool,
 ) -> Result<(), Error> {
-    if e.bewirtung.as_ref().is_some_and(|b| b.only_drinks) {
+    if einzeln || e.bewirtung.as_ref().is_some_and(|b| b.only_drinks) {
         return Ok(());
     }
     for k in kategorien.iter().filter(|k| !k.rueckfrage_einziger_satz.is_empty()) {
         let saetze: Vec<String> = zeilen
             .iter()
-            .filter(|z| z.kategorie.as_deref() == Some(k.schluessel.as_str()))
+            .filter(|z| z.kategorie.as_deref() == Some(k.schluessel.as_str()) && !ohne_vorsteuer(z))
             .map(|z| satz_text(z.steuersatz))
             .collect();
         if let Some(f) = einziger_satz(k, &saetze) {
@@ -3098,27 +3171,33 @@ fn einziger_satz_pruefen(
 /// at 19 percent holds the case, no line at that rate (only the tax legally owed is Vorsteuer, §
 /// 12 Abs. 2 Nr. 15 UStG, Abschnitt 15.2 Abs. 1 UStAE); both rates without itemised positions book
 /// as captured with the hint of BMF vom 19.11.2025, Rn. 6. One rate alone asks (einziger_satz_pruefen).
+/// A line without Vorsteuer (VST_KEINE) claims no deduction (Abschnitt 15.2 Abs. 1 Satz 1, 2 UStAE).
+fn ohne_vorsteuer(z: &ZeileErfassung) -> bool {
+    z.steuerschluessel.as_deref() == Some(regeln::VST_KEINE)
+}
+
+/// Returns whether the Beleg's Belegdaten name itemised positions.
 async fn bewirtung_von_hand(
     ctx: &mut Ctx,
     e: &Erfassung,
     zeilen: &[ZeileErfassung],
     kategorien: &[regeln::KategorieRegel],
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let Some(satz) = kategorien
         .iter()
         .find(|k| k.schluessel == "bewirtung")
         .and_then(|k| k.rueckfrage_einziger_satz.first())
         .map(|f| f.satz.clone())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let bewirtung: Vec<String> = zeilen
         .iter()
-        .filter(|z| z.kategorie.as_deref() == Some("bewirtung"))
+        .filter(|z| z.kategorie.as_deref() == Some("bewirtung") && !ohne_vorsteuer(z))
         .map(|z| satz_text(z.steuersatz))
         .collect();
     if bewirtung.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let felder = match e.beleg_id {
         Some(b) => eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
@@ -3138,8 +3217,8 @@ async fn bewirtung_von_hand(
         if gehalten {
             let (en, de) = crate::reading::FindingCode::BewirtungFoodStandardRate.text();
             return Err(Error::new(Code::Conflict, en).de(de)
-                .next(format!("Capture no line at {satz} percent for this Beleg until a corrected invoice is read (beleg.read_again)."))
-                .next_de(format!("Erfasse für diesen Beleg keine Zeile mit {satz} Prozent, bis eine berichtigte Rechnung gelesen ist.")));
+                .next(format!("Capture no line at {satz} percent with Vorsteuer for this Beleg until a corrected invoice is read (beleg.read_again), or correct the position in the Belegdaten if it is no dish (beleg_data.correct); a capture without Vorsteuer (VST_KEINE) is possible."))
+                .next_de(format!("Erfasse für diesen Beleg keine Zeile mit {satz} Prozent mit Vorsteuer, bis eine berichtigte Rechnung gelesen ist, oder korrigiere die Position in den Belegdaten, wenn sie keine Speise ist; ohne Vorsteuer kannst du ihn erfassen.")));
         }
     }
     let einzeln = felder.is_some_and(|f| !f.positions.is_empty());
@@ -3147,7 +3226,7 @@ async fn bewirtung_von_hand(
         let (en, de) = crate::reading::FindingCode::BewirtungItemsUnclear.text();
         ctx.warn(crate::reading::FindingCode::BewirtungItemsUnclear.as_str(), en, de);
     }
-    Ok(())
+    Ok(einzeln)
 }
 
 fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: String) -> Result<(), Error> {

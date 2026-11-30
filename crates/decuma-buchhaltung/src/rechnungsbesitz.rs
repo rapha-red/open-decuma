@@ -59,7 +59,7 @@ pub(crate) async fn supply_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<Optio
 }
 
 /// The Voranmeldungszeitraum of a day (`monat`, `quartal`, `befreit`) from the master data.
-async fn vaz(ctx: &mut Ctx, tag: NaiveDate) -> Result<String, Error> {
+pub(crate) async fn vaz(ctx: &mut Ctx, tag: NaiveDate) -> Result<String, Error> {
     let v: Option<Option<String>> = sqlx::query_scalar(
         "select wert #>> '{}' from stammdaten_stand where feld = 'voranmeldungszeitraum' and gueltig_ab <= $1
          order by gueltig_ab desc limit 1",

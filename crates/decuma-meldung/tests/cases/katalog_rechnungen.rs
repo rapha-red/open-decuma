@@ -2390,6 +2390,7 @@ fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Str
                 text: feld(s(p, "text").unwrap_or_default().to_string()),
                 steuersatz: s(p, "satz").map(|x| feld(betrag(x))),
                 brutto: s(p, "brutto").map(|x| feld(betrag(x))),
+                drink: None,
             })
             .collect();
         let f = Felder {

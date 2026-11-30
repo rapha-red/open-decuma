@@ -620,17 +620,17 @@ async fn declared_excess(ctx: &mut Ctx, buchung: Uuid) -> Result<Option<(Betrag,
 }
 
 /// The Storno of a Buchung that declared an excess from a self-billing credit note, after the
-/// month of that excess: refused, an objection reduces Kennzahl 69 in the period it reaches the
-/// customer, never back in the credit note's period (Abschnitt 14.3 Abs. 4 Satz 7, 8 UStAE; kb
-/// skonto-anzahlung-forderungsausfall.md, Nummer 5, Punkt 5c). ponytail: the month, also for a
-/// quarterly Voranmeldung (a Storno in a later month of the quarter is refused too).
+/// Voranmeldungszeitraum of that excess: refused, an objection reduces Kennzahl 69 in the period it
+/// reaches the customer, never back in the credit note's period (Abschnitt 14.3 Abs. 4 Satz 7, 8
+/// UStAE; § 18 Abs. 1 Satz 3, Abs. 2 UStG; kb skonto-anzahlung-forderungsausfall.md, Nummer 5,
+/// Punkt 5c; catalog ustva-kor-gutschrift-14-2-009).
 pub(crate) async fn storno_guard(ctx: &mut Ctx, buchung: Uuid) -> Result<(), Error> {
-    use chrono::Datelike;
     let Some((_, tag, _)) = declared_excess(ctx, buchung).await? else {
         return Ok(());
     };
     let heute = ctx.heute();
-    if (heute.year(), heute.month()) <= (tag.year(), tag.month()) {
+    let vaz = crate::rechnungsbesitz::vaz(ctx, tag).await?;
+    if heute <= tag || crate::rechnungsbesitz::kennung(&vaz, heute) == crate::rechnungsbesitz::kennung(&vaz, tag) {
         return Ok(());
     }
     Err(Error::new(
@@ -649,7 +649,13 @@ pub struct ObjectionPayload {
     pub buchung_id: Uuid,
     /// The day the objection reached the customer.
     pub reached_customer_on: chrono::NaiveDate,
-    /// The day the excess was paid back to the customer, when the customer had paid it.
+    /// What the customer owes after the objection: the credit note's total when it stays, or the
+    /// lower total once it is reduced to the agreed Entgelt and the legal tax. Required: without it
+    /// the Command is refused with this question.
+    #[serde(default)]
+    pub total_after_objection: Option<Betrag>,
+    /// The day the customer was repaid the difference, when the total is reduced and the customer
+    /// had paid more than the reduced total.
     #[serde(default)]
     pub excess_repaid_on: Option<chrono::NaiveDate>,
 }
@@ -660,21 +666,58 @@ pub struct ObjectionRecorded {
     pub buchung_id: Uuid,
     /// The day the reduction counts.
     pub date: chrono::NaiveDate,
+    /// The reduction of Kennzahl 69.
     pub amount: Betrag,
+    /// The reduction of the Bemessungsgrundlage of the supply (§ 17 Abs. 1 UStG); zero when the
+    /// total stays.
+    pub base_reduction: Betrag,
+    /// The reduction of the tax on the supply; zero when the total stays.
+    pub tax_reduction: Betrag,
 }
 
-/// The objection to a self-billing credit note whose excess was declared (§ 14 Abs. 2 Satz 6 UStG;
-/// Abschnitt 14.3 Abs. 4 Satz 7, 8 UStAE; kb skonto-anzahlung-forderungsausfall.md, Nummer 5,
-/// Punkt 5c; catalog ustva-kor-gutschrift-14-2-004): Kennzahl 69 is reduced in the period the
-/// objection reaches the customer; when the customer paid the excess, only once it is repaid (kb
-/// open point: the later of both days, refused without the repayment). How the line of the turnover
-/// changes is open in the kb: the Buchung marks its base without a period, so that period cannot
-/// be released in Decuma (a check of the Voranmeldung says so) until settled by hand.
+/// What a reduced total changes on the supply (§ 17 Abs. 1 Satz 1 UStG; kb skonto-anzahlung-
+/// forderungsausfall.md, Nummer 5, Punkt 5c): the legal tax out of the new total at the rate, the
+/// rest Entgelt; the reductions of Entgelt and tax against the credit note's (catalog
+/// ustva-kor-gutschrift-14-2-006: 1.070,00 at 7 percent against 1.112,15 / 77,85 -> 112,15 / 7,85).
+/// Unchanged total: nothing. Above the total: refused.
+pub fn objection_reduction(
+    total: Betrag,
+    after: Betrag,
+    entgelt: Betrag,
+    steuer: Betrag,
+    rate: Betrag,
+) -> Result<(Betrag, Betrag), Error> {
+    if after > total {
+        return Err(crate::validation(
+            format!("the total after the objection ({after}) is above the credit note's total ({total})"),
+            format!(
+                "Der Betrag nach dem Widerspruch ({}) liegt über dem Gesamtbetrag der Gutschrift ({}).",
+                crate::DE.eur(after),
+                crate::DE.eur(total)
+            ),
+        )
+        .next("Give what the customer owes after the objection: the credit note's total, or the reduced total.")
+        .next_de("Gib an, was dein Kunde nach dem Widerspruch schuldet: den Gesamtbetrag der Gutschrift oder den herabgesetzten Betrag."));
+    }
+    if after == total {
+        return Ok((Betrag::ZERO, Betrag::ZERO));
+    }
+    let tax = tax_of(after, rate);
+    Ok((entgelt - (after - tax), steuer - tax))
+}
+
+/// The objection to a self-billing credit note whose excess was declared (§ 14 Abs. 2 Satz 6, § 17
+/// Abs. 1 UStG; Abschnitt 14.3 Abs. 4 Satz 7, 8, 14c.1 Abs. 5, 17.1 Abs. 10 UStAE; kb skonto-
+/// anzahlung-forderungsausfall.md, Nummer 5, Punkt 5c; catalog ustva-kor-gutschrift-14-2-004, -006
+/// to -008, op-gutschrift-002, -003). What the customer owes afterwards decides: the total stays ->
+/// Kennzahl 69 reduced in the period the objection reached the customer, paid or not; reduced ->
+/// Kennzahl 69 and the base and tax of the supply reduced in that period, or, when the customer had
+/// paid more than the reduced total, on the day the difference was repaid (the later day).
 pub struct ObjectionRecord;
 
 impl decuma_commands::Command for ObjectionRecord {
     const NAME: &'static str = "credit_note.record_objection";
-    const DESCRIPTION: &'static str = "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays.";
+    const DESCRIPTION: &'static str = "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1, § 17 UStG): the day it reached the customer, what the customer owes afterwards (total_after_objection), and the day the difference was repaid if the total is reduced and the customer had paid more. Kennzahl 69 is reduced; a reduced total also reduces the base and tax of the supply. The Buchung of the credit note stays.";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     type Payload = ObjectionPayload;
     type Output = ObjectionRecorded;
@@ -688,8 +731,17 @@ impl decuma_commands::Command for ObjectionRecord {
             .next("Name the Buchung of the credit note captured with self_billing_tax declare_excess.")
             .next_de("Nenne die Buchung der Gutschrift, mit der du den Mehrbetrag erklärt hast."));
         };
+        let Some(after) = p.total_after_objection else {
+            return Err(crate::validation(
+                "what does the customer owe after the objection: the credit note's total, or a reduced total?",
+                "Was schuldet dein Kunde nach dem Widerspruch: den Gesamtbetrag der Gutschrift oder einen herabgesetzten Betrag?",
+            )
+            .next("Give total_after_objection: the credit note's total if it stays, else the reduced total.")
+            .next_de("Gib den Betrag nach dem Widerspruch an: den Gesamtbetrag der Gutschrift, wenn er bleibt, sonst den herabgesetzten Betrag."));
+        };
         let schon: bool = sqlx::query_scalar(
-            "select exists(select 1 from buchung where erfassung->>'objection_of' = $1::text and storno_von is null)",
+            "select exists(select 1 from buchung where erfassung->>'objection_of' = $1::text and storno_von is null
+               and not exists (select 1 from buchung s where s.storno_von = buchung.id))",
         )
         .bind(p.buchung_id)
         .fetch_one(ctx.db())
@@ -706,49 +758,92 @@ impl decuma_commands::Command for ObjectionRecord {
                 "Der Widerspruch kann den Kunden nicht vor der Ausstellung der Gutschrift erreichen.",
             ));
         }
-        // The excess counts as paid when the customer paid more than the credit note less it.
-        // Paid at once there is no open item: paid in full.
-        let bezahlt = match crate::zahlung::einer(ctx, p.buchung_id).await {
-            Ok(posten) => posten.gezahlt > posten.betrag - mehr,
-            Err(e) if e.code == decuma_commands::Code::NotFound => true,
-            Err(e) => return Err(e),
-        };
-        let tag = match (bezahlt, p.excess_repaid_on) {
-            (false, _) => p.reached_customer_on,
-            (true, Some(r)) => r.max(p.reached_customer_on),
-            (true, None) => {
-                return Err(Error::new(
-                    decuma_commands::Code::Conflict,
-                    format!("the customer paid the excess of {mehr}; Kennzahl 69 is reduced only once it is repaid"),
-                )
-                .de(format!(
-                    "Dein Kunde hat den Mehrbetrag von {} bezahlt; Kennzahl 69 sinkt erst, wenn er zurückgezahlt ist.",
-                    crate::DE.eur(mehr)
-                ))
-                .next("Repay the excess to the customer, then record the objection with excess_repaid_on.")
-                .next_de("Zahl den Mehrbetrag an den Kunden zurück und erfasse den Widerspruch dann mit dem Tag der Rückzahlung."));
-            }
-        };
-        let (betrieb, beleg, basis): (Uuid, Uuid, Option<String>) = sqlx::query_as(
-            "select b.betrieb_id, (select beleg_id from buchung_beleg where buchung_id = b.id limit 1),
-                    (select steuerschluessel from buchungszeile where buchung_id = b.id and konto = $2
-                        and seite = 'haben' and rolle = 'basis' limit 1)
-               from buchung b where b.id = $1",
+        let (betrieb, beleg): (Uuid, Option<Uuid>) = sqlx::query_as(
+            "select b.betrieb_id, (select beleg_id from buchung_beleg where buchung_id = b.id limit 1) from buchung b where b.id = $1",
+        )
+        .bind(p.buchung_id)
+        .fetch_one(ctx.db())
+        .await?;
+        // The money side of the credit note (Forderung, or Bank when paid at once): its total.
+        let (geld, total): (String, Betrag) = sqlx::query_as(
+            "select konto, betrag from buchungszeile where buchung_id = $1 and seite = 'soll'
+               and steuerschluessel is null and konto <> $2 order by betrag desc limit 1",
         )
         .bind(p.buchung_id)
         .bind(&erloes)
         .fetch_one(ctx.db())
         .await?;
+        // The supply's base and tax per key (one rate: a credit note of several rates is asked).
+        let basis: Vec<(String, String, Betrag)> = sqlx::query_as(
+            "select steuerschluessel, rolle, sum(betrag) from buchungszeile where buchung_id = $1 and seite = 'haben'
+               and steuerschluessel is not null and steuerschluessel <> 'UST_14C' and rolle in ('basis', 'steuer')
+             group by 1, 2",
+        )
+        .bind(p.buchung_id)
+        .fetch_all(ctx.db())
+        .await?;
+        let posten = match crate::zahlung::einer(ctx, p.buchung_id).await {
+            Ok(x) => Some(x),
+            Err(e) if e.code == decuma_commands::Code::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        let reduced = after < total;
+        let mut senkung = (Betrag::ZERO, Betrag::ZERO);
+        let mut key = None;
+        if reduced {
+            let mut keys: Vec<&str> = basis.iter().map(|b| b.0.as_str()).collect();
+            keys.dedup();
+            let ([k], false) = (&keys[..], crate::regeln::status(ctx, p.reached_customer_on).await?.ist) else {
+                return Err(Error::new(
+                    decuma_commands::Code::NeedsHuman,
+                    "Decuma does not book the reduction of this credit note itself",
+                )
+                .de("Die Minderung dieser Gutschrift bucht Decuma nicht selbst.")
+                .next("Book the reduction of Kennzahl 69 and of the supply by hand (buchung.post).")
+                .next_de("Buche die Minderung der Kennzahl 69 und des Umsatzes von Hand."));
+            };
+            let plan = crate::journal::plan(ctx, betrieb, p.reached_customer_on, true).await?;
+            let rate = plan
+                .regel(k)?
+                .satz
+                .ok_or_else(|| crate::internal("credit note key without rate"))?;
+            let teil = |rolle: &str| basis.iter().filter(|b| b.0 == *k && b.1 == rolle).map(|b| b.2).sum();
+            senkung = objection_reduction(total, after, teil("basis"), teil("steuer"), rate)?;
+            key = Some(k.to_string());
+        } else {
+            objection_reduction(total, after, Betrag::ZERO, Betrag::ZERO, Betrag::ZERO)?;
+        }
+        // Repayment is needed only when the total is reduced and the customer paid more than it;
+        // paid at once there is no open item: paid in full.
+        let bezahlt = reduced && posten.as_ref().is_none_or(|x| x.gezahlt > after);
+        let tag = match (bezahlt, p.excess_repaid_on) {
+            (false, _) => p.reached_customer_on,
+            (true, Some(r)) => r.max(p.reached_customer_on),
+            (true, None) => {
+                let diff = total - after;
+                return Err(Error::new(
+                    decuma_commands::Code::Conflict,
+                    format!("the customer paid more than the reduced total; the reduction counts once {diff} is repaid"),
+                )
+                .de(format!(
+                    "Dein Kunde hat mehr als den herabgesetzten Betrag bezahlt; die Minderung zählt erst, wenn {} zurückgezahlt sind.",
+                    crate::DE.eur(diff)
+                ))
+                .next("Repay the difference to the customer, then record the objection with excess_repaid_on.")
+                .next_de("Zahl den Unterschied an deinen Kunden zurück und erfasse den Widerspruch dann mit dem Tag der Rückzahlung."));
+            }
+        };
         let plan = crate::journal::plan(ctx, betrieb, tag, true).await?;
-        let konto = plan
-            .regel("UST_14C")?
-            .konto_steuer
-            .clone()
-            .ok_or_else(|| crate::internal("UST_14C without Konto"))?;
-        let z = |konto: &str, seite, key: Option<&str>, rolle, meldedatum| Zeile {
-            konto: konto.into(),
+        let konto_von = |k: &str| -> Result<String, Error> {
+            plan.regel(k)?
+                .konto_steuer
+                .clone()
+                .ok_or_else(|| crate::internal("key without tax Konto"))
+        };
+        let z = |konto: String, seite, betrag, key: Option<&str>, rolle, meldedatum| Zeile {
+            konto,
             seite,
-            betrag: mehr,
+            betrag,
             steuerschluessel: key.map(Into::into),
             steuerschluessel_ab: key.map(|_| plan.schluessel_ab),
             rolle,
@@ -757,15 +852,20 @@ impl decuma_commands::Command for ObjectionRecord {
             leistung_meldedatum: None,
             kostenstelle_id: None,
         };
+        // § 14c USt an Erlöse: the excess leaves Kennzahl 69 and the line without key that kept it
+        // off the Erlös Konto is reversed (op-gutschrift-002).
         let mut zeilen = vec![
-            z(&konto, Seite::Soll, Some("UST_14C"), Some(Rolle::Steuer), Some(tag)),
-            z(&erloes, Seite::Haben, None, None, None),
+            z(konto_von("UST_14C")?, Seite::Soll, mehr, Some("UST_14C"), Some(Rolle::Steuer), Some(tag)),
+            z(erloes.clone(), Seite::Haben, mehr, None, None, None),
         ];
-        // ponytail: the open line of the turnover (kb "Offene Punkte", ustva-kor-gutschrift-14-2-004)
-        // as a pair of its key without a period: no effect on the Konto, the period is not released.
-        if let Some(k) = basis.as_deref() {
-            zeilen.push(z(&erloes, Seite::Soll, Some(k), Some(Rolle::Basis), None));
-            zeilen.push(z(&erloes, Seite::Haben, Some(k), Some(Rolle::Basis), None));
+        // A reduced total: Entgelt and tax of the supply against the Forderung (op-gutschrift-003).
+        if let Some(k) = key.as_deref() {
+            let (b, t) = senkung;
+            zeilen.push(z(erloes.clone(), Seite::Soll, b, Some(k), Some(Rolle::Basis), Some(tag)));
+            if t > Betrag::ZERO {
+                zeilen.push(z(konto_von(k)?, Seite::Soll, t, Some(k), Some(Rolle::Steuer), Some(tag)));
+            }
+            zeilen.push(z(geld.clone(), Seite::Haben, b + t, None, None, None));
         }
         let (id, _) = crate::journal::buchen(
             ctx,
@@ -778,7 +878,7 @@ impl decuma_commands::Command for ObjectionRecord {
                     crate::DE.tag(p.reached_customer_on)
                 ),
                 zeilen,
-                belege: vec![beleg],
+                belege: beleg.into_iter().collect(),
                 vorgang: None,
                 storno_von: None,
                 korrektur_von: None,
@@ -786,10 +886,29 @@ impl decuma_commands::Command for ObjectionRecord {
             },
         )
         .await?;
+        // The reduction settles the Forderung like a Verrechnung (gutschrift::reduce_original).
+        if let (Some(op), true) = (&posten, reduced) {
+            sqlx::query(
+                "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+                 values ($1, $2, $3, $4, 'forderung', $5, $6, 'verrechnung', $7, null, $8)",
+            )
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(id)
+            .bind(op.posten_id)
+            .bind(senkung.0 + senkung.1)
+            .bind(tag)
+            .bind(&geld)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        }
         Ok(ObjectionRecorded {
             buchung_id: id,
             date: tag,
             amount: mehr,
+            base_reduction: senkung.0,
+            tax_reduction: senkung.1,
         })
     }
 }
@@ -837,5 +956,10 @@ mod tests {
         assert!(excess(b("190.00"), b("0"), true, Some(Choice::DeclareExcess)).is_err());
         assert_eq!(excess(b("190.00"), b("0"), true, Some(Choice::Object)).unwrap(), b("0"));
         assert_eq!(excess(b("70.00"), b("190.00"), false, None).unwrap(), b("0"));
+        // The objection (ustva-kor-gutschrift-14-2-004, -006): unchanged total, reduced, above.
+        let r = |after| objection_reduction(b("1190.00"), b(after), b("1112.15"), b("77.85"), b("7"));
+        assert_eq!(r("1190.00").unwrap(), (b("0"), b("0")));
+        assert_eq!(r("1070.00").unwrap(), (b("112.15"), b("7.85")));
+        assert!(r("1200.00").is_err());
     }
 }

@@ -213,6 +213,11 @@ struct Vorgang {
     zu_vorgang: Option<u32>,
     #[serde(default)]
     wirksam_am: Option<NaiveDate>,
+    /// What the customer owes after an objection to a self-billing credit note (the database
+    /// proves the objection: credit_note.record_objection).
+    #[serde(default)]
+    #[allow(dead_code)]
+    gesamtbetrag_danach: Option<Betrag>,
     #[serde(default)]
     vereinbart_am: Option<NaiveDate>,
     #[serde(default)]
@@ -1937,6 +1942,19 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             .flat_map(|(_, _, e)| e.as_array().cloned().unwrap_or_default())
             .find(|e| e["satz"] == satz.as_str())
             .ok_or(format!("no Kategorie {satz}"))?;
+        // An issuer in Northern Ireland (XI) under an EU service Kategorie (ustva-rc-steuerschuldner-008).
+        let xi = v.gegenpartei.as_deref().is_some_and(|g| g.contains("(XI)"));
+        let key = v
+            .steuersatz
+            .as_deref()
+            .and_then(|r| kat["steuerschluessel"][r].as_str())
+            .unwrap_or_default();
+        if let Err(e) = decuma_buchhaltung::erfassung::eu_service_for_xi(1, key, xi) {
+            return match (e.next_step_de.is_some(), k.erwartet_ablehnung) {
+                (true, Some(true)) => Ok(Gedeckt::new()),
+                _ => Err(format!("refused: {}", e.message)),
+            };
+        }
         let gebuehr = kat["payment_or_platform_fee"] == true;
         if gebuehr != v.leistungsart.as_deref().is_some_and(|l| l.starts_with("Gebühr")) {
             return Err(format!(

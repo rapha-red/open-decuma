@@ -272,6 +272,14 @@ pub enum Seat {
 }
 
 pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Seat, Error> {
+    Ok(match seat_of_beleg(ctx, f).await? {
+        Seat::Unknown => kept_seat(ctx, f).await?.unwrap_or(Seat::Unknown),
+        s => s,
+    })
+}
+
+/// The seat the Belegdaten tell (USt-IdNr., Steuernummer, currency), without a kept one.
+async fn seat_of_beleg(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Seat, Error> {
     if eu_issuer(ctx, f).await? {
         return Ok(Seat::Eu);
     }
@@ -291,9 +299,13 @@ pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Se
     if de || f.aussteller_steuernummer.is_some() {
         return Ok(Seat::Domestic);
     }
-    // The seat a person chose for this issuer before (seat_remember), when the Beleg tells none.
+    Ok(Seat::Unknown)
+}
+
+/// The seat a person chose for this issuer before (seat_remember).
+async fn kept_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Option<Seat>, Error> {
     let Some(name) = f.aussteller.as_ref().map(|a| a.wert.clone()) else {
-        return Ok(Seat::Unknown);
+        return Ok(None);
     };
     let sitz: Option<String> = sqlx::query_scalar(
         "select sitz from geschaeftspartner where archiviert_am is null and lower(name) = lower($1) and seat_chosen order by erstellt_am limit 1",
@@ -302,11 +314,53 @@ pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Se
     .fetch_optional(ctx.db())
     .await?;
     Ok(match sitz.as_deref() {
-        Some("inland") => Seat::Domestic,
-        Some("eu") => Seat::Eu,
-        Some("drittland") => Seat::Abroad,
-        _ => Seat::Unknown,
+        Some("inland") => Some(Seat::Domestic),
+        Some("eu") => Some(Seat::Eu),
+        Some("drittland") => Some(Seat::Abroad),
+        _ => None,
     })
+}
+
+/// The answer that drops a kept seat (Regel 6: the question names it and lets the person change
+/// it, since matching the issuer by name can err): every answer is offered again.
+pub const SEAT_CHANGE: (&str, &str, &str) = (
+    "seat_change",
+    "Der angenommene Sitz stimmt nicht: alle Antworten zeigen",
+    "The presumed seat is wrong: show every answer",
+);
+
+/// The sentence that names a kept seat in the question.
+fn kept_seat_text(seat: Seat) -> (&'static str, &'static str) {
+    match seat {
+        Seat::Domestic => (
+            " Nach deiner Antwort zu einer früheren Rechnung geht Decuma davon aus, dass der Aussteller im Inland sitzt.",
+            " From your answer on an earlier invoice Decuma presumes the issuer sits in Germany.",
+        ),
+        _ => (
+            " Nach deiner Antwort zu einer früheren Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
+            " From your answer on an earlier invoice Decuma presumes the issuer sits in another EU member state.",
+        ),
+    }
+}
+
+/// The answer SEAT_CHANGE: the kept seat of the issuer is dropped and the question asked again
+/// with every answer.
+pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+    let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
+        .bind(vorgang)
+        .fetch_optional(ctx.db())
+        .await?;
+    let Some(beleg) = beleg else { return Ok(()) };
+    let Some(f) = eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder) else {
+        return Ok(());
+    };
+    if let Some(name) = f.aussteller.as_ref().map(|a| a.wert.trim().to_string()) {
+        sqlx::query("update geschaeftspartner set seat_chosen = false where archiviert_am is null and lower(name) = lower($1)")
+            .bind(name)
+            .execute(ctx.db())
+            .await?;
+    }
+    steuerschuld_fragen(ctx, vorgang, &f).await
 }
 
 /// Regel 6: the seat an answer to the question on who owes the tax presumes, kept on the issuer
@@ -349,11 +403,13 @@ pub(crate) async fn seat_remember(
             .unwrap_or_default()
     };
     let keys: Vec<String> = kategorien.iter().flat_map(|k| key_of(k)).collect();
+    // Only what the answer decides (kb Regel 6; ustva-rc-steuerschuldner-007): "goods from another
+    // member state or Northern Ireland" leaves Northern Ireland open, which decides Kennzahl 46/47
+    // or 84/85 for a later service; "outside the EU or Northern Ireland" leaves Erwerb or Einfuhr
+    // open for later goods. Neither keeps a seat.
     let sitz = match antwort {
-        GOODS_ERWERB => Some("eu"),
         ISSUER_MAY_NOT_SHOW_TAX => Some("inland"),
-        _ if keys.iter().any(|k| k.starts_with("RC_EU_") || k.starts_with("IGE_")) => Some("eu"),
-        _ if keys.iter().any(|k| k.starts_with("RC_AUSLAND_")) => Some("drittland"),
+        _ if keys.iter().any(|k| k.starts_with("RC_EU_")) => Some("eu"),
         _ => None,
     };
     let Some(sitz) = sitz else { return Ok(()) };
@@ -419,11 +475,23 @@ pub fn answers_by_seat(seat: Seat) -> Vec<(&'static str, &'static str, &'static 
 /// (journal::ausgewiesen_beim_empfaenger). An issuer at home, or a line without such a Kategorie:
 /// one question on the Beleg with the answers by seat.
 pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
-    let seat = issuer_seat(ctx, f).await?;
+    let (seat, kept) = match seat_of_beleg(ctx, f).await? {
+        Seat::Unknown => match kept_seat(ctx, f).await? {
+            Some(s) => (s, true),
+            None => (Seat::Unknown, false),
+        },
+        s => (s, false),
+    };
     let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(());
     };
-    let antworten = answers_by_seat(seat);
+    let mut antworten = answers_by_seat(seat);
+    let (zusatz_de, zusatz_en) = if kept {
+        antworten.push(SEAT_CHANGE);
+        kept_seat_text(seat)
+    } else {
+        ("", "")
+    };
     let betrieb: Uuid = sqlx::query_scalar("select betrieb_id from vorgang where id = $1")
         .bind(vorgang)
         .fetch_one(ctx.db())
@@ -476,8 +544,8 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
             "kategorie_waehlen",
             &codes,
             json!({
-                "frage_de": "Diese Rechnung weist deutsche Steuer aus. Wer schuldet sie?",
-                "frage_en": "This invoice shows German tax. Who owes it?",
+                "frage_de": format!("Diese Rechnung weist deutsche Steuer aus. Wer schuldet sie?{zusatz_de}"),
+                "frage_en": format!("This invoice shows German tax. Who owes it?{zusatz_en}"),
                 "antwort_texte": texte_de,
                 "antwort_texte_de": texte_de,
                 "antwort_texte_en": texte_en,
@@ -486,7 +554,18 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
         .await?;
         return Ok(());
     }
-    rueckfragen_oeffnen(ctx, vorgang, f, offen, vec![], &antworten).await?;
+    let ids = rueckfragen_oeffnen(ctx, vorgang, f, offen, vec![], &antworten).await?;
+    if kept {
+        sqlx::query(
+            "update rueckfrage set bezug = jsonb_set(jsonb_set(bezug, '{frage_de}', to_jsonb(coalesce(bezug->>'frage_de', '') || $2)),
+                                   '{frage_en}', to_jsonb(coalesce(bezug->>'frage_en', '') || $3)) where id = any($1)",
+        )
+        .bind(&ids)
+        .bind(zusatz_de)
+        .bind(zusatz_en)
+        .execute(ctx.db())
+        .await?;
+    }
     Ok(())
 }
 
