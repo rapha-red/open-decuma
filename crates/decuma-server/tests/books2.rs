@@ -746,6 +746,16 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "81").await["exakt"]), b("8.40"));
+    // Its line carries that Rückfrage in the search: question.answer, not bank_transaction.clarify.
+    let s = i
+        .q(
+            &t,
+            &m,
+            "search",
+            json!({ "text": "AR-500", "kind": "bank_transaction" }),
+        )
+        .await;
+    assert_eq!(s["groups"][0]["hits"][0]["next_command"], "question.answer", "{s}");
     let mar = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     assert!(
         !mar["checks"]
@@ -988,6 +998,243 @@ async fn a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
         "zugeordnet"
     );
     assert_eq!(i.q(&t, &m, "journal.list", json!({})).await["total"], 2);
+    i.ende().await;
+}
+
+/// Statements that read Bankumsätze, and the rows they returned, as sqlx logs them. Left out: what
+/// payment.record reads of the payments of its Posten beside the warning.
+fn bank_reads(log: &std::sync::Mutex<Vec<u8>>) -> (usize, usize) {
+    let text = String::from_utf8(std::mem::take(&mut *log.lock().unwrap())).unwrap();
+    let rows: Vec<usize> = text
+        .lines()
+        .filter(|l| l.contains("sqlx::query") && (l.contains("from bankumsatz") || l.contains("join bankumsatz")))
+        .filter_map(|l| {
+            l.split("rows_returned=")
+                .nth(1)?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+        .collect();
+    (rows.len(), rows.iter().sum())
+}
+
+/// What buchung.post and payment.record read for the warning of an open Bankumsatz does not grow
+/// with the books: with one line and one Buchung as with 200 lines and 20 Buchungen more, the same
+/// statements, and no more rows. At most three lines are named, the nearest days first.
+/// On one thread: the log of sqlx is read through the thread's own subscriber.
+#[tokio::test]
+async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
+    struct W(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for W {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let log = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let l = log.clone();
+    // With one subscriber alive, tracing asks the thread that meets a callsite first, which may be
+    // another test's without one; a second subscriber makes it ask them all.
+    let _other = tracing::Dispatch::new(tracing_subscriber::fmt().with_max_level(tracing::Level::DEBUG).finish());
+    let _log = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .with_writer(move || W(l.clone()))
+            .finish(),
+    );
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("viele@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let post = |betrag: &str, day: &str| {
+        json!({ "date": day, "text": "Kontoführung", "rows": [
+            { "konto": "6855", "side": "debit", "amount": betrag }, { "konto": "1800", "side": "credit", "amount": betrag }],
+            "eigenbeleg": { "rationale": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" } })
+    };
+    let mut offen = vec![];
+    for n in 0..4 {
+        let (_, e) = i
+            .erfassen(
+                &t,
+                &m,
+                &format!("ER-{n}"),
+                "2026-02-02",
+                "buerobedarf",
+                "100.00",
+                Some("19"),
+                "noch_offen",
+            )
+            .await;
+        offen.push(e["buchung_id"].clone());
+    }
+    let zahlen = |n: usize| json!({ "posten": [{ "open_item_id": offen[n] }], "date": "2026-03-10", "weg": "bank" });
+    i.liefern(&t, &m, &k, &[("2026-02-27", "-10.00", "Musterbank", "Kontoführung")])
+        .await;
+    // Once each, so that the statements of a first call (types, rule data) are behind.
+    i.ok(&t, &m, "buchung.post", post("9.00", "2026-02-28")).await;
+    i.ok(&t, &m, "payment.record", zahlen(0)).await;
+    let mut gelesen = vec![];
+    for (runde, tag) in [(1, "2026-03-03"), (2, "2026-03-04")] {
+        bank_reads(&log);
+        i.ok(&t, &m, "buchung.post", post("9.00", "2026-02-28")).await;
+        let a = bank_reads(&log);
+        let w = i.ok(&t, &m, "buchung.post", post("10.00", "2026-02-28")).await;
+        assert_eq!(codes(&w), ["open_bank_transaction_same_amount"], "{w}");
+        let b = bank_reads(&log);
+        i.ok(&t, &m, "payment.record", zahlen(runde)).await;
+        let c = bank_reads(&log);
+        assert!(
+            a.0 > 0 && b.0 > 0 && c.0 > 0,
+            "the log names the statements: {a:?} {b:?} {c:?}"
+        );
+        gelesen.push((a, b, c));
+        let viele: Vec<String> = (1..=200).map(|n| format!("-{}.50", 100 + n)).collect();
+        let zeilen: Vec<_> = viele.iter().map(|x| (tag, x.as_str(), "Lieferant", "Rate")).collect();
+        i.liefern(&t, &m, &k, &zeilen).await;
+        for n in 0..20 {
+            i.ok(&t, &m, "buchung.post", post(&format!("{}.25", 500 + n), tag))
+                .await;
+        }
+    }
+    assert_eq!(
+        gelesen[0], gelesen[1],
+        "(statements, rows) of a miss, a hit and a payment, before and after"
+    );
+    // Four open lines of one amount within five days, one further away: three warnings, nearest first.
+    let tage = ["2026-03-06", "2026-03-10", "2026-03-12", "2026-03-13", "2026-03-17"];
+    let zeilen: Vec<_> = tage.map(|d| (d, "-33.00", "Musterbank", "Gebühr")).to_vec();
+    i.liefern(&t, &m, &k, &zeilen).await;
+    let r = i.ok(&t, &m, "buchung.post", post("33.00", "2026-03-12")).await;
+    let texte: Vec<&str> = r["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(texte.len(), 3, "{r}");
+    for (text, tag) in texte.iter().zip(["12.03.2026", "13.03.2026", "10.03.2026"]) {
+        assert!(text.contains(tag), "{text}");
+    }
+    i.ende().await;
+}
+
+/// Every filter a list names in its tool schema is accepted by that list.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_named_filter_of_a_list_is_accepted() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("listen@example.com", "juristische_person", "soll", false)
+        .await;
+    let mut n = 0;
+    for e in i.app.exec.registry.iter().filter(|e| e.columns.is_some()) {
+        let mandant = (e.scope == decuma_commands::Scope::Mandant).then_some(m.as_str());
+        for k in e.columns.unwrap().kategorien {
+            let (s, r) = i
+                .post(
+                    &format!("/v1/queries/{}", e.name),
+                    Some(&t),
+                    mandant,
+                    json!({ "filter": { *k: [] } }),
+                )
+                .await;
+            assert_eq!(s, 200, "{} {k}: {r}", e.name);
+            n += 1;
+        }
+    }
+    assert!(n > 20, "{n}");
+    i.ende().await;
+}
+
+/// A payment recorded by hand while its Bankumsatz is open warns as a Buchung by hand does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_by_hand_of_an_open_bankumsatz_warns() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("zahlung@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    // Two lines of the amount, so the Abgleich leaves both to a person.
+    let l = ("2026-03-06", "-119.00", "Unbekannt", "Ohne Nummer");
+    i.liefern(&t, &m, &k, &[l, l]).await;
+    let (_, e) = i
+        .erfassen(
+            &t,
+            &m,
+            "ER-9",
+            "2026-03-02",
+            "buerobedarf",
+            "100.00",
+            Some("19"),
+            "noch_offen",
+        )
+        .await;
+    let p = json!({ "posten": [{ "open_item_id": e["buchung_id"] }], "date": "2026-03-05", "weg": "bank" });
+    let r = i.ok(&t, &m, "payment.record", p).await;
+    assert!(
+        codes(&r).contains(&"open_bank_transaction_same_amount".to_string()),
+        "{r}"
+    );
+    i.ende().await;
+}
+
+/// Of several open Rückfragen of a Bankumsatz the rows name the oldest, of the same instant the one
+/// with the smallest id: the same in every list and at every call, with the Command that answers it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_row_names_the_oldest_open_question() {
+    let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("fragen@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    i.liefern(
+        &t,
+        &m,
+        &k,
+        &[("2026-02-27", "-10.00", "Musterbank", "Kontoführung Februar")],
+    )
+    .await;
+    let mut admin = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+    // Two questions an hour older than the line's own, of one instant, the larger id stored first.
+    for id in [
+        "bbbbbbbb-0000-4000-8000-000000000000",
+        "aaaaaaaa-0000-4000-8000-000000000000",
+    ] {
+        sqlx::query(
+            "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+             select mandant_id, $1::uuid, vorgang_id, 'card_payment_differs', '[\"stands\"]', 'offen', erstellt_am - interval '1 hour'
+             from rueckfrage where art = 'bankumsatz_ohne_beleg'",
+        )
+        .bind(id)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    }
+    let erwartet = (json!("aaaaaaaa-0000-4000-8000-000000000000"), json!("question.answer"));
+    for liste in ["inbox.list", "bank_transaction.list"] {
+        let l = i.q(&t, &m, liste, json!({})).await;
+        let q = &l["rows"][0]["question"];
+        assert_eq!(
+            (q["question_id"].clone(), q["command"].clone()),
+            erwartet,
+            "{liste}: {l}"
+        );
+    }
+    let s = i
+        .q(
+            &t,
+            &m,
+            "search",
+            json!({ "text": "Kontoführung", "kind": "bank_transaction" }),
+        )
+        .await;
+    assert_eq!(s["groups"][0]["hits"][0]["next_command"], "question.answer", "{s}");
     i.ende().await;
 }
 

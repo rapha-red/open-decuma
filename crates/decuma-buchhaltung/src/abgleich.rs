@@ -641,35 +641,46 @@ impl Lage {
     }
 }
 
+/// At most so many open Bankumsätze are named by one warning list.
+const OPEN_LINES_NAMED: usize = 3;
+
 /// After a Buchung by hand that moves money on the Konto of a Bankkonto: each open Bankumsatz it may
 /// be by the rule of the candidate `zahlung` (same Konto and amount, at most TAGE days apart) warns,
-/// so the Bankumsatz is linked to this Buchung instead of being booked a second time. The warning is
-/// kept in the Command-Log, which everyone of the Mandant reads: never for a payroll line, whoever
-/// books, and with the day only (no name, remittance text, amount or id), as a line may become
-/// payroll later (its Buchung, a stored account of an employee).
+/// so the Bankumsatz is linked to this Buchung instead of being booked a second time; the nearest
+/// days first, at most [`OPEN_LINES_NAMED`]. Every Buchung by hand passes here, so it reads the lines
+/// of that amount and those days only (index on bankumsatz (bankkonto_id, buchungstag)), never the
+/// books. The warning is kept in the Command-Log, which everyone of the Mandant reads: never for a
+/// payroll line, whoever books, and with the day only (no name, remittance text, amount or id), as a
+/// line may become payroll later (its Buchung, a stored account of an employee).
 pub(crate) async fn open_bank_transaction_warn(ctx: &mut Ctx, buchung_id: Uuid) -> Result<(), Error> {
-    let bank: bool = sqlx::query_scalar(
-        "select exists(select 1 from buchungszeile z where z.buchung_id = $1 and z.konto in (select konto from bankkonto))",
+    let lines: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
+        "select u.id, u.buchungstag
+         from buchung b
+         join (select z.konto, sum(case when z.seite = 'soll' then z.betrag else -z.betrag end) as betrag
+               from buchungszeile z where z.buchung_id = $1 group by z.konto) f on f.betrag <> 0
+         join bankkonto k on k.konto = f.konto
+         join bankumsatz u on u.bankkonto_id = k.id and u.betrag = f.betrag
+           and u.buchungstag between b.datum - $2 and b.datum + $2
+         where b.id = $1
+           and coalesce((select sum(o.betrag) from zuordnung o where o.umsatz_id = u.id
+                 and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)
+                 and not exists (select 1 from buchung s where s.storno_von = o.buchung_id)), 0) = 0
+         order by abs(u.buchungstag - b.datum), u.buchungstag, u.id",
     )
     .bind(buchung_id)
-    .fetch_one(ctx.db())
+    .bind(TAGE as i32)
+    .fetch_all(ctx.db())
     .await?;
-    if !bank {
+    if lines.is_empty() {
         return Ok(());
     }
-    let l = lage(ctx).await?;
-    let Some(f) = l.frei.iter().find(|f| f.buchung_id == buchung_id) else {
-        return Ok(());
-    };
     let lohn = decuma_mandant::richtlinie::lohn_zeilen(ctx.db()).await?;
-    for u in l.umsaetze.iter().filter(|u| {
-        !lohn.contains_key(&u.umsatz_id)
-            && l.zugeordnet(u.umsatz_id).is_zero()
-            && u.betrag == f.betrag
-            && l.konto(u.bankkonto_id).0 == f.konto
-            && (f.datum - u.buchungstag).num_days().abs() <= TAGE
-    }) {
-        let tag = ctx.sprache.tag(u.buchungstag);
+    for (_, tag) in lines
+        .into_iter()
+        .filter(|(id, _)| !lohn.contains_key(id))
+        .take(OPEN_LINES_NAMED)
+    {
+        let tag = ctx.sprache.tag(tag);
         ctx.warn(
             "open_bank_transaction_same_amount",
             &format!(
@@ -990,19 +1001,25 @@ pub struct Umsatzzeile {
     pub passt: bool,
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
-    /// The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its
-    /// answer codes.
+    /// The open Rückfrage (state rueckfrage), the oldest of several: its `command` answers it with one
+    /// of its answer codes.
     pub question: Option<eingang::OpenQuestion>,
 }
 
-/// The open Rückfrage of each Bankumsatz that has one.
-pub(crate) async fn open_questions(
+/// The open Rückfrage of each of these Bankumsätze (of all without `only`) that has one: the oldest
+/// of all its cases, of the same instant the one with the smallest id.
+pub async fn open_questions(
     ctx: &mut Ctx,
+    only: Option<&[Uuid]>,
 ) -> Result<std::collections::HashMap<Uuid, eingang::OpenQuestion>, Error> {
-    let rows: Vec<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select bv.umsatz_id, {} from bankumsatz_vorgang bv",
-        eingang::open_question_sql("bv.vorgang_id")
-    )))
+    let rows: Vec<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(
+        "select distinct on (bv.umsatz_id) bv.umsatz_id,
+           jsonb_build_object('id', r.id, 'art', r.art, 'antworten', r.antworten)
+         from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id and r.zustand = 'offen'
+         where $1::uuid[] is null or bv.umsatz_id = any($1)
+         order by bv.umsatz_id, r.erstellt_am, r.id",
+    )
+    .bind(only)
     .fetch_all(ctx.db())
     .await?;
     Ok(rows
@@ -1036,7 +1053,7 @@ impl Command for BankumsatzListe {
         betrieb(ctx, None).await?;
         let l = lage(ctx).await?;
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-        let mut fragen = open_questions(ctx).await?;
+        let mut fragen = open_questions(ctx, None).await?;
         let zeilen: Vec<Umsatzzeile> = l
             .umsaetze
             .iter()

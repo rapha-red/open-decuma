@@ -2089,11 +2089,12 @@ pub(crate) fn open_question(v: Option<Value>) -> Option<OpenQuestion> {
     })
 }
 
-/// The SQL of [`open_question`] for the oldest open Rückfrage of the Vorgang `vorgang`.
+/// The SQL of [`open_question`] for the oldest open Rückfrage of the Vorgang `vorgang`, of the same
+/// instant the one with the smallest id.
 pub(crate) fn open_question_sql(vorgang: &str) -> String {
     format!(
         "(select jsonb_build_object('id', r.id, 'art', r.art, 'antworten', r.antworten) from rueckfrage r
-           where r.vorgang_id = {vorgang} and r.zustand = 'offen' order by r.erstellt_am limit 1)"
+           where r.vorgang_id = {vorgang} and r.zustand = 'offen' order by r.erstellt_am, r.id limit 1)"
     )
 }
 
@@ -2116,7 +2117,7 @@ pub struct Vorgangszeile {
     pub erstellt_am: DateTime<Utc>,
     #[serde(rename = "question_open")]
     pub rueckfrage_offen: bool,
-    /// The open Rückfrage: its id, answer codes and the Command that answers it.
+    /// The open Rückfrage, the oldest of several: its id, answer codes and the Command that answers it.
     pub question: Option<OpenQuestion>,
     pub beleg_ids: Vec<Uuid>,
     #[serde(rename = "created_by")]
@@ -2879,7 +2880,7 @@ impl Command for VorgangLesen {
         }
         belege.sort_by_key(|b| b.nummer);
         let rf: Vec<RueckfrageRow> = sqlx::query_as(
-            "select id, art, antworten, zustand, antwort, andere_beleg_id, bezug from rueckfrage where vorgang_id = $1 order by erstellt_am",
+            "select id, art, antworten, zustand, antwort, andere_beleg_id, bezug from rueckfrage where vorgang_id = $1 order by erstellt_am, id",
         )
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())

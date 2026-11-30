@@ -11781,30 +11781,29 @@ export interface components {
              */
             currency?: string | null;
             /**
-             * @description Invoice datum: the recipient's name.
+             * @description The recipient's name.
              * @default null
              */
             empfaenger?: string | null;
             /** @default null */
             issuer?: string | null;
             /**
-             * @description Invoice datum: full address of the issuer.
+             * @description Full address of the issuer.
              * @default null
              */
             issuer_postal_address?: string | null;
             /**
-             * @description Invoice datum: the issuer's Steuernummer.
+             * @description The issuer's Steuernummer.
              * @default null
              */
             issuer_steuernummer?: string | null;
             /**
-             * @description Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
-             *     warning, never a refusal.
+             * @description The issuer's USt-IdNr.; one without the format of its member state is a warning, never a refusal.
              * @default null
              */
             issuer_ust_idnr?: string | null;
             /**
-             * @description Invoice datum: quantity and kind of the goods, or extent and kind of the service.
+             * @description Quantity and kind of the goods, or extent and kind of the service.
              * @default null
              */
             leistung?: string | null;
@@ -11823,22 +11822,18 @@ export interface components {
             /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-             *     Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
-             *     capture, not in the Belegdaten record.
+             *     Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
              * @default null
              */
             rechnung_erhalten_am?: string | null;
             /** @default null */
             rechnungsnummer?: string | null;
             /**
-             * @description Invoice datum: the recipient's address.
+             * @description The recipient's address.
              * @default null
              */
             recipient_postal_address?: string | null;
-            /**
-             * @description Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared
-             *     with the Mandant's own when the name differs.
-             */
+            /** @description The number printed as the recipient's (USt-IdNr. or Steuernummer). */
             recipient_ust_idnr?: string | null;
             /** @default [] */
             rows?: components["schemas"]["ZeileErfassung"][];
@@ -14380,9 +14375,8 @@ export interface components {
              */
             typical_work_clothing?: boolean | null;
             /**
-             * @description The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
-             *     without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
-             *     berichtigte Rechnung" until incoming_invoice.receive_amendment.
+             * @description The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
+             *     as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
              * @default false
              */
             wait_for_amendment?: boolean;
@@ -21156,8 +21150,7 @@ export interface components {
         ReceivedLatest: {
             evidence: components["schemas"]["ReceiptEvidence"];
             /**
-             * @description The day itself is not known and several periods of one year are possible: the period of
-             *     this latest day is confirmed.
+             * @description Several periods of one year are possible: confirms the period of this day.
              * @default false
              */
             latest_confirmed?: boolean;
@@ -23404,8 +23397,8 @@ export interface components {
             id?: string | null;
             kind: string;
             /**
-             * @description A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify
-             *     with this id as bank_transaction_id).
+             * @description A Bankumsatz waiting for its Rückfrage: the Command that answers it. bank_transaction.clarify
+             *     takes this id as bank_transaction_id, the others the question_id of its bank_transaction.list row.
              */
             next_command?: string | null;
             zeile: string;
@@ -23630,8 +23623,8 @@ export interface components {
             /** Format: date */
             posting_date: string;
             /**
-             * @description The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its
-             *     answer codes.
+             * @description The open Rückfrage (state rueckfrage), the oldest of several: its `command` answers it with one
+             *     of its answer codes.
              */
             question?: components["schemas"]["OpenQuestion"] | null;
             remittance_info: string;
@@ -24397,7 +24390,7 @@ export interface components {
              *     webhook), created (made in Decuma itself, such as an issued Rechnung).
              */
             quelle?: string | null;
-            /** @description The open Rückfrage: its id, answer codes and the Command that answers it. */
+            /** @description The open Rückfrage, the oldest of several: its id, answer codes and the Command that answers it. */
             question?: components["schemas"]["OpenQuestion"] | null;
             question_open: boolean;
             state: string;
@@ -25119,9 +25112,8 @@ export interface components {
              */
             partly_deductible?: boolean;
             /**
-             * @description The tax amount as the invoice shows it. Above the small-amount limit the check of the
-             *     invoice reads it as "the invoice shows the tax amount": give it when the invoice does. When
-             *     absent it is computed per line to the cent, and that check warns.
+             * @description The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
+             *     a warning above the small-amount limit (the invoice shows no tax amount).
              * @default null
              */
             steuer?: string | number | null;

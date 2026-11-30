@@ -59,8 +59,8 @@ pub struct Treffer {
     /// A function: the Command the page starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    /// A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify
-    /// with this id as bank_transaction_id).
+    /// A Bankumsatz waiting for its Rückfrage: the Command that answers it. bank_transaction.clarify
+    /// takes this id as bank_transaction_id, the others the question_id of its bank_transaction.list row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_command: Option<String>,
 }
@@ -363,19 +363,9 @@ impl Command for Suche {
         }
         if let Some(g) = gruppen.iter_mut().find(|g| g.art == "bank_transaction") {
             let ids: Vec<Uuid> = g.treffer.iter().filter_map(|t| t.id).collect();
-            let fragen: Vec<Uuid> = sqlx::query_scalar(
-                "select bv.umsatz_id from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
-                 where r.zustand = 'offen' and bv.umsatz_id = any($1)",
-            )
-            .bind(&ids)
-            .fetch_all(ctx.db())
-            .await?;
-            for t in g
-                .treffer
-                .iter_mut()
-                .filter(|t| t.id.is_some_and(|i| fragen.contains(&i)))
-            {
-                t.next_command = Some("bank_transaction.clarify".into());
+            let fragen = decuma_buchhaltung::abgleich::open_questions(ctx, Some(&ids)).await?;
+            for t in &mut g.treffer {
+                t.next_command = t.id.and_then(|i| fragen.get(&i)).map(|f| f.command.clone());
             }
         }
         if will("knowledge") {

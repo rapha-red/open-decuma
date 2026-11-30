@@ -1004,10 +1004,11 @@ fn the_mcp_tool_list_stays_small() {
     // 2026-11-29: 840,774 characters and 22,781 for the largest before the compaction (ADR 0018),
     // 606,337 and 17,649 (buchung_record) after. 2026-11-30, with the rules of § 14c, Bewirtung and
     // useful life in the capture: 630,000 and 17,870; with the period of supply per line, the latest
-    // receipt and the currency of a euro capture: 641,000 and 19,632.
-    // TODO: back under 18,000 with shared shapes in the tool list.
+    // receipt and the currency of a euro capture: 641,000 and 19,632; under 18,000 again after the compaction
+    // of nullable fields, constants, defaults and decimals and shorter texts. No shape repeats inside
+    // buchung_record, so a `$defs` of its own would save next to nothing.
     assert!(total <= 650_000, "{total}");
-    assert!(size(largest) <= 19_700, "{}", largest["name"]);
+    assert!(size(largest) <= 18_000, "{}", largest["name"]);
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
     let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];
@@ -1016,4 +1017,49 @@ fn the_mcp_tool_list_stays_small() {
         (Some("array"), &json!(false)),
         "{f}"
     );
+}
+
+/// A tool names another tool's payload only when the caller has that tool: without it the shape is
+/// written out, so nothing points to a schema the caller cannot read.
+#[test]
+fn a_named_shape_is_a_tool_of_the_caller() {
+    let flags = decuma_server::declared_flags();
+    let r = Registry::new(decuma_server::entries(), &flags, &[]);
+    let assign = |visible: &[&str]| {
+        let v: Vec<String> = visible.iter().map(|n| n.to_string()).collect();
+        let t = decuma_mcp::tools(&r, Some(&v));
+        t.iter()
+            .find(|t| t["name"] == "bank_transaction_assign")
+            .unwrap()
+            .to_string()
+    };
+    let both = assign(&["bank_transaction.assign", "buchung.record"]);
+    assert!(both.contains("the tool buchung_record"), "{both}");
+    let alone = assign(&["bank_transaction.assign"]);
+    assert!(!alone.contains("buchung_record"), "{alone}");
+    // The whole shape, its required fields included, as the tool itself carries it.
+    let all = decuma_mcp::tools(&r, None);
+    let payload = |t: &Value| t["inputSchema"]["properties"]["payload"].clone();
+    let own = payload(all.iter().find(|t| t["name"] == "buchung_record").unwrap());
+    let nested = payload(&serde_json::from_str(&alone).unwrap())["properties"]["erfassung"].clone();
+    assert_eq!(own["required"], json!(["belegdaten"]), "{own}");
+    assert_eq!(
+        (
+            &nested["properties"],
+            &nested["required"],
+            &nested["additionalProperties"]
+        ),
+        (&own["properties"], &own["required"], &own["additionalProperties"])
+    );
+}
+
+/// Every list query names its columns (a tool schema then says what `filter` takes); that each
+/// filter named is accepted is checked in books2 against an instance.
+#[test]
+fn every_list_query_names_its_columns() {
+    for e in decuma_server::entries() {
+        let mut g = schemars::SchemaGenerator::default();
+        let s = (e.payload_schema)(&mut g).as_value().to_string();
+        assert_eq!(s.contains("Listenabfrage"), e.columns.is_some(), "{}: {s}", e.name);
+    }
 }

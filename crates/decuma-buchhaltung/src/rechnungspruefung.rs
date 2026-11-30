@@ -1493,6 +1493,7 @@ impl Command for EingangsrechnungListe {
     const NAME: &'static str = "incoming_invoice.list";
     const DESCRIPTION: &'static str = "The incoming invoices (section Ausgaben): Lieferant, amounts, payment state, the check of the invoice requirements and open questions per case; a Verbindlichkeit booked without Belegdaten is a row too (ohne_belegdaten), so the open rest of the rows is what the Offene Posten count as still to pay.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SPALTEN);
     type Payload = decuma_commands::liste::Listenabfrage;
     type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;
     async fn handle(q: decuma_commands::liste::Listenabfrage, ctx: &mut Ctx) -> Result<Self::Output, Error> {

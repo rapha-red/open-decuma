@@ -2586,22 +2586,21 @@ pub struct BelegdatenEingabe {
     /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency: Option<String>,
-    /// Invoice datum: the recipient's name.
+    /// The recipient's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
-    /// Invoice datum: full address of the issuer.
+    /// Full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_postal_address: Option<String>,
-    /// Invoice datum: the issuer's Steuernummer.
+    /// The issuer's Steuernummer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_steuernummer: Option<String>,
-    /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
-    /// warning, never a refusal.
+    /// The issuer's USt-IdNr.; one without the format of its member state is a warning, never a refusal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_ust_idnr: Option<String>,
-    /// Invoice datum: quantity and kind of the goods, or extent and kind of the service.
+    /// Quantity and kind of the goods, or extent and kind of the service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistung: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2614,17 +2613,15 @@ pub struct BelegdatenEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub received_latest: Option<ReceivedLatest>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
-    /// capture, not in the Belegdaten record.
+    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnung_erhalten_am: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnungsnummer: Option<String>,
-    /// Invoice datum: the recipient's address.
+    /// The recipient's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_postal_address: Option<String>,
-    /// Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared
-    /// with the Mandant's own when the name differs.
+    /// The number printed as the recipient's (USt-IdNr. or Steuernummer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5193,9 +5190,8 @@ pub struct Erfassung {
     /// that cannot be worn privately (H 4.7 EStH); without it the capture asks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typical_work_clothing: Option<bool>,
-    /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
-    /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
-    /// berichtigte Rechnung" until incoming_invoice.receive_amendment.
+    /// The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
+    /// as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait_for_amendment: Option<bool>,
 }
@@ -12168,8 +12164,7 @@ pub enum ReceiptMethod {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReceivedLatest {
     pub evidence: ReceiptEvidence,
-    /// The day itself is not known and several periods of one year are possible: the period of
-    /// this latest day is confirmed.
+    /// Several periods of one year are possible: confirms the period of this day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_confirmed: Option<bool>,
     pub on: chrono::NaiveDate,
@@ -14481,8 +14476,8 @@ pub struct Treffer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
     pub kind: String,
-    /// A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify
-    /// with this id as bank_transaction_id).
+    /// A Bankumsatz waiting for its Rückfrage: the Command that answers it. bank_transaction.clarify
+    /// takes this id as bank_transaction_id, the others the question_id of its bank_transaction.list row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_command: Option<String>,
     pub zeile: String,
@@ -14721,8 +14716,8 @@ pub struct Umsatzzeile {
     /// The line's place in its file.
     pub position: i32,
     pub posting_date: chrono::NaiveDate,
-    /// The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its
-    /// answer codes.
+    /// The open Rückfrage (state rueckfrage), the oldest of several: its `command` answers it with one
+    /// of its answer codes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<OpenQuestion>,
     pub remittance_info: String,
@@ -15488,7 +15483,7 @@ pub struct Vorgangszeile {
     /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quelle: Option<String>,
-    /// The open Rückfrage: its id, answer codes and the Command that answers it.
+    /// The open Rückfrage, the oldest of several: its id, answer codes and the Command that answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<OpenQuestion>,
     pub question_open: bool,
@@ -16151,9 +16146,8 @@ pub struct ZeileErfassung {
     /// deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partly_deductible: Option<bool>,
-    /// The tax amount as the invoice shows it. Above the small-amount limit the check of the
-    /// invoice reads it as "the invoice shows the tax amount": give it when the invoice does. When
-    /// absent it is computed per line to the cent, and that check warns.
+    /// The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
+    /// a warning above the small-amount limit (the invoice shows no tax amount).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer: Option<rust_decimal::Decimal>,
     /// Percent; required where the Kategorie has a key per rate.

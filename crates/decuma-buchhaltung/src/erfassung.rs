@@ -24,9 +24,8 @@ pub struct ZeileErfassung {
     /// Percent; required where the Kategorie has a key per rate.
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
-    /// The tax amount as the invoice shows it. Above the small-amount limit the check of the
-    /// invoice reads it as "the invoice shows the tax amount": give it when the invoice does. When
-    /// absent it is computed per line to the cent, and that check warns.
+    /// The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
+    /// a warning above the small-amount limit (the invoice shows no tax amount).
     #[serde(default)]
     pub steuer: Option<Betrag>,
     #[serde(default)]
@@ -257,8 +256,7 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     pub rechnungsnummer: Option<String>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Kept with the
-    /// capture, not in the Belegdaten record.
+    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
     #[serde(default)]
     pub rechnung_erhalten_am: Option<NaiveDate>,
     /// Instead of the day of receipt, when it is not known: the latest provable one.
@@ -273,34 +271,32 @@ pub struct BelegdatenEingabe {
     #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
     // Internal: Books 4
-    /// Invoice datum: full address of the issuer.
+    /// Full address of the issuer.
     #[serde(default)]
     #[serde(rename = "issuer_postal_address", alias = "aussteller_anschrift")]
     pub aussteller_anschrift: Option<String>,
     // Internal: Books 4
-    /// Invoice datum: the issuer's Steuernummer.
+    /// The issuer's Steuernummer.
     #[serde(default)]
     #[serde(rename = "issuer_steuernummer", alias = "aussteller_steuernummer")]
     pub aussteller_steuernummer: Option<String>,
-    /// Invoice datum: the issuer's USt-IdNr.; a number without the format of its member state is a
-    /// warning, never a refusal.
+    /// The issuer's USt-IdNr.; one without the format of its member state is a warning, never a refusal.
     #[serde(default)]
     pub issuer_ust_idnr: Option<String>,
-    /// Invoice datum: the number printed as the recipient's (USt-IdNr. or Steuernummer); compared
-    /// with the Mandant's own when the name differs.
+    /// The number printed as the recipient's (USt-IdNr. or Steuernummer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<String>,
     // Internal: Books 4
-    /// Invoice datum: the recipient's name.
+    /// The recipient's name.
     #[serde(default)]
     pub empfaenger: Option<String>,
     // Internal: Books 4
-    /// Invoice datum: the recipient's address.
+    /// The recipient's address.
     #[serde(default)]
     #[serde(rename = "recipient_postal_address", alias = "empfaenger_anschrift")]
     pub empfaenger_anschrift: Option<String>,
     // Internal: Books 4
-    /// Invoice datum: quantity and kind of the goods, or extent and kind of the service.
+    /// Quantity and kind of the goods, or extent and kind of the service.
     #[serde(default)]
     pub leistung: Option<String>,
     /// The agreed cash discount of the invoice (Zahlungsbedingung).
@@ -323,8 +319,7 @@ pub struct ReceivedLatest {
     pub evidence: ReceiptEvidence,
     /// Where the evidence is found (the bank line, the e-mail, the stamped page).
     pub reference: String,
-    /// The day itself is not known and several periods of one year are possible: the period of
-    /// this latest day is confirmed.
+    /// Several periods of one year are possible: confirms the period of this day.
     #[serde(default)]
     pub latest_confirmed: bool,
 }
@@ -786,9 +781,8 @@ pub struct Erfassung {
     /// Belegdatum decides the period of tax the recipient owes (bank_transaction.clarify).
     #[serde(skip)]
     pub paid_in_advance: bool,
-    /// The invoice lacks a mandatory detail and the person waits for the corrected invoice: booked
-    /// without Vorsteuer (the gross amount as the expense), in no Voranmeldung, marked "wartet auf
-    /// berichtigte Rechnung" until incoming_invoice.receive_amendment.
+    /// The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
+    /// as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
     #[serde(default)]
     #[serde(rename = "wait_for_amendment", alias = "auf_berichtigung_warten")]
     pub auf_berichtigung_warten: bool,

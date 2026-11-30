@@ -1847,6 +1847,17 @@ async fn fixkosten_betrag_weicht_ab() {
         0,
         "nothing linked before the answer"
     );
+    let s = i
+        .q(
+            &t,
+            &m,
+            "search",
+            json!({ "text": "Rate März", "kind": "bank_transaction" }),
+        )
+        .await;
+    for h in s["groups"][0]["hits"].as_array().unwrap() {
+        assert_eq!(h["next_command"], "recurring_expense.clarify_deviation", "{s}");
+    }
     let frage = |n: usize| r.iter().find(|x| x.1["umsatz_id"] == json!(u[n])).unwrap().0;
     let nachtrag = i.beleg(&t, &m, "Nachtrag zu V-0001").await;
     let k = i
