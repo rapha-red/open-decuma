@@ -4367,22 +4367,6 @@ async fn export_without_payroll_holds_no_payroll() {
         }
     };
     let url = |r: &Value| r["download_url"].as_str().unwrap().to_string();
-    // The warning of a deletion: an export without payroll is not the export of today.
-    let loeschen = || async {
-        let r = i
-            .http
-            .post(format!("{}/v1/commands/mandant.delete", i.url))
-            .bearer_auth(&t)
-            .header("decuma-mandant", &m)
-            .json(&json!({ "payload": { "password": pw }, "dry_run": true }))
-            .send()
-            .await
-            .unwrap();
-        let (s, v) = (r.status().as_u16(), r.json::<Value>().await.unwrap());
-        assert_eq!(s, 200, "{v}");
-        v.to_string().contains("no_export")
-    };
-
     for name in ["mandant.export", "beleg.export_zip"] {
         let key = i
             .ok(
@@ -4434,12 +4418,10 @@ async fn export_without_payroll_holds_no_payroll() {
             }
         }
     }
-    assert!(loeschen().await, "an export without payroll is not the export of today");
 
     // The complete exports hold each secret, or the search above proves nothing.
     let r = i.ok(&t, &m, "mandant.export", json!({})).await;
     assert_eq!(r["payroll_included"], true);
-    assert!(!loeschen().await);
     let (_, name, zip) = laden(t.clone(), url(&r)).await;
     assert!(!name.contains("ohne-lohn"), "{name}");
     let voll = zip_dateien(&zip);

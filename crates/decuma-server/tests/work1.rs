@@ -6877,6 +6877,9 @@ async fn a_berater_never_releases_and_records_a_pruefvermerk_bound_to_the_values
     // The export of the Mandant: without payroll for whoever lacks "Sieht Lohn".
     let r = i.ok(&bt, &m, "mandant.export", json!({})).await;
     assert_eq!(r["payroll_included"], false, "{r}");
+    // It is not the export of today a deletion asks for.
+    let r = i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    assert!(r["warnings"].to_string().contains("no_export"), "{r}");
     i.ende().await;
 }
 
