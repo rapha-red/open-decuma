@@ -6783,8 +6783,16 @@ async fn the_backfill_marks_an_agent_cell_a_person_set_before_the_mark() {
         .unwrap();
     let sql = std::fs::read_to_string(file).unwrap();
     let backfill = sql.split_once("default false;").unwrap().1.to_string();
+    // As the migration runs: the owner, no superuser, under forced row-level security.
+    let mut owner = sqlx::PgConnection::connect_with(&i.db.owner).await.unwrap();
+    let bypasses: bool =
+        sqlx::query_scalar("select rolsuper or rolbypassrls from pg_roles where rolname = current_user")
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+    assert!(!bypasses, "the owner role must not bypass row-level security");
     sqlx::raw_sql(sqlx::AssertSqlSafe(backfill))
-        .execute(&mut db)
+        .execute(&mut owner)
         .await
         .unwrap();
     let own = async |t: &str, m: &str, class: &str| {
