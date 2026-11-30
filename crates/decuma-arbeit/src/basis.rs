@@ -39,8 +39,8 @@ pub struct Precedent {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct CommandBasis {
-    /// An active Regel of the Mandant that issues exactly this Command with this payload, its
-    /// condition holding for the payload's own values.
+    /// An active Regel of the Mandant that issues exactly this Command with this payload for a
+    /// stored Event of its trigger, its condition holding for that Event's values.
     pub rule: Option<BasisRule>,
     /// For `buchung.record`: the latest capture a person booked (or confirmed) with the same
     /// Geschäftspartner (else Aussteller), the same Kategorien and Steuersätze, not reversed.
@@ -94,8 +94,12 @@ impl Command for Basis {
     }
 }
 
-/// The first active Regel whose action, filled with the values read back from the proposal, is the
-/// proposal, and whose condition holds for those values.
+/// The first active Regel that would issue the proposal itself: a stored Event of its trigger, whose
+/// own values (the Event's and the Belegdaten's, never the proposal's) fill its action to exactly
+/// the proposal, and its condition holds for them; not where the Command-Log holds exactly this
+/// Command already. The values read back from the proposal only
+/// choose the Events to look at. Not for a Beleg the Regel itself leaves to a person (an unverified
+/// sender).
 async fn regel_dafuer(ctx: &mut Ctx, command: &str, payload: &Value) -> Result<Option<BasisRule>, Error> {
     let rows: Vec<regel::Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {} from regel where aktiv and aktion->>'command' = $1 order by erstellt_am",
@@ -105,6 +109,18 @@ async fn regel_dafuer(ctx: &mut Ctx, command: &str, payload: &Value) -> Result<O
     .fetch_all(ctx.db())
     .await?;
     let vorschlag = ohne_null(payload);
+    // What was done once (by the Regel, a person or an Agent, also if it was reversed since) is no
+    // standing instruction to do it again: a person decides.
+    let schon: bool = sqlx::query_scalar(
+        "select exists(select 1 from command_log where command = $1 and jsonb_strip_nulls(payload) = $2)",
+    )
+    .bind(command)
+    .bind(&vorschlag)
+    .fetch_one(ctx.db())
+    .await?;
+    if schon {
+        return Ok(None);
+    }
     // A payroll Regel is payroll (as rule.list keeps its template).
     let lohn = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
     for r in rows {
@@ -116,14 +132,31 @@ async fn regel_dafuer(ctx: &mut Ctx, command: &str, payload: &Value) -> Result<O
             continue;
         };
         let mut w = Map::new();
-        if binden(&r.regel.aktion.payload, payload, &mut w)
-            && ohne_null(&regel::einsetzen(&r.regel.aktion.payload, &w)) == vorschlag
-            && r.regel.gilt(typ, &w)
-        {
-            return Ok(Some(BasisRule {
-                rule_id: r.regel_id,
-                name: r.regel.name,
-            }));
+        if !binden(&r.regel.aktion.payload, payload, &mut w) {
+            continue;
+        }
+        // ponytail: the newest 50 Events with the proposal's ids; a Regel without an id in its
+        // action and an older matching Event is no basis (a person decides).
+        let events: Vec<Value> = sqlx::query_scalar(
+            "select payload from event where type = $1
+               and not exists (select 1 from jsonb_each(payload) e where $2::jsonb ? e.key and $2::jsonb -> e.key <> e.value)
+             order by seq desc limit 50",
+        )
+        .bind(&r.regel.ausloeser)
+        .bind(Value::Object(w))
+        .fetch_all(ctx.db())
+        .await?;
+        for event in events {
+            let w = ereignisse::werte(ctx.db(), typ, &event).await?;
+            if ohne_null(&regel::einsetzen(&r.regel.aktion.payload, &w)) == vorschlag
+                && r.regel.gilt(typ, &w)
+                && !regel::absender_ungeprueft(ctx.db(), &event).await?
+            {
+                return Ok(Some(BasisRule {
+                    rule_id: r.regel_id,
+                    name: r.regel.name,
+                }));
+            }
         }
     }
     Ok(None)

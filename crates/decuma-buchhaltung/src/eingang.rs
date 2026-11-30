@@ -3473,6 +3473,7 @@ impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
     const DESCRIPTION: &'static str = "Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = AntwortPayload;
     type Output = Beantwortet;
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
@@ -3926,6 +3927,7 @@ pub async fn rueckfrage_ohne_beleg(
 
 /// Answers the Rückfrage `kurs_fehlt` once its rate exists: books the waiting Vorschlag.
 pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
+    ctx.check_books_belege()?;
     let (vorgang, art, _) = offene_rueckfrage(ctx, id).await?;
     if art != "kurs_fehlt" {
         return Err(validation(

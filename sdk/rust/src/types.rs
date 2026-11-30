@@ -2280,6 +2280,10 @@ pub struct BefehlPruefenPayload {
     /// The idempotency key the call would carry: a replay is checked as one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idempotency_key: Option<String>,
+    /// The origin the Command would be executed with: checked as executing checks it, and the
+    /// Freigaberichtlinie decides with it as it would then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
     pub payload: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rationale: Option<String>,
@@ -3680,8 +3684,8 @@ pub struct CommandBasis {
     /// Geschäftspartner (else Aussteller), the same Kategorien and Steuersätze, not reversed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precedent: Option<Precedent>,
-    /// An active Regel of the Mandant that issues exactly this Command with this payload, its
-    /// condition holding for the payload's own values.
+    /// An active Regel of the Mandant that issues exactly this Command with this payload for a
+    /// stored Event of its trigger, its condition holding for that Event's values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<BasisRule>,
 }
@@ -16027,6 +16031,9 @@ pub struct Zelle {
     pub entscheidung: Entscheidung,
     /// The row Übermittlung: "nur ein Mensch", not changeable.
     pub fest: bool,
+    /// Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped
+    /// default, or no row.
+    pub own: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// "darf allein bis": above it the Actor asks.

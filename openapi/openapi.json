@@ -6775,6 +6775,18 @@
               "null"
             ]
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The origin the Command would be executed with: checked as executing checks it, and the\nFreigaberichtlinie decides with it as it would then."
+          },
           "payload": true,
           "rationale": {
             "default": null,
@@ -10730,7 +10742,7 @@
                 "type": "null"
               }
             ],
-            "description": "An active Regel of the Mandant that issues exactly this Command with this payload, its\ncondition holding for the payload's own values."
+            "description": "An active Regel of the Mandant that issues exactly this Command with this payload for a\nstored Event of its trigger, its condition holding for that Event's values."
           }
         },
         "type": "object"
@@ -46609,6 +46621,10 @@
             "description": "The row Übermittlung: \"nur ein Mensch\", not changeable.",
             "type": "boolean"
           },
+          "own": {
+            "description": "Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped\ndefault, or no row.",
+            "type": "boolean"
+          },
           "text": {
             "type": [
               "string",
@@ -46627,7 +46643,8 @@
         },
         "required": [
           "entscheidung",
-          "fest"
+          "fest",
+          "own"
         ],
         "type": "object"
       },

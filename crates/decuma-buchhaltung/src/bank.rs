@@ -1593,6 +1593,8 @@ impl Command for BankdateiImportieren {
     const DESCRIPTION: &'static str = "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const SECRET: &'static [&'static str] = &["content"];
+    /// A debit that pays a rate of a recurring expense is linked and the rate booked (abgleich::nach_import).
+    const BOOKS_BELEGE: bool = true;
     type Payload = DateiImport;
     type Output = Import;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
@@ -1727,6 +1729,7 @@ impl Command for BankumsaetzeEinliefern {
     const NAME: &'static str = "bank_transaction.deliver";
     const DESCRIPTION: &'static str = "Deliver Bankumsätze through the API with the opening and closing balance of the range; checked like a file (known lines, continuity) and kept as a Beleg. Send an Idempotency-Key.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = Lieferung;
     type Output = Import;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
@@ -1909,6 +1912,7 @@ impl Command for BankumsaetzeBuchungstagFestlegen {
     const NAME: &'static str = "bank_transaction.set_posting_date";
     const DESCRIPTION: &'static str = "Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = BuchungstagFestlegung;
     type Output = VorgelegtEntschieden;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
@@ -1973,6 +1977,7 @@ impl Command for BankimportAnfangsdatumFestlegen {
     const NAME: &'static str = "bank_import.set_start_date";
     const DESCRIPTION: &'static str = "Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance. Lines with a booking day (month and day) are booked in the one year it fits; lines without one follow the rule of a statement without booking day (one booking day: the closing day; else one question buchungstag_fehlt).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = AnfangsdatumFestlegung;
     type Output = VorgelegtEntschieden;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
@@ -2121,6 +2126,7 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
     const NAME: &'static str = "bank_transaction.decide_held_back";
     const DESCRIPTION: &'static str = "Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped). Every line of the question needs an answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = VorgelegtEntscheidung;
     type Output = VorgelegtEntschieden;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {

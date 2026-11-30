@@ -3424,7 +3424,14 @@ async fn payroll_rows_only_with_sieht_lohn() {
             .app
             .exec
             .policy
-            .decide(&mut db, &actor, target, storno, &json!({ "buchung_id": lohn_buchung }))
+            .decide(
+                &mut db,
+                &actor,
+                target,
+                storno,
+                &json!({ "buchung_id": lohn_buchung }),
+                None,
+            )
             .await;
         assert_eq!(
             d.as_ref().err().map(|e| e.code),

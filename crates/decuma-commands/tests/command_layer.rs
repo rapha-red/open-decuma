@@ -236,8 +236,47 @@ impl Policy for AllowAll {
         _: Target,
         _: &'a Entry,
         _: &'a serde_json::Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Lets an Agent act only for the origin `lauf-1` (an approval bound to one process of a caller)
+/// and keeps the Command and origin of every decision.
+#[derive(Default)]
+struct Herkunft(Mutex<Vec<(&'static str, Option<String>)>>);
+impl Policy for Herkunft {
+    fn admit<'a>(&'a self, d: &'a mut PgConnection, a: &'a Actor, t: Target) -> BoxFuture<'a, Result<Access, Error>> {
+        HumansOnly.admit(d, a, t)
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        a: &'a Actor,
+        _: Target,
+        e: &'a Entry,
+        _: &'a serde_json::Value,
+        o: Option<&'a Origin>,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        let id = o.map(|o| o.id.clone());
+        self.0.lock().unwrap().push((e.name, id.clone()));
+        let d = if !matches!(a, Actor::Agent { .. }) || id.as_deref() == Some("lauf-1") {
+            Decision::Allow
+        } else {
+            Decision::AskHuman
+        };
+        Box::pin(async move { Ok(d) })
     }
     fn limit<'a>(
         &'a self,
@@ -447,8 +486,9 @@ impl Policy for Kontingent {
         t: Target,
         e: &'a Entry,
         p: &'a serde_json::Value,
+        o: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
-        self.access.decide(d, a, t, e, p)
+        self.access.decide(d, a, t, e, p, o)
     }
     fn limit<'a>(
         &'a self,
@@ -493,6 +533,7 @@ impl Policy for Verweigert {
         _: Target,
         _: &'a Entry,
         _: &'a serde_json::Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Err(Error::new(Code::NotAllowed, "no right")) })
     }
@@ -521,6 +562,7 @@ impl Policy for Fremd {
         _: Target,
         _: &'a Entry,
         _: &'a serde_json::Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
     }
@@ -1250,6 +1292,7 @@ impl Policy for Grenze {
         _: Target,
         _: &'a Entry,
         p: &'a serde_json::Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         let klein = p["amount"].as_str().and_then(|a| a.parse::<f64>().ok()) < Some(1000.0);
         Box::pin(async move { Ok(if klein { Decision::Allow } else { Decision::AskHuman }) })
@@ -1264,6 +1307,109 @@ impl Policy for Grenze {
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async { Ok(()) })
     }
+}
+
+/// A replay passes the limit only where the policy lets this origin act: at the limit the first
+/// result comes back under the origin it was stored with, another origin is asked.
+#[tokio::test]
+async fn a_replay_at_the_limit_is_decided_with_its_origin() {
+    let mut h = setup(kontingent(Herkunft::default(), 1)).await;
+    let mut c = call(
+        Actor::Agent {
+            id: Uuid::from_u128(0xa6),
+        },
+        Target::Mandant(A),
+        "beispiel.buchen",
+        json!({ "amount": "10.00", "text": "Büromaterial" }),
+    );
+    c.idempotency_key = Some("k1".into());
+    let origin = |id: &str| Origin {
+        kind: "automation".into(),
+        id: id.into(),
+        display_name: "Belegleser".into(),
+    };
+    c.origin = Some(origin("lauf-1"));
+    let first = h.exec.execute(c.clone()).await.unwrap();
+    h.exec.policy = kontingent(Herkunft::default(), 0);
+    let again = h.exec.execute(c.clone()).await.unwrap();
+    assert_eq!(again["number"], first["number"]);
+    c.origin = Some(origin("lauf-2"));
+    assert_eq!(
+        grund(h.exec.execute(c.clone()).await),
+        (Code::NotAllowed, "limit reached".into()),
+        "no replay for another origin"
+    );
+    h.exec.policy = kontingent(Herkunft::default(), 9);
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
+    h.db.drop().await.unwrap();
+}
+
+/// The policy step sees the origin of the call: on executing, in the dry run (`command.check`,
+/// also through the toolbox of an Agent) and, for a Command run inside another one, the outer
+/// call's origin, as it is logged. So a policy can bind an approval to the process that asked.
+#[tokio::test]
+async fn the_policy_decides_with_the_origin_of_the_call() {
+    use decuma_ports::runtime::{ToolCall, Toolbox, Verdict};
+    let policy = Arc::new(Herkunft::default());
+    let h = setup(policy.clone()).await;
+    let lauf = |id: &str| Origin {
+        kind: "automation".into(),
+        id: id.into(),
+        display_name: "Belegleser".into(),
+    };
+    let agent = Actor::Agent {
+        id: Uuid::from_u128(0xa6),
+    };
+    let payload = json!({ "amount": "10.00", "text": "Büromaterial" });
+    let mut c = call(agent.clone(), Target::Mandant(A), "beispiel.buchen", payload.clone());
+    c.origin = Some(lauf("lauf-1"));
+    h.exec.execute(c.clone()).await.unwrap();
+    c.origin = Some(lauf("lauf-2"));
+    assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
+    let check = |origin: Option<Origin>| {
+        call(
+            agent.clone(),
+            Target::Mandant(A),
+            "command.check",
+            json!({ "command": "beispiel.buchen", "payload": payload, "rationale": "Test", "origin": origin }),
+        )
+    };
+    let result = |v: Value| v["result"].as_str().unwrap().to_string();
+    assert_eq!(
+        result(h.exec.query(check(Some(lauf("lauf-1")))).await.unwrap()),
+        "ausfuehrbar"
+    );
+    assert_eq!(result(h.exec.query(check(None)).await.unwrap()), "braucht_menschen");
+    let toolbox = decuma_commands::runtime::AgentToolbox {
+        exec: h.exec.clone(),
+        agent: Uuid::from_u128(0xa6),
+        target: Target::Mandant(A),
+    };
+    let tool = ToolCall {
+        command: "beispiel.buchen".into(),
+        payload: payload.clone(),
+        rationale: "Test".into(),
+        idempotency_key: None,
+        origin: Some(lauf("lauf-1")),
+    };
+    assert_eq!(toolbox.check(&tool).await, Ok(Verdict::Executable));
+    let mut c = call(
+        Actor::System { name: "test".into() },
+        Target::Mandant(A),
+        "beispiel.innen",
+        json!({}),
+    );
+    c.origin = Some(lauf("lauf-1"));
+    h.exec.execute(c).await.unwrap();
+    assert!(
+        policy
+            .0
+            .lock()
+            .unwrap()
+            .contains(&("beispiel.installation", Some("lauf-1".into()))),
+        "the Command inside sees the outer origin"
+    );
+    h.db.drop().await.unwrap();
 }
 
 /// ADR 0051: a runtime handed an Event acts only as its Agent through the toolbox; the dry run

@@ -11438,6 +11438,12 @@ export interface components {
              * @default null
              */
             idempotency_key?: string | null;
+            /**
+             * @description The origin the Command would be executed with: checked as executing checks it, and the
+             *     Freigaberichtlinie decides with it as it would then.
+             * @default null
+             */
+            origin?: components["schemas"]["Origin"] | null;
             payload: unknown;
             /** @default null */
             rationale?: string | null;
@@ -12760,8 +12766,8 @@ export interface components {
              */
             precedent?: components["schemas"]["Precedent"] | null;
             /**
-             * @description An active Regel of the Mandant that issues exactly this Command with this payload, its
-             *     condition holding for the payload's own values.
+             * @description An active Regel of the Mandant that issues exactly this Command with this payload for a
+             *     stored Event of its trigger, its condition holding for that Event's values.
              */
             rule?: components["schemas"]["BasisRule"] | null;
         };
@@ -24923,6 +24929,11 @@ export interface components {
             entscheidung: components["schemas"]["Entscheidung"];
             /** @description The row Übermittlung: "nur ein Mensch", not changeable. */
             fest: boolean;
+            /**
+             * @description Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped
+             *     default, or no row.
+             */
+            own: boolean;
             text?: string | null;
             /** @description "darf allein bis": above it the Actor asks. */
             until_amount?: string | number | null;

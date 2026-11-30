@@ -2483,6 +2483,46 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
     i.ende().await;
 }
 
+/// A Beleg is booked into the case it belongs to: named under another case that holds a Beleg of
+/// its own (by a capture or a manual Buchung), it is refused with its own case as the next step, and
+/// nothing is booked. (A case without a Beleg takes the one that arrives:
+/// `anzahlung_vor_der_anzahlungsrechnung`.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_beleg_is_not_booked_into_another_case_with_a_beleg() {
+    let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("fremder-vorgang@example.org", "juristische_person", "soll", false)
+        .await;
+    let k1 = i.beleg(&t, &m, "K-1").await;
+    let k4 = i.beleg(&t, &m, "K-4").await;
+    let capture = |case: &Value| {
+        json!({ "beleg_id": k4["beleg_id"], "case_id": case, "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-02", "rechnungsnummer": "K-4",
+            "rows": [{ "category": "beratung", "netto": "100.00", "steuersatz": "19" }] } })
+    };
+    let post = json!({ "date": "2026-04-01", "text": "Beratung", "belege": [k4["beleg_id"]], "case_id": k1["case_id"],
+        "rows": [{ "konto": "6815", "seite": "soll", "amount": "100.00" }, { "konto": "1800", "seite": "haben", "amount": "100.00" }] });
+    for (name, p) in [("buchung.record", capture(&k1["case_id"])), ("buchung.post", post)] {
+        let (st, r) = i.cmd(&t, &m, name, p).await;
+        assert_eq!((st, r["code"].as_str()), (422, Some("validation")), "{name}: {r}");
+        assert!(
+            r["next_step"]
+                .as_str()
+                .unwrap()
+                .contains(k4["case_id"].as_str().unwrap()),
+            "{name}: {r}"
+        );
+    }
+    assert_eq!(
+        i.q(&t, &m, "journal.list", json!({})).await["total"],
+        0,
+        "nothing booked"
+    );
+    i.ok(&t, &m, "buchung.record", capture(&k4["case_id"])).await;
+    i.ende().await;
+}
+
 /// The supplier's Endrechnung (catalog op-anzahlung-016, -017, -018; kb anzahlung-und-
 /// schlussrechnung-sonderfaelle.md, Abschnitt 5; § 15 Abs. 1 Satz 1 Nr. 1 UStG, Abschnitt 15.3 Abs. 5
 /// UStAE): an invoice of a supplier with an own Anzahlung open asks whether it belongs; linked, the

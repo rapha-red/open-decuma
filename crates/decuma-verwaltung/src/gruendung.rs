@@ -1180,6 +1180,8 @@ impl Command for EroeffnungsbilanzBuchen {
     const NAME: &'static str = "eroeffnungsbilanz.post";
     const DESCRIPTION: &'static str = "Posts the Eröffnungsbilanz of a Betrieb as its first Buchung from lines the person confirms (§ 242 Abs. 1 HGB), with the founding document as Beleg; it must balance and exists once per Betrieb.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// Books the open case of the founding document.
+    const BOOKS_BELEGE: bool = true;
     type Payload = EroeffnungPayload;
     type Output = EroeffnungGebucht;
     async fn handle(p: EroeffnungPayload, ctx: &mut Ctx) -> Result<EroeffnungGebucht, Error> {
