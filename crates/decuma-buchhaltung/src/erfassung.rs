@@ -2253,7 +2253,7 @@ impl Command for BelegdatenKorrigieren {
         let begruendung = ctx.begruendung().map(str::to_owned);
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
-        crate::reading::food_hold_after_correction(ctx, p.beleg_id, &felder, vorher.and_then(|f| f.belegart)).await?;
+        crate::reading::holds_after_correction(ctx, p.beleg_id, &felder, vorher.and_then(|f| f.belegart)).await?;
         let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
             vorschlag_nach_korrektur(ctx, p.beleg_id, &felder).await?;
             return Ok(Korrigiert {

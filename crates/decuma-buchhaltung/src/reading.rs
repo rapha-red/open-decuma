@@ -680,11 +680,12 @@ async fn handwritten_open(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
 /// Whether the person confirmed or corrected the Belegdaten (beleg_data.correct) after the last
 /// reading of the Beleg: the act that settles a picture differing from the data (or a handwritten
 /// amount) of that reading; the other gating flags are settled by their own answers (flag_hold).
+/// Only a correction a person sent counts (`by_person`): an automated one is applied but checks nothing.
 // ponytail: scans the command log of the Mandant by command name; only runs for a flagged Beleg.
 async fn checked_after_reading(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
         "select exists(select 1 from command_log c where c.command = $2 and c.payload->>'beleg_id' = $1::text
-           and c.seq > coalesce((select max(e.log_seq) from event e
+           and c.actor->>'kind' = 'human' and c.seq > coalesce((select max(e.log_seq) from event e
              where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0))",
     )
     .bind(beleg)
@@ -854,7 +855,7 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 /// refused (ADR 0039), whoever sends it and whatever Vorschlag it replays. A correction
 /// (`korrigiert`) passes only for the corrected Buchung's own Beleg read before it was posted.
 /// - image_part_differs (and a handwritten amount): until the person checked the Belegdaten
-///   (beleg_data.correct after the reading); a handwritten amount also until the person answered
+///   (beleg_data.correct by a person after the reading); a handwritten amount also until the person answered
 ///   who changed it and why (kb hinweise-beim-lesen-eines-belegs.md, re-lesen-007).
 /// - tax_shown_without_basis: answered "issuer may not show tax", no Vorsteuer from the invoice;
 ///   while the question on who owes the tax is not answered with the issuer owing it (Kennzahl 66),
@@ -1284,16 +1285,40 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
     })
 }
 
-/// A logged correction of the Belegdaten that shows the flagged position is no dish lifts the hold
-/// of the finding of a dish at 19 percent (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-
-/// kosten.md, "Ergebnis", Erfassung von Hand; GoBD Rz. 111; catalog re-lesen-014): the check runs
-/// again on the corrected record (`f`, the kind of Beleg as before when the correction names none).
-pub(crate) async fn food_hold_after_correction(
+/// Whether a person sends this call. A reading hold exists so that a person checks the Beleg (kb
+/// buchfuehrung/hinweise-beim-lesen-eines-belegs.md, table, "Was den Beleg freigibt": "Person
+/// bestätigt oder berichtigt die Belegdaten"; ADR 0039): a correction by an Agent, an
+/// API-Schlüssel, a Regel or the installation is applied to the data but releases no reading hold,
+/// whatever the approval policy lets that Actor write alone. Answers to questions follow the policy.
+fn by_person(ctx: &Ctx) -> bool {
+    matches!(ctx.actor, decuma_commands::Actor::Human { .. })
+}
+
+fn hold_needs_person(ctx: &mut Ctx) {
+    ctx.warn(
+        "hold_needs_person",
+        "The correction is saved; the Beleg stays held until a person checks it (see its Hinweise) and confirms or corrects its Belegdaten.",
+        "Die Korrektur ist gespeichert; der Beleg bleibt angehalten, bis eine Person ihn anhand seiner Hinweise geprüft und seine Belegdaten bestätigt oder korrigiert hat.",
+    );
+}
+
+/// The reading holds after a logged correction of the Belegdaten (beleg_data.correct), released
+/// only by a person (`by_person`):
+/// - a picture differing from the data or a handwritten amount: settled by the correction itself
+///   (`checked_after_reading`, read by flag_hold); here only the warning when it does not count.
+/// - a dish at 19 percent: a correction that shows the flagged position is no dish lifts the hold
+///   (kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Ergebnis", Erfassung von Hand;
+///   GoBD Rz. 111; catalog re-lesen-014): the check runs again on the corrected record (`f`, the
+///   kind of Beleg as before when the correction names none).
+pub(crate) async fn holds_after_correction(
     ctx: &mut Ctx,
     beleg: Uuid,
     f: &Felder,
     belegart: Option<crate::eingang::Feld<Belegart>>,
 ) -> Result<(), Error> {
+    if !by_person(ctx) && stored_flags(ctx, beleg).await?.contains(&FlagCode::ImagePartDiffers) {
+        hold_needs_person(ctx);
+    }
     let code = FindingCode::BewirtungFoodStandardRate.as_str();
     let held: Option<(Uuid, Option<serde_json::Value>)> =
         sqlx::query_as("select v.id, v.held from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1")
@@ -1312,6 +1337,10 @@ pub(crate) async fn food_hold_after_correction(
         .iter()
         .any(|x| x.code == FindingCode::BewirtungFoodStandardRate)
     {
+        return Ok(());
+    }
+    if !by_person(ctx) {
+        hold_needs_person(ctx);
         return Ok(());
     }
     let rest: Vec<String> = held.into_iter().filter(|h| h != code).collect();
