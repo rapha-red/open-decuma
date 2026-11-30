@@ -582,8 +582,10 @@ impl Lage {
 
 /// After a Buchung by hand that moves money on the Konto of a Bankkonto: each open Bankumsatz it may
 /// be by the rule of the candidate `zahlung` (same Konto and amount, at most TAGE days apart) warns,
-/// so the Bankumsatz is linked to this Buchung instead of being booked a second time. A payroll line
-/// is named only to who sees payroll ("Sieht Lohn").
+/// so the Bankumsatz is linked to this Buchung instead of being booked a second time. The warning is
+/// kept in the Command-Log, which everyone of the Mandant reads: never for a payroll line, whoever
+/// books, and with the day only (no name, remittance text, amount or id), as a line may become
+/// payroll later (its Buchung, a stored account of an employee).
 pub(crate) async fn open_bank_transaction_warn(ctx: &mut Ctx, buchung_id: Uuid) -> Result<(), Error> {
     let bank: bool = sqlx::query_scalar(
         "select exists(select 1 from buchungszeile z where z.buchung_id = $1 and z.konto in (select konto from bankkonto))",
@@ -598,26 +600,22 @@ pub(crate) async fn open_bank_transaction_warn(ctx: &mut Ctx, buchung_id: Uuid) 
     let Some(f) = l.frei.iter().find(|f| f.buchung_id == buchung_id) else {
         return Ok(());
     };
-    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let lohn = decuma_mandant::richtlinie::lohn_zeilen(ctx.db()).await?;
     for u in l.umsaetze.iter().filter(|u| {
-        !verborgen.contains_key(&u.umsatz_id)
+        !lohn.contains_key(&u.umsatz_id)
             && l.zugeordnet(u.umsatz_id).is_zero()
             && u.betrag == f.betrag
             && l.konto(u.bankkonto_id).0 == f.konto
             && (f.datum - u.buchungstag).num_days().abs() <= TAGE
     }) {
-        let (s, wer) = (ctx.sprache, u.name.clone().unwrap_or_default());
-        let was = format!("{wer}, {}, {}", u.verwendungszweck, s.eur(u.betrag));
+        let tag = ctx.sprache.tag(u.buchungstag);
         ctx.warn(
             "open_bank_transaction_same_amount",
             &format!(
-                "The open Bankumsatz of {} ({was}) on this Bankkonto has the amount of this Buchung. If this Buchung is that payment, link them with bank_transaction.assign (bank_transaction_id {}, zahlung_buchung_id {buchung_id}), so it is not booked twice.",
-                s.tag(u.buchungstag),
-                u.umsatz_id
+                "An open Bankumsatz of {tag} on this Bankkonto has the amount of this Buchung. If this Buchung is that payment, link them with bank_transaction.assign (zahlung_buchung_id: this Buchung; the Bankumsatz: bank_transaction.list), so it is not booked twice."
             ),
             &format!(
-                "Der offene Bankumsatz vom {} ({was}) auf diesem Bankkonto hat den Betrag dieser Buchung. Ist diese Buchung diese Zahlung, ordne ihn ihr zu, damit sie nicht doppelt gebucht wird.",
-                s.tag(u.buchungstag)
+                "Ein offener Bankumsatz vom {tag} auf diesem Bankkonto hat den Betrag dieser Buchung. Ist diese Buchung diese Zahlung, ordne ihn ihr zu, damit sie nicht doppelt gebucht wird."
             ),
         );
     }
