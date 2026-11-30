@@ -1478,13 +1478,15 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             (Some(a), Some(currency)) if currency != "EUR" => {
                 let sl = sp.original_amount.unwrap_or_default();
                 let amount = zahl(&a).ok_or_else(|| falsch(sl, &a, "amount", "kein Betrag"))?.abs();
-                let exchange_rate = match text(sp.original_rate, "rate", "der Kurs")? {
-                    Some(r) => Some(
-                        zahl(&r)
-                            .ok_or_else(|| falsch(sp.original_rate.unwrap_or_default(), &r, "rate", "kein Kurs"))?,
-                    ),
-                    None => None,
-                };
+                // A rate has more decimals than an amount; one that cannot be read is left out.
+                let exchange_rate = text(sp.original_rate, "rate", "der Kurs")?.and_then(|r| {
+                    r.chars()
+                        .filter(|c| Some(*c) != p.tausendertrenner)
+                        .map(|c| if c == p.dezimaltrenner { '.' } else { c })
+                        .collect::<String>()
+                        .parse()
+                        .ok()
+                });
                 Some(Original {
                     amount,
                     currency,
