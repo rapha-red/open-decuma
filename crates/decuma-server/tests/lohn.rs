@@ -3036,6 +3036,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("tax_payment.outlook", jahr.clone(), Clean),
         ("obligation.calendar", jahr.clone(), Clean),
         ("filing.list", liste.clone(), Clean),
+        ("filing.get", json!({ "meldung": "ustva-2026-12" }), Rows),
         ("mandant.readiness", json!({}), Clean),
         ("business_partner.list", liste.clone(), Clean),
         ("incoming_invoice.list", liste.clone(), Clean),
@@ -3138,6 +3139,28 @@ async fn payroll_rows_only_with_sieht_lohn() {
         let p = json!({ "text": bank.to_string(), "kind": "beleg" });
         let (_, r) = i.q(wer, &m, "search", p).await;
         assert_eq!(r["groups"][0]["hits"][0]["amount"].is_string(), sieht, "{r}");
+    }
+    // A Beleg filed with a payroll Buchung carries no booked amount of it in the list.
+    let zettel: String = sqlx::query_scalar(
+        "with b as (
+           insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
+           select mandant_id, gen_random_uuid(), 9001, sha256('zettel'), '{}', '{}', now() from lohnlauf limit 1 returning mandant_id, id)
+         insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+         select b.mandant_id, $1::uuid, b.id, now() from b returning beleg_id::text",
+    )
+    .bind(&lohn_buchung)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (_, v) = i.q(wer, &m, "beleg.list", liste.clone()).await;
+        let z = v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["beleg_id"] == zettel.as_str())
+            .unwrap();
+        assert_eq!(z["amount_booked"].is_string(), sieht, "{z}");
     }
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
@@ -3750,6 +3773,128 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
         let (_, v) = i.q(wer, &m, "rule.rollbacks", p.clone()).await;
         assert_eq!(v.to_string().contains(&lohn_buchung), sieht, "rule.rollbacks: {v}");
         assert!(v.to_string().contains(&frei), "{v}");
+        // Sums that count payroll Buchungen are absent as well.
+        assert_eq!(v[0]["count"].is_null(), !sieht, "{v}");
+        assert_eq!(v[0]["brutto"].is_null(), !sieht, "{v}");
     }
+    // Applying again: the cases of payroll only for who sees it, the others for both.
+    let lohn_fall: String = sqlx::query_scalar(
+        "select b.vorgang_id::text from bankumsatz_vorgang b join vorgang v on v.id = b.vorgang_id where v.zustand = 'rueckfrage' limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let rollback = decuma_core::Uuid::new_v4();
+    eintrag(
+        "rule.roll_back",
+        json!({ "kind": "human" }),
+        json!({ "rule_id": andere }),
+        json!({ "rollback_id": rollback, "rationale": "x", "count": 2, "brutto": "0.00", "uebersprungen": [],
+            "cases": [lohn_fall, fall] }),
+    )
+    .await;
+    for (wer, sieht) in [(&ohne, false), (&t, true)] {
+        let v = i
+            .ok(
+                wer,
+                &m,
+                "rule.apply_again",
+                json!({ "rule_id": andere, "rollback_id": rollback }),
+            )
+            .await;
+        let text = v.to_string();
+        assert!(text.contains(&fall), "{v}");
+        assert_eq!(text.contains(&lohn_fall), sieht, "rule.apply_again: {v}");
+    }
+    // A Rücknahme of payroll without the right: refused, and nothing is reversed.
+    i.ok(&t, &m, "rule.pause", json!({ "rule_id": andere })).await;
+    let (_, v) = i.q(&t, &m, "rule.rollback_preview", p.clone()).await;
+    let stornos = || async {
+        sqlx::query_scalar::<_, i64>("select count(*) from buchung where storno_von is not null")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let vorher = stornos().await;
+    let mut zurueck = p.clone();
+    zurueck["preview_hash"] = v["preview_hash"].clone();
+    zurueck["rationale"] = json!("Synthetisch");
+    let (s, v) = i.cmd(&ohne, &m, "rule.roll_back", zurueck).await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    assert_eq!(stornos().await, vorher);
+    // A repeated Rücknahme is answered within the rights as they are now.
+    let konto: decuma_core::Uuid =
+        sqlx::query_scalar("select account_id from account where email = 'mit.lohn@example.org'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let einmal = json!({ "rule_id": andere, "preview_hash": "x", "rationale": "y" });
+    sqlx::query(
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, idempotency_key, prev_hash, hash)
+         select mandant_id, seq + 1, at, $2, 'rule.roll_back', $3, $4, 'einmal', hash, sha256('x')
+         from command_log where mandant_id = $1::uuid order by seq desc limit 1",
+    )
+    .bind(&m)
+    .bind(json!({ "kind": "human", "account_id": konto }))
+    .bind(&einmal)
+    .bind(json!({ "rollback_id": decuma_core::Uuid::new_v4(), "count": 1, "brutto": "9.00",
+        "stornos": [{ "buchung_id": lohn_buchung, "storno_id": frei }] }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/rule.roll_back", i.url))
+        .bearer_auth(&mit)
+        .header("decuma-mandant", &m)
+        .header("idempotency-key", "einmal")
+        .json(&json!({ "payload": einmal }))
+        .send()
+        .await
+        .unwrap();
+    let (s, v) = (r.status().as_u16(), r.json::<Value>().await.unwrap());
+    assert!(s == 200 && !v.to_string().contains(&lohn_buchung), "{s} {v}");
+    assert!(v["count"].is_null() && v["brutto"].is_null(), "{v}");
+    // A Meldung with an unresolved bank line of payroll: who may give the Freigabe but not see
+    // payroll reads that a person who sees it settles the line or gives the Freigabe.
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &mit, PASSWORT)
+        .await
+        .unwrap();
+    i.ok(
+        &t,
+        &m,
+        "access.set_permissions",
+        json!({ "access_id": mit_zugriff, "permissions": { "verwalten": true, "release": true, "lohn": false } }),
+    )
+    .await;
+    let (s, v) = i.q(&mit, &m, "filing.get", json!({ "meldung": "ustva-2026-12" })).await;
+    assert_eq!(s, 200, "{v}");
+    let offen = v["open_bank_transactions"].as_array().unwrap();
+    assert!(
+        offen
+            .iter()
+            .any(|b| b["bank_transaction_id"].is_null() && b["zeile"].as_str().unwrap().starts_with("Lohnzahlung")),
+        "{v}"
+    );
+    assert_eq!(v["release_missing"]["code"], "bankumsaetze_lohn", "{v}");
+    let (s, v) = i
+        .cmd(
+            &mit,
+            &m,
+            "filing.release",
+            json!({ "meldung": "ustva-2026-12", "hash": v["stand_hash"], "werte": v["stand"]["werte"], "checked": true }),
+        )
+        .await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    assert!(v["detail"].as_str().unwrap().contains("Sieht Lohn"), "{v}");
+    assert!(!v.to_string().contains("Anna Beispiel"), "{v}");
     i.ende().await;
 }
