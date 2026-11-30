@@ -3912,7 +3912,7 @@ pub async fn rueckfrage_ohne_beleg(
 
 /// Answers the Rückfrage `kurs_fehlt` once its rate exists: books the waiting Vorschlag.
 pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
-    ctx.check_books_belege();
+    ctx.check_books_belege()?;
     let (vorgang, art, _) = offene_rueckfrage(ctx, id).await?;
     if art != "kurs_fehlt" {
         return Err(validation(

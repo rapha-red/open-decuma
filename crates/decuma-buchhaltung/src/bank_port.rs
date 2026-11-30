@@ -74,6 +74,8 @@ impl Command for BankTransactionFetch {
     const NAME: &'static str = "bank_transaction.fetch";
     const DESCRIPTION: &'static str = "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// As bank_transaction.deliver, which it runs.
+    const BOOKS_BELEGE: bool = true;
     type Payload = Fetch;
     type Output = Import;
     async fn handle(p: Fetch, ctx: &mut Ctx) -> Result<Import, Error> {

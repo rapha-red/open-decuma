@@ -1024,13 +1024,18 @@ impl Ctx {
         &mut self.tx
     }
     /// Called where a capture or Belege are booked: the Command running is marked
-    /// [`Command::BOOKS_BELEGE`]. A path from an unmarked Command panics in a debug build (its
-    /// tests); a release build does nothing here.
-    pub fn check_books_belege(&self) {
-        debug_assert!(
-            self.books_belege,
-            "a Command not marked BOOKS_BELEGE books a capture or Belege"
-        );
+    /// [`Command::BOOKS_BELEGE`]. A path from an unmarked Command is refused: for every Actor in a
+    /// debug build (its tests), in a release build for every Actor but a person, whom no policy on
+    /// what a Command books concerns.
+    pub fn check_books_belege(&self) -> Result<(), Error> {
+        let person = matches!(self.actor, Actor::Human { .. });
+        if self.books_belege || (person && !cfg!(debug_assertions)) {
+            return Ok(());
+        }
+        Err(Error::new(
+            Code::Internal,
+            "a Command not marked BOOKS_BELEGE books a capture or Belege",
+        ))
     }
     /// A value [`Ctx::memo_put`] stored under `key` for the current target during this query;
     /// always None in a Command. Keyed by target: a query that switches between Mandanten (the

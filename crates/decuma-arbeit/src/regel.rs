@@ -1260,6 +1260,21 @@ fn system() -> Actor {
     Actor::System { name: "regel".into() }
 }
 
+/// Whether the Beleg of an Event came by a mail whose sender is not authenticated: no Regel handles
+/// it alone.
+pub(crate) async fn absender_ungeprueft(db: &mut sqlx::PgConnection, payload: &Value) -> Result<bool, Error> {
+    let Some(beleg) = id_in(payload, "beleg_id") else {
+        return Ok(false);
+    };
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from beleg b join email_nachricht e on e.einlieferung_id = b.einlieferung_id
+           where b.id = $1 and not e.absender_geprueft)",
+    )
+    .bind(beleg)
+    .fetch_one(db)
+    .await?)
+}
+
 impl Engine {
     fn call(&self, actor: Actor, target: Target, name: &str, payload: Value, begruendung: String) -> Call {
         Call {
@@ -1330,21 +1345,7 @@ impl Engine {
         }
         // A Beleg from a sender whose mail is not authenticated (SPF/DKIM aligned by DMARC) is never
         // handled by a Regel alone: a spoofed invoice could be booked otherwise.
-        let ungeprueft: bool = match event
-            .payload
-            .get("beleg_id")
-            .and_then(Value::as_str)
-            .and_then(|s| s.parse::<Uuid>().ok())
-        {
-            Some(beleg) => sqlx::query_scalar(
-                "select exists(select 1 from beleg b join email_nachricht e on e.einlieferung_id = b.einlieferung_id
-                   where b.id = $1 and not e.absender_geprueft)",
-            )
-            .bind(beleg)
-            .fetch_one(&mut *tx)
-            .await?,
-            None => false,
-        };
+        let ungeprueft = absender_ungeprueft(&mut tx, &event.payload).await?;
         tx.rollback().await?;
         for (r, b) in auftraege {
             if neu > MAX_TIEFE {

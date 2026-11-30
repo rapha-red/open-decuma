@@ -4517,6 +4517,96 @@ async fn a_condition_on_the_amount_asks_for_a_command_without_one() {
     i.ende().await;
 }
 
+/// An amount limit binds what a capture books, not what its header says: the lines count (gross,
+/// or net with the tax of their rate) where they exceed the total, a foreign currency and a net
+/// line without a rate have no amount and ask. For an API-Schlüssel, a Regel and an Agent alike.
+#[tokio::test]
+async fn an_amount_limit_binds_the_lines_of_a_capture() {
+    let i = start().await;
+    let (t, m) = i.gmbh("grenze@example.com").await;
+    let mut regeln = vec![];
+    for kind in ["api_schluessel", "regel", "agent"] {
+        regeln.push(
+            json!({ "actor_kind": kind, "approval_class": "ledger_write", "entscheidung": "allow",
+            "condition": { "feld": "betrag", "op": "kleiner_gleich", "wert": "100" } }),
+        );
+    }
+    i.ok(&t, &m, "approval_policy.set", json!({ "rules": regeln })).await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+    let regel: Uuid = kontierungsregel(&i, &t, &m).await.parse().unwrap();
+    let capture = |header: Option<&str>, currency: Option<&str>, row: Value| {
+        json!({ "paid": "noch_offen", "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Muster" },
+            "belegdaten": { "issuer": "Muster", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+                "brutto": header, "currency": currency, "rows": [row] } })
+    };
+    let row = |x: Value| {
+        let mut r = json!({ "category": "buerobedarf", "steuersatz": "19" });
+        r.as_object_mut().unwrap().extend(x.as_object().unwrap().clone());
+        r
+    };
+    let faelle = [
+        (
+            "header below net rows",
+            capture(Some("1.00"), None, row(json!({ "netto": "5000.00" }))),
+        ),
+        (
+            "header below gross rows",
+            capture(Some("1.00"), None, row(json!({ "brutto": "5950.00" }))),
+        ),
+        (
+            "gross below net in the row",
+            capture(None, None, row(json!({ "netto": "5000.00", "brutto": "1.00" }))),
+        ),
+        (
+            "net below the limit, gross above",
+            capture(None, None, row(json!({ "netto": "99.00" }))),
+        ),
+        (
+            "foreign currency",
+            capture(Some("50.00"), Some("USD"), row(json!({ "brutto": "50.00" }))),
+        ),
+        (
+            "the rate of an explicit key",
+            capture(
+                None,
+                None,
+                row(json!({ "netto": "50.00", "steuersatz": "0", "steuerschluessel": "VST_19" })),
+            ),
+        ),
+    ];
+    let agent = Actor::Agent { id: Uuid::new_v4() };
+    for actor in [
+        Actor::ApiSchluessel { id: key },
+        Actor::Regel { id: regel },
+        agent.clone(),
+    ] {
+        for (fall, p) in &faelle {
+            let r = i.exec_als(actor.clone(), &m, "buchung.record", p.clone()).await;
+            assert_eq!(
+                r.unwrap_err().code,
+                decuma_commands::Code::NeedsHuman,
+                "{actor:?}: {fall}"
+            );
+        }
+        // Within the limit: decided, not asked (whatever the capture itself answers).
+        let p = capture(None, None, row(json!({ "netto": "50.00" })));
+        let r = i.exec_als(actor.clone(), &m, "buchung.record", p).await;
+        assert!(
+            !matches!(&r, Err(e) if e.code == decuma_commands::Code::NeedsHuman),
+            "{actor:?}: {r:?}"
+        );
+    }
+    i.ende().await;
+}
+
 // ---------- Work 1b: Rücknahme of a Regel (#137, processes 6a, cases rn-xx) ----------
 
 /// A Kontierungsregel drafted from a first Vorgang a person booked, switched on.
@@ -6692,6 +6782,13 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
         "{v}"
     );
     assert_eq!(v["precedent"]["buchung_id"], gebucht["buchung_id"]);
+    // The Regel fires on the stored Beleg's values, not on the proposal's: another supplier's case
+    // named with this supplier's issuer, and another amount within the band, have no Regel.
+    let fremd = i.beleg_gelesen(&t, &m, "F-1", buerobedarf("F-1")).await;
+    let (_, v) = basis(t.clone(), erfassung(&fremd, "F-1", "121.00")).await;
+    assert!(v["rule"].is_null(), "{v}");
+    let (_, v) = basis(t.clone(), erfassung(&b, "K-1", "130.00")).await;
+    assert!(v["rule"].is_null(), "{v}");
     let mut anders = erfassung(&b, "K-1", "121.00");
     anders["belegdaten"]["rows"][0]["category"] = json!("buerobedarf");
     let (_, v) = basis(t.clone(), anders).await;

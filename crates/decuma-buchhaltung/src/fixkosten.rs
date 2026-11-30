@@ -1209,7 +1209,7 @@ pub(crate) async fn buchen(
     belege: Vec<Uuid>,
     zahlung: Option<(Betrag, bool)>,
 ) -> Result<Uuid, Error> {
-    ctx.check_books_belege();
+    ctx.check_books_belege()?;
     let (f, _) = lauf(ctx, lauf_id).await?;
     let l = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").clone();
     if l.buchung_id.is_some() {

@@ -1185,7 +1185,6 @@ impl Command for EroeffnungsbilanzBuchen {
     type Payload = EroeffnungPayload;
     type Output = EroeffnungGebucht;
     async fn handle(p: EroeffnungPayload, ctx: &mut Ctx) -> Result<EroeffnungGebucht, Error> {
-        ctx.check_books_belege();
         let betrieb = decuma_buchhaltung::betrieb(ctx, p.betrieb_id).await?;
         let schon: bool = sqlx::query_scalar(
             "select exists(select 1 from buchung b where b.betrieb_id = $1 and b.erfassung ? 'eroeffnungsbilanz'

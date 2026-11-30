@@ -932,6 +932,9 @@ async fn nachschuss_pruefen(ctx: &mut Ctx, plan: &Plan, neu: &Neu) -> Result<(),
 
 pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.storno_von.is_none() {
+        if neu.vorgang.is_some() {
+            ctx.check_books_belege()?;
+        }
         let mut ist = BTreeMap::new();
         for d in neu.zeilen.iter().filter_map(|z| z.meldedatum) {
             if let std::collections::btree_map::Entry::Vacant(e) = ist.entry(d) {
@@ -1474,7 +1477,7 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
     if !p.belege.is_empty() {
-        ctx.check_books_belege();
+        ctx.check_books_belege()?;
     }
     if p.nachschuss_beschluss
         .as_ref()
