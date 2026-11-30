@@ -155,7 +155,8 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
                 }
             }
             Event::ReducedAll(b) => {
-                for (o, x) in open.iter_mut().zip(proportional(*b, &open.clone())) {
+                let less = proportional(*b, &open);
+                for (o, x) in open.iter_mut().zip(less) {
                     *o = (*o - x).max(Betrag::ZERO);
                 }
             }

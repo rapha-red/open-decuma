@@ -28,11 +28,11 @@ pub fn month_end(month: &str) -> Option<NaiveDate> {
 /// gives none.
 pub fn from_reading(f: &mut Felder, e_invoice: bool) {
     let last = |from: &Option<Feld<NaiveDate>>, to: &Option<Feld<NaiveDate>>| {
-        // A beginning or an end alone is no period (Abschnitt 14.5 Abs. 16 Nr. 4 Satz 6 UStAE).
-        let (from, to) = (from.as_ref()?, to.as_ref()?);
-        (from.wert <= to.wert).then(|| Feld {
+        let to = to.as_ref()?;
+        let from = from.as_ref();
+        (!from.is_some_and(|a| a.wert > to.wert)).then(|| Feld {
             wert: to.wert,
-            zustand: from.zustand.max(to.zustand),
+            zustand: from.map_or(to.zustand, |a| a.zustand.max(to.zustand)),
         })
     };
     if let Some(d) = last(&f.supply_from, &f.supply_to) {
