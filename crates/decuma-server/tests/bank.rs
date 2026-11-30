@@ -1163,5 +1163,55 @@ async fn the_bank_port_fetches_a_statement_into_the_import_path() {
     );
     assert_eq!(r["beleg_id"], beleg, "the same statement again reuses its Beleg");
     assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), 2);
+
+    // A fetched debit that pays a rate of a recurring expense books it, as a delivered one does
+    // (the mark BOOKS_BELEGE, without which the booking is refused).
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let l = i.ok(&t, &m, "business_partner.create", json!({ "roles": ["lieferant"], "name": "Muster Leasing GmbH", "street": "Leasingweg 1", "postal_code": "12345", "city": "Musterstadt" })).await;
+    let datei = i
+        .ok(
+            &t,
+            &m,
+            "file.store",
+            json!({ "media_type": "application/pdf", "content": b64(b"%PDF-1.4\n% Vertrag V-0001\n%%EOF\n") }),
+        )
+        .await;
+    let vertrag = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [datei["hash"]] })).await;
+    let f = i.ok(&t, &m, "recurring_expense.create", json!({ "supplier_id": l["business_partner_id"], "category": "miete_mit_ust",
+        "brutto": "1190.00", "netto": "1000.00", "steuer": "190.00", "steuersatz": "19", "zeitraum_je_rate": false,
+        "angaben": { "issuer_postal_address": "Leasingweg 1, 12345 Musterstadt", "issuer_steuernummer": "Muster-Steuernummer-L",
+            "empfaenger": "Muster GmbH", "recipient_postal_address": "Musterstraße 1, 12345 Musterstadt",
+            "rechnungsnummer": "V-0001", "leistung": "Leasing eines Kopiergeräts" },
+        "intervall": "monat", "erster_termin": "2026-02-01", "vertrag_beleg_id": vertrag["beleg_id"], "vertragsdatum": "2026-01-20" })).await;
+    decuma_server::takt(&i.app).await;
+    let saldo = |amount: &str| BankBalance {
+        date: d("2026-02-02"),
+        amount: a(amount),
+    };
+    let miete = BankStatement {
+        currency: "EUR".into(),
+        opening_balance: saldo("10750.00"),
+        closing_balance: saldo("9560.00"),
+        transactions: vec![BankTransaction {
+            booking_date: d("2026-02-02"),
+            amount: a("-1190.00"),
+            name: Some("Muster Leasing GmbH".into()),
+            reference_text: Some("V-0001 Februar".into()),
+            bank_reference: Some("R3".into()),
+            ..Default::default()
+        }],
+    };
+    i.bank.set(konto("EUR"), Some(miete));
+    let p = json!({ "bank_account_id": k, "first_day": "2026-02-02", "last_day": "2026-02-02" });
+    i.ok(&t, &m, "bank_transaction.fetch", p).await;
+    let f = i
+        .q(
+            &t,
+            &m,
+            "recurring_expense.get",
+            json!({ "recurring_expense_id": f["recurring_expense_id"] }),
+        )
+        .await;
+    assert!(f["laeufe"][0]["buchung_id"].is_string(), "{f}");
     i.ende().await;
 }

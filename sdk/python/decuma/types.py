@@ -1342,6 +1342,7 @@ class BedingungFeld(TypedDict):
 class BefehlPruefenPayload(TypedDict):
     command: str
     idempotency_key: NotRequired[str | None]
+    origin: NotRequired[Origin | None]
     payload: Any
     rationale: NotRequired[str | None]
 
@@ -2976,6 +2977,7 @@ class ErklaerungVermerkt(TypedDict):
 
 
 class ErlassenPayload(TypedDict):
+    business_reason: NotRequired[bool | None]
     date: str
     lieferant_verzichtet: NotRequired[bool]
     open_item_id: str
@@ -3440,6 +3442,7 @@ class Felder(TypedDict):
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
     supply_period: NotRequired[Belegfeldstring | None]
+    tax_total_euro: NotRequired[BelegfeldDecimal | None]
     waehrung: NotRequired[Belegfeldstring | None]
     zeilen: NotRequired[list[ZeileFelder]]
 
@@ -9283,6 +9286,7 @@ class ZeitraumPayload(TypedDict):
 class Zelle(TypedDict):
     entscheidung: Entscheidung
     fest: bool
+    own: bool
     text: NotRequired[str | None]
     until_amount: NotRequired[Decimal | str | None]
 

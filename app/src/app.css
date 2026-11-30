@@ -1127,8 +1127,14 @@ th.num {
   flex-wrap: wrap;
 }
 .qr svg {
-  width: 180px;
-  height: 180px;
+  width: 200px;
+  height: 200px;
+}
+/* A phone cannot scan its own screen: there the app is opened by its link. */
+@media (min-width: 761px) {
+  .otp-link {
+    display: none;
+  }
 }
 .codes {
   display: grid;

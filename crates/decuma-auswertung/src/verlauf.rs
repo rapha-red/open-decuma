@@ -144,12 +144,16 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
     // Bankumsatz to one) only with "Sieht Lohn"; the payroll Commands themselves are refused by
     // history.get and left out of history.list.
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    // Nor the lines of a bank delivery that pay an employee and became no Bankumsatz.
+    let ibans = decuma_mandant::richtlinie::lohn_ibans_verborgen(ctx).await?;
     let mut out = vec![];
     for (seq, at, actor, command, payload, result, begruendung, origin) in rows {
         let origin = origin.map(|o| o.0);
         if !decuma_mandant::richtlinie::ist_lohn(&command)
             && (decuma_mandant::richtlinie::nennt(&payload, &verborgen)
-                || decuma_mandant::richtlinie::nennt(&result, &verborgen))
+                || decuma_mandant::richtlinie::nennt(&result, &verborgen)
+                || decuma_mandant::richtlinie::nennt_iban(&payload, &ibans)
+                || decuma_mandant::richtlinie::nennt_iban(&result, &ibans))
         {
             continue;
         }
@@ -316,6 +320,14 @@ pub struct VerlaufDetail {
     pub aenderung: Option<Vec<Aenderung>>,
 }
 
+/// The exports whose result, in the log as well, is the file itself (also under their earlier names).
+const MIT_DATEIEN: &[&str] = &[
+    "datev.export",
+    "check.export",
+    "datev.exportieren",
+    "pruefung.exportieren",
+];
+
 pub struct VerlaufLesen;
 
 impl Command for VerlaufLesen {
@@ -344,7 +356,12 @@ impl Command for VerlaufLesen {
             .next_de("Bitte den Inhaber um das Recht."));
         }
         let payload = decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, payload).await?;
-        let result = decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, result).await?;
+        let mut result = decuma_mandant::richtlinie::ohne_lohnvorlagen(ctx, result).await?;
+        // The files of an export that holds every Buchung are payroll too.
+        if MIT_DATEIEN.contains(&eintrag.command.as_str()) && !decuma_mandant::richtlinie::sieht_lohn(ctx).await? {
+            result["files"] = Value::Null;
+            result["dateien"] = Value::Null;
+        }
         let aenderung = match eintrag.command.as_str() {
             "beleg_data.correct" => {
                 let neu_id = result

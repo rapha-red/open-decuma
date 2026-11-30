@@ -6775,6 +6775,18 @@
               "null"
             ]
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The origin the Command would be executed with: checked as executing checks it, and the\nFreigaberichtlinie decides with it as it would then."
+          },
           "payload": true,
           "rationale": {
             "default": null,
@@ -10730,7 +10742,7 @@
                 "type": "null"
               }
             ],
-            "description": "An active Regel of the Mandant that issues exactly this Command with this payload, its\ncondition holding for the payload's own values."
+            "description": "An active Regel of the Mandant that issues exactly this Command with this payload for a\nstored Event of its trigger, its condition holding for that Event's values."
           }
         },
         "type": "object"
@@ -15117,6 +15129,14 @@
       "ErlassenPayload": {
         "additionalProperties": false,
         "properties": {
+          "business_reason": {
+            "default": null,
+            "description": "Whether the waiver has a business reason (a rebate, goodwill, a dispute). Asked when the\nprofit is determined by an Einnahmenüberschussrechnung and the rest is above the small\ndifference of the Abgleich; a waiver for private reasons is not booked.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "date": {
             "description": "The day of the waiver: it decides the Voranmeldungszeitraum of the change of the base.",
             "format": "date",
@@ -17384,6 +17404,17 @@
               }
             ],
             "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day."
+          },
+          "tax_total_euro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldDecimal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR)."
           },
           "waehrung": {
             "anyOf": [
@@ -46653,6 +46684,10 @@
             "description": "The row Übermittlung: \"nur ein Mensch\", not changeable.",
             "type": "boolean"
           },
+          "own": {
+            "description": "Set by the Mandant (approval_policy.set_cell, approval_policy.set); false: the shipped\ndefault, or no row.",
+            "type": "boolean"
+          },
           "text": {
             "type": [
               "string",
@@ -46671,7 +46706,8 @@
         },
         "required": [
           "entscheidung",
-          "fest"
+          "fest",
+          "own"
         ],
         "type": "object"
       },

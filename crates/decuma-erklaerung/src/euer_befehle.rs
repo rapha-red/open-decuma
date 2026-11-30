@@ -2,8 +2,9 @@
 //! jahresabschluss/euer-und-anlage-aveuer.md, "Die EÜR als Bericht über ein doppeltes Journal"):
 //! a Buchung paid at once counts on its day; a Buchung that opened an Offener Posten counts with
 //! each payment of Books 2 (`zahlung`) on its day, net amount and tax in proportion; a payment
-//! Buchung itself counts nothing (its money counts through the Posten it settles); Buchungen
-//! without money (Abschreibung, Umbuchung) count nothing; the Abschreibung comes from the
+//! Buchung itself counts nothing (its money counts through the Posten it settles); what settles a
+//! Posten without a payment (a correction of its open rest, Skonto, a business waiver) counts
+//! nothing, an Aufrechnung counts; Buchungen without money (Abschreibung, Umbuchung) count nothing; the Abschreibung comes from the
 //! Anlagenverzeichnis through the Anlage AVEÜR. A Konto of Ertrag or Aufwand without a line is a
 //! Rückfrage the person answers once (Angabe `zeile.<Konto>`), the group of an asset in the Anlage
 //! AVEÜR too (Angabe `gruppe.<Anlage>`).
@@ -136,7 +137,86 @@ pub struct Ergebnis {
     pub abschreibung: Betrag,
     /// The lines of the year's form (the profit is in `e.zeilen[formular.gewinn]`).
     pub formular: eu::Formular,
+    /// A case the report does not compute: the refusal of its Freigabe.
+    pub unsupported: Option<Error>,
 }
+
+/// A row of `zahlung`: what settled a Posten.
+struct Ausgleich {
+    buchung: Uuid,
+    posten: Uuid,
+    betrag: Betrag,
+    datum: NaiveDate,
+    weg: String,
+    konto: String,
+    /// forderung, verbindlichkeit or anzahlung.
+    art: String,
+    /// The correction of the open rest of the same invoice, or an objection to a credit note.
+    minderung: bool,
+    /// A waiver: the answer given with it.
+    business_reason: Option<bool>,
+    /// The Buchung was reversed: it settles nothing (as in `open_item.list`).
+    storniert: bool,
+}
+
+type AusgleichRow = (
+    Uuid,
+    Uuid,
+    Betrag,
+    NaiveDate,
+    String,
+    String,
+    String,
+    bool,
+    Option<bool>,
+    bool,
+);
+
+/// Not by the way `verrechnung`: an Aufrechnung and the Verrechnung of Anzahlungen carry it too.
+async fn ausgleiche(ctx: &mut Ctx) -> Result<Vec<Ausgleich>, Error> {
+    let rows: Vec<AusgleichRow> = sqlx::query_as(
+        "select z.buchung_id, z.posten_id, z.betrag, z.datum, z.weg, z.konto, z.art,
+           coalesce(b.erfassung ? 'objection_of', false)
+             or (z.weg = 'verrechnung' and coalesce(b.erfassung->>'refund', b.erfassung->>'erstattung', '') = 'true'),
+           case when z.weg = 'erlass' then (b.erfassung->>'business_reason')::boolean end,
+           exists(select 1 from buchung s where s.storno_von = b.id)
+         from zahlung z join buchung b on b.id = z.buchung_id",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| Ausgleich {
+            buchung: r.0,
+            posten: r.1,
+            betrag: r.2,
+            datum: r.3,
+            weg: r.4,
+            konto: r.5,
+            art: r.6,
+            minderung: r.7,
+            business_reason: r.8,
+            storniert: r.9,
+        })
+        .collect())
+}
+
+/// The lines of a Buchung as the report reads them: Konto, side, amount, key, role.
+type Buchungszeilen = Vec<(String, String, Betrag, Option<String>, Option<String>)>;
+
+/// Haben less Soll of the lines `nur` keeps.
+fn haben(l: &Buchungszeilen, nur: impl Fn(&str, Option<&str>) -> bool) -> Betrag {
+    l.iter()
+        .filter(|x| nur(&x.0, x.4.as_deref()))
+        .map(|x| if x.1 == "haben" { x.2 } else { -x.2 })
+        .sum()
+}
+
+/// The SKR04 Konten a Skonto is booked on (skonto::zeilen); on an asset, its own Konto.
+const SKONTO: [&str; 4] = ["5731", "5736", "4731", "4736"];
+
+/// The Angabe that answers whether a waiver had a business reason: `business` or `private`.
+pub const WAIVER: &str = "waiver.";
 
 /// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Ergebnis, Error> {
@@ -202,19 +282,12 @@ pub async fn rechnen_bis(
     .bind(betrieb)
     .fetch_all(ctx.db())
     .await?;
-    let zahlungen: Vec<(Uuid, Uuid, Betrag, NaiveDate)> =
-        sqlx::query_as("select buchung_id, posten_id, betrag, datum from zahlung")
-            .fetch_all(ctx.db())
-            .await?;
-    let zahlbuchungen: BTreeSet<Uuid> = zahlungen.iter().filter(|z| z.0 != z.1).map(|z| z.0).collect();
-    // The reduction of an open item (an objection to a credit note) is no receipt: what was never
-    // paid is no Betriebseinnahme (kb skonto-anzahlung-forderungsausfall.md, Nummer 5, Punkt 5c).
-    let minderung: BTreeSet<Uuid> = sqlx::query_scalar("select id from buchung where erfassung ? 'objection_of'")
-        .fetch_all(ctx.db())
-        .await?
-        .into_iter()
+    let ausgleiche = ausgleiche(ctx).await?;
+    let zahlbuchungen: BTreeSet<Uuid> = ausgleiche
+        .iter()
+        .filter(|z| z.buchung != z.posten)
+        .map(|z| z.buchung)
         .collect();
-    let zahlungen: Vec<_> = zahlungen.into_iter().filter(|z| !minderung.contains(&z.0)).collect();
     // The private use of a car (car.post_private_use) and its Storno move no money: they count on their day.
     let kfz: BTreeSet<Uuid> = sqlx::query_scalar(
         "select b.id from buchung b where b.betrieb_id = $1 and (b.erfassung ? $2
@@ -226,12 +299,121 @@ pub async fn rechnen_bis(
     .await?
     .into_iter()
     .collect();
-    let mut je: BTreeMap<Uuid, (NaiveDate, Option<Value>, Vec<_>)> = BTreeMap::new();
+    let mut je: BTreeMap<Uuid, (NaiveDate, Option<Value>, Buchungszeilen)> = BTreeMap::new();
     for (id, d, erf, k, s, b, st, rolle) in zeilen {
         je.entry(id).or_insert((d, erf, vec![])).2.push((k, s, b, st, rolle));
     }
     let rolle = |k: &str| plan.konten.get(k).and_then(|x| x.rolle.clone());
     let kontoart = |k: &str| plan.konten.get(k).map(|x| x.art.clone()).unwrap_or_default();
+    let mut rueckfragen = vec![];
+    let mut unsupported = None;
+    // What was paid on each Posten: (Posten, day, amount); a Buchung that reduces it without money.
+    let skonto: Vec<String> = SKONTO.iter().filter_map(|k| plan.konto_der_regel(k).ok()).collect();
+    let mut zahlungen: Vec<(Uuid, NaiveDate, Betrag)> = vec![];
+    let mut minderungen: Vec<(Uuid, Uuid)> = vec![];
+    for z in ausgleiche.iter().filter(|z| !z.storniert && je.contains_key(&z.posten)) {
+        let l = je.get(&z.buchung).map(|b| &b.2);
+        let schuld = z.art == "verbindlichkeit";
+        let abzug = |l: &Buchungszeilen| {
+            let h = haben(l, |k, r| {
+                r == Some("basis") && (skonto.iter().any(|s| s == k) || (schuld && k.starts_with('0')))
+            });
+            if schuld { h } else { -h }
+        };
+        let how = if z.minderung {
+            eu::Settlement::Reduction
+        } else if z.weg == "erlass" {
+            let klein = decuma_buchhaltung::ausfall::kleindifferenz_grenze(ctx, z.datum).await;
+            let antwort = angaben.get(&format!("{WAIVER}{}", z.buchung)).and_then(Value::as_str);
+            let business = z.business_reason == Some(true)
+                || klein.is_ok_and(|g| decuma_buchhaltung::ausgaben::rest_erlassen_anbieten(z.betrag, g))
+                || antwort == Some("business");
+            let gefragt = !business && z.datum.year() == jahr;
+            if gefragt && antwort == Some("private") {
+                unsupported = Some(not_computed(
+                    "a rest was waived for private reasons; how it counts depends on your case",
+                    "Auf einen Rest wurde aus privaten Gründen verzichtet; wie er zählt, hängt von deinem Fall ab.",
+                ));
+            } else if gefragt {
+                rueckfragen.push(Frage {
+                    schluessel: format!("{WAIVER}{}", z.buchung),
+                    frage: tx(
+                        sp,
+                        format!("On {} a rest of {} was waived: for a business reason (business) or for private reasons (private)?", z.datum, z.betrag),
+                        format!(
+                            "Am {} wurde auf einen Rest von {} verzichtet: aus betrieblichem (business) oder aus privatem Grund (private)?",
+                            decuma_commands::Sprache::De.tag(z.datum),
+                            decuma_commands::Sprache::De.eur(z.betrag)
+                        ),
+                    ),
+                    norm: "§ 4 Abs. 1 Satz 2, § 11 Abs. 1 Satz 1 EStG".into(),
+                });
+            }
+            // Open: the own Forderung counts as received, the debt not as paid (never less profit).
+            if business || schuld {
+                eu::Settlement::Reduction
+            } else {
+                eu::Settlement::Paid
+            }
+        } else {
+            match l.filter(|l| abzug(l) > Betrag::ZERO) {
+                Some(l) => eu::Settlement::Discount {
+                    money: haben(l, |k, _| k == z.konto).abs(),
+                },
+                None => eu::Settlement::Paid,
+            }
+        };
+        if how != eu::Settlement::Paid {
+            minderungen.push((z.posten, z.buchung));
+        }
+        let gezahlt = eu::paid(z.betrag, how);
+        if !gezahlt.is_zero() {
+            zahlungen.push((z.posten, z.datum, gezahlt));
+        }
+    }
+    // The assets of the Anlagenverzeichnis. Their cost does not follow the payment: what reduces
+    // the price (a correction, Skonto, a waiver) lowers it, only the Vorsteuer follows the payment
+    // (§ 4 Abs. 3 Satz 3 EStG; kb, "Ausgleich ohne Leistung").
+    #[allow(clippy::type_complexity)]
+    let mut anlagen: Vec<(Uuid, String, String, Betrag, NaiveDate, Option<i32>, bool, Uuid, String)> = sqlx::query_as(
+        "select id, bezeichnung, behandlung, anschaffungskosten, lieferung, jahre, voll_im_ersten_jahr, buchung_id, konto
+           from anlage where betrieb_id = $1 order by lieferung, angelegt_am",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut anlage_gemindert: BTreeSet<Uuid> = BTreeSet::new();
+    for (_, _, beh, ak, lief, _, _, kauf, konto) in &mut anlagen {
+        let mut m: BTreeSet<Uuid> = decuma_buchhaltung::gutschrift::corrections_of(ctx, *kauf)
+            .await?
+            .into_iter()
+            .collect();
+        m.extend(minderungen.iter().filter(|x| x.0 == *kauf).map(|x| x.1));
+        let basis = |r: Option<&str>| matches!(r, Some("basis" | "nicht_abziehbar"));
+        // The invoice is the asset alone: a reduction booked on another Konto is its too.
+        let allein = je
+            .get(kauf)
+            .is_some_and(|b| b.2.iter().all(|x| x.0 == *konto || !basis(x.4.as_deref())));
+        for id in m {
+            let Some((datum, _, l)) = je.get(&id) else { continue };
+            let mut x = haben(l, |k, _| k == konto.as_str());
+            if x.is_zero() && allein {
+                x = haben(l, |_, r| basis(r));
+                anlage_gemindert.insert(id);
+            }
+            if x <= Betrag::ZERO {
+                continue;
+            }
+            if datum.year() <= lief.year() {
+                *ak -= x;
+            } else if datum.year() == jahr || (beh.as_str() == "anlage" && datum.year() < jahr) {
+                unsupported = Some(not_computed(
+                    "the price of an asset was reduced after the year of its delivery; how it changes the Abschreibung is not computed by this product",
+                    "Der Preis eines Anlageguts wurde nach dem Jahr seiner Lieferung gemindert; wie sich die Abschreibung dadurch ändert, rechnet dieses Produkt nicht.",
+                ));
+            }
+        }
+    }
     let mut posten = vec![];
     let mut offen: BTreeMap<String, String> = BTreeMap::new();
     let mut sonder = vec![];
@@ -252,8 +434,8 @@ pub async fn rechnen_bis(
         let anteile: Vec<(NaiveDate, Betrag)> = match op {
             Some(brutto) if !brutto.is_zero() => zahlungen
                 .iter()
-                .filter(|z| z.1 == *id)
-                .map(|z| (z.3, z.2 / brutto))
+                .filter(|z| z.0 == *id)
+                .map(|z| (z.1, z.2 / brutto))
                 .collect(),
             _ if geld => vec![(*datum, Betrag::ONE)],
             _ => vec![],
@@ -291,7 +473,8 @@ pub async fn rechnen_bis(
                     _ => {}
                 }
                 let art = kontoart(k);
-                if art != "ertrag" && art != "aufwand" {
+                // The refund of a price that is an asset's cost lowers that cost, no expense.
+                if (art != "ertrag" && art != "aufwand") || anlage_gemindert.contains(id) {
                     continue;
                 }
                 // Typical work clothing (the person's answer at capture) is an Arbeitsmittel; only a
@@ -337,19 +520,9 @@ pub async fn rechnen_bis(
             }
         }
     }
-    // The assets of the Anlagenverzeichnis.
-    #[allow(clippy::type_complexity)]
-    let anlagen: Vec<(Uuid, String, String, Betrag, NaiveDate, Option<i32>, bool)> = sqlx::query_as(
-        "select id, bezeichnung, behandlung, anschaffungskosten, lieferung, jahre, voll_im_ersten_jahr from anlage
-          where betrieb_id = $1 order by lieferung, angelegt_am",
-    )
-    .bind(betrieb)
-    .fetch_all(ctx.db())
-    .await?;
-    let mut rueckfragen = vec![];
     let mut weitere = vec![];
     let mut gueter = vec![];
-    for (aid, bez, beh, ak, lief, jahre, voll) in anlagen {
+    for (aid, bez, beh, ak, lief, jahre, voll, ..) in anlagen {
         match (beh.as_str(), jahre) {
             ("gwg", _) if lief.year() == jahr => weitere.push((rg.anlage.1, ak)),
             ("anlage", Some(j)) => {
@@ -427,7 +600,16 @@ pub async fn rechnen_bis(
         abzug_warnungen: abzug.warnungen,
         abschreibung,
         formular: rg.formular,
+        unsupported,
     })
+}
+
+/// The refusal of the Freigabe for a case the report does not compute.
+fn not_computed(en: &str, de: &str) -> Error {
+    Error::new(Code::NeedsHuman, en)
+        .de(de)
+        .next("Determine it with a tax adviser, transmit the Einnahmenüberschussrechnung in the official portal and record it as filed elsewhere (euer.record_external).")
+        .next_de("Kläre es steuerlich, übermittle die Einnahmenüberschussrechnung im amtlichen Portal und erfasse sie hier als extern abgegeben.")
 }
 
 pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Berechnung, Error> {
@@ -476,6 +658,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
         );
     }
     b.rueckfragen = x.rueckfragen;
+    b.nicht_unterstuetzt = x.unsupported;
     b.warnungen.extend(x.abzug_warnungen.iter().cloned());
     for (d, betrag, j) in &x.e.zehn_tage {
         b.warnungen.push((

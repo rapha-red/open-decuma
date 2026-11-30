@@ -63,7 +63,7 @@ impl Toolbox for AgentToolbox {
         Box::pin(async move {
             let p = json!({
                 "command": c.command, "payload": c.payload, "rationale": c.rationale,
-                "idempotency_key": c.idempotency_key,
+                "idempotency_key": c.idempotency_key, "origin": c.origin,
             });
             let r = self
                 .exec

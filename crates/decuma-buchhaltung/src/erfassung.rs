@@ -370,6 +370,7 @@ impl BelegdatenEingabe {
             supply_date_as_invoice_date: None,
             corrects_invoice_number: None,
             invoice_type_code: None,
+            tax_total_euro: None,
         }
     }
 }
@@ -546,6 +547,9 @@ pub(crate) async fn erfassen(
     belegdaten_id: Option<Uuid>,
     bank: Option<(String, Option<Uuid>)>,
 ) -> Result<Erfasst, Error> {
+    ctx.check_books_belege()?;
+    // The amount an amount limit decided on, before the document's own amounts replace the rows.
+    let entschieden = <Erfassen as Command>::betrag(&e);
     let betrieb = betrieb(ctx, e.betrieb_id).await?;
     match (&e.beleg_id, &e.eigenbeleg) {
         (None, None) => return Err(journal::ohne_beleg()),
@@ -556,6 +560,11 @@ pub(crate) async fn erfassen(
             ));
         }
         _ => {}
+    }
+    // The case the capture names is the Beleg's own (the gate below reads the Beleg's reading and
+    // its own case's answers, not those of the case named).
+    if let (Some(b), Some(v)) = (e.beleg_id, e.vorgang_id) {
+        journal::beleg_im_vorgang(ctx, b, v).await?;
     }
     // A gating flag of the reading holds every capture of the Beleg, also the replacement of a
     // correction unless it is the corrected Buchung's own Beleg read before it.
@@ -1212,6 +1221,25 @@ pub(crate) async fn erfassen(
             mitbenutzung_aufteilen(&mut a.zeilen, m, entnahme);
         }
         zeilen.extend(a.zeilen);
+    }
+    // Not more than an amount limit saw: what a program, a Regel or an Agent sends is what it books
+    // (a cent of rounding per line aside).
+    if !matches!(
+        ctx.actor,
+        decuma_commands::Actor::Human { .. } | decuma_commands::Actor::System { .. }
+    ) && let Some(x) = entschieden
+        && brutto_summe.abs() > x + Betrag::new(d.zeilen.len() as i64, 2)
+    {
+        return Err(validation(
+            format!("the capture books {brutto_summe} gross, its payload says {x}"),
+            format!(
+                "Die Erfassung bucht {} brutto, angegeben sind {}.",
+                DE.eur(brutto_summe),
+                DE.eur(x)
+            ),
+        )
+        .next("Give the amounts as the Beleg states them.")
+        .next_de("Gib die Beträge an, wie sie auf dem Beleg stehen."));
     }
     if e.auf_berichtigung_warten {
         for z in &mut zeilen {
@@ -2158,21 +2186,39 @@ impl Command for Erfassen {
     const NAME: &'static str = "buchung.record";
     const DESCRIPTION: &'static str = "Capture a Beleg: its Belegdaten with one line per tax rate and a Kategorie, and \"Wie bezahlt?\", become the case, a Belegdaten record and a balanced Buchung with the derived tax lines. Without a document: an Eigenbeleg with a Begründung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = Erfassung;
     type Output = Erfasst;
     async fn handle(p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
         erfassen(ctx, p, None, None, None).await
     }
-    /// The gross total of the Beleg, else the sum of its lines (gross, else net).
+    /// What the capture can book at most: the gross total of the Beleg or of its lines, the larger
+    /// one (the lines are booked, the total only compared). None, so that a limit asks, for a
+    /// currency other than EUR, a line without an amount and a net line whose rate it does not name.
     fn betrag(p: &Erfassung) -> Option<Betrag> {
-        p.belegdaten.brutto.or_else(|| {
-            p.belegdaten
-                .zeilen
-                .iter()
-                .map(|z| z.brutto.or(z.netto))
-                .sum::<Option<Betrag>>()
-                .filter(|_| !p.belegdaten.zeilen.is_empty())
-        })
+        let d = &p.belegdaten;
+        if d.waehrung.as_deref().is_some_and(|w| w != "EUR") {
+            return None;
+        }
+        let zeilen: Option<Betrag> = d
+            .zeilen
+            .iter()
+            .map(|z| {
+                let Some(n) = z.netto else {
+                    return z.brutto.map(|b| b.abs());
+                };
+                // An explicit key decides the rate, not `steuersatz`.
+                let satz = z.steuersatz.filter(|_| z.steuerschluessel.is_none())?;
+                let n = n + z.foreign_vat.unwrap_or_default();
+                let mit_steuer = n + n * satz / Betrag::ONE_HUNDRED;
+                let groesster = mit_steuer.abs().max((n + z.steuer.unwrap_or_default()).abs());
+                Some(groesster.max(z.brutto.unwrap_or_default().abs()))
+            })
+            .sum();
+        // No line at all: the total alone.
+        zeilen
+            .filter(|_| !d.zeilen.is_empty() || d.brutto.is_some())
+            .map(|z| z.max(d.brutto.unwrap_or_default().abs()).round_dp(2))
     }
 }
 
@@ -2202,6 +2248,7 @@ impl Command for BelegdatenKorrigieren {
     const NAME: &'static str = "beleg_data.correct";
     const DESCRIPTION: &'static str = "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = KorrekturPayload;
     type Output = Korrigiert;
     async fn handle(p: KorrekturPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {
@@ -2412,6 +2459,39 @@ pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
     }
 }
 
+impl Erfassung {
+    /// Paid as captured (bank, card, cash, privately), not left open.
+    pub(crate) fn paid_on_capture(&self) -> bool {
+        matches!(
+            self.bezahlt,
+            Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
+        )
+    }
+}
+
+/// The Vorsteuer from the invoice a captured line states or implies by its rate, in the line's currency.
+fn captured_vorsteuer(
+    z: &ZeileErfassung,
+    kategorien: &[regeln::KategorieRegel],
+    plan: &journal::Plan,
+) -> Option<Betrag> {
+    let k = kategorien
+        .iter()
+        .find(|k| Some(&k.schluessel) == z.kategorie.as_ref())?;
+    let key = match (&z.steuerschluessel, z.steuersatz) {
+        (Some(s), _) => s,
+        (None, Some(x)) => k.steuerschluessel.get(&satz_text(Some(x)))?,
+        (None, None) => k.steuerschluessel.values().next()?,
+    };
+    let r = plan.regel(key).ok().filter(|r| r.vorsteuer_aus_rechnung())?;
+    z.steuer.or_else(|| match (z.netto, z.brutto) {
+        (Some(n), Some(b)) => Some(b - n),
+        (Some(n), None) => Some(regeln::steuer_aus_netto(n, r.satz?)),
+        (None, Some(b)) => Some(regeln::steuer_aus_brutto(b, r.satz?)),
+        _ => None,
+    })
+}
+
 enum Umgerechnet {
     /// The amounts are in euro now; the rate and the original amounts per line, or None for EUR.
     Euro(Option<(crate::waehrung::Kurs, Value)>),
@@ -2460,11 +2540,8 @@ async fn umrechnen(
         plan.regel(key)
             .is_ok_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger") && r.richtung == "eingang")
     });
-    let gezahlt = matches!(
-        e.bezahlt,
-        Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
-    );
     let belegdatum = d.belegdatum.unwrap_or(leistung);
+    let gezahlt = e.paid_on_capture();
     let monat = crate::ausgaben::kursmonat(einnahme, ist, empfaenger, leistung, gezahlt.then_some(belegdatum))
         .map_err(|x| match x {
             crate::ausgaben::OhneKursmonat::IstOhneVereinnahmung => validation(
@@ -2481,6 +2558,14 @@ async fn umrechnen(
             .next_de("Das hängt von deinem Fall ab. Decuma entscheidet das nicht. Erfasse die Beträge in Euro, Monat für Monat."),
         })?;
     let Some(k) = crate::waehrung::finden(ctx, &w, monat).await? else {
+        if let Some(b) = e.beleg_id {
+            let tax = d
+                .zeilen
+                .iter()
+                .filter_map(|z| captured_vorsteuer(z, kategorien, plan))
+                .sum();
+            crate::reading::ceiling_in_currency(ctx, b, &w, tax).await?;
+        }
         return kurs_fehlt(ctx, e, betrieb, &w, monat).await.map(Umgerechnet::KursFehlt);
     };
     let um = |b: &mut Option<Betrag>| {

@@ -690,6 +690,8 @@ impl Command for Anlegen {
     const NAME: &'static str = "recurring_expense.create";
     const DESCRIPTION: &'static str = "Create a recurring expense from a contract: Lieferant, Kategorie, amount (netto, steuer and steuersatz only as the contract shows them), interval (monat, quartal, jahr), first date, end or none, the contract as the Beleg of the whole series with its statements (angaben, the fields of an Eingangsrechnung), and the answer whether it names the period of each rate. A missing statement the Vorsteuer needs raises the question fixkosten_angabe_fehlt. The run never books; a payment or the Beleg of the month completes each rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// Books nothing itself: it makes the document the evidence every later rate is booked with.
+    const BOOKS_BELEGE: bool = true;
     type Payload = FixkostenEingabe;
     type Output = Fixkosten;
     async fn handle(e: FixkostenEingabe, ctx: &mut Ctx) -> Result<Fixkosten, Error> {
@@ -791,6 +793,8 @@ impl Command for Aendern {
     const NAME: &'static str = "recurring_expense.update";
     const DESCRIPTION: &'static str = "Change the amount of a recurring expense from the next rate on (or from the rate `ab` a Nachtrag names, if it is not completed yet); earlier rates stay. With the Nachtrag as beleg_id its Entgelt, rate and tax carry the Vorsteuer, and a payment waiting with that amount can be linked. Also takes the answer zeitraum_je_rate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// A payment that waited with the amount is linked and its rate booked.
+    const BOOKS_BELEGE: bool = true;
     type Payload = AendernPayload;
     type Output = Fixkosten;
     async fn handle(p: AendernPayload, ctx: &mut Ctx) -> Result<Fixkosten, Error> {
@@ -887,6 +891,8 @@ impl Command for AngabenErgaenzen {
     const NAME: &'static str = "recurring_expense.supplement_inputs";
     const DESCRIPTION: &'static str = "Supplement the statements of a contract with a further document (§ 31 Abs. 1 UStDV): its statements are added, the document becomes a further Beleg of the contract, and the question fixkosten_angabe_fehlt is settled when nothing is missing any more.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// A payment that waited for the statements is linked and its rate booked.
+    const BOOKS_BELEGE: bool = true;
     type Payload = ErgaenzenPayload;
     type Output = Fixkosten;
     async fn handle(p: ErgaenzenPayload, ctx: &mut Ctx) -> Result<Fixkosten, Error> {
@@ -1108,6 +1114,8 @@ impl Command for Ausfuehren {
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Installation;
     const DESCRIPTION: &'static str = "One run of a recurring expense on a due date, started by the instance clock only: records the expected expense and books nothing; a Bankumsatz of the Lieferant with the amount that is the only candidate completes it.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    /// A payment already there is linked and its rate booked.
+    const BOOKS_BELEGE: bool = true;
     type Payload = AusfuehrenPayload;
     type Output = FixLauf;
     async fn handle(p: AusfuehrenPayload, ctx: &mut Ctx) -> Result<FixLauf, Error> {
@@ -1202,6 +1210,7 @@ pub(crate) async fn buchen(
     belege: Vec<Uuid>,
     zahlung: Option<(Betrag, bool)>,
 ) -> Result<Uuid, Error> {
+    ctx.check_books_belege()?;
     let (f, _) = lauf(ctx, lauf_id).await?;
     let l = f.laeufe.iter().find(|l| l.lauf_id == lauf_id).expect("read").clone();
     if l.buchung_id.is_some() {
@@ -1397,6 +1406,7 @@ impl Command for AbweichungKlaeren {
     const NAME: &'static str = "recurring_expense.clarify_deviation";
     const DESCRIPTION: &'static str = "Answer the question fixkosten_betrag_weicht_ab (a payment to the Lieferant with another amount than the contract): nachtrag records the Nachtrag (new amount from the rate it names, a further Beleg of the contract) and links the payment; einmalig books the paid amount once (Vorsteuer at most the contract's tax and at most the statutory tax) and links it; gehoert_nicht_dazu leaves payment and rate open.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;
     type Output = Geklaert;
     async fn handle(p: KlaerenPayload, ctx: &mut Ctx) -> Result<Geklaert, Error> {
@@ -1511,6 +1521,7 @@ impl Command for BelegZuordnen {
     const NAME: &'static str = "recurring_expense.assign_beleg";
     const DESCRIPTION: &'static str = "The Beleg of the month for an expected expense: completed already (by its payment), it becomes a further Beleg of that Buchung, never a second one; otherwise it books the rate against Verbindlichkeiten, which the payment later settles.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = BelegPayload;
     type Output = Erfuellt;
     async fn handle(p: BelegPayload, ctx: &mut Ctx) -> Result<Erfuellt, Error> {
@@ -1567,6 +1578,7 @@ impl Command for BezugBestaetigen {
     const NAME: &'static str = "recurring_expense.confirm_received";
     const DESCRIPTION: &'static str = "Confirm that the Teilleistung of an unpaid rate was received (at the end of the Voranmeldungszeitraum): books it against Verbindlichkeiten with the contract as Beleg. Only for a contract that names the period of every rate; otherwise the payment document or the Beleg of the month completes the invoice.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = LaufId;
     type Output = Erfuellt;
     async fn handle(p: LaufId, ctx: &mut Ctx) -> Result<Erfuellt, Error> {

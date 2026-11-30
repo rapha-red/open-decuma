@@ -3535,7 +3535,14 @@ async fn payroll_rows_only_with_sieht_lohn() {
             .app
             .exec
             .policy
-            .decide(&mut db, &actor, target, storno, &json!({ "buchung_id": lohn_buchung }))
+            .decide(
+                &mut db,
+                &actor,
+                target,
+                storno,
+                &json!({ "buchung_id": lohn_buchung }),
+                None,
+            )
             .await;
         assert_eq!(
             d.as_ref().err().map(|e| e.code),
@@ -3892,7 +3899,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
         .unwrap();
     eintrag(
         "rule.roll_back",
-        json!({ "kind": "human" }),
+        json!({ "kind": "human", "account_id": decuma_core::Uuid::nil() }),
         json!({ "rule_id": andere }),
         json!({ "rollback_id": decuma_core::Uuid::new_v4(), "rationale": "x", "count": 0, "brutto": "0.00", "cases": [],
             "uebersprungen": [{ "buchung_id": lohn_buchung, "reason": "folgeregel" }, { "buchung_id": frei, "reason": "folgeregel" }] }),
@@ -3921,7 +3928,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     let rollback = decuma_core::Uuid::new_v4();
     eintrag(
         "rule.roll_back",
-        json!({ "kind": "human" }),
+        json!({ "kind": "human", "account_id": decuma_core::Uuid::nil() }),
         json!({ "rule_id": andere }),
         json!({ "rollback_id": rollback, "rationale": "x", "count": 2, "brutto": "0.00", "uebersprungen": [],
             "cases": [lohn_fall, fall] }),
@@ -3989,6 +3996,60 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     let (s, v) = (r.status().as_u16(), r.json::<Value>().await.unwrap());
     assert!(s == 200 && !v.to_string().contains(&lohn_buchung), "{s} {v}");
     assert!(v["count"].is_null() && v["brutto"].is_null(), "{v}");
+    // Entries of the history without a payroll id: a payroll Command under its earlier name, and
+    // the lines of a bank delivery of which none became a Bankumsatz (known or held back).
+    let iban: String = sqlx::query_scalar(
+        "select b.iban from arbeitnehmer_bankverbindung b join arbeitnehmer a on a.id = b.arbeitnehmer_id
+         where a.name = 'Anna Beispiel' and b.iban is not null limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mensch = json!({ "kind": "human", "account_id": decuma_core::Uuid::nil() });
+    let zeile = json!({ "name": "Anna Beispiel", "iban": format!("{} {}", &iban[..4], iban[4..].to_lowercase()), "amount": "-3059.68" });
+    for (command, payload) in [
+        ("arbeitnehmer.anlegen", json!({ "name": "Anna Beispiel" })),
+        ("bank_transaction.deliver", json!({ "rows": [zeile] })),
+    ] {
+        let seq = eintrag(command, mensch.clone(), payload, json!({})).await;
+        for (wer, sieht) in [(&t, true), (&ohne, false)] {
+            let (s, h) = i.q(wer, &m, "history.get", json!({ "seq": seq })).await;
+            assert_eq!(
+                s == 200 && h.to_string().contains("Anna Beispiel"),
+                sieht,
+                "{command}: {h}"
+            );
+            let (_, l) = i.q(wer, &m, "history.list", json!({ "per_page": 200 })).await;
+            let da = l["rows"].as_array().unwrap().iter().any(|z| z["seq"] == seq);
+            assert_eq!(da, sieht, "history.list: {command}");
+        }
+    }
+    i.ok(
+        &t,
+        &m,
+        "betrieb.set_datev",
+        json!({ "beraternummer": 1001, "mandantennummer": 1 }),
+    )
+    .await;
+    // The files of an export that holds every Buchung, kept in its history entry.
+    // (a run's Buchung is none the DATEV-Format expresses; a payment is).
+    for (name, von, bis) in [
+        ("check.export", "2026-01-01", "2026-01-31"),
+        ("datev.export", "2026-02-01", "2026-02-20"),
+    ] {
+        let v = i.ok(&t, &m, name, json!({ "von": von, "bis": bis })).await;
+        let inhalt = v["files"][0]["content"].as_str().unwrap().to_string();
+        let seq: i64 = sqlx::query_scalar("select max(seq) from command_log where command = $1")
+            .bind(name)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        for (wer, sieht) in [(&t, true), (&ohne, false)] {
+            let (s, h) = i.q(wer, &m, "history.get", json!({ "seq": seq })).await;
+            assert_eq!(s, 200, "{h}");
+            assert_eq!(h.to_string().contains(&inhalt), sieht, "history.get of {name}");
+        }
+    }
     // A Meldung with an unresolved bank line of payroll: who may give the Freigabe but not see
     // payroll reads that a person who sees it settles the line or gives the Freigabe.
     i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;

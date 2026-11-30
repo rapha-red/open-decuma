@@ -932,6 +932,9 @@ async fn nachschuss_pruefen(ctx: &mut Ctx, plan: &Plan, neu: &Neu) -> Result<(),
 
 pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i64), Error> {
     if neu.storno_von.is_none() {
+        if neu.vorgang.is_some() {
+            ctx.check_books_belege()?;
+        }
         let mut ist = BTreeMap::new();
         for d in neu.zeilen.iter().filter_map(|z| z.meldedatum) {
             if let std::collections::btree_map::Entry::Vacant(e) = ist.entry(d) {
@@ -959,7 +962,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
             })
             .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
             .sum();
-        crate::reading::vorsteuer_ceiling(ctx, &neu.belege, vorsteuer).await?;
+        crate::reading::vorsteuer_ceiling(ctx, &neu.belege, neu.erfassung.as_ref(), vorsteuer).await?;
     }
     // A Kostenstelle named on a new line must exist and be active; a Storno keeps the original's.
     let ks: Vec<Uuid> = neu.zeilen.iter().filter_map(|z| z.kostenstelle_id).collect();
@@ -1484,6 +1487,9 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 }
 
 pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Option<Uuid>) -> Result<Gebucht, Error> {
+    if !p.belege.is_empty() {
+        ctx.check_books_belege()?;
+    }
     if p.nachschuss_beschluss
         .as_ref()
         .is_some_and(|n| n.abandonrecht || !n.payment_expected)
@@ -1495,8 +1501,12 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         .next("Do not book the call-in on the claim Konto.")
         .next_de("Die Einforderung nicht auf das Forderungskonto buchen"));
     }
-    // Each Beleg named as evidence passes the gate of its reading (reading::flag_hold).
+    // Each Beleg named as evidence belongs to the case named, and passes the gate of its reading
+    // (reading::flag_hold).
     for b in &p.belege {
+        if let Some(v) = p.vorgang_id {
+            beleg_im_vorgang(ctx, *b, v).await?;
+        }
         let booking = crate::reading::Booking::Manual {
             datum: p.datum,
             zeilen: &p.zeilen,
@@ -1637,6 +1647,44 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
     Ok(Gebucht { buchung_id, nummer })
 }
 
+/// A Beleg is booked into the case it belongs to: a case that holds a Beleg of its own takes no
+/// Beleg of another case (or of none), so a Buchung of that case never cites a document it was not
+/// proposed and checked with. A case without a Beleg (a Bankumsatz whose Beleg follows) takes the
+/// Beleg that arrives. A Beleg that does not exist is left to the caller's own refusal.
+pub async fn beleg_im_vorgang(ctx: &mut Ctx, beleg: Uuid, vorgang: Uuid) -> Result<(), Error> {
+    let Some(eigener) = sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
+        .bind(beleg)
+        .fetch_optional(ctx.db())
+        .await?
+    else {
+        return Ok(());
+    };
+    let andere: bool = sqlx::query_scalar("select exists(select 1 from beleg where vorgang_id = $1 and id <> $2)")
+        .bind(vorgang)
+        .bind(beleg)
+        .fetch_one(ctx.db())
+        .await?;
+    if eigener == Some(vorgang) || !andere {
+        return Ok(());
+    }
+    let e = validation(
+        "this Beleg belongs to another case than the one named: the case holds a Beleg of its own",
+        "Dieser Beleg gehört zu einem anderen Vorgang als dem genannten: der Vorgang hat einen eigenen Beleg.",
+    );
+    Err(match eigener {
+        Some(v) => e
+            .next(format!(
+                "Book the Beleg in its own case (case_id {v}), or leave case_id out."
+            ))
+            .next_de(format!(
+                "Buche den Beleg in seinem eigenen Vorgang ({v}) oder lass den Vorgang weg."
+            )),
+        None => e
+            .next("Leave case_id out, or book the Beleg of that case.")
+            .next_de("Lass den Vorgang weg oder buche den Beleg dieses Vorgangs."),
+    })
+}
+
 /// A Buchung that cites the Beleg of one open Vorgang books that Vorgang (found by the scenario
 /// runs; also the Eröffnungsbilanz, api-run H2): that Vorgang, if exactly one.
 pub async fn offener_vorgang(ctx: &mut Ctx, belege: &[Uuid]) -> Result<Option<Uuid>, Error> {
@@ -1660,6 +1708,7 @@ impl Command for Buchen {
     const NAME: &'static str = "buchung.post";
     const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. A payment the bank statement shows is booked from its Bankumsatz instead (bank_transaction.assign, or bank_transaction.clarify when it has no Beleg); warnings name an open Bankumsatz of the same amount and a period already filed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = ManuelleBuchung;
     type Output = Gebucht;
     /// The sum of the Soll lines as typed.
@@ -1891,6 +1940,7 @@ impl Command for Korrigieren {
     const NAME: &'static str = "buchung.correct";
     const DESCRIPTION: &'static str = "Correct a Buchung: its Storno and the replacement in one transaction; when the replacement is refused nothing is written.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = KorrigierenPayload;
     type Output = Korrigiert;
     async fn handle(p: KorrigierenPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {

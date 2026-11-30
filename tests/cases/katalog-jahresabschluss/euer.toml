@@ -162,3 +162,24 @@ quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR
 norm = "§ 4 Abs. 3, § 11 Abs. 2 EStG; § 1a, § 15 Abs. 1 Satz 1 Nr. 3 UStG; BMF-Schreiben vom 29.08.2025 und vom 01.09.2026 (Anlage EÜR, Zeile Waren, Rohstoffe und Hilfsstoffe, Kennzahl 100; Anleitung zu Zeile 58 bzw. 2025 Zeile 57)"
 gegeben = { mandant = { besteuerung = "Regelbesteuerung, Istversteuerung", einkunftsart = "Gewerbebetrieb", kontenrahmen = "SKR04" }, vorgaenge = [{ nr = 1, beschreibung = "Waren von einem Unternehmer aus einem anderen Mitgliedstaat, ins Inland gelangt, Rechnung ohne Steuer, bezahlt", behandlung = "innergemeinschaftlicher Erwerb", steuersatz = "19", konto = "5425 (3425)", steuerkonten = "1404 / 3804 (1574 / 1774)", netto = "1000.00", erwerbsteuer = "190.00", vorsteuer = "190.00" }] }
 erwartet = { jahr_2025 = { zeile_27 = "1000.00", zeile_57 = "leer", zeile_75 = "1000.00", konto_skr04 = "5425", konto_skr03 = "3425" }, jahr_2026 = { zeile_29 = "1000.00", zeile_58 = "leer", zeile_76 = "1000.00", konto_skr04 = "5425", konto_skr03 = "3425" }, voranmeldung = [{ kz = "89", gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 25", gemeldet = "190.00" }, { kz = "61", gemeldet = "190.00" }] }
+
+[[fall]]
+id = "ja-euer-024"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Ausgleich ohne Leistung, Beispiel)"
+norm = "§ 4 Abs. 3 Satz 1, § 11 Abs. 1 Satz 1 und Abs. 2 Satz 1 EStG; Anleitung zur Anlage EÜR 2026, Zeile 58"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-11-12", beschreibung = "Eingangsrechnung Arbeitsmittel", netto = "1000.00", vorsteuer = "190.00" }, { nr = 2, datum = "2026-11-26", beschreibung = "Zahlung auf Vorgang 1 vom Bankkonto", betrag = "952.00" }, { nr = 3, datum = "2026-12-10", beschreibung = "Rechnungskorrektur des Lieferanten zu Vorgang 1, 300,00 Entgelt und 57,00 Steuer; 238,00 mindern den offenen Rest", betrag = "357.00" }, { nr = 4, datum = "2027-02-10", beschreibung = "Rückzahlung des Lieferanten auf das Bankkonto", betrag = "119.00" }] }
+erwartet = { jahr_2026 = { zeile_52 = "800.00", zeile_58 = "152.00", zeile_76 = "952.00" }, jahr_2027 = { wirkung_auf_den_gewinn = "119.00" } }
+
+[[fall]]
+id = "ja-euer-025"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Aufrechnung)"
+norm = "§ 11 Abs. 1 Satz 1 und Abs. 2 Satz 1 EStG; H 11 „Aufrechnung“ EStH 2025"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-10-06", beschreibung = "Eingangsrechnung A Arbeitsmittel, am selben Tag vom Bankkonto bezahlt", netto = "1000.00", vorsteuer = "190.00" }, { nr = 2, datum = "2026-11-05", beschreibung = "Rechnungskorrektur zu A, 100,00 Entgelt und 19,00 Steuer, Rückzahlungsanspruch fällig", betrag = "119.00" }, { nr = 3, datum = "2026-11-20", beschreibung = "Eingangsrechnung B Arbeitsmittel desselben Lieferanten", netto = "500.00", vorsteuer = "95.00" }, { nr = 4, datum = "2026-12-04", beschreibung = "B: 476,00 vom Bankkonto gezahlt, 119,00 mit dem Anspruch aus Vorgang 2 aufgerechnet", betrag = "476.00", aufgerechnet = "119.00" }] }
+erwartet = { jahr_2026 = { rechnung_b = { netto = "500.00", vorsteuer = "95.00" }, rueckzahlung_aus_a = { netto = "100.00", vorsteuer = "19.00" }, wirkung_auf_den_gewinn = "-1666.00" } }
+
+[[fall]]
+id = "ja-euer-026"
+quelle_kb = "kb/jahresabschluss/euer-und-anlage-aveuer.md, Abschnitt „Die EÜR als Bericht über ein doppeltes Journal“ (Ausgleich ohne Leistung)"
+norm = "§ 4 Abs. 3 Satz 1, § 11 Abs. 2 Satz 1 EStG; Anleitung zur Anlage EÜR 2026, Zeile 58"
+gegeben = { mandant = { besteuerung = "Regelbesteuerung, Sollversteuerung", einkunftsart = "selbständige Arbeit" }, vorgaenge = [{ nr = 1, datum = "2026-09-01", beschreibung = "Eingangsrechnung Arbeitsmittel, 2 Prozent Skonto binnen zehn Tagen", netto = "1000.00", vorsteuer = "190.00" }, { nr = 2, datum = "2026-09-08", beschreibung = "Zahlung vom Bankkonto, Skonto 23,80 abgezogen, Posten ausgeglichen", betrag = "1166.20" }] }
+erwartet = { jahr_2026 = { zeile_52 = "980.00", zeile_58 = "186.20", zeile_76 = "1166.20" } }

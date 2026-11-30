@@ -1890,6 +1890,7 @@ impl Command for Zuordnen {
     const NAME: &'static str = "bank_transaction.assign";
     const DESCRIPTION: &'static str = "Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
     async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
@@ -1991,6 +1992,7 @@ impl Command for PassendeZuordnen {
     const NAME: &'static str = "bank_transaction.assign_matching";
     const DESCRIPTION: &'static str = "Link every open Bankumsatz marked passt (an unambiguous candidate: the one with its amount to the cent, or of several the one whose Rechnungsnummer it quotes) to that candidate, in one step.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = PassendePayload;
     type Output = Passende;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
@@ -2158,6 +2160,7 @@ impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
     const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;
     type Output = Geklaert;
     async fn handle(p: KlaerenPayload, ctx: &mut Ctx) -> Result<Geklaert, Error> {

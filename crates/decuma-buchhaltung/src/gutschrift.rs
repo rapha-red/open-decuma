@@ -461,6 +461,26 @@ pub(crate) async fn reduce_original(
     Ok(())
 }
 
+/// The Buchungen (not reversed) that cite a credit note correcting an invoice `buchung` cites: the
+/// reduction of its open rest and the refund of what was paid (the Einnahmenüberschussrechnung
+/// lowers the cost of an asset by them).
+pub async fn corrections_of(ctx: &mut Ctx, buchung: Uuid) -> Result<Vec<Uuid>, Error> {
+    Ok(sqlx::query_scalar(
+        "select distinct b.id from buchung_beleg o
+           join lateral (select felder from belegdaten x where x.beleg_id = o.beleg_id order by erfasst_am desc, nr desc limit 1) i on true
+           join beleg c on c.id <> o.beleg_id
+           join lateral (select felder from belegdaten x where x.beleg_id = c.id order by erfasst_am desc, nr desc limit 1) k on true
+           join buchung_beleg cb on cb.beleg_id = c.id join buchung b on b.id = cb.buchung_id
+         where o.buchung_id = $1 and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+           and k.felder->'belegart'->>'wert' = 'credit_note'
+           and k.felder->'corrects_invoice_number'->>'wert' = i.felder->'rechnungsnummer'->>'wert'
+           and lower(k.felder->'aussteller'->>'wert') = lower(i.felder->'aussteller'->>'wert')",
+    )
+    .bind(buchung)
+    .fetch_all(ctx.db())
+    .await?)
+}
+
 /// Rules 2, 3 and 6: the Vorschlag of a correction whose original is booked. Each line takes the
 /// Kategorie and Steuerschlüssel of the original's line of its rate and the amounts of the
 /// correction (the tax as shown, else amount x rate / (100 + rate)); booked as a refund
@@ -889,7 +909,13 @@ impl decuma_commands::Command for ObjectionRecord {
         // Paid above the new total but not in full: the repaid part falls with the repayment, the
         // rest with the receipt (kb 5c, "Zum Teil gezahlt"); one Buchung cannot carry it.
         if bezahlt && gezahlt != total {
-            return Err(by_hand());
+            return Err(Error::new(
+                decuma_commands::Code::NeedsHuman,
+                "the customer never paid one part of the difference and gets the other part back; the two parts can count in different periods, so Decuma does not book this reduction",
+            )
+            .de("Dein Kunde hat einen Teil des Unterschieds nie gezahlt, den anderen Teil bekommt er zurück; beide Teile können in verschiedenen Zeiträumen zählen. Diese Minderung bucht Decuma nicht.")
+            .next("Book the reduction by hand per period (buchung.post): the part never paid with the receipt of the objection, the repaid part with the repayment.")
+            .next_de("Buche die Minderung je Zeitraum von Hand: den nie gezahlten Teil mit dem Zugang des Widerspruchs, den zurückgezahlten mit der Rückzahlung."));
         }
         let zurueck = match (bezahlt, p.excess_repaid_on) {
             (true, None) => {

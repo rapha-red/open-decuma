@@ -690,6 +690,13 @@ pub trait Command: Send + Sync + 'static {
     /// A list query (payload `Listenabfrage`): its columns, so a tool schema names what `filter`,
     /// `sorting` and `text` take.
     const COLUMNS: Option<&'static liste::Spalten> = None;
+    /// Can book a capture or Belege: its handler can reach the booking of a capture, a Buchung by
+    /// hand with Belege, a recurring expense's rate (its contract is the Beleg), the booking that
+    /// waited for an exchange rate, or an open case's Buchung, also through a Command it runs as
+    /// another Actor; or it makes a document the evidence of what is booked later. A policy that checks what a
+    /// Command books (the invoice check of its case) knows by this mark which Commands to read; a
+    /// path from an unmarked Command fails the tests ([`Ctx::check_books_belege`]).
+    const BOOKS_BELEGE: bool = false;
     /// For a Command no program runs (human-only, `FUER_TEAM`, `RunBy::Person`): why, in English
     /// and German. A program's refusal names it, so that it can tell its user instead of retrying.
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = None;
@@ -741,6 +748,8 @@ pub struct Entry {
     pub run_by: RunBy,
     /// `Command::COLUMNS`.
     pub columns: Option<&'static liste::Spalten>,
+    /// `Command::BOOKS_BELEGE`.
+    pub books_belege: bool,
     /// `Command::PERSON_ONLY_REASON`.
     pub person_only_reason: Option<(&'static str, &'static str)>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
@@ -808,8 +817,51 @@ pub fn inline_schema(f: fn(&mut schemars::SchemaGenerator) -> schemars::Schema) 
     f(&mut g).to_value()
 }
 
+/// Refuses an integer beyond ±(2^53 - 1) anywhere in a payload, naming its field: the canonical JSON
+/// of the log and of an idempotency key (RFC 8785) cannot carry it. Part of the validation every way
+/// into a handler runs (execute, the dry runs, a query, `Ctx::ausfuehren`).
+fn safe_integers(v: &Value, path: &str) -> Result<(), Error> {
+    const MAX: u64 = (1 << 53) - 1;
+    match v {
+        Value::Number(n)
+            if n.as_i64()
+                .map(i64::unsigned_abs)
+                .or(n.as_u64())
+                .is_some_and(|x| x > MAX) =>
+        {
+            Err(Error::new(
+                Code::Validation,
+                format!("{path}: {n} is beyond the integers a payload can carry (at most {MAX})"),
+            )
+            .de(format!(
+                "{path}: {n} ist zu groß; eine ganze Zahl darf höchstens {MAX} sein."
+            ))
+            .next(format!(
+                "Send {path} as text if it is an identifier, or a smaller number."
+            ))
+            .next_de(format!(
+                "Sende {path} als Text, wenn es eine Kennung ist, sonst eine kleinere Zahl."
+            )))
+        }
+        Value::Array(a) => a
+            .iter()
+            .enumerate()
+            .try_for_each(|(i, x)| safe_integers(x, &format!("{path}[{i}]"))),
+        Value::Object(m) => m.iter().try_for_each(|(k, x)| {
+            let path = if path.is_empty() {
+                k.clone()
+            } else {
+                format!("{path}.{k}")
+            };
+            safe_integers(x, &path)
+        }),
+        _ => Ok(()),
+    }
+}
+
 pub fn entry<C: Command>() -> Entry {
     fn validate<C: Command>(v: &Value) -> Result<(), Error> {
+        safe_integers(v, "")?;
         C::Payload::deserialize(v)
             .map(|_| ())
             .map_err(|e| fuer_befehl(aus_serde(e), C::NAME))
@@ -849,6 +901,7 @@ pub fn entry<C: Command>() -> Entry {
         nur_lesend: C::NUR_LESEND,
         run_by: C::RUN_BY,
         columns: C::COLUMNS,
+        books_belege: C::BOOKS_BELEGE,
         person_only_reason: C::PERSON_ONLY_REASON,
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
@@ -1019,6 +1072,8 @@ pub struct Ctx {
     /// True in a dry run ([`Executor::dry_run`]): the transaction is rolled back, so a handler that
     /// writes outside it (object storage, a transaction of its own) skips that write.
     pub dry_run: bool,
+    /// The running Command's [`Command::BOOKS_BELEGE`].
+    books_belege: bool,
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
@@ -1039,9 +1094,33 @@ pub struct Warnung {
     pub next_command: Option<String>,
 }
 
+/// Whether an unmarked Command's booking is refused ([`Ctx::check_books_belege`]): always in a debug
+/// build, in a release build unless a person runs it.
+fn refuses_unmarked(marked: bool, person: bool, debug: bool) -> bool {
+    !marked && (debug || !person)
+}
+
 impl Ctx {
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.tx
+    }
+    /// Called where a capture or Belege are booked: the Command running is marked
+    /// [`Command::BOOKS_BELEGE`]. A path from an unmarked Command is refused: for every Actor in a
+    /// debug build (its tests), in a release build for every Actor but a person, whom no policy on
+    /// what a Command books concerns.
+    pub fn check_books_belege(&self) -> Result<(), Error> {
+        let person = matches!(self.actor, Actor::Human { .. });
+        if !refuses_unmarked(self.books_belege, person, cfg!(debug_assertions)) {
+            return Ok(());
+        }
+        tracing::error!("a Command not marked BOOKS_BELEGE reaches the booking of a capture or Belege");
+        Err(Error::new(
+            Code::NotAllowed,
+            "this Command books a Beleg only for a person; a program, a Regel or an Agent does not run it this way",
+        )
+        .de("Dieser Befehl bucht einen Beleg nur für einen Menschen.")
+        .next("Book the Beleg with buchung.record, or ask a person of the Mandant.")
+        .next_de("Buche den Beleg über die Erfassung oder bitte einen Menschen des Mandanten."))
     }
     /// A value [`Ctx::memo_put`] stored under `key` for the current target during this query;
     /// always None in a Command. Keyed by target: a query that switches between Mandanten (the
@@ -1139,15 +1218,19 @@ impl Ctx {
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
+        let origin = self.origin.clone();
         let entscheidung = policy
-            .decide(&mut self.tx, &actor, self.target, entry, &payload)
+            .decide(&mut self.tx, &actor, self.target, entry, &payload, origin.as_ref())
             .await?;
         policy.limit(&mut self.tx, &actor, self.target, entry, &payload).await?;
         if entscheidung == Decision::AskHuman {
             return Err(needs_confirmation(entry, &payload));
         }
         let logged = redact(&payload, entry.secret);
-        let out = (entry.run)(payload, self).await?;
+        let outer = std::mem::replace(&mut self.books_belege, entry.books_belege);
+        let out = (entry.run)(payload, self).await;
+        self.books_belege = outer;
+        let out = out?;
         chain::append(
             &mut self.tx,
             self.target,
@@ -1194,8 +1277,11 @@ impl Ctx {
         }
         let policy = self.policy.clone();
         let actor = self.actor.clone();
+        let origin = self.origin.clone();
         let p = serde_json::json!({});
-        let d = policy.decide(&mut self.tx, &actor, self.target, entry, &p).await;
+        let d = policy
+            .decide(&mut self.tx, &actor, self.target, entry, &p, origin.as_ref())
+            .await;
         Ok(
             matches!(d, Ok(Decision::Allow))
                 && policy.limit(&mut self.tx, &actor, self.target, entry, &p).await.is_ok(),
@@ -1280,7 +1366,11 @@ pub trait Policy: Send + Sync {
         target: Target,
     ) -> BoxFuture<'a, Result<Access, Error>>;
     /// `payload` is the payload as sent (conditions of the Freigaberichtlinie read it; a refusal
-    /// comes before validation, a decision counts only for a valid payload).
+    /// comes before validation, a decision counts only for a valid payload). `origin` is the
+    /// origin the caller set on the call ([`Call::origin`]), for a Command run inside another one
+    /// the outer call's, as it is logged; the dry run `command.check` passes the one it was given.
+    /// A policy that approves a Command ahead of time for one process of a caller binds the
+    /// approval to it.
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -1288,6 +1378,7 @@ pub trait Policy: Send + Sync {
         target: Target,
         entry: &'a Entry,
         payload: &'a Value,
+        origin: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>>;
     /// Whether a counted limit of the installation leaves room for this Command (ADR 0054), asked
     /// after `decide` and validation, also before a person is asked. The one refusal a replay of a
@@ -1374,6 +1465,7 @@ impl Policy for HumansOnly {
         _: Target,
         _: &'a Entry,
         _: &'a Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         let d = if matches!(actor, Actor::Human { .. }) {
             Decision::Allow
@@ -1617,6 +1709,7 @@ impl Executor {
             Geprueft::Wiederholung(first) => Some(first),
         };
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
+        ctx.books_belege = entry.books_belege;
         if let Some(first) = first {
             return (entry.replayed)(first, &mut ctx).await;
         }
@@ -1679,6 +1772,7 @@ impl Executor {
             idempotency_key: call.idempotency_key.clone(),
             origin: call.origin.clone(),
             dry_run,
+            books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
@@ -1753,6 +1847,7 @@ impl Executor {
                 Geprueft::Wiederholung(first) => Some(first),
             };
             let mut ctx = self.ctx(tx, &call, now, services, true);
+            ctx.books_belege = entry.books_belege;
             if let Some(first) = first {
                 return (entry.replayed)(first, &mut ctx).await;
             }
@@ -1850,6 +1945,7 @@ impl Executor {
             idempotency_key: None,
             origin: None,
             dry_run: false,
+            books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,
@@ -2035,7 +2131,14 @@ pub(crate) async fn pruefen(
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy
-        .decide(&mut *db, &call.actor, call.target, entry, &call.payload)
+        .decide(
+            &mut *db,
+            &call.actor,
+            call.target,
+            entry,
+            &call.payload,
+            call.origin.as_ref(),
+        )
         .await?;
     (entry.validate)(&call.payload)?;
     // The caller turns it into `needs_human` (needs_confirmation).
@@ -2395,5 +2498,20 @@ mod klassen_tests {
             );
             assert!(strings.contains(&zeile), "{zeile}");
         }
+    }
+}
+
+#[cfg(test)]
+mod books_belege_tests {
+    use super::refuses_unmarked;
+
+    /// A release build fails closed too: only a person's call passes an unmarked path there.
+    #[test]
+    fn an_unmarked_booking_is_refused_in_both_builds() {
+        for debug in [true, false] {
+            assert!(refuses_unmarked(false, false, debug));
+            assert!(!refuses_unmarked(true, false, debug));
+        }
+        assert!(refuses_unmarked(false, true, true) && !refuses_unmarked(false, true, false));
     }
 }

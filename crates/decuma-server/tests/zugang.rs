@@ -1465,7 +1465,7 @@ async fn a_key_runs_only_the_commands_of_its_freigabeklassen() {
                 .app
                 .exec
                 .policy
-                .decide(&mut tx, &Actor::ApiSchluessel { id: *id }, target, e, &json!({}))
+                .decide(&mut tx, &Actor::ApiSchluessel { id: *id }, target, e, &json!({}), None)
                 .await;
             let darf = e.nur_lesend
                 || (e.scope == decuma_commands::Scope::Mandant

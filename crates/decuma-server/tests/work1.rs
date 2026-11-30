@@ -167,6 +167,16 @@ impl I {
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
+    /// A Command with a Begründung.
+    async fn cmd_grund(&self, t: &str, m: &str, name: &str, p: Value) -> (u16, Value) {
+        let body = json!({ "payload": p, "rationale": "Vereinbart mit der Gegenseite" });
+        self.post(&format!("/v1/commands/{name}"), t, Some(m), body).await
+    }
+    async fn ok_grund(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
+        let (s, r) = self.cmd_grund(t, m, name, p).await;
+        assert_eq!(s, 200, "{name}: {r}");
+        r
+    }
     async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
         let (s, r) = self
             .post(&format!("/v1/queries/{name}"), t, Some(m), json!({ "payload": p }))
@@ -665,12 +675,15 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
         .await;
     assert_eq!(s, 404, "a Meldung that does not exist");
     i.zustellen().await;
-    let an_inhaber: Vec<_> = i
-        .post_an("frei@example.com")
-        .into_iter()
-        .filter(|n| n.betreff.contains("Freigabe"))
-        .collect();
-    assert_eq!(an_inhaber.len(), 1, "once per Meldung and person");
+    let n = i
+        .q(
+            &t,
+            &m,
+            "notification.list",
+            json!({ "filter": { "occasion": ["freigabe_angefragt"] } }),
+        )
+        .await;
+    assert_eq!(n["total"], 1, "once per Meldung and person: {n}");
     // With the capability the member passes the mark (and reaches the handler).
     let r = i
         .ok(
@@ -1629,6 +1642,265 @@ async fn the_structured_part_of_an_e_rechnung_caps_the_vorsteuer() {
     i.ende().await;
 }
 
+/// re-lesen-018: an E-Rechnung in Swiss francs (209,00 CHF tax, 225,17 Euro at the rate of October)
+/// whose tax total in euro (BT-111) is 224,00: the capture of 209,00 CHF is refused, 224,00 Euro is
+/// booked; a supply in a month without a rate is checked in francs, waits for the rate when captured
+/// in francs and books no Vorsteuer captured in euro.
+#[tokio::test]
+async fn the_ceiling_of_an_e_rechnung_in_a_foreign_currency() {
+    let i = start().await;
+    i.clock.set("2026-12-01T09:00:00Z".parse().unwrap());
+    let (t, m) = i.gmbh("deckel-chf@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let datei = async |nr: &str, leistung: &str, bt111: Option<&str>| {
+        let mut xml = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+        ))
+        .unwrap()
+        .replace("2026-11-20", leistung)
+        .replace("RE-2026-0100", nr)
+        .replace("EUR", "CHF");
+        if let Some(b) = bt111 {
+            xml = xml
+                .replace("</cbc:DocumentCurrencyCode>", "</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>EUR</cbc:TaxCurrencyCode>")
+                .replace("</cac:TaxTotal>", &format!("</cac:TaxTotal><cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">{b}</cbc:TaxAmount></cac:TaxTotal>"));
+        }
+        let d = i
+            .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(xml) }))
+            .await;
+        i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await
+    };
+    let sitz = json!({ "roles": ["lieferant"], "name": "Muster Lieferant GmbH" });
+    let partner = i.ok(&t, &m, "business_partner.create", sitz).await["business_partner_id"].clone();
+    let erfassen = |b: &Value, nr: &str, leistung: &str, waehrung: &str, netto: &str, steuer: &str| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "business_partner_id": partner, "belegdaten": { "issuer": "Muster Lieferant GmbH", "currency": waehrung,
+            "rechnungsnummer": nr, "belegdatum": "2026-11-24", "leistungsdatum": leistung, "rechnung_erhalten_am": "2026-11-24",
+            "rows": [{ "category": "buerobedarf", "netto": netto, "steuersatz": "19", "steuer": steuer }] } })
+    };
+    let w = "buchung.record";
+    let a = datei("CH-1", "2026-10-08", Some("224.00")).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            w,
+            erfassen(&a, "CH-1", "2026-10-08", "CHF", "1099.99", "209.00"),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("224,00"), "{r}");
+    i.ok(
+        &t,
+        &m,
+        w,
+        erfassen(&a, "CH-1", "2026-10-08", "EUR", "1185.08", "224.00"),
+    )
+    .await;
+    // Without BT-111 the converted tax is the ceiling.
+    let a = datei("CH-2", "2026-10-08", None).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            w,
+            erfassen(&a, "CH-2", "2026-10-08", "EUR", "1185.08", "225.19"),
+        )
+        .await;
+    assert_eq!(s, 422, "{r}");
+    i.ok(
+        &t,
+        &m,
+        w,
+        erfassen(&a, "CH-2", "2026-10-08", "CHF", "1099.99", "209.00"),
+    )
+    .await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-11", "66").await.as_deref(), Some("449.17"));
+    // No rate of the month.
+    let a = datei("CH-3", "2026-11-12", None).await;
+    for (waehrung, netto, steuer) in [("CHF", "1099.99", "230.00"), ("EUR", "1185.08", "225.17")] {
+        let (s, r) = i
+            .cmd(&t, &m, w, erfassen(&a, "CH-3", "2026-11-12", waehrung, netto, steuer))
+            .await;
+        assert_eq!(s, 422, "{waehrung}: {r}");
+    }
+    let r = i
+        .ok(
+            &t,
+            &m,
+            w,
+            erfassen(&a, "CH-3", "2026-11-12", "CHF", "1099.99", "209.00"),
+        )
+        .await;
+    assert!(r["buchung_id"].is_null(), "waits for the rate: {r}");
+    i.ende().await;
+}
+
+/// ja-euer-024 and -026, the Anlagegut and the waiver (kb jahresabschluss/euer-und-anlage-aveuer.md,
+/// "Die EÜR als Bericht über ein doppeltes Journal"): the correction of the open rest, Skonto and a
+/// business waiver are no payment, a reversed payment neither; the refund counts on its day; Skonto
+/// on an asset lowers its cost, only the Vorsteuer follows the payment; a waiver is never silent.
+#[tokio::test]
+async fn the_euer_counts_only_what_was_paid() {
+    let i = start().await;
+    i.clock.set("2026-12-20T09:00:00Z".parse().unwrap());
+    let (t, m) = i.natuerlich("euer-gezahlt@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let setzen = async |zeile: &str, wert: &str| {
+        i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": zeile, "wert": wert, "reason": "Angabe der Inhaberin" })).await
+    };
+    let zahlen = async |id: &Value, betrag: &str, tag: &str, differenz: Option<&str>| {
+        i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": id, "amount": betrag }], "date": tag, "weg": "bank", "difference": differenz })).await
+    };
+    let zeile = async |nr: u64| {
+        let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["nr"] == nr)
+            .and_then(|z| z["wert"].as_str().map(str::to_string))
+            .unwrap_or_default()
+    };
+    let rechnung = async |nr: &str, kategorie: &str, netto: &str, skonto: bool, gut: Value| {
+        let b = i.beleg(&t, &m, nr, "0.00").await;
+        let mut row = json!({ "category": kategorie, "netto": netto, "steuersatz": "19" });
+        if !gut.is_null() {
+            row["wirtschaftsgut"] = gut;
+        }
+        let sk = if skonto {
+            json!({ "percent": "2", "tage": 10 })
+        } else {
+            Value::Null
+        };
+        i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": format!("Aussteller {nr}"),
+            "belegdatum": "2026-09-01", "leistungsdatum": "2026-09-01", "rechnung_erhalten_am": "2026-09-01", "rechnungsnummer": nr, "skonto": sk, "rows": [row] } }))
+            .await["buchung_id"]
+            .clone()
+    };
+    // Waived before the Gewinnermittlung is stated: the report asks.
+    let vorher = rechnung("AR-1", "erloes_inland_19", "100.00", false, Value::Null).await;
+    i.ok_grund(
+        &t,
+        &m,
+        "open_item.write_off_remainder",
+        json!({ "open_item_id": vorher, "date": "2026-09-20" }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
+    let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    let frage = e["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|q| {
+            q["schluessel"]
+                .as_str()
+                .filter(|k| k.starts_with("waiver."))
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| panic!("{e}"));
+    assert_eq!(zeile(15).await, "100.00", "asked, not left out");
+    setzen(&frage, "private").await;
+    let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "euer.release",
+            json!({ "year": 2026, "hash": e["stand_hash"], "checked": true }),
+        )
+        .await;
+    assert!(s != 200 && r.to_string().contains("aus privaten Gründen"), "{r}");
+    i.clock.set("2026-12-20T10:00:00Z".parse().unwrap());
+    setzen(&frage, "business").await;
+    assert_eq!(zeile(15).await, "");
+
+    // ja-euer-024: 952.00 paid, a correction over 357.00: 238.00 of it reduce the open rest.
+    let buero = json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-11-12"),
+        "leistungsdatum": f("2026-11-12"), "rechnungsnummer": f("EU-1"), "brutto": f("1190.00"), "leistung": f("Bürobedarf"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
+    let o = i.beleg_gelesen(&t, &m, "EU-1", buero).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-11-12");
+    e["paid"] = json!("noch_offen");
+    let ob = i.ok(&t, &m, "buchung.record", e).await["buchung_id"].clone();
+    zahlen(&ob, "952.00", "2026-11-26", None).await;
+    let konto = i.q(&t, &m, "buchung.get", json!({ "buchung_id": ob })).await["rows"][0]["konto"].clone();
+    setzen(&format!("zeile.{}", konto.as_str().unwrap()), "52").await;
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-12-10"),
+        "rechnungsnummer": f("EK-1"), "corrects_invoice_number": f("EU-1"), "brutto": f("357.00"),
+        "zeilen": [{ "steuersatz": f("19"), "steuer": f("57.00"), "brutto": f("357.00") }] });
+    let b = i.beleg_gelesen(&t, &m, "EK-1", gs).await;
+    let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-12-10");
+    i.ok(&t, &m, "buchung.record", e).await;
+    assert_eq!((zeile(52).await, zeile(58).await), ("800.00".into(), "152.00".into()));
+    // The 119.00 paid back count on their day (here still in 2026).
+    i.ok(
+        &t,
+        &m,
+        "buchung.post",
+        json!({ "date": "2026-12-18", "text": "Rückzahlung", "leistungsdatum": "2026-12-18", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "1800", "side": "debit", "amount": "119.00" },
+            { "konto": konto, "side": "credit", "amount": "100.00", "steuerschluessel": "VST_19" }] }),
+    )
+    .await;
+    assert_eq!((zeile(52).await, zeile(58).await), ("700.00".into(), "133.00".into()));
+
+    // ja-euer-026: 1,166.20 paid less 23.80 Skonto; a payment reversed counts nothing.
+    let id = rechnung("EU-2", "buerobedarf", "1000.00", true, Value::Null).await;
+    let z = zahlen(&id, "500.00", "2026-09-05", None).await;
+    assert_eq!(zeile(58).await, "212.83");
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": z["buchung_id"] }))
+        .await;
+    assert_eq!(zeile(58).await, "133.00");
+    zahlen(&id, "1166.20", "2026-09-08", Some("skonto")).await;
+    assert_eq!((zeile(52).await, zeile(58).await), ("1680.00".into(), "319.20".into()));
+
+    // Skonto on an asset: its cost is 1,176.00, the Vorsteuer paid 223.44.
+    let gut = json!({ "selbstaendig_nutzbar": true, "kind": "computerhardware" });
+    let id = rechnung("EU-3", "buerobedarf", "1200.00", true, gut).await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "asset.create",
+            json!({ "buchung_id": id, "name": "Notebook", "lieferung": "2026-09-01" }),
+        )
+        .await;
+    setzen(
+        &format!("gruppe.{}", a["asset_id"].as_str().unwrap()),
+        "bueroausstattung",
+    )
+    .await;
+    zahlen(&id, "1399.44", "2026-09-08", Some("skonto")).await;
+    let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    assert_eq!(
+        e["bericht"]["aveuer"]["groups"]["bueroausstattung"]["zugaenge"], "1176.00",
+        "{e}"
+    );
+    assert_eq!((zeile(52).await, zeile(58).await), ("1680.00".into(), "542.64".into()));
+
+    // A waiver above the small difference is asked, refused for private reasons, no income for business.
+    let id = rechnung("AR-2", "erloes_inland_19", "1000.00", false, Value::Null).await;
+    zahlen(&id, "952.00", "2026-10-01", None).await;
+    let erlass = |grund: Value| json!({ "open_item_id": id, "date": "2026-10-20", "business_reason": grund });
+    let w = "open_item.write_off_remainder";
+    assert_eq!(i.cmd_grund(&t, &m, w, erlass(Value::Null)).await.0, 422);
+    assert_eq!(i.cmd_grund(&t, &m, w, erlass(json!(false))).await.0, 403);
+    i.ok_grund(&t, &m, w, erlass(json!(true))).await;
+    assert_eq!((zeile(15).await, zeile(17).await), ("800.00".into(), "152.00".into()));
+    i.ende().await;
+}
+
 #[tokio::test]
 async fn an_agent_correction_leaves_the_bewirtung_food_hold() {
     let i = start().await;
@@ -2255,6 +2527,24 @@ async fn a_self_billing_credit_note_showing_too_much_tax_needs_the_choice() {
             e
         };
         if satz == "7" {
+            // A key's rows below the document's total: refused, not booked with the total (an amount
+            // limit reads the rows; review revpol R2).
+            let key = i
+                .ok(
+                    &t,
+                    &m,
+                    "api_key.create",
+                    json!({ "name": "Programm", "approval_classes": ["ledger_write"] }),
+                )
+                .await;
+            let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+            let mut klein = record(None);
+            klein["belegdaten"]["rows"][0]["brutto"] = json!("1.00");
+            klein["belegdaten"]["rows"][0]["steuersatz"] = json!("19");
+            let r = i
+                .exec_als(Actor::ApiSchluessel { id: key }, &m, "buchung.record", klein)
+                .await;
+            assert_eq!(r.unwrap_err().code, decuma_commands::Code::Validation);
             let r = i.ok(&t, &m, "buchung.record", record(None)).await;
             assert!(codes(&r).contains(&"self_billing_tax_too_low".to_string()), "{r}");
             assert_eq!(
@@ -2589,6 +2879,7 @@ async fn an_objection_under_ist_and_paid_at_once() {
                     (403, Some("needs_human")),
                     "{e}"
                 );
+                assert!(e.to_string().contains("je Zeitraum von Hand"), "{e}");
             }
             "zurueck" => {
                 // Repaid as a returned payment of the open item before the objection is recorded.
@@ -3934,11 +4225,15 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     let wl = i.q(&t, &m, "webhook.list", json!({})).await;
     assert_eq!(wl[0]["paused_reason"], "fehler", "{wl}");
     i.zustellen().await;
-    assert!(
-        i.post_an("hook@example.com")
-            .iter()
-            .any(|n| n.betreff.contains("pausiert"))
-    );
+    let n = i
+        .q(
+            &t,
+            &m,
+            "notification.list",
+            json!({ "filter": { "occasion": ["webhook_pausiert"] } }),
+        )
+        .await;
+    assert_eq!(n["total"], 1, "{n}");
     let ev = i
         .q(
             &t,
@@ -4082,8 +4377,9 @@ impl decuma_commands::Policy for Limit {
         target: Target,
         entry: &'a decuma_commands::Entry,
         payload: &'a Value,
+        origin: Option<&'a decuma_commands::Origin>,
     ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
-        self.0.decide(db, actor, target, entry, payload)
+        self.0.decide(db, actor, target, entry, payload, origin)
     }
     fn limit<'a>(
         &'a self,
@@ -4508,6 +4804,71 @@ async fn notifications_send_once_per_occasion_and_respect_the_preferences() {
     i.ende().await;
 }
 
+/// An open Rückfrage (and every other occasion but a Frist and a confirmed transmission) is told in
+/// the notification centre alone; e-mail comes only to who switches it on, and stays as chosen.
+#[tokio::test]
+async fn an_open_question_sends_no_mail_unless_switched_on() {
+    let i = start().await;
+    let (t, m) = i.gmbh("leise@example.com").await;
+    let (_, r) = i
+        .post("/v1/queries/notification.settings", &t, None, json!({ "payload": {} }))
+        .await;
+    let an: Vec<&str> = r["anlaesse"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r}"))
+        .iter()
+        .filter(|k| k["email"] == true)
+        .map(|k| k["occasion"].as_str().unwrap())
+        .collect();
+    assert_eq!(an, ["frist_naht", "uebermittlung_bestaetigt"]);
+    let b = decuma_arbeit::benachrichtigung::Benachrichtiger {
+        exec: i.app.exec.clone(),
+    };
+    let target = Target::Mandant(MandantId(m.parse().unwrap()));
+    let frage = async |seq: i64| {
+        let event = decuma_commands::outbox::Event {
+            target,
+            seq,
+            id: Uuid::new_v4(),
+            event_type: "question.opened".into(),
+            payload: json!({ "rueckfrage_id": Uuid::new_v4(), "vorgang_id": Uuid::new_v4() }),
+            at: i.app.exec.clock.now(),
+        };
+        decuma_commands::outbox::Consumer::deliver(&b, &event).await.unwrap();
+    };
+    let mails = || {
+        i.post_an("leise@example.com")
+            .iter()
+            .filter(|n| n.betreff.contains("Rückfrage"))
+            .count()
+    };
+    let unread = async || {
+        i.q(&t, &m, "notification.count", json!({})).await["unread"]
+            .as_i64()
+            .unwrap()
+    };
+    frage(900_001).await;
+    assert_eq!((mails(), unread().await), (0, 1), "in the centre, no mail");
+    let setzen = async |email: bool| {
+        let (s, r) = i
+            .post(
+                "/v1/commands/notification.set_settings",
+                &t,
+                None,
+                json!({ "payload": { "anlaesse": [{ "occasion": "rueckfrage_offen", "email": email, "push": true }] } }),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+    };
+    setzen(true).await;
+    frage(900_002).await;
+    assert_eq!((mails(), unread().await), (1, 2), "switched on");
+    setzen(false).await;
+    frage(900_003).await;
+    assert_eq!((mails(), unread().await), (1, 3), "switched off again");
+    i.ende().await;
+}
+
 // ---------- owner decisions of 2026-11-24 ----------
 
 fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
@@ -4929,6 +5290,104 @@ async fn a_condition_on_the_amount_asks_for_a_command_without_one() {
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
     i.ok(&t, &m, "approval_policy.set", zeile(Value::Null)).await;
     assert_eq!(i.cmd(&key, &m, "file.store", ablegen).await.0, 200);
+    i.ende().await;
+}
+
+/// An amount limit binds what a capture books, not what its header says: the lines count (gross,
+/// or net with the tax of their rate) where they exceed the total, a foreign currency and a net
+/// line without a rate have no amount and ask. For an API-Schlüssel, a Regel and an Agent alike.
+#[tokio::test]
+async fn an_amount_limit_binds_the_lines_of_a_capture() {
+    let i = start().await;
+    let (t, m) = i.gmbh("grenze@example.com").await;
+    let mut regeln = vec![];
+    for kind in ["api_schluessel", "regel", "agent"] {
+        regeln.push(
+            json!({ "actor_kind": kind, "approval_class": "ledger_write", "entscheidung": "allow",
+            "condition": { "feld": "betrag", "op": "kleiner_gleich", "wert": "100" } }),
+        );
+    }
+    i.ok(&t, &m, "approval_policy.set", json!({ "rules": regeln })).await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+    let regel: Uuid = kontierungsregel(&i, &t, &m).await.parse().unwrap();
+    let capture = |header: Option<&str>, currency: Option<&str>, row: Value| {
+        json!({ "paid": "noch_offen", "eigenbeleg": { "rationale": "Test", "empfaenger": "Muster", "zweck": "Muster" },
+            "belegdaten": { "issuer": "Muster", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+                "brutto": header, "currency": currency, "rows": [row] } })
+    };
+    let row = |x: Value| {
+        let mut r = json!({ "category": "buerobedarf", "steuersatz": "19" });
+        r.as_object_mut().unwrap().extend(x.as_object().unwrap().clone());
+        r
+    };
+    let faelle = [
+        (
+            "header below net rows",
+            capture(Some("1.00"), None, row(json!({ "netto": "5000.00" }))),
+        ),
+        (
+            "header below gross rows",
+            capture(Some("1.00"), None, row(json!({ "brutto": "5950.00" }))),
+        ),
+        (
+            "gross below net in the row",
+            capture(None, None, row(json!({ "netto": "5000.00", "brutto": "1.00" }))),
+        ),
+        (
+            "net below the limit, gross above",
+            capture(None, None, row(json!({ "netto": "99.00" }))),
+        ),
+        (
+            "the tax of the row above its rate",
+            capture(
+                None,
+                None,
+                row(json!({ "netto": "90.00", "steuersatz": "7", "steuer": "17.10" })),
+            ),
+        ),
+        (
+            "foreign currency",
+            capture(Some("50.00"), Some("USD"), row(json!({ "brutto": "50.00" }))),
+        ),
+        (
+            "the rate of an explicit key",
+            capture(
+                None,
+                None,
+                row(json!({ "netto": "50.00", "steuersatz": "0", "steuerschluessel": "VST_19" })),
+            ),
+        ),
+    ];
+    let agent = Actor::Agent { id: Uuid::new_v4() };
+    for actor in [
+        Actor::ApiSchluessel { id: key },
+        Actor::Regel { id: regel },
+        agent.clone(),
+    ] {
+        let mut ungefragt = vec![];
+        for (fall, p) in &faelle {
+            match i.exec_als(actor.clone(), &m, "buchung.record", p.clone()).await {
+                Err(e) if e.code == decuma_commands::Code::NeedsHuman => {}
+                _ => ungefragt.push(*fall),
+            }
+        }
+        assert_eq!(ungefragt, Vec::<&str>::new(), "{actor:?}");
+        // Within the limit: decided, not asked (whatever the capture itself answers).
+        let p = capture(None, None, row(json!({ "netto": "50.00" })));
+        let r = i.exec_als(actor.clone(), &m, "buchung.record", p).await;
+        assert!(
+            !matches!(&r, Err(e) if e.code == decuma_commands::Code::NeedsHuman),
+            "{actor:?}: {r:?}"
+        );
+    }
     i.ende().await;
 }
 
@@ -7085,6 +7544,10 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
             .fetch_one(&mut db)
             .await
             .unwrap();
+    // (Inviting delivers the outbox.)
+    let (ohne, _) = i.mitglied(&t, &m, "basis-ohne@example.com", Value::Null).await;
+    // (Reading it delivers the outbox too.)
+    let fremd = i.beleg_gelesen(&t, &m, "F-1", buerobedarf("F-1")).await;
     // Not delivered further: the Regel has not booked it yet.
     let b = i.beleg(&t, &m, "K-1", "121.00").await;
     let basis = |tk: String, p: Value| {
@@ -7107,6 +7570,12 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
         "{v}"
     );
     assert_eq!(v["precedent"]["buchung_id"], gebucht["buchung_id"]);
+    // The Regel fires on the stored Beleg's values, not on the proposal's: another supplier's case
+    // named with this supplier's issuer, and another amount within the band, have no Regel.
+    let (_, v) = basis(t.clone(), erfassung(&fremd, "F-1", "121.00")).await;
+    assert!(v["rule"].is_null(), "{v}");
+    let (_, v) = basis(t.clone(), erfassung(&b, "K-1", "130.00")).await;
+    assert!(v["rule"].is_null(), "{v}");
     let mut anders = erfassung(&b, "K-1", "121.00");
     anders["belegdaten"]["rows"][0]["category"] = json!("buerobedarf");
     let (_, v) = basis(t.clone(), anders).await;
@@ -7122,7 +7591,6 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
     .execute(&mut db)
     .await
     .unwrap();
-    let (ohne, _) = i.mitglied(&t, &m, "basis-ohne@example.com", Value::Null).await;
     let (s, v) = basis(ohne.clone(), erfassung(&b, "K-1", "121.00")).await;
     assert_eq!((s, &v["rule"]["rule_id"]), (200, &json!(regel)), "{v}");
     assert!(v["precedent"].is_null(), "{v}");
@@ -7143,5 +7611,142 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
         )
         .await;
     assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    // What the Regel booked is no basis again (R1); the person's precedent stays.
+    i.zustellen().await;
+    let (_, v) = basis(t.clone(), erfassung(&b, "K-1", "121.00")).await;
+    assert!(v["rule"].is_null(), "{v}");
+    assert_eq!(v["precedent"]["seq"], seq, "{v}");
+    i.ende().await;
+}
+
+/// A Regel is a basis for what it would do now: not where its condition fails for the stored Beleg,
+/// not for a Beleg of an unverified sender, and not for what it (or anyone) did already, also after
+/// a Storno (review revpol R1).
+#[tokio::test]
+async fn a_regel_is_no_basis_for_what_it_would_not_do_or_was_done_already() {
+    let i = start().await;
+    let (t, m) = i.gmbh("basis-einmal@example.com").await;
+    kontierungsregel(&i, &t, &m).await;
+    let rule = async |p: Value| {
+        let v = i
+            .q(
+                &t,
+                &m,
+                "command.basis",
+                json!({ "command": "buchung.record", "payload": p }),
+            )
+            .await;
+        v["rule"]["rule_id"].is_string()
+    };
+    let klein = i.beleg(&t, &m, "E-1", "10.00").await;
+    assert!(!rule(erfassung(&klein, "E-1", "10.00")).await, "below the Regel's band");
+    let b = i.beleg(&t, &m, "E-2", "121.00").await;
+    let p = erfassung(&b, "E-2", "121.00");
+    assert!(rule(p.clone()).await);
+    let mut db = i.admin().await;
+    sqlx::query(
+        "insert into email_nachricht (mandant_id, id, message_id, von, empfangen_am, ergebnis, einlieferung_id)
+         select mandant_id, gen_random_uuid(), 'm-1', 'x@example.com', now(), 'angenommen', einlieferung_id from beleg where id = $1",
+    )
+    .bind(b["beleg_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    assert!(!rule(p.clone()).await, "an unverified sender");
+    sqlx::query("update email_nachricht set absender_geprueft = true")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert!(rule(p.clone()).await);
+    i.zustellen().await;
+    assert!(!rule(p.clone()).await, "the Regel booked it");
+    let buchung: Uuid = sqlx::query_scalar("select id from buchung where vorgang_id = $1")
+        .bind(b["case_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": buchung })).await;
+    assert!(!rule(p).await, "a person reversed it");
+    i.ende().await;
+}
+
+/// The rows a person of the Mandant wrote are its own, told from the shipped default
+/// (`approval_policy.table`, `own`): a cell set to "fragt nach" is the Mandant's own though it says
+/// what the default says, so a caller can tell a narrowing the Inhaber chose from the default. The
+/// policy sent back as read (`approval_policy.set`) leaves the default the default.
+#[tokio::test]
+async fn a_cell_the_mandant_set_is_its_own_and_the_default_is_not() {
+    let i = start().await;
+    let (t, m) = i.gmbh("eigene-zelle@example.com").await;
+    let own = |tab: &Value, class: &str| {
+        let rows = tab["rows"].as_array().unwrap();
+        let row = rows.iter().find(|z| z["approval_class"] == class).unwrap();
+        row["cells"]["agent"]["own"].as_bool().unwrap()
+    };
+    let tab = i.q(&t, &m, "approval_policy.table", json!({})).await;
+    assert!(!own(&tab, "ledger_write"), "the default: {tab}");
+    let cell = json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "fragt_nach" });
+    let tab = i.ok(&t, &m, "approval_policy.set_cell", cell).await;
+    assert_eq!((own(&tab, "ledger_write"), own(&tab, "money")), (true, false), "{tab}");
+    let rules = i.q(&t, &m, "approval_policy.get", json!({})).await;
+    i.ok(&t, &m, "approval_policy.set", json!({ "rules": rules })).await;
+    let tab = i.q(&t, &m, "approval_policy.table", json!({})).await;
+    assert_eq!((own(&tab, "ledger_write"), own(&tab, "money")), (true, false), "{tab}");
+    i.ende().await;
+}
+
+/// The mark for the rows written before it (the backfill of migration freigaberichtlinie_own): an
+/// Agent cell a person set to "fragt nach", and every Agent cell of a policy a person replaced, are
+/// the Mandant's own though they say what the default says; a cell nobody set is not (review rev376
+/// finding 3).
+#[tokio::test]
+async fn the_backfill_marks_an_agent_cell_a_person_set_before_the_mark() {
+    let i = start().await;
+    let (ta, a) = i.gmbh("vorher-zelle@example.com").await;
+    let cell = json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "fragt_nach" });
+    i.ok(&ta, &a, "approval_policy.set_cell", cell).await;
+    let (tb, b) = i.gmbh("vorher-ganz@example.com").await;
+    let rules = i.q(&tb, &b, "approval_policy.get", json!({})).await;
+    i.ok(&tb, &b, "approval_policy.set", json!({ "rules": rules })).await;
+    // Before the migration no row carried the mark; its backfill runs on these rows.
+    let mut db = i.admin().await;
+    sqlx::query("update freigaberichtlinie set own = false")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../decuma-store/migrations");
+    let file = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.to_string_lossy().ends_with("_freigaberichtlinie_own.sql"))
+        .unwrap();
+    let sql = std::fs::read_to_string(file).unwrap();
+    let backfill = sql.split_once("default false;").unwrap().1.to_string();
+    // As the migration runs: the owner, no superuser, under forced row-level security.
+    let mut owner = sqlx::PgConnection::connect_with(&i.db.owner).await.unwrap();
+    let bypasses: bool =
+        sqlx::query_scalar("select rolsuper or rolbypassrls from pg_roles where rolname = current_user")
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+    assert!(!bypasses, "the owner role must not bypass row-level security");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(backfill))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    let own = async |t: &str, m: &str, class: &str| {
+        let tab = i.q(t, m, "approval_policy.table", json!({})).await;
+        let rows = tab["rows"].as_array().unwrap();
+        let row = rows.iter().find(|z| z["approval_class"] == class).unwrap();
+        row["cells"]["agent"]["own"].as_bool().unwrap()
+    };
+    assert_eq!(
+        (own(&ta, &a, "ledger_write").await, own(&ta, &a, "money").await),
+        (true, false)
+    );
+    assert_eq!(
+        (own(&tb, &b, "ledger_write").await, own(&tb, &b, "money").await),
+        (true, true)
+    );
     i.ende().await;
 }

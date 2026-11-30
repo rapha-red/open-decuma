@@ -44,7 +44,7 @@ Options of a Command call: `rationale` (why; stored in the Command-Log), `idempo
 ## Tools: what may I call, would this call work
 
 - `access.tools` (query): the Commands and queries this credential can use on its Mandant, filtered like `access.commands`, and the installation's reference queries (`category.list`, `steuerschluessel.valid`, `event.types`, `form_definition.get`, ...), which MCP offers as tools too. Per tool: `name`, `art` (command or query), `beschreibung`, `payload_schema` and `output_schema` (JSON Schema 2020-12, inlined, so a model can be given them as they are), `freigabeklasse`, `nur_mensch` (a human only), `idempotent`, `begruendung_pflicht`. Names contain a dot; a model API that allows no dot in tool names needs a name map on your side.
-- `command.check` (query): a dry run of one Command with a payload and Begründung. It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
+- `command.check` (query): a dry run of one Command with a payload and Begründung, and optionally the `origin` it would be executed with (checked as executing checks it; the Freigaberichtlinie decides with it as it would then). It runs the checks of execution before the handler (payload shape, "human only", second factor, Freigaberichtlinie, Begründung) and answers `ergebnis`:
   - `ausfuehrbar`: it would execute now, without anyone's confirmation.
   - `braucht_menschen`: a human must give or confirm it (`code` `needs_human`).
   - `abgelehnt`: refused, with `code`, `detail` and `next_step`.
@@ -63,6 +63,8 @@ Options of a Command call: `rationale` (why; stored in the Command-Log), `idempo
   Read only, with the rights of running the Command: a team member is refused what their capabilities do not include (a payroll Command without "Sieht Lohn" is `not_allowed`), a payload naming a payroll row is `not_found`, and without "Sieht Lohn" no payroll row is a precedent, a candidate or a covering Regel. It decides nothing; what the caller does with the answer (propose, ask, execute) is its own policy.
 
 A Command marked `RUN_BY` other than `Anyone` is no tool of a program: `Person` (the year lock and its Berichtigung, ADR 0042: the handler answers `needs_human` to any program) and `Installation` (the installation's own consumers, such as `case.propose_category`). They are left out of `access.commands`, `access.tools` and MCP `tools/list` for programs; `command.check` answers `braucht_menschen` for a `Person` Command.
+
+A Command marked `BOOKS_BELEGE` (`Entry::books_belege` in the registry) can book a capture or Belege: its handler can reach the booking of a capture, a Buchung by hand with Belege, a recurring expense's rate (its contract is the Beleg), the booking that waited for an exchange rate or an open case's Buchung, also through a Command it runs as the Regel; or it makes a document the evidence of what is booked later (`recurring_expense.create`). An installation that embeds the crates and adds a step of its own to the policy (checking the invoice of every case a Command books before an automated Actor executes it) reads this mark to know which Commands it must look at; a path from an unmarked Command to such a booking fails the tests of this repository.
 
 ## What needs attention
 

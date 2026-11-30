@@ -372,6 +372,9 @@ pub struct Felder {
     /// ISO 4217 code of the amounts; absent is EUR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waehrung: Option<Feld<String>>,
+    /// The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_total_euro: Option<Feld<Betrag>>,
     /// full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_anschrift: Option<Feld<String>>,
@@ -3539,6 +3542,7 @@ impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
     const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const BOOKS_BELEGE: bool = true;
     type Payload = AntwortPayload;
     type Output = Beantwortet;
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
@@ -3992,6 +3996,7 @@ pub async fn rueckfrage_ohne_beleg(
 
 /// Answers the Rückfrage `kurs_fehlt` once its rate exists: books the waiting Vorschlag.
 pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Result<Option<Uuid>, Error> {
+    ctx.check_books_belege()?;
     let (vorgang, art, _) = offene_rueckfrage(ctx, id).await?;
     if art != "kurs_fehlt" {
         return Err(validation(

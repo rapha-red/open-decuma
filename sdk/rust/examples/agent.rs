@@ -83,6 +83,7 @@ async fn main() -> Result<(), decuma_sdk::Error> {
         let pruefung = agent
             .command_check(&types::BefehlPruefenPayload {
                 command: befehl.into(),
+                origin: None,
                 payload: payload.clone(),
                 rationale: Some(rationale.into()),
                 idempotency_key: None,

@@ -2461,6 +2461,114 @@ fn bewirtung_positionen_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Str
     Ok(())
 }
 
+/// A CII invoice of 1.000,00 net with `tax`, in `currency` and with BT-111 `euro` (BT-6 EUR); its
+/// file part `kennung` (BT-24), without a number when `fehler` (a format error).
+fn cii_datei(kennung: &str, tax: &str, tag: NaiveDate, currency: &str, euro: Option<&str>, fehler: bool) -> String {
+    let t = tag.format("%Y%m%d");
+    let nr = if fehler { "" } else { "<ID>R-1</ID>" };
+    let (bt6, bt111) = match euro {
+        Some(e) => (
+            "<TaxCurrencyCode>EUR</TaxCurrencyCode>",
+            format!(r#"<TaxTotalAmount currencyID="EUR">{e}</TaxTotalAmount>"#),
+        ),
+        None => ("", String::new()),
+    };
+    format!(
+        r#"<CrossIndustryInvoice><ExchangedDocumentContext><GuidelineSpecifiedDocumentContextParameter><ID>{kennung}</ID></GuidelineSpecifiedDocumentContextParameter></ExchangedDocumentContext>
+        <ExchangedDocument>{nr}<IssueDateTime><DateTimeString>{t}</DateTimeString></IssueDateTime></ExchangedDocument><SupplyChainTradeTransaction>
+        <ApplicableHeaderTradeDelivery><ActualDeliverySupplyChainEvent><OccurrenceDateTime><DateTimeString>{t}</DateTimeString></OccurrenceDateTime></ActualDeliverySupplyChainEvent></ApplicableHeaderTradeDelivery>
+        <ApplicableHeaderTradeSettlement>{bt6}<InvoiceCurrencyCode>{currency}</InvoiceCurrencyCode><ApplicableTradeTax><CalculatedAmount>{tax}</CalculatedAmount><BasisAmount>1000.00</BasisAmount><RateApplicablePercent>19</RateApplicablePercent></ApplicableTradeTax>
+        <SpecifiedTradeSettlementHeaderMonetarySummation><TaxTotalAmount currencyID="{currency}">{tax}</TaxTotalAmount>{bt111}</SpecifiedTradeSettlementHeaderMonetarySummation>
+        </ApplicableHeaderTradeSettlement></SupplyChainTradeTransaction></CrossIndustryInvoice>"#
+    )
+}
+
+/// re-lesen-017 and -018: the ceiling of the Vorsteuer by the structured part of an E-Rechnung
+/// (reading::StructuredTax over the reading of the file). That a difference of the picture holds the
+/// Beleg until a person checked it is proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer.
+fn obergrenze_fall(g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::erechnung_lesen::{Gelesen, xml};
+    use decuma_buchhaltung::reading::StructuredTax;
+    let kurs = |tag: NaiveDate| {
+        let monat = tag.format("%Y-%m").to_string();
+        crate::inhalte()
+            .iter()
+            .filter(|v| v.0 == Art::Kurs && v.1.starts_with("bmf_"))
+            .flat_map(|v| v.3.as_array().into_iter().flatten())
+            .find(|k| k["waehrung"] == "CHF" && k["monat"] == monat.as_str())
+            .and_then(|k| k["kurs"].as_str()?.parse::<Betrag>().ok())
+    };
+    for x in liste(g, "belege") {
+        let n = x.get("nr").and_then(Value::as_integer).unwrap_or(0);
+        let y = nr(e, n)?;
+        let t = tag(x, "leistungsdatum")?;
+        let datei = s(x, "datei").unwrap_or_default();
+        let kennung = if datei.contains("BASIC-WL") {
+            "urn:factur-x.eu:1p0:basicwl"
+        } else {
+            "urn:cen.eu:en16931:2017"
+        };
+        let (tax, currency) = match s(x, "strukturiert_steuer") {
+            Some(w) => (w, "EUR"),
+            None => ("190.00", "CHF"),
+        };
+        let euro = s(x, "bt_111").filter(|_| s(x, "bt_6") == Some("EUR"));
+        let gelesen = xml(&cii_datei(
+            kennung,
+            tax,
+            t,
+            currency,
+            euro,
+            datei.contains("mit Formatfehler"),
+        ));
+        let (e_rechnung, st) = match &gelesen {
+            Gelesen::ERechnung { felder, .. } => (true, StructuredTax::of(true, felder)),
+            _ => (false, None),
+        };
+        if let Some(w) = y.get("e_rechnung").and_then(Value::as_bool) {
+            soll(&format!("Beleg {n}: e_rechnung"), e_rechnung, w)?;
+        }
+        let rate = kurs(t);
+        let c = st.as_ref().and_then(|s| s.ceiling_euro(rate));
+        let (erfasst, in_chf) = match x.get("erfassung").and_then(|e| e.as_table()) {
+            Some(e) => (
+                betrag(e["steuer"].as_str().unwrap()),
+                e["waehrung"].as_str() == Some("CHF"),
+            ),
+            None => (betrag(s(x, "vorsteuer_erfasst").unwrap()), false),
+        };
+        let euro = match (in_chf, rate) {
+            (true, Some(k)) => Some(decuma_buchhaltung::ausgaben::umrechnen(erfasst, k)),
+            (true, None) => None,
+            _ => Some(erfasst),
+        };
+        // Without a rate nothing is booked; the Belegdaten are checked in the currency of the invoice.
+        let angenommen = match (euro, &st) {
+            (Some(v), Some(_)) if currency == "EUR" || rate.is_some() => v <= c.expect("ceiling").1,
+            (Some(_), None) => true,
+            (None, Some(t)) => !t.exceeded_in_currency(erfasst),
+            _ => false,
+        };
+        soll(
+            &format!("Beleg {n}: angenommen"),
+            Some(angenommen),
+            y.get("angenommen").and_then(Value::as_bool),
+        )?;
+        if let Some(w) = s(y, "obergrenze").or(s(y, "obergrenze_euro")) {
+            let ist = c.map_or("keine".to_string(), |c| c.0.to_string());
+            soll(&format!("Beleg {n}: Obergrenze"), ist.as_str(), w)?;
+        }
+        if let Some(w) = s(y, "obergrenze_waehrung") {
+            soll(&format!("Beleg {n}: Obergrenze"), st.map(|s| s.tax), Some(betrag(w)))?;
+            soll(&format!("Beleg {n}: Kurs"), rate, None)?;
+        }
+        if let Some(w) = s(y, "vorsteuer") {
+            soll(&format!("Beleg {n}: Vorsteuer"), euro, Some(betrag(w)))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let id = s(f, "id").unwrap_or_default();
     let g = f.get("gegeben").cloned().unwrap_or(Value::Table(Default::default()));
@@ -2494,6 +2602,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "eingang" => eingang_fall(r, id, &g, e),
         "format" => format_fall(id, e),
         "lesen" if id == "re-lesen-004" => bewirtung_positionen_fall(r, &g, e),
+        "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
 }
