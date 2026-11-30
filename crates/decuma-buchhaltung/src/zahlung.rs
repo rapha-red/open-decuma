@@ -617,13 +617,32 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
         };
         zeilen.push((zeile, zaehlt));
     }
+    // A credit note reduced by an objection (kb skonto-anzahlung-forderungsausfall.md, Nummer 5,
+    // Punkt 5c): the reduction is no payment, every payment is taxed out of the new total.
+    let reduced = crate::gutschrift::reduced_item(ctx, p.posten_id)
+        .await?
+        .filter(|r| r.1 > Betrag::ZERO);
     let vorher = p
         .zahlungen
         .iter()
-        .filter(|z| !z.storniert)
+        .filter(|z| !z.storniert && reduced.as_ref().is_none_or(|r| r.0 != z.buchung_id))
         .map(|z| z.betrag)
         .sum::<Betrag>();
-    ist_anteile_aus(&zeilen, vorher, betrag, p.betrag, datum, &faellig)
+    let mut brutto = p.betrag;
+    if let Some((_, after, tax)) = reduced {
+        brutto = after;
+        let mut rest = [(Rolle::Basis, after - tax), (Rolle::Steuer, tax)].into_iter();
+        let mut next = rest.next();
+        zeilen.retain_mut(|(z, _)| match next {
+            Some((r, b)) if z.rolle == Some(r) && z.steuerschluessel.as_deref() != Some("UST_14C") => {
+                z.betrag = b;
+                next = rest.next();
+                true
+            }
+            _ => false,
+        });
+    }
+    ist_anteile_aus(&zeilen, vorher, betrag, brutto, datum, &faellig)
 }
 
 /// A payment of a Forderung before the performance of a line whose key leaves open whether the
