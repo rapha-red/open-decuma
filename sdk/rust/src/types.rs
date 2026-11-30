@@ -26,7 +26,8 @@ pub struct AbPayload {
     pub dauerfristverlaengerung: Option<bool>,
     /// A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
     /// (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
-    /// Verzicht also binds the next year (§ 1a Abs. 4 UStG).
+    /// Verzicht binds until a revocation, which takes effect at the earliest on 1 January of the
+    /// second year after it (§ 1a Abs. 4 Satz 3 UStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erwerbsschwelle: Option<Erwerbsschwelle>,
     /// A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
@@ -5465,6 +5466,10 @@ pub struct Erwerbsschwelle {
     /// The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was
     /// declared (§ 1a Abs. 4 UStG).
     pub ust_idnr_used_or_waiver: bool,
+    /// The Verzicht is revoked from this year on; at the earliest from the second year after the
+    /// last year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiver_revoked: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10645,6 +10650,26 @@ pub struct NutzungsdauerAendern {
     pub origin: AfaHerkunft,
     pub rationale: String,
     pub years: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectionPayload {
+    /// The Buchung of the credit note that declared the excess.
+    pub buchung_id: uuid::Uuid,
+    /// The day the excess was paid back to the customer, when the customer had paid it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excess_repaid_on: Option<chrono::NaiveDate>,
+    /// The day the objection reached the customer.
+    pub reached_customer_on: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ObjectionRecorded {
+    pub amount: rust_decimal::Decimal,
+    /// The Buchung that reduces Kennzahl 69.
+    pub buchung_id: uuid::Uuid,
+    /// The day the reduction counts.
+    pub date: chrono::NaiveDate,
 }
 
 /// A point the engine does not decide. The texts describe the household's case and never the state
@@ -16622,6 +16647,8 @@ pub type CostCenterCreatePayload = KostenstelleNeu;
 pub type CostCenterCreateOutput = Kostenstelle;
 pub type CostCenterDeletePayload = KostenstelleId;
 pub type CostCenterDeleteOutput = KostenstelleId;
+pub type CreditNoteRecordObjectionPayload = ObjectionPayload;
+pub type CreditNoteRecordObjectionOutput = ObjectionRecorded;
 pub type DatevExportOutput = DatevExport;
 pub type DauerfristverlaengerungEndPayload = DauerfristBeendenPayload;
 pub type DauerfristverlaengerungEndOutput = DauerfristBeendet;
@@ -18233,6 +18260,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<KostenstelleId>, crate::Error> {
         self.command("cost_center.delete", payload, opts).await
+    }
+    /// Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays.
+    pub async fn credit_note_record_objection(
+        &self,
+        payload: &ObjectionPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<ObjectionRecorded>, crate::Error> {
+        self.command("credit_note.record_objection", payload, opts).await
     }
     /// Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes.
     pub async fn datev_export(

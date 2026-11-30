@@ -726,8 +726,9 @@ pub(crate) async fn erfassen(
             (z.brutto, z.netto, z.steuer) = (Some(g), None, None);
         }
     }
-    einziger_satz_pruefen(&e, &d.zeilen, &kategorien)?;
+    // The finding of a dish at 19 percent first: "only drinks" does not lift it.
     bewirtung_von_hand(ctx, &e, &d.zeilen, &kategorien).await?;
+    einziger_satz_pruefen(&e, &d.zeilen, &kategorien)?;
     for (i, z) in d.zeilen.iter().enumerate() {
         let n = i + 1;
         let Some(kname) = z.kategorie.as_deref().filter(|k| !k.trim().is_empty()) else {

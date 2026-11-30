@@ -1291,6 +1291,15 @@ async fn a_kleinunternehmer_books_an_erwerb_only_after_the_threshold_answers() {
     )
     .await;
     i.ok(&t, &m, "buchung.record", e).await;
+    // The Verzicht of 2025 binds 2025 and 2026; a revocation takes effect from 2027 at the earliest
+    // and ends it then (ustva-ku-024).
+    let widerruf = json!({ "ust_idnr_used_or_waiver": false, "new_vehicle_or_excise_goods": false, "above_threshold": false, "waiver_revoked": true });
+    let (s, r) = i
+        .cmd(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "erwerbsschwelle": widerruf }))
+        .await;
+    assert!(s == 422 && r.to_string().contains("01.01.2027"), "{r}");
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2027-01-01", "erwerbsschwelle": widerruf }))
+        .await;
     i.ende().await;
 }
 
@@ -2087,10 +2096,10 @@ async fn a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture()
     i.ok(&t, &m, "buchung.record", erfassen(&b2, "2026-04-02", vec![("19", "17.85")], true))
         .await;
     let b3 = i
-        .beleg_gelesen(&t, &m, "BW-3", beleg("BW-3", "2026-04-03", vec![zeile("7", "21.40"), zeile("19", "11.90")], json!([])))
+        .beleg_gelesen(&t, &m, "BW-3", beleg("BW-3", "2026-04-01", vec![zeile("7", "21.40"), zeile("19", "11.90")], json!([])))
         .await;
     let r = i
-        .ok(&t, &m, "buchung.record", erfassen(&b3, "2026-04-03", vec![("7", "21.40"), ("19", "11.90")], false))
+        .ok(&t, &m, "buchung.record", erfassen(&b3, "2026-04-01", vec![("7", "21.40"), ("19", "11.90")], false))
         .await;
     assert!(codes(&r).contains(&"bewirtung_items_unclear".to_string()), "{r}");
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("6.15"));

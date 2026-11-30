@@ -3108,6 +3108,7 @@ class Erwerbsschwelle(TypedDict):
     above_threshold: bool
     new_vehicle_or_excise_goods: bool
     ust_idnr_used_or_waiver: bool
+    waiver_revoked: NotRequired[bool]
 
 
 class EstAbweichung(TypedDict):
@@ -6164,6 +6165,18 @@ class NutzungsdauerAendern(TypedDict):
     origin: AfaHerkunft
     rationale: str
     years: int
+
+
+class ObjectionPayload(TypedDict):
+    buchung_id: str
+    excess_repaid_on: NotRequired[str | None]
+    reached_customer_on: str
+
+
+class ObjectionRecorded(TypedDict):
+    amount: Decimal | str
+    buchung_id: str
+    date: str
 
 
 class Offen(TypedDict):
@@ -9859,6 +9872,8 @@ CostCenterCreatePayload = KostenstelleNeu
 CostCenterCreateOutput = Kostenstelle
 CostCenterDeletePayload = KostenstelleId
 CostCenterDeleteOutput = KostenstelleId
+CreditNoteRecordObjectionPayload = ObjectionPayload
+CreditNoteRecordObjectionOutput = ObjectionRecorded
 DatevExportOutput = DatevExport
 DauerfristverlaengerungEndPayload = DauerfristBeendenPayload
 DauerfristverlaengerungEndOutput = DauerfristBeendet
@@ -11106,6 +11121,10 @@ class Methods:
     def cost_center_delete(self, payload: KostenstelleId, *, idempotency_key: str | None = None, rationale: str | None = None) -> KostenstelleId:
         "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived."
         return self.command("cost_center.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def credit_note_record_objection(self, payload: ObjectionPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ObjectionRecorded:
+        "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays."
+        return self.command("credit_note.record_objection", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def datev_export(self, payload: DatevExportPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DatevExport:
         "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. An unchanged period exports to identical bytes."

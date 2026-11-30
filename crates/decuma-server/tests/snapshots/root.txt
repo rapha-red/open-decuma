@@ -303,6 +303,8 @@ Commands:
           Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.
   cost_center.list
           The Kostenstellen of the Mandant.
+  credit_note.record_objection
+          Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs.
   datev.export
           Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr.
   dauerfristverlaengerung.end

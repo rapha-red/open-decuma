@@ -50,7 +50,7 @@
               }
             ],
             "default": null,
-            "description": "A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year\n(§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a\nVerzicht also binds the next year (§ 1a Abs. 4 UStG)."
+            "description": "A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year\n(§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a\nVerzicht binds until a revocation, which takes effect at the earliest on 1 January of the\nsecond year after it (§ 1a Abs. 4 Satz 3 UStG)."
           },
           "fehlbetrag_festgestellt": {
             "default": null,
@@ -15798,6 +15798,11 @@
           "ust_idnr_used_or_waiver": {
             "description": "The own USt-IdNr. was used toward the supplier, or the Verzicht on the Erwerbsschwelle was\ndeclared (§ 1a Abs. 4 UStG).",
             "type": "boolean"
+          },
+          "waiver_revoked": {
+            "default": false,
+            "description": "The Verzicht is revoked from this year on; at the earliest from the second year after the\nlast year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -31102,6 +31107,62 @@
           "years",
           "origin",
           "rationale"
+        ],
+        "type": "object"
+      },
+      "ObjectionPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "buchung_id": {
+            "description": "The Buchung of the credit note that declared the excess.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "excess_repaid_on": {
+            "default": null,
+            "description": "The day the excess was paid back to the customer, when the customer had paid it.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reached_customer_on": {
+            "description": "The day the objection reached the customer.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "reached_customer_on"
+        ],
+        "type": "object"
+      },
+      "ObjectionRecorded": {
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "buchung_id": {
+            "description": "The Buchung that reduces Kennzahl 69.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "date": {
+            "description": "The day the reduction counts.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buchung_id",
+          "date",
+          "amount"
         ],
         "type": "object"
       },
@@ -56603,6 +56664,103 @@
         "summary": "Delete a Kostenstelle that no Buchungszeile names; one with lines can only be archived.",
         "tags": [
           "cost_center"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/credit_note.record_objection": {
+      "post": {
+        "operationId": "credit_note.record_objection",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ObjectionPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectionRecorded"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays.",
+        "tags": [
+          "credit_note"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",

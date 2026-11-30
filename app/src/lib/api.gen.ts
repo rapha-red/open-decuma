@@ -1568,6 +1568,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/credit_note.record_objection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs. 2 Satz 6, § 14c Abs. 1 UStG): the day it reached the customer, and the day the excess was repaid if the customer had paid it. Kennzahl 69 is reduced in that period; the Buchung of the credit note stays. */
+        post: operations["credit_note.record_objection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/datev.export": {
         parameters: {
             query?: never;
@@ -9114,7 +9131,8 @@ export interface components {
             /**
              * @description A Kleinunternehmer's answers before the first innergemeinschaftlicher Erwerb of the year
              *     (§ 1a Abs. 3 to 5 UStG), valid from 1 January of that year; a use of the USt-IdNr. or a
-             *     Verzicht also binds the next year (§ 1a Abs. 4 UStG).
+             *     Verzicht binds until a revocation, which takes effect at the earliest on 1 January of the
+             *     second year after it (§ 1a Abs. 4 Satz 3 UStG).
              * @default null
              */
             erwerbsschwelle?: components["schemas"]["Erwerbsschwelle"] | null;
@@ -14574,6 +14592,12 @@ export interface components {
              *     declared (§ 1a Abs. 4 UStG).
              */
             ust_idnr_used_or_waiver: boolean;
+            /**
+             * @description The Verzicht is revoked from this year on; at the earliest from the second year after the
+             *     last year with a use of the USt-IdNr. or a Verzicht (§ 1a Abs. 4 Satz 3 UStG).
+             * @default false
+             */
+            waiver_revoked?: boolean;
         };
         EstAbweichung: {
             berechnet?: string | null;
@@ -19614,6 +19638,37 @@ export interface components {
             rationale: string;
             /** Format: uint32 */
             years: number;
+        };
+        ObjectionPayload: {
+            /**
+             * Format: uuid
+             * @description The Buchung of the credit note that declared the excess.
+             */
+            buchung_id: string;
+            /**
+             * Format: date
+             * @description The day the excess was paid back to the customer, when the customer had paid it.
+             * @default null
+             */
+            excess_repaid_on?: string | null;
+            /**
+             * Format: date
+             * @description The day the objection reached the customer.
+             */
+            reached_customer_on: string;
+        };
+        ObjectionRecorded: {
+            amount: string | number;
+            /**
+             * Format: uuid
+             * @description The Buchung that reduces Kennzahl 69.
+             */
+            buchung_id: string;
+            /**
+             * Format: date
+             * @description The day the reduction counts.
+             */
+            date: string;
         };
         /**
          * @description A point the engine does not decide. The texts describe the household's case and never the state
@@ -29590,6 +29645,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KostenstelleId"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "credit_note.record_objection": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ObjectionPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectionRecorded"];
                 };
             };
             /** @description Problem */
