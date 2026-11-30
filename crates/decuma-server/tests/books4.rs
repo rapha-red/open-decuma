@@ -4471,7 +4471,9 @@ async fn each_rule_of_the_payout_day_holds() {
         wrong.push("f: a payment at a provider whose contract is open");
     }
     // Candidates that fit are not linked by the collective Command.
-    i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
+    if i.cmd(&t, &m, "bank_transaction.assign_matching", json!({})).await.0 != 200 {
+        wrong.push("h: the collective Command stops at a payout");
+    }
     let g = i
         .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
         .await;
