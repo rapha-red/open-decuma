@@ -16,6 +16,8 @@ export const ELSTER = {
   'meldung.weg.eric': { de: 'direkt an ELSTER', en: 'directly to ELSTER' },
   'fr.weg.eric': { de: 'Direkt an ELSTER mit deinem Zertifikat', en: 'Directly to ELSTER with your certificate' },
   'fr.weg.eric.side': { de: 'Amtliche Prüfung, dann Übermittlung', en: 'Official check, then transmission' },
+  'fr.eric.knopf': { de: 'Freigeben und übermitteln', en: 'Release and transmit' },
+  'fr.eric.danach': { de: 'Danach geht die Meldung an ELSTER.', en: 'Then the Meldung goes to ELSTER.' },
   'fr.eric.senden': { de: 'Jetzt an ELSTER übermitteln', en: 'Transmit to ELSTER now' },
   'fr.eric.abgelehnt': { de: 'ELSTER hat die Meldung nicht angenommen: {grund}', en: 'ELSTER did not accept the Meldung: {grund}' },
   'fr.eric.test': { de: 'Probeübermittlung angenommen (Transferticket {ticket}). Es wurde nichts abgegeben.', en: 'Test transmission accepted (Transferticket {ticket}). Nothing was filed.' },

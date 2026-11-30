@@ -306,9 +306,9 @@
           <Refusal {error} />
           <label class="check big"><input type="checkbox" bind:checked={geprueft} /> <span>{t('fr.geprueft')}</span></label>
           <div class="knopf">
-            <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
+            <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t(weg === 'eric' ? 'fr.eric.knopf' : 'fr.knopf')}</button>
             <p class="quiet" aria-live="polite" data-testid="fehlt">
-              {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t('fr.danach')}{/if}
+              {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t(weg === 'eric' ? 'fr.eric.danach' : 'fr.danach')}{/if}
             </p>
           </div>
         </section>
