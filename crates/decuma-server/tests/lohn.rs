@@ -3478,3 +3478,169 @@ async fn payroll_filter_cost() {
     );
     i.ende().await;
 }
+
+/// "Sieht Lohn" in what Commands answer and do: the outputs of the Regeln (also a repeated request
+/// under the same idempotency key, and the history of them) show no payroll template, a test run
+/// and the history of a Regel no payroll row, and a Regel or a collective Abgleich acts on payroll
+/// only for who sees it.
+#[tokio::test]
+async fn payroll_in_command_outputs_only_with_sieht_lohn() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let (mit, mit_zugriff) = i.mitglied(&t, &m, "mit.lohn@example.org", true).await;
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    let lohn_buchung: String = sqlx::query_scalar("select unnest(buchungen)::text from lohnlauf limit 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let vorlage = |command: &str, payload: Value| {
+        json!({ "rule": { "name": command, "kind": "automatisierung", "trigger": "buchung.posted",
+            "action": { "command": command, "payload": payload } } })
+    };
+    // A payroll Command, and another Command that names a payroll row.
+    let lohn = vorlage(
+        "payroll_run.finalize",
+        json!({ "month": "2026-01", "lohnzahlung": "2026-01-30" }),
+    );
+    let nennt = vorlage("buchung.storno", json!({ "buchung_id": lohn_buchung }));
+    for regel in [&lohn, &nennt] {
+        let id = i.ok(&t, &m, "rule.create", regel.clone()).await["rule_id"].clone();
+        let p = json!({ "rule_id": id });
+        let (_, g) = i.q(&ohne, &m, "rule.get", p.clone()).await;
+        assert!(g["action"]["payload"].is_null(), "rule.get: {g}");
+        let (_, l) = i.q(&ohne, &m, "rule.list", json!({})).await;
+        let z = l["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["rule_id"] == id)
+            .unwrap();
+        assert!(z["action"]["payload"].is_null(), "rule.list: {z}");
+        let v = i.ok(&ohne, &m, "rule.pause", p.clone()).await;
+        assert!(v["action"]["payload"].is_null(), "rule.pause: {v}");
+        let (_, v) = i.q(&t, &m, "rule.get", p.clone()).await;
+        assert!(v["action"]["payload"].is_object(), "the Inhaber reads it: {v}");
+        // The history of the Command that created it.
+        let seq: i64 =
+            sqlx::query_scalar("select seq from command_log where command = 'rule.create' and result->>'rule_id' = $1")
+                .bind(id.as_str().unwrap())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let (_, h) = i.q(&t, &m, "history.get", json!({ "seq": seq })).await;
+        assert!(h["payload"]["rule"]["action"]["payload"].is_object(), "{h}");
+        let (_, h) = i.q(&ohne, &m, "history.get", json!({ "seq": seq })).await;
+        assert!(
+            !h["payload"]["rule"]["action"]["payload"].is_object() && !h["result"]["action"]["payload"].is_object(),
+            "history.get: {h}"
+        );
+    }
+    // A repeated request is answered within the rights as they are now.
+    let id = i.ok(&t, &m, "rule.create", lohn.clone()).await["rule_id"].clone();
+    let wiederholt = |name: &'static str| {
+        let (i, m, mit, id) = (&i, &m, &mit, &id);
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/commands/{name}", i.url))
+                .bearer_auth(mit)
+                .header("decuma-mandant", m)
+                .header("idempotency-key", name)
+                .json(&json!({ "payload": { "rule_id": id } }))
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let rechte = |lohn: bool| json!({ "access_id": mit_zugriff, "permissions": { "verwalten": true, "lohn": lohn } });
+    for name in ["rule.activate", "rule.pause"] {
+        let (s, v) = wiederholt(name).await;
+        assert!(s == 200 && v["action"]["payload"].is_object(), "{name}: {s} {v}");
+    }
+    i.ok(&t, &m, "access.set_permissions", rechte(false)).await;
+    let (s, v) = wiederholt("rule.pause").await;
+    assert!(
+        s == 200 && v["action"]["payload"].is_null(),
+        "rule.pause repeated: {s} {v}"
+    );
+    let (s, v) = wiederholt("rule.activate").await;
+    assert!(
+        s != 200 || v["action"]["payload"].is_null(),
+        "rule.activate repeated: {s} {v}"
+    );
+    // A test run over Events of the books, and what a Regel did.
+    let probe = vorlage("buchung.storno", json!({ "buchung_id": "{{buchung_id}}" }));
+    let lohn_ids: Vec<String> = sqlx::query_scalar(
+        "select unnest(buchungen)::text from lohnlauf union select buchung_id::text from lohn_zahlung",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (s, v) = i.q(wer, &m, "rule.test", probe.clone()).await;
+        assert_eq!(s, 200, "{v}");
+        let text = v.to_string();
+        assert_eq!(
+            lohn_ids.iter().any(|x| text.contains(x.as_str())),
+            sieht,
+            "rule.test: {v}"
+        );
+    }
+    sqlx::query(
+        "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message)
+         values (gen_random_uuid(), $1::uuid, now(), $2, 'payroll_run.finalize', '{}', 'conflict', 'Anna Beispiel')",
+    )
+    .bind(&m)
+    .bind(json!({ "kind": "regel", "id": id }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false)] {
+        let (_, v) = i.q(wer, &m, "rule.history", json!({ "rule_id": id })).await;
+        assert_eq!(v.to_string().contains("Anna Beispiel"), sieht, "rule.history: {v}");
+    }
+    // Applying a payroll Regel again is for who could run its Command.
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": id })).await;
+    let erneut = json!({ "rule_id": id, "rollback_id": lohn_buchung });
+    let (s, v) = i.cmd(&t, &m, "rule.apply_again", erneut.clone()).await;
+    assert_eq!(
+        (s, v["code"].as_str()),
+        (404, Some("not_found")),
+        "no such Rücknahme: {v}"
+    );
+    let erneut = json!({ "rule_id": id, "rollback_id": decuma_core::Uuid::new_v4() });
+    let (s, v) = i.cmd(&ohne, &m, "rule.apply_again", erneut).await;
+    assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    // The collective Abgleich links a payroll payment only for who sees payroll.
+    let n = sqlx::query(
+        "insert into bankumsatz (mandant_id, id, bankkonto_id, einlieferung_id, beleg_id, position, buchungstag, valuta,
+             betrag, name, iban, verwendungszweck, bankreferenz, kennung)
+         select u.mandant_id, gen_random_uuid(), u.bankkonto_id, u.einlieferung_id, u.beleg_id, 99, z.datum, z.datum,
+             -z.betrag, u.name, u.iban, 'Lohn November', 'BANKREF-X', sha256('x')
+         from bankumsatz u, lohn_zahlung z
+         where u.name = 'Anna Beispiel' and z.monat = '2026-11-01' and z.schluessel like 'nettolohn-%'
+           and z.betrag = (select -x.betrag from bankumsatz x where x.betrag < -1000 limit 1) limit 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(n, 1);
+    let v = i.ok(&ohne, &m, "bank_transaction.assign_matching", json!({})).await;
+    assert_eq!(v["count"], 0, "{v}");
+    let v = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
+    assert_eq!(v["count"], 1, "{v}");
+    i.ende().await;
+}
