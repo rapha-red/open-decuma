@@ -1993,6 +1993,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/elster.certificate_remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the stored ELSTER certificate and its PIN for good. A person only, with her password confirmed again. */
+        post: operations["elster.certificate_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/elster.certificate_set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores the Mandant's own ELSTER certificate file and its PIN, encrypted, for transmission; it replaces an earlier one. Neither is ever returned. A person only, with her password confirmed again. */
+        post: operations["elster.certificate_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/email.receive": {
         parameters: {
             query?: never;
@@ -2446,6 +2480,23 @@ export interface paths {
         put?: never;
         /** Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check. */
         post: operations["filing.release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/filing.resolve_attempt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records what a person found out in Mein ELSTER about a transmission whose outcome is unknown: it arrived (with its Transferticket: the Meldung is transmitted), or it did not (it can be sent again). A person only. */
+        post: operations["filing.resolve_attempt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5725,7 +5776,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket. */
+        /** Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket. */
         post: operations["zusammenfassende_meldung.transmit"];
         delete?: never;
         options?: never;
@@ -6736,6 +6787,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/elster.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The transmission with the own ELSTER certificate: test or live, the release of the official library, whether a certificate is stored and when it was used, and the duties of the installation with what is missing. */
+        post: operations["elster.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/email_inbound.get": {
         parameters: {
             query?: never;
@@ -7019,6 +7087,23 @@ export interface paths {
         put?: never;
         /** The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS. */
         post: operations["file.quality_limits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/filing.attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The transmissions of a Meldung with the own ELSTER certificate, oldest first: test or live, the outcome, the Transferticket and the hash of the data set. */
+        post: operations["filing.attempts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10886,6 +10971,25 @@ export interface components {
             /** Format: int64 */
             employment: number;
         };
+        Attempt: {
+            /** Format: uuid */
+            attempt_id: string;
+            dataset_sha256: string;
+            /** @description test or live. */
+            mode: string;
+            /** @description accepted, rejected, unknown, arrived or not_arrived. */
+            outcome: string;
+            reason?: string | null;
+            /** Format: date-time */
+            started_at: string;
+            transferticket?: string | null;
+        };
+        AttemptList: {
+            attempts: components["schemas"]["Attempt"][];
+        };
+        AttemptsPayload: {
+            meldung: string;
+        };
         AttentionItem: {
             amount?: string | number | null;
             /**
@@ -12922,6 +13026,39 @@ export interface components {
          * @enum {string}
          */
         CaptureProblem: "unreadable" | "low_resolution" | "too_dark" | "glare" | "blurred" | "too_far" | "cut_off";
+        CertificateInfo: {
+            /** Format: uuid */
+            certificate_id: string;
+            /** @description The first 16 hex digits of the SHA-256 of the file, to recognise it. */
+            fingerprint: string;
+            /**
+             * Format: date-time
+             * @description The last transmission it was used for.
+             */
+            last_used_at?: string | null;
+            /** Format: date-time */
+            stored_at: string;
+            /** Format: int64 */
+            uses: number;
+        };
+        CertificateRemovePayload: {
+            /** @description Your own password, confirmed again. */
+            password: string;
+        };
+        CertificateRemoved: {
+            /** Format: uuid */
+            certificate_id: string;
+        };
+        CertificateSetPayload: {
+            /** @description The certificate file (PKCS#12, `.pfx`), base64. */
+            content: string;
+            /** @description You have read the privacy notice of the tax administration (`elster.status`, notice_url). */
+            notice_acknowledged: boolean;
+            /** @description Your own password, confirmed again. */
+            password: string;
+            /** @description The PIN of the certificate file. */
+            pin: string;
+        };
         Checklist: {
             steps: components["schemas"]["Step"][];
         };
@@ -13443,6 +13580,12 @@ export interface components {
         Durchsucht: {
             felder: string[];
             kind: string;
+        };
+        Duty: {
+            /** @description privacy_notice, privacy_notice_acknowledged, minimum_release or log_information. */
+            code: string;
+            met: boolean;
+            text: string;
         };
         /** @enum {string} */
         EFormat: "zugferd" | "xrechnung" | "pdf";
@@ -14158,6 +14301,16 @@ export interface components {
              * @default null
              */
             zur_bank?: boolean | null;
+        };
+        ElsterStatus: {
+            certificate?: components["schemas"]["CertificateInfo"] | null;
+            /** @description What using the official library asks of this installation, and whether it is there. */
+            duties: components["schemas"]["Duty"][];
+            /** @description test (nothing is filed) or live. */
+            mode: string;
+            notice_url?: string | null;
+            /** @description The release of the installed library; none when it does not answer. */
+            release?: string | null;
         };
         EmailEinstellungen: {
             address?: string | null;
@@ -21933,6 +22086,24 @@ export interface components {
             months: number;
             paid: string | number;
         };
+        ResolvePayload: {
+            /** @description Whether Mein ELSTER shows the transmission. */
+            arrived: boolean;
+            /** Format: uuid */
+            attempt_id: string;
+            meldung: string;
+            /**
+             * @description Its Transferticket, when it arrived.
+             * @default null
+             */
+            transferticket?: string | null;
+        };
+        Resolved: {
+            /** Format: uuid */
+            attempt_id: string;
+            /** @description arrived or not_arrived. */
+            outcome: string;
+        };
         Retrieval: {
             changed: boolean;
             lohnsteuer: unknown;
@@ -23558,7 +23729,10 @@ export interface components {
         Uebermittelt: {
             eingabeblatt: components["schemas"]["EingabeblattAusgabe"];
             reason?: string | null;
-            /** @description begonnen, angenommen or abgelehnt. */
+            /**
+             * @description begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
+             *     person resolves it) and test_accepted (nothing is filed).
+             */
             state: string;
             transferticket?: string | null;
             /** Format: uuid */
@@ -25435,6 +25609,10 @@ export interface components {
         };
         ZmBegonnen: {
             eingabeblatt: components["schemas"]["ZmEingabeblatt"];
+            reason?: string | null;
+            /** @description begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted. */
+            state: string;
+            transferticket?: string | null;
             /** Format: uuid */
             uebermittlung_id: string;
         };
@@ -25540,6 +25718,14 @@ export interface components {
             code: string;
             href?: string | null;
             text: string;
+        };
+        ZmTransmitPayload: {
+            meldung: string;
+            /**
+             * @description The way; von_hand when absent.
+             * @default null
+             */
+            weg?: string | null;
         };
         ZmVermerkenPayload: {
             meldung: string;
@@ -31386,6 +31572,102 @@ export interface operations {
             };
         };
     };
+    "elster.certificate_remove": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["CertificateRemovePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRemoved"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "elster.certificate_set": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["CertificateSetPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateInfo"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email.receive": {
         parameters: {
             query?: never;
@@ -32669,6 +32951,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeldungFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "filing.resolve_attempt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ResolvePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolved"];
                 };
             };
             /** @description Problem */
@@ -41887,7 +42217,7 @@ export interface operations {
                      */
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["ZmPayload"];
+                    payload?: components["schemas"]["ZmTransmitPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
@@ -44310,6 +44640,47 @@ export interface operations {
             };
         };
     };
+    "elster.status": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterStatus"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email_inbound.get": {
         parameters: {
             query?: never;
@@ -44991,6 +45362,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Limits"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "filing.attempts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["AttemptsPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptList"];
                 };
             };
             /** @description Problem */
