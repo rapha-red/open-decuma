@@ -56,8 +56,8 @@ use decuma_commands::konflikt;
 pub enum Art {
     Forderung,
     Verbindlichkeit,
-    /// An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received
-    /// (crate::anzahlung); posten_id is the Rechnung.
+    /// An Anzahlung requested by an Anzahlungsrechnung: no Buchung before it is received;
+    /// posten_id is the Rechnung.
     Anzahlung,
 }
 
@@ -1257,7 +1257,7 @@ pub struct ZahlungErfassen;
 
 impl Command for ZahlungErfassen {
     const NAME: &'static str = "payment.record";
-    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed.";
+    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
@@ -1409,6 +1409,7 @@ impl Command for ZahlungErfassen {
         for (s, (_, b)) in st.iter_mut().zip(&posten) {
             s.betrag = *b;
         }
+        crate::abgleich::open_bank_transaction_warn(ctx, g.buchung_id).await?;
         Ok(ZahlungErfasst {
             buchung_id: g.buchung_id,
             nummer: g.nummer,
@@ -1462,6 +1463,7 @@ impl Command for OffenePostenListe {
     const NAME: &'static str = "open_item.list";
     const DESCRIPTION: &'static str = "The Offene Posten (Forderungen and Verbindlichkeiten from the Journal) as of a day (bis, default today) with remainder, age class and payments; sums and age classes over the filtered rows.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&POSTEN);
     type Payload = Listenabfrage;
     type Output = PostenListe;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<PostenListe, Error> {

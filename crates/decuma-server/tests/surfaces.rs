@@ -943,6 +943,8 @@ fn intern(text: &str) -> Option<String> {
         "nicht verifiziert",
         "StB-Frage",
         "nicht amtlich belegt",
+        // A path in the code.
+        "::",
     ]
     .into_iter()
     .find(|x| t.contains(x))
@@ -982,4 +984,36 @@ fn no_schema_or_tool_text_names_an_internal_reference() {
         texte_pruefen(&t, t["name"].as_str().unwrap_or_default(), &mut funde);
     }
     assert!(funde.is_empty(), "{} texts:\n{}", funde.len(), funde.join("\n"));
+}
+
+/// An MCP client loads a tool whole when it finds it, and many clients load the whole list: every
+/// flag on, the list and its largest tool stay within these sizes (characters of the definition as
+/// listed). `MCP_TOOLS_OUT=<file>` writes the list for measuring.
+#[test]
+fn the_mcp_tool_list_stays_small() {
+    let flags = decuma_server::declared_flags();
+    let on: Vec<&str> = flags.iter().map(|f| f.name).collect();
+    let r = Registry::new(decuma_server::entries(), &flags, &on);
+    let tools = decuma_mcp::tools(&r, None);
+    if let Ok(p) = std::env::var("MCP_TOOLS_OUT") {
+        std::fs::write(p, serde_json::to_string(&tools).unwrap()).unwrap();
+    }
+    let size = |t: &Value| t.to_string().len();
+    let total: usize = tools.iter().map(size).sum();
+    let largest = tools.iter().max_by_key(|t| size(t)).unwrap();
+    // 2026-11-29: 840,774 characters and 22,781 for the largest before the compaction (ADR 0018),
+    // 606,337 and 17,649 (buchung_record) after. 2026-11-30, with the rules of § 14c, Bewirtung and
+    // useful life in the capture: 630,000 and 17,870; with the period of supply per line, the latest
+    // receipt and the currency of a euro capture: 641,000 and 19,632.
+    // TODO: back under 18,000 with shared shapes in the tool list.
+    assert!(total <= 650_000, "{total}");
+    assert!(size(largest) <= 19_700, "{}", largest["name"]);
+    // A list names the columns its filter takes; another key is refused by the schema already.
+    let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
+    let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];
+    assert_eq!(
+        (f["properties"]["state"]["type"].as_str(), &f["additionalProperties"]),
+        (Some("array"), &json!(false)),
+        "{f}"
+    );
 }

@@ -211,7 +211,7 @@ pub struct DateiAblegen;
 
 impl Command for DateiAblegen {
     const NAME: &'static str = "file.store";
-    const DESCRIPTION: &'static str = "Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver. A picture (JPEG, PNG, WebP) is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality. Content base64.";
+    const DESCRIPTION: &'static str = "Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64. Stored unchanged in the Belegablage; returns its SHA-256 hash. Step 1 of 2: then put it into the inbox with beleg.deliver (pages: [hash]), which reads it. A picture is also prepared (deskewed, cropped, contrast) and checked against the quality limits: content_hash and quality.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const SECRET: &'static [&'static str] = &["content"];
     type Payload = DateiPayload;
@@ -298,7 +298,7 @@ pub enum Belegart {
     /// The Gewinnermittlung and the Bescheide of a Betrieb.
     Betriebsunterlage,
     /// A credit note: the correction of a received invoice or a self-billing Gutschrift of § 14
-    /// Abs. 2 Satz 5 UStG (gutschrift::classify); held for the person, nothing proposed to book.
+    /// Abs. 2 Satz 5 UStG; held for the person, nothing proposed to book.
     CreditNote,
     /// A Mahnung: no invoice under § 14 UStG, no new claim; nothing is proposed to book.
     DunningNotice,
@@ -332,7 +332,7 @@ pub struct ZeileFelder {
 }
 
 /// One itemised position of a Beleg as printed (a restaurant bill: each dish and drink), read beside
-/// the lines per rate; it books nothing itself, the checks read it (reading::reading_checks).
+/// the lines per rate; it books nothing itself, the checks read it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PositionFelder {
@@ -857,7 +857,7 @@ pub struct Einliefern;
 
 impl Command for Einliefern {
     const NAME: &'static str = "beleg.deliver";
-    const DESCRIPTION: &'static str = "Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.";
+    const DESCRIPTION: &'static str = "Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg. Checks duplicates by file and content, opens a case and reads it: an E-Rechnung (XML, or a PDF with embedded XML) from its structure, anything else through the reading port if one is configured. Returns the case, its state and the Belegdaten read.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = EinliefernPayload;
     type Output = Eingeliefert;
@@ -1720,7 +1720,7 @@ pub struct BelegReadAgain;
 
 impl Command for BelegReadAgain {
     const NAME: &'static str = "beleg.read_again";
-    const DESCRIPTION: &'static str = "Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal. A new reading by a program keeps the holds of the earlier one; only a person releases them.";
+    const DESCRIPTION: &'static str = "Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal. A value read wrong is corrected with beleg_data.correct instead. A new reading by a program keeps the holds of the earlier one; only a person releases them.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ReadAgainPayload;
     type Output = ReadAgain;
@@ -2034,6 +2034,58 @@ pub(crate) fn naechster_schritt(zustand: &str, s: Sprache) -> Schritt {
     }
 }
 
+/// The open Rückfrage of a row: answered with `command` (question.answer takes `question_id` and
+/// one of `answers`; bank_transaction.clarify the Bankumsatz and one of `answers`).
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct OpenQuestion {
+    pub question_id: Uuid,
+    pub kind: String,
+    /// The answer codes.
+    pub answers: Vec<String>,
+    pub command: String,
+}
+
+/// The Command that answers an open Rückfrage of this kind: question.answer, unless another
+/// Command takes the details of the answer.
+pub(crate) fn answered_by(art: &str) -> &'static str {
+    match art {
+        "bankumsatz_ohne_beleg" => "bank_transaction.clarify",
+        "kurs_fehlt" => "exchange_rate.record",
+        "buchungstag_fehlt" => "bank_transaction.set_posting_date",
+        "anfangsdatum_fehlt" => "bank_import.set_start_date",
+        "bankumsaetze_vorgelegt" => "bank_transaction.decide_held_back",
+        "fixkosten_betrag_weicht_ab" => "recurring_expense.clarify_deviation",
+        "fixkosten_angabe_fehlt" => "recurring_expense.supplement_inputs",
+        _ => "question.answer",
+    }
+}
+
+/// An open Rückfrage as SQL hands it over: `jsonb_build_object('id', r.id, 'art', r.art,
+/// 'antworten', r.antworten)`.
+pub(crate) fn open_question(v: Option<Value>) -> Option<OpenQuestion> {
+    let v = v?;
+    let art = v["art"].as_str()?.to_string();
+    Some(OpenQuestion {
+        question_id: v["id"].as_str()?.parse().ok()?,
+        answers: v["antworten"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|a| a.as_str().map(String::from))
+            .collect(),
+        command: answered_by(&art).into(),
+        kind: art,
+    })
+}
+
+/// The SQL of [`open_question`] for the oldest open Rückfrage of the Vorgang `vorgang`.
+pub(crate) fn open_question_sql(vorgang: &str) -> String {
+    format!(
+        "(select jsonb_build_object('id', r.id, 'art', r.art, 'antworten', r.antworten) from rueckfrage r
+           where r.vorgang_id = {vorgang} and r.zustand = 'offen' order by r.erstellt_am limit 1)"
+    )
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Vorgangszeile {
     #[serde(rename = "case_id")]
@@ -2053,6 +2105,8 @@ pub struct Vorgangszeile {
     pub erstellt_am: DateTime<Utc>,
     #[serde(rename = "question_open")]
     pub rueckfrage_offen: bool,
+    /// The open Rückfrage: its id, answer codes and the Command that answers it.
+    pub question: Option<OpenQuestion>,
     pub beleg_ids: Vec<Uuid>,
     #[serde(rename = "created_by")]
     pub erstellt_von: Value,
@@ -2097,6 +2151,7 @@ type VorgangRow = (
     Option<String>,
     Option<String>,
     Option<Betrag>,
+    Option<Value>,
 );
 
 impl Felder {
@@ -2142,7 +2197,7 @@ fn rang(zustand: &str) -> u8 {
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     // The Belege of a Vorgang as case.get reads them: delivered to it, or cited by its Buchung.
-    let rows: Vec<VorgangRow> = sqlx::query_as(
+    let rows: Vec<VorgangRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "with vorgang_beleg as (select vorgang_id as vorgang, id from beleg where vorgang_id is not null
            union select b.vorgang_id, bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id is not null)
          select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
@@ -2164,9 +2219,11 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
            (select case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
       else sum(z.betrag) filter (where z.seite = 'soll') end
     from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
-      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1))
+      and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1)),
+           {}
          from vorgang v order by v.erstellt_am desc, v.id",
-    )
+        open_question_sql("v.id")
+    )))
     .fetch_all(ctx.db())
     .await?;
     let s = ctx.sprache;
@@ -2188,6 +2245,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 quelle,
                 vorgeschlagen,
                 gebucht_brutto,
+                frage,
             )| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
@@ -2221,6 +2279,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
+                    question: open_question(frage),
                     beleg_ids: belege.unwrap_or_default(),
                     erstellt_von,
                     kategorie: f
@@ -2248,6 +2307,7 @@ impl Command for EingangListe {
     const NAME: &'static str = "inbox.list";
     const DESCRIPTION: &'static str = "The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&EINGANG);
     type Payload = Listenabfrage;
     type Output = Liste<Vorgangszeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Vorgangszeile>, Error> {
@@ -2499,8 +2559,7 @@ pub struct BelegLesen;
 
 impl Command for BelegLesen {
     const NAME: &'static str = "beleg.get";
-    const DESCRIPTION: &'static str =
-        "Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.";
+    const DESCRIPTION: &'static str = "Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.";
     const KIND: Kind = Kind::Query;
     type Payload = BelegId;
     type Output = Beleg;
@@ -2519,6 +2578,9 @@ pub struct Rueckfrage {
     #[serde(rename = "question")]
     pub frage: String,
     pub antworten: Vec<Schritt>,
+    /// The Command that answers it (question.answer with question_id and an answer code, or the
+    /// Command that takes the details of the answer).
+    pub command: String,
     /// offen, beantwortet or zurueckgezogen.
     #[serde(rename = "state")]
     pub zustand: String,
@@ -2762,7 +2824,7 @@ pub struct VorgangLesen;
 
 impl Command for VorgangLesen {
     const NAME: &'static str = "case.get";
-    const DESCRIPTION: &'static str = "Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.";
+    const DESCRIPTION: &'static str = "Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step.";
     const KIND: Kind = Kind::Query;
     type Payload = VorgangId;
     type Output = Vorgang;
@@ -2821,6 +2883,7 @@ impl Command for VorgangLesen {
                 let bank = art == "bankumsatz_ohne_beleg";
                 Rueckfrage {
                     rueckfrage_id: id,
+                    command: answered_by(&art).into(),
                     frage: match art.as_str() {
                         "dublette_inhalt" => s.pick("Is this the same Beleg?", "Ist das derselbe Beleg?").into(),
                         "bankumsatz_ohne_beleg" if bezug.as_ref().and_then(umsatz_bezug).is_some() => {
@@ -3066,6 +3129,7 @@ impl Command for BelegeListe {
     const NAME: &'static str = "beleg.list";
     const DESCRIPTION: &'static str = "Every Beleg of the Mandant with its Belegdaten and status; the tab \"Ohne Buchung\" is the filter status ohne_buchung, with why it is open and the next steps. The filter betrieb_id keeps the Belege of one Betrieb.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&BELEGE);
     type Payload = Listenabfrage;
     type Output = Liste<Belegzeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Belegzeile>, Error> {
@@ -3531,7 +3595,12 @@ pub(crate) async fn offene_rueckfrage(ctx: &mut Ctx, id: Uuid) -> Result<(Uuid, 
             .bind(id)
             .fetch_optional(ctx.db())
             .await?;
-    let (v, art, antworten, zustand) = row.ok_or_else(|| not_found("Rückfrage", "Diese Rückfrage"))?;
+    let (v, art, antworten, zustand) = row.ok_or_else(|| {
+        Error::new(Code::NotFound, "no such Rückfrage")
+            .de("Diese Rückfrage gibt es nicht.")
+            .next("Take the question_id from case.get (questions) or from the inbox row (inbox.list, question); a case_id is no question_id.")
+            .next_de("Nimm die Id der Rückfrage aus dem Vorgang (case.get, questions) oder aus dem Eingang; die Id des Vorgangs ist es nicht.")
+    })?;
     if zustand != "offen" {
         return Err(
             Error::new(Code::Conflict, format!("this Rückfrage is {zustand} already"))
@@ -3576,7 +3645,7 @@ pub struct RueckfrageBeantworten;
 
 impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
-    const DESCRIPTION: &'static str = "Answer a question with one of its typed answers; an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold.";
+    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = AntwortPayload;
@@ -3646,7 +3715,7 @@ impl Command for RueckfrageBeantworten {
                 "this Rückfrage is answered with bank_transaction.clarify, which takes the details of the answer",
                 "Diese Rückfrage beantwortest du unter Bank beim Bankumsatz, mit den Angaben zur Antwort.",
             )
-            .next("Send bank_transaction.clarify with umsatz_id and antwort.")
+            .next("Send bank_transaction.clarify with bank_transaction_id and answer.")
             .next_de("Öffne den Bankumsatz und wähle dort die Antwort."));
         }
         let codes: Vec<&str> = antworten

@@ -265,6 +265,7 @@ impl Command for TeamListe {
     const DESCRIPTION: &'static str =
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&TEAM_SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste_<Teamzeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<Teamzeile>, Error> {

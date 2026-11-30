@@ -402,6 +402,23 @@ async fn the_seeded_muster_gmbh_end_to_end() {
     assert_eq!(codes(&r), ["period_already_filed"]);
     let w = r["warnings"][0]["text"].as_str().unwrap();
     assert!(w.contains("ustva-2026-05") && w.contains("et-muster-2026-05"), "{w}");
+    // A Buchung by hand into the transmitted February that touches no Kennzahl (a bank fee without
+    // Vorsteuer) needs no Berichtigung: no warning, February stays transmitted (kb
+    // umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md, "Tabelle je Fehlerart": a Meldung differs
+    // only when a Kennzahl changes).
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-02-10", "text": "Kontoführung Sonderentgelt", "rows": [
+                { "konto": "6855", "side": "debit", "amount": "7.50" }, { "konto": "1800", "side": "credit", "amount": "7.50" }],
+                "eigenbeleg": { "rationale": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Sonderentgelt" } }),
+        )
+        .await;
+    assert!(codes(&r).is_empty(), "{r}");
+    let feb = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
+    assert_eq!(feb["state"], "uebermittelt", "{feb}");
 
     // The independent script recomputes the stored hash of a released Meldungsstand.
     let mut admin = PgConnection::connect_with(&i.db.admin).await.unwrap();

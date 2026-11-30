@@ -687,6 +687,9 @@ pub trait Command: Send + Sync + 'static {
     /// Who executes it whatever the policy says ([`RunBy`]); anything but `Anyone` is no tool of
     /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
     const RUN_BY: RunBy = RunBy::Anyone;
+    /// A list query (payload `Listenabfrage`): its columns, so a tool schema names what `filter`,
+    /// `sorting` and `text` take.
+    const COLUMNS: Option<&'static liste::Spalten> = None;
     /// Can book a capture or Belege: its handler can reach the booking of a capture, a Buchung by
     /// hand with Belege, a recurring expense's rate (its contract is the Beleg), the booking that
     /// waited for an exchange rate, or an open case's Buchung, also through a Command it runs as
@@ -743,6 +746,8 @@ pub struct Entry {
     pub nur_lesend: bool,
     /// `Command::RUN_BY`.
     pub run_by: RunBy,
+    /// `Command::COLUMNS`.
+    pub columns: Option<&'static liste::Spalten>,
     /// `Command::BOOKS_BELEGE`.
     pub books_belege: bool,
     /// `Command::PERSON_ONLY_REASON`.
@@ -895,6 +900,7 @@ pub fn entry<C: Command>() -> Entry {
         anhalten: C::ANHALTEN,
         nur_lesend: C::NUR_LESEND,
         run_by: C::RUN_BY,
+        columns: C::COLUMNS,
         books_belege: C::BOOKS_BELEGE,
         person_only_reason: C::PERSON_ONLY_REASON,
         payload_schema: |g| g.subschema_for::<C::Payload>(),

@@ -1,5 +1,5 @@
 //! The one search (#238) for people and programs: Seiten und Funktionen, Belege, Rechnungen,
-//! Kontakte, Buchungen and Wissen by a few letters, a number, an amount in German notation or a
+//! Kontakte, Buchungen, Bankumsätze and Wissen by a few letters, a number, an amount in German notation or a
 //! date. Deterministic: PostgreSQL full-text (German configuration) and substrings for words, the
 //! register `seiten.toml` with synonyms and typing errors for pages, no model and no service.
 //!
@@ -7,7 +7,7 @@
 //! tier 1 a prefix of the name or ref, tier 2 every word found (full-text or inside a word), tier 3
 //! a page found with typing errors; within a tier the full-text rank, then newest first. Groups are
 //! ordered by the tier of their first hit, then in the order page, beleg, invoice, contact, buchung,
-//! knowledge. Row-level security keeps every object to the caller's Mandant; a page the caller
+//! bank_transaction, knowledge. Row-level security keeps every object to the caller's Mandant; a page the caller
 //! cannot open (payroll without "Sieht Lohn", a Bilanz the Mandant does not keep) is no hit.
 
 use chrono::NaiveDate;
@@ -18,14 +18,23 @@ use serde::{Deserialize, Serialize};
 use crate::seiten;
 
 /// The kinds in their order of precedence.
-pub const ARTEN: [&str; 6] = ["page", "beleg", "invoice", "contact", "buchung", "knowledge"];
+pub const ARTEN: [&str; 7] = [
+    "page",
+    "beleg",
+    "invoice",
+    "contact",
+    "buchung",
+    "bank_transaction",
+    "knowledge",
+];
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SuchePayload {
     /// At least two characters.
     pub text: String,
-    /// Only this kind (page, beleg, invoice, contact, buchung, knowledge): "Alle n anzeigen".
+    /// Only this kind (page, beleg, invoice, contact, buchung, bank_transaction, knowledge): "Alle n
+    /// anzeigen".
     #[serde(default)]
     #[serde(rename = "kind")]
     pub art: Option<String>,
@@ -50,6 +59,10 @@ pub struct Treffer {
     /// A function: the Command the page starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// A Bankumsatz waiting for its Rückfrage: the Command that answers it (bank_transaction.clarify
+    /// with this id as bank_transaction_id).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_command: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -185,6 +198,16 @@ const BUCHUNG: &str = "select b.id, b.text as name, array[]::text[] as refs, b.n
       from buchung b
       where not b.id = any($12)";
 
+// A Bankumsatz: payer or payee, the remittance text and the references; the amount without its sign
+// (a search types it so), the line with it.
+const BANKUMSATZ: &str =
+    "select u.id, u.name, array[u.bankreferenz, u.ende_zu_ende_referenz] as refs, null::bigint as nr,
+        concat_ws(' ', u.name, u.verwendungszweck, u.iban) as hay,
+        concat_ws(', ', u.name, u.verwendungszweck) || ' (' || u.betrag::text || ')' as line,
+        u.buchungstag as tag, abs(u.betrag) as betrag, null::bigint as ord, '#/ausgaben/zahlungen/' || u.id as href
+      from bankumsatz u
+      where not u.id = any($12)";
+
 /// A statement past the limit (SQLSTATE 57014) becomes a neutral refusal with a next step.
 fn zu_lange(e: sqlx::Error) -> Error {
     if let sqlx::Error::Database(d) = &e
@@ -204,7 +227,7 @@ pub struct Suche;
 
 impl Command for Suche {
     const NAME: &'static str = "search";
-    const DESCRIPTION: &'static str = "One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).";
+    const DESCRIPTION: &'static str = "One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ). Ranked: exact ref, number, amount or date; then a prefix of the name; then every word found; newest first within a tie. Groups by kind, best first; each hit one line, date, amount and its link (a page hit may name the Command it starts).";
     const KIND: Kind = Kind::Query;
     type Payload = SuchePayload;
     type Output = SucheAusgabe;
@@ -288,6 +311,7 @@ impl Command for Suche {
                         betrag: None,
                         href: s.href.clone(),
                         command: s.command.clone(),
+                        next_command: None,
                     })
                     .collect(),
             });
@@ -297,6 +321,7 @@ impl Command for Suche {
             ("invoice", RECHNUNG),
             ("contact", KONTAKT),
             ("buchung", BUCHUNG),
+            ("bank_transaction", BANKUMSATZ),
         ] {
             if !will(art) {
                 continue;
@@ -331,9 +356,27 @@ impl Command for Suche {
                         betrag,
                         href,
                         command: None,
+                        next_command: None,
                     })
                     .collect(),
             });
+        }
+        if let Some(g) = gruppen.iter_mut().find(|g| g.art == "bank_transaction") {
+            let ids: Vec<Uuid> = g.treffer.iter().filter_map(|t| t.id).collect();
+            let fragen: Vec<Uuid> = sqlx::query_scalar(
+                "select bv.umsatz_id from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
+                 where r.zustand = 'offen' and bv.umsatz_id = any($1)",
+            )
+            .bind(&ids)
+            .fetch_all(ctx.db())
+            .await?;
+            for t in g
+                .treffer
+                .iter_mut()
+                .filter(|t| t.id.is_some_and(|i| fragen.contains(&i)))
+            {
+                t.next_command = Some("bank_transaction.clarify".into());
+            }
         }
         if will("knowledge") {
             // All words in one document (its title, headings and text) only filter; the sections
@@ -373,6 +416,7 @@ impl Command for Suche {
                         betrag: None,
                         href,
                         command: None,
+                        next_command: None,
                     })
                     .collect(),
             });
@@ -403,6 +447,17 @@ impl Command for Suche {
                 f("invoice", &["number", "customer", "text", "items", "date", "amount"]),
                 f("contact", &["number", "name", "city", "ust_idnr"]),
                 f("buchung", &["text", "nummer", "datum", "betrag"]),
+                f(
+                    "bank_transaction",
+                    &[
+                        "name",
+                        "remittance_info",
+                        "iban",
+                        "bank_reference",
+                        "posting_date",
+                        "amount",
+                    ],
+                ),
                 f("knowledge", &["title", "heading", "text"]),
             ],
         })

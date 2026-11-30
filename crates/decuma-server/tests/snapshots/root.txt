@@ -152,11 +152,11 @@ Commands:
   bank_profile.update
           Change a mapping profile of the Mandant; the example profile is copied, never changed.
   bank_transaction.assign
-          Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
+          Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).
   bank_transaction.assign_matching
           Link every open Bankumsatz marked passt (an unambiguous candidate: its amount to the cent and a second reason, such as the name on a plausible date or the Rechnungsnummer it quotes, matched by no other open line; never the amount alone) to that candidate, in one step.
   bank_transaction.clarify
-          Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).
+          Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id.
   bank_transaction.decide_held_back
           Answer the question bankumsaetze_vorgelegt of an import without balances: per held-back line whether it is a payment of its own (booked now) or the same line again (dropped).
   bank_transaction.deliver
@@ -184,19 +184,19 @@ Commands:
   beleg.assign
           Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed.
   beleg.deliver
-          Turn stored files (pages in order) into one Beleg in the inbox: delivery, duplicates by file and content, case, reading through the OCR port if one is configured.
+          Step 2 of uploading a Beleg, receipt, invoice or E-Rechnung: put the files stored with file.store (pages: their hashes, in page order) into the inbox (Eingang) as one Beleg.
   beleg.export_zip
           Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); returns a reference valid for 10 minutes for this session or key.
   beleg.get
-          Read a Beleg: its pages, its Belegdaten with every earlier reading, its case and Buchungen.
+          Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.
   beleg.list
           Every Beleg of the Mandant with its Belegdaten and status; the tab "Ohne Buchung" is the filter status ohne_buchung, with why it is open and the next steps.
   beleg.merge
           Join two or more Belege into a new Beleg with all their pages, naming those it replaces; both stay, their cases are closed.
   beleg.read_again
-          Read a stored Beleg again through the OCR port, when it is still unread (its reading failed or found nothing): the same as at the delivery, the case gelesen or with its proposal.
+          Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal.
   beleg_data.correct
-          Correct the Belegdaten of a Beleg: a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
+          Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
   bescheid.comparison
           The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which.
   bescheid.confirm
@@ -252,7 +252,7 @@ Commands:
   car.post_private_use
           Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg.
   case.get
-          Read a case: its title and amount, its Belege with Belegdaten, the proposal, the questions, its Buchungen and the next step.
+          Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step.
   case.propose_category
           Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln).
   case.resolve_without_buchung
@@ -286,7 +286,7 @@ Commands:
   command.basis
           The basis of a proposed Command in the Mandant's records: an active Regel that would issue exactly it, an identical earlier capture a person booked (same Geschäftspartner, Kategorie and Steuersatz), and for a Bankumsatz whether the Abgleich has exactly this one candidate.
   command.check
-          Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused.
+          May I run this Command? Checks, without executing it, whether a Command with this payload would execute for you now, needs a human, or is refused: your rights, the Freigaberichtlinie and the form of the payload.
   confirmation.accept
           Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin.
   confirmation.list
@@ -306,7 +306,7 @@ Commands:
   cost_center.list
           The Kostenstellen of the Mandant.
   credit_note.record_objection
-          Record the objection to a customer's self-billing credit note whose excess tax was declared in Kennzahl 69 (§ 14 Abs.
+          Object (widersprechen, Widerspruch) to a credit note your customer issued for your supply (Gutschrift, self-billing) that shows more tax than you owe, after you captured it with self_billing_tax declare_excess: records the objection to the excess tax declared in Kennzahl 69 (§ 14 Abs.
   datev.export
           Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr.
   dauerfristverlaengerung.end
@@ -456,7 +456,7 @@ Commands:
   file.quality_limits
           The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS.
   file.store
-          Store one file (PDF, JPEG, PNG, WebP, HEIC) unchanged in the Belegablage; returns its SHA-256 for beleg.deliver.
+          Upload a file (hochladen): a Beleg, receipt or invoice as PDF, picture (JPEG, PNG, WebP, HEIC) or E-Rechnung (XML, media_type application/xml), content base64.
   filing.file
           The upload file of the released Umsatzsteuer-Voranmeldung for its form in Mein ELSTER.
   filing.get
@@ -704,7 +704,7 @@ Commands:
   migration.accept_difference
           Accept the difference of one Konto between the old program's balance and the balance after the import, with a typed reason (kept in the Command-Log).
   migration.add_beleg
-          Add a document of the previous program (PDF, PNG, JPEG or XML) to an Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV).
+          Only when moving from a previous program (an Umstieg): add a document exported by that program (PDF, PNG, JPEG or XML) to the Umstieg, or a Belegpaket (a ZIP file with one document.xml at its top, as programs export for DATEV).
   migration.add_contacts
           Add the contacts of the previous program to an Umstieg: a CSV file of Kunden or Lieferanten (role), read like business_partner.import, or a DATEV-Format Debitoren/Kreditoren file (Kunden and Lieferanten by the Personenkonto; role answers only the question of a file whose Sachkontenlänge does not say it).
   migration.add_file
@@ -850,7 +850,7 @@ Commands:
   pruefvermerk.record
           Record a Prüfvermerk on a Meldung as its Berater: scope (whole Meldung, sales only, input VAT only) and a comment, bound to the hash of the current Meldungsstand.
   question.answer
-          Answer a question with one of its typed answers; an answer that completes the proposal books it at once.
+          Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once.
   question.withdraw
           Withdraw an open question; the case returns to the state before it.
   quote.convert_to_invoice
@@ -958,7 +958,7 @@ Commands:
   schedule.due
           What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
   search
-          One search over pages and functions, Belege, invoices, contacts, Buchungen and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ).
+          One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ).
   session.end
           End one of your sessions, for example on a lost device.
   session.end_all

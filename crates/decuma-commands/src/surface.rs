@@ -209,7 +209,7 @@ pub struct BefehlPruefen;
 
 impl Command for BefehlPruefen {
     const NAME: &'static str = "command.check";
-    const DESCRIPTION: &'static str = "Permission check of a Command: whether its payload is well formed and you may execute it now, or it needs a human, or is refused. It does not run the Command (handler_ran: false): facts it would refuse, such as a missing date, show only in its dry run (send the Command with dry_run: true).";
+    const DESCRIPTION: &'static str = "May I run this Command? Checks, without executing it, whether a Command with this payload would execute for you now, needs a human, or is refused: your rights, the Freigaberichtlinie and the form of the payload. It does not run the Command's own checks (handler_ran: false: a closed period, a missing Beleg, a wrong amount): for these send the Command itself with dry_run: true.";
     const KIND: Kind = Kind::Query;
     type Payload = PruefenPayload;
     type Output = Pruefung;

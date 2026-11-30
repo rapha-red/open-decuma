@@ -1733,7 +1733,7 @@ pub struct Buchen;
 
 impl Command for Buchen {
     const NAME: &'static str = "buchung.post";
-    const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg.";
+    const DESCRIPTION: &'static str = "Post a manual Buchung: lines with Konto, Soll or Haben and amount; a line with a Steuerschlüssel gets its tax lines derived. Cites Belege or writes an Eigenbeleg. A payment the bank statement shows is booked from its Bankumsatz instead (bank_transaction.assign, or bank_transaction.clarify when it has no Beleg); warnings name an open Bankumsatz of the same amount and a period already filed.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = ManuelleBuchung;
@@ -1749,7 +1749,9 @@ impl Command for Buchen {
         )
     }
     async fn handle(p: ManuelleBuchung, ctx: &mut Ctx) -> Result<Gebucht, Error> {
-        manuell(ctx, p, None).await
+        let g = manuell(ctx, p, None).await?;
+        crate::abgleich::open_bank_transaction_warn(ctx, g.buchung_id).await?;
+        Ok(g)
     }
 }
 
@@ -2422,6 +2424,7 @@ impl Command for JournalListe {
     const NAME: &'static str = "journal.list";
     const DESCRIPTION: &'static str = "The Journal: Buchungen with their lines, searchable over text, amounts and Beleg numbers, filtered by Konto, Betrieb (betrieb_id) and time; with the sums of Soll and Haben; CSV one row per line.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&JOURNAL);
     type Payload = Listenabfrage;
     type Output = Journal;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Journal, Error> {

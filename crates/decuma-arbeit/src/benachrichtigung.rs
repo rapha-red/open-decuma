@@ -510,6 +510,7 @@ impl Command for BListe {
     const NAME: &'static str = "notification.list";
     const DESCRIPTION: &'static str = "Your notifications in this Mandant (the notification centre behind the bell).";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste<Benachrichtigung>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Benachrichtigung>, Error> {

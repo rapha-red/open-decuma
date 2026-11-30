@@ -177,6 +177,7 @@ impl Command for ListeAbfrage {
     const NAME: &'static str = "cost_center.list";
     const DESCRIPTION: &'static str = "The Kostenstellen of the Mandant.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&LISTE);
     type Payload = Listenabfrage;
     type Output = Liste<Zeile>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Zeile>, Error> {

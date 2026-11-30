@@ -349,6 +349,7 @@ impl Command for Liste {
     const DESCRIPTION: &'static str = "List the Mandanten of your Account: filter, sort, page, or export as CSV.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste_<MandantKurz>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<MandantKurz>, Error> {

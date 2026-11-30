@@ -602,6 +602,7 @@ impl Command for RegelListe {
     const NAME: &'static str = "rule.list";
     const DESCRIPTION: &'static str = "The Regeln of the Mandant.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&LISTE);
     type Payload = Listenabfrage;
     type Output = Liste<Regel>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Regel>, Error> {
@@ -1180,6 +1181,7 @@ impl Command for BestaetigungListe {
     const DESCRIPTION: &'static str =
         "Commands of Regeln that wait for a person's confirmation (\"Zu erledigen\": filter state offen).";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&B_SPALTEN);
     type Payload = Listenabfrage;
     type Output = Liste<Bestaetigung>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Bestaetigung>, Error> {

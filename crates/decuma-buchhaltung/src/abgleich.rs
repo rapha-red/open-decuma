@@ -641,6 +641,48 @@ impl Lage {
     }
 }
 
+/// After a Buchung by hand that moves money on the Konto of a Bankkonto: each open Bankumsatz it may
+/// be by the rule of the candidate `zahlung` (same Konto and amount, at most TAGE days apart) warns,
+/// so the Bankumsatz is linked to this Buchung instead of being booked a second time. The warning is
+/// kept in the Command-Log, which everyone of the Mandant reads: never for a payroll line, whoever
+/// books, and with the day only (no name, remittance text, amount or id), as a line may become
+/// payroll later (its Buchung, a stored account of an employee).
+pub(crate) async fn open_bank_transaction_warn(ctx: &mut Ctx, buchung_id: Uuid) -> Result<(), Error> {
+    let bank: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchungszeile z where z.buchung_id = $1 and z.konto in (select konto from bankkonto))",
+    )
+    .bind(buchung_id)
+    .fetch_one(ctx.db())
+    .await?;
+    if !bank {
+        return Ok(());
+    }
+    let l = lage(ctx).await?;
+    let Some(f) = l.frei.iter().find(|f| f.buchung_id == buchung_id) else {
+        return Ok(());
+    };
+    let lohn = decuma_mandant::richtlinie::lohn_zeilen(ctx.db()).await?;
+    for u in l.umsaetze.iter().filter(|u| {
+        !lohn.contains_key(&u.umsatz_id)
+            && l.zugeordnet(u.umsatz_id).is_zero()
+            && u.betrag == f.betrag
+            && l.konto(u.bankkonto_id).0 == f.konto
+            && (f.datum - u.buchungstag).num_days().abs() <= TAGE
+    }) {
+        let tag = ctx.sprache.tag(u.buchungstag);
+        ctx.warn(
+            "open_bank_transaction_same_amount",
+            &format!(
+                "An open Bankumsatz of {tag} on this Bankkonto has the amount of this Buchung. If this Buchung is that payment, link them with bank_transaction.assign (zahlung_buchung_id: this Buchung; the Bankumsatz: bank_transaction.list), so it is not booked twice."
+            ),
+            &format!(
+                "Ein offener Bankumsatz vom {tag} auf diesem Bankkonto hat den Betrag dieser Buchung. Ist diese Buchung diese Zahlung, ordne ihn ihr zu, damit sie nicht doppelt gebucht wird."
+            ),
+        );
+    }
+    Ok(())
+}
+
 /// After an import: a new line without any candidate becomes a Vorgang with the Rückfrage
 /// `bankumsatz_ohne_beleg` in the Eingang.
 pub(crate) async fn nach_import(ctx: &mut Ctx, neu: &[Uuid]) -> Result<(), Error> {
@@ -948,6 +990,25 @@ pub struct Umsatzzeile {
     pub passt: bool,
     #[serde(rename = "case_id")]
     pub vorgang_id: Option<Uuid>,
+    /// The open Rückfrage (state rueckfrage): answered with bank_transaction.clarify and one of its
+    /// answer codes.
+    pub question: Option<eingang::OpenQuestion>,
+}
+
+/// The open Rückfrage of each Bankumsatz that has one.
+pub(crate) async fn open_questions(
+    ctx: &mut Ctx,
+) -> Result<std::collections::HashMap<Uuid, eingang::OpenQuestion>, Error> {
+    let rows: Vec<(Uuid, Option<serde_json::Value>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select bv.umsatz_id, {} from bankumsatz_vorgang bv",
+        eingang::open_question_sql("bv.vorgang_id")
+    )))
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(u, q)| Some((u, eingang::open_question(q)?)))
+        .collect())
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -968,12 +1029,14 @@ impl Command for BankumsatzListe {
     const NAME: &'static str = "bank_transaction.list";
     const DESCRIPTION: &'static str = "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&UMSAETZE);
     type Payload = Listenabfrage;
     type Output = Umsatzliste;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Umsatzliste, Error> {
         betrieb(ctx, None).await?;
         let l = lage(ctx).await?;
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let mut fragen = open_questions(ctx).await?;
         let zeilen: Vec<Umsatzzeile> = l
             .umsaetze
             .iter()
@@ -991,6 +1054,9 @@ impl Command for BankumsatzListe {
                         .iter()
                         .find(|v| v.0 == u.umsatz_id)
                         .map(|v| v.1)
+                        .filter(|_| !verborgen.contains_key(&u.umsatz_id)),
+                    question: fragen
+                        .remove(&u.umsatz_id)
                         .filter(|_| !verborgen.contains_key(&u.umsatz_id)),
                     zustand: zustand.into(),
                     umsatz,
@@ -1896,7 +1962,7 @@ pub struct Zuordnen;
 
 impl Command for Zuordnen {
     const NAME: &'static str = "bank_transaction.assign";
-    const DESCRIPTION: &'static str = "Link a Bankumsatz to what it pays: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
+    const DESCRIPTION: &'static str = "Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = ZuordnenPayload;
@@ -2166,7 +2232,7 @@ pub struct Klaeren;
 
 impl Command for Klaeren {
     const NAME: &'static str = "bank_transaction.clarify";
-    const DESCRIPTION: &'static str = "Answer the question of a Bankumsatz without candidate: beleg_folgt (the Beleg is linked later; with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case), kein_beleg (the product writes the Eigenbeleg and books it with a Kategorie, no Vorsteuer), privat (a Privateinlage of a natürliche Person).";
+    const DESCRIPTION: &'static str = "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = KlaerenPayload;

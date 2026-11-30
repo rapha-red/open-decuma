@@ -82,21 +82,128 @@ pub fn offered(e: &decuma_commands::Entry) -> bool {
     reachable(e) && !nur_mensch(e) && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone
 }
 
+/// A payload schema as a tool carries it: without what a client does not read (`$schema`, the
+/// type's `title`, `"default": null` of every optional field, the width of an integer, line breaks of
+/// a description, the description of an optional field's type where the field has its own).
+fn compact(mut v: Value) -> Value {
+    fn walk(v: &mut Value) {
+        match v {
+            Value::Object(o) => {
+                if o.get("default").is_some_and(Value::is_null) {
+                    o.remove("default");
+                }
+                if o.get("format")
+                    .and_then(Value::as_str)
+                    .is_some_and(|f| f.contains("int"))
+                {
+                    o.remove("format");
+                }
+                if let Some(Value::String(d)) = o.get_mut("description") {
+                    *d = d.replace('\n', " ");
+                    if let Some(Value::Array(a)) = o.get_mut("anyOf") {
+                        for x in a.iter_mut().filter_map(Value::as_object_mut) {
+                            x.remove("description");
+                        }
+                    }
+                }
+                o.values_mut().for_each(walk);
+            }
+            Value::Array(a) => a.iter_mut().for_each(walk),
+            _ => {}
+        }
+    }
+    if let Some(o) = v.as_object_mut() {
+        o.remove("$schema");
+        o.remove("title");
+    }
+    walk(&mut v);
+    v
+}
+
+/// A list query's payload names its own columns: what `filter` keeps (no other key), what
+/// `sorting` and `text` take, and the date `von` and `bis` compare.
+fn columns(payload: &mut Value, c: &decuma_commands::liste::Spalten) {
+    let p = &mut payload["properties"];
+    if !p.is_object() {
+        return;
+    }
+    let keys: serde_json::Map<String, Value> = c
+        .kategorien
+        .iter()
+        .map(|k| (k.to_string(), json!({ "type": "array", "items": { "type": "string" } })))
+        .collect();
+    p["filter"] = json!({ "type": "object", "description": "Per column, the values to keep.", "properties": keys, "additionalProperties": false });
+    if !c.sortierbar.is_empty() {
+        p["sorting"]["description"] = json!(format!(
+            "One of {}; a leading - sorts descending.",
+            c.sortierbar.join(", ")
+        ));
+    }
+    if !c.text.is_empty() {
+        p["text"]["description"] = json!(format!("Rows whose {} contain this, ignoring case.", c.text.join(", ")));
+    }
+    if let Some(d) = c.datum {
+        p["von"]["description"] = json!(format!("{d} from this day on (inclusive)."));
+        p["bis"]["description"] = json!(format!("{d} up to this day (inclusive)."));
+    }
+}
+
+/// Payloads that other tools nest are named there, not repeated: a client loads a tool whole when
+/// it finds it, and the capture of a Beleg is the largest shape, nested in several tools.
+const NAMED: &[&str] = &["buchung.record"];
+
+/// Replaces each subschema of `v` that is one of `shapes` (ignoring its description) by its name;
+/// the tool `own` keeps its own payload.
+fn name_shapes(v: &mut Value, shapes: &[(&str, Value)], own: &str) {
+    // Equal but for the description and the type (an optional field's is ["object", "null"]),
+    // without copying either.
+    let eigen = |k: &String| k == "description" || k == "type";
+    let same = |v: &Value, s: &Value| {
+        let (Some(a), Some(b)) = (v.as_object(), s.as_object()) else {
+            return false;
+        };
+        let n = |o: &serde_json::Map<String, Value>| o.keys().filter(|k| !eigen(k)).count();
+        n(a) == n(b) && b.iter().all(|(k, x)| eigen(k) || a.get(k) == Some(x))
+    };
+    if let Some((tool, _)) = shapes.iter().find(|(n, s)| *n != own && same(v, s)) {
+        let d = v["description"].as_str().map(|d| format!("{d} ")).unwrap_or_default();
+        *v = json!({ "type": v["type"].clone(), "description": format!("{d}The payload of the tool {} (its input schema), not repeated here.", tool_name(tool)) });
+        return;
+    }
+    match v {
+        Value::Object(o) => o.values_mut().for_each(|x| name_shapes(x, shapes, own)),
+        Value::Array(a) => a.iter_mut().for_each(|x| name_shapes(x, shapes, own)),
+        _ => {}
+    }
+}
+
 /// The tools for the Commands and queries a program reaches, restricted to `visible` when given.
+/// What every Command tool shares (rationale, dry_run, origin) is explained once, in the server's
+/// instructions ([`INSTRUCTIONS`]); each tool names it only.
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
+    let shapes: Vec<(&str, Value)> = NAMED
+        .iter()
+        .filter_map(|n| Some((*n, compact(inline_schema(registry.get(n)?.payload_schema)))))
+        .collect();
     registry
         .iter()
         .filter(|e| offered(e))
         .filter(|e| visible.is_none_or(|v| v.iter().any(|n| n == e.name)))
         .map(|e| {
-            let mut properties = json!({ "payload": inline_schema(e.payload_schema) });
+            let mut payload = compact(inline_schema(e.payload_schema));
+            if let Some(c) = e.columns {
+                columns(&mut payload, c);
+            }
+            name_shapes(&mut payload, &shapes, e.name);
+            let mut properties = json!({ "payload": payload });
             let mut required = json!(["payload"]);
             if e.kind == Kind::Command {
-                properties["rationale"] =
-                    json!({ "type": "string", "minLength": 1, "description": "Why you issue this Command; stored in the history (Command-Log)." });
+                properties["rationale"] = json!({ "type": "string", "minLength": 1, "description": "Why; stored in the Command-Log." });
                 required = json!(["payload", "rationale"]);
-                properties["origin"] = inline_schema(|g| g.subschema_for::<decuma_commands::Origin>());
-                properties["dry_run"] = json!({ "type": "boolean", "description": "Dry run: run the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent. The answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return." });
+                properties["origin"] = json!({ "type": "object", "description": "Optional: the automation or integration behind the call.",
+                    "properties": { "kind": { "type": "string" }, "id": { "type": "string" }, "display_name": { "type": "string" } },
+                    "required": ["kind", "id", "display_name"] });
+                properties["dry_run"] = json!({ "type": "boolean", "description": "Check only; nothing is kept." });
             }
             json!({
                 "name": tool_name(e.name),
@@ -120,7 +227,7 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries. Every Command needs a rationale, stored in the history (Command-Log). A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step).";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
 
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
@@ -267,8 +374,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
             // A payload refusal points REST and CLI callers to --help and OpenAPI; an MCP caller has
             // the tool's input schema (api-run M11).
             let mut next = p.body["next_step"].clone();
-            if next.as_str().is_some_and(|n| n.contains("(/v1/openapi.json)")) {
-                next = json!("Correct the field named above, as the tool's inputSchema describes it.");
+            if next
+                .as_str()
+                .is_some_and(|n| n.contains("OpenAPI") || n.contains("/v1/openapi.json"))
+            {
+                next = json!("Correct the payload as the detail says; the tool's inputSchema describes it.");
             }
             tool_error(
                 json!({ "code": p.code, "detail": p.detail, "next_step": next, "next_command": p.body["next_command"], "retry_payload": p.body["retry_payload"] }),

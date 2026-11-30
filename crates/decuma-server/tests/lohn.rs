@@ -2907,6 +2907,117 @@ async fn file_route_follows_the_policy() {
     i.ende().await;
 }
 
+/// Payroll lines of the bank statement stay with "Sieht Lohn": a member without it and a key of that
+/// member find none in the search of Bankumsätze, by name, remittance text, amount or day. The
+/// warning of a Buchung by hand with the amount and day of an open Bankumsatz is kept in the
+/// Command-Log: it is never given for a payroll line, whoever books, and read there (history.get)
+/// it names nothing of a line that became payroll afterwards.
+#[tokio::test]
+async fn payroll_bank_lines_in_search_and_logged_warnings() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ohne, PASSWORT)
+        .await
+        .unwrap();
+    let k = i
+        .ok(
+            &ohne,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let schluessel = k["token"].as_str().unwrap().to_string();
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    // A line to the stored account of an employee, not yet assigned: payroll already.
+    let (offen, tag, betrag, zweck): (String, String, String, String) = sqlx::query_as(
+        "select u.id::text, u.buchungstag::text, abs(u.betrag)::text, u.verwendungszweck from bankumsatz u
+         where u.name = 'Anna Beispiel' and not exists (select 1 from zuordnung z where z.umsatz_id = u.id)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // A line like it, of an account nobody has stored yet: no payroll.
+    let spaeter: String = sqlx::query_scalar(
+        "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
+             'kennung', '\\x' || repeat('ab', 32), 'position', 900, 'name', 'Clara Zuvor', 'iban', 'KONTO-CLARA',
+             'verwendungszweck', 'Vorauszahlung Clara', 'betrag', -123.45))).*
+         from bankumsatz u where u.id = $1::uuid returning id::text",
+    )
+    .bind(&offen)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let d: Vec<&str> = tag.split('-').collect();
+    let (deutsch, komma) = (format!("{}.{}.{}", d[2], d[1], d[0]), betrag.replace('.', ","));
+    for text in ["Anna Beispiel", &zweck, &komma, &deutsch] {
+        for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+            let p = json!({ "text": text, "kind": "bank_transaction", "je_art": 100 });
+            let (s, r) = i.q(wer, &m, "search", p).await;
+            assert_eq!((s, r.to_string().contains(&offen)), (200, sieht), "{text}: {r}");
+        }
+    }
+    let code = "open_bank_transaction_same_amount";
+    let hand = |wer: String, betrag: String| {
+        let (i, m, tag) = (&i, &m, tag.clone());
+        async move {
+            let zeilen = json!([{ "konto": "6855", "side": "debit", "amount": betrag },
+                                { "konto": "1800", "side": "credit", "amount": betrag }]);
+            let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Entgelt" });
+            let p = json!({ "date": tag, "text": "Entgelt", "rows": zeilen, "eigenbeleg": eigen });
+            i.ok(&wer, m, "buchung.post", p).await
+        }
+    };
+    // Never for a payroll line, whoever books; each Buchung is taken back, so the next one is alike.
+    for wer in [&t, &ohne, &schluessel] {
+        let r = hand(wer.clone(), betrag.clone()).await;
+        assert!(!r.to_string().contains(code), "{r}");
+        i.ok(wer, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
+            .await;
+    }
+    // The other line warns, the Inhaber too; then its account is stored for an employee.
+    let r = hand(t.clone(), "123.45".into()).await;
+    assert!(r.to_string().contains(code) && r.to_string().contains(&deutsch), "{r}");
+    sqlx::query(
+        "insert into arbeitnehmer_bankverbindung (mandant_id, id, arbeitnehmer_id, iban, actor, angelegt_am)
+         select mandant_id, gen_random_uuid(), arbeitnehmer_id, 'KONTO-CLARA', actor, angelegt_am
+         from arbeitnehmer_bankverbindung limit 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let seq: i64 = sqlx::query_scalar(
+        "select seq from command_log where mandant_id = $1::uuid and command = 'buchung.post' order by seq desc limit 1",
+    )
+    .bind(&m)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for wer in [&ohne, &schluessel] {
+        let (s, r) = i.q(wer, &m, "history.get", json!({ "seq": seq })).await;
+        let text = r.to_string();
+        assert!(s == 200 && text.contains(code), "the logged warning is read: {s} {r}");
+        for geheim in ["Clara", "KONTO-CLARA", spaeter.as_str()] {
+            assert!(!text.contains(geheim), "{geheim}: {r}");
+        }
+        let (_, r) = i.q(wer, &m, "history.list", json!({ "per_page": 200 })).await;
+        assert!(!r.to_string().contains("Clara"), "{r}");
+    }
+    i.ende().await;
+}
+
 /// "Sieht Lohn" in every read (ADR 0040), on the payroll seed: a team member without the right
 /// gets no payroll row (the Buchungen of a run, the payroll payments and their Stornos, the
 /// payroll Eigenbeleg, an employee's name) from any query, while the aggregates (Salden, reports)

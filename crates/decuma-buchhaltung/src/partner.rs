@@ -1109,6 +1109,7 @@ impl Command for ListeAbfrage {
     const NAME: &'static str = "business_partner.list";
     const DESCRIPTION: &'static str = "Kunden and Lieferanten (filter rolle) with search, filters, sorting and CSV.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&PARTNER);
     type Payload = Listenabfrage;
     type Output = Liste<Value>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Value>, Error> {
@@ -1693,6 +1694,7 @@ impl Command for ProduktListe {
     const NAME: &'static str = "product.list";
     const DESCRIPTION: &'static str = "Produkte and Leistungen with search, filters, sorting and CSV.";
     const KIND: Kind = Kind::Query;
+    const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&PRODUKTE);
     type Payload = Listenabfrage;
     type Output = Liste<Value>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Value>, Error> {
