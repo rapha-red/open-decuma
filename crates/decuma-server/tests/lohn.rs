@@ -2905,6 +2905,16 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .await;
     let t = r["token"].as_str().unwrap().to_string();
     let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    // An API-Schlüssel of that member acts within the member's rights.
+    let k = i
+        .ok(
+            &ohne,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "administration"] }),
+        )
+        .await;
+    let schluessel = k["token"].as_str().unwrap().to_string();
     // What is payroll, read from the database itself: ids of the Buchungen (runs, payments, their
     // Stornos and Korrekturen, transitively) and of the Eigenbelege of the runs, and the names of
     // the persons employed. The seed holds a payment taken back, one recorded against a bank line
@@ -2944,6 +2954,26 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // An open Rückfrage on the case of a payroll line.
+    let frage: String = sqlx::query_scalar(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         select mandant_id, gen_random_uuid(), vorgang_id, 'bankumsatz_ohne_beleg', '[\"beleg_folgt\", \"kein_beleg\"]', 'offen', now()
+         from bankumsatz_vorgang where vorgang_id = $1::uuid returning id::text",
+    )
+    .bind(&fall)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // The search by the name, the remittance text, the amount and the day of the open line.
+    let (tag, betrag, zweck): (String, String, String) = sqlx::query_as(
+        "select to_char(buchungstag, 'DD.MM.YYYY'), replace(abs(betrag)::text, '.', ','), verwendungszweck
+         from bankumsatz where id = $1::uuid",
+    )
+    .bind(&offen)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let suche = |text: &str| json!({ "text": text, "kind": "bank_transaction", "je_art": 100 });
     let laeufe: Vec<String> = sqlx::query_scalar("select lohnzahlung::text from lohnlauf")
         .fetch_all(&pool)
         .await
@@ -2951,6 +2981,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
     let mut geheim = ids;
     // The names of the persons and the text of a run's Buchung ("Löhne und Gehälter" alone is
     // also the name of a Konto, which the reports show).
+    geheim.push(frage.clone());
     geheim.extend(["Martin Muster", "Anna Beispiel", "Löhne und Gehälter 2026"].map(String::from));
     let leak = |v: &Value| {
         let s = v.to_string();
@@ -2983,6 +3014,10 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("frist.list", jahr.clone(), Rows),
         ("search", json!({ "text": "Lohn" }), Rows),
         ("search", json!({ "text": "Anna" }), Rows),
+        ("search", suche("Anna Beispiel"), Rows),
+        ("search", suche(&zweck), Rows),
+        ("search", suche(&betrag), Rows),
+        ("search", suche(&tag), Rows),
         ("buchung.get", json!({ "buchung_id": lohn_buchung }), Gone),
         ("beleg.get", json!({ "beleg_id": lohn_beleg }), Gone),
         ("report.trial_balance", json!({}), Same),
@@ -2996,7 +3031,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         ("tax_payment.plan", jahr.clone(), Same),
         ("closing.workbook", jahr.clone(), Same),
         ("report.liquidity", json!({}), Clean),
-        ("inbox.list", liste.clone(), Clean),
+        ("inbox.list", liste.clone(), Rows),
         ("open_item.list", liste.clone(), Clean),
         ("bank_transaction.list", liste.clone(), Rows),
         ("bank_transaction.get", json!({ "bank_transaction_id": umsatz }), Rows),
@@ -3031,6 +3066,17 @@ async fn payroll_rows_only_with_sieht_lohn() {
             Write,
         ),
         ("beleg.assign", json!({ "beleg_id": lohn_beleg }), Write),
+        (
+            "bank_transaction.clarify",
+            json!({ "bank_transaction_id": offen, "answer": "beleg_folgt" }),
+            Write,
+        ),
+        (
+            "question.answer",
+            json!({ "question_id": frage, "answer": "kein_beleg" }),
+            Write,
+        ),
+        ("question.withdraw", json!({ "question_id": frage }), Write),
     ];
     // Every case is checked; the failures are listed together.
     let mut fehler: Vec<String> = vec![];
@@ -3048,15 +3094,23 @@ async fn payroll_rows_only_with_sieht_lohn() {
             }
         };
         if *e == Write {
-            let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
-            pruefe(
-                (so, vo["code"].as_str()) == (404, Some("not_found")),
-                format!("not_found for the member, got {so} {vo}"),
-            );
+            for wer in [&ohne, &schluessel] {
+                let (so, vo) = i.post(&path, Some(wer), Some(&m), p.clone()).await;
+                pruefe(
+                    (so, vo["code"].as_str()) == (404, Some("not_found")),
+                    format!("not_found for the member and their key, got {so} {vo}"),
+                );
+            }
             continue;
         }
         let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
         let (so, vo) = i.post(&path, Some(&ohne), Some(&m), p.clone()).await;
+        // The key reads what its member reads (a notification is a person's).
+        let (sk, vk) = i.post(&path, Some(&schluessel), Some(&m), p.clone()).await;
+        pruefe(
+            (sk == so || *name == "notification.list") && leak(&vk).is_none(),
+            format!("the key of the member: {sk} {:?}", leak(&vk)),
+        );
         match e {
             Refused => {
                 pruefe(
@@ -3082,6 +3136,39 @@ async fn payroll_rows_only_with_sieht_lohn() {
         );
     }
     assert!(fehler.is_empty(), "{}", fehler.join("\n"));
+    // A payroll line is no search hit, not even by its id alone (the seed's lines are all payroll).
+    for text in ["Anna Beispiel", &zweck, &betrag, &tag] {
+        for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+            let (_, r) = i.q(wer, &m, "search", suche(text)).await;
+            assert_eq!(r.to_string().contains(&offen), sieht, "{text}: {r}");
+        }
+    }
+    // A Buchung by hand with the amount and day of the open payroll line: the warning names the
+    // line only to who sees payroll.
+    let hand = |wer: String, warnt: bool| {
+        let (i, m, offen, betrag, tag) = (&i, &m, &offen, betrag.replace(',', "."), tag.clone());
+        async move {
+            let datum: Vec<&str> = tag.rsplit('.').collect();
+            let zeilen = json!([{ "konto": "6855", "side": "debit", "amount": betrag },
+                                { "konto": "1800", "side": "credit", "amount": betrag }]);
+            let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Bank", "zweck": "Entgelt" });
+            let r = i
+                .ok(
+                    &wer,
+                    m,
+                    "buchung.post",
+                    json!({ "date": datum.join("-"), "text": "Entgelt", "rows": zeilen, "eigenbeleg": eigen }),
+                )
+                .await;
+            assert_eq!(r.to_string().contains(offen), warnt, "{r}");
+            assert_eq!(r.to_string().contains("Anna Beispiel"), warnt, "{r}");
+            i.ok(&wer, m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] }))
+                .await;
+        }
+    };
+    hand(t.clone(), true).await;
+    hand(ohne.clone(), false).await;
+    hand(schluessel.clone(), false).await;
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
         let (i, m) = (&i, m.clone());
