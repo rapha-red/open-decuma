@@ -7204,6 +7204,8 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
             .unwrap();
     // (Inviting delivers the outbox.)
     let (ohne, _) = i.mitglied(&t, &m, "basis-ohne@example.com", Value::Null).await;
+    // (Reading it delivers the outbox too.)
+    let fremd = i.beleg_gelesen(&t, &m, "F-1", buerobedarf("F-1")).await;
     // Not delivered further: the Regel has not booked it yet.
     let b = i.beleg(&t, &m, "K-1", "121.00").await;
     let basis = |tk: String, p: Value| {
@@ -7228,7 +7230,6 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
     assert_eq!(v["precedent"]["buchung_id"], gebucht["buchung_id"]);
     // The Regel fires on the stored Beleg's values, not on the proposal's: another supplier's case
     // named with this supplier's issuer, and another amount within the band, have no Regel.
-    let fremd = i.beleg_gelesen(&t, &m, "F-1", buerobedarf("F-1")).await;
     let (_, v) = basis(t.clone(), erfassung(&fremd, "F-1", "121.00")).await;
     assert!(v["rule"].is_null(), "{v}");
     let (_, v) = basis(t.clone(), erfassung(&b, "K-1", "130.00")).await;
@@ -7268,6 +7269,11 @@ async fn the_basis_of_a_proposal_names_the_regel_and_the_precedent_within_the_ca
         )
         .await;
     assert_eq!((s, v["code"].as_str()), (403, Some("not_allowed")), "{v}");
+    // What the Regel booked is no basis again (R1); the person's precedent stays.
+    i.zustellen().await;
+    let (_, v) = basis(t.clone(), erfassung(&b, "K-1", "121.00")).await;
+    assert!(v["rule"].is_null(), "{v}");
+    assert_eq!(v["precedent"]["seq"], seq, "{v}");
     i.ende().await;
 }
 
