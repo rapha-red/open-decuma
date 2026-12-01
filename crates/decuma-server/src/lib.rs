@@ -1443,6 +1443,14 @@ pub async fn serve(
     let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown())
         .await;
+    // A transmission whose caller hung up still runs here; its answer is worth the wait (ADR 0055).
+    if let Ok(eric) = app.exec.services.get::<decuma_ports::eric::Installed>()
+        && !eric.drain(std::time::Duration::from_secs(300)).await
+    {
+        tracing::error!(
+            "a transmission to ELSTER did not end before the stop; its outcome is unknown until a person resolves it"
+        );
+    }
     worker.abort();
     jobs.iter().for_each(|j| j.abort());
     Ok(served?)

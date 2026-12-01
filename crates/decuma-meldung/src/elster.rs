@@ -148,6 +148,20 @@ fn period(zeitraum: &str) -> Option<(&str, String)> {
     Some((y, z.strip_prefix('Q').map_or(z.to_string(), |q| format!("4{q}"))))
 }
 
+/// The rule data of a form year come with the form of that year; until then nothing is sent for it.
+pub fn form_year(def: &Definition, stand: &Value) -> Result<(), Error> {
+    let jahr = text(stand, "zeitraum").get(..4).unwrap_or_default().to_string();
+    if jahr == def.gueltig_ab.year().to_string() {
+        return Ok(());
+    }
+    Err(conflict(
+        format!("this version transmits no Voranmeldung of the form year {jahr} yet"),
+        format!("Für das Formularjahr {jahr} kann diese Version noch nicht direkt übermitteln."),
+        "File it by hand in Mein ELSTER (von_hand); a later version of the installation transmits it.",
+        "Von Hand in Mein ELSTER abgeben",
+    ))
+}
+
 /// The Umsatzsteuer-Voranmeldung from its released Meldungsstand; a value of a Kennzahl without a
 /// place in the record is refused, never left out.
 pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -> Result<DataSet, String> {
@@ -260,6 +274,9 @@ pub fn zm(stand: &Value, mode: Mode) -> Result<DataSet, String> {
     } else {
         10
     };
+    // zulassNr: fixed for a transmission through ERiC: "Bei ERiC-Übermittlungen ist der Buchstabe "N"
+    // anzugeben", "wird die Zeichenfolge "1111111" übermittelt" (official schema zm_000005.xsd of ERiC
+    // 45.2.6.0, zulnr1 and zulnr2; https://www.elster.de/eportal/infoseite/entwickler, retrieved 2026-12-01).
     let body = format!(
         r#"<zm xmlns="http://www.elster.de/elsterxml/schema/v11" version="000005"><unternehmer><knri>{}</knri><zulassNr><zulnr1>N</zulnr1><zulnr2>1111111</zulnr2></zulassNr><anschrift>{a}<staat>DE</staat></anschrift><zm-zeilen waehrung="1" meldeart="{meldeart}"><anzeige>false</anzeige><widerruf>false</widerruf><mzr><quart>{quart}</quart><jahr>{jahr}</jahr></mzr>{z}</zm-zeilen></unternehmer></zm>"#,
         esc(ustid)
@@ -325,7 +342,15 @@ mod tests {
         assert!(decuma_ports::eric::sendable(&live.xml, Mode::Live, Mode::Live).is_ok());
         assert!(live.xml.contains("<Zeitraum>41</Zeitraum>"));
         assert!(live.xml.contains("Muster &amp; &lt;Söhne&gt; GmbH"));
-        assert!(d(&stand("2025-01"), Mode::Test).is_err(), "another form year");
+        for jahr in ["2025", "2027"] {
+            assert!(
+                d(&stand(&format!("{jahr}-01")), Mode::Test).is_err(),
+                "another form year"
+            );
+            let e = form_year(&definition(), &stand(&format!("{jahr}-01"))).unwrap_err();
+            assert!(e.message.contains(jahr) && e.code == decuma_commands::Code::Conflict);
+        }
+        assert!(form_year(&definition(), &stand("2026-01")).is_ok());
         for (path, value) in [
             ("/werte/83", Value::Null),
             ("/werte/fremd", json!("1")),

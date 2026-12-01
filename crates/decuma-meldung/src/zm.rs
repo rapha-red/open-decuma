@@ -988,6 +988,7 @@ pub struct Zusammenfassende {
     pub freigabe_fehlt: Option<Schritt>,
     #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<Gesendet>,
+    pub wege: Vec<crate::befehle::Weg>,
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
 }
@@ -1005,8 +1006,9 @@ fn meldezeilen_liste(m: &BTreeMap<String, String>) -> Vec<Meldezeile> {
         .collect()
 }
 
-fn ausgeben(s: Stand, sp: Sprache) -> Zusammenfassende {
+fn ausgeben(s: Stand, wege: Vec<crate::befehle::Weg>, sp: Sprache) -> Zusammenfassende {
     Zusammenfassende {
+        wege,
         bezeichnung: s.p.bezeichnung(sp),
         zeitraum: s.p.kennung(),
         von: s.p.von,
@@ -1058,7 +1060,12 @@ impl Command for Lesen {
     async fn handle(p: ZmPayload, ctx: &mut Ctx) -> Result<Zusammenfassende, Error> {
         let s = stand(ctx, &p.meldung).await?;
         warnen(ctx, &s);
-        Ok(ausgeben(s, ctx.sprache))
+        for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung).await? {
+            ctx.warn(code, &en, &de);
+        }
+        let mut wege = vec![crate::eric::way(ctx, &decuma_ports::VonHand).await?];
+        wege.extend(crate::befehle::wege_der(ctx, MELDUNGSART).await?);
+        Ok(ausgeben(s, wege, ctx.sprache))
     }
 }
 
@@ -1209,7 +1216,8 @@ pub struct Begonnen {
     pub state: String,
     pub transferticket: Option<String>,
     pub reason: Option<String>,
-    pub eingabeblatt: ZmEingabeblatt,
+    /// None when only an earlier transmission was recorded.
+    pub eingabeblatt: Option<ZmEingabeblatt>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1233,21 +1241,26 @@ impl Command for Uebermitteln {
     type Payload = ZmTransmitPayload;
     type Output = Begonnen;
     async fn handle(p: ZmTransmitPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
-        let s = stand(ctx, &p.meldung).await?;
-        if let Some(done) = crate::eric::settle(ctx, &s.meldung).await? {
-            let f = s.f.freigabe.as_ref().ok_or_else(angaben::nicht_freigegeben)?;
+        // First, from the stored Freigabe: the Meldung may no longer exist as it was sent.
+        if let Some(done) = crate::eric::settle(ctx, MELDUNGSART, &p.meldung).await? {
             return Ok(Begonnen {
                 uebermittlung_id: done.id,
                 state: done.state.into(),
                 transferticket: done.transferticket,
                 reason: done.reason,
-                eingabeblatt: blatt(&s, f),
+                eingabeblatt: None,
             });
         }
+        let s = stand(ctx, &p.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, None).await?;
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
         let f = s.f.gueltige(&s.hash).ok_or_else(angaben::keine_gueltige)?;
+        // What holds for the Freigabe holds for the Übermittlung: it need not change a line.
+        if let Some((_, e)) = fehlt(&s, ctx.sprache) {
+            return Err(e);
+        }
         let b = blatt(&s, f);
         let weg = p.weg.as_deref().unwrap_or("von_hand");
         if weg != "von_hand" {
@@ -1293,7 +1306,7 @@ impl Command for Uebermitteln {
                 state: done.state.into(),
                 transferticket: done.transferticket,
                 reason: done.reason,
-                eingabeblatt: b,
+                eingabeblatt: Some(b),
             });
         }
         let id = angaben::uebermittlung_beginnen(
@@ -1318,7 +1331,7 @@ impl Command for Uebermitteln {
             state: "begonnen".into(),
             transferticket: None,
             reason: None,
-            eingabeblatt: b,
+            eingabeblatt: Some(b),
         })
     }
 }
@@ -1355,7 +1368,7 @@ impl Command for Vermerken {
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        crate::eric::nothing_open(ctx, &s.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, Some(&p.transferticket)).await?;
         let f = s.f.freigabe.as_ref().ok_or_else(angaben::nicht_freigegeben)?;
         if s.f.gueltige(&s.hash).is_none() {
             return Err(angaben::verfallen());
@@ -1442,7 +1455,7 @@ impl Command for ExternErfassen {
             ));
         }
         let s = stand(ctx, &p.meldung).await?;
-        crate::eric::nothing_open(ctx, &s.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, Some(&p.transferticket)).await?;
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }

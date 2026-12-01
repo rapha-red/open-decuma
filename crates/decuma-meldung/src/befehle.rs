@@ -199,6 +199,10 @@ pub struct Weg {
     pub weg: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
+    /// Of a way that sends itself: test (nothing is filed) or live.
+    pub mode: Option<String>,
+    /// Why this way is not possible now (no certificate, an expired one).
+    pub refusal: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -376,6 +380,15 @@ const LOHN_OFFEN: (&str, &str) = (
     "A payroll payment of this period is not resolved: a person with the right \"Sees payroll\" settles it or gives the Freigabe.",
     "Eine Lohnzahlung dieses Zeitraums ist nicht geklärt: Eine Person mit dem Recht „Sieht Lohn“ klärt sie oder gibt die Meldung frei.",
 );
+
+/// The ways of this installation for a Meldungsart.
+pub(crate) async fn wege_der(ctx: &mut Ctx, art: &str) -> Result<Vec<Weg>, Error> {
+    let mut out = vec![];
+    for w in wege(ctx).into_iter().filter(|w| w.meldungsarten().contains(&art)) {
+        out.push(crate::eric::way(ctx, w.as_ref()).await?);
+    }
+    Ok(out)
+}
 
 fn lohn_offen(s: &Stand) -> Schritt {
     let (en, de) = LOHN_OFFEN;
@@ -881,14 +894,10 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
-    let wege = wege(ctx)
-        .into_iter()
-        .filter(|w| w.meldungsarten().contains(&MELDUNGSART))
-        .map(|w| Weg {
-            weg: w.name().into(),
-            bezeichnung: w.bezeichnung().into(),
-        })
-        .collect();
+    let wege = wege_der(ctx, MELDUNGSART).await?;
+    for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung).await? {
+        hinweise.push(hinweis(code, tx(s.sp, en, de)));
+    }
     Ok(Meldung {
         meldung: s.meldung.clone(),
         meldungsart: MELDUNGSART.into(),
@@ -1637,50 +1646,7 @@ impl Command for Freigeben {
     type Output = Freigegeben;
     async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
         let s = stand(ctx, &p.meldung).await?;
-        crate::umstieg::vor_dem_stichtag(ctx, s.z.bis).await?;
-        match s.organkreis.as_str() {
-            "offen" => {
-                return Err(conflict(
-                    "the question whether the business belongs to an Organkreis is open",
-                    "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
-                    "Answer the question above the Meldung (organkreis.answer).",
-                    "Rückfrage über der Meldung beantworten",
-                ));
-            }
-            "wechsel" => {
-                return Err(conflict(
-                    organkreis_wechsel_text(Sprache::En),
-                    organkreis_wechsel_text(Sprache::De),
-                    "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (filing.record_external), or correct the dates (organkreis.answer).",
-                    "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
-                ));
-            }
-            "ja" => {
-                return Err(conflict(
-                    "the business belongs to an Organkreis: the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG), which this product does not compute; no Freigabe here",
-                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet für den ganzen Organkreis (§ 2 Abs. 2 Nr. 2 UStG), das rechnet das Produkt nicht; hier gibt es keine Freigabe.",
-                    "Change the answer if it was wrong; as the Organträger, file the whole Organkreis in Mein ELSTER.",
-                    "Antwort ändern, falls sie nicht stimmt; als Organträger den ganzen Organkreis in Mein ELSTER melden",
-                ));
-            }
-            _ => {}
-        }
-        if s.steuernummer.is_none() {
-            return Err(conflict(
-                "the Mandant has no Steuernummer; a Meldung cannot be released without it",
-                "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
-                "Enter the Steuernummer in Konto > Unternehmen.",
-                "Steuernummer in Konto > Unternehmen eintragen",
-            ));
-        }
-        if let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) {
-            return Err(conflict(
-                format!("a check of the Formulardefinition fails: {}", pr.text),
-                format!("Eine Prüfung der Formulardefinition schlägt fehl: {}", pr.text),
-                "Correct the Buchungen behind the Kennzahl, then release.",
-                "Buchungen hinter der Kennzahl korrigieren, dann freigeben",
-            ));
-        }
+        may_file(ctx, &s).await?;
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
@@ -1831,7 +1797,64 @@ pub struct Uebermittelt {
     pub transferticket: Option<String>,
     #[serde(rename = "reason")]
     pub grund: Option<String>,
-    pub eingabeblatt: EingabeblattAusgabe,
+    /// None when only an earlier transmission was recorded.
+    pub eingabeblatt: Option<EingabeblattAusgabe>,
+}
+
+/// What has to hold for the Freigabe and again for the Übermittlung: none of it changes a value, so
+/// the hash alone does not see it.
+async fn may_file(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
+    crate::umstieg::vor_dem_stichtag(ctx, s.z.bis).await?;
+    match s.organkreis.as_str() {
+        "offen" => {
+            return Err(conflict(
+                "the question whether the business belongs to an Organkreis is open",
+                "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
+                "Answer the question above the Meldung (organkreis.answer).",
+                "Rückfrage über der Meldung beantworten",
+            ));
+        }
+        "wechsel" => {
+            return Err(conflict(
+                organkreis_wechsel_text(Sprache::En),
+                organkreis_wechsel_text(Sprache::De),
+                "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (filing.record_external), or correct the dates (organkreis.answer).",
+                "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
+            ));
+        }
+        "ja" => {
+            return Err(conflict(
+                "the business belongs to an Organkreis: the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG), which this product does not compute; no Freigabe here",
+                "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet für den ganzen Organkreis (§ 2 Abs. 2 Nr. 2 UStG), das rechnet das Produkt nicht; hier gibt es keine Freigabe.",
+                "Change the answer if it was wrong; as the Organträger, file the whole Organkreis in Mein ELSTER.",
+                "Antwort ändern, falls sie nicht stimmt; als Organträger den ganzen Organkreis in Mein ELSTER melden",
+            ));
+        }
+        _ => {}
+    }
+    if s.steuernummer.is_none() {
+        return Err(conflict(
+            "the Mandant has no Steuernummer; a Meldung cannot be released without it",
+            "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
+            "Enter the Steuernummer in Konto > Unternehmen.",
+            "Steuernummer in Konto > Unternehmen eintragen",
+        ));
+    }
+    checks_pass(s)
+}
+
+/// The checks hold the Freigabe, and the Übermittlung of a Freigabe given before one opened: an open
+/// question changes no value, so the hash alone does not see it.
+fn checks_pass(s: &Stand) -> Result<(), Error> {
+    let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) else {
+        return Ok(());
+    };
+    Err(conflict(
+        format!("a check of the Formulardefinition fails: {}", pr.text),
+        format!("Eine Prüfung der Formulardefinition schlägt fehl: {}", pr.text),
+        "Correct the Buchungen behind the Kennzahl, then release.",
+        "Buchungen hinter der Kennzahl korrigieren, dann freigeben",
+    ))
 }
 
 fn verfallen() -> Error {
@@ -1945,7 +1968,18 @@ impl Command for Uebermitteln {
     type Payload = UebermittelnPayload;
     type Output = Uebermittelt;
     async fn handle(p: UebermittelnPayload, ctx: &mut Ctx) -> Result<Uebermittelt, Error> {
+        // First, from the stored Freigabe: the Meldung may no longer exist as it was sent.
+        if let Some(done) = crate::eric::settle(ctx, MELDUNGSART, &p.meldung).await? {
+            return Ok(Uebermittelt {
+                uebermittlung_id: done.id,
+                zustand: done.state.into(),
+                transferticket: done.transferticket,
+                grund: done.reason,
+                eingabeblatt: None,
+            });
+        }
         let s = stand(ctx, &p.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, None).await?;
         let weg = wege(ctx)
             .into_iter()
             .find(|w| w.name() == p.weg && w.meldungsarten().contains(&MELDUNGSART))
@@ -1958,16 +1992,6 @@ impl Command for Uebermitteln {
                     ),
                 )
             })?;
-        if let Some(done) = crate::eric::settle(ctx, &s.meldung).await? {
-            let f = s.freigabe.as_ref().ok_or_else(|| internal("release"))?;
-            return Ok(Uebermittelt {
-                uebermittlung_id: done.id,
-                zustand: done.state.into(),
-                transferticket: done.transferticket,
-                grund: done.reason,
-                eingabeblatt: blatt(&s, f, true)?,
-            });
-        }
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
@@ -1985,8 +2009,10 @@ impl Command for Uebermitteln {
         };
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
+        may_file(ctx, &s).await?;
         if let Some(mode) = weg.electronic() {
             let heute = ctx.heute();
+            crate::elster::form_year(&s.b.def, &f.stand)?;
             let datensatz = crate::elster::ustva(&s.b.def, &f.stand, heute, mode).map_err(crate::eric::no_data_set)?;
             let done = crate::eric::transmit(
                 ctx,
@@ -2013,7 +2039,7 @@ impl Command for Uebermitteln {
                 zustand: done.state.into(),
                 transferticket: done.transferticket,
                 grund: done.reason,
-                eingabeblatt,
+                eingabeblatt: Some(eingabeblatt),
             });
         }
         let auftrag = Auftrag {
@@ -2059,7 +2085,7 @@ impl Command for Uebermitteln {
             zustand: zustand.into(),
             transferticket: ticket,
             grund,
-            eingabeblatt,
+            eingabeblatt: Some(eingabeblatt),
         })
     }
 }
@@ -2105,7 +2131,7 @@ impl Command for Vermerken {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        crate::eric::nothing_open(ctx, &s.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, Some(&p.transferticket)).await?;
         let Some(f) = &s.freigabe else {
             return Err(conflict(
                 "this Meldung has no Freigabe",
@@ -2209,7 +2235,7 @@ impl Command for ExternErfassen {
                 "Berichtigung prüfen und freigeben",
             ));
         }
-        crate::eric::nothing_open(ctx, &s.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, Some(&p.transferticket)).await?;
         let def = &s.b.def;
         let mut werte = BTreeMap::new();
         for (kz, wert) in &p.werte {

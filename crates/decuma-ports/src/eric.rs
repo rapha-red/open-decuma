@@ -10,15 +10,18 @@ use std::time::Duration;
 
 use base64::Engine;
 pub use decuma_eric_worker::{
-    Answer, Finding, HERSTELLER_ID, HOME, MODE, Mode, Outcome, PLACEHOLDER, Request, sendable,
+    Answer, Call, Finding, HERSTELLER_ID, HOME, MODE, Mode, Outcome, PLACEHOLDER, Request, SECONDS, sendable, texts,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::{Auftrag, BoxFuture, Sendung, Uebermittlungsweg};
 
-/// The path of the worker (default: next to the running binary).
+/// The path of the worker (default: next to the running binary), or `unix:<path>` of a socket that
+/// starts one per connection (a service unit of another user, docs/self-hosting.md).
 pub const WORKER: &str = "DECUMA_ERIC_WORKER";
+/// The directory of the journal, kept apart from the database and its backups ([`Journal`]).
+pub const JOURNAL: &str = "DECUMA_ERIC_JOURNAL";
 /// Where the operator publishes the privacy notice of the tax administration.
 pub const NOTICE_URL: &str = "DECUMA_ERIC_NOTICE_URL";
 
@@ -48,9 +51,87 @@ pub trait Eric: Send + Sync {
     fn mode(&self) -> Mode;
     /// Where the operator shows the privacy notice.
     fn notice_url(&self) -> Option<String>;
+    /// Where live transmissions are written down outside the database; none: no live transmission.
+    fn journal(&self) -> Option<Journal>;
     /// Never fails: what went wrong is an outcome class of the answer.
     fn call(&self, r: Request) -> BoxFuture<'_, Answer>;
 }
+
+/// The journal of live transmissions: one file per transmission before it is sent and one for its
+/// answer, in a directory that is not restored with the database. A restored database does not know
+/// what was sent after its backup; the journal does. It also keeps a Transferticket whose row could
+/// not be written. Small files, written rarely, so plain blocking calls.
+#[derive(Clone, Debug)]
+pub struct Journal(PathBuf);
+
+impl Journal {
+    /// A directory of this user alone.
+    pub fn open(dir: PathBuf) -> std::io::Result<Self> {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        std::fs::create_dir_all(&dir)?;
+        let m = std::fs::metadata(&dir)?;
+        if m.uid() != decuma_eric_worker::own_uid() {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+        Ok(Self(dir))
+    }
+
+    /// Durable when it returns; a name is written once.
+    pub fn write(&self, mandant: &str, name: &str, v: &Value) -> std::io::Result<()> {
+        use std::io::Write;
+        let dir = self.0.join(mandant);
+        std::fs::create_dir_all(&dir)?;
+        let new = dir.join(format!(".{name}.new"));
+        let mut f = std::fs::File::create(&new)?;
+        f.write_all(v.to_string().as_bytes())?;
+        f.sync_all()?;
+        std::fs::hard_link(&new, dir.join(name))?;
+        std::fs::remove_file(&new)?;
+        std::fs::File::open(&dir)?.sync_all()?;
+        std::fs::File::open(&self.0)?.sync_all()
+    }
+
+    /// What is written of a Mandant, by name. A file that cannot be read is an error, never absent.
+    pub fn read(&self, mandant: &str) -> std::io::Result<Vec<(String, Value)>> {
+        let mut out = vec![];
+        let entries = match std::fs::read_dir(self.0.join(mandant)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && self.0.is_dir() => return Ok(out),
+            r => r?,
+        };
+        for e in entries {
+            let e = e?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !name.starts_with('.') {
+                let v = serde_json::from_str(&std::fs::read_to_string(e.path())?)?;
+                out.push((name, v));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The file `compared` of the operator: the time up to which she compared every transmission with
+    /// Mein ELSTER (after a restore or a move without the journal).
+    pub fn compared(&self) -> std::io::Result<Option<String>> {
+        match std::fs::read_to_string(self.0.join("compared")) {
+            Ok(t) => Ok(Some(t.trim().to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// How long after it was asked a worker may still begin to send.
+const BEGIN: u64 = 90;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Transmissions at once.
+const SENDING: usize = 2;
 
 /// The installed worker, as a service of the command layer.
 #[derive(Clone)]
@@ -64,8 +145,19 @@ impl Installed {
     pub fn new(worker: Arc<dyn Eric>) -> Self {
         Self {
             worker,
-            slots: Arc::new(tokio::sync::Semaphore::new(2)),
+            slots: Arc::new(tokio::sync::Semaphore::new(SENDING)),
         }
+    }
+
+    /// For the stop of the server: none begins any more, and the ones under way get to their answer and
+    /// its record. False when one did not in this time; its attempt is unknown and says so.
+    pub async fn drain(&self, limit: Duration) -> bool {
+        let all = self.slots.acquire_many(SENDING as u32);
+        let done = tokio::time::timeout(limit, all)
+            .await
+            .is_ok_and(|r| r.map(|p| p.forget()).is_ok());
+        self.slots.close();
+        done
     }
 }
 
@@ -119,6 +211,7 @@ impl Uebermittlungsweg for Way {
                 .0
                 .call(Request::Send {
                     mode,
+                    not_after: unix_now() + BEGIN,
                     datenart: d.datenart.clone(),
                     xml: d.xml.clone(),
                     certificate: z.pkcs12.clone(),
@@ -152,21 +245,30 @@ impl Uebermittlungsweg for Way {
     }
 }
 
+enum Endpoint {
+    Program(PathBuf),
+    Socket(PathBuf),
+}
+
 /// The worker process: one per call, two at a time.
 pub struct Worker {
-    program: PathBuf,
+    endpoint: Endpoint,
     home: String,
     id: String,
     mode: Mode,
     notice: Option<String>,
-    /// Sending, and checking (`version`, `validate`): a queue of one never holds up the other.
+    journal: Option<Journal>,
+    /// Sending, and checking (`version`, `validate`, `certificate`): a queue of one never holds up the other.
     send: tokio::sync::Semaphore,
     check: tokio::sync::Semaphore,
     /// How long a call waits for its slot.
     wait: Duration,
+    /// How long it may take: sending, checking.
     limit: Duration,
-    /// The release, read once: the library of a running server does not change.
-    release: tokio::sync::OnceCell<Answer>,
+    check_limit: Duration,
+    /// The release: kept for good once it answered (the library of a running server does not change), a
+    /// failure for a minute.
+    release: tokio::sync::Mutex<Option<(std::time::Instant, Answer)>>,
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -182,41 +284,85 @@ impl Worker {
             .ok_or(format!(
                 "the flag eric needs {HERSTELLER_ID}: FIX your own number (five digits), docs/self-hosting.md"
             ))?;
-        let program = match get(WORKER) {
-            Some(w) => PathBuf::from(w),
-            None => std::env::current_exe()
-                .map_err(|e| e.to_string())?
-                .with_file_name("decuma-eric-worker"),
+        let endpoint = match get(WORKER) {
+            Some(w) => match w.strip_prefix("unix:") {
+                Some(s) => Endpoint::Socket(s.into()),
+                None => Endpoint::Program(w.into()),
+            },
+            None => Endpoint::Program(
+                std::env::current_exe()
+                    .map_err(|e| e.to_string())?
+                    .with_file_name("decuma-eric-worker"),
+            ),
         };
-        if !program.is_absolute() || !program.is_file() {
+        let (Endpoint::Program(p) | Endpoint::Socket(p)) = &endpoint;
+        let there = match endpoint {
+            Endpoint::Program(_) => p.is_file(),
+            Endpoint::Socket(_) => p.exists(),
+        };
+        if !p.is_absolute() || !there {
             return Err(format!(
-                "the ERiC worker is not at {}: FIX set {WORKER} to its absolute path",
-                program.display()
+                "the ERiC worker is not at {}: FIX set {WORKER} to its absolute path, or to unix: and the path of its socket",
+                p.display()
             ));
         }
+        let mode = Mode::from_switch(get(MODE).as_deref())?;
+        let journal = match get(JOURNAL) {
+            Some(j) if j.starts_with('/') => Some(
+                Journal::open(j.clone().into())
+                    .map_err(|e| format!("{JOURNAL}: {j} is not a directory of this user: {e}"))?,
+            ),
+            Some(_) => return Err(format!("{JOURNAL} is not an absolute path")),
+            None if mode == Mode::Live => {
+                return Err(format!(
+                    "{MODE}=live needs {JOURNAL}: FIX a directory on durable storage that is not restored with the database, docs/self-hosting.md"
+                ));
+            }
+            None => None,
+        };
         if !decuma_eric_worker::not_dumpable() {
             return Err("the process memory cannot be protected (PR_SET_DUMPABLE)".into());
         }
         sweep();
         Ok(Self {
-            program,
+            endpoint,
             home,
             id,
-            mode: Mode::from_switch(get(MODE).as_deref())?,
+            mode,
             notice: get(NOTICE_URL),
+            journal,
             send: tokio::sync::Semaphore::new(2),
             check: tokio::sync::Semaphore::new(2),
-            wait: Duration::from_secs(15),
-            limit: Duration::from_secs(150),
-            release: tokio::sync::OnceCell::new(),
+            wait: Duration::from_secs(5),
+            limit: Duration::from_secs(SECONDS + 10),
+            check_limit: Duration::from_secs(30),
+            release: tokio::sync::Mutex::new(None),
         })
     }
 
+    async fn over_socket(&self, path: &std::path::Path, request: &str) -> Result<Answer, (bool, &'static str)> {
+        let mut s = tokio::net::UnixStream::connect(path)
+            .await
+            .map_err(|_| (false, "the ERiC worker does not answer on its socket"))?;
+        // An incomplete request is not readable for the worker: nothing left.
+        if s.write_all(request.as_bytes()).await.is_err() || s.shutdown().await.is_err() {
+            return Err((false, "the ERiC worker ended before it read the request"));
+        }
+        let mut out = String::new();
+        match s.take(64 << 20).read_to_string(&mut out).await {
+            Ok(_) => serde_json::from_str(&out).map_err(|_| (true, "the answer of the ERiC worker is not readable")),
+            Err(_) => Err((true, "the ERiC worker broke off")),
+        }
+    }
+
     async fn run(&self, request: &str, dir: &std::path::Path) -> Result<Answer, (bool, &'static str)> {
-        let mut child = tokio::process::Command::new(&self.program)
+        let program = match &self.endpoint {
+            Endpoint::Socket(path) => return self.over_socket(path, request).await,
+            Endpoint::Program(p) => p,
+        };
+        let mut child = tokio::process::Command::new(program)
             .env_clear()
             .env(HOME, &self.home)
-            .env(HERSTELLER_ID, &self.id)
             .env(MODE, self.mode.as_str())
             .current_dir(dir)
             .stdin(Stdio::piped())
@@ -254,17 +400,24 @@ impl Eric for Worker {
     fn notice_url(&self) -> Option<String> {
         self.notice.clone()
     }
+    fn journal(&self) -> Option<Journal> {
+        self.journal.clone()
+    }
     fn call(&self, r: Request) -> BoxFuture<'_, Answer> {
         Box::pin(async move {
             if matches!(r, Request::Version) {
-                let read = || async {
-                    let a = self.once(Request::Version).await;
-                    if a.outcome == Outcome::Version { Ok(a) } else { Err(a) }
+                // One asks; whoever comes meanwhile is told so instead of waiting with a connection.
+                let Ok(mut known) = self.release.try_lock() else {
+                    return Answer::with(Outcome::Setup, "worker", "the release is being read; try again");
                 };
-                return match self.release.get_or_try_init(read).await {
-                    Ok(a) => a.clone(),
-                    Err(a) => a,
-                };
+                if let Some((at, a)) = known.as_ref()
+                    && (a.outcome == Outcome::Version || at.elapsed() < Duration::from_secs(60))
+                {
+                    return a.clone();
+                }
+                let a = self.once(Request::Version).await;
+                *known = Some((std::time::Instant::now(), a.clone()));
+                return a;
             }
             self.once(r).await
         })
@@ -280,14 +433,23 @@ impl Worker {
             let Ok(Ok(_slot)) = tokio::time::timeout(self.wait, slots.acquire()).await else {
                 return setup("the installation is busy; try again in a minute");
             };
-            let Ok(request) = serde_json::to_string(&r) else {
+            let limit = match r {
+                Request::Send { .. } => self.limit,
+                Request::Version => self.check_limit / 3,
+                _ => self.check_limit,
+            };
+            let call = Call {
+                hersteller_id: self.id.clone(),
+                request: r,
+            };
+            let Ok(request) = serde_json::to_string(&call) else {
                 return setup("request");
             };
-            drop(r);
+            drop(call);
             let Some(dir) = PrivateDir::new() else {
                 return setup("no private directory for the ERiC worker");
             };
-            let done = tokio::time::timeout(self.limit, self.run(&request, &dir.0)).await;
+            let done = tokio::time::timeout(limit, self.run(&request, &dir.0)).await;
             match done {
                 Ok(Ok(a)) => a,
                 Ok(Err((false, t))) => setup(t),
@@ -351,6 +513,16 @@ impl Drop for PrivateDir {
     }
 }
 
+impl Fake {
+    /// The directory of its journal.
+    pub fn journal_dir(&self) -> PathBuf {
+        self.journal
+            .get_or_init(|| PrivateDir::new().expect("a directory"))
+            .0
+            .clone()
+    }
+}
+
 /// A request the fake saw, without the secrets of `send`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Seen {
@@ -369,8 +541,13 @@ pub struct Fake {
     /// Answers to `validate`.
     pub verdicts: Mutex<Vec<Answer>>,
     pub seen: Mutex<Vec<Seen>>,
+    /// Answers to `certificate`.
+    pub certificates: Mutex<Vec<Answer>>,
     /// How long a `send` takes.
     pub delay: Mutex<Duration>,
+    /// The release it says it has.
+    pub release: Mutex<Option<&'static str>>,
+    journal: std::sync::OnceLock<PrivateDir>,
 }
 
 impl Eric for Fake {
@@ -384,6 +561,9 @@ impl Eric for Fake {
     fn notice_url(&self) -> Option<String> {
         Some("https://example.com/notice".into())
     }
+    fn journal(&self) -> Option<Journal> {
+        Journal::open(self.journal_dir()).ok()
+    }
     fn call(&self, r: Request) -> BoxFuture<'_, Answer> {
         Box::pin(async move {
             let next = |q: &Mutex<Vec<Answer>>| {
@@ -395,10 +575,15 @@ impl Eric for Fake {
                 Request::Version => {
                     saw(Seen::Version);
                     Answer {
-                        version: Some("45.0.0.0".into()),
+                        version: Some(self.release.lock().expect("fake lock").unwrap_or("45.0.0.0").into()),
                         ..Answer::of(Outcome::Version)
                     }
                 }
+                Request::Certificate { .. } => next(&self.certificates).unwrap_or(Answer {
+                    // 2099-12-31
+                    valid_until: Some(4_102_358_400),
+                    ..Answer::of(Outcome::Valid)
+                }),
                 Request::Validate { datenart, xml } => {
                     if let Err(e) = decuma_eric_worker::plain(&xml) {
                         return Answer::with(Outcome::Setup, "setup", e);
@@ -444,23 +629,28 @@ mod tests {
         let p = dir.0.join(name);
         std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let w = Worker {
-            program: p,
+        (worker(Endpoint::Program(p)), dir)
+    }
+    fn worker(endpoint: Endpoint) -> Worker {
+        Worker {
+            endpoint,
             home: "/nowhere".into(),
             id: "12345".into(),
             mode: Mode::Test,
             notice: None,
+            journal: None,
             send: tokio::sync::Semaphore::new(2),
             check: tokio::sync::Semaphore::new(2),
             wait: Duration::from_millis(200),
             limit: Duration::from_millis(1500),
-            release: tokio::sync::OnceCell::new(),
-        };
-        (w, dir)
+            check_limit: Duration::from_millis(1500),
+            release: tokio::sync::Mutex::new(None),
+        }
     }
     fn send() -> Request {
         Request::Send {
             mode: Mode::Test,
+            not_after: u64::MAX,
             datenart: "UStVA_2026".into(),
             xml: "<x/>".into(),
             certificate: "c".into(),
@@ -487,8 +677,13 @@ mod tests {
             assert_eq!(w.call(v).await.outcome, Outcome::Setup, "{name}");
         }
         let (mut gone, _dir) = script("gone", "true");
-        gone.program = "/nowhere/worker".into();
-        assert_eq!(gone.call(send()).await.outcome, Outcome::Setup);
+        for nowhere in [
+            Endpoint::Program("/nowhere/worker".into()),
+            Endpoint::Socket("/nowhere/worker".into()),
+        ] {
+            gone.endpoint = nowhere;
+            assert_eq!(gone.call(send()).await.outcome, Outcome::Setup);
+        }
     }
 
     /// Nothing secret in arguments or environment, and the private directory is gone afterwards.
@@ -505,13 +700,67 @@ mod tests {
         );
         assert_eq!(w.call(send()).await.outcome, Outcome::Valid);
         let t = std::fs::read_to_string(&seen).unwrap();
-        assert!(!t.contains("geheim") && !t.contains("PATH=/home"), "{t}");
+        assert!(
+            !t.contains("geheim") && !t.contains("PATH=/home") && !t.contains("12345"),
+            "{t}"
+        );
         assert!(t.contains("\n700\n"), "{t}");
         let dir = t
             .lines()
             .find(|l| l.contains("/decuma-eric-") && l.starts_with('/'))
             .unwrap();
         assert!(!std::path::Path::new(dir).exists(), "{dir}");
+    }
+
+    /// A socket that starts one worker per connection (a service unit of another user): the same
+    /// request and answer; a worker that breaks off or never answers is unknown when it could have sent.
+    #[tokio::test]
+    async fn a_worker_behind_a_socket() {
+        for (body, outcome) in [
+            ("cat >/dev/null; echo '{\"outcome\":\"rejected\"}'", Outcome::Rejected),
+            ("cat >/dev/null; kill -KILL $$", Outcome::Unknown),
+            ("cat >/dev/null; exec sleep 5", Outcome::Unknown),
+        ] {
+            let dir = PrivateDir::new().unwrap();
+            let path = dir.0.join("worker.sock");
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            let unit = std::thread::spawn(move || {
+                let (s, _) = listener.accept().unwrap();
+                let (i, o): (std::os::fd::OwnedFd, std::os::fd::OwnedFd) = (s.try_clone().unwrap().into(), s.into());
+                let mut c = std::process::Command::new("/bin/sh")
+                    .args(["-c", body])
+                    .stdin(i)
+                    .stdout(o)
+                    .spawn()
+                    .unwrap();
+                let _ = c.wait();
+            });
+            let w = worker(Endpoint::Socket(path));
+            assert_eq!(w.call(send()).await.outcome, outcome, "{body}");
+            unit.join().unwrap();
+        }
+    }
+
+    /// A library that does not answer is asked once a minute, and who comes meanwhile does not wait.
+    #[tokio::test]
+    async fn a_release_that_does_not_come_is_not_waited_for() {
+        let count = PrivateDir::new().unwrap();
+        let n = count.0.join("n");
+        let (w, _dir) = script(
+            "dead",
+            &format!("cat >/dev/null; echo x >> {}; exec sleep 20", n.display()),
+        );
+        let ask = || w.call(Request::Version);
+        let from = std::time::Instant::now();
+        let (a, b) = tokio::join!(ask(), async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let a = ask().await;
+            (a, from.elapsed())
+        });
+        assert!(a.outcome == Outcome::Setup && b.0.outcome == Outcome::Setup);
+        assert!(b.1 < Duration::from_millis(400), "{:?}", b.1);
+        assert_eq!(ask().await.outcome, Outcome::Setup);
+        assert_eq!(std::fs::read_to_string(&n).unwrap().lines().count(), 1);
     }
 
     /// No directory is left after a crash, a timeout, or a call that is dropped half way.
@@ -582,13 +831,24 @@ mod tests {
             Worker::from_vars(move |k| m.get(k).cloned())
         };
         assert_eq!(vars(&[]).ok().map(|w| w.mode), Some(Mode::Test), "test is the default");
-        assert_eq!(vars(&[(MODE, "live")]).ok().map(|w| w.mode), Some(Mode::Live));
+        let journal = PrivateDir::new().unwrap();
+        let j = journal.0.display().to_string();
+        let live = vars(&[(MODE, "live"), (JOURNAL, &j)]).unwrap();
+        assert!(live.mode == Mode::Live && live.journal().is_some());
+        assert!(vars(&[(MODE, "live")]).is_err(), "live needs the journal");
+        assert!(matches!(
+            vars(&[(WORKER, &format!("unix:{j}"))]).unwrap().endpoint,
+            Endpoint::Socket(_)
+        ));
         for bad in [
             (HOME, "eric"),
             (HOME, ""),
             (HERSTELLER_ID, ""),
             (HERSTELLER_ID, "00000"),
             (WORKER, "worker"),
+            (WORKER, "unix:worker"),
+            (WORKER, "unix:/nowhere"),
+            (JOURNAL, "journal"),
             (MODE, "ja"),
         ] {
             assert!(vars(&[bad]).is_err(), "{bad:?}");

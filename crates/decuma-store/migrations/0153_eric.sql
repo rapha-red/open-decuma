@@ -8,6 +8,8 @@ create table elster_certificate (
   id uuid not null unique,
   fingerprint bytea not null check (length(fingerprint) = 32),
   notice_url text not null,
+  -- The end of its validity, read by the official library when it was stored.
+  valid_until timestamptz not null,
   actor jsonb not null,
   stored_at timestamptz not null
 );
@@ -19,6 +21,9 @@ create table eric_attempt (
   id uuid primary key,
   meldung text not null,
   meldungsart text not null,
+  -- The period, so that a Meldung of another period (a changed Voranmeldungszeitraum) sees it too.
+  von date not null,
+  bis date not null check (bis >= von),
   version int not null check (version >= 1),
   freigabe_id uuid not null references meldung_freigabe,
   hash bytea not null check (length(hash) = 32),

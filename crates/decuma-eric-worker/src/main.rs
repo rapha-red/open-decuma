@@ -5,7 +5,7 @@ mod library;
 
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 fn main() {
-    use decuma_eric_worker::{Answer, MAX_REQUEST, Outcome, Request};
+    use decuma_eric_worker::{Answer, Call, MAX_REQUEST, Outcome};
     use std::io::{Read, Write};
 
     // A panic message could quote a request.
@@ -13,19 +13,19 @@ fn main() {
     if !library::confine() {
         std::process::exit(3);
     }
-    let own_directory = library::empty_directory();
+    let Some(log) = library::LogDirectory::open() else {
+        std::process::exit(3);
+    };
     let mut text = String::new();
     let read = std::io::stdin().take(MAX_REQUEST + 1).read_to_string(&mut text);
     let answer = match read {
-        Ok(n) if n as u64 <= MAX_REQUEST => match serde_json::from_str::<Request>(&text) {
-            Ok(r) => library::run(r),
+        Ok(n) if n as u64 <= MAX_REQUEST => match serde_json::from_str::<Call>(&text) {
+            Ok(c) => library::run(c, &log),
             Err(_) => Answer::with(Outcome::Setup, "request", "the request is not readable"),
         },
         _ => Answer::with(Outcome::Setup, "request", "the request is too large or no text"),
     };
-    if own_directory {
-        library::clear_directory();
-    }
+    drop(log);
     let out = serde_json::to_string(&answer).unwrap_or_default();
     let written = std::io::stdout().write_all(out.as_bytes()).is_ok();
     std::process::exit(if written { 0 } else { 4 });

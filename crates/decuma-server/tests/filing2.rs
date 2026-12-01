@@ -482,9 +482,9 @@ async fn zm_on_the_way_eric() {
         assert_eq!(i.zm_freigeben(&t, &m, z).await.0, 200);
         if settled {
             sqlx::query(
-                "with a as (insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode,
+                "with a as (insert into eric_attempt (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode,
                    dataset_sha256, certificate_id, actor, started_at, attempt_no)
-                 select f.mandant_id, f.id, f.meldung, 'zusammenfassende_meldung', f.version, f.id, f.hash, 'live', f.hash, f.id,
+                 select f.mandant_id, f.id, f.meldung, 'zusammenfassende_meldung', '2026-10-01', '2026-12-31', f.version, f.id, f.hash, 'live', f.hash, f.id,
                    f.actor, now(), 1 from meldung_freigabe f where f.mandant_id = $1 returning mandant_id, id)
                  insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
                  select mandant_id, id, 'accepted', 'et-frueher', '{}', now() from a",

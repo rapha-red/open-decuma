@@ -11,6 +11,9 @@ pub const MODE: &str = "DECUMA_ERIC_MODE";
 pub const PLACEHOLDER: &str = "00000";
 /// Accepted by the ELSTER server and deleted on arrival (research, test environment).
 pub const TESTMERKER: &str = "700000004";
+/// The end of a worker, whoever stops waiting for it: it ends itself, also inside a wrapper or a
+/// container the server cannot kill. The server waits a little longer ([`Request::Send`], not_after).
+pub const SECONDS: u64 = 140;
 /// The largest request the worker reads.
 pub const MAX_REQUEST: u64 = 16 << 20;
 
@@ -38,6 +41,15 @@ impl Mode {
     }
 }
 
+/// What stands on standard input. The sender's number comes with the request: in an environment
+/// another process of the same user could read it for a moment.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Call {
+    pub hersteller_id: String,
+    pub request: Request,
+}
+
 /// No `Debug`: it carries the certificate and the PIN.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -47,8 +59,16 @@ pub enum Request {
         datenart: String,
         xml: String,
     },
+    /// Opens the certificate and reads until when it is valid; no network.
+    Certificate {
+        /// PKCS#12, base64.
+        certificate: String,
+        pin: String,
+    },
     Send {
         mode: Mode,
+        /// Unix seconds: a worker that starts later (a wrapper that queued it) sends nothing.
+        not_after: u64,
         datenart: String,
         xml: String,
         /// PKCS#12, base64.
@@ -69,7 +89,7 @@ pub struct Finding {
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Version,
-    /// The plausibility check found no error.
+    /// The plausibility check found no error; the certificate opens with this PIN.
     Valid,
     /// The plausibility check found errors.
     Invalid,
@@ -88,6 +108,9 @@ pub struct Answer {
     pub outcome: Outcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// Of a certificate: the last moment it is valid, Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<i64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<Finding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,6 +127,7 @@ impl Answer {
         Answer {
             outcome,
             version: None,
+            valid_until: None,
             findings: vec![],
             transferticket: None,
             server_answer: None,
@@ -164,22 +188,54 @@ pub fn with_id(xml: &str, id: &str) -> String {
     })
 }
 
-/// Takes the sender's number out of its two fields again; a figure that happens to be equal stays.
-pub fn without_id(xml: &str, id: &str) -> String {
-    let mut out = xml.to_string();
-    for t in ["HerstellerID", "Kz09"] {
-        // `>id</`, between an opening and a closing tag of that local name, with any prefix.
-        let mut from = 0;
-        while let Some(i) = out[from..].find(&format!("{t}>{id}</")).map(|i| i + from) {
-            let at = i + t.len() + 1;
-            let closing = out[at + id.len() + 2..].split('>').next().unwrap_or_default();
-            if closing.rsplit(':').next() == Some(t) {
-                out.replace_range(at..at + id.len(), PLACEHOLDER);
-            }
-            from = at;
-        }
+/// A text of the library (a finding, an error, the server's answer) without the sender's number,
+/// wherever it stands on its own, also where a figure is equal; what is sent is never touched by this.
+pub fn masked(text: &str, id: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(id) {
+        let alone = !rest[..i]
+            .chars()
+            .next_back()
+            .or(out.chars().next_back())
+            .is_some_and(char::is_alphanumeric)
+            && !rest[i + id.len()..].chars().next().is_some_and(char::is_alphanumeric);
+        out += &rest[..i];
+        out += if alone { PLACEHOLDER } else { id };
+        rest = &rest[i + id.len()..];
     }
-    out
+    out + rest
+}
+
+/// A certificate's time (`YYMMDDhhmmssZ` or `YYYYMMDDhhmmssZ`, UTC) as Unix seconds.
+fn unix(t: &str) -> Option<i64> {
+    let d = t.trim().strip_suffix('Z')?;
+    if !d.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    // RFC 5280 4.1.2.5.1: two digits from 50 on are the last century.
+    let d = match d.len() {
+        12 => format!("{}{d}", if d < "50" { "20" } else { "19" }),
+        14 => d.to_string(),
+        _ => return None,
+    };
+    let n = |a: usize, b: usize| d[a..b].parse::<i64>().ok();
+    let (y, m, day) = (n(0, 4)?, n(4, 6)?, n(6, 8)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // Days from the civil date (Howard Hinnant, days_from_civil).
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400));
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + (153 * m + 2) / 5 + day - 1 - 719_468;
+    Some(days * 86_400 + n(8, 10)? * 3600 + n(10, 12)? * 60 + n(12, 14)?)
+}
+
+/// The earliest end of the certificates of a file (signing, encryption).
+pub fn valid_until(properties: &str) -> Option<i64> {
+    let ends = texts(properties, "GueltigBis");
+    let read: Vec<i64> = ends.iter().filter_map(|t| unix(t)).collect();
+    (read.len() == ends.len()).then(|| read.into_iter().min()).flatten()
 }
 
 /// No other process of this user reads the memory or the environment of this one, and it writes no
@@ -270,11 +326,13 @@ pub fn findings(xml: &str) -> Vec<Finding> {
 pub const RC_OK: i32 = 0;
 pub const RC_PLAUSIBILITY: i32 = 610001002;
 /// Return codes of a transmission that prove it did not leave: wrong PIN, unreadable or unusable
-/// signing key, no connection to the proxy or the server. Closed; a code not listed may have left.
-/// Not listed: errors of the encryption key (610201114, 610201222), which the answer needs too.
+/// signing key, no connection to the proxy. Closed; a code not listed may have left.
+/// Not listed: errors of the encryption key (610201114, 610201222), which the answer needs too, and
+/// "no connection to the servers" (610101278), which does not say that no earlier connection of the
+/// same call delivered.
 const NOT_SENT: &[i32] = &[
-    610201106, 610201107, 610201111, 610201112, 610201113, 610201203, 610201205, 610201221, 610101276, 610101278,
-    610101280, 610101284,
+    610201106, 610201107, 610201111, 610201112, 610201113, 610201203, 610201205, 610201221, 610101276, 610101280,
+    610101284,
 ];
 /// The server answered with an error in the transfer header or the header of the one data block.
 const REFUSED: &[i32] = &[610101210, 610101292];
@@ -369,16 +427,42 @@ mod tests {
         let x = with_id(&xml(""), "12345");
         assert!(x.contains("<HerstellerID>12345</HerstellerID>") && x.contains("<Kz09>12345</Kz09>"));
         assert!(x.contains("<Name>00000</Name>"));
-        let back = without_id(
-            "<e:HerstellerID>12345</e:HerstellerID><Kz09>12345</Kz09><Kz81>12345</Kz81>",
-            "12345",
-        );
-        assert_eq!(
-            back,
-            "<e:HerstellerID>00000</e:HerstellerID><Kz09>00000</Kz09><Kz81>12345</Kz81>"
-        );
         assert!(!id_ok("00000") && !id_ok("1234a") && id_ok("12345"));
         assert!(datenart_ok("UStVA_2026") && !datenart_ok("../x") && !datenart_ok(""));
+    }
+
+    /// Masked where it stands alone, kept inside a longer number or name (a ticket, an amount).
+    #[test]
+    fn a_text_never_shows_the_senders_number() {
+        assert_eq!(
+            masked("Hersteller-ID 12345 (12345), 12345, el12345x 912345 12345.00", "12345"),
+            "Hersteller-ID 00000 (00000), 00000, el12345x 912345 00000.00"
+        );
+        assert_eq!(masked("1234512345 12345", "12345"), "1234512345 00000");
+    }
+
+    /// The end of a certificate file is the earlier of its two; one that cannot be read is none.
+    #[test]
+    fn until_when_a_certificate_is_valid() {
+        let x = |s: &str, v: &str| {
+            format!(
+                "<E><Signaturzertifikateigenschaften><GueltigBis>{s}</GueltigBis></Signaturzertifikateigenschaften><V><GueltigBis>{v}</GueltigBis></V></E>"
+            )
+        };
+        assert_eq!(valid_until(&x("261231235959Z", "260101000000Z")), Some(1_767_225_600));
+        assert_eq!(
+            valid_until(&x("20261231235959Z", "20261231235959Z")),
+            Some(1_798_761_599)
+        );
+        assert_eq!(
+            valid_until(&x("240229000000Z", "240229000000Z")),
+            Some(1_709_164_800),
+            "a leap day"
+        );
+        for bad in ["", "261331000000Z", "2612312359", "2612312359xxZ"] {
+            assert_eq!(valid_until(&x(bad, "261231235959Z")), None, "{bad}");
+        }
+        assert_eq!(valid_until("<E/>"), None);
     }
 
     /// Only a Transferticket is acceptance; only the closed list is a refusal; the rest is unknown.
@@ -407,14 +491,9 @@ mod tests {
             Outcome::Unknown,
             "no readable server answer"
         );
-        assert_eq!(
-            classify(610101278, "t", "", "").outcome,
-            Outcome::Rejected,
-            "no connection"
-        );
         assert_eq!(classify(610201106, "t", "", "").outcome, Outcome::Rejected, "PIN");
         for rc in [
-            610101271, 610101279, 610101283, 610101200, 610001001, 610201125, 610201114, 610201222, 1,
+            610101271, 610101278, 610101279, 610101283, 610101200, 610001001, 610201125, 610201114, 610201222, 1,
         ] {
             assert_eq!(classify(rc, "t", "", "").outcome, Outcome::Unknown, "{rc}");
         }

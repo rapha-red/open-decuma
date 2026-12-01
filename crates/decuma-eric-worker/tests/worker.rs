@@ -1,0 +1,196 @@
+//! The worker process on a stand-in for the official library, compiled here: where it writes, what
+//! it refuses before anything leaves, that it dies with its parent. Nothing of the real library.
+#![cfg(all(target_os = "linux", target_pointer_width = "64"))]
+
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use decuma_eric_worker::{Answer, Call, Mode, Outcome, Request};
+
+const STUB: &str = r#"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+typedef struct { char t[4096]; } B;
+static void set(void *b, const char *t) { snprintf(((B *)b)->t, 4096, "%s", t); }
+int EricInitialisiere(const char *p, const char *log) {
+  char f[4096]; snprintf(f, 4096, "%s/eric.log", log); FILE *o = fopen(f, "w"); if (!o) return 9; fputs(log, o); fclose(o);
+  o = fopen(getenv("STUB_LOG"), "w"); fputs(log, o); fclose(o); return 0; }
+int EricBeende(void) { return 0; }
+void *EricRueckgabepufferErzeugen(void) { return calloc(1, sizeof(B)); }
+const char *EricRueckgabepufferInhalt(void *b) { return ((B *)b)->t; }
+int EricRueckgabepufferFreigeben(void *b) { free(b); return 0; }
+int EricVersion(void *b) { set(b, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0</Produktversion></Bibliothek></V>"); return 0; }
+int EricHoleFehlerText(int rc, void *b) { set(b, "PIN falsch (Hersteller 12345)"); return 0; }
+int EricZertifikatOeffnenAusBytes(unsigned *h, const unsigned char *c, unsigned n, const char *pin) {
+  *h = 7; return strcmp(pin, "richtig") ? 610201106 : 0; }
+int EricCloseHandleToCertificate(unsigned h) { return 0; }
+int EricHoleZertifikatEigenschaften(unsigned h, const char *pin, void *b) {
+  char t[200]; snprintf(t, 200, "<E><S><GueltigBis>%s</GueltigBis></S></E>", getenv("STUB_END")); set(b, t); return 0; }
+int EricBearbeiteVorgang(const char *xml, const char *d, unsigned flags, const void *p, const void *s, void *a, void *b) {
+  if (!(flags & 4)) return 0;
+  FILE *o = fopen(getenv("STUB_SENT"), "w"); fputs("sent", o); fclose(o);
+  if (getenv("STUB_SLEEP")) sleep(30);
+  set(b, "<Elster><HerstellerID>12345</HerstellerID><TransferTicket>et-stub</TransferTicket></Elster>"); return 0; }
+"#;
+
+struct Stub {
+    dir: PathBuf,
+}
+
+impl Drop for Stub {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Stub {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("decuma-eric-stub-{name}-{}", std::process::id()));
+        for d in ["home/lib", "tmp", "cwd"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        std::fs::set_permissions(dir.join("cwd"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("stub.c"), STUB).unwrap();
+        let cc = Command::new("cc")
+            .args(["-shared", "-fPIC", "-w", "-o"])
+            .arg(dir.join("home/lib/libericapi.so"))
+            .arg(dir.join("stub.c"))
+            .status()
+            .unwrap();
+        assert!(cc.success());
+        Stub { dir }
+    }
+    /// The worker as a wrapper of another user would start it: the working directory is not its own.
+    fn command(&self, program: &str, args: &[&str]) -> Command {
+        let mut c = Command::new(program);
+        c.args(args)
+            .env_clear()
+            .env("DECUMA_ERIC_HOME", self.dir.join("home"))
+            .env("TMPDIR", self.dir.join("tmp"))
+            .env("STUB_LOG", self.dir.join("log"))
+            .env("STUB_SENT", self.dir.join("sent"))
+            .env("STUB_END", "991231235959Z")
+            .current_dir(self.dir.join("cwd"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        c
+    }
+    fn ask(&self, r: Request, end: &str) -> (Answer, String) {
+        let mut child = self.command(WORKER, &[]).env("STUB_END", end).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(&call(r)).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        let text = String::from_utf8(out.stdout).unwrap();
+        (serde_json::from_str(&text).unwrap(), text)
+    }
+    fn sent(&self) -> bool {
+        self.dir.join("sent").exists()
+    }
+}
+
+const WORKER: &str = env!("CARGO_BIN_EXE_decuma-eric-worker");
+const VALID: &str = "20491231235959Z";
+
+fn call(request: Request) -> Vec<u8> {
+    serde_json::to_vec(&Call {
+        hersteller_id: "12345".into(),
+        request,
+    })
+    .unwrap()
+}
+
+fn send(pin: &str, not_after: u64) -> Request {
+    Request::Send {
+        mode: Mode::Test,
+        not_after,
+        datenart: "UStVA_2026".into(),
+        xml: "<Elster><TransferHeader><Testmerker>700000004</Testmerker></TransferHeader></Elster>".into(),
+        certificate: "AAAA".into(),
+        pin: pin.into(),
+    }
+}
+
+/// Under another user the server's directory is not ours: the log goes to a new private one, which is
+/// gone afterwards; the sender's number is in no answer.
+#[test]
+fn the_log_goes_to_a_directory_of_its_own() {
+    let s = Stub::new("log");
+    let (a, _) = s.ask(Request::Version, VALID);
+    assert_eq!((a.outcome, a.version.as_deref()), (Outcome::Version, Some("45.2.6.0")));
+    let log = std::fs::read_to_string(s.dir.join("log")).unwrap();
+    assert!(log.starts_with(s.dir.join("tmp").to_str().unwrap()), "{log}");
+    assert!(!Path::new(&log).exists(), "left behind");
+    assert_eq!(std::fs::read_dir(s.dir.join("cwd")).unwrap().count(), 0);
+    let (a, text) = s.ask(send("richtig", u64::MAX), VALID);
+    assert_eq!(
+        (a.outcome, a.transferticket.as_deref()),
+        (Outcome::Accepted, Some("et-stub"))
+    );
+    assert!(!text.contains("12345"), "{text}");
+}
+
+/// Expired, a wrong PIN, started too late: refused, and nothing was sent.
+#[test]
+fn nothing_leaves_with_an_expired_certificate_or_too_late() {
+    let s = Stub::new("refused");
+    for (r, end, code) in [
+        (send("richtig", u64::MAX), "200101000000Z", "expired"),
+        (send("richtig", 1), VALID, "late"),
+        (send("richtig", u64::MAX), "nonsense", "validity"),
+        (send("falsch", u64::MAX), VALID, "610201106"),
+    ] {
+        let (a, text) = s.ask(r, end);
+        assert_eq!(
+            (a.outcome, a.findings[0].code.as_str()),
+            (Outcome::Rejected, code),
+            "{text}"
+        );
+        assert!(!s.sent(), "{code}: sent");
+        assert!(!text.contains("12345"), "{text}");
+    }
+    let open = |pin: &str| Request::Certificate {
+        certificate: "AAAA".into(),
+        pin: pin.into(),
+    };
+    let (a, _) = s.ask(open("richtig"), "20260101000000Z");
+    assert_eq!((a.outcome, a.valid_until), (Outcome::Valid, Some(1_767_225_600)));
+    assert_eq!(s.ask(open("falsch"), VALID).0.outcome, Outcome::Invalid);
+    assert!(!s.sent());
+}
+
+/// A killed parent takes the worker with it in the middle of a transmission, and it gains no rights.
+#[test]
+fn the_worker_dies_with_its_parent() {
+    let s = Stub::new("parent");
+    // `; true` keeps the shell as the parent.
+    let mut sh = s
+        .command("/bin/sh", &["-c", &format!("{WORKER}; true")])
+        .env("STUB_SLEEP", "1")
+        .spawn()
+        .unwrap();
+    sh.stdin
+        .take()
+        .unwrap()
+        .write_all(&call(send("richtig", u64::MAX)))
+        .unwrap();
+    let until = |ok: &dyn Fn() -> bool| {
+        let t = Instant::now();
+        while !ok() {
+            assert!(t.elapsed() < Duration::from_secs(10), "timed out");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    until(&|| s.sent());
+    let children = std::fs::read_to_string(format!("/proc/{0}/task/{0}/children", sh.id())).unwrap();
+    let pid: u32 = children.split_whitespace().next().unwrap().parse().unwrap();
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
+    assert!(status.contains("NoNewPrivs:\t1"), "{status}");
+    sh.kill().unwrap();
+    sh.wait().unwrap();
+    until(&|| !Path::new(&format!("/proc/{pid}/status")).exists());
+}

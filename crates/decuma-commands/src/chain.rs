@@ -12,10 +12,20 @@ pub const FORMAT_VERSION: u32 = 1;
 
 /// Serialises writing Commands of one Mandant or Account until the transaction ends.
 pub(crate) async fn lock(db: &mut PgConnection, target: Target) -> Result<(), Error> {
-    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("{}:{}", target.scope_name(), target.id()))
-        .execute(db)
-        .await?;
+    // Evaluated in this order; the bound is for this lock only.
+    sqlx::query(
+        "select set_config('lock_timeout', $2, true), pg_advisory_xact_lock(hashtextextended($1, 0)),
+                set_config('lock_timeout', '0', true)",
+    )
+    .bind(format!("{}:{}", target.scope_name(), target.id()))
+    .bind(crate::turn::WAIT.as_millis().to_string())
+    .execute(db)
+    .await
+    .map_err(|e| match &e {
+        // lock_not_available: another process holds it for longer than a Command waits.
+        sqlx::Error::Database(d) if d.code().as_deref() == Some("55P03") => crate::turn::busy(),
+        _ => Error::from(e),
+    })?;
     Ok(())
 }
 

@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use base64::Engine;
 use chrono::{DateTime, NaiveDate, Utc};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, RunBy, chain::Leer, tresor};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, RunBy, Sprache, chain::Leer, tresor};
 use decuma_core::{MandantId, Uuid};
-use decuma_ports::eric::{Certificate, DataSet, Installed, MIN_RELEASE, Mode, Outcome, Request};
+use decuma_ports::eric::{Certificate, DataSet, Installed, Journal, MIN_RELEASE, Mode, Outcome, Request};
 use decuma_ports::{Auftrag, Sendung, Uebermittlungsweg};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
@@ -71,6 +71,8 @@ pub struct CertificateInfo {
     /// The first 16 hex digits of the SHA-256 of the file, to recognise it.
     pub fingerprint: String,
     pub stored_at: DateTime<Utc>,
+    /// The end of its validity; after it nothing is transmitted with it.
+    pub valid_until: DateTime<Utc>,
     /// The last transmission it was used for.
     pub last_used_at: Option<DateTime<Utc>>,
     pub uses: i64,
@@ -94,12 +96,61 @@ fn account(ctx: &Ctx) -> Result<decuma_core::AccountId, Error> {
     }
 }
 
-async fn certificate(ctx: &mut Ctx) -> Result<Option<(Uuid, Vec<u8>, DateTime<Utc>)>, Error> {
+#[derive(sqlx::FromRow)]
+struct Stored {
+    id: Uuid,
+    fingerprint: Vec<u8>,
+    stored_at: DateTime<Utc>,
+    valid_until: DateTime<Utc>,
+}
+
+async fn certificate(ctx: &mut Ctx) -> Result<Option<Stored>, Error> {
     Ok(
-        sqlx::query_as("select id, fingerprint, stored_at from elster_certificate")
+        sqlx::query_as("select id, fingerprint, stored_at, valid_until from elster_certificate")
             .fetch_optional(ctx.db())
             .await?,
     )
+}
+
+/// The server refuses an expired certificate only when it arrives; asked before a Freigabe is.
+fn expired(end: DateTime<Utc>, now: DateTime<Utc>) -> Option<Error> {
+    (end <= now).then(|| {
+        conflict(
+            format!("the ELSTER certificate has expired ({})", end.date_naive()),
+            format!(
+                "Das ELSTER-Zertifikat ist abgelaufen ({}).",
+                Sprache::De.tag(end.date_naive())
+            ),
+            "Get a new one in Mein ELSTER and store it in Konto > ELSTER.",
+            "In Mein ELSTER ein neues Zertifikat holen und unter Konto > ELSTER hinterlegen",
+        )
+    })
+}
+
+/// Why this Mandant cannot use the way `eric` now, before a Freigabe is asked for it.
+pub async fn refusal(ctx: &mut Ctx) -> Result<Option<Error>, Error> {
+    Ok(match certificate(ctx).await? {
+        None => Some(no_certificate()),
+        Some(c) => expired(c.valid_until, ctx.now),
+    })
+}
+
+/// A way as the screens offer it: for an electronic one also test or live, and why it is not possible
+/// now.
+pub async fn way(ctx: &mut Ctx, w: &dyn Uebermittlungsweg) -> Result<crate::befehle::Weg, Error> {
+    let refusal = match w.electronic() {
+        None => None,
+        Some(_) => refusal(ctx).await?,
+    };
+    Ok(crate::befehle::Weg {
+        weg: w.name().into(),
+        bezeichnung: w.bezeichnung().into(),
+        mode: w.electronic().map(|m| m.as_str().into()),
+        refusal: refusal.map(|e| {
+            let (en, de) = (e.message.clone(), e.message_de.clone().unwrap_or_default());
+            ctx.sprache.pick(&en, &de).to_string()
+        }),
+    })
 }
 
 async fn forget(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
@@ -131,7 +182,8 @@ impl Command for CertificateSet {
         let who = account(ctx)?;
         decuma_mandant::account::passwort_bestaetigen(ctx, who, &p.password.0).await?;
         tresor::pruefen(ctx)?;
-        let Some(notice_url) = ctx.services.get::<Installed>()?.worker.notice_url() else {
+        let worker = ctx.services.get::<Installed>()?.worker.clone();
+        let Some(notice_url) = worker.notice_url() else {
             return Err(conflict(
                 "this installation shows no privacy notice of the tax administration yet (DECUMA_ERIC_NOTICE_URL)",
                 "Diese Installation zeigt den Datenschutzhinweis der Finanzverwaltung noch nicht.",
@@ -160,16 +212,39 @@ impl Command for CertificateSet {
         if bytes.len() > 64 * 1024 || !pkcs12_shape(&bytes) {
             return Err(wrong());
         }
-        if let Some((alt, ..)) = certificate(ctx).await? {
-            forget(ctx, alt).await?;
+        let content = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        // Opened once here, without the network: a wrong PIN or an expired one shows now, not on the
+        // day of the Frist.
+        let a = worker
+            .call(Request::Certificate {
+                certificate: content.clone(),
+                pin: p.pin.0.clone(),
+            })
+            .await;
+        let valid_until = match (a.outcome, a.valid_until.and_then(|t| DateTime::from_timestamp(t, 0))) {
+            (Outcome::Valid, Some(t)) => t,
+            (Outcome::Setup, _) => return Err(not_answering()),
+            _ => {
+                let why = a.findings.first().map(|f| format!(" ({})", f.code)).unwrap_or_default();
+                return Err(validation(
+                    format!("the certificate does not open with this PIN{why}"),
+                    format!("Das Zertifikat lässt sich mit dieser PIN nicht öffnen{why}."),
+                ));
+            }
+        };
+        if let Some(e) = expired(valid_until, ctx.now) {
+            return Err(e);
+        }
+        if let Some(alt) = certificate(ctx).await? {
+            forget(ctx, alt.id).await?;
         }
         let id = Uuid::new_v4();
         let fingerprint = Sha256::digest(&bytes).to_vec();
-        let content = base64::engine::general_purpose::STANDARD.encode(&bytes);
         tresor::speichern(ctx, PKCS12, id, &content).await?;
         tresor::speichern(ctx, PIN, id, &p.pin.0).await?;
         sqlx::query(
-            "insert into elster_certificate (mandant_id, id, fingerprint, notice_url, actor, stored_at) values ($1, $2, $3, $4, $5, $6)",
+            "insert into elster_certificate (mandant_id, id, fingerprint, notice_url, actor, stored_at, valid_until)
+             values ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -177,12 +252,14 @@ impl Command for CertificateSet {
         .bind(notice_url)
         .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
         .bind(ctx.now)
+        .bind(valid_until)
         .execute(ctx.db())
         .await?;
         Ok(CertificateInfo {
             certificate_id: id,
             fingerprint: short(&fingerprint),
             stored_at: ctx.now,
+            valid_until,
             last_used_at: None,
             uses: 0,
         })
@@ -224,7 +301,7 @@ impl Command for CertificateRemove {
     async fn handle(p: CertificateRemovePayload, ctx: &mut Ctx) -> Result<CertificateRemoved, Error> {
         let who = account(ctx)?;
         decuma_mandant::account::passwort_bestaetigen(ctx, who, &p.password.0).await?;
-        let (id, ..) = certificate(ctx).await?.ok_or_else(no_certificate)?;
+        let id = certificate(ctx).await?.ok_or_else(no_certificate)?.id;
         forget(ctx, id).await?;
         Ok(CertificateRemoved { certificate_id: id })
     }
@@ -239,11 +316,20 @@ fn no_certificate() -> Error {
     )
 }
 
+fn not_answering() -> Error {
+    conflict(
+        "the official library does not answer; nothing was done",
+        "Die amtliche Bibliothek antwortet nicht; es wurde nichts getan.",
+        "Try again in a minute; if it stays, ask the operator of the installation.",
+        "in einer Minute noch einmal versuchen, sonst den Betreiber der Installation fragen",
+    )
+}
+
 // ---------- status ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Duty {
-    /// privacy_notice, privacy_notice_acknowledged, minimum_release or log_information.
+    /// privacy_notice, privacy_notice_acknowledged, certificate_valid, minimum_release or log_information.
     pub code: String,
     pub text: String,
     pub met: bool,
@@ -275,16 +361,17 @@ impl Command for Status {
         let release = release(&eric).await;
         let certificate = match certificate(ctx).await? {
             None => None,
-            Some((id, f, stored_at)) => {
+            Some(c) => {
                 let (uses, last_used_at): (i64, Option<DateTime<Utc>>) =
                     sqlx::query_as("select count(*), max(started_at) from eric_attempt where certificate_id = $1")
-                        .bind(id)
+                        .bind(c.id)
                         .fetch_one(ctx.db())
                         .await?;
                 Some(CertificateInfo {
-                    certificate_id: id,
-                    fingerprint: short(&f),
-                    stored_at,
+                    certificate_id: c.id,
+                    fingerprint: short(&c.fingerprint),
+                    stored_at: c.stored_at,
+                    valid_until: c.valid_until,
                     last_used_at,
                     uses,
                 })
@@ -309,6 +396,12 @@ impl Command for Status {
                 certificate.is_some(),
                 "The Inhaber confirmed reading the privacy notice (when storing the certificate).",
                 "Der Inhaber hat den Datenschutzhinweis zur Kenntnis genommen (beim Hinterlegen des Zertifikats).",
+            ),
+            duty(
+                "certificate_valid",
+                certificate.as_ref().is_some_and(|c| c.valid_until > ctx.now),
+                "A valid certificate is stored.",
+                "Ein gültiges Zertifikat ist hinterlegt.",
             ),
             duty(
                 "minimum_release",
@@ -389,68 +482,90 @@ pub fn no_data_set(why: String) -> Error {
 
 struct Last {
     id: Uuid,
+    meldung: String,
     freigabe_id: Uuid,
-    meldungsart: String,
+    von: NaiveDate,
+    bis: NaiveDate,
     version: i32,
     hash: Vec<u8>,
     mode: String,
     /// accepted, rejected, unknown, arrived or not_arrived.
     outcome: String,
+    /// Of an unknown one: what the library named before it failed, for the person who looks it up.
     transferticket: Option<String>,
-    protocol: Option<Value>,
-    file: Option<Vec<u8>>,
+    started_at: DateTime<Utc>,
+    reason: Option<String>,
+    dataset: Vec<u8>,
     /// Its version is recorded as transmitted.
     filed: bool,
+    /// Its Transferticket is recorded.
+    recorded: bool,
+}
+
+impl Last {
+    /// It stands in the way of any other: it may have arrived, or it arrived and its version is not
+    /// recorded. Whatever its Freigabe and the values now.
+    fn open(&self) -> bool {
+        self.mode == "live" && !self.filed && matches!(self.outcome.as_str(), "unknown" | "accepted" | "arrived")
+    }
+    /// Accepted a second time: not the one recorded for its version.
+    fn extra(&self) -> bool {
+        self.mode == "live" && self.filed && !self.recorded && matches!(self.outcome.as_str(), "accepted" | "arrived")
+    }
+    fn is(&self, meldung: &str) -> bool {
+        self.meldung.eq_ignore_ascii_case(meldung)
+    }
 }
 
 /// What the ELSTER server accepted stays accepted, whatever a person recorded meanwhile.
 const STATE: &str =
     "case when r.outcome = 'accepted' then 'accepted' else coalesce(z.outcome, r.outcome, 'unknown') end";
 
-async fn attempts(ctx: &mut Ctx, meldung: &str) -> Result<Vec<Last>, Error> {
+/// The attempts of a Meldungsart, oldest first.
+async fn attempts(ctx: &mut Ctx, art: &str) -> Result<Vec<Last>, Error> {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "select a.id, a.freigabe_id, a.meldungsart, a.version, a.hash, a.mode, {STATE} as outcome,
-                coalesce(r.transferticket, z.transferticket) as transferticket, r.protocol, r.protocol_file,
-                exists(select 1 from uebermittelt t where t.meldung = a.meldung and t.version = a.version) as filed
+        "select a.id, a.meldung, a.freigabe_id, a.von, a.bis, a.version, a.hash, a.mode, a.started_at, {STATE} as outcome,
+                a.dataset_sha256, r.reason,
+                coalesce(r.transferticket, z.transferticket, r.protocol->>'transferticket') as transferticket,
+                exists(select 1 from uebermittelt t where t.meldung = a.meldung and t.version = a.version) as filed,
+                exists(select 1 from uebermittelt t join uebermittlung_ergebnis e on e.uebermittlung_id = t.uebermittlung_id
+                        where t.meldung = a.meldung and e.transferticket = coalesce(r.transferticket, z.transferticket)) as recorded
            from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
            left join eric_attempt_resolution z on z.attempt_id = a.id
-          where a.meldung = $1 order by a.attempt_no"
+          where a.meldungsart = $1 order by a.started_at, a.attempt_no"
     )))
-    .bind(meldung)
+    .bind(art)
     .fetch_all(ctx.db())
     .await?;
     rows.into_iter()
         .map(|r| {
             Ok(Last {
                 id: r.try_get("id")?,
+                meldung: r.try_get("meldung")?,
                 freigabe_id: r.try_get("freigabe_id")?,
-                meldungsart: r.try_get("meldungsart")?,
+                von: r.try_get("von")?,
+                bis: r.try_get("bis")?,
                 version: r.try_get("version")?,
                 hash: r.try_get("hash")?,
                 mode: r.try_get("mode")?,
                 outcome: r.try_get("outcome")?,
                 transferticket: r.try_get("transferticket")?,
-                protocol: r.try_get("protocol")?,
-                file: r.try_get("protocol_file")?,
+                started_at: r.try_get("started_at")?,
+                reason: r.try_get("reason")?,
+                dataset: r.try_get("dataset_sha256")?,
                 filed: r.try_get("filed")?,
+                recorded: r.try_get("recorded")?,
             })
         })
         .collect::<Result<_, sqlx::Error>>()
         .map_err(Error::from)
 }
 
-/// The live attempt of this Meldung that stands in the way of any other: it may have arrived, or it
-/// arrived and its version is not recorded. Whatever its Freigabe and the values now.
-fn open_attempt(all: Vec<Last>) -> Option<Last> {
-    all.into_iter()
-        .find(|a| a.mode == "live" && !a.filed && matches!(a.outcome.as_str(), "unknown" | "accepted" | "arrived"))
-}
-
 fn unknown(a: &Last) -> Error {
     conflict(
         format!(
-            "it is not known whether an earlier transmission of this Meldung arrived (attempt {})",
-            a.id
+            "it is not known whether an earlier transmission of {} arrived (attempt {})",
+            a.meldung, a.id
         ),
         "Es ist nicht bekannt, ob eine frühere Übermittlung dieser Meldung angekommen ist.",
         "Look in Mein ELSTER whether it arrived and record it (filing.resolve_attempt); nothing is sent again before.",
@@ -458,10 +573,16 @@ fn unknown(a: &Last) -> Error {
     )
 }
 
-/// First step of transmitting on any way: an accepted attempt whose Command did not get to record it
-/// is recorded now, with the state that was sent, and nothing else is sent; an unknown one refuses.
-pub async fn settle(ctx: &mut Ctx, meldung: &str) -> Result<Option<Done>, Error> {
-    let Some(a) = open_attempt(attempts(ctx, meldung).await?) else {
+/// First step of transmitting on any way, before the Meldung is computed (it may no longer exist, or
+/// have another period): an accepted attempt whose Command did not get to record it is recorded now,
+/// with the state that was sent, and nothing else is sent; an unknown one refuses.
+pub async fn settle(ctx: &mut Ctx, art: &'static str, meldung: &str) -> Result<Option<Done>, Error> {
+    adopt(ctx, art).await?;
+    let Some(a) = attempts(ctx, art)
+        .await?
+        .into_iter()
+        .find(|a| a.is(meldung) && a.open())
+    else {
         return Ok(None);
     };
     if a.outcome == "unknown" {
@@ -471,55 +592,265 @@ pub async fn settle(ctx: &mut Ctx, meldung: &str) -> Result<Option<Done>, Error>
         .transferticket
         .clone()
         .ok_or_else(|| internal("an accepted attempt without Transferticket"))?;
-    let job = stored(ctx, meldung, a.freigabe_id, &a.meldungsart, a.version, a.hash).await?;
-    file(ctx, &job, &ticket, a.protocol, a.file).await.map(Some)
+    file_stored(ctx, art, &a, &ticket).await.map(Some)
 }
 
-/// The same question before a person records a filing by hand or elsewhere.
-pub async fn nothing_open(ctx: &mut Ctx, meldung: &str) -> Result<(), Error> {
-    match open_attempt(attempts(ctx, meldung).await?) {
-        None => Ok(()),
+/// Before another filing of a period, on any way: no open transmission of it or of one that overlaps
+/// it, and none in the journal this database does not know (it was restored from a backup).
+/// `recording`: the Transferticket a person records.
+pub async fn nothing_open(
+    ctx: &mut Ctx,
+    art: &'static str,
+    meldung: &str,
+    von: NaiveDate,
+    bis: NaiveDate,
+    recording: Option<&str>,
+) -> Result<(), Error> {
+    adopt(ctx, art).await?;
+    let open = |a: &Last| a.open() && (a.is(meldung) || (a.von <= bis && von <= a.bis));
+    match attempts(ctx, art).await?.into_iter().find(open) {
+        None => not_restored(ctx, art, meldung, von, bis, recording).await,
         Some(a) if a.outcome == "unknown" => Err(unknown(&a)),
         Some(a) => Err(conflict(
             format!(
-                "ELSTER accepted an earlier transmission of this Meldung (Transferticket {})",
+                "ELSTER accepted an earlier transmission of this period ({}, Transferticket {})",
+                a.meldung,
                 a.transferticket.unwrap_or_default()
             ),
-            "ELSTER hat eine frühere Übermittlung dieser Meldung angenommen.",
-            "Record it first: transmit the Meldung (filing.transmit, zusammenfassende_meldung.transmit); nothing is sent again.",
-            "Meldung noch einmal übermitteln: Es wird nur das Ergebnis übernommen, nichts erneut gesendet",
+            "ELSTER hat eine frühere Übermittlung dieses Zeitraums angenommen.",
+            format!(
+                "Record it first: transmit {} (filing.transmit, zusammenfassende_meldung.transmit); nothing is sent again.",
+                a.meldung
+            ),
+            "Die frühere Meldung noch einmal übermitteln: Es wird nur das Ergebnis übernommen, nichts erneut gesendet",
         )),
     }
 }
 
-/// The transmission as it was released, from the stored Freigabe.
-async fn stored(
-    ctx: &mut Ctx,
-    meldung: &str,
-    freigabe_id: Uuid,
-    art: &str,
+/// What a person sees on the Meldung: code, English, German.
+pub async fn notices(ctx: &mut Ctx, art: &str, meldung: &str) -> Result<Vec<(&'static str, String, String)>, Error> {
+    let mut out = vec![];
+    for a in attempts(ctx, art).await?.into_iter().filter(|a| a.is(meldung)) {
+        let t = a.transferticket.clone().unwrap_or_default();
+        if a.extra() {
+            out.push((
+                "accepted_twice",
+                format!("ELSTER accepted a further transmission of this Meldung (Transferticket {t}) that is not the one recorded here. Compare the values in Mein ELSTER."),
+                format!("ELSTER hat zu dieser Meldung eine weitere Übermittlung angenommen (Transferticket {t}), die hier nicht vermerkt ist. Vergleiche die Werte in Mein ELSTER."),
+            ));
+        } else if a.open() && a.outcome == "unknown" {
+            out.push((
+                "transmission_unknown",
+                "It is not known whether a transmission of this Meldung arrived. Look in Mein ELSTER and record what you found.".into(),
+                "Es ist nicht bekannt, ob eine Übermittlung dieser Meldung angekommen ist. Sieh in Mein ELSTER nach und trag das Ergebnis ein.".into(),
+            ));
+        } else if a.open() {
+            out.push((
+                "transmission_not_recorded",
+                format!("ELSTER accepted this Meldung (Transferticket {t}); transmit it once more to record it, nothing is sent again."),
+                format!("ELSTER hat diese Meldung angenommen (Transferticket {t}). Übermittle sie noch einmal, dann wird sie vermerkt; es wird nichts erneut gesendet."),
+            ));
+        }
+    }
+    Ok(out)
+}
+
+// ---------- journal ----------
+
+/// A live transmission as the journal has it.
+struct Entry {
+    id: Uuid,
+    art: String,
+    meldung: String,
+    von: NaiveDate,
+    bis: NaiveDate,
     version: i32,
-    hash: Vec<u8>,
-) -> Result<Job, Error> {
+    started_at: DateTime<Utc>,
+    outcome: Option<String>,
+    ticket: Option<String>,
+}
+
+fn journal(ctx: &Ctx) -> Option<Journal> {
+    ctx.services.get::<Installed>().ok()?.worker.journal()
+}
+
+fn journal_unreadable() -> Error {
+    conflict(
+        "the journal of transmissions of this installation cannot be read; nothing was done",
+        "Das Übermittlungsverzeichnis dieser Installation ist nicht lesbar; es wurde nichts getan.",
+        "Ask the operator of the installation (DECUMA_ERIC_JOURNAL).",
+        "Bitte den Betreiber der Installation.",
+    )
+}
+
+/// The entries of this Mandant that count: not those the operator compared with Mein ELSTER.
+fn entries(journal: &Journal, mandant: MandantId) -> Option<(Vec<Entry>, Option<DateTime<Utc>>)> {
+    let files = journal.read(&mandant.to_string()).ok()?;
+    let compared = match journal.compared().ok()? {
+        None => None,
+        Some(t) => Some(t.parse::<DateTime<Utc>>().ok()?),
+    };
+    let mut out = vec![];
+    for (name, v) in &files {
+        let Some(id) = name.strip_suffix(".json") else { continue };
+        let day = |k: &str| v[k].as_str().and_then(|d| d.parse::<NaiveDate>().ok());
+        let text = |k: &str| v[k].as_str().map(String::from);
+        let result = files.iter().find(|(n, _)| *n == format!("{id}.result")).map(|(_, r)| r);
+        let of = |k: &str| result.and_then(|r| r[k].as_str()).map(String::from);
+        let e = Entry {
+            id: id.parse().ok()?,
+            art: text("meldungsart")?,
+            meldung: text("meldung")?,
+            von: day("von")?,
+            bis: day("bis")?,
+            version: i32::try_from(v["version"].as_i64()?).ok()?,
+            started_at: v["started_at"].as_str()?.parse().ok()?,
+            outcome: of("outcome"),
+            ticket: of("transferticket"),
+        };
+        if compared.is_none_or(|c| e.started_at >= c) {
+            out.push(e);
+        }
+    }
+    Some((out, compared))
+}
+
+/// An answer that reached the journal but not the database is taken over.
+async fn adopt(ctx: &mut Ctx, art: &str) -> Result<(), Error> {
+    let Some(j) = journal(ctx) else { return Ok(()) };
+    let waiting: Vec<Uuid> = sqlx::query_scalar(
+        "select a.id from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
+          where a.meldungsart = $1 and a.mode = 'live' and r.attempt_id is null",
+    )
+    .bind(art)
+    .fetch_all(ctx.db())
+    .await?;
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    let mandant = MandantId(ctx.target.id());
+    let (all, _) = entries(&j, mandant).ok_or_else(journal_unreadable)?;
+    for e in all.iter().filter(|e| waiting.contains(&e.id)) {
+        let (Some(outcome), true) = (
+            &e.outcome,
+            e.outcome.as_deref() != Some("accepted") || e.ticket.is_some(),
+        ) else {
+            continue;
+        };
+        sqlx::query(
+            "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
+             values ($1, $2, $3, $4, $5, $6) on conflict (attempt_id) do nothing",
+        )
+        .bind(mandant.0)
+        .bind(e.id)
+        .bind(outcome)
+        .bind(e.ticket.as_ref().filter(|_| outcome == "accepted"))
+        .bind(json!({ "way": "eric", "from": "journal" }))
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
+    Ok(())
+}
+
+/// A database restored from a backup does not know what was sent after it; the journal does.
+async fn not_restored(
+    ctx: &mut Ctx,
+    art: &str,
+    meldung: &str,
+    von: NaiveDate,
+    bis: NaiveDate,
+    recording: Option<&str>,
+) -> Result<(), Error> {
+    let Some(j) = journal(ctx) else { return Ok(()) };
+    let (all, _) = entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)?;
+    for e in all {
+        let concerns = e.art == art && (e.meldung == meldung || (e.von <= bis && von <= e.bis));
+        if !concerns || e.outcome.as_deref() == Some("rejected") {
+            continue;
+        }
+        let known: bool = sqlx::query_scalar(
+            "select exists(select 1 from eric_attempt where id = $1)
+                 or exists(select 1 from uebermittelt t join uebermittlung_ergebnis r on r.uebermittlung_id = t.uebermittlung_id
+                            where t.meldung = $2 and case when $3::text is null then t.version >= $4 else r.transferticket = $3 end)",
+        )
+        .bind(e.id)
+        .bind(&e.meldung)
+        .bind(&e.ticket)
+        .bind(e.version)
+        .fetch_one(ctx.db())
+        .await?;
+        if known
+            || (recording.is_some() && e.meldung == meldung && (e.ticket.is_none() || e.ticket.as_deref() == recording))
+        {
+            continue;
+        }
+        let (t, day) = (e.ticket.unwrap_or_else(|| "?".into()), ctx.zeitzone().tag(e.started_at));
+        return Err(conflict(
+            format!(
+                "this database does not know a transmission of {} on {day} (Transferticket {t}); it was restored from an older state",
+                e.meldung
+            ),
+            format!(
+                "Eine Übermittlung vom {} (Transferticket {t}) fehlt in diesem Datenbestand; er wurde aus einer älteren Sicherung wiederhergestellt.",
+                Sprache::De.tag(day)
+            ),
+            "Nothing is sent. Look in Mein ELSTER: if it arrived, record it with its values and Transferticket (filing.record_external, zusammenfassende_meldung.record_external); if not, the operator confirms the comparison (docs/self-hosting.md, Restore).",
+            "Es wird nichts gesendet. In Mein ELSTER nachsehen: ist sie angekommen, mit Werten und Transferticket als extern abgegeben erfassen; sonst den Betreiber fragen",
+        ));
+    }
+    Ok(())
+}
+
+/// Live only: an accepted transmission this database knows and the journal does not: the journal is
+/// another one (a copy of the installation, a lost directory), so it would not know a later one either.
+async fn journal_complete(ctx: &mut Ctx) -> Result<(), Error> {
+    let another = || {
+        conflict(
+            "the journal of transmissions does not belong to this database; nothing is sent",
+            "Das Übermittlungsverzeichnis gehört nicht zu diesem Datenbestand; es wird nichts gesendet.",
+            "The operator checks DECUMA_ERIC_JOURNAL, or confirms the comparison with Mein ELSTER (docs/self-hosting.md, Restore).",
+            "Bitte den Betreiber der Installation.",
+        )
+    };
+    let j = journal(ctx).ok_or_else(another)?;
+    let (all, compared) = entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)?;
+    let sent: Vec<Uuid> = sqlx::query_scalar(
+        "select a.id from eric_attempt a join eric_attempt_result r on r.attempt_id = a.id
+          where a.mode = 'live' and r.outcome = 'accepted' and ($1::timestamptz is null or a.started_at >= $1)",
+    )
+    .bind(compared)
+    .fetch_all(ctx.db())
+    .await?;
+    if sent.iter().all(|s| all.iter().any(|e| e.id == *s)) {
+        Ok(())
+    } else {
+        Err(another())
+    }
+}
+
+/// Records an accepted or arrived attempt as it was released, from the stored Freigabe.
+async fn file_stored(ctx: &mut Ctx, art: &'static str, a: &Last, ticket: &str) -> Result<Done, Error> {
     let (stand, stammdaten): (Value, Value) =
         sqlx::query_as("select stand, stammdaten from meldung_freigabe where id = $1")
-            .bind(freigabe_id)
+            .bind(a.freigabe_id)
             .fetch_one(ctx.db())
             .await?;
-    let meldungsart = [crate::MELDUNGSART, crate::zm::MELDUNGSART]
-        .into_iter()
-        .find(|m| *m == art)
-        .ok_or_else(|| internal("meldungsart"))?;
-    let (von, bis) = period_of(&stand)?;
-    Ok(Job {
-        meldung: meldung.into(),
-        meldungsart,
-        von,
-        bis,
-        version,
-        freigabe_id,
+    let answer: Option<(Option<Value>, Option<Vec<u8>>)> =
+        sqlx::query_as("select protocol, protocol_file from eric_attempt_result where attempt_id = $1")
+            .bind(a.id)
+            .fetch_optional(ctx.db())
+            .await?;
+    let (protocol, datei) = answer.unwrap_or_default();
+    let job = Job {
+        meldung: a.meldung.clone(),
+        meldungsart: art,
+        von: a.von,
+        bis: a.bis,
+        version: a.version,
+        freigabe_id: a.freigabe_id,
         released_by: Value::Null,
-        hash,
+        hash: a.hash.clone(),
         stand,
         stammdaten,
         eingabeblatt: Value::Null,
@@ -528,12 +859,32 @@ async fn stored(
             xml: String::new(),
         },
         not_filed_by_hand: false,
-    })
+    };
+    let day = filing_day(ctx, a.started_at, protocol.as_ref());
+    file(ctx, &job, ticket, protocol, datei, day).await
 }
 
-/// A way that sends itself; call [`settle`] first. The intent is committed here, in a transaction of
-/// its own while the lock of the Mandant is held, before anything that outlives this Command starts;
-/// the result is committed by the task that sends. So neither a caller who hangs up, nor a crash, nor
+/// The day of the filing: that of the receipt the server names in its answer, else that of sending.
+/// Never the day somebody recorded it.
+fn filing_day(ctx: &Ctx, started_at: DateTime<Utc>, protocol: Option<&Value>) -> NaiveDate {
+    let sent = ctx.zeitzone().tag(started_at);
+    protocol
+        .and_then(|p| p["server_answer"].as_str())
+        .and_then(received)
+        .filter(|d| (*d - sent).num_days().abs() <= 1)
+        .unwrap_or(sent)
+}
+
+/// `EingangsDatum` (JJJJMMTThhmmss) of the server's answer.
+fn received(answer: &str) -> Option<NaiveDate> {
+    let t = decuma_ports::eric::texts(answer, "EingangsDatum").into_iter().next()?;
+    NaiveDate::parse_from_str(t.get(..8)?, "%Y%m%d").ok()
+}
+
+/// A way that sends itself; call [`settle`] and [`nothing_open`] first. The intent is committed here, on
+/// a connection of its own that holds the lock of the attempt until its result is written, while the
+/// lock of the Mandant is held and before anything that outlives this Command starts; the result is
+/// committed by the task that sends. So neither a caller who hangs up, nor a crash, nor
 /// a failing Command loses it, and no second Command finds the Meldung untouched.
 pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) -> Result<Done, Error> {
     let mode = weg.electronic().unwrap_or(Mode::Test);
@@ -561,7 +912,8 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             job.meldung
         )));
     }
-    let earlier = attempts(ctx, &job.meldung).await?;
+    let mut earlier = attempts(ctx, job.meldungsart).await?;
+    earlier.retain(|a| a.meldung == job.meldung);
     if earlier
         .iter()
         .any(|a| a.freigabe_id == job.freigabe_id && !matches!(a.outcome.as_str(), "rejected" | "not_arrived"))
@@ -589,8 +941,41 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             "Bestätige, dass du sie nicht von Hand abgegeben hast, oder trag das Transferticket ein",
         ));
     }
+    // A period filed under another name (a changed Voranmeldungszeitraum): a person judges it.
+    let other: Option<String> = sqlx::query_scalar(
+        "select t.meldung from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+          where u.meldungsart = $1 and u.meldung <> $2 and u.von <= $4 and u.bis >= $3 limit 1",
+    )
+    .bind(job.meldungsart)
+    .bind(&job.meldung)
+    .bind(job.von)
+    .bind(job.bis)
+    .fetch_optional(ctx.db())
+    .await?;
+    if let Some(other) = other {
+        return Err(conflict(
+            format!("a part of this period is already transmitted ({other})"),
+            "Ein Teil dieses Zeitraums ist schon übermittelt.",
+            "Check the Voranmeldungszeitraum; what is still missing is filed by hand in Mein ELSTER (von_hand).",
+            "Voranmeldungszeitraum prüfen; was noch fehlt, von Hand in Mein ELSTER abgeben",
+        ));
+    }
     let installed = ctx.services.get::<Installed>()?;
-    if mode == Mode::Live && !release(&installed.worker).await.as_deref().is_some_and(new_enough) {
+    // The slot before anything that waits for the library: whoever waits holds a connection and the
+    // Mandant, so it is short, and at most two do.
+    let slot = tokio::time::timeout(Duration::from_secs(1), installed.slots.clone().acquire_owned())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(|| {
+            conflict(
+                "too many transmissions at once, or the installation is stopping; nothing was sent",
+                "Gerade laufen zu viele Übermittlungen; es wurde nichts gesendet.",
+                "Try again in a minute.",
+                "in einer Minute erneut versuchen",
+            )
+        })?;
+    if !release(&installed.worker).await.as_deref().is_some_and(new_enough) {
         return Err(conflict(
             "the official library is missing or older than the minimum release",
             "Die amtliche Bibliothek fehlt oder ist älter als die Mindestversion.",
@@ -598,7 +983,14 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             "Bitte den Betreiber der Installation, sie zu aktualisieren.",
         ));
     }
-    let (certificate_id, fingerprint, _) = certificate(ctx).await?.ok_or_else(no_certificate)?;
+    let stored = certificate(ctx).await?.ok_or_else(no_certificate)?;
+    if let Some(e) = expired(stored.valid_until, ctx.now) {
+        return Err(e);
+    }
+    let certificate_id = stored.id;
+    if mode == Mode::Live {
+        journal_complete(ctx).await?;
+    }
     weg.pruefen(Auftrag {
         stand: &job.stand,
         eingabeblatt: &job.eingabeblatt,
@@ -631,65 +1023,71 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             .await?
             .ok_or_else(no_certificate)?,
     };
-    // The slot before the intent: who gets none recorded nothing.
-    let slot = tokio::time::timeout(Duration::from_secs(5), installed.slots.clone().acquire_owned())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .ok_or_else(|| {
-            conflict(
-                "too many transmissions at once; nothing was sent",
-                "Gerade laufen zu viele Übermittlungen; es wurde nichts gesendet.",
-                "Try again in a minute.",
-                "in einer Minute erneut versuchen",
-            )
-        })?;
     let mandant = MandantId(ctx.target.id());
     let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-    let mut intent = decuma_commands::begin(&ctx.pool, ctx.target).await?;
-    sqlx::query(
-        "insert into eric_attempt (mandant_id, id, meldung, meldungsart, version, freigabe_id, hash, mode, attempt_no, dataset_sha256,
-           certificate_id, actor, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
-    )
-    .bind(mandant.0)
-    .bind(id)
-    .bind(&job.meldung)
-    .bind(job.meldungsart)
-    .bind(job.version)
-    .bind(job.freigabe_id)
-    .bind(&job.hash)
-    .bind(mode.as_str())
-    .bind(earlier.len() as i32 + 1)
-    .bind(Sha256::digest(job.datensatz.xml.as_bytes()).to_vec())
-    .bind(certificate_id)
-    .bind(&actor)
-    .bind(ctx.now)
-    .execute(&mut *intent)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(d) if d.is_unique_violation() => conflict(
-            "another transmission of this Meldung has just begun; nothing was sent",
-            "Eine andere Übermittlung dieser Meldung hat gerade begonnen; es wurde nichts gesendet.",
-            "Look at the Meldung again.",
-            "Meldung neu ansehen",
-        ),
-        _ => Error::from(e),
-    })?;
-    intent.commit().await?;
+    let started_at = ctx.clock.now();
+    let intent = async {
+        let mut c = PgConnection::connect_with(&ctx.pool.connect_options()).await?;
+        sqlx::query("select set_config('lock_timeout', '30s', false), set_config('decuma.mandant_id', $1, false)")
+            .bind(mandant.to_string())
+            .execute(&mut c)
+            .await?;
+        sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+            .bind(attempt_lock(id))
+            .execute(&mut c)
+            .await?;
+        sqlx::query(
+            "insert into eric_attempt (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode, attempt_no,
+               dataset_sha256, certificate_id, actor, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+        )
+        .bind(mandant.0)
+        .bind(id)
+        .bind(&job.meldung)
+        .bind(job.meldungsart)
+        .bind(job.von)
+        .bind(job.bis)
+        .bind(job.version)
+        .bind(job.freigabe_id)
+        .bind(&job.hash)
+        .bind(mode.as_str())
+        .bind(earlier.len() as i32 + 1)
+        .bind(Sha256::digest(job.datensatz.xml.as_bytes()).to_vec())
+        .bind(certificate_id)
+        .bind(&actor)
+        .bind(started_at)
+        .execute(&mut c)
+        .await?;
+        Ok::<_, sqlx::Error>(c)
+    };
+    let connection = match tokio::time::timeout(Duration::from_secs(10), intent).await {
+        Ok(Ok(c)) => c,
+        Ok(Err(sqlx::Error::Database(d))) if d.is_unique_violation() => {
+            return Err(conflict(
+                "another transmission of this Meldung has just begun; nothing was sent",
+                "Eine andere Übermittlung dieser Meldung hat gerade begonnen; es wurde nichts gesendet.",
+                "Look at the Meldung again.",
+                "Meldung neu ansehen",
+            ));
+        }
+        Ok(Err(e)) => return Err(Error::from(e)),
+        Err(_) => return Err(not_answering()),
+    };
     // Its own task: a caller who hangs up does not stop a transmission half way.
     let sending = Sending {
         pool: ctx.pool.clone(),
+        clock: ctx.clock.clone(),
+        journal: installed.worker.journal().filter(|_| mode == Mode::Live),
         mandant,
         id,
-        lock: format!("elster_certificate:{}", hex::encode(&fingerprint)),
-        now: ctx.now,
+        lock: format!("elster_certificate:{}", hex::encode(&stored.fingerprint)),
+        started_at,
         job,
         certificate,
         weg,
     };
     let (job, sendung) = tokio::spawn(async move {
         let _slot = slot;
-        sending.run().await
+        sending.run(connection).await
     })
     .await
     .map_err(internal)??;
@@ -698,7 +1096,10 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             transferticket,
             protokoll,
             datei,
-        } if mode == Mode::Live => file(ctx, &job, &transferticket, Some(protokoll), datei).await,
+        } if mode == Mode::Live => {
+            let day = filing_day(ctx, started_at, Some(&protokoll));
+            file(ctx, &job, &transferticket, Some(protokoll), datei, day).await
+        }
         Sendung::Angenommen { transferticket, .. } => Ok(Done {
             id,
             state: "test_accepted",
@@ -743,23 +1144,30 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
     }
 }
 
+fn attempt_lock(id: Uuid) -> String {
+    format!("eric_attempt:{id}")
+}
+
 struct Sending {
     pool: sqlx::PgPool,
+    clock: Arc<dyn decuma_core::Clock>,
+    /// Of a live transmission.
+    journal: Option<Journal>,
     mandant: MandantId,
     id: Uuid,
     lock: String,
-    now: DateTime<Utc>,
+    started_at: DateTime<Utc>,
     job: Job,
     certificate: Certificate,
     weg: Arc<dyn Uebermittlungsweg>,
 }
 
 impl Sending {
-    /// Sends and records. Whatever fails before `senden` is recorded as rejected: nothing left.
-    async fn run(self) -> Result<(Job, Sendung), Error> {
-        let sendung = match self.hold().await {
-            // The connection holds the certificate's lock until it is closed below.
-            Ok(lock) => {
+    /// Sends and records. Whatever fails before `senden` is recorded as rejected: nothing left. The
+    /// connection holds the locks of the attempt and of the certificate until it is closed.
+    async fn run(self, mut connection: PgConnection) -> Result<(Job, Sendung), Error> {
+        let sendung = match self.hold(&mut connection).await {
+            Ok(()) => {
                 let j = &self.job;
                 let sendung = self
                     .weg
@@ -770,62 +1178,83 @@ impl Sending {
                         zertifikat: Some(&self.certificate),
                     })
                     .await;
-                let recorded = self.record(&sendung).await;
-                let _ = lock.close().await;
-                recorded?;
+                self.note(&sendung);
                 sendung
             }
-            Err(grund) => {
-                let sendung = Sendung::Abgelehnt {
-                    grund: grund.into(),
-                    protokoll: json!({ "way": "eric", "sent": false }),
-                };
-                self.record(&sendung).await?;
-                sendung
-            }
+            Err(grund) => Sendung::Abgelehnt {
+                grund: grund.into(),
+                protokoll: json!({ "way": "eric", "sent": false }),
+            },
         };
+        let recorded = self.record(&sendung).await;
+        let _ = connection.close().await;
+        recorded?;
         Ok((self.job, sendung))
     }
 
-    /// A connection of its own, outside the pool, with the lock that serialises this certificate, also
-    /// where two Mandanten hold the same one.
-    async fn hold(&self) -> Result<PgConnection, &'static str> {
-        let options = self.pool.connect_options();
-        let mut c = PgConnection::connect_with(&options)
+    /// The lock that serialises this certificate, also where two Mandanten hold the same one; after the
+    /// wait nothing else of this Meldung may have arrived; then the entry of the journal.
+    async fn hold(&self, c: &mut PgConnection) -> Result<(), &'static str> {
+        sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+            .bind(&self.lock)
+            .execute(&mut *c)
             .await
-            .map_err(|_| "no connection to the database; nothing was sent")?;
-        let locked = async {
-            sqlx::query("select set_config('lock_timeout', '30s', false), set_config('decuma.mandant_id', $1, false)")
-                .bind(self.mandant.to_string())
-                .execute(&mut c)
-                .await?;
-            sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
-                .bind(&self.lock)
-                .execute(&mut c)
-                .await?;
-            sqlx::query_scalar::<_, bool>("select exists(select 1 from eric_attempt_resolution where attempt_id = $1)")
-                .bind(self.id)
-                .fetch_one(&mut c)
-                .await
+            .map_err(|_| "the certificate is in use; nothing was sent")?;
+        let (resolved, other): (bool, bool) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "select exists(select 1 from eric_attempt_resolution where attempt_id = $1),
+                    exists(select 1 from uebermittelt t where t.meldung = $2 and t.version = $3)
+                 or exists(select 1 from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
+                             left join eric_attempt_resolution z on z.attempt_id = a.id
+                            where a.meldung = $2 and a.id <> $1 and a.mode = 'live' and {STATE} in ('unknown', 'accepted', 'arrived')
+                              and not exists(select 1 from uebermittelt t where t.meldung = a.meldung and t.version = a.version))"
+        )))
+        .bind(self.id)
+        .bind(&self.job.meldung)
+        .bind(self.job.version)
+        .fetch_one(&mut *c)
+        .await
+        .map_err(|_| "no connection to the database; nothing was sent")?;
+        if resolved {
+            return Err("a person resolved this attempt already; nothing was sent");
         }
-        .await;
-        match locked {
-            Ok(false) => Ok(c),
-            Ok(true) => Err("a person resolved this attempt already; nothing was sent"),
-            Err(_) => Err("the certificate is in use; nothing was sent"),
+        if other {
+            return Err("another transmission of this Meldung may have arrived; nothing was sent");
+        }
+        let Some(journal) = &self.journal else { return Ok(()) };
+        let j = &self.job;
+        let entry = json!({ "meldungsart": j.meldungsart, "meldung": j.meldung, "von": j.von, "bis": j.bis,
+            "version": j.version, "started_at": self.started_at });
+        journal
+            .write(&self.mandant.to_string(), &format!("{}.json", self.id), &entry)
+            .map_err(|_| "the journal of transmissions is not writable; nothing was sent")
+    }
+
+    /// The answer in the journal, before the database: so a Transferticket survives a lost row.
+    fn note(&self, sendung: &Sendung) {
+        let Some(journal) = &self.journal else { return };
+        let (outcome, ticket) = match sendung {
+            Sendung::Angenommen { transferticket, .. } => ("accepted", Some(transferticket)),
+            Sendung::Abgelehnt { .. } => ("rejected", None),
+            _ => ("unknown", None),
+        };
+        let v = json!({ "outcome": outcome, "transferticket": ticket, "at": self.clock.now() });
+        let name = format!("{}.result", self.id);
+        if journal.write(&self.mandant.to_string(), &name, &v).is_err() {
+            tracing::error!(attempt = %self.id, "result of a transmission not written to the journal");
         }
     }
 
-    /// Writes the result, each try on a fresh connection; a lost one leaves the attempt unknown.
+    /// Writes the result, each try on a fresh connection; a lost one leaves the attempt unknown, until
+    /// the next Command finds it in the journal.
     async fn record(&self, sendung: &Sendung) -> Result<(), Error> {
         for wait in [0, 1, 2, 5, 10, 20] {
             tokio::time::sleep(Duration::from_secs(wait)).await;
-            match self.write(sendung).await {
-                Ok(()) => return Ok(()),
-                Err(_) => tracing::warn!(attempt = %self.id, "result of a transmission not written yet"),
+            match tokio::time::timeout(Duration::from_secs(10), self.write(sendung)).await {
+                Ok(Ok(())) => return Ok(()),
+                _ => tracing::warn!(attempt = %self.id, "result of a transmission not written yet"),
             }
         }
-        tracing::error!(attempt = %self.id, "result of a transmission not written; the attempt stays unknown");
+        tracing::error!(attempt = %self.id, "result of a transmission not written to the database; the attempt stays unknown");
         Err(internal("the result of a transmission was not written"))
     }
 
@@ -856,7 +1285,7 @@ impl Sending {
         .bind(reason)
         .bind(protocol)
         .bind(file)
-        .bind(self.now)
+        .bind(self.clock.now())
         .execute(&mut c)
         .await?;
         c.close().await
@@ -897,10 +1326,10 @@ async fn file(
     ticket: &str,
     protokoll: Option<Value>,
     datei: Option<Vec<u8>>,
+    day: NaiveDate,
 ) -> Result<Done, Error> {
     let id = begin(ctx, j, protokoll.clone()).await?;
     let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
-    let heute = ctx.heute();
     sqlx::query(
         "insert into uebermittlung_ergebnis (mandant_id, uebermittlung_id, ergebnis, transferticket, uebermittelt_am, protokoll,
            protokoll_datei, actor, erfasst_am) values ($1, $2, 'angenommen', $3, $4, $5, $6, $7, $8)",
@@ -908,7 +1337,7 @@ async fn file(
     .bind(ctx.target.id())
     .bind(id)
     .bind(ticket)
-    .bind(heute)
+    .bind(day)
     .bind(protokoll)
     .bind(datei)
     .bind(actor)
@@ -955,7 +1384,10 @@ pub struct Attempt {
     pub mode: String,
     /// accepted, rejected, unknown, arrived or not_arrived.
     pub outcome: String,
+    /// Of an unknown one: what the official library named before it failed; compare it in Mein ELSTER.
     pub transferticket: Option<String>,
+    /// Accepted, but another transmission is recorded for its version: filed twice.
+    pub extra: bool,
     pub reason: Option<String>,
     pub started_at: DateTime<Utc>,
     pub dataset_sha256: String,
@@ -976,40 +1408,30 @@ impl Command for Attempts {
     type Payload = AttemptsPayload;
     type Output = AttemptList;
     async fn handle(p: AttemptsPayload, ctx: &mut Ctx) -> Result<AttemptList, Error> {
-        type Row = (
-            Uuid,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            DateTime<Utc>,
-            Vec<u8>,
-        );
-        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "select a.id, a.mode, {STATE}, coalesce(r.transferticket, z.transferticket), r.reason, a.started_at, a.dataset_sha256
-               from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
-               left join eric_attempt_resolution z on z.attempt_id = a.id
-              where a.meldung = $1 order by a.attempt_no"
-        )))
-        .bind(&p.meldung)
-        .fetch_all(ctx.db())
-        .await?;
+        let mut all = Vec::new();
+        for art in ARTEN {
+            all.extend(attempts(ctx, art).await?);
+        }
         Ok(AttemptList {
-            attempts: rows
+            attempts: all
                 .into_iter()
-                .map(|r| Attempt {
-                    attempt_id: r.0,
-                    mode: r.1,
-                    outcome: r.2,
-                    transferticket: r.3,
-                    reason: r.4,
-                    started_at: r.5,
-                    dataset_sha256: hex::encode(r.6),
+                .filter(|a| a.is(&p.meldung))
+                .map(|a| Attempt {
+                    extra: a.extra(),
+                    attempt_id: a.id,
+                    mode: a.mode,
+                    outcome: a.outcome,
+                    transferticket: a.transferticket,
+                    reason: a.reason,
+                    started_at: a.started_at,
+                    dataset_sha256: hex::encode(a.dataset),
                 })
                 .collect(),
         })
     }
 }
+
+const ARTEN: [&str; 2] = [crate::MELDUNGSART, crate::zm::MELDUNGSART];
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1048,23 +1470,16 @@ impl Command for ResolveAttempt {
     type Output = Resolved;
     async fn handle(p: ResolvePayload, ctx: &mut Ctx) -> Result<Resolved, Error> {
         account(ctx)?;
-        let row: Option<(DateTime<Utc>, bool)> = sqlx::query_as(
-            "select a.started_at, r.attempt_id is not null from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id
-              where a.id = $1 and a.meldung = $2",
-        )
-        .bind(p.attempt_id)
-        .bind(&p.meldung)
-        .fetch_optional(ctx.db())
-        .await?;
-        let Some((started, answered)) = row else {
+        let mut found = None;
+        for art in ARTEN {
+            adopt(ctx, art).await?;
+            let a = attempts(ctx, art).await?.into_iter().find(|a| a.id == p.attempt_id);
+            found = found.or(a.filter(|a| a.is(&p.meldung)).map(|a| (art, a)));
+        }
+        let Some((art, a)) = found else {
             return Err(Error::new(Code::NotFound, "no such transmission of this Meldung")
                 .de("Diese Übermittlung gibt es nicht."));
         };
-        let all = attempts(ctx, &p.meldung).await?;
-        let a = all
-            .into_iter()
-            .find(|a| a.id == p.attempt_id)
-            .ok_or_else(|| internal("attempt"))?;
         if a.outcome != "unknown" {
             return Err(conflict(
                 "the outcome of this transmission is known",
@@ -1073,8 +1488,14 @@ impl Command for ResolveAttempt {
                 "nichts zu tun",
             ));
         }
-        // Longer than any transmission waits and runs together.
-        if !answered && ctx.now - started < chrono::Duration::minutes(10) {
+        // While it runs its task holds the lock. A lost connection or a server that died frees it, and a
+        // worker in a wrapper may live on: longer than any of them (30 s for the certificate, 95 s until
+        // a worker may begin, its own end after 140 s).
+        let ended: bool = sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(attempt_lock(a.id))
+            .fetch_one(ctx.db())
+            .await?;
+        if !ended || ctx.now - a.started_at < chrono::Duration::minutes(10) {
             return Err(conflict(
                 "this transmission may still be running",
                 "Diese Übermittlung läuft vielleicht noch.",
@@ -1106,8 +1527,7 @@ impl Command for ResolveAttempt {
         .await?;
         // The state it was sent with is recorded, also when a value changed since.
         if let Some(t) = ticket.filter(|_| a.mode == "live" && !a.filed) {
-            let job = stored(ctx, &p.meldung, a.freigabe_id, &a.meldungsart, a.version, a.hash).await?;
-            file(ctx, &job, &t, None, None).await?;
+            file_stored(ctx, art, &a, &t).await?;
         }
         Ok(Resolved {
             attempt_id: p.attempt_id,
@@ -1116,43 +1536,22 @@ impl Command for ResolveAttempt {
     }
 }
 
-/// First and last day of the `zeitraum` of a Meldungsstand.
-fn period_of(stand: &Value) -> Result<(NaiveDate, NaiveDate), Error> {
-    let z = stand["zeitraum"].as_str().unwrap_or_default();
-    let read = || {
-        let (y, p) = z.split_once('-')?;
-        let y: i32 = y.parse().ok()?;
-        let (first, months) = match p.strip_prefix('Q') {
-            Some(q) => ((q.parse::<u32>().ok()?.checked_sub(1)?) * 3 + 1, 3),
-            None => (p.parse::<u32>().ok()?, 1),
-        };
-        let von = NaiveDate::from_ymd_opt(y, first, 1)?;
-        Some((von, von.checked_add_months(chrono::Months::new(months))?.pred_opt()?))
-    };
-    read().ok_or_else(|| internal("zeitraum"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn shape_period_and_release() {
+    fn shape_day_and_release() {
         let mut p12 = vec![0x30, 0x82, 0x01, 0x00];
         p12.extend([0u8; 256]);
         assert!(pkcs12_shape(&p12));
         p12.push(0);
         assert!(!pkcs12_shape(&p12) && !pkcs12_shape(b"") && !pkcs12_shape(b"-----BEGIN"));
-        let d = |y, m, t| NaiveDate::from_ymd_opt(y, m, t).unwrap();
         assert_eq!(
-            period_of(&json!({"zeitraum": "2026-Q4"})).unwrap(),
-            (d(2026, 10, 1), d(2026, 12, 31))
+            received("<e:EingangsDatum>20260401000312</e:EingangsDatum>"),
+            NaiveDate::from_ymd_opt(2026, 4, 1)
         );
-        assert_eq!(
-            period_of(&json!({"zeitraum": "2028-02"})).unwrap(),
-            (d(2028, 2, 1), d(2028, 2, 29))
-        );
-        assert!(period_of(&json!({"zeitraum": "2026-Q0"})).is_err());
+        assert!(received("<EingangsDatum>heute</EingangsDatum>").is_none() && received("").is_none());
         assert!(new_enough("45.2.6.0") && !new_enough("44.3.6.0") && !new_enough("?"));
     }
 

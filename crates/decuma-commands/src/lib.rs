@@ -25,6 +25,7 @@ pub mod outbox;
 pub mod runtime;
 pub mod surface;
 pub mod tresor;
+mod turn;
 pub mod zeitzone;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -1084,6 +1085,8 @@ pub struct Ctx {
     pub actor: Actor,
     pub target: Target,
     pub now: DateTime<Utc>,
+    /// For a moment later than `now`, in a handler that waits for something outside.
+    pub clock: Arc<dyn Clock>,
     /// The session the call came with, if any.
     pub session: Option<Uuid>,
     /// The caller's network address, if known.
@@ -1101,8 +1104,8 @@ pub struct Ctx {
     pub dry_run: bool,
     /// The batch this Command is an item of; logged with every entry of the call.
     batch: Option<Uuid>,
-    /// True while a Command runs inside another one ([`Ctx::ausfuehren`]: a confirmation, a Regel, a
-    /// batch): what leaves the installation for good runs only as a call of its own.
+    /// True while a Command runs inside another one ([`Ctx::ausfuehren`]: a confirmation, a Regel) or
+    /// as an item of a batch: what leaves the installation for good runs only as a call of its own.
     pub nested: bool,
     /// The running Command's [`Command::BOOKS_BELEGE`].
     books_belege: bool,
@@ -1715,8 +1718,7 @@ impl Executor {
         }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
-        let now = truncate(self.clock.now());
-        let mut result = self.try_execute(entry, &call, now, batch).await;
+        let mut result = self.try_execute(entry, &call, batch).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
             && e.code == Code::NeedsHuman
             && !matches!(
@@ -1761,18 +1763,13 @@ impl Executor {
             && !matches!(e.code, Code::NotFound | Code::NotAuthenticated)
             && !matches!(call.actor, Actor::Anonymous)
         {
-            self.record_attempt(entry, &call, now, e).await;
+            self.record_attempt(entry, &call, truncate(self.clock.now()), e).await;
         }
         result
     }
 
-    async fn try_execute(
-        &self,
-        entry: &Entry,
-        call: &Call,
-        now: DateTime<Utc>,
-        batch: Option<&batch::Batch>,
-    ) -> Result<Value, Error> {
+    async fn try_execute(&self, entry: &Entry, call: &Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
+        let _turn = turn::wait(call.target).await?;
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
         if let Some(o) = &call.origin {
@@ -1782,6 +1779,8 @@ impl Executor {
         if !call.target.id().is_nil() {
             chain::lock(&mut tx, call.target).await?;
         }
+        // After the wait: a Command that waited is not older than what it waited for.
+        let now = truncate(self.clock.now());
         let payload = redact(&call.payload, entry.secret);
         let geprueft = pruefen(
             self.policy.as_ref(),
@@ -1810,6 +1809,7 @@ impl Executor {
             return (entry.replayed)(first, &mut ctx).await;
         }
         if let Some(b) = batch {
+            ctx.nested = true;
             ctx.in_batch(entry, &call.payload, b).await?;
         }
         if let Geprueft::Fragen = geprueft {
@@ -1869,6 +1869,7 @@ impl Executor {
             actor: call.actor.clone(),
             target: call.target,
             now,
+            clock: self.clock.clone(),
             session: call.session,
             address: call.address.clone(),
             sprache: call.sprache,
@@ -1951,6 +1952,7 @@ impl Executor {
                 .next_de("Prüfe den Aufruf mit command.check.")
         })?;
         let services = Arc::new((dry.0)(&self.services));
+        let _turn = turn::wait(call.target).await?;
         let now = truncate(self.clock.now());
         let res = async {
             let mut tx = begin(&self.pool, call.target).await?;
@@ -1975,6 +1977,7 @@ impl Executor {
                 return (entry.replayed)(first, &mut ctx).await;
             }
             if let Some(b) = batch {
+                ctx.nested = true;
                 ctx.in_batch(entry, &call.payload, b).await?;
             }
             // Held for a person: the verdict only, never what the handler would return.
@@ -2070,6 +2073,7 @@ impl Executor {
             actor: call.actor,
             target: call.target,
             now: self.clock.now(),
+            clock: self.clock.clone(),
             session: call.session,
             address: call.address,
             sprache: call.sprache,
