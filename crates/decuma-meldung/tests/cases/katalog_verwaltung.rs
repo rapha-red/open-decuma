@@ -746,7 +746,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 );
                 let claim = s(soll_, &["haben"]).is_some_and(|h| h.contains("Anfangsbestand"));
                 let frage = soll_["rueckfrage"].as_bool().unwrap_or(false);
-                let ok = z::umsatzsteuer_zeitraum(&s(x, &["zweck"]).unwrap_or_default(), false).is_some()
+                let ok = z::umsatzsteuer_zeitraum(s(x, &["zweck"]).unwrap_or_default(), false).is_some()
                     && k.rueckfrage == frage
                     && (if claim { k.anfangsbestand } else { k.vorauszahlungen }) == b_(soll_, "betrag");
                 if !ok {
@@ -763,7 +763,7 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
             {
                 let quarterly = s(x, &["zeitraumart"]).is_some_and(|a| a.contains("viertel"));
-                let ist = z::umsatzsteuer_zeitraum(&s(x, &["zweck"]).unwrap_or_default(), quarterly);
+                let ist = z::umsatzsteuer_zeitraum(s(x, &["zweck"]).unwrap_or_default(), quarterly);
                 if ist != s(soll_, &["zeitraum"]).map(String::from) {
                     diff.push(format!("nr {}: {ist:?}", x["nr"]));
                 }
