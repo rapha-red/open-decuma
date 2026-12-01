@@ -439,7 +439,8 @@ pub struct Lohnzeile {
 /// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
 /// Korrekturen (transitively), the Eigenbelege of the runs, the Belege that belong to payroll
 /// Buchungen only (no bank document), the cases that hold nothing else, and the Bankumsätze linked to
-/// one of these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case.
+/// one of these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case, and the
+/// Rückfragen about a payroll Beleg.
 /// Aggregates (Salden, reports) count them all. It hides, it never decides: what a Command stores is
 /// made from all rows, whoever runs it.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
@@ -515,6 +516,10 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
            union all select r.id, u.monat, 'bank' from rueckfrage r
              join bankumsatz_vorgang v on v.vorgang_id = r.vorgang_id join u on u.id = v.umsatz_id
+           -- A question about a payroll Beleg (its reading), also in a case that holds more.
+           union all select r.id, n.monat, n.art from rueckfrage r
+             join (select id, monat, art from nur union all select beleg_id, monat, 'lauf' from lohnlauf) n
+               on n.id::text = r.bezug->>'beleg_id'
          )
          select a.id, a.monat, a.art,
                 coalesce((select max(r.lohnzahlung) from lohnlauf r where r.monat = a.monat), a.monat)

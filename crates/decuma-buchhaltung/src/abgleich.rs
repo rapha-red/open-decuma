@@ -133,7 +133,7 @@ fn sichtbar(k: &Kandidat, verborgen: &Verborgen) -> bool {
 }
 
 /// Refuses to book a Bankumsatz anew to whoever cannot see that it may be a payroll payment recorded
-/// before (a hidden candidate of its amount): it would be booked twice.
+/// before (any hidden candidate, whatever its amount): it would be booked twice.
 async fn verborgene_zahlung_pruefen(ctx: &mut Ctx, umsatz: Uuid) -> Result<(), Error> {
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     if verborgen.is_empty() {
@@ -141,10 +141,7 @@ async fn verborgene_zahlung_pruefen(ctx: &mut Ctx, umsatz: Uuid) -> Result<(), E
     }
     let l = lage(ctx).await?;
     let u = l.umsatz(umsatz)?;
-    if l.kandidaten(u)
-        .iter()
-        .all(|k| k.betrag != u.betrag.abs() || sichtbar(k, &verborgen))
-    {
+    if l.kandidaten(u).iter().all(|k| sichtbar(k, &verborgen)) {
         return Ok(());
     }
     Err(konflikt(

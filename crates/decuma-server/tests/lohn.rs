@@ -5916,6 +5916,18 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
             "rows": [{ "konto": "6815", "side": "debit", "amount": "2277.50" }, { "konto": "3300", "side": "credit", "amount": "2277.50" }] }),
         )
         .await;
+        // A net wage corrected by hand onto Verbindlichkeiten: a payroll open item, a candidate by
+        // its name for a line of another amount.
+        let netto: String = sqlx::query_scalar(
+            "select buchung_id::text from lohn_zahlung where monat = '2026-11-01' and schluessel like 'nettolohn-%' order by schluessel limit 1",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        i.ok(&t, &m, "buchung.correct", json!({ "buchung_id": netto, "neu": { "buchung": { "date": "2026-11-30", "text": "Muster Nachzahlung",
+            "rows": [{ "konto": "3720", "side": "debit", "amount": "1234.56" }, { "konto": "3300", "side": "credit", "amount": "1234.56" }],
+            "eigenbeleg": { "rationale": "Synthetisch", "empfaenger": "Muster Nachzahlung", "zweck": "Korrektur" } } } }))
+            .await;
         let wer = if als_mitglied { &ohne } else { &t };
         let bekannt: String = sqlx::query_scalar("select bankreferenz from bankumsatz where betrag = -100")
             .fetch_one(&pool)
@@ -5928,14 +5940,15 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
                 "bank_transaction.deliver",
                 json!({ "bank_account_id": konto,
                     "opening_balance": { "amount": "-3059.68", "date": "2026-12-30" },
-                    "closing_balance": { "amount": "-12513.18", "date": "2026-12-31" },
+                    "closing_balance": { "amount": "-13513.18", "date": "2026-12-31" },
                     "umsaetze": [
                         // The line of that day known already.
                         { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Anna Beispiel", "remittance_info": "Vorschuss Januar", "bank_reference": bekannt },
                         { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Muster-Krankenkasse", "remittance_info": "Beitrag Dezember", "bank_reference": "R1" },
                         { "posting_date": "2026-12-31", "amount": "-4698.50", "name": "Muster Leasing GmbH", "remittance_info": "V-0001", "bank_reference": "R2" },
                         { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Papier Muster KG", "remittance_info": "Papier", "bank_reference": "R3" },
-                        { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Muster Unbekannt", "remittance_info": "Ohne Beleg", "bank_reference": "R4" } ] }),
+                        { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Muster Unbekannt", "remittance_info": "Ohne Beleg", "bank_reference": "R4" },
+                        { "posting_date": "2026-12-31", "amount": "-1000.00", "name": "Muster Nachzahlung", "remittance_info": "Teilzahlung", "bank_reference": "R5" } ] }),
             )
             .await;
         let ids: Vec<String> = u["bank_transaction_ids"]
@@ -5944,7 +5957,7 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
             .iter()
             .map(|x| x.as_str().unwrap().into())
             .collect();
-        assert_eq!(ids.len(), 4, "{u}");
+        assert_eq!(ids.len(), 5, "{u}");
         let zustand = || {
             let pool = pool.clone();
             async move {
@@ -6006,6 +6019,13 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
                 .await;
             assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
             assert!(r.to_string().contains("Inhaber"), "{r}");
+            // Also when the hidden candidate has another amount (a payroll open item named like it).
+            let (s, r) = i
+                .cmd(&ohne, &m, "bank_transaction.assign", json!({ "bank_transaction_id": ids[4],
+                    "erfassung": { "eigenbeleg": eigen, "paid": "bank", "belegdaten": { "issuer": "Muster Nachzahlung", "belegdatum": "2026-12-31", "leistungsdatum": "2026-12-31",
+                        "rows": [{ "category": "bankgebuehren", "brutto": "1000.00" }] } } }))
+                .await;
+            assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "another amount: {r}");
             let lauf: String = sqlx::query_scalar("select id::text from fixkosten_lauf limit 1")
                 .fetch_one(&pool)
                 .await
@@ -6119,6 +6139,19 @@ async fn mixed_cases_and_statements_without_the_right() {
         .execute(&pool)
         .await
         .unwrap();
+    // The reading asked about the payslip before it was filed with payroll.
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select mandant_id, gen_random_uuid(), id, 'reading_question', '[\"KANARIE_b\"]', 'offen', now(),
+           jsonb_build_object('beleg_id', $2::text, 'frage_de', 'KANARIE Lesefrage', 'frage_en', 'KANARIE reading', 'field', 'brutto',
+             'proposed', 'KANARIE 4719.11', 'antwort_texte_de', jsonb_build_object('KANARIE_b', 'KANARIE Antwort'), 'choices', jsonb_build_array())
+         from vorgang where id = $1::uuid",
+    )
+    .bind(&offen)
+    .bind(&zettel)
+    .execute(&pool)
+    .await
+    .unwrap();
     // Booked: an ordinary Buchung and a payroll correction, the correction first, with its Beleg.
     let gebucht = fall("gebucht").await;
     for (text, korrektur) in [("KANARIE Korrektur", true), ("Büromaterial", false)] {

@@ -2370,7 +2370,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
              and not b.id = any($2) order by d.erfasst_am desc, d.nr desc limit 1),
            (select min(b.eingang_am) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
-           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null and not r.id = any($2) order by r.erstellt_am limit 1),
+           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null and not r.id = any($1 || $2) order by r.erstellt_am limit 1),
            (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null and not b.id = any($1) order by b.nummer limit 1),
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
              (select case when e.id is null then 'created' when e.kanal = 'app' then 'upload' when e.kanal = 'email' then 'email'
@@ -2450,7 +2450,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
-                    question: open_question(frage).filter(|q| !auszuege.contains(&q.question_id)),
+                    question: open_question(frage)
+                        .filter(|q| !auszuege.contains(&q.question_id) && !verborgen.contains(&q.question_id)),
                     beleg_ids: belege.unwrap_or_default(),
                     erstellt_von,
                     kategorie: f
@@ -3083,7 +3084,7 @@ impl Command for VorgangLesen {
         .fetch_all(ctx.db())
         .await?
         .into_iter()
-        .filter(|r: &RueckfrageRow| !auszuege.contains(&r.0))
+        .filter(|r: &RueckfrageRow| !auszuege.contains(&r.0) && !verborgen.contains_key(&r.0))
         .collect::<Vec<_>>();
         let s = ctx.sprache;
         let bezug0 = rf.iter().find_map(|r| r.6.clone()).unwrap_or(Value::Null);
