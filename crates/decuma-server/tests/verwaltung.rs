@@ -1362,17 +1362,12 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
     );
     i.ok(&t, &m, "tax_payment.reconcile", reconcile(&maerz, Value::Null))
         .await;
-    let fragen =
-        |db: &mut sqlx::PgConnection| -> std::pin::Pin<Box<dyn Future<Output = Vec<(uuid::Uuid, uuid::Uuid)>> + '_>> {
-            Box::pin(async move {
-                sqlx::query_as(
-                    "select id, vorgang_id from rueckfrage where art = 'reading_question' and zustand = 'offen'",
-                )
-                .fetch_all(db)
-                .await
-                .unwrap()
-            })
-        };
+    async fn fragen(db: &mut sqlx::PgConnection) -> Vec<(decuma_core::Uuid, decuma_core::Uuid)> {
+        sqlx::query_as("select id, vorgang_id from rueckfrage where art = 'reading_question' and zustand = 'offen'")
+            .fetch_all(db)
+            .await
+            .unwrap()
+    }
     assert!(fragen(&mut db).await.is_empty(), "covered by the claim");
     i.ok(&t, &m, "tax_payment.reconcile", reconcile(&april, Value::Null))
         .await;
