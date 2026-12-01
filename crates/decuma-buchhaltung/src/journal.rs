@@ -1151,6 +1151,17 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     .bind(berichtigung)
     .execute(ctx.db())
     .await?;
+    // A correction keeps the open question on the difference to a payment (erfassung, "paid more than the invoice").
+    if let Some(alt) = neu.korrektur_von {
+        sqlx::query(
+            "update rueckfrage set bezug = bezug || jsonb_build_object('over_payment_of', $2::text)
+             where zustand = 'offen' and bezug->>'over_payment_of' = $1",
+        )
+        .bind(alt.to_string())
+        .bind(id.to_string())
+        .execute(ctx.db())
+        .await?;
+    }
     for (pos, z) in neu.zeilen.iter().enumerate() {
         sqlx::query(
             "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag, steuerschluessel,
@@ -1910,7 +1921,6 @@ async fn stornieren_mit(
     )
     .await?;
     crate::eingang::reopen_own_cases(ctx, id, nummer).await?;
-    crate::eingang::end_over_payment_questions(ctx, id, nummer).await?;
     let mut vorgang_zustand = None;
     if let Some(v) = vorgang {
         vorgang_zustand = Some(
@@ -1942,6 +1952,7 @@ impl Command for Stornieren {
     type Output = Storniert;
     async fn handle(p: BuchungId, ctx: &mut Ctx) -> Result<Storniert, Error> {
         let s = stornieren(ctx, p.buchung_id).await?;
+        crate::eingang::end_over_payment_questions(ctx, p.buchung_id).await?;
         crate::erfassung::geschenk_storno_hinweis(ctx, p.buchung_id).await?;
         Ok(s)
     }
