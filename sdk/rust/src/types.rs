@@ -538,7 +538,7 @@ pub struct Abzug {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AccessCommandsPayload {
-    /// Only these areas.
+    /// Exactly these areas (core only when named).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub areas: Option<Vec<Area>>,
 }
@@ -2960,7 +2960,7 @@ pub struct Berichtsabfrage {
     pub form: Option<Form>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<Format>,
-    /// Without the Abschlussbuchungen of the year-end and their Stornos.
+    /// The books before the Abschlussbuchungen of the year-end (and their Stornos).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ohne_abschlussbuchungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7953,7 +7953,7 @@ pub struct JahrMeldungExternErfasst {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungExternPayload {
-    /// Einnahmenüberschussrechnung: default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub transferticket: String,
@@ -7967,7 +7967,7 @@ pub struct JahrMeldungExternPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungFreigebenPayload {
-    /// Einnahmenüberschussrechnung: default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     /// "Ich habe die Werte geprüft".
@@ -7989,7 +7989,7 @@ pub struct JahrMeldungFreigegeben {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungJahrPayload {
-    /// Einnahmenüberschussrechnung (one per Betrieb): default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung, one per Betrieb); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub year: i32,
@@ -8006,7 +8006,7 @@ pub struct JahrMeldungMarkierung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungVermerkenPayload {
-    /// Einnahmenüberschussrechnung: default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub transferticket: String,
@@ -9782,8 +9782,8 @@ pub struct LohnsteuerMerkmale {
     /// Faktor with three decimals (Steuerklasse IV only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faktor: Option<rust_decimal::Decimal>,
-    /// The yearly amount of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
-    /// the run takes the monthly one.
+    /// The yearly amounts of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
+    /// the run takes the monthly ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freibetrag_jahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15947,7 +15947,8 @@ pub struct Werkzeug {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_class: Option<Freigabeklasse>,
     /// Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right.
-    pub area: Area,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     pub description: String,
     /// Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it.
     pub human_only: bool,

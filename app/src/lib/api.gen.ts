@@ -9754,7 +9754,7 @@ export interface components {
         };
         AccessCommandsPayload: {
             /**
-             * @description Only these areas.
+             * @description Exactly these areas (core only when named).
              * @default []
              */
             areas?: components["schemas"]["Area"][];
@@ -12167,7 +12167,7 @@ export interface components {
             form?: components["schemas"]["Form"];
             format?: components["schemas"]["Format"];
             /**
-             * @description Without the Abschlussbuchungen of the year-end and their Stornos.
+             * @description The books before the Abschlussbuchungen of the year-end (and their Stornos).
              * @default false
              */
             ohne_abschlussbuchungen?: boolean;
@@ -17056,7 +17056,7 @@ export interface components {
         JahrMeldungExternPayload: {
             /**
              * Format: uuid
-             * @description Einnahmenüberschussrechnung: default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -17077,7 +17077,7 @@ export interface components {
         JahrMeldungFreigebenPayload: {
             /**
              * Format: uuid
-             * @description Einnahmenüberschussrechnung: default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -17102,7 +17102,7 @@ export interface components {
         JahrMeldungJahrPayload: {
             /**
              * Format: uuid
-             * @description Einnahmenüberschussrechnung (one per Betrieb): default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung, one per Betrieb); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -17119,7 +17119,7 @@ export interface components {
         JahrMeldungVermerkenPayload: {
             /**
              * Format: uuid
-             * @description Einnahmenüberschussrechnung: default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -18862,8 +18862,8 @@ export interface components {
              */
             faktor?: string | number | null;
             /**
-             * @description The yearly amount of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
-             *     the run takes the monthly one.
+             * @description The yearly amounts of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
+             *     the run takes the monthly ones.
              * @default 0
              */
             freibetrag_jahr?: string | number;
@@ -24861,7 +24861,7 @@ export interface components {
              */
             approval_class?: components["schemas"]["Freigabeklasse"] | null;
             /** @description Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right. */
-            area: components["schemas"]["Area"];
+            area?: string | null;
             description: string;
             /** @description Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it. */
             human_only: boolean;

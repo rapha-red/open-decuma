@@ -9199,7 +9199,7 @@ class Weiterleitung(TypedDict):
 class Werkzeug(TypedDict):
     "One tool of the catalogue: a Command or query with its schemas and marks."
     approval_class: NotRequired[Freigabeklasse | None]
-    area: Area
+    area: NotRequired[str | None]
     description: str
     human_only: bool
     idempotent: bool

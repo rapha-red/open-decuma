@@ -1658,7 +1658,7 @@
         "properties": {
           "areas": {
             "default": [],
-            "description": "Only these areas.",
+            "description": "Exactly these areas (core only when named).",
             "items": {
               "$ref": "#/components/schemas/Area"
             },
@@ -8559,7 +8559,7 @@
           },
           "ohne_abschlussbuchungen": {
             "default": false,
-            "description": "Without the Abschlussbuchungen of the year-end and their Stornos.",
+            "description": "The books before the Abschlussbuchungen of the year-end (and their Stornos).",
             "type": "boolean"
           },
           "ohne_vergleich": {
@@ -23012,7 +23012,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "Einnahmenüberschussrechnung: default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -23054,7 +23054,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "Einnahmenüberschussrechnung: default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -23111,7 +23111,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "Einnahmenüberschussrechnung (one per Betrieb): default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung, one per Betrieb); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -23160,7 +23160,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "Einnahmenüberschussrechnung: default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -28288,7 +28288,7 @@
           },
           "freibetrag_jahr": {
             "default": "0",
-            "description": "The yearly amount of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;\nthe run takes the monthly one.",
+            "description": "The yearly amounts of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;\nthe run takes the monthly ones.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -46235,8 +46235,11 @@
             "description": "The row of the Freigaberichtlinie that decides a Command; none for queries and\nadministration."
           },
           "area": {
-            "$ref": "#/components/schemas/Area",
-            "description": "Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right."
+            "description": "Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "description": {
             "type": "string"
@@ -46266,7 +46269,6 @@
           "name",
           "kind",
           "description",
-          "area",
           "human_only",
           "idempotent",
           "rationale_required",
