@@ -1199,10 +1199,25 @@ klasse = "digits inside a word"
 quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Frühere Kategorie als Vorschlag"
 norm = "Festlegung des Produkts; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
-herleitung = "Die Beschreibung ist bis auf Zahlen und Monate dieselbe."
+herleitung = "Die Beschreibung ist bis auf Zahlen und Monate dieselbe: die Ziffern im Namen des Produkts und das Jahr zählen nicht, der Name zählt."
 [fall.gegeben]
-leistung = "Papier A4 Juli 2026"
-gebucht = [{ kategorie = "buerobedarf", schluessel = "VST_19", leistung = "Kopierer M365" }]
+leistung = "Lizenz M365 Juli 2026"
+gebucht = [{ kategorie = "buerobedarf", schluessel = "VST_19", leistung = "Lizenz M365 Juni 2025" }]
+[fall.erwartet]
+kategorie = "buerobedarf"
+gleiche_leistung = true
+
+[[fall]]
+id = "ausgaben.erinnerung.wort_mit_ziffern"
+titel = "Ein Wort mit Ziffern mehr"
+klasse = "a word with digits added"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Frühere Kategorie als Vorschlag"
+norm = "Festlegung des Produkts; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Nur Zahlen und Monate dürfen abweichen; ein Wort, das Ziffern enthält, ist keine Zahl."
+[fall.gegeben]
+leistung = "Lizenz M365 Juli 2026"
+gebucht = [{ kategorie = "buerobedarf", schluessel = "VST_19", leistung = "Lizenz Juni 2026" }]
 [fall.erwartet]
 kategorie = "buerobedarf"
 gleiche_leistung = false
