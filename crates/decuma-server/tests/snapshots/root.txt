@@ -614,9 +614,9 @@ Commands:
   invoice_receipt.pending
           The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs.
   issuer_answer.list
-          The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke).
+          The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service).
   issuer_answer.revoke
-          Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again.
+          Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again.
   jahresabschluss.get
           Bilanz, GuV, Vermerke and Anlagenspiegel of a Wirtschaftsjahr in the form of its size class, computed from the Journal (or the preview with the open closing entries), and the stored state if aufgestellt; as PDF with format pdf.
   jahresabschluss.prepare

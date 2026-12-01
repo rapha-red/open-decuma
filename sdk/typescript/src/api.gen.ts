@@ -3159,7 +3159,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for. */
+        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for. */
         post: operations["issuer_answer.revoke"];
         delete?: never;
         options?: never;
@@ -7630,7 +7630,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included. */
+        /** The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included. */
         post: operations["issuer_answer.list"];
         delete?: never;
         options?: never;
@@ -17184,7 +17184,7 @@ export interface components {
             question_id: string;
         };
         IssuerAnswerRevoked: {
-            /** @description The earlier Belege whose time of the supply came from it: they stay as they are. */
+            /** @description The earlier Belege it was used for: they stay as they are. */
             beleg_ids: string[];
             /** Format: uuid */
             question_id: string;

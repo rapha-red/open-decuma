@@ -8024,7 +8024,7 @@ pub struct IssuerAnswerId {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IssuerAnswerRevoked {
-    /// The earlier Belege whose time of the supply came from it: they stay as they are.
+    /// The earlier Belege it was used for: they stay as they are.
     pub beleg_ids: Vec<uuid::Uuid>,
     pub question_id: uuid::Uuid,
 }
@@ -19676,7 +19676,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Bestaetigt>, crate::Error> {
         self.command("invoice_receipt.confirm", payload, opts).await
     }
-    /// Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for.
+    /// Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for.
     pub async fn issuer_answer_revoke(
         &self,
         payload: &IssuerAnswerId,
@@ -21522,7 +21522,7 @@ impl crate::Client {
     pub async fn invoice_receipt_pending(&self, payload: &Leer) -> Result<crate::Outcome<OffeneListe>, crate::Error> {
         self.query("invoice_receipt.pending", payload).await
     }
-    /// The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included.
+    /// The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included.
     pub async fn issuer_answer_list(&self, payload: &Leer) -> Result<crate::Outcome<IssuerAnswers>, crate::Error> {
         self.query("issuer_answer.list", payload).await
     }

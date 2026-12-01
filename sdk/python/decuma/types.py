@@ -11824,7 +11824,7 @@ class Methods:
         return self.command("invoice_receipt.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def issuer_answer_revoke(self, payload: IssuerAnswerId, *, idempotency_key: str | None = None, rationale: str | None = None) -> IssuerAnswerRevoked:
-        "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for."
+        "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for."
         return self.command("issuer_answer.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def jahresabschluss_prepare(self, payload: AbschlussJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gespeichert:
@@ -12868,7 +12868,7 @@ class Methods:
         return self.query("invoice_receipt.pending", payload)
 
     def issuer_answer_list(self, payload: Leer | None = None) -> IssuerAnswers:
-        "The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included."
+        "The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included."
         return self.query("issuer_answer.list", payload)
 
     def jahresabschluss_get(self, payload: LesenPayload) -> JahresabschlussAusgabe:
