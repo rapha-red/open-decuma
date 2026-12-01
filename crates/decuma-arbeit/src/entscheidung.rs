@@ -1,6 +1,7 @@
 //! The decision port (ADR 0045): a consumer of the outbox that runs after the Regeln. On
 //! `case.ready`, and once more on `beleg_data.corrected` (a person corrected the Belegdaten
-//! and a line has no Kategorie), it asks `case.propose_category` unless a Kontierungsregel
+//! and a line has no Kategorie), and on `question.opened` beside a question on the day of the supply, the
+//! recipient or an invoice defect (the Kategorie is proposed while the case waits), it asks `case.propose_category` unless a Kontierungsregel
 //! acted on the Event (it booked, asked for a confirmation, or was refused); on `bank_transaction.received` it
 //! asks `bank_transaction.propose_category` for each Bankumsatz whose Rückfrage
 //! `bankumsatz_ohne_beleg` is still open and was not asked about (a Regel that matched the line

@@ -481,7 +481,7 @@ fn kategorieangebot(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                 offer::Basis::Unknown => "unbekannt",
             }
             .into();
-            ist["lesen"] = name(offer::seat_of(&x, &formats)).into();
+            ist["lesen"] = name(offer::seat_of(&x, &formats).0).into();
         }
         Some("schluessel") => {
             let alle = kategorien();
@@ -512,6 +512,7 @@ fn kategorieangebot(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
                     leistung: s(v, "leistung"),
                     category: s(v, "kategorie").unwrap_or_default(),
                     key: s(v, "schluessel").unwrap_or_default(),
+                    lines: v["zeilen"].as_u64().unwrap_or(1) as usize,
                 })
                 .collect();
             let b = offer::as_booked(&rows, &x);

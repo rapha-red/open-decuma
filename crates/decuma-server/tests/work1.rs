@@ -8060,6 +8060,19 @@ async fn a_batch_confirms_proposals_of_one_regel_and_nothing_that_leaves_the_boo
     i.ende().await;
 }
 
+/// Obviously synthetic numbers in the form of a German Steuernummer and USt-IdNr.
+fn stnr_muster() -> String {
+    ["12", "345", "67890"].join("/")
+}
+
+fn ie_muster() -> String {
+    format!("IE{:07}AB", 1234567)
+}
+
+fn de_muster() -> String {
+    format!("DE{:09}", 3)
+}
+
 /// Belegdaten of an invoice without German tax on one line (rate 0 and tax 0.00 as an invoice prints
 /// them), in euro, with the signs of its issuer.
 fn without_german_tax(n: &str, issuer: &str, text: &str, net: &str, signs: Value) -> Value {
@@ -8323,7 +8336,7 @@ async fn an_invoice_without_german_tax_is_offered_the_kategorien_of_the_issuers_
         "OS-8",
         "Copywriting",
         "60.00",
-        &json!({ "aussteller_steuernummer": "Muster-Steuernummer" }),
+        &json!({ "aussteller_steuernummer": stnr_muster() }),
         "ohne_steuerausweis",
     )
     .await;
@@ -8615,5 +8628,448 @@ async fn the_kategorie_is_proposed_beside_a_question_and_the_answer_keeps_it() {
         (1, true),
         "{v}"
     );
+    i.ende().await;
+}
+
+fn day_question() -> Value {
+    json!({ "outcome": "question", "kind": "missing_supply_date" })
+}
+
+/// An invoice of 119.00 gross at 19 percent without a Kategorie that names no day of the supply.
+fn no_day(n: &str, more: Value) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let mut v = json!({ "belegart": f("rechnung"), "aussteller": f("Muster Papier"), "belegdatum": f("2026-03-30"),
+        "rechnungsnummer": f(n), "brutto": f("119.00"), "leistung": f("Papier"),
+        "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] });
+    for (k, w) in more.as_object().unwrap() {
+        v[k] = w.clone();
+    }
+    v
+}
+
+/// Beside a question nothing is proposed that the checks of the reading would refuse or hold once it
+/// is answered: an own invoice, a Mahnung, a credit note, German tax of an issuer of another member
+/// state, a duplicate (kb reverse-charge-eingangsleistungen.md, "Ausgewiesene deutsche Steuer": no
+/// proposal); a withdrawn question takes its proposal along.
+#[tokio::test]
+async fn beside_a_question_nothing_is_proposed_that_the_checks_would_hold() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("daneben-gehalten@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let name = i.q(&t, &m, "mandant.get", json!({})).await["name"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    i.entscheidung
+        .danach(antwort(&[("buerobedarf", 0.95), ("software_inland", 0.9)]));
+    let mut proposed = vec![];
+    for (n, more) in [
+        ("BG-0", json!({})),
+        ("BG-1", json!({ "aussteller": f(&name) })),
+        ("BG-2", json!({ "belegart": f("mahnung") })),
+        ("BG-3", json!({ "belegart": f("credit_note") })),
+        ("BG-4", json!({ "issuer_ust_idnr": f(&ie_muster()) })),
+        ("BG-0", json!({ "waehrung": f("EUR") })),
+    ] {
+        let b = i
+            .beleg_mit(
+                &t,
+                &m,
+                &format!("{n}{}", proposed.len()),
+                no_day(n, more),
+                day_question(),
+            )
+            .await;
+        let v = i.vorgang(&t, &m, &b).await;
+        if !v["proposal"].is_null() {
+            proposed.push(n);
+        } else {
+            proposed.push("-");
+        }
+        if n == "BG-0" && proposed.len() == 1 {
+            // Withdrawn: nobody checked the proposal.
+            let w = i
+                .ok(
+                    &t,
+                    &m,
+                    "question.withdraw",
+                    json!({ "question_id": v["questions"][0]["question_id"] }),
+                )
+                .await;
+            assert_eq!(w["state"], "zurueckgezogen", "{w}");
+            let v = i.vorgang(&t, &m, &b).await;
+            assert_eq!(
+                (v["state"].as_str(), v["proposal"].is_null()),
+                (Some("gelesen"), true),
+                "{v}"
+            );
+        }
+    }
+    assert_eq!(proposed, ["BG-0", "-", "-", "-", "-", "-"]);
+    i.ende().await;
+}
+
+/// A correction of the Belegdaten while a question is open reaches the proposal beside it: it is
+/// proposed again from the corrected record, and the answer about the recipient books nothing old.
+#[tokio::test]
+async fn a_correction_beside_a_question_reaches_the_proposal() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("daneben-korrektur@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    i.entscheidung
+        .danach(antwort(&[("buerobedarf", 0.95), ("software_eu", 0.9)]));
+    let correct = async |b: &Value, d: Value| {
+        i.ok(
+            &t,
+            &m,
+            "beleg_data.correct",
+            json!({ "beleg_id": b["beleg_id"], "belegdaten": d }),
+        )
+        .await;
+        i.zustellen().await;
+        i.vorgang(&t, &m, b).await
+    };
+    let d = |n: &str, gross: &str, net: &str, tax: &str| {
+        json!({ "belegart": "rechnung", "issuer": "Muster Papier", "belegdatum": "2026-03-30", "rechnungsnummer": n,
+            "brutto": gross, "leistung": "Papier", "empfaenger": "Fremde Firma",
+            "rows": [{ "netto": net, "steuersatz": "19", "steuer": tax, "brutto": gross }] })
+    };
+    let big = json!({ "empfaenger": f("Fremde Firma"), "leistungsdatum": f("2026-03-30"), "brutto": f("1190.00"),
+        "aussteller_anschrift": f("Musterweg 1, 10115 Berlin"), "empfaenger_anschrift": f("Musterstraße 2, 10115 Berlin"),
+        "aussteller_steuernummer": f(&stnr_muster()),
+        "zeilen": [{ "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
+    let b = i
+        .beleg_mit(
+            &t,
+            &m,
+            "BK-1",
+            no_day("BK-1", big),
+            json!({ "outcome": "question", "kind": "other_recipient" }),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["proposal"]["erfassung"]["belegdaten"]["brutto"], "1190.00", "{v}");
+    let mut x = d("BK-1", "119.00", "100.00", "19.00");
+    x["leistungsdatum"] = json!("2026-03-30");
+    let v = correct(&b, x).await;
+    assert_eq!(v["state"], "rueckfrage", "{v}");
+    let row = |v: &Value| v["proposal"]["erfassung"]["belegdaten"]["rows"][0].clone();
+    assert!(
+        row(&v)["brutto"] == "119.00" || v["proposal"].is_null(),
+        "no old amounts: {v}"
+    );
+    let q = v["questions"][0]["question_id"].clone();
+    let a = offered(&v);
+    i.ok(&t, &m, "question.answer", json!({ "question_id": q, "answer": a[0] }))
+        .await;
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        (v["state"].as_str(), row(&v)["brutto"].as_str()),
+        (Some("vorgeschlagen"), Some("119.00")),
+        "{v}"
+    );
+    // Nothing holds the case any more: a batch may confirm it.
+    assert!(v["held"].is_null(), "{v}");
+    // The day: corrected twice, so that the last two records agree.
+    i.entscheidung.danach(antwort(&[("software_eu", 0.95)]));
+    let mut f1 = without_german_tax(
+        "BK-2",
+        "Beispiel Dienste",
+        "Cloud",
+        "20.00",
+        json!({ "issuer_ust_idnr": ie_muster() }),
+    );
+    f1["leistungsdatum"] = Value::Null;
+    let b = i.beleg_mit(&t, &m, "BK-2", f1, day_question()).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(row(&v)["steuerschluessel"], "RC_EU_19", "{v}");
+    let home = json!({ "belegart": "rechnung", "issuer": "Beispiel Dienste", "belegdatum": "2026-03-30", "rechnungsnummer": "BK-2",
+        "brutto": "20.00", "leistung": "Cloud", "issuer_ust_idnr": de_muster(),
+        "rows": [{ "netto": "20.00", "steuersatz": "0", "steuer": "0.00", "brutto": "20.00" }] });
+    correct(&b, home.clone()).await;
+    let v = correct(&b, home).await;
+    assert_ne!(row(&v)["steuerschluessel"], "RC_EU_19", "{v}");
+    let q = v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["state"] == "offen")
+        .unwrap();
+    let answer = q["antworten"][0]["code"].clone();
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": answer, "inputs": { "leistungsdatum": "2026-03-30" } }),
+        )
+        .await;
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_ne!(row(&v)["steuerschluessel"], "RC_EU_19", "{s} {r} {v}");
+    i.ende().await;
+}
+
+/// A correction keeps what the reading found printed and its payload does not name (the state of the
+/// issuer's address, the note on the recipient's liability): the contradiction stays, nothing is
+/// proposed (kb "Keine deutsche Steuer ausgewiesen", Regel 3; catalog ustva-rc-ohne-ausweis-002 no. 2, 3).
+#[tokio::test]
+async fn a_correction_keeps_the_printed_state_and_the_note() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("gedruckter-staat@example.com").await;
+    i.entscheidung
+        .danach(antwort(&[("software_eu", 0.95), ("ohne_steuerausweis", 0.9)]));
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    for (n, number, address, country, note) in [
+        (
+            "GS-1",
+            ie_muster(),
+            Some("Musterweg 1, 20095 Hamburg"),
+            Some("DE"),
+            false,
+        ),
+        (
+            "GS-2",
+            de_muster().as_str(),
+            Some("Musterweg 1, Wien"),
+            Some("AT"),
+            false,
+        ),
+        ("GS-3", de_muster().as_str(), None, None, true),
+    ] {
+        let mut x = without_german_tax(
+            n,
+            "Beispiel Dienste",
+            "Cloud",
+            "20.00",
+            json!({ "issuer_ust_idnr": number }),
+        );
+        if let (Some(a), Some(c)) = (address, country) {
+            (x["aussteller_anschrift"], x["issuer_country"]) = (f(a), f(c));
+        }
+        if note {
+            x["reverse_charge_note"] = json!({ "wert": true, "zustand": "gelesen" });
+        }
+        let b = i.beleg_gelesen(&t, &m, n, x).await;
+        let v = i.vorgang(&t, &m, &b).await;
+        assert_eq!(
+            (v["state"].as_str(), v["proposal"].is_null()),
+            (Some("rueckfrage"), true),
+            "{n} {v}"
+        );
+        i.ok(
+            &t,
+            &m,
+            "question.withdraw",
+            json!({ "question_id": v["questions"][0]["question_id"] }),
+        )
+        .await;
+        // As the app sends it: no state, no note.
+        i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung",
+            "issuer": "Beispiel Dienste", "belegdatum": "2026-03-30", "leistungsdatum": "2026-03-30", "rechnungsnummer": format!("{n}A"),
+            "issuer_postal_address": address, "brutto": "20.00", "leistung": "Cloud", "issuer_ust_idnr": number,
+            "rows": [{ "netto": "20.00", "steuersatz": "0", "steuer": "0.00", "brutto": "20.00" }] } }))
+            .await;
+        i.zustellen().await;
+        let v = i.vorgang(&t, &m, &b).await;
+        assert_eq!(
+            (v["state"].as_str(), v["proposal"].is_null()),
+            (Some("rueckfrage"), true),
+            "{n} {v}"
+        );
+    }
+    i.ende().await;
+}
+
+/// What a person confirms, no program books (kb "Keine deutsche Steuer ausgewiesen", Regeln 2 and 9;
+/// "Frühere Kategorie als Vorschlag"): a proposed Kategorie whose tax the recipient owes, one as booked
+/// before, an answer about the seat. A Regel of a person books while number and address agree.
+#[tokio::test]
+async fn a_program_books_no_proposal_that_only_a_person_confirms() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("nur-person@example.com").await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Skript", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key = key["token"].as_str().unwrap().to_string();
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_eu", 0.95)]));
+    let eu = json!({ "issuer_ust_idnr": ie_muster() });
+    let read = async |n: &str, issuer: &str, signs: &Value| {
+        i.beleg_gelesen(
+            &t,
+            &m,
+            n,
+            without_german_tax(n, issuer, "Cloud", "20.00", signs.clone()),
+        )
+        .await
+    };
+    let refused = |s: u16, r: &Value| assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let capture = |v: &Value| {
+        let mut e = v["proposal"]["erfassung"].clone();
+        e["paid"] = json!("noch_offen");
+        e
+    };
+    // The proposal, also sent as a capture of its own; the Agent of an approval policy that allows it.
+    let b = read("NP-1", "Beispiel Dienste", &eu).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let e = capture(&v);
+    let (s, r) = i.cmd(&key, &m, "buchung.record", e.clone()).await;
+    refused(s, &r);
+    assert!(r["next_step"].is_string(), "{r}");
+    let own = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "rows": [{ "category": "software_eu" }] } });
+    let (s, r) = i.cmd(&key, &m, "buchung.record", own).await;
+    refused(s, &r);
+    let r = i.exec_als(agent, &m, "buchung.record", e.clone()).await.unwrap_err();
+    assert_eq!(r.code, decuma_commands::Code::NeedsHuman);
+    i.ok(&t, &m, "buchung.record", e).await;
+    // As booked before.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
+    let at_home = |n: &str| {
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        no_day(
+            n,
+            json!({ "leistungsdatum": f("2026-03-30"), "aussteller_steuernummer": f(&stnr_muster()) }),
+        )
+    };
+    let b = i.beleg_gelesen(&t, &m, "NP-2", at_home("NP-2")).await;
+    let mut e = capture(&i.vorgang(&t, &m, &b).await);
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let b = i.beleg_gelesen(&t, &m, "NP-3", at_home("NP-3")).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["proposal"]["origin"][0]["quelle"], "as_booked", "{v}");
+    let mut e = capture(&v);
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let (s, r) = i.cmd(&key, &m, "buchung.record", e.clone()).await;
+    refused(s, &r);
+    i.ok(&t, &m, "buchung.record", e).await;
+    // The seat: a program's answer is kept, its withdrawal and a capture past the question refused.
+    let b = read("NP-4", "Beispiel Ohne Sitz", &json!({})).await;
+    let q = i.vorgang(&t, &m, &b).await["questions"][0]["question_id"].clone();
+    let a = json!({ "question_id": q, "answer": "software_eu" });
+    let r = i.ok(&key, &m, "question.answer", a.clone()).await;
+    assert!(codes_of(&r).contains(&"hold_needs_person".to_string()), "{r}");
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        (v["state"].as_str(), v["proposal"].is_null()),
+        (Some("rueckfrage"), true),
+        "{v}"
+    );
+    let (s, r) = i.cmd(&key, &m, "question.withdraw", json!({ "question_id": q })).await;
+    refused(s, &r);
+    for category in ["software_eu", "ohne_steuerausweis"] {
+        let x = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "rows": [{ "category": category, "netto": "20.00", "steuersatz": "0" }] } });
+        let (s, r) = i.cmd(&key, &m, "buchung.record", x).await;
+        refused(s, &r);
+    }
+    i.ok(&t, &m, "question.answer", a).await;
+    // A Regel of a person for the issuer.
+    let b = read("NP-5", "Beispiel Regel", &eu).await;
+    i.ok(&t, &m, "buchung.record", capture(&i.vorgang(&t, &m, &b).await))
+        .await;
+    i.zustellen().await;
+    let d = i
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b["case_id"] }))
+        .await;
+    let rule = i.ok(&t, &m, "rule.create", json!({ "rule": d["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": rule["rule_id"] }))
+        .await;
+    let b = read("NP-6", "Beispiel Regel", &eu).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["state"], "gebucht", "number and address agree: {v}");
+    let mut against = eu.clone();
+    (against["issuer_country"], against["aussteller_anschrift"]) = (json!("DE"), json!("Musterweg 1, 20095 Hamburg"));
+    let b = read("NP-7", "Beispiel Regel", &against).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        v["state"] != "gebucht" && v["buchungen"].as_array().unwrap().is_empty(),
+        "{v}"
+    );
+    i.ende().await;
+}
+
+/// An earlier answer about the seat is taken only when the Beleg shows no sign (a note on the
+/// recipient's liability is one), it preselects nothing and can be called wrong; against a printed
+/// state every answer is offered (kb, Regel 6 of "wer schuldet sie", Regel 1 of "Keine deutsche Steuer").
+#[tokio::test]
+async fn a_kept_seat_narrows_and_never_proposes() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("gehaltener-sitz@example.com").await;
+    for (name, seat) in [("Beispiel Inland", "inland"), ("Beispiel Ausland", "eu")] {
+        let mut db = i.admin().await;
+        sqlx::query("insert into geschaeftspartner (mandant_id, id, rollen, name, land, sitz, erstellt_am, seat_chosen) values ($1, $2, array['lieferant'], $3, '', $4, now(), true)")
+            .bind(m.parse::<Uuid>().unwrap())
+            .bind(Uuid::new_v4())
+            .bind(name)
+            .bind(seat)
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    i.entscheidung.danach(antwort(&[("ohne_steuerausweis", 0.95)]));
+    let port = i.entscheidung.gefragt().len();
+    let read = async |n: &str, issuer: &str, signs: Value, note: bool| {
+        let mut x = without_german_tax(n, issuer, "Copywriting", "60.00", signs);
+        if note {
+            x["reverse_charge_note"] = json!({ "wert": true, "zustand": "gelesen" });
+        }
+        let b = i.beleg_gelesen(&t, &m, n, x).await;
+        i.vorgang(&t, &m, &b).await
+    };
+    let v = read("SK-1", "Beispiel Inland", json!({}), false).await;
+    let a = offered(&v);
+    assert!(
+        v["state"] == "rueckfrage"
+            && v["questions"][0]["proposal"].is_null()
+            && a.contains(&"seat_change".to_string())
+            && a.contains(&"ohne_steuerausweis".to_string())
+            && !a.contains(&"software_eu".to_string()),
+        "{v}"
+    );
+    // The note is a sign against it: every answer.
+    for v in [
+        read("SK-2", "Beispiel Inland", json!({}), true).await,
+        read("SK-3", "Beispiel Ausland", json!({ "issuer_country": "US" }), false).await,
+    ] {
+        let a = offered(&v);
+        assert!(
+            ["software_eu", "software_drittland", "ohne_steuerausweis"]
+                .iter()
+                .all(|x| a.contains(&x.to_string())),
+            "{v}"
+        );
+    }
+    assert_eq!(i.entscheidung.gefragt().len(), port);
+    // German tax shown and an address abroad: the address may be called wrong (Regel 1).
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let x = no_day(
+        "SK-4",
+        json!({ "leistungsdatum": f("2026-03-30"), "issuer_country": f("AT") }),
+    );
+    let b = i
+        .beleg_mit(&t, &m, "SK-4", x, flags(&["tax_shown_without_basis"]))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let a = offered(&v);
+    assert!(
+        a.contains(&"seat_change".to_string()) && !a.contains(&"issuer_owes".to_string()),
+        "{v}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "seat_change" }),
+    )
+    .await;
+    let a = offered(&i.vorgang(&t, &m, &b).await);
+    assert!(a.contains(&"issuer_owes".to_string()), "{a:?}");
     i.ende().await;
 }

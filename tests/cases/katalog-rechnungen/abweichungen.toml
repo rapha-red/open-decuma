@@ -304,3 +304,8 @@ herleitung = "Not built: an issuer with the Mandant's name or USt-IdNr. is an ow
 id = "re-eingang-048"
 urteil = "nicht_gebaut"
 herleitung = "Not built: only the USt-IdNr. of the master data is the own one (rechnungspruefung::own_signs); a number stored only with the invoice details (1), the notice of two different numbers (3, 4) and an earlier own number (5) are unknown. The product asks then, it deducts nothing more."
+
+[[abweichung]]
+id = "re-lesen-025"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the question about an asset (6: 600.00 net). 1 to 5 are computed as the catalog states (category_offer::as_booked); 2 is proved in the books (work1.rs), the runner only leaves out what a program booked."

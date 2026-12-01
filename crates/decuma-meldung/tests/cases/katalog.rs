@@ -1583,6 +1583,19 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             })
             .collect()
     };
+    let owes = |s: &str| r.regel(s).is_some_and(offer::recipient_owes);
+    // The set of the question.
+    let closed = |seat: Seat, f: &Felder| {
+        let mut set: Vec<_> = offered(seat).into_iter().cloned().collect();
+        offer::complete_set(
+            &mut set,
+            &kategorien,
+            owes,
+            (seat, offer::german_number(f, &formats)),
+            &line,
+        );
+        set
+    };
     // The Kennzahlen of one answer in its period, and nothing in the months around it.
     let answer = |key: &str, netto: &str, supply: &str, invoice: &str, e: &toml::Value| -> Result<(), String> {
         let g = Gegeben {
@@ -1626,7 +1639,7 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         ] {
             answer(key, "500.00", "2026-10-12", "2026-11-05", x)?;
             // Both answers are reachable: every seat is offered once the presumed one is wrong.
-            if !offered(Seat::Unknown)
+            if !closed(Seat::Unknown, &f)
                 .iter()
                 .any(|k| k.steuerschluessel.values().any(|y| y == key))
             {
@@ -1699,12 +1712,15 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             }
         }
         if x.get("angeboten").is_some() {
-            let set = offered(seat);
-            if set.is_empty()
+            let set = closed(seat, &f);
+            let owed = |k: &decuma_buchhaltung::regeln::KategorieRegel| k.steuerschluessel.values().any(|s| owes(s));
+            let free = |t: &str| set.iter().any(|k| k.satz.starts_with(t) && !owed(k));
+            let preselected = set.iter().any(|k| !owed(k) && offer::preselects_abroad(k));
+            if !set.iter().any(owed)
                 || set.iter().any(|k| k.schluessel == "ohne_steuerausweis")
-                || !["bankgebuehren", "miete_ohne_ust"]
-                    .iter()
-                    .all(|c| offer::TAX_FREE_ABROAD.iter().any(|t| t.0 == *c))
+                || !free("Bank- oder Zahlungsleistung, steuerfrei")
+                || !free("Miete eines Grundstücks im Ausland")
+                || b(x, "vorwahl") == Some(false) && (basis.proposes() || preselected)
             {
                 diff.push(format!("{nr}: offered {}", set.len()));
             }

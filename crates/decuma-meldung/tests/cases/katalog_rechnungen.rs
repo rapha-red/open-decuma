@@ -2859,7 +2859,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
 }
 
 /// re-lesen-025: the Kategorie persons booked before (category_offer::as_booked); what a program
-/// booked is not among the rows; the asset question is the capture's.
+/// booked is not among the rows (work1.rs proves it in the books).
 fn fruehere_kategorie_fall(g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::category_offer::{BookedRow, as_booked, key_for};
     use decuma_buchhaltung::eingang::{Feld, Felder, Zustand};
@@ -2875,6 +2875,7 @@ fn fruehere_kategorie_fall(g: &Value, e: &Value) -> Result<(), String> {
         leistung: s(before, "beschreibung").map(String::from),
         category: key(c).into(),
         key: "VST_19".into(),
+        lines: 1,
     };
     for x in liste(g, "belege") {
         let n = x.get("nr").and_then(Value::as_integer).unwrap_or(0);
@@ -2907,6 +2908,9 @@ fn fruehere_kategorie_fall(g: &Value, e: &Value) -> Result<(), String> {
             ist.unwrap_or("keiner"),
             s(nr(e, n)?, "vorschlag").ok_or("vorschlag")?,
         )?;
+        if nr(e, n)?.get("frage_wirtschaftsgut").and_then(Value::as_bool) == Some(true) {
+            return Err(format!("Beleg {n}: the question about an asset is not built"));
+        }
     }
     Ok(())
 }

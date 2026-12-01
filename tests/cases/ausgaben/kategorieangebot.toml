@@ -420,7 +420,7 @@ norm = "§ 13b Abs. 7 Satz 1 und 2 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 herleitung = "Regel 6: unbekannt ist nur ohne USt-IdNr., Steuernummer und Hinweis auf einen Staat."
 [fall.gegeben]
-aussteller_steuernummer = "Muster-Steuernummer"
+aussteller_steuernummer = "12/345/67890" # leakguard: allow
 [fall.erwartet]
 sitz = "inland"
 grundlage = "nummer"
@@ -663,7 +663,7 @@ aussteller_anschrift = "Musterweg 1, 78266 Büsingen"
 [fall.erwartet]
 sitz = "drittland"
 grundlage = "anschrift"
-lesen = "inland"
+lesen = "drittland"
 
 [[fall]]
 id = "ausgaben.sitz.eu_nummer_falscher_staat"
@@ -808,3 +808,416 @@ gebucht = [{ kategorie = "software_eu", schluessel = "RC_EU_19", leistung = "Clo
 kategorie = "software_eu"
 gleiche_leistung = true
 gleiche_anschrift = false
+
+[[fall]]
+id = "ausgaben.sitz.eu_nummer_anschrift_ohne_staat"
+titel = "EU-Nummer, Anschrift ohne gelesenen Staat"
+klasse = "number of another member state, address printed, its state not read"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 2 und 3: Ein Vorschlag nur, wenn die gedruckte Anschrift nicht widerspricht; ist ihr Staat nicht gelesen, steht das nicht fest."
+[fall.gegeben]
+issuer_ust_idnr = "IE1234567AB" # leakguard: allow
+aussteller_anschrift = "Musterweg 1, 20095 Hamburg"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "eu"
+
+[[fall]]
+id = "ausgaben.sitz.de_nummer_anschrift_ohne_staat"
+titel = "Deutsche Nummer, Anschrift ohne gelesenen Staat"
+klasse = "German number, address printed, its state not read"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 2 und 3: Ein Vorschlag nur, wenn die gedruckte Anschrift nicht widerspricht; ist ihr Staat nicht gelesen, steht das nicht fest."
+[fall.gegeben]
+issuer_ust_idnr = "DE000000003" # leakguard: allow
+aussteller_anschrift = "Musterweg 1, Wien"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "inland"
+
+[[fall]]
+id = "ausgaben.sitz.steuernummer_anschrift_ohne_staat"
+titel = "Steuernummer, Anschrift ohne gelesenen Staat"
+klasse = "Steuernummer, address printed, its state not read"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 2 und 3: Ein Vorschlag nur, wenn die gedruckte Anschrift nicht widerspricht; ist ihr Staat nicht gelesen, steht das nicht fest."
+[fall.gegeben]
+aussteller_steuernummer = "12/345/67890" # leakguard: allow
+aussteller_anschrift = "Musterweg 1, Wien"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "inland"
+
+[[fall]]
+id = "ausgaben.sitz.de_nummer_und_auslandsnummer"
+titel = "Deutsche Nummer neben einer ausländischen"
+klasse = "second number of another state beside a German one"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 3: Eine deutsche Nummer ist kein Merkmal der Ansässigkeit; eine zweite Nummer eines anderen Staats widerspricht ihr."
+[fall.gegeben]
+issuer_ust_idnr = "DE000000003" # leakguard: allow
+aussteller_steuernummer = "IE1234567AB" # leakguard: allow
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "drittland"
+
+[[fall]]
+id = "ausgaben.sitz.eu_nummer_und_schweizer_nummer"
+titel = "EU-Nummer neben einer Schweizer Nummer"
+klasse = "second number of another state beside one of a member state"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 3: Eine deutsche Nummer ist kein Merkmal der Ansässigkeit; eine zweite Nummer eines anderen Staats widerspricht ihr."
+[fall.gegeben]
+issuer_ust_idnr = "IE1234567AB" # leakguard: allow
+aussteller_steuernummer = "CHE123456789" # leakguard: allow
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "eu"
+
+[[fall]]
+id = "ausgaben.sitz.steuernummer_auslandsanschrift"
+titel = "Deutsche Steuernummer, Anschrift in Österreich"
+klasse = "German Steuernummer against a printed state abroad"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 3: Eine deutsche Nummer ist kein Merkmal der Ansässigkeit; eine zweite Nummer eines anderen Staats widerspricht ihr."
+[fall.gegeben]
+aussteller_steuernummer = "12/345/67890" # leakguard: allow
+issuer_country = "AT"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "eu"
+
+[[fall]]
+id = "ausgaben.sitz.de_nummer_ungueltig"
+titel = "Deutsche Nummer ohne ihr Format"
+klasse = "German number not in its format"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 4: Eine Nummer ohne ihr Format zählt nicht, auch nicht ihr Länderkennzeichen."
+[fall.gegeben]
+issuer_ust_idnr = "DE 12" # leakguard: allow
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "inland"
+
+[[fall]]
+id = "ausgaben.sitz.keine_steuernummer"
+titel = "Nummer, die keine deutsche Steuernummer ist"
+klasse = "a number that has not the form of a German Steuernummer"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 4 entsprechend: nur eine deutsche Steuernummer ist ein Zeichen für das Inland."
+[fall.gegeben]
+aussteller_steuernummer = "12-3456789" # leakguard: allow
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "inland"
+
+[[fall]]
+id = "ausgaben.sitz.teneriffa"
+titel = "Kanarische Inseln nach der Postleitzahl"
+klasse = "address in an area of its own: Kanarische Inseln nach der Postleitzahl"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "ES"
+aussteller_anschrift = "Calle Muestra 1, 38001 Santa Cruz"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.guadeloupe"
+titel = "Guadeloupe"
+klasse = "address in an area of its own: Guadeloupe"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "FR"
+aussteller_anschrift = "1 rue Exemple, Pointe-à-Pitre, Guadeloupe, France"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.reunion"
+titel = "Réunion nach der Postleitzahl"
+klasse = "address in an area of its own: Réunion nach der Postleitzahl"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "FR"
+aussteller_anschrift = "1 rue Exemple, 97400 Saint-Denis"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.curacao"
+titel = "Curaçao"
+klasse = "address in an area of its own: Curaçao"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "NL"
+aussteller_anschrift = "Voorbeeldweg 1, Willemstad, Curaçao"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.groenland"
+titel = "Grönland"
+klasse = "address in an area of its own: Grönland"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "DK"
+aussteller_anschrift = "Eksempelvej 1, 3900 Nuuk"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.aland"
+titel = "Åland-Inseln"
+klasse = "address in an area of its own: Åland-Inseln"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "FI"
+aussteller_anschrift = "Mustervägen 1, 22100 Mariehamn"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.livigno"
+titel = "Livigno"
+klasse = "address in an area of its own: Livigno"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "IT"
+aussteller_anschrift = "Via Esempio 1, 23041 Livigno"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.athos"
+titel = "Berg Athos"
+klasse = "address in an area of its own: Berg Athos"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "GR"
+aussteller_anschrift = "Mount Athos, Greece"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.nordzypern"
+titel = "Nordteil Zyperns"
+klasse = "address in an area of its own: Nordteil Zyperns"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "CY"
+aussteller_anschrift = "Örnek Sokak 1, Girne, KKTC"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.andorra"
+titel = "Andorra"
+klasse = "address in an area of its own: Andorra"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "ES"
+aussteller_anschrift = "Andorra la Vella"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.helgoland"
+titel = "Helgoland"
+klasse = "address in an area of its own: Helgoland"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "DE"
+aussteller_anschrift = "Musterweg 1, 27498 Helgoland"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.freihafen"
+titel = "Freihafen"
+klasse = "address in an area of its own: Freihafen"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: Nennt die Anschrift ein Gebiet außerhalb des Gebiets seines Staats, entscheidet der Staat nichts."
+[fall.gegeben]
+issuer_country = "DE"
+aussteller_anschrift = "Freihafen, 27568 Bremerhaven"
+[fall.erwartet]
+sitz = "unbekannt"
+grundlage = "unbekannt"
+lesen = "unbekannt"
+
+[[fall]]
+id = "ausgaben.sitz.strasse_heisst_wie_gebiet"
+titel = "Straße in Hamburg, die wie ein Gebiet heißt"
+klasse = "street named like an area: its state counts"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5 trifft nur die genannten Gebiete, nicht eine Straße oder einen Ort, der so heißt."
+[fall.gegeben]
+issuer_country = "DE"
+issuer_ust_idnr = "DE000000003" # leakguard: allow
+aussteller_anschrift = "Helgolandstraße 5, 20095 Hamburg"
+[fall.erwartet]
+sitz = "inland"
+grundlage = "nummer"
+lesen = "inland"
+
+[[fall]]
+id = "ausgaben.sitz.rue_saint_martin"
+titel = "Straße in Paris, die wie ein Gebiet heißt"
+klasse = "street of the mainland named like an area: its state counts"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5 trifft nur die genannten Gebiete, nicht eine Straße oder einen Ort, der so heißt."
+[fall.gegeben]
+issuer_country = "FR"
+aussteller_anschrift = "1 rue Saint-Martin, 75004 Paris"
+[fall.erwartet]
+sitz = "eu"
+grundlage = "anschrift"
+lesen = "eu"
+
+[[fall]]
+id = "ausgaben.sitz.balearen"
+titel = "Balearen"
+klasse = "Balearic Islands belong to the Gemeinschaftsgebiet"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "Abschnitt 1.10 Abs. 1 Satz 2 UStAE; § 1 Abs. 2a UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__1.html"
+herleitung = "Regel 5, Tabelle: übriges Gemeinschaftsgebiet."
+[fall.gegeben]
+issuer_country = "ES"
+aussteller_anschrift = "Carrer Exemple 1, 07001 Palma, Baleares"
+[fall.erwartet]
+sitz = "eu"
+grundlage = "anschrift"
+lesen = "eu"
+
+[[fall]]
+id = "ausgaben.sitz.belfast"
+titel = "Anschrift in Nordirland ohne Nummer"
+klasse = "address in Northern Ireland, no number"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 30 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__30.html"
+herleitung = "Regel 5: Nordirland, Regel 5 des vorigen Abschnitts (Ware von dort ist ein Erwerb)."
+[fall.gegeben]
+issuer_country = "GB"
+aussteller_anschrift = "1 Example Road, Belfast BT1 1AA, Northern Ireland"
+[fall.erwartet]
+sitz = "nordirland"
+grundlage = "anschrift"
+lesen = "drittland"
+
+[[fall]]
+id = "ausgaben.erinnerung.ziffern_im_wort"
+titel = "Gleiches Produkt mit Ziffern im Namen"
+klasse = "digits inside a word"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Frühere Kategorie als Vorschlag"
+norm = "Festlegung des Produkts; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Die Beschreibung ist bis auf Zahlen und Monate dieselbe."
+[fall.gegeben]
+leistung = "Papier A4 Juli 2026"
+gebucht = [{ kategorie = "buerobedarf", schluessel = "VST_19", leistung = "Kopierer M365" }]
+[fall.erwartet]
+kategorie = "buerobedarf"
+gleiche_leistung = false
+
+[[fall]]
+id = "ausgaben.erinnerung.weitere_zeile"
+titel = "Frühere Rechnung mit einer Zeile mehr"
+klasse = "another number of lines"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Frühere Kategorie als Vorschlag"
+norm = "Festlegung des Produkts; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Eine Beschreibung je Beleg sagt nichts über eine Zeile, die dazugekommen ist."
+[fall.gegeben]
+leistung = "Papier Juli 2026"
+gebucht = [{ kategorie = "buerobedarf", schluessel = "VST_19", leistung = "Papier Juni 2026", zeilen = 2 }]
+[fall.erwartet]
+kategorie = "buerobedarf"
+gleiche_leistung = false

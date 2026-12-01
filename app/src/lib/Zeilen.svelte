@@ -1,11 +1,11 @@
 <script lang="ts" module>
   import { cent, dezimal, eingabe, type Belegdaten } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
-  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; istLeistung?: boolean; geliefertAm?: string; auto?: Partial<Record<Betrag, boolean>> }
+  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; schluessel?: string; kostenstelle?: string; istLeistung?: boolean; geliefertAm?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
   /** A line whose Kategorie asks what tax the Beleg shows and which has no answer yet: no booking. */
   export const frageOffen = (zeilen: Zeile[], liste: { schluessel: string; nachfrage?: string | null }[]) =>
-    zeilen.some((z) => !z.satz && !!liste.find((k) => k.schluessel === z.kategorie)?.nachfrage)
+    zeilen.some((z) => !z.satz && !z.schluessel && !!liste.find((k) => k.schluessel === z.kategorie)?.nachfrage)
   /** A line that can carry Vorsteuer from the invoice (a rate above zero whose key of the Kategorie
    *  is not VST_KEINE): only then the day the invoice was received decides a period. */
   export const mitVorsteuer = (zeilen: Zeile[], liste: { schluessel: string; steuerschluessel: Record<string, string> }[]) =>
@@ -30,15 +30,28 @@
     const keys = { belegart: 'belegart', aussteller_anschrift: 'issuer_postal_address', aussteller_steuernummer: 'issuer_steuernummer', issuer_ust_idnr: 'issuer_ust_idnr', empfaenger: 'empfaenger', empfaenger_anschrift: 'recipient_postal_address', leistung: 'leistung', skonto: 'skonto', prepaid_credit: 'prepaid_credit', issuer_answer: 'issuer_answer' } as const
     return Object.fromEntries(Object.entries(keys).filter(([k]) => f[k]?.wert != null).map(([k, p]) => [p, f[k]!.wert])) as Record<(typeof keys)[keyof typeof keys], never>
   }
-  /** The lines with the Kategorie the Vorschlag proposes where the reading named none. */
-  export function mitVorschlag(z: Zeile[], vorschlag: { category?: string | null }[] | null | undefined): Zeile[] {
-    return z.map((x, i) => (x.kategorie || !vorschlag?.[i]?.category ? x : { ...x, kategorie: vorschlag[i].category! }))
+  type Vorschlagszeile = { category?: string | null; netto?: unknown; steuersatz?: unknown; steuer?: unknown; brutto?: unknown; steuerschluessel?: string | null }
+  /** The lines as the Vorschlag proposes them where the reading named no Kategorie or the same one:
+   *  its Kategorie, its key and its rate. A rate the Vorschlag leaves open (a fee that may be a
+   *  tax-free payment service) stays open: the rate 0 of the Beleg is no answer. */
+  export function mitVorschlag(z: Zeile[], vorschlag: Vorschlagszeile[] | null | undefined): Zeile[] {
+    const s = (x: unknown) => (x == null ? '' : String(x))
+    const betrag = (x: unknown) => eingabe(cent(s(x)))
+    return z.map((x, i) => {
+      const v = vorschlag?.[i]
+      if (!v?.category || (x.kategorie && x.kategorie !== v.category)) return x
+      const brutto = v.brutto == null ? x.brutto : betrag(v.brutto)
+      // With a key and only the gross amount, that is the base too: shown, not sent.
+      const basis = v.netto == null && !!v.steuerschluessel
+      const netto = basis ? brutto : v.netto == null ? x.netto : betrag(v.netto)
+      return { ...x, kategorie: v.category, satz: s(v.steuersatz), schluessel: v.steuerschluessel ?? undefined, steuer: betrag(v.steuer), brutto, netto, auto: basis ? { netto: true } : x.auto }
+    })
   }
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, is_service: z.istLeistung, delivered_on: z.geliefertAm, cost_center_id: z.kostenstelle || undefined }
+    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuerschluessel: z.schluessel, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, is_service: z.istLeistung, delivered_on: z.geliefertAm, cost_center_id: z.kostenstelle || undefined }
   }
 </script>
 
@@ -60,6 +73,7 @@
   const saetze = (k: string) => Object.keys(liste.find((x) => x.schluessel === k)?.steuerschluessel ?? {})
   function kategorie(z: Zeile) {
     const s = saetze(z.kategorie)
+    z.schluessel = undefined
     // A Kategorie that asks (Fachbücher, Porto, Fortbildung): no rate until the person answers what
     // the Beleg shows (R5, R7); only the gross amount stands until then.
     if (kat(z.kategorie)?.nachfrage) z.satz = ''
@@ -69,18 +83,21 @@
   /** The answer to the question of a Kategorie: the rate the Beleg shows; net and tax from the gross. */
   function antworten(z: Zeile, satz: string) {
     z.satz = satz
+    z.schluessel = undefined
     if (cent(z.brutto) === null) vonNetto(z)
     else vonBrutto(z)
   }
-  const offen = (z: Zeile) => !!kat(z.kategorie)?.nachfrage && !z.satz
+  const offen = (z: Zeile) => !!kat(z.kategorie)?.nachfrage && !z.satz && !z.schluessel
+  /** The rate of a line; with a key of the Vorschlag the one that has it. */
+  const satzVon = (z: Zeile) => z.satz || (z.schluessel && Object.entries(kat(z.kategorie)?.steuerschluessel ?? {}).find(([, k]) => k === z.schluessel)?.[0]) || ''
   const satzText = (s: string) => (Number(s) === 0 ? t('kq.keine') : `${s.replace(/\.0+$/, '')} %`)
   /** § 13b (a key RC_…): the invoice shows no German tax; what is paid is the net amount, the tax
    *  is owed by the Mandant on top (R6). */
-  const rc = (z: Zeile) => !!kat(z.kategorie)?.steuerschluessel[z.satz]?.startsWith('RC_')
+  const rc = (z: Zeile) => !!(z.schluessel ?? kat(z.kategorie)?.steuerschluessel[z.satz])?.startsWith('RC_')
   function vonNetto(z: Zeile) {
     const n = cent(z.netto)
     if (n === null) return
-    const st = steuerVon(n, z.satz)
+    const st = steuerVon(n, satzVon(z))
     z.steuer = eingabe(st)
     z.brutto = eingabe(rc(z) ? n : n + st)
     z.auto = { steuer: true, brutto: true }
@@ -90,12 +107,12 @@
     if (b === null) return
     if (rc(z)) {
       z.netto = eingabe(b)
-      z.steuer = eingabe(steuerVon(b, z.satz))
+      z.steuer = eingabe(steuerVon(b, satzVon(z)))
       // The amount of a § 13b invoice is its net amount: sent as netto.
       z.auto = { brutto: true, steuer: true }
       return
     }
-    const n = nettoVon(b, z.satz)
+    const n = nettoVon(b, satzVon(z))
     z.netto = eingabe(n)
     z.steuer = eingabe(b - n)
     z.auto = { netto: true, steuer: true }
@@ -132,7 +149,7 @@
         <p class="small">{t(offen(z) ? 'kq.line' : 'kq.beantwortet')}</p>
       </div>
     {/if}
-    {#if app.profi && kat(z.kategorie)}<p class="quiet mono">{kat(z.kategorie)!.konto} · {kat(z.kategorie)!.steuerschluessel[z.satz] ?? ''}</p>{/if}
+    {#if app.profi && kat(z.kategorie)}<p class="quiet mono">{kat(z.kategorie)!.konto} · {z.schluessel ?? kat(z.kategorie)!.steuerschluessel[z.satz] ?? ''}</p>{/if}
     {#if offen(z)}
       <label class="field"><span>{t('beleg.feld.brutto')}</span><input inputmode="decimal" bind:value={z.brutto} oninput={() => (z.auto = {})} /></label>
     {:else}
@@ -140,7 +157,7 @@
       <label class="field"><span>{t('beleg.feld.netto')}</span><input inputmode="decimal" bind:value={z.netto} oninput={() => vonNetto(z)} /></label>
       <label class="field">
         <span>{t('beleg.feld.steuersatz')}</span>
-        <select bind:value={z.satz} onchange={(e) => ((z.satz = e.currentTarget.value), vonNetto(z))} disabled={saetze(z.kategorie).length < 2}>
+        <select value={satzVon(z)} onchange={(e) => ((z.satz = e.currentTarget.value), (z.schluessel = undefined), vonNetto(z))} disabled={saetze(z.kategorie).length < 2}>
           {#each saetze(z.kategorie) as s (s)}<option value={s}>{s.replace(/\.0+$/, '')} %</option>{/each}
           {#if !saetze(z.kategorie).length}<option value="">–</option>{/if}
         </select>
@@ -176,4 +193,4 @@
   <div><dt>{t('beleg.feld.brutto')}</dt><dd><strong>{betrag(summe('brutto'))}</strong></dd></div>
 </dl>
 {#if fremd}<p class="small" data-testid="fremdwaehrung">{t('erfassen.fremdwaehrung', { w: waehrung! })}</p>{/if}
-{#if zeilen.some(rc)}<p class="small" data-testid="rc">{t('rc.line', { tax: geld(zeilen.filter(rc).reduce((a, z) => a + (cent(z.steuer) ?? 0), 0)) })}</p>{/if}
+{#if zeilen.some(rc)}<p class="small" data-testid="rc">{t('rc.line', { tax: geld(zeilen.filter(rc).reduce((a, z) => a + (cent(z.steuer) ?? steuerVon(cent(z.netto) ?? 0, satzVon(z))), 0)) })}</p>{/if}

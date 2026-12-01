@@ -273,14 +273,15 @@ pub enum Seat {
 }
 
 pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Seat, Error> {
-    Ok(match seat_of_beleg(ctx, f).await? {
+    Ok(match seat_of_beleg(ctx, f).await?.0 {
         Seat::Unknown => kept_seat(ctx, f).await?.unwrap_or(Seat::Unknown),
         s => s,
     })
 }
 
-/// The seat the Belegdaten tell (USt-IdNr., printed state, Steuernummer, currency), without a kept one.
-async fn seat_of_beleg(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Seat, Error> {
+/// The seat the Belegdaten tell (USt-IdNr., printed state, Steuernummer, currency), without a kept one,
+/// and whether it rests on the printed address.
+async fn seat_of_beleg(ctx: &mut Ctx, f: &eingang::Felder) -> Result<(Seat, bool), Error> {
     let formats = crate::partner::ustid_formate(ctx).await?;
     Ok(offer::seat_of(f, &formats))
 }
@@ -290,11 +291,21 @@ async fn seat_for_offer(ctx: &mut Ctx, f: &eingang::Felder) -> Result<(Seat, Bas
     let formats = crate::partner::ustid_formate(ctx).await?;
     Ok(match offer::offer_seat(f, &formats) {
         // Signs that contradict each other are no reason to take an earlier answer.
-        (Seat::Unknown, b) if f.issuer_ust_idnr.is_none() && f.issuer_country.is_none() => kept_seat(ctx, f)
+        (Seat::Unknown, b) if offer::no_sign(f) => kept_seat(ctx, f)
             .await?
             .map_or((Seat::Unknown, b), |s| (s, Basis::Kept)),
+        // The address alone, and a person said another seat before: every answer.
+        (s, Basis::Address) if f.issuer_ust_idnr.is_none() && kept_seat(ctx, f).await?.is_some_and(|k| k != s) => {
+            (Seat::Unknown, Basis::Unknown)
+        }
         s => s,
     })
+}
+
+/// A line whose Kategorie waits for a person unless a number proposes it: no German tax, and an
+/// issuer abroad, of unknown seat, or at home by an earlier answer alone (it preselects nothing).
+fn asks_seat(seat: Seat, basis: Basis, z: &eingang::ZeileFelder) -> bool {
+    offer::untaxed(z) && (seat != Seat::Domestic || basis == Basis::Kept)
 }
 
 /// The seat a person chose for this issuer before (seat_remember).
@@ -324,23 +335,39 @@ pub const SEAT_CHANGE: (&str, &str, &str) = (
     "The presumed seat is wrong: show every answer",
 );
 
-/// The sentence that names a kept seat in the question.
-fn kept_seat_text(seat: Seat) -> (&'static str, &'static str) {
-    match seat {
-        Seat::Domestic => (
+/// The sentence that names the presumed seat in the question, and what it rests on.
+fn presumed_seat_text(seat: Seat, basis: Basis) -> (&'static str, &'static str) {
+    match (basis, seat) {
+        (Basis::Kept, Seat::Domestic) => (
             " Nach deiner Antwort zu einer früheren Rechnung geht Decuma davon aus, dass der Aussteller im Inland sitzt.",
             " From your answer on an earlier invoice Decuma presumes the issuer sits in Germany.",
         ),
-        _ => (
+        (Basis::Kept, Seat::Abroad | Seat::NorthernIreland) => (
+            " Nach deiner Antwort zu einer früheren Rechnung geht Decuma davon aus, dass der Aussteller außerhalb der EU sitzt.",
+            " From your answer on an earlier invoice Decuma presumes the issuer sits outside the EU.",
+        ),
+        (Basis::Kept, _) => (
             " Nach deiner Antwort zu einer früheren Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
             " From your answer on an earlier invoice Decuma presumes the issuer sits in another EU member state.",
+        ),
+        (_, Seat::Domestic) => (
+            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller im Inland sitzt.",
+            " From the details of the invoice Decuma presumes the issuer sits in Germany.",
+        ),
+        (_, Seat::Eu) => (
+            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
+            " From the details of the invoice Decuma presumes the issuer sits in another EU member state.",
+        ),
+        _ => (
+            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller außerhalb der EU sitzt.",
+            " From the details of the invoice Decuma presumes the issuer sits outside the EU.",
         ),
     }
 }
 
-/// The answer SEAT_CHANGE: the kept seat of the issuer is dropped and the question asked again
-/// with every answer.
-pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+/// The answer SEAT_CHANGE of `question`: the kept seat of the issuer is dropped and the question
+/// asked again with every answer, whatever the address prints.
+pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid, question: Uuid) -> Result<(), Error> {
     let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
         .bind(vorgang)
         .fetch_optional(ctx.db())
@@ -357,10 +384,16 @@ pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
         .execute(ctx.db())
         .await?;
     }
-    if f.zeilen.iter().all(offer::untaxed) {
+    // The question of the lines without German tax, or the one on who owes the tax shown.
+    let untaxed: bool = sqlx::query_scalar("select antworten ? $2 from rueckfrage where id = $1")
+        .bind(question)
+        .bind(OTHER_SUPPLY.0)
+        .fetch_one(ctx.db())
+        .await?;
+    if untaxed {
         return ask_untaxed(ctx, vorgang, &f).await;
     }
-    steuerschuld_fragen(ctx, vorgang, &f).await
+    who_owes(ctx, vorgang, &f, (Seat::Unknown, Basis::Unknown)).await
 }
 
 /// Regel 6: the seat an answer to the question on who owes the tax presumes, kept on the issuer
@@ -370,9 +403,13 @@ pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
 pub(crate) async fn seat_remember(
     ctx: &mut Ctx,
     vorgang: Uuid,
+    question: Uuid,
     antwort: &str,
     kategorien: &[String],
 ) -> Result<(), Error> {
+    if !crate::reading::by_person(ctx) {
+        return Ok(());
+    }
     let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
         .bind(vorgang)
         .fetch_optional(ctx.db())
@@ -389,7 +426,13 @@ pub(crate) async fn seat_remember(
     else {
         return Ok(());
     };
-    if issuer_seat(ctx, &f).await? != Seat::Unknown {
+    // Asked with every seat, also after the presumed one was called wrong: the answer is the seat.
+    let every_seat: Option<bool> =
+        sqlx::query_scalar("select (bezug->>'seat_unknown')::boolean from rueckfrage where id = $1")
+            .bind(question)
+            .fetch_one(ctx.db())
+            .await?;
+    if every_seat != Some(true) && issuer_seat(ctx, &f).await? != Seat::Unknown {
         return Ok(());
     }
     let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
@@ -475,23 +518,35 @@ pub fn answers_by_seat(seat: Seat) -> Vec<(&'static str, &'static str, &'static 
 /// (journal::ausgewiesen_beim_empfaenger). An issuer at home, or a line without such a Kategorie:
 /// one question on the Beleg with the answers by seat.
 pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
-    let (seat, kept) = match seat_of_beleg(ctx, f).await? {
-        Seat::Unknown => match kept_seat(ctx, f).await? {
-            Some(s) => (s, true),
-            None => (Seat::Unknown, false),
-        },
-        s => (s, false),
+    let kept = kept_seat(ctx, f).await?;
+    let seat = match seat_of_beleg(ctx, f).await? {
+        (Seat::Unknown, _) => kept.map_or((Seat::Unknown, Basis::Unknown), |s| (s, Basis::Kept)),
+        (s, true) if kept.is_some_and(|k| k != s) => (Seat::Unknown, Basis::Unknown),
+        (s, true) => (s, Basis::Address),
+        (s, false) => (s, Basis::Number),
     };
+    who_owes(ctx, vorgang, f, seat).await
+}
+
+/// That question for a seat and what it rests on: a kept one or the printed address can be called wrong.
+async fn who_owes(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    f: &eingang::Felder,
+    (seat, basis): (Seat, Basis),
+) -> Result<(), Error> {
     let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(());
     };
     let mut antworten = answers_by_seat(seat);
-    let (zusatz_de, zusatz_en) = if kept {
-        antworten.push(SEAT_CHANGE);
-        kept_seat_text(seat)
-    } else {
-        ("", "")
+    let (zusatz_de, zusatz_en) = match basis {
+        Basis::Kept | Basis::Address => {
+            antworten.push(SEAT_CHANGE);
+            presumed_seat_text(seat, basis)
+        }
+        _ => ("", ""),
     };
+    let more = json!({ "seat_unknown": seat == Seat::Unknown });
     let betrieb: Uuid = sqlx::query_scalar("select betrieb_id from vorgang where id = $1")
         .bind(vorgang)
         .fetch_one(ctx.db())
@@ -543,6 +598,7 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
             json!({
                 "frage_de": format!("Diese Rechnung weist deutsche Steuer aus. Wer schuldet sie?{zusatz_de}"),
                 "frage_en": format!("This invoice shows German tax. Who owes it?{zusatz_en}"),
+                "seat_unknown": seat == Seat::Unknown,
                 "antwort_texte": texte_de,
                 "antwort_texte_de": texte_de,
                 "antwort_texte_en": texte_en,
@@ -552,17 +608,26 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
         return Ok(());
     }
     let ids = rueckfragen_oeffnen(ctx, vorgang, f, offen, vec![], &antworten).await?;
-    if kept {
-        sqlx::query(
-            "update rueckfrage set bezug = jsonb_set(jsonb_set(bezug, '{frage_de}', to_jsonb(coalesce(bezug->>'frage_de', '') || $2)),
-                                   '{frage_en}', to_jsonb(coalesce(bezug->>'frage_en', '') || $3)) where id = any($1)",
-        )
-        .bind(&ids)
-        .bind(zusatz_de)
-        .bind(zusatz_en)
-        .execute(ctx.db())
-        .await?;
-    }
+    complete_question(ctx, &ids, (zusatz_de, zusatz_en), more).await
+}
+
+/// Adds the sentence on the presumed seat to questions, and facts to what they are about.
+async fn complete_question(
+    ctx: &mut Ctx,
+    ids: &[Uuid],
+    (de, en): (&str, &str),
+    more: serde_json::Value,
+) -> Result<(), Error> {
+    sqlx::query(
+        "update rueckfrage set bezug = jsonb_set(jsonb_set(bezug, '{frage_de}', to_jsonb(coalesce(bezug->>'frage_de', '') || $2)),
+                               '{frage_en}', to_jsonb(coalesce(bezug->>'frage_en', '') || $3)) || $4 where id = any($1)",
+    )
+    .bind(ids)
+    .bind(de)
+    .bind(en)
+    .bind(more)
+    .execute(ctx.db())
+    .await?;
     Ok(())
 }
 
@@ -718,7 +783,7 @@ fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_po
 /// at least one has no Kategorie, a debit (an expense) amount, and the facts the question uses
 /// (Aussteller, text, amounts per line) read without doubt; another field still to check does not
 /// hold the decision back. `rueckfrage`: also while a Rückfrage `kategorie_waehlen` holds the Vorgang.
-async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(Uuid, Uuid, eingang::Felder)>, Error> {
+async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<Lage>, Error> {
     let (zustand, vorschlag, betrieb): (String, bool, Uuid) =
         sqlx::query_as("select zustand, vorschlag is not null, betrieb_id from vorgang where id = $1")
             .bind(vorgang)
@@ -738,12 +803,25 @@ async fn lage(ctx: &mut Ctx, vorgang: Uuid, rueckfrage: bool) -> Result<Option<(
     let Some(daten) = eingang::verlauf(ctx, *beleg).await?.into_iter().next() else {
         return Ok(None);
     };
-    let f = daten.felder;
+    let (record, f) = (daten.id, daten.felder);
     let fall = !fakten_unsicher(&f)
         && (rueckfrage || f.zeilen.iter().any(|z| z.kategorie.is_none()))
         && f.belegdatum.is_some()
         && f.brutto_gesamt().is_some_and(|b| b > Betrag::ZERO);
-    Ok(fall.then_some((*beleg, betrieb, f)))
+    Ok(fall.then_some(Lage {
+        beleg: *beleg,
+        betrieb,
+        record,
+        f,
+    }))
+}
+
+/// A case for the question: its Beleg, its Betrieb, the record of its Belegdaten and their fields.
+struct Lage {
+    beleg: Uuid,
+    betrieb: Uuid,
+    record: Uuid,
+    f: eingang::Felder,
 }
 
 /// A fact the question gives the provider is still "bitte prüfen": Aussteller, text, gross amount,
@@ -768,7 +846,10 @@ pub(crate) async fn vorschlag_setzen(
     vorgang: Uuid,
     kategorien: &[(usize, String, Herkunft)],
 ) -> Result<bool, Error> {
-    let Some((beleg, _, mut f)) = lage(ctx, vorgang, true).await? else {
+    let Some(Lage {
+        beleg, record, mut f, ..
+    }) = lage(ctx, vorgang, true).await?
+    else {
         return Ok(false);
     };
     let mut herkunft = vec![Herkunft::Gelesen; f.zeilen.len()];
@@ -786,8 +867,9 @@ pub(crate) async fn vorschlag_setzen(
         return Ok(false);
     };
     eingang::ohne_vorsteuer_fuer_ku(ctx, &f, &mut v).await?;
-    v.grund = vorschlag_grund(&herkunft, ctx.sprache);
     v.herkunft = herkunft;
+    v.belegdaten_id = Some(record);
+    v.grund = vorschlag_grund(&v, ctx.sprache);
     sqlx::query("update vorgang set vorschlag = $2 where id = $1")
         .bind(vorgang)
         .bind(crate::json(&v)?)
@@ -798,7 +880,8 @@ pub(crate) async fn vorschlag_setzen(
 }
 
 /// The Kategorien proposed beside a question (`beside_question`) on the Belegdaten its answer left:
-/// they hold while lines, issuer, date and currency are the same; the Herkunft per line, or None.
+/// they hold while the facts of the record they rest on are the same (the answer changes the day);
+/// the Herkunft per line, or None.
 pub(crate) async fn carry(
     ctx: &mut Ctx,
     vorgang: Uuid,
@@ -814,24 +897,18 @@ pub(crate) async fn carry(
     };
     let rows = &v.erfassung.belegdaten.zeilen;
     let records = eingang::verlauf(ctx, beleg).await?;
-    let [_, before, ..] = records.as_slice() else {
+    let Some(before) = records.iter().find(|r| Some(r.id) == v.belegdaten_id) else {
         return Ok(None);
     };
-    let facts = |x: &eingang::Felder| {
-        let y = x.clone();
-        (
-            y.zeilen,
-            y.aussteller,
-            y.issuer_ust_idnr,
-            y.aussteller_steuernummer,
-            y.issuer_country,
-            y.belegdatum,
-            y.waehrung,
-            y.brutto,
-            y.leistung,
-        )
+    let facts = |x: &eingang::Felder| eingang::Felder {
+        leistungsdatum: None,
+        prepaid_credit: None,
+        issuer_answer: None,
+        ..x.clone()
     };
-    if v.herkunft.len() != f.zeilen.len() || rows.len() != f.zeilen.len() || facts(&before.felder) != facts(f) {
+    let same = serde_json::to_value(facts(&before.felder)).map_err(internal)?
+        == serde_json::to_value(facts(f)).map_err(internal)?;
+    if v.herkunft.len() != f.zeilen.len() || rows.len() != f.zeilen.len() || !same {
         return Ok(None);
     }
     for (z, row) in f.zeilen.iter_mut().zip(rows) {
@@ -845,9 +922,25 @@ pub(crate) async fn carry(
     Ok(Some(v.herkunft))
 }
 
+/// Drops a proposal made beside a question (the question is withdrawn, or the Belegdaten it rests on
+/// changed); true when there was one. A capture that waits in its question has no Herkunft and stays.
+pub(crate) async fn drop_beside(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query(
+        "update vorgang set vorschlag = null
+          where id = $1 and zustand = 'rueckfrage' and jsonb_array_length(coalesce(vorschlag->'origin', '[]')) > 0",
+    )
+    .bind(vorgang)
+    .execute(ctx.db())
+    .await?
+    .rows_affected()
+        > 0)
+}
+
 /// The reason of a Vorschlag in the reader's language, from where each line's Kategorie came from:
-/// one sentence when all lines agree, else one per line that was decided ("Zeile 2: ...").
-pub fn vorschlag_grund(herkunft: &[Herkunft], s: Sprache) -> Option<String> {
+/// one sentence when all lines agree, else one per line that was decided ("Zeile 2: ..."); with a line
+/// whose tax the recipient owes, the seat it presumes (Regel 2), and a rate still to choose.
+pub fn vorschlag_grund(v: &eingang::Vorschlag, s: Sprache) -> Option<String> {
+    let herkunft = &v.herkunft;
     let text = |h: &Herkunft| match h {
         Herkunft::Gelesen => None,
         Herkunft::Entscheidung { gruende } => Some(grund_text(Gegenstand::Beleg, gruende, s)),
@@ -861,18 +954,51 @@ pub fn vorschlag_grund(herkunft: &[Herkunft], s: Sprache) -> Option<String> {
         ),
     };
     let texte: Vec<Option<String>> = herkunft.iter().map(text).collect();
-    if let [Some(t), rest @ ..] = texte.as_slice()
+    let grund = if let [Some(t), rest @ ..] = texte.as_slice()
         && rest.iter().all(|x| x.as_ref() == Some(t))
     {
-        return Some(t.clone());
+        t.clone()
+    } else {
+        let je_zeile: Vec<String> = texte
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| Some(format!("{} {}: {}", s.pick("line", "Zeile"), i + 1, t.as_ref()?)))
+            .collect();
+        je_zeile.join("; ")
+    };
+    if grund.is_empty() {
+        return None;
     }
-    let je_zeile: Vec<String> = texte
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| Some(format!("{} {}: {}", s.pick("line", "Zeile"), i + 1, t.as_ref()?)))
-        .collect();
-    (!je_zeile.is_empty()).then(|| je_zeile.join("; "))
+    let rows = &v.erfassung.belegdaten.zeilen;
+    let key = |p: &str| {
+        rows.iter()
+            .any(|z| z.steuerschluessel.as_deref().is_some_and(|k| k.starts_with(p)))
+    };
+    let mut out = grund;
+    if key("RC_EU_") || key("IGE_") {
+        out.push_str(s.pick(
+            "; presumes the issuer sits in another EU member state",
+            "; setzt voraus, dass der Aussteller in einem anderen EU-Staat sitzt",
+        ));
+    } else if key("RC_AUSLAND_") {
+        out.push_str(s.pick(
+            "; presumes the issuer sits outside the EU",
+            "; setzt voraus, dass der Aussteller außerhalb der EU sitzt",
+        ));
+    }
+    if rows.iter().any(|z| {
+        z.kategorie.as_deref() == Some(GOODS_FROM_EU) && z.steuerschluessel.is_none() && z.steuersatz.is_none()
+    }) {
+        out.push_str(s.pick(
+            "; choose the German rate of the goods, 19 or 7 percent (§ 12 UStG)",
+            "; wähle den deutschen Steuersatz der Ware, 19 oder 7 Prozent (§ 12 UStG)",
+        ));
+    }
+    Some(out)
 }
+
+/// Goods from another member state: their Kategorie has a key per rate, and the invoice shows none.
+pub const GOODS_FROM_EU: &str = "wareneinkauf_eu";
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -932,7 +1058,7 @@ impl Command for KategorieVorschlagen {
             rueckfrage_ids: vec![],
         };
         let beside = beside_question(ctx, p.vorgang_id).await?;
-        let Some((beleg, betrieb, f)) = lage(ctx, p.vorgang_id, beside).await? else {
+        let Some(Lage { beleg, betrieb, f, .. }) = lage(ctx, p.vorgang_id, beside).await? else {
             return Ok(nichts);
         };
         if f.zeilen.iter().all(|z| z.kategorie.is_some()) {
@@ -951,6 +1077,10 @@ impl Command for KategorieVorschlagen {
         let (Some(datum), Some(brutto)) = (f.belegdatum.as_ref().map(|d| d.wert), f.brutto_gesamt()) else {
             return Ok(nichts);
         };
+        // The question came before the checks of the reading (eingang::abschliessen).
+        if beside && eingang::held_by_the_checks(ctx, p.vorgang_id, beleg, &f).await? {
+            return Ok(nichts);
+        }
         let (seat, basis) = seat_for_offer(ctx, &f).await?;
         // The Kategorie persons booked for the issuer: no flag, no hold, one rate.
         let one_rate = f.zeilen.windows(2).all(|w| {
@@ -966,7 +1096,7 @@ impl Command for KategorieVorschlagen {
         // whose set is empty leaves the whole Beleg to the manual capture.
         let mut fragen = vec![];
         for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
-            let menge = closed_set(ctx, betrieb, datum, seat, z).await?;
+            let menge = closed_set(ctx, betrieb, datum, seat, &f, z).await?;
             if menge.is_empty() {
                 return Ok(nichts);
             }
@@ -978,7 +1108,7 @@ impl Command for KategorieVorschlagen {
         let mut abroad = false;
         for (i, mut menge) in fragen {
             let z = &f.zeilen[i];
-            let recipient_owed = seat != Seat::Domestic && offer::untaxed(z);
+            let recipient_owed = asks_seat(seat, basis, z);
             abroad |= recipient_owed;
             let as_booked = match &booked {
                 Some(b) if line_key(ctx, datum, &menge, &b.category, z).await?.as_ref() == Some(&b.key) => Some(b),
@@ -994,9 +1124,10 @@ impl Command for KategorieVorschlagen {
                     Some(same) => same || !offer::untaxed(z),
                     None => !recipient_owed || basis == Basis::Number,
                 };
-                let fits = menge
-                    .iter()
-                    .any(|k| k.schluessel == b.category && (!recipient_owed || offer::proposable_abroad(k)));
+                let fits = menge.iter().any(|k| {
+                    k.schluessel == b.category
+                        && (seat == Seat::Domestic || !recipient_owed || offer::proposable_abroad(k))
+                });
                 if b.same_service && same_issuer && seat != Seat::Unknown && fits {
                     entschieden.push((i, b.category.clone(), Herkunft::AsBooked));
                     continue;
@@ -1007,7 +1138,7 @@ impl Command for KategorieVorschlagen {
             // the seat it presumes. None is preselected, except an insurance, which every seat leaves
             // without tax.
             let insurance = recipient_owed && offer::insurance(&f);
-            let proposes = basis.proposes() && f.leistung.is_some();
+            let proposes = basis.proposes() && offer::described(&f);
             if recipient_owed && !proposes && !insurance {
                 note_as_booked(&mut menge, as_booked);
                 offen.push((i, menge, None));
@@ -1070,7 +1201,7 @@ impl Command for KategorieVorschlagen {
         // Several lines of an issuer abroad with different Kategorien: asked, each preselected.
         if abroad && entschieden.windows(2).any(|w| w[0].1 != w[1].1) {
             for (i, k, h) in std::mem::take(&mut entschieden) {
-                let menge = closed_set(ctx, betrieb, datum, seat, &f.zeilen[i]).await?;
+                let menge = closed_set(ctx, betrieb, datum, seat, &f, &f.zeilen[i]).await?;
                 let gruende = match h {
                     Herkunft::Entscheidung { gruende } => gruende,
                     _ => vec![],
@@ -1100,8 +1231,7 @@ impl Command for KategorieVorschlagen {
             return Ok(nichts);
         }
         for (i, set, best) in &mut offen {
-            let recipient_owed = seat != Seat::Domestic && offer::untaxed(&f.zeilen[*i]);
-            if recipient_owed
+            if asks_seat(seat, basis, &f.zeilen[*i])
                 && best
                     .as_ref()
                     .is_some_and(|b| !set.iter().any(|k| k.schluessel == b.0 && offer::preselects_abroad(k)))
@@ -1177,6 +1307,7 @@ async fn closed_set(
     betrieb: Uuid,
     datum: chrono::NaiveDate,
     seat: Seat,
+    f: &eingang::Felder,
     z: &eingang::ZeileFelder,
 ) -> Result<Vec<KategorieRegel>, Error> {
     let mut set = menge(
@@ -1188,31 +1319,12 @@ async fn closed_set(
         true,
     )
     .await?;
-    if !matches!(seat, Seat::Domestic | Seat::Unknown) && offer::untaxed(z) && !set.is_empty() {
+    if offer::untaxed(z) && seat != Seat::Domestic {
         let (_, all) = regeln::kategorien(ctx, datum).await?;
-        for (key, text) in offer::TAX_FREE_ABROAD {
-            if let Some(mut k) = all.iter().find(|k| k.schluessel == key).cloned() {
-                k.satz = text.into();
-                set.push(k);
-            }
-        }
-    }
-    if seat == Seat::Unknown && offer::untaxed(z) {
         let (_, keys) = regeln::schluessel(ctx, datum).await?;
-        for k in &mut set {
-            let abroad = k
-                .steuerschluessel
-                .values()
-                .any(|s| keys.iter().any(|r| &r.schluessel == s && offer::recipient_owes(r)));
-            let free = offer::TAX_FREE_ABROAD
-                .iter()
-                .find(|t| t.0 == k.schluessel && t.0 != "miete_ohne_ust");
-            if let Some((_, text)) = free {
-                k.satz = text.to_string();
-            } else if !abroad && !k.satz.contains("aus Deutschland") {
-                k.satz.push_str(" (Aussteller in Deutschland)");
-            }
-        }
+        let formats = crate::partner::ustid_formate(ctx).await?;
+        let owed = |s: &str| keys.iter().any(|r| r.schluessel == s && offer::recipient_owes(r));
+        offer::complete_set(&mut set, &all, owed, (seat, offer::german_number(f, &formats)), z);
     }
     Ok(set)
 }
@@ -1236,20 +1348,38 @@ async fn line_key(
 /// What persons booked for the issuer of this Beleg (category_offer::as_booked).
 async fn as_booked(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Option<offer::AsBooked>, Error> {
     let wert = |x: &Option<Feld<String>>| x.as_ref().map(|x| x.wert.clone());
-    let (number, name) = (wert(&f.issuer_ust_idnr), wert(&f.aussteller));
-    // Of the name with any number, then of the number: two issuers of one name teach nothing.
-    let mut booked = crate::erfassung::booked_by_person(ctx, None, name.as_deref()).await?;
-    if number.is_some() {
-        booked.extend(crate::erfassung::booked_by_person(ctx, number.as_deref(), None).await?);
-    }
+    // Of the name with any number, and of the number: two issuers of one name teach nothing.
+    let booked = crate::erfassung::booked_for_issuer(
+        ctx,
+        wert(&f.issuer_ust_idnr).as_deref(),
+        wert(&f.aussteller).as_deref(),
+        true,
+    )
+    .await?;
+    let mut rules = std::collections::BTreeMap::new();
     let mut rows = vec![];
     for v in booked {
         let Ok(d) = serde_json::from_value::<crate::erfassung::BelegdatenEingabe>(v) else {
             return Ok(None);
         };
         let Some(day) = d.belegdatum else { return Ok(None) };
-        let keys = crate::erfassung::zeilen_regeln(ctx, day, &d.zeilen).await?;
-        for (z, r) in d.zeilen.iter().zip(keys) {
+        // The rule data once per day, not per Buchung.
+        if let std::collections::btree_map::Entry::Vacant(e) = rules.entry(day) {
+            e.insert((
+                regeln::kategorien(ctx, day).await?.1,
+                regeln::schluessel(ctx, day).await?.1,
+            ));
+        }
+        let (kategorien, keys) = &rules[&day];
+        for (z, r) in d
+            .zeilen
+            .iter()
+            .zip(crate::erfassung::row_rules(kategorien, keys, &d.zeilen))
+        {
+            // An asset teaches no expense.
+            if z.wirtschaftsgut.is_some() {
+                continue;
+            }
             // A row without a Kategorie or key: no one Kategorie to go by.
             let (Some(category), Some(r)) = (z.kategorie.clone(), r) else {
                 return Ok(None);
@@ -1261,6 +1391,7 @@ async fn as_booked(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Option<offer::A
                 leistung: d.leistung.clone(),
                 category,
                 key: r.schluessel,
+                lines: d.zeilen.len(),
             });
         }
     }
@@ -1289,7 +1420,7 @@ async fn ask_untaxed(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Resul
     let (seat, basis) = (Seat::Unknown, Basis::Unknown);
     let mut offen = vec![];
     for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
-        offen.push((i, closed_set(ctx, betrieb, datum, seat, z).await?, None));
+        offen.push((i, closed_set(ctx, betrieb, datum, seat, f, z).await?, None));
     }
     open_category_questions(ctx, vorgang, f, offen, vec![], true, (seat, basis)).await?;
     Ok(())
@@ -1311,44 +1442,146 @@ async fn open_category_questions(
         return rueckfragen_oeffnen(ctx, vorgang, f, offen, entschieden, &[]).await;
     }
     let mut weitere = vec![OTHER_SUPPLY];
-    if basis == Basis::Address {
+    if seat != Seat::Unknown {
         weitere.push(SEAT_CHANGE);
     }
-    let (de, en) = match (basis, seat) {
-        (Basis::Kept, s) => {
-            weitere.push(SEAT_CHANGE);
-            kept_seat_text(s)
-        }
-        (Basis::Address, Seat::Eu) => (
-            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
-            " From the details of the invoice Decuma presumes the issuer sits in another EU member state.",
-        ),
-        (Basis::Address, _) => (
-            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller außerhalb der EU sitzt.",
-            " From the details of the invoice Decuma presumes the issuer sits outside the EU.",
+    let text = match (basis, seat) {
+        (_, Seat::Unknown) => (
+            " Sie weist keine deutsche Steuer aus, und der Sitz des Ausstellers ist nicht erkannt: Wähle die Antwort, deren Sitz stimmt.",
+            " It shows no German tax and the issuer's seat was not recognised: choose the answer whose seat is right.",
         ),
         (Basis::Number, Seat::Eu) if f.issuer_ust_idnr.is_some() => (
             " Nach der USt-IdNr. auf der Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
             " From the USt-IdNr. on the invoice Decuma presumes the issuer sits in another EU member state.",
         ),
-        (_, Seat::Unknown) => (
-            " Sie weist keine deutsche Steuer aus, und der Sitz des Ausstellers ist nicht erkannt: Wähle die Antwort, deren Sitz stimmt.",
-            " It shows no German tax and the issuer's seat was not recognised: choose the answer whose seat is right.",
-        ),
-        _ => ("", ""),
+        (b, s) => presumed_seat_text(s, b),
     };
     let ids = rueckfragen_oeffnen(ctx, vorgang, f, offen, entschieden, &weitere).await?;
-    sqlx::query(
-        "update rueckfrage set bezug = jsonb_set(jsonb_set(bezug, '{frage_de}', to_jsonb(coalesce(bezug->>'frage_de', '') || $2)),
-                               '{frage_en}', to_jsonb(coalesce(bezug->>'frage_en', '') || $3)) || $4 where id = any($1)",
-    )
-    .bind(&ids)
-    .bind(de)
-    .bind(en)
-    .bind(if seat == Seat::Unknown { json!({ "seat_unknown": true }) } else { json!({}) })
-    .execute(ctx.db())
-    .await?;
+    // The seat is the person's answer (`seat_question`): a program's is only kept.
+    let more = json!({ "seat_unknown": seat == Seat::Unknown, SEAT_QUESTION: !basis.proposes() });
+    complete_question(ctx, &ids, text, more).await?;
     Ok(ids)
+}
+
+/// The marker of a question whose answer decides the issuer's seat, in its `bezug`: only a person
+/// answers or withdraws it.
+pub const SEAT_QUESTION: &str = "seat_question";
+
+/// Whether a question may only be answered by a person, since the answer decides the seat.
+pub(crate) async fn seat_question(ctx: &mut Ctx, question: Uuid) -> Result<bool, Error> {
+    Ok(
+        sqlx::query_scalar("select coalesce(bezug->>$2, '') = 'true' from rueckfrage where id = $1")
+            .bind(question)
+            .bind(SEAT_QUESTION)
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
+/// What a person confirms, never a program alone (kb "Keine deutsche Steuer ausgewiesen", Regeln 2
+/// and 9; "Frühere Kategorie als Vorschlag"): the Kategorie as booked before; a key whose tax the
+/// recipient owes when it was proposed, or when the number and the address do not show that seat; and
+/// anything while the question on the seat is open. A Regel is a person's own standing decision for
+/// the issuer: what was proposed beside it does not hold it, contradicting signs do. `rules`: those of
+/// the booking's lines, `captured`: its Belegdaten; a correction that keeps the keys passes.
+pub(crate) async fn held_for_person(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    rules: &[Option<SchluesselRegel>],
+    captured: Option<eingang::Felder>,
+    replaced: Option<Uuid>,
+) -> Result<Option<Error>, Error> {
+    let owed: Vec<&SchluesselRegel> = rules.iter().flatten().filter(|r| offer::recipient_owes(r)).collect();
+    if let Some(b) = replaced {
+        let kept: Vec<String> = sqlx::query_scalar(
+            "select distinct steuerschluessel from buchungszeile where buchung_id = $1 and steuerschluessel is not null",
+        )
+        .bind(b)
+        .fetch_all(ctx.db())
+        .await?;
+        if owed.iter().all(|r| kept.contains(&r.schluessel)) {
+            return Ok(None);
+        }
+    }
+    let case: Option<(bool, Option<serde_json::Value>)> = sqlx::query_as(
+        "select exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen' and r.bezug->>$2 = 'true'),
+                v.vorschlag from beleg b join vorgang v on v.id = b.vorgang_id where b.id = $1",
+    )
+    .bind(beleg)
+    .bind(SEAT_QUESTION)
+    .fetch_optional(ctx.db())
+    .await?;
+    let (asked, proposal) = case.unwrap_or_default();
+    if asked && replaced.is_none() {
+        return Ok(Some(hold_seat(
+            "where the issuer sits is asked, and a person answers it",
+            "der Sitz des Ausstellers ist gefragt, und das beantwortet eine Person",
+            (
+                "A person answers the open question of this case.",
+                "Beantworte die offene Rückfrage dieses Vorgangs.",
+            ),
+        )));
+    }
+    let confirm = (
+        "A person confirms the booking of this case.",
+        "Bestätige die Buchung dieses Vorgangs.",
+    );
+    if !matches!(ctx.actor, Actor::Regel { .. })
+        && let Some(v) = proposal.and_then(|v| serde_json::from_value::<eingang::Vorschlag>(v).ok())
+    {
+        if v.herkunft.contains(&Herkunft::AsBooked) {
+            return Ok(Some(hold_seat(
+                "the Kategorie booked before for this issuer is only a proposal",
+                "die früher für diesen Aussteller gebuchte Kategorie ist nur ein Vorschlag",
+                confirm,
+            )));
+        }
+        let d = &v.erfassung.belegdaten;
+        let proposed = match d.belegdatum {
+            Some(day) => crate::erfassung::zeilen_regeln(ctx, day, &d.zeilen).await?,
+            None => vec![],
+        };
+        if !owed.is_empty() && proposed.iter().flatten().any(offer::recipient_owes) {
+            return Ok(Some(hold_seat(
+                "a Kategorie whose tax you owe as the recipient is only a proposal",
+                "eine Kategorie, deren Steuer du als Leistungsempfänger schuldest, ist nur ein Vorschlag",
+                confirm,
+            )));
+        }
+    }
+    if owed.is_empty() {
+        return Ok(None);
+    }
+    let formats = crate::partner::ustid_formate(ctx).await?;
+    let stored = eingang::verlauf(ctx, beleg).await?.into_iter().next().map(|d| d.felder);
+    // A capture cannot state the note; the state it names counts beside the one read.
+    let captured = captured.map(|mut f| {
+        f.reverse_charge_note = stored.as_ref().and_then(|s| s.reverse_charge_note.clone());
+        f
+    });
+    let signs: Vec<(Seat, Basis)> = [stored, captured]
+        .iter()
+        .flatten()
+        .map(|f| offer::offer_seat(f, &formats))
+        .collect();
+    let shown = !signs.is_empty()
+        && signs.iter().all(|(seat, basis)| {
+            *seat != Seat::Unknown && basis.proposes() && owed.iter().all(|r| offer::key_by_seat(r, *seat, true))
+        });
+    Ok((!shown).then(|| {
+        hold_seat(
+            "the number and the address on the Beleg do not show the seat this Kategorie presumes",
+            "Nummer und Anschrift auf dem Beleg zeigen den Sitz nicht, den diese Kategorie voraussetzt",
+            confirm,
+        )
+    }))
+}
+
+fn hold_seat(en: &str, de: &str, next: (&str, &str)) -> Error {
+    Error::new(Code::NeedsHuman, format!("no program books this alone: {en}"))
+        .de(format!("Das bucht kein Programm allein: {de}."))
+        .next(next.0)
+        .next_de(next.1)
 }
 
 /// The closed set of each line as one Rückfrage `kategorie_waehlen` per Beleg (several lines: one

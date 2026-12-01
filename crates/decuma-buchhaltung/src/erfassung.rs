@@ -298,9 +298,8 @@ pub struct BelegdatenEingabe {
     /// The number printed as the recipient's (USt-IdNr. or Steuernummer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<String>,
-    /// The state of the issuer's printed address, ISO 3166-1 alpha-2, as read.
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(skip)]
     pub issuer_country: Option<String>,
     // Internal: Books 4
     /// The recipient's name.
@@ -746,26 +745,53 @@ pub(crate) async fn booked_by_person(
     ust_idnr: Option<&str>,
     name: Option<&str>,
 ) -> Result<Vec<serde_json::Value>, Error> {
+    let rows = booked_for_issuer(ctx, ust_idnr, name, false).await?;
+    Ok(rows
+        .into_iter()
+        .filter(|v| match (v["issuer_ust_idnr"].as_str(), ust_idnr) {
+            (Some(x), Some(u)) => letters(x) == letters(u),
+            _ => name.is_some_and(|n| v["issuer"].as_str().is_some_and(|y| letters(y) == letters(n))),
+        })
+        .collect())
+}
+
+fn letters(x: &str) -> String {
+    x.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The Belegdaten a person booked under this number or under this name (with any number); `plain`:
+/// no Bewirtung and no gift, whose Kategorie the single Beleg decides.
+pub(crate) async fn booked_for_issuer(
+    ctx: &mut Ctx,
+    ust_idnr: Option<&str>,
+    name: Option<&str>,
+    plain: bool,
+) -> Result<Vec<serde_json::Value>, Error> {
+    // The database narrows (its letters depend on its locale), the comparison here decides.
     let rows: Vec<serde_json::Value> = sqlx::query_scalar(
         "select b.erfassung->'belegdaten' from buchung b
          where b.erfassung ? 'belegdaten' and b.actor->>'kind' = 'human' and b.storno_von is null
+           and (lower(regexp_replace(b.erfassung->'belegdaten'->>'issuer_ust_idnr', '[^[:alnum:]]', '', 'g'))
+                  = lower(regexp_replace($1, '[^[:alnum:]]', '', 'g'))
+             or lower(regexp_replace(b.erfassung->'belegdaten'->>'issuer', '[^[:alnum:]]', '', 'g'))
+                  = lower(regexp_replace($2, '[^[:alnum:]]', '', 'g')))
+           and (not $3 or coalesce(b.erfassung->>'bewirtung', b.erfassung->>'gift') is null)
            and not exists (select 1 from buchung s where s.storno_von = b.id)",
     )
+    .bind(ust_idnr)
+    .bind(name)
+    .bind(plain)
     .fetch_all(ctx.db())
     .await?;
-    let key = |x: &str| -> String {
-        x.chars()
-            .filter(|c| c.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect()
+    let same = |v: &serde_json::Value, f: &str, x: Option<&str>| {
+        x.is_some_and(|x| v[f].as_str().is_some_and(|y| letters(y) == letters(x)))
     };
-    let same = |v: &serde_json::Value, f: &str, x: &str| v[f].as_str().is_some_and(|y| key(y) == key(x));
     Ok(rows
         .into_iter()
-        .filter(|v| match (v["issuer_ust_idnr"].is_string(), ust_idnr) {
-            (true, Some(u)) => same(v, "issuer_ust_idnr", u),
-            _ => name.is_some_and(|n| same(v, "issuer", n)),
-        })
+        .filter(|v| same(v, "issuer_ust_idnr", ust_idnr) || same(v, "issuer", name))
         .collect())
 }
 
@@ -2059,8 +2085,9 @@ pub(crate) async fn erfassen(
         felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
         felder.invoice_type_code = vor.felder.invoice_type_code;
         if e.belegdaten.positions.is_none() {
-            felder.positions = vor.felder.positions;
+            felder.positions = vor.felder.positions.clone();
         }
+        keep_printed(&mut felder, &vor.felder);
     }
     ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
@@ -2115,6 +2142,7 @@ pub(crate) async fn erfassen(
             .bind(vorgang)
             .bind(json(&Vorschlag {
                 herkunft: vec![],
+                belegdaten_id: None,
                 satz,
                 grund: None,
                 erfassung: e.clone(),
@@ -2145,6 +2173,7 @@ pub(crate) async fn erfassen(
                 grund: None,
                 erfassung: e.clone(),
                 herkunft: vec![],
+                belegdaten_id: None,
             })?)
             .execute(ctx.db())
             .await?;
@@ -2229,6 +2258,7 @@ pub(crate) async fn erfassen(
                         .bind(vorgang)
                         .bind(json(&Vorschlag {
                             herkunft: vec![],
+                            belegdaten_id: None,
                             grund: None,
                             satz: eingang::satz(d.aussteller.as_deref(), Some(brutto_summe), None),
                             erfassung: e.clone(),
@@ -2271,6 +2301,7 @@ pub(crate) async fn erfassen(
             .bind(vorgang)
             .bind(json(&Vorschlag {
                 herkunft: vec![],
+                belegdaten_id: None,
                 grund: None,
                 satz: format!("{}, {brutto_summe} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
                 erfassung: e.clone(),
@@ -2543,6 +2574,7 @@ async fn aussteller_pruefen(
                     .bind(vorgang)
                     .bind(json(&Vorschlag {
                         herkunft: vec![],
+                        belegdaten_id: None,
                         grund: None,
                         satz: format!("{}, {brutto} brutto", d.aussteller.as_deref().unwrap_or("Beleg")),
                         erfassung: e.clone(),
@@ -2646,7 +2678,16 @@ pub(crate) async fn zeilen_regeln(
 ) -> Result<Vec<Option<regeln::SchluesselRegel>>, Error> {
     let (_, kategorien) = regeln::kategorien(ctx, datum).await?;
     let (_, alle) = regeln::schluessel(ctx, datum).await?;
-    Ok(zeilen
+    Ok(row_rules(&kategorien, &alle, zeilen))
+}
+
+/// `zeilen_regeln` with the rule data of the day at hand.
+pub(crate) fn row_rules(
+    kategorien: &[regeln::KategorieRegel],
+    alle: &[regeln::SchluesselRegel],
+    zeilen: &[ZeileErfassung],
+) -> Vec<Option<regeln::SchluesselRegel>> {
+    zeilen
         .iter()
         .map(|z| {
             let key = z.steuerschluessel.clone().or_else(|| {
@@ -2661,7 +2702,23 @@ pub(crate) async fn zeilen_regeln(
             })?;
             alle.iter().find(|r| r.schluessel == key).cloned()
         })
-        .collect())
+        .collect()
+}
+
+/// A record of a person keeps what the reading found printed and its payload does not name: the state
+/// of the issuer's address while the address is the same, and the note on the recipient's liability.
+fn keep_printed(f: &mut Felder, before: &Felder) {
+    let address = |x: &Felder| x.aussteller_anschrift.as_ref().map(|a| letters(&a.wert));
+    if f.issuer_country.is_none() && (f.aussteller_anschrift.is_none() || address(f) == address(before)) {
+        f.issuer_country = before.issuer_country.clone();
+        if f.aussteller_anschrift.is_none() {
+            f.aussteller_anschrift = before.aussteller_anschrift.clone();
+        }
+    }
+    f.reverse_charge_note = f
+        .reverse_charge_note
+        .take()
+        .or_else(|| before.reverse_charge_note.clone());
 }
 
 /// A rate 0 that was read, not stated, does not answer the question of a Kategorie whose tax the
@@ -2912,6 +2969,9 @@ impl Command for BelegdatenKorrigieren {
         if p.belegdaten.positions.is_none() {
             felder.positions = vorher.as_ref().map(|f| f.positions.clone()).unwrap_or_default();
         }
+        if let Some(before) = &vorher {
+            keep_printed(&mut felder, before);
+        }
         if aktiv.is_none() {
             ust_idnr_format(ctx, &felder).await?;
         }
@@ -3028,13 +3088,13 @@ async fn ersetzt_original(ctx: &mut Ctx, beleg: Uuid, buchung_id: Uuid) -> Resul
     Ok(())
 }
 
-/// An unbooked Vorgang waiting with its Belegdaten (gelesen or vorgeschlagen) follows the corrected
-/// record: the Vorschlag from it when every line has a Kategorie; else none, and the Event
+/// An unbooked Vorgang waiting with its Belegdaten (gelesen or vorgeschlagen, or with a proposal beside
+/// its question) follows the corrected record: the Vorschlag from it when every line has a Kategorie; else none, and the Event
 /// `beleg_data.corrected` lets the decision port answer the lines without one, once per correction.
 async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -> Result<(), Error> {
-    let Some(vorgang): Option<Uuid> = sqlx::query_scalar(
-        "select v.id from beleg b join vorgang v on v.id = b.vorgang_id
-         where b.id = $1 and v.zustand in ('gelesen', 'vorgeschlagen')",
+    let Some((vorgang, asked)): Option<(Uuid, bool)> = sqlx::query_as(
+        "select v.id, v.zustand = 'rueckfrage' from beleg b join vorgang v on v.id = b.vorgang_id
+         where b.id = $1 and v.zustand in ('gelesen', 'vorgeschlagen', 'rueckfrage')",
     )
     .bind(beleg)
     .fetch_optional(ctx.db())
@@ -3042,6 +3102,16 @@ async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -
     else {
         return Ok(());
     };
+    if asked {
+        // What was proposed beside the question rested on the record before: asked again.
+        if crate::kategorie_vorschlag::drop_beside(ctx, vorgang).await? {
+            ctx.emit(
+                "beleg_data.corrected",
+                serde_json::json!({ "vorgang_id": vorgang, "beleg_id": beleg }),
+            );
+        }
+        return Ok(());
+    }
     let mut vs = eingang::vorschlag_aus(beleg, felder);
     if let Some(v) = vs.as_mut() {
         eingang::ohne_vorsteuer_fuer_ku(ctx, felder, v).await?;
@@ -3269,6 +3339,7 @@ async fn kurs_fehlt(
         .bind(vorgang)
         .bind(json(&Vorschlag {
             herkunft: vec![],
+            belegdaten_id: None,
             grund: None,
             satz: format!("{}, {w}", e.belegdaten.aussteller.as_deref().unwrap_or("Beleg")),
             erfassung: vs,

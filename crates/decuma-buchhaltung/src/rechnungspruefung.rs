@@ -274,7 +274,14 @@ pub(crate) struct AtReading {
 ///   Vorschlag with Vorsteuer and no `case.ready` before its answer; Umsatzgrenze: the warning.
 ///
 /// Nothing when no Vorsteuer can arise from the Beleg (a Kleinunternehmer, no tax shown).
-pub(crate) async fn at_reading(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Felder) -> Result<AtReading, Error> {
+/// `ask` false: only whether they hold, no warning and no question (beside a question that is open).
+pub(crate) async fn at_reading(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    beleg: Uuid,
+    f: &Felder,
+    ask: bool,
+) -> Result<AtReading, Error> {
     let mut out = AtReading::default();
     let Some(brutto) = f.brutto_gesamt() else {
         return Ok(out);
@@ -288,8 +295,10 @@ pub(crate) async fn at_reading(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Fe
     let grenze = kleinbetrag_grenze(ctx, tag).await?;
     if matches!(belegart, None | Some(Belegart::Rechnung | Belegart::BewirtungBeleg)) {
         let e = pruefen(f, brutto, grenze);
-        if !e.kleinbetrag && !e.fehlend().is_empty() {
-            for p in e.fehlend() {
+        // The day of the supply is what the open question asks.
+        let missing = |p: &&Pruefung| ask || p.code != "leistungszeitpunkt";
+        if !e.kleinbetrag && e.fehlend().iter().any(|p| missing(p)) {
+            for p in e.fehlend().iter().filter(|_| ask) {
                 ctx.warn(
                     &format!("{INVOICE_DETAIL_MISSING}.{}", p.code),
                     &format!("{}: {}. The invoice does not state it.", p.norm, p.angabe),
@@ -329,6 +338,7 @@ pub(crate) async fn at_reading(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Fe
     };
     let leistung = f.leistungsdatum.as_ref().map_or(belegdatum, |d| d.wert);
     match format_befund(&u, true, belegart, strukturiert, leistung, belegdatum, brutto) {
+        Formbefund::Umsatzgrenze if !ask => {}
         Formbefund::Umsatzgrenze => warn_umsatzgrenze(ctx, &u, chrono::Datelike::year(&leistung)),
         Formbefund::Pflicht => {
             let frage: Option<(String, Option<String>)> = sqlx::query_as(
@@ -342,6 +352,7 @@ pub(crate) async fn at_reading(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid, f: &Fe
             .await?;
             match frage {
                 Some((z, a)) if z == "beantwortet" => out.e_invoice_answer = a,
+                _ if !ask => out.no_proposal = true,
                 da => {
                     let jahr = chrono::Datelike::year(&leistung);
                     ctx.warn(
