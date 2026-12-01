@@ -1236,11 +1236,11 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
     .bind(ctx.target.id())
     .fetch_one(ctx.db())
     .await?;
-    let betriebe: Vec<(String, Option<String>)> = sqlx::query_as("select bezeichnung, steuernummer from betrieb")
+    let betriebe: Vec<(String, Option<String>)> = sqlx::query_as("select bezeichnung, steuernummer from betrieb order by bezeichnung")
         .fetch_all(ctx.db())
         .await?;
     let people: Vec<String> =
-        sqlx::query_scalar("select name from gesellschafter union select vorname || ' ' || nachname from person")
+        sqlx::query_scalar("select name from gesellschafter union select vorname || ' ' || nachname from person order by 1")
             .fetch_all(ctx.db())
             .await?;
     let mut steuernummern: Vec<String> = steuernummer.into_iter().collect();
@@ -1270,7 +1270,7 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
             None => owners.push((id, (p, vec![b]))),
         }
     }
-    let persons: Vec<String> = sqlx::query_scalar("select vorname || ' ' || nachname from person")
+    let persons: Vec<String> = sqlx::query_scalar("select vorname || ' ' || nachname from person order by 1")
         .fetch_all(ctx.db())
         .await?;
     Ok(OwnSigns::of(StoredSigns {

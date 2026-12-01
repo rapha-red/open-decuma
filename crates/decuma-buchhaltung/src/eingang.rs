@@ -1102,7 +1102,15 @@ impl Command for Einliefern {
         let beleg = neuer_beleg(ctx, &seiten, Some(einlieferung), vorgang, dublette_von, &[], None).await?;
         let mut belegdaten = None;
         // A structured E-Rechnung is read from its data, without any model (Books 4).
-        let (strukturiert, status) = strukturiert_lesen(ctx, &seiten).await?;
+        let structured = strukturiert_lesen(ctx, &seiten).await;
+        if structured.is_err()
+            && ctx.awaits_files()
+            && let Ok(port) = ctx.services.get::<Lesung>()
+        {
+            // The files are fetched and the port is asked in one wait, unless they give the data.
+            mit_port_lesen(ctx, &port, beleg, vorgang, &seiten, false).await?;
+        }
+        let (strukturiert, status) = structured?;
         if let Some(s) = &status {
             ctx.emit(
                 E_INVOICE_EVENT,
@@ -1127,7 +1135,7 @@ impl Command for Einliefern {
                 "Die Rechnungsdatei ist keine E-Rechnung und lässt sich nicht automatisch lesen; erfasse ihre Daten.",
             );
         } else if let Ok(port) = ctx.services.get::<Lesung>() {
-            belegdaten = mit_port_lesen(ctx, &port, beleg, vorgang, &seiten).await?;
+            belegdaten = mit_port_lesen(ctx, &port, beleg, vorgang, &seiten, false).await?;
         }
         let zustand = match vorgang {
             Some(v) => Some(
@@ -1182,7 +1190,9 @@ pub(crate) async fn mit_port_lesen(
     beleg: Uuid,
     vorgang: Option<Uuid>,
     seiten: &[Vec<u8>],
+    again: bool,
 ) -> Result<Option<Belegdaten>, Error> {
+    use decuma_commands::ask::{Asking, Busy, Question};
     let ablage = ctx.services.get::<Ablage>()?;
     // A new reading by an automated Actor keeps the holds of the earlier one (reading::by_person).
     let kept: Vec<String> = match vorgang {
@@ -1233,19 +1243,75 @@ pub(crate) async fn mit_port_lesen(
     }
     for (h, l) in seiten.iter().zip(&lesen) {
         let hash: [u8; 32] = l.as_slice().try_into().map_err(internal)?;
-        let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
-        s.push(Seite {
-            hash: hex::encode(l),
-            stored_hash: hex::encode(h),
-            medientyp: d.medientyp,
-            inhalt,
-        });
+        let d = ablage.metadata(ctx.db(), m, &hash).await?;
+        s.push((hash, hex::encode(h), d.medientyp));
     }
-    // ponytail: the port is asked inside the Command's transaction (an HTTP provider holds it up
-    // to its timeout); read after the commit and append by a Command if that hurts.
     let mut outcome = None;
     let mandant = crate::reading::mandant_context(ctx).await?;
-    let gelesen = match port.0.read_with_context(&s, &mandant).await {
+    // Asked outside the transaction (`Ctx::ask`). No id of this run is part of the question: the
+    // Beleg of a delivery is new in every run. A Beleg read again is a question of its own each time.
+    let (attempt, busy) = match again {
+        false => (0, Busy::WaitThenLate),
+        true => (readings(ctx, beleg).await?, Busy::WaitThenRefuse),
+    };
+    let version = port.0.version();
+    let question = Question {
+        kind: "reading",
+        about: json!({
+            "pages": s.iter().map(|(h, stored, t)| json!([hex::encode(h), stored, t])).collect::<Vec<_>>(),
+            "attempt": attempt,
+        }),
+        facts: json!({ "mandant": mandant }),
+        version: json!(version),
+        busy,
+    };
+    let spaet = || json!(ReadError::Retryable("out of time".into()));
+    let p = port.clone();
+    let ask: decuma_commands::ask::Port = Box::new(move || {
+        Box::pin(async move {
+            let read = async {
+                let mut pages = vec![];
+                for (hash, stored_hash, medientyp) in s {
+                    pages.push(Seite {
+                        hash: hex::encode(hash),
+                        stored_hash,
+                        medientyp,
+                        inhalt: ablage.content(m, &hash).await?,
+                    });
+                }
+                Ok::<_, Error>(p.0.read_with_context(&pages, &mandant).await)
+            };
+            let answer = match decuma_commands::ask::in_time(read).await {
+                Some(Ok(Ok(r))) => Ok(json!(r)),
+                Some(Ok(Err(e))) => Err(json!(e)),
+                // A file that cannot be read now: the Command fails, the delivery is repeated.
+                Some(Err(e)) => return Err(e),
+                None => Err(json!(ReadError::Retryable("out of time".into()))),
+            };
+            Ok(decuma_commands::ask::Reply {
+                answer,
+                metering: p.0.metering(),
+            })
+        })
+    });
+    let antwort = match version {
+        None => ask().await?.answer,
+        Some(_) => {
+            ctx.ask(Asking {
+                question,
+                out_of_time: spaet(),
+                port: ask,
+            })
+            .await?
+        }
+    };
+    // An answer an earlier version of this program kept in another form is a failed reading.
+    let unreadable = |e: serde_json::Error| ReadError::Retryable(e.to_string());
+    let antwort: Result<decuma_ports::Lesergebnis, ReadError> = match antwort {
+        Ok(v) => serde_json::from_value(v).map_err(unreadable),
+        Err(v) => Err(serde_json::from_value(v).unwrap_or_else(unreadable)),
+    };
+    let gelesen = match antwort {
         Ok(r) => {
             if let Some(v) = &r.verbrauch {
                 // For metering by the embedding product, in this transaction.
@@ -1959,14 +2025,17 @@ async fn ust_idnr_trennen(ctx: &mut Ctx, f: &mut Felder) -> Result<(), Error> {
 /// Beleg is still unread).
 async fn reread_left(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     let max = ctx.services.get::<Grenzen>().map(|g| g.read_again_max).unwrap_or(5);
-    let n: i64 = sqlx::query_scalar(
+    Ok(readings(ctx, beleg).await? <= max)
+}
+
+async fn readings(ctx: &mut Ctx, beleg: Uuid) -> Result<i64, Error> {
+    Ok(sqlx::query_scalar(
         "select count(*) from event where type in ('beleg.reading_failed', 'beleg.reading_outcome')
            and payload->>'beleg_id' = $1",
     )
     .bind(beleg.to_string())
     .fetch_one(ctx.db())
-    .await?;
-    Ok(n <= max)
+    .await?)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -2032,7 +2101,7 @@ impl Command for BelegReadAgain {
             .next("Enter the data of the Beleg by hand (beleg_data.correct).")
             .next_de("Daten von Hand erfassen."));
         }
-        let belegdaten = mit_port_lesen(ctx, &port, p.beleg_id, vorgang, &seiten).await?;
+        let belegdaten = mit_port_lesen(ctx, &port, p.beleg_id, vorgang, &seiten, true).await?;
         let zustand = match vorgang {
             Some(v) => {
                 sqlx::query_scalar("select zustand from vorgang where id = $1")
@@ -4813,17 +4882,41 @@ async fn strukturiert_lesen(
     };
     let ablage = ctx.services.get::<Ablage>()?;
     let mut status = None;
+    let mut files = vec![];
+    let mut wanted: Vec<(String, decuma_commands::ask::Fetch<Gelesen>)> = vec![];
+    let mut only_xml = true;
     for h in seiten {
         let hash: [u8; 32] = h.as_slice().try_into().map_err(internal)?;
-        let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
-        let g = match d.medientyp.as_str() {
-            "application/xml" => crate::erechnung_lesen::xml(&String::from_utf8_lossy(&inhalt)),
-            "application/pdf" => crate::erechnung_lesen::pdf(&inhalt),
-            _ => continue,
-        };
+        let d = ablage.metadata(ctx.db(), m, &hash).await?;
+        let xml = d.medientyp == "application/xml";
+        only_xml &= xml;
+        if xml || d.medientyp == "application/pdf" {
+            let a = ablage.clone();
+            files.push(h);
+            wanted.push((
+                hex::encode(h),
+                Box::new(move || {
+                    Box::pin(async move {
+                        let b = a.content(m, &hash).await?;
+                        Ok(if xml {
+                            crate::erechnung_lesen::xml(&String::from_utf8_lossy(&b))
+                        } else {
+                            crate::erechnung_lesen::pdf(&b)
+                        })
+                    })
+                }),
+            ));
+        }
+    }
+    let read = ctx
+        .fetch(wanted, move |v| {
+            only_xml || v.iter().any(|g| matches!(**g, Gelesen::ERechnung { .. }))
+        })
+        .await?;
+    for (h, g) in files.into_iter().zip(read) {
         let s = EInvoice::of(&g, &hex::encode(h));
-        match g {
-            Gelesen::ERechnung { felder, .. } => return Ok((Some(*felder), s)),
+        match &*g {
+            Gelesen::ERechnung { felder, .. } => return Ok((Some((**felder).clone()), s)),
             Gelesen::KeinStandard { kennung } => ctx.warn(
                 "no_e_invoice_profile",
                 &format!("The file carries invoice data of the profile {kennung:?}, which is no E-Rechnung under § 14 Abs. 1 UStG; it is kept as an ordinary document and its data are not read."),

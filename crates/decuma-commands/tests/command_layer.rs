@@ -1,6 +1,6 @@
 //! Foundation 2: command layer against a local instance. Needs DECUMA_DEV_POSTGRES_URL.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -223,6 +223,107 @@ impl Command for BeispielMemo {
     }
 }
 
+/// A question to a port that answers with `n`; its calls are counted by `text`.
+fn fragt(text: String, n: usize) -> ask::Asking {
+    ask::Asking {
+        question: ask::Question {
+            kind: "sample",
+            about: json!([text, n]),
+            facts: json!({}),
+            version: json!({ "model": SECRET }),
+            busy: ask::Busy::WaitThenRefuse,
+        },
+        out_of_time: json!("late"),
+        port: Box::new(move || {
+            *PORT_CALLS.lock().unwrap().entry(text).or_default() += 1;
+            Box::pin(async move {
+                Ok(ask::Reply {
+                    answer: Ok(json!(n)),
+                    metering: Some(json!({ "cost": 1 })),
+                })
+            })
+        }),
+    }
+}
+
+/// Asks 30 questions at once.
+struct BeispielViele;
+impl Command for BeispielViele {
+    const NAME: &'static str = "beispiel.viele";
+    const DESCRIPTION: &'static str = "Sample Command that asks many questions.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Leer;
+    type Output = Value;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Value, Error> {
+        *PORT_CALLS.lock().unwrap().entry("runs".into()).or_default() += 1;
+        let a = ctx.ask_all((0..30).map(|n| fragt("many".into(), n)).collect()).await?;
+        let a: Result<Vec<Value>, Value> = a.into_iter().collect();
+        Ok(json!([a.unwrap_or_default(), ctx.take_metering().len()]))
+    }
+}
+
+/// Reads a file that takes long and asks in the same wait.
+struct BeispielDatei;
+impl Command for BeispielDatei {
+    const NAME: &'static str = "beispiel.datei";
+    const DESCRIPTION: &'static str = "Sample Command that reads a slow file.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Leer;
+    type Output = usize;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<usize, Error> {
+        let file: ask::Fetch<u8> = Box::new(|| {
+            Box::pin(async {
+                tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+                Ok(1)
+            })
+        });
+        let f = ctx.fetch(vec![("f".into(), file)], |_| false).await;
+        if !ctx.awaits_files() {
+            f?;
+        }
+        // The run in which the question is put: with it, asked.
+        let runs = PORT_CALLS
+            .lock()
+            .unwrap()
+            .entry("file runs".into())
+            .or_default()
+            .to_owned();
+        PORT_CALLS.lock().unwrap().insert("file runs".into(), runs + 1);
+        ctx.ask(fragt("file".into(), runs))
+            .await?
+            .map_err(|e| internal(e.to_string()))?;
+        Ok(runs)
+    }
+}
+
+/// Asks a port, writes what it got and passes over an error (a caller that swallows it); refused
+/// after the answer while `scheitern`.
+struct BeispielFragen;
+static PORT_CALLS: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+impl Command for BeispielFragen {
+    const NAME: &'static str = "beispiel.fragen";
+    const DESCRIPTION: &'static str = "Sample Command that asks a port and swallows an error.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Buchen;
+    type Output = Value;
+    async fn handle(p: Buchen, ctx: &mut Ctx) -> Result<Value, Error> {
+        let text = p.text.clone();
+        let a = ctx.ask(fragt(text, 0)).await;
+        let got = if a.is_ok() { "answered" } else { "swallowed" };
+        sqlx::query("insert into beispiel_buchung (mandant_id, betrag, text) values ($1, $2, $3)")
+            .bind(ctx.target.id())
+            .bind(p.betrag)
+            .bind(got)
+            .execute(ctx.db())
+            .await?;
+        ctx.emit("beispiel.gefragt", json!({ "got": got }));
+        if p.scheitern {
+            return Err(Error::new(Code::Conflict, "handler failed on purpose"));
+        }
+        Ok(json!(got))
+    }
+}
+
 /// Allows everything for everyone; only a human is the Inhaber.
 struct AllowAll;
 impl Policy for AllowAll {
@@ -363,13 +464,20 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielKritisch>(),
         entry::<BeispielLesen>(),
         entry::<BeispielMemo>(),
+        entry::<BeispielFragen>(),
+        entry::<BeispielViele>(),
+        entry::<BeispielDatei>(),
     ]);
     let exec = Executor {
         registry: Arc::new(Registry::new(entries, &[], &[])),
         pool: decuma_store::connect_with(db.app.clone()).await.unwrap(),
         clock: clock.clone(),
         policy,
-        services: Arc::new(Services::default().with(DryRunServices(|s| s.clone()))),
+        services: Arc::new(
+            Services::default()
+                .with(DryRunServices(|s| s.clone()))
+                .with(ask::Limit::new(4)),
+        ),
     };
     H { db, exec, clock, admin }
 }
@@ -804,6 +912,100 @@ async fn failing_handler_leaves_only_an_attempt() {
         count(&mut h, "select count(*) from command_attempt where code = 'conflict'").await,
         1
     );
+    h.db.drop().await.unwrap();
+}
+
+fn fragen(text: &str, scheitern: bool) -> Call {
+    let p = json!({ "amount": "1.00", "text": text, "scheitern": scheitern });
+    call(human(), Target::Mandant(A), "beispiel.fragen", p)
+}
+
+/// A run that ended at a question counts for nothing, also when a caller inside it passed over the
+/// error and went on to a result.
+#[tokio::test]
+async fn a_suspended_run_that_swallows_the_error_is_rolled_back() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    assert_eq!(h.exec.execute(fragen("swallow", false)).await.unwrap(), "answered");
+    assert_eq!(count(&mut h, "select count(*) from beispiel_buchung").await, 1);
+    for t in ["command_log", "event"] {
+        assert_eq!(count(&mut h, &format!("select count(*) from {t}")).await, 1, "{t}");
+    }
+    let ev: Value = sqlx::query_scalar("select payload from event")
+        .fetch_one(&mut h.admin)
+        .await
+        .unwrap();
+    assert_eq!(ev["got"], "answered");
+    assert_eq!(PORT_CALLS.lock().unwrap()["swallow"], 1);
+    h.db.drop().await.unwrap();
+}
+
+/// Many questions of one Command: every one is answered and metered once, a chunk of them between
+/// two runs.
+#[tokio::test]
+async fn thirty_questions_are_answered_in_a_few_runs() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    let c = call(human(), Target::Mandant(A), "beispiel.viele", json!({}));
+    let r = h.exec.execute(c).await.unwrap();
+    let all: Vec<usize> = (0..30).collect();
+    assert_eq!(r, json!([all, 30]));
+    let calls = PORT_CALLS.lock().unwrap().clone();
+    assert_eq!((calls["many"], calls["runs"]), (30, 30usize.div_ceil(ask::CHUNK) + 1));
+    h.db.drop().await.unwrap();
+}
+
+/// A file that took long was a wait: the question put before it is not asked, the next run puts it
+/// again. A kept question does not name the version of its port.
+#[tokio::test]
+async fn after_a_slow_file_the_handler_looks_again_before_it_asks() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let c = call(human(), Target::Mandant(A), "beispiel.datei", json!({}));
+    let _ = h.exec.execute(c).await;
+    let asked = "select count(*) from port_answer where question->'about'->>1 = ";
+    assert_eq!(count(&mut h, &format!("{asked}'0'")).await, 0);
+    assert_eq!(count(&mut h, &format!("{asked}'1'")).await, 1);
+    let named = format!("select count(*) from port_answer p where row_to_json(p)::text like '%{SECRET}%'");
+    assert_eq!(count(&mut h, &named).await, 0);
+    h.db.drop().await.unwrap();
+}
+
+/// Waits until `n` backends wait for the advisory lock `name`.
+async fn wartend(h: &mut H, name: &str, n: i64) {
+    let sql = format!(
+        "select count(*) from pg_locks l join pg_database d on d.oid = l.database
+         where d.datname = current_database() and l.locktype = 'advisory' and not l.granted
+           and (l.classid::bigint << 32) | l.objid::bigint = hashtextextended('{name}', 0)"
+    );
+    while count(h, &sql).await < n {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Two Commands hold the same kept answer and only one uses it: the other asks again.
+#[tokio::test]
+async fn a_kept_answer_held_by_two_commands_is_used_once() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    h.exec.execute(fragen("twice", true)).await.unwrap_err();
+    let mut gate = PgConnection::connect_with(&h.db.admin).await.unwrap();
+    let lock = "select pg_advisory_lock(hashtextextended($1, 0))";
+    let release = "select pg_advisory_unlock(hashtextextended($1, 0))";
+    let (claim, chain) = (format!("port_answer:{}", A.0), format!("mandant:{}", A.0));
+    sqlx::query(lock).bind(&claim).execute(&mut gate).await.unwrap();
+    let run = || {
+        let e = h.exec.clone();
+        tokio::spawn(async move { e.execute(fragen("twice", false)).await })
+    };
+    let (a, b) = (run(), run());
+    // Both wait to look for a kept answer, then, with it, for their second run.
+    wartend(&mut h, &claim, 2).await;
+    sqlx::query(lock).bind(&chain).execute(&mut gate).await.unwrap();
+    sqlx::query(release).bind(&claim).execute(&mut gate).await.unwrap();
+    wartend(&mut h, &chain, 2).await;
+    sqlx::query(release).bind(&chain).execute(&mut gate).await.unwrap();
+    a.await.unwrap().unwrap();
+    b.await.unwrap().unwrap();
+    assert_eq!(PORT_CALLS.lock().unwrap()["twice"], 2);
+    let n = count(&mut h, "select count(*) from port_answer where used_at is not null").await;
+    assert_eq!(n, 2);
     h.db.drop().await.unwrap();
 }
 
@@ -1267,6 +1469,98 @@ async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
         .await
         .unwrap();
     assert_eq!(pending, 0);
+    h.db.drop().await.unwrap();
+}
+
+/// Waits long: each delivery takes its script, `Some` result or none (until the gate opens, then ok).
+struct Langsam {
+    script: Mutex<std::collections::VecDeque<Option<Result<(), String>>>>,
+    deliveries: Mutex<usize>,
+    gate: tokio::sync::Semaphore,
+}
+impl Consumer for Langsam {
+    fn name(&self) -> &'static str {
+        "langsam"
+    }
+    fn deliver<'a>(&'a self, _: &'a Event) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            *self.deliveries.lock().unwrap() += 1;
+            let next = self.script.lock().unwrap().pop_front();
+            match next {
+                Some(Some(r)) => r,
+                Some(None) => {
+                    let _ = self.gate.acquire().await;
+                    Ok(())
+                }
+                None => Ok(()),
+            }
+        })
+    }
+    fn waits(&self, _: &Event) -> bool {
+        true
+    }
+}
+
+/// The lease of a consumer that waits: during it a second dispatcher delivers nothing to it and
+/// everything to others; after it the Event comes again; a delivery that outlives it changes nothing
+/// of what the second one recorded; after a process that died the Event comes once, when it is over.
+#[tokio::test]
+async fn a_lease_keeps_a_second_dispatcher_away_until_it_is_over() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    h.exec.execute(buchen(A, "1.00")).await.unwrap();
+    let langsam = Arc::new(Langsam {
+        // Blocks; fails for the second dispatcher; ok; blocks (and dies); ok.
+        script: Mutex::new([None, Some(Err("busy".into())), Some(Ok(())), None, Some(Ok(()))].into()),
+        deliveries: Mutex::new(0),
+        gate: tokio::sync::Semaphore::new(0),
+    });
+    let sammler = Arc::new(Sammler::default());
+    let dispatcher =
+        |consumers: Vec<Arc<dyn Consumer>>| Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), consumers);
+    let first = dispatcher(vec![langsam.clone()]);
+    let second = dispatcher(vec![langsam.clone(), sammler.clone()]);
+    let third = dispatcher(vec![langsam.clone()]);
+    let deliveries = || *langsam.deliveries.lock().unwrap();
+    let later = |m: i64| h.clock.set(h.clock.now() + chrono::Duration::minutes(m));
+    let cursor = async |admin: &mut PgConnection| -> (i64, i32, Option<chrono::DateTime<chrono::Utc>>) {
+        sqlx::query_as(
+            "select delivered_seq, failures, next_attempt_at from consumer_cursor where consumer = 'langsam'",
+        )
+        .fetch_one(admin)
+        .await
+        .unwrap()
+    };
+    let running = tokio::spawn(async move { first.run_once().await });
+    while deliveries() == 0 {
+        tokio::task::yield_now().await;
+    }
+    second.run_once().await.unwrap();
+    assert_eq!((deliveries(), sammler.seen.lock().unwrap().len()), (1, 1));
+    later(6);
+    second.run_once().await.unwrap();
+    let of_second = cursor(&mut h.admin).await;
+    assert_eq!((deliveries(), of_second.0, of_second.1), (2, 0, 1));
+    langsam.gate.add_permits(1);
+    running.await.unwrap().unwrap();
+    assert_eq!(cursor(&mut h.admin).await, of_second, "the late one changes nothing");
+    later(1);
+    second.run_once().await.unwrap();
+    assert_eq!((deliveries(), cursor(&mut h.admin).await), (3, (1, 0, None)));
+
+    h.exec.execute(buchen(A, "2.00")).await.unwrap();
+    langsam.gate.acquire().await.unwrap().forget();
+    let dies = tokio::spawn(async move { third.run_once().await });
+    while deliveries() == 3 {
+        tokio::task::yield_now().await;
+    }
+    dies.abort();
+    let _ = dies.await;
+    second.run_once().await.unwrap();
+    assert_eq!((deliveries(), cursor(&mut h.admin).await.0), (4, 1), "leased");
+    later(6);
+    second.run_once().await.unwrap();
+    second.run_once().await.unwrap();
+    assert_eq!((deliveries(), cursor(&mut h.admin).await), (5, (2, 0, None)));
     h.db.drop().await.unwrap();
 }
 

@@ -204,7 +204,7 @@ pub struct Verbrauch {
 }
 
 /// The answer of the reading port.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Lesergebnis {
     /// The `felder` object of a Belegdaten record (each field `{wert, zustand}`), or None when
     /// nothing could be read.
@@ -344,7 +344,7 @@ pub enum FlagCode {
 /// Why a reading failed. `Retryable`: the provider could not answer now (rate limited, busy,
 /// unreachable, a timeout); the same Beleg may be read again later (`beleg.read_again`).
 /// `Final`: the provider cannot read this Beleg. A plain text converts to `Final`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ReadError {
     Retryable(String),
     Final(String),
@@ -385,6 +385,16 @@ pub trait Lesen: Send + Sync {
         _mandant: &'a MandantContext,
     ) -> BoxFuture<'a, Result<Lesergebnis, ReadError>> {
         self.lesen(seiten)
+    }
+    /// What the calls since the last time consumed, in the provider's own form: kept with the answer
+    /// and handed to the embedding product in the transaction that uses it. None: not metered.
+    fn metering(&self) -> Option<serde_json::Value> {
+        None
+    }
+    /// What an answer depends on at the provider (its version, configuration): a kept answer is used
+    /// under the same one only. None: this port never answers, nothing is kept or looked up.
+    fn version(&self) -> Option<serde_json::Value> {
+        Some(serde_json::Value::Null)
     }
 }
 
@@ -532,9 +542,18 @@ pub struct Antwort {
 }
 
 /// The decision port. A provider never books: its answer becomes a Vorschlag or a Rückfrage
-/// through `Entscheidung::fragen`, never a default.
+/// (`entscheid`), never a default.
 pub trait Entscheiden: Send + Sync {
     fn entscheiden<'a>(&'a self, frage: &'a Frage) -> BoxFuture<'a, Result<Antwort, String>>;
+    /// What the calls since the last time consumed, in the provider's own form: kept with the answer
+    /// and handed to the embedding product in the transaction that uses it. None: not metered.
+    fn metering(&self) -> Option<serde_json::Value> {
+        None
+    }
+    /// As [`Lesen::version`].
+    fn version(&self) -> Option<serde_json::Value> {
+        Some(serde_json::Value::Null)
+    }
 }
 
 /// What a question came to.

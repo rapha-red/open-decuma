@@ -14,6 +14,7 @@ einrichtungscode_fehler = "wrong Einrichtungscodes for the lock; time only"
 empfangsadresse = "the e-mail receiver finds the Mandant of an address before any setting is known; local part and Mandant id only, removed with the Mandant"
 mandant_verzeichnis = "ids of the Mandanten for the jobs of the installation (Fristen reminders), no content; kept by triggers"
 oauth_client = "programs that registered themselves for OAuth (RFC 7591): name and redirect addresses, no Mandant or Account data"
+port_usage = "what the call of a not yet used answer of a model port consumed, in the port's own form: figures of the installation, and what the port needs to keep beside its answer; behind the row-level security of its port_answer, gone with it"
 takt = "ids of Mandanten the instance clock visits (series, automatic Mahnungen), no content"
 referenzkurs = "the euro reference rates of the ECB the installation fetched, the same for every Mandant"
 knowledge_section = "sections of the published knowledge base for the search, the same for every Mandant"
@@ -135,6 +136,7 @@ meldung_angabe = "an Angabe of a yearly return; a change is a new row, the newes
 
 # Mandant and Account-scoped tables the reference seed leaves empty.
 [not_seeded]
+port_answer = "the reference seed asks no model port (the isolation suite adds a row)"
 estimate_input = "the reference seed is a GmbH; a Person states her estimate inputs herself"
 home_office_days = "the reference seed is a GmbH; a Person states her home-office days herself"
 umstieg = "the reference seed switches from no other program"
@@ -228,6 +230,7 @@ zahlungsdienstleister_vertrag = "the reference seed takes no payment through a p
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]
+port_answer = "questions to a model port and their answers; what came of them is exported as Belegdaten, Events and questions"
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
 oauth_token = "hashes of short-lived codes and tokens of connected apps; a credential never leaves the installation"
 geheimnis = "encrypted webhook signing secrets and ELSTER certificates with their PIN; a secret never leaves the installation"

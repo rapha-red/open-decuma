@@ -164,14 +164,25 @@ impl Ablage {
         mandant: MandantId,
         hash: &Hash,
     ) -> Result<(Beleg, Vec<u8>), Error> {
-        let beleg: Beleg = sqlx::query_as(
+        let beleg = self.metadata(db, mandant, hash).await?;
+        Ok((beleg, self.content(mandant, hash).await?))
+    }
+
+    /// The metadata row of a Beleg of the Mandant ([`Ablage::lesen`] without the object).
+    pub async fn metadata(&self, db: &mut PgConnection, mandant: MandantId, hash: &Hash) -> Result<Beleg, Error> {
+        sqlx::query_as(
             "select encode(hash, 'hex') as hash, groesse, medientyp, eingang_am from datei where mandant_id = $1 and hash = $2",
         )
         .bind(mandant.0)
         .bind(&hash[..])
         .fetch_optional(db)
         .await?
-        .ok_or_else(|| Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."))?;
+        .ok_or_else(|| Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."))
+    }
+
+    /// The object, verified against its hash, without a connection; only for a hash whose metadata
+    /// was read for this Mandant.
+    pub async fn content(&self, mandant: MandantId, hash: &Hash) -> Result<Vec<u8>, Error> {
         let bytes = self
             .store
             .get(&key(mandant, hash))
@@ -186,7 +197,7 @@ impl Ablage {
                 hex::encode(hash)
             )));
         }
-        Ok((beleg, bytes.to_vec()))
+        Ok(bytes.to_vec())
     }
 
     /// Deletes every object of the Mandant (called when the Mandant is deleted).

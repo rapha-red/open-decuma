@@ -4,6 +4,8 @@
 //! booked, and no default is ever taken. A Regel that acted is served first by the consumer that
 //! issues these Commands.
 
+use std::sync::Arc;
+
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::{Entscheid, Entscheidung, Frage};
@@ -767,6 +769,70 @@ fn nur_installation(ctx: &Ctx) -> Result<(), Error> {
     .de("Das Entscheidungsmodul fragt nur die Installation selbst an."))
 }
 
+/// Asks the decision port outside the transaction (`Ctx::ask_all`), each question with what it is
+/// about (ids that exist before this Command). A question somebody else asks, or no free turn: the
+/// Command is refused and comes again, its caller delivers other Events meanwhile.
+async fn entscheidungen_fragen(
+    ctx: &mut Ctx,
+    e: &Arc<Entscheidung>,
+    fragen: Vec<(Frage, serde_json::Value)>,
+) -> Result<Vec<(Entscheid, Option<decuma_ports::Verbrauch>)>, Error> {
+    use decuma_commands::ask;
+    let version = e.port.version();
+    let mut all = vec![];
+    for (frage, about) in &fragen {
+        let (port, f) = (e.port.clone(), frage.clone());
+        all.push(ask::Asking {
+            question: ask::Question {
+                kind: "decision",
+                about: about.clone(),
+                facts: json!({ "question": frage }),
+                version: json!(version),
+                busy: ask::Busy::Refuse,
+            },
+            out_of_time: json!("out of time"),
+            port: Box::new(move || {
+                Box::pin(async move {
+                    let answer = match ask::in_time(port.entscheiden(&f)).await {
+                        Some(Ok(a)) => Ok(json!(a)),
+                        Some(Err(e)) => Err(json!(e)),
+                        None => Err(json!("out of time")),
+                    };
+                    Ok(ask::Reply {
+                        answer,
+                        metering: port.metering(),
+                    })
+                })
+            }),
+        });
+    }
+    let answers = if version.is_some() {
+        ctx.ask_all(all).await?
+    } else {
+        let mut v = vec![];
+        for a in all {
+            v.push((a.port)().await?.answer);
+        }
+        v
+    };
+    let kept =
+        |v: serde_json::Value| serde_json::from_value::<decuma_ports::Antwort>(v).map_err(|e| json!(e.to_string()));
+    Ok(fragen
+        .iter()
+        .zip(answers)
+        .map(|((frage, _), a)| match a.and_then(kept) {
+            Ok(a) => (decuma_ports::entscheid(frage, &a, e.schwelle), a.verbrauch),
+            Err(g) => (
+                Entscheid::Rueckfrage {
+                    grund: g.as_str().unwrap_or_default().into(),
+                    beste: None,
+                },
+                None,
+            ),
+        })
+        .collect())
+}
+
 /// The usage a provider reported, as the Event `decision.usage` in this transaction (for
 /// metering by an embedding product): `bezug` names the Beleg or the Bankumsatz.
 fn verbrauch_melden(ctx: &mut Ctx, bezug: serde_json::Value, v: Option<decuma_ports::Verbrauch>) {
@@ -1106,6 +1172,8 @@ impl Command for KategorieVorschlagen {
         let mut entschieden: Vec<(usize, String, Herkunft)> = vec![];
         let mut offen = vec![];
         let mut abroad = false;
+        // Asked together after this loop, outside the transaction; each with what decides its answer.
+        let (mut gestellt, mut gefragt) = (vec![], vec![]);
         for (i, mut menge) in fragen {
             let z = &f.zeilen[i];
             let recipient_owed = asks_seat(seat, basis, z);
@@ -1174,7 +1242,13 @@ impl Command for KategorieVorschlagen {
                 kontext,
                 gruende: GRUENDE.map(String::from).to_vec(),
             };
-            let (entscheid, verbrauch) = entscheidung.fragen(&frage).await;
+            gestellt.push((frage, json!({ "beleg_id": beleg, "line": i })));
+            gefragt.push((i, menge, as_booked, recipient_owed, insurance, proposes));
+        }
+        let antworten = entscheidungen_fragen(ctx, &entscheidung, gestellt).await?;
+        for ((i, mut menge, as_booked, recipient_owed, insurance, proposes), (entscheid, verbrauch)) in
+            gefragt.into_iter().zip(antworten)
+        {
             verbrauch_melden(ctx, json!({ "beleg_id": beleg }), verbrauch);
             note_as_booked(&mut menge, as_booked);
             match entscheid {
@@ -1198,6 +1272,9 @@ impl Command for KategorieVorschlagen {
                 }
             }
         }
+        // In the order of the lines, as if each had been asked in turn.
+        entschieden.sort_by_key(|e| e.0);
+        offen.sort_by_key(|o| o.0);
         // Several lines of an issuer abroad with different Kategorien: asked, each preselected.
         if abroad && entschieden.windows(2).any(|w| w[0].1 != w[1].1) {
             for (i, k, h) in std::mem::take(&mut entschieden) {
@@ -1870,7 +1947,9 @@ impl Command for BankumsatzKategorieVorschlagen {
             }),
             gruende: GRUENDE.map(String::from).to_vec(),
         };
-        let (entscheid, verbrauch) = entscheidung.fragen(&frage).await;
+        let about = json!({ "umsatz_id": u.umsatz_id });
+        let mut antwort = entscheidungen_fragen(ctx, &entscheidung, vec![(frage, about)]).await?;
+        let (entscheid, verbrauch) = antwort.pop().ok_or_else(|| internal("no answer"))?;
         verbrauch_melden(ctx, json!({ "umsatz_id": u.umsatz_id }), verbrauch);
         let text = |k: &str| alle.iter().find(|x| x.schluessel == k).map(|x| x.satz.clone());
         let (ergebnis, vorschlag) = match entscheid {

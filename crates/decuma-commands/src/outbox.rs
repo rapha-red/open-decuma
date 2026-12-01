@@ -74,6 +74,11 @@ pub trait Consumer: Send + Sync {
     /// Stable name; the delivery state is kept under it.
     fn name(&self) -> &'static str;
     fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>>;
+    /// Whether the delivery of this Event may wait long for something outside: it then holds no
+    /// transaction, the cursor is leased for [`LEASE_MINUTES`] instead.
+    fn waits(&self, _: &Event) -> bool {
+        false
+    }
 }
 
 /// How long the Commands of consumers wait for a busy Mandant, once per pass: the Events of every other
@@ -82,6 +87,11 @@ pub trait Consumer: Send + Sync {
 const PATIENCE: Duration = Duration::from_secs(2);
 const BUSY_PASSES: u32 = 4;
 const LONGER: u32 = 5;
+
+/// How long a delivery of a consumer that waits keeps others away; after a process that died the
+/// Event comes again then.
+// ponytail: not renewed; a longer delivery may overlap with a second one (at least once anyway).
+pub const LEASE_MINUTES: i64 = 5;
 
 pub struct Dispatcher {
     pub pool: PgPool,
@@ -158,7 +168,7 @@ impl Dispatcher {
     }
 
     /// Delivers the Events of one target to one consumer in order, one transaction per Event,
-    /// holding the consumer's cursor row so that a second dispatcher skips it.
+    /// holding the consumer's cursor row (or its lease) so that a second dispatcher skips it.
     async fn drain(
         &self,
         target: Target,
@@ -215,7 +225,40 @@ impl Dispatcher {
                 "update {prefix}consumer_cursor set delivered_seq = $3, failures = $4, next_attempt_at = $5
                  where {col} = $1 and consumer = $2"
             );
-            match crate::turn::patient(*patience, consumer.deliver(&event)).await {
+            let lease = consumer
+                .waits(&event)
+                .then(|| now + chrono::Duration::minutes(LEASE_MINUTES));
+            let result = if let Some(until) = lease {
+                sqlx::query(sqlx::AssertSqlSafe(update.clone()))
+                    .bind(target.id())
+                    .bind(consumer.name())
+                    .bind(delivered)
+                    .bind(failures)
+                    .bind(until)
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
+                let r = crate::turn::patient(*patience, consumer.deliver(&event)).await;
+                tx = begin(&self.pool, target).await?;
+                let still: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "select delivered_seq from {prefix}consumer_cursor
+                     where {col} = $1 and consumer = $2 and delivered_seq = $3 and next_attempt_at = $4 for update"
+                )))
+                .bind(target.id())
+                .bind(consumer.name())
+                .bind(delivered)
+                .bind(until)
+                .fetch_optional(&mut *tx)
+                .await?;
+                if still.is_none() {
+                    // The lease ran out and another dispatcher goes on.
+                    return Ok((attempted, false));
+                }
+                r
+            } else {
+                crate::turn::patient(*patience, consumer.deliver(&event)).await
+            };
+            match result {
                 Ok(()) => {
                     sqlx::query(sqlx::AssertSqlSafe(update))
                         .bind(target.id())

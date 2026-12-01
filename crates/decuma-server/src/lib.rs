@@ -99,7 +99,7 @@ pub trait Build: Send + Sync {
     }
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
     fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
-        vec![takt_job(app.clone())]
+        vec![takt_job(app.clone()), unused_job(app.clone())]
     }
     /// Outbox consumers of the build besides the built-in ones (docs/ports.md): run by the same
     /// dispatcher, so each receives every Event at least once and in order per Mandant, with its
@@ -485,6 +485,7 @@ impl App {
             .with(email)
             .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
+            .with(decuma_commands::ask::Limit::from_env().map_err(anyhow::Error::msg)?)
             .with(decuma_abschluss::VortragAusErklaerung(
                 decuma_erklaerung::ertrag_befehle::vortrag_aus_erklaerung,
             ))
@@ -1091,6 +1092,35 @@ fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
             visits.start(&app).await;
         }
     })
+}
+
+fn unused_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        let mut t = tokio::time::interval(std::time::Duration::from_secs(600));
+        loop {
+            t.tick().await;
+            if let Err(e) = drop_unused(&app.exec).await {
+                tracing::error!("answers nobody used are not dropped: {}", e.message);
+            }
+        }
+    })
+}
+
+/// Drops the answers of model ports no Command used in time (`Executor::drop_unused`), of every
+/// Mandant; one that fails does not keep the others. Returns how many had consumed something.
+// ponytail: one transaction per Mandant each time; an index table if the Mandanten are many.
+pub async fn drop_unused(exec: &decuma_commands::Executor) -> Result<usize, decuma_commands::Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis")
+        .fetch_all(&exec.pool)
+        .await?;
+    let mut n = 0;
+    for m in ids {
+        match exec.drop_unused(Target::Mandant(MandantId(m))).await {
+            Ok(k) => n += k,
+            Err(e) => tracing::error!(mandant = %m, "answers nobody used are not dropped: {}", e.message),
+        }
+    }
+    Ok(n)
 }
 
 async fn post_liste(State(sammler): State<Arc<Sammler>>) -> Json<Vec<decuma_ports::Nachricht>> {

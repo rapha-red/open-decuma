@@ -56,6 +56,16 @@ async fn seeded() -> DevDatabase {
         .await
         .unwrap();
     pool.close().await;
+    // A question to a model port, which the seed does not ask.
+    let mut c = PgConnection::connect_with(&db.admin).await.unwrap();
+    sqlx::query(
+        "insert into port_answer (mandant_id, id, kind, key, question, asked_at, claimed_until)
+         values ($1::uuid, gen_random_uuid(), 'reading', '\\x01', '{}', now(), now())",
+    )
+    .bind(&vars["mandant"])
+    .execute(&mut c)
+    .await
+    .unwrap();
     db
 }
 

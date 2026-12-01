@@ -15,6 +15,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 pub mod area;
+pub mod ask;
 pub mod batch;
 pub mod bedingung;
 pub mod betrag;
@@ -1162,6 +1163,7 @@ pub struct Ctx {
     events: Vec<(String, Value)>,
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
+    asks: Option<Arc<ask::Asks>>,
     /// Values computed once per query: its transaction is read only, so they cannot change while it
     /// runs, and a query reading the same state through several sub-queries computes it once
     /// (#226). None for a Command, whose own writes would make a value stale.
@@ -1271,6 +1273,10 @@ impl Ctx {
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");
         self.events.push((event_type.to_string(), v));
+    }
+    /// The payloads of the Events of this type emitted so far in this run.
+    pub fn emitted<'a>(&'a self, event_type: &'a str) -> impl Iterator<Item = &'a Value> {
+        self.events.iter().filter(move |e| e.0 == event_type).map(|e| &e.1)
     }
     /// Switches the transaction to another Mandant or Account: its row-level security setting
     /// and chain lock. The log entry and Events go to the target set last.
@@ -1716,6 +1722,26 @@ pub async fn begin(pool: &PgPool, target: Target) -> Result<Transaction<'static,
     .map_err(|e| Error::new(Code::Internal, e.to_string()))
 }
 
+/// How long one Command waited for and held the chain lock, over its runs.
+#[derive(Default)]
+struct LockTime {
+    runs: u32,
+    wait: std::time::Duration,
+    since: Option<std::time::Instant>,
+    total: std::time::Duration,
+}
+
+impl LockTime {
+    fn ended(&mut self) {
+        if let Some(t) = self.since.take() {
+            self.total += t.elapsed();
+        }
+    }
+    fn held(&self) -> std::time::Duration {
+        self.total
+    }
+}
+
 #[derive(Clone)]
 pub struct Executor {
     pub registry: Arc<Registry>,
@@ -1774,7 +1800,19 @@ impl Executor {
         }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
-        let mut result = self.try_execute(entry, &call, batch).await;
+        let asks = Arc::new(ask::Asks::new(self, call.target));
+        let mut zeit = LockTime::default();
+        let mut result = loop {
+            let result = self.try_execute(entry, &call, batch, &asks, &mut zeit).await;
+            if !asks.pending() {
+                break result;
+            }
+            if let Err(e) = self.settle(call.target, &asks).await {
+                break Err(e);
+            }
+        };
+        asks.release();
+        self.abandoned(&asks, result.is_ok()).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
             && e.code == Code::NeedsHuman
             && !matches!(
@@ -1814,7 +1852,15 @@ impl Executor {
             Ok(_) => "ok",
             Err(e) => e.code.as_str(),
         };
-        tracing::info!(command = entry.name, actor = call.actor.kind(), outcome, "command");
+        tracing::info!(
+            command = entry.name,
+            actor = call.actor.kind(),
+            outcome,
+            runs = zeit.runs,
+            wait_ms = zeit.wait.as_millis() as u64,
+            held_ms = zeit.held().as_millis() as u64,
+            "command"
+        );
         if let Err(e) = &result
             && !matches!(e.code, Code::NotFound | Code::NotAuthenticated | Code::Busy)
             && !matches!(call.actor, Actor::Anonymous)
@@ -1824,7 +1870,30 @@ impl Executor {
         result
     }
 
-    async fn try_execute(&self, entry: &Entry, call: &Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
+    async fn try_execute(
+        &self,
+        entry: &Entry,
+        call: &Call,
+        batch: Option<&batch::Batch>,
+        asks: &Arc<ask::Asks>,
+        zeit: &mut LockTime,
+    ) -> Result<Value, Error> {
+        zeit.runs += 1;
+        asks.run();
+        let r = self.run_locked(entry, call, batch, asks, zeit).await;
+        zeit.ended();
+        r
+    }
+
+    async fn run_locked(
+        &self,
+        entry: &Entry,
+        call: &Call,
+        batch: Option<&batch::Batch>,
+        asks: &Arc<ask::Asks>,
+        zeit: &mut LockTime,
+    ) -> Result<Value, Error> {
+        let vor = std::time::Instant::now();
         let first = first_turn(entry, call);
         let _first = turn::within(first, turn::limit(&self.services)).await?;
         let _turn = turn::within(call.target, turn::limit(&self.services)).await?;
@@ -1839,6 +1908,8 @@ impl Executor {
         // An anonymous call (registration, sign-in) learns its Account in the handler.
         if !call.target.id().is_nil() {
             chain::lock(&mut tx, call.target, turn::limit(&self.services)).await?;
+            zeit.wait += vor.elapsed();
+            zeit.since = Some(std::time::Instant::now());
         }
         // After the wait: a Command that waited is not older than what it waited for.
         let now = truncate(self.clock.now());
@@ -1876,7 +1947,14 @@ impl Executor {
         if let Geprueft::Fragen = geprueft {
             return Err(needs_confirmation(entry, &call.payload));
         }
-        let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
+        ctx.asks = Some(asks.clone());
+        let out = (entry.run)(call.payload.clone(), &mut ctx).await;
+        if asks.pending() {
+            // Released before the port is asked; what the handler made of it does not count.
+            ctx.tx.rollback().await?;
+            return Err(ask::suspended());
+        }
+        let out = out?;
         let Ctx {
             mut tx,
             events,
@@ -1944,6 +2022,7 @@ impl Executor {
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
+            asks: None,
             memo: None,
         }
     }
@@ -2154,6 +2233,7 @@ impl Executor {
             events: Vec::new(),
             warnungen: Vec::new(),
             begruendung: None,
+            asks: None,
             memo: Some(Default::default()),
         };
         let mut payload = call.payload;

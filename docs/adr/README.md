@@ -60,3 +60,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0054 | [A limit is asked apart from access, and a replay passes it](0054-limits-apart-from-access.md) | accepted |
 | 0055 | [Transmission through ERiC with the Mandant's own certificate](0055-eric-own-certificate.md) | accepted |
 | 0056 | [A batch is many Commands, not one; automatic approval as data](0056-batch-and-automatic-approval.md) | part 1 accepted; part 2 proposed |
+| 0057 | [Model ports are asked between two runs of a handler](0057-ports-are-asked-between-two-runs.md) | proposed |

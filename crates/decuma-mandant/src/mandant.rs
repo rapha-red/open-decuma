@@ -2413,6 +2413,8 @@ pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> 
     ctx.hold(Target::Account(account)).await?;
     ctx.hold(Target::Mandant(mandant)).await?;
     none_transmitting(ctx).await?;
+    // A question claimed meanwhile would refuse the deletion after the objects are gone.
+    decuma_commands::ask::lock_questions(ctx.db(), mandant.0).await?;
     if !ctx.dry_run {
         let objekte = ctx.services.get::<ObjekteLoeschen>()?;
         (objekte.0)(mandant).await?;

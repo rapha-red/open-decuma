@@ -17,6 +17,11 @@ pub struct Entscheider {
     pub exec: Executor,
 }
 
+/// The Events a question to the decision port may follow.
+fn asks(event_type: &str) -> bool {
+    ["case.ready", "beleg_data.corrected", "bank_transaction.received"].contains(&event_type)
+}
+
 impl Entscheider {
     async fn verarbeiten(&self, event: &Event) -> Result<(), Error> {
         let Target::Mandant(_) = event.target else {
@@ -116,8 +121,9 @@ impl Entscheider {
             })
             .await;
         match res {
-            // A refusal means the case is none for the question; only a fault or a busy Mandant is retried.
-            Err(e) if e.code.transient() => Err(e),
+            // A refusal means the case is none for the question; only a fault, a busy Mandant or too many
+            // questions at once is retried.
+            Err(e) if e.code.transient() || decuma_commands::ask::busy(&e) => Err(e),
             _ => Ok(()),
         }
     }
@@ -129,5 +135,8 @@ impl Consumer for Entscheider {
     }
     fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move { self.verarbeiten(event).await.map_err(|e| e.to_string()) })
+    }
+    fn waits(&self, event: &Event) -> bool {
+        asks(&event.event_type)
     }
 }
