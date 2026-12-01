@@ -276,6 +276,74 @@ struct Befund {
     vorschlag: Option<bool>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wirtschaftsgut {
+    zeile: ProposedLine,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProposedLine {
+    kategorie: String,
+    netto: Option<Betrag>,
+    steuersatz: Option<Betrag>,
+    steuer: Option<Betrag>,
+    brutto: Option<Betrag>,
+    #[serde(default)]
+    ohne_vorsteuer: bool,
+    #[serde(default)]
+    positionen: Vec<Betrag>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frage {
+    frage: bool,
+}
+
+/// Whether a proposed line may be a movable asset (anlage::may_be_asset).
+fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::eingang::{Feld, PositionFelder, Zustand};
+    let g: Wirtschaftsgut = crate::gegeben(f)?;
+    let e: Frage = crate::erwartet(f)?;
+    fn feld<T>(wert: T) -> Feld<T> {
+        Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        }
+    }
+    let l = g.zeile;
+    let positions: Vec<PositionFelder> = l
+        .positionen
+        .iter()
+        .map(|b| PositionFelder {
+            text: feld("Position".into()),
+            steuersatz: l.steuersatz.map(feld),
+            brutto: Some(feld(*b)),
+            drink: None,
+        })
+        .collect();
+    let mut z = decuma_buchhaltung::erfassung::ZeileErfassung {
+        kategorie: Some(l.kategorie),
+        netto: l.netto,
+        steuersatz: l.steuersatz,
+        steuer: l.steuer,
+        brutto: l.brutto,
+        ..Default::default()
+    };
+    if l.ohne_vorsteuer {
+        decuma_buchhaltung::reading::line_without_vorsteuer(&mut z);
+    }
+    let ist =
+        decuma_buchhaltung::anlage::may_be_asset(&z, l.steuersatz, &positions, Some(1.into()), grenzen(r).aufwand);
+    if ist == e.frage {
+        Ok(Gedeckt::new())
+    } else {
+        Err(format!("frage {ist}, expected {}", e.frage))
+    }
+}
+
 /// A flat value of the case as a Belegdaten field `{wert, zustand: gelesen}`, lines included.
 fn als_feld(v: &serde_json::Value) -> serde_json::Value {
     use serde_json::{Value, json};
@@ -356,6 +424,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     match f.id.split('.').nth(1) {
         Some("reading") => reading(f, r),
         Some("mitbenutzung") => mitbenutzung(f),
+        Some("wirtschaftsgut") => wirtschaftsgut(f, r),
         Some("kleinbetragsrechnung") => kleinbetragsrechnung(f, r),
         Some("eingang") => eingang(f, r),
         _ => kleindifferenz(f, r),

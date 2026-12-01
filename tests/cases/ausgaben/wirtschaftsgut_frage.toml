@@ -1,0 +1,180 @@
+# Whether a proposed expense line may be a movable asset, so that the person is asked before it is
+# proposed (decuma_buchhaltung::anlage::may_be_asset): the limit of rule data `grenze` `gwg` on the
+# cost of the single asset without deductible Vorsteuer. One case per equivalence class.
+#
+# gegeben: kategorie, netto / steuersatz / steuer / brutto of the line, ohne_vorsteuer (the line is
+# booked without Vorsteuer), positionen (the amounts of the itemised positions of its rate).
+# erwartet: frage.
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.bis_250"
+titel = "Bürobedarf über genau 250,00 Euro netto"
+klasse = "limit included"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "250.00", steuersatz = "19", steuer = "47.50", brutto = "297.50" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ueber_250"
+titel = "Bürobedarf über 250,01 Euro netto"
+klasse = "one cent above the limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "250.01", steuersatz = "19", steuer = "47.50", brutto = "297.51" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.gwg_800"
+titel = "800,00 Euro netto, ein geringwertiges Wirtschaftsgut"
+klasse = "between the limits: asked, whatever the choice of the year"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "800.00", steuersatz = "19", steuer = "152.00", brutto = "952.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ueber_1000"
+titel = "1.000,01 Euro netto"
+klasse = "above every limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "1000.01", steuersatz = "19", steuer = "190.00", brutto = "1190.01" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.nur_brutto"
+titel = "Nur Brutto und Satz gelesen, 297,50 Euro zu 19 Prozent"
+klasse = "net computed from the gross amount"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "297.50 / 1.19 = 250.00."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", steuersatz = "19", brutto = "297.50" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ohne_vorsteuer"
+titel = "Ohne Vorsteuerabzug: 215,00 netto, 255,85 brutto"
+klasse = "non-deductible tax belongs to the cost"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "215.00 + 40.85 = 255.85 > 250."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "215.00", steuersatz = "19", steuer = "40.85", brutto = "255.85", ohne_vorsteuer = true }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ohne_vorsteuer_bis_250"
+titel = "Ohne Vorsteuerabzug: 250,00 brutto"
+klasse = "non-deductible tax, limit included"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", brutto = "250.00", ohne_vorsteuer = true }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.dienstleistung"
+titel = "Subunternehmer, 5.000,00 Euro netto"
+klasse = "a Kategorie that holds no movable asset"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", netto = "5000.00", steuersatz = "19", steuer = "950.00", brutto = "5950.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_einzeln_klein"
+titel = "Sieben Positionen zusammen 297,00 netto, jede unter 250"
+klasse = "the positions add up to the line and none is above the limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "42 + 138 + 46 + 14.50 + 19.20 + 15.60 + 21.70 = 297.00; the limit is per single asset."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "297.00", steuersatz = "19", steuer = "56.43", brutto = "353.43", positionen = ["42.00", "138.00", "46.00", "14.50", "19.20", "15.60", "21.70"] }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_brutto"
+titel = "Positionen mit Bruttopreisen, eine über 250 netto"
+klasse = "gross positions, one above the limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "357.00 / 1.19 = 300.00 > 250."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "400.00", steuersatz = "19", steuer = "76.00", brutto = "476.00", positionen = ["357.00", "119.00"] }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_grenze"
+titel = "Positionen mit Bruttopreisen, die größte genau 250,00 netto"
+klasse = "gross positions, limit included"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "297.50 / 1.19 = 250.00."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "350.00", steuersatz = "19", steuer = "66.50", brutto = "416.50", positionen = ["297.50", "119.00"] }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_unvollstaendig"
+titel = "Positionen ergeben nicht die Zeile"
+klasse = "positions that do not add up release nothing"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00", positionen = ["60.00", "60.00"] }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.sammelzeile"
+titel = "Zehn Stühle zu 60 in einer Position, 600,00 netto"
+klasse = "several articles in one position are not split"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00", positionen = ["600.00"] }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ohne_betrag"
+titel = "Zeile ohne Netto und Brutto"
+klasse = "cost not known"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", steuersatz = "19", steuer = "114.00" }
+[fall.erwartet]
+frage = true

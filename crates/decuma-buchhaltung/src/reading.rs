@@ -2619,6 +2619,8 @@ pub(crate) async fn answer(
     Ok(())
 }
 
+pub(crate) fn net_proved_by_the_printed_amounts(_: &mut Felder) {}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2644,6 +2646,71 @@ mod tests {
             wert,
             zustand: Zustand::Gelesen,
         })
+    }
+
+    /// A net amount the Beleg does not print per rate, next to a printed tax, rate and total: the
+    /// doubt ends when all of them fit, and stays when one does not or is itself in doubt.
+    #[test]
+    fn a_doubtful_net_is_settled_by_the_printed_amounts_around_it() {
+        let doubt = |wert: &str| {
+            Some(Feld {
+                wert: b(wert),
+                zustand: Zustand::BittePruefen,
+            })
+        };
+        let line = |n: &str, r: &str, t: &str| ZeileFelder {
+            netto: doubt(n),
+            steuersatz: feld(b(r)),
+            steuer: feld(b(t)),
+            ..Default::default()
+        };
+        let beleg = || Felder {
+            brutto: feld(b("424.05")),
+            zeilen: vec![line("297.00", "19", "56.43"), line("66.00", "7", "4.62")],
+            ..Default::default()
+        };
+        let settled = |mut f: Felder| {
+            net_proved_by_the_printed_amounts(&mut f);
+            !f.zu_pruefen()
+        };
+        assert!(settled(beleg()));
+        // The gross of the line, added up from the net, with it.
+        let mut f = beleg();
+        f.zeilen[0].brutto = doubt("353.43");
+        assert!(settled(f));
+        let altered: [fn(&mut Felder); 8] = [
+            // Another total: the sum does not close.
+            |f| f.brutto.as_mut().unwrap().wert = "424.06".parse().unwrap(),
+            // The total itself is in doubt, or not read.
+            |f| f.brutto.as_mut().unwrap().zustand = Zustand::BittePruefen,
+            |f| f.brutto = None,
+            // The tax is in doubt, or does not fit the rate although the sum closes.
+            |f| f.zeilen[0].steuer.as_mut().unwrap().zustand = Zustand::BittePruefen,
+            |f| {
+                f.zeilen[0].netto.as_mut().unwrap().wert = "296.00".parse().unwrap();
+                f.zeilen[1].netto.as_mut().unwrap().wert = "67.00".parse().unwrap();
+            },
+            // The rate is in doubt; a line of rate 0, whose tax proves nothing.
+            |f| f.zeilen[0].steuersatz.as_mut().unwrap().zustand = Zustand::BittePruefen,
+            |f| {
+                let z = &mut f.zeilen[1];
+                z.steuersatz.as_mut().unwrap().wert = Betrag::ZERO;
+                z.steuer.as_mut().unwrap().wert = Betrag::ZERO;
+                z.netto.as_mut().unwrap().wert = "70.62".parse().unwrap();
+            },
+            // A printed gross of the line that differs.
+            |f| {
+                f.zeilen[0].brutto = Some(Feld {
+                    wert: "353.40".parse().unwrap(),
+                    zustand: Zustand::Gelesen,
+                })
+            },
+        ];
+        for (n, change) in altered.iter().enumerate() {
+            let mut f = beleg();
+            change(&mut f);
+            assert!(!settled(f), "{n}");
+        }
     }
 
     #[test]

@@ -2142,6 +2142,134 @@ async fn an_own_brand_is_a_sign_of_the_mandant() {
     i.ende().await;
 }
 
+/// The time of the supply is asked when the question about the recipient falls away, and after it was
+/// answered; a case whose only question is answered continues (kb umsatzsteuer/
+/// rechnungsanforderungen-vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger": the one question
+/// does not hide the other; re-eingang-037 Nr. 9).
+#[tokio::test]
+async fn the_day_is_asked_when_the_recipient_is_not() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("tag-fehlt@example.com").await;
+    i.ok(&t, &m, "mandant.set_brands", json!({ "brands": ["Musterwerk"] }))
+        .await;
+    let other = json!({ "outcome": "question", "kind": "other_recipient" });
+    let kinds = |v: &Value| -> Vec<String> {
+        v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|q| q["state"] == "offen")
+            .map(|q| q["kind"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let deliver = async |nr: &str, f: Value| {
+        let b = gelesen_mit(&i, &t, &m, nr, Some(f), other.clone()).await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        (b, v)
+    };
+    let domestic = |nr: &str, recipient: &str, day: bool| {
+        let mut f = rechnung("Papier Muster KG", None, "19.00");
+        f["rechnungsnummer"] = g(nr);
+        f["empfaenger"] = g(recipient);
+        if !day {
+            f.as_object_mut().unwrap().remove("leistungsdatum");
+        }
+        f
+    };
+    // The brand shows the Mandant: nothing hides the missing day, and nothing is proposed before it.
+    let (_, v) = deliver("d1", domestic("d1", "Musterwerk", false)).await;
+    assert_eq!(kinds(&v), ["reading_question"], "{v}");
+    assert!(
+        v["proposal"].is_null() && v["questions"][0]["choices"][0]["inputs"][0]["input"] == "date",
+        "{v}"
+    );
+    let (b, v) = deliver("d2", domestic("d2", "Musterwerk", true)).await;
+    assert!(kinds(&v).is_empty(), "{v}");
+    assert_eq!(bereit(&i, &b).await, 1);
+    // Asked and answered without a Kategorie read: the case goes on to the decision about it.
+    let (b, v) = deliver("d3", domestic("d3", "Erika Beispiel", true)).await;
+    assert_eq!(kinds(&v), ["empfaenger_weicht_ab"], "{v}");
+    assert_eq!(bereit(&i, &b).await, 0);
+    let answer = async |v: &Value, code: &str| {
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["state"] == "offen")
+            .unwrap();
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": code }),
+        )
+        .await
+    };
+    answer(&v, "for_us").await;
+    assert_eq!(bereit(&i, &b).await, 1);
+    // A tax the recipient may owe, without a time of the supply: asked without the recipient, and
+    // after its answer.
+    let abroad = |nr: &str, recipient: &str| {
+        json!({ "belegart": g("rechnung"), "aussteller": g("Beispiel Software Ltd."), "belegdatum": g("2026-03-10"),
+            "rechnungsnummer": g(nr), "brutto": g("400.00"), "empfaenger": g(recipient),
+            "issuer_ust_idnr": g("IE1234567AB"), // leakguard: allow
+            "zeilen": [{ "netto": g("400.00"), "brutto": g("400.00") }] })
+    };
+    let (_, v) = deliver("d4", abroad("d4", "Musterwerk")).await;
+    assert_eq!(kinds(&v), ["reading_question"], "{v}");
+    let (b, v) = deliver("d5", abroad("d5", "Erika Beispiel")).await;
+    assert_eq!(kinds(&v), ["empfaenger_weicht_ab"], "{v}");
+    answer(&v, "for_us").await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(kinds(&v), ["reading_question"], "{v}");
+    assert_eq!(bereit(&i, &b).await, 0);
+    i.ende().await;
+}
+
+/// The own number as it stands under the invoice details of a Betrieb counts like the one of the
+/// master data (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, table "USt-IdNr. des Empfängers
+/// auf der Rechnung"): equal shows the Mandant, another one is asked about.
+#[tokio::test]
+async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("nummer@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set_sender_identity",
+        json!({ "ust_idnr": "DE 999 999 999" }), // leakguard: allow
+    )
+    .await;
+    for (nr, number, asked) in [
+        ("o1", "DE999999999", 0), // leakguard: allow
+        ("o2", "DE111111111", 1), // leakguard: allow
+    ] {
+        let mut f = rechnung("Papier Muster KG", None, "19.00");
+        f["rechnungsnummer"] = g(nr);
+        f["brutto"] = g("1190.00");
+        f["zeilen"] =
+            json!([{ "netto": g("1000.00"), "steuersatz": g("19"), "steuer": g("190.00"), "brutto": g("1190.00") }]);
+        f["empfaenger"] = g("Muster");
+        f["recipient_ust_idnr"] = g(number);
+        let b = gelesen_mit(
+            &i,
+            &t,
+            &m,
+            nr,
+            Some(f),
+            json!({ "outcome": "question", "kind": "other_recipient" }),
+        )
+        .await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let n = v["questions"].as_array().unwrap().iter();
+        let n = n.filter(|q| q["kind"] == "empfaenger_weicht_ab").count();
+        assert_eq!(n, asked, "{number}: {v}");
+    }
+    let c = i.fake.last_context().expect("the port got the context");
+    assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
+    i.ende().await;
+}
+
 /// A small receipt made out to another person asks only "was it for us?"
 /// (re-eingang-037 Nr. 1); a capture that leaves out what was read takes it from the Beleg, names a
 /// value it overrides, and leaves no answered question open.

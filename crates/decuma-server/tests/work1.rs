@@ -1361,6 +1361,140 @@ async fn a_foreign_ust_idnr_with_german_tax_asks_without_the_reading_flag() {
     i.ende().await;
 }
 
+/// A line above the expense limit in a Kategorie that can hold a movable asset is proposed only after
+/// the person said it is none (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Folgen für die
+/// Software"; § 6 Abs. 2 and 2a EStG): whoever chose the Kategorie (the reader, the decision port,
+/// the person); asked once per Beleg as read; a capture settles it.
+#[tokio::test]
+async fn a_possible_asset_is_asked_before_the_expense_is_proposed() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("wirtschaftsgut@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let lines = |kategorie: bool| {
+        let mut z =
+            json!([{ "netto": f("500.00"), "steuersatz": f("19"), "steuer": f("95.00"), "brutto": f("595.00") }]);
+        if kategorie {
+            z[0]["kategorie"] = f("buerobedarf");
+        }
+        z
+    };
+    let open = |v: &Value| -> Vec<Value> {
+        let q = v["questions"].as_array().unwrap().iter();
+        q.filter(|q| q["state"] == "offen").cloned().collect()
+    };
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.97)]));
+    let asked = async |b: &Value| {
+        let v = i.vorgang(&t, &m, b).await;
+        let q = open(&v);
+        assert!(v["proposal"].is_null() && v["state"] == "rueckfrage", "{v}");
+        assert_eq!(
+            (q.len(), q[0]["kind"].as_str()),
+            (1, Some("asset_or_consumption")),
+            "{v}"
+        );
+        q[0]["question_id"].clone()
+    };
+    let answer = async |q: &Value, code: &str| {
+        i.ok(&t, &m, "question.answer", json!({ "question_id": q, "answer": code }))
+            .await
+    };
+    // The decision port's Kategorie: consumption gives the proposal, unbooked, and is not asked again.
+    let b = i.beleg_zeilen(&t, &m, "WG-1", "595.00", lines(false)).await;
+    let q = asked(&b).await;
+    let a = answer(&q, "consumption").await;
+    assert!(a["buchung_id"].is_null(), "{a}");
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        (
+            v["state"].as_str(),
+            v["proposal"]["erfassung"]["belegdaten"]["rows"][0]["category"].as_str()
+        ),
+        (Some("vorgeschlagen"), Some("buerobedarf")),
+        "{v}"
+    );
+    assert!(open(&v).is_empty() && v["proposal"]["reason"].is_string(), "{v}");
+    // The reader's: an asset is not proposed as an expense, the next step is named.
+    let b = i.beleg_zeilen(&t, &m, "WG-2", "595.00", lines(true)).await;
+    let q = asked(&b).await;
+    let a = answer(&q, "asset").await;
+    assert_eq!(codes(&a), ["capture_as_asset"], "{a}");
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        v["proposal"].is_null() && v["state"] == "gelesen" && open(&v).is_empty(),
+        "{v}"
+    );
+    // The person's own choice of the Kategorie; a capture that states the asset settles the question.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let b = i.beleg_zeilen(&t, &m, "WG-3", "595.00", lines(false)).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    answer(&v["questions"][0]["question_id"], "buerobedarf").await;
+    asked(&b).await;
+    let r = i
+        .ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": "WG-3",
+            "rows": [{ "category": "buerobedarf", "netto": "500.00", "steuersatz": "19", "steuer": "95.00",
+                "wirtschaftsgut": { "selbstaendig_nutzbar": true } }] } }))
+        .await;
+    assert!(r["buchung_id"].is_string() || r["question_id"].is_string(), "{r}");
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open(&v).iter().all(|q| q["kind"] != "asset_or_consumption"), "{v}");
+    // At the limit nothing is asked.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.97)]));
+    let z = json!([{ "netto": f("250.00"), "steuersatz": f("19"), "steuer": f("47.50"), "brutto": f("297.50") }]);
+    let b = i.beleg_zeilen(&t, &m, "WG-4", "297.50", z).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open(&v).is_empty() && v["state"] == "vorgeschlagen", "{v}");
+    i.ende().await;
+}
+
+/// The answer how to book an invoice without a time of the supply reaches the proposal that waits in
+/// the question about an asset: waiting for a correction stays waiting.
+#[tokio::test]
+async fn the_choice_of_an_earlier_question_stays_in_the_proposal_that_waits() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("wartet@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = json!({ "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+        "rechnungsnummer": f("WT-1"), "brutto": f("595.00"), "leistung": f("Bürostuhl"), "empfaenger": f("Muster GmbH"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("500.00"), "steuersatz": f("19"), "steuer": f("95.00"), "brutto": f("595.00") }] });
+    let b = i
+        .beleg_mit(
+            &t,
+            &m,
+            "WT-1",
+            felder,
+            json!({ "outcome": "question", "kind": "missing_supply_date" }),
+        )
+        .await;
+    for (kind, code) in [
+        ("reading_question", "wait_for_amendment"),
+        ("asset_or_consumption", "consumption"),
+    ] {
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["state"] == "offen")
+            .cloned();
+        let q = q.unwrap_or_else(|| panic!("{v}"));
+        assert_eq!(q["kind"], kind, "{v}");
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": code }),
+        )
+        .await;
+    }
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["proposal"]["erfassung"]["wait_for_amendment"], true, "{v}");
+    i.ende().await;
+}
+
 /// A gating flag of the reading holds every capture of the Beleg in one place (ADR 0039; review
 /// fix36 H3): buchung.record of the stored Vorschlag is refused, an unrelated answer keeps the
 /// answer and books nothing; once the person confirmed the Belegdaten, it books.

@@ -239,3 +239,12 @@ mod arten_tests {
         assert_eq!(s(false, "", ""), Err("bauantrag"));
     }
 }
+pub fn may_be_asset(
+    _: &crate::erfassung::ZeileErfassung,
+    _: Option<Betrag>,
+    _: &[crate::eingang::PositionFelder],
+    _: Option<Betrag>,
+    _: Betrag,
+) -> bool {
+    false
+}
