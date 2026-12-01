@@ -2226,9 +2226,9 @@ async fn the_day_is_asked_when_the_recipient_is_not() {
     i.ende().await;
 }
 
-/// The own number as it stands under the invoice details of a Betrieb counts like the one of the
-/// master data (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, table "USt-IdNr. des Empfängers
-/// auf der Rechnung"): equal shows the Mandant, another one is asked about.
+/// The own number of the master data, and of the invoice details as far as it counts (kb umsatzsteuer/
+/// rechnungsanforderungen-vorsteuer.md, "Eigene USt-IdNr."): equal shows the Mandant, another one, also a
+/// second one stored for the invoices, is asked about.
 #[tokio::test]
 async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
     let i = start(true).await;
@@ -2240,17 +2240,17 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
         json!({ "ust_idnr": "DE 999 999 999" }), // leakguard: allow
     )
     .await;
+    let details = usize::from(!decuma_buchhaltung::rechnungspruefung::DETAILS_NUMBER_COUNTS);
     for (nr, number, asked) in [
-        ("o1", "DE999999999", 0), // leakguard: allow
-        ("o2", "DE111111111", 1), // leakguard: allow
-        // Another number in the master data: each of the two is the Mandant's.
-        ("o3", "DE999999999", 0), // leakguard: allow
+        ("o1", "DE999999999", details), // leakguard: allow
+        ("o2", "DE111111111", 1),       // leakguard: allow
+        // Another number in the master data: only that one is the Mandant's.
+        ("o3", "DE999999999", 1), // leakguard: allow
         ("o4", "DE222222222", 0), // leakguard: allow
-        ("o5", "DE111111111", 1), // leakguard: allow
     ] {
         if nr == "o3" {
             let c = i.fake.last_context().expect("the port got the context");
-            assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
+            assert_eq!(c.ust_idnr.is_none(), details == 1);
             i.ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
                 .await;
         }

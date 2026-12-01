@@ -1709,11 +1709,8 @@ fn released_by_answers(codes: Vec<String>, question_open: bool) -> Vec<String> {
         .collect()
 }
 
-/// `case.ready` for a case whose last question was answered, when nothing else holds it.
-async fn ready_after_answer(ctx: &mut Ctx, v: Uuid) -> Result<(), Error> {
-    if offene_rueckfragen(ctx, v).await? > 0 {
-        return Ok(());
-    }
+/// Drops the codes that held a case only until its question was answered; true when none is left.
+async fn release_held(ctx: &mut Ctx, v: Uuid) -> Result<bool, Error> {
     let held: Option<Value> = sqlx::query_scalar("select held from vorgang where id = $1")
         .bind(v)
         .fetch_one(ctx.db())
@@ -1721,11 +1718,19 @@ async fn ready_after_answer(ctx: &mut Ctx, v: Uuid) -> Result<(), Error> {
     let held = held.and_then(|h| serde_json::from_value(h).ok()).unwrap_or_default();
     let held = released_by_answers(held, false);
     set_held(ctx, v, &held).await?;
+    Ok(held.is_empty())
+}
+
+/// `case.ready` for a case whose last question was answered, when nothing else holds it.
+async fn ready_after_answer(ctx: &mut Ctx, v: Uuid) -> Result<(), Error> {
+    if offene_rueckfragen(ctx, v).await? > 0 || !release_held(ctx, v).await? {
+        return Ok(());
+    }
     let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 order by nummer limit 1")
         .bind(v)
         .fetch_optional(ctx.db())
         .await?;
-    if let (true, Some(beleg)) = (held.is_empty(), beleg) {
+    if let Some(beleg) = beleg {
         ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
     }
     Ok(())
@@ -3754,6 +3759,16 @@ async fn offene_rueckfragen(ctx: &mut Ctx, vorgang: Uuid) -> Result<i64, Error> 
 }
 
 async fn ruhezustand(ctx: &mut Ctx, vorgang: Uuid) -> Result<&'static str, Error> {
+    let asset: bool = sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'offen')",
+    )
+    .bind(vorgang)
+    .bind(crate::anlage::ASSET_QUESTION)
+    .fetch_one(ctx.db())
+    .await?;
+    if asset {
+        return Ok("rueckfrage");
+    }
     let (vorschlag, daten): (bool, Option<Value>) = sqlx::query_as(
         "select vorschlag is not null, (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
            where b.vorgang_id = v.id order by d.erfasst_am desc, d.nr desc limit 1)
@@ -4048,10 +4063,11 @@ impl Command for RueckfrageBeantworten {
         } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::SEAT_CHANGE.0 {
             crate::kategorie_vorschlag::seat_forget(ctx, vorgang).await?;
         } else if art == crate::anlage::ASSET_QUESTION {
-            crate::anlage::answer_asset(ctx, vorgang, &p.antwort, &bezug).await?;
+            crate::anlage::answer_asset(ctx, p.rueckfrage_id, vorgang, &p.antwort, &bezug).await?;
             if offene_rueckfragen(ctx, vorgang).await? == 0 {
                 let z = ruhezustand(ctx, vorgang).await?;
                 zustand_setzen(ctx, vorgang, z).await?;
+                release_held(ctx, vorgang).await?;
             }
         } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
             crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &[]).await?;

@@ -291,7 +291,7 @@ struct ProposedLine {
     steuer: Option<Betrag>,
     brutto: Option<Betrag>,
     #[serde(default)]
-    ohne_vorsteuer: bool,
+    befristet: bool,
     #[serde(default)]
     positionen: Vec<Betrag>,
 }
@@ -300,11 +300,13 @@ struct ProposedLine {
 #[serde(deny_unknown_fields)]
 struct Frage {
     frage: bool,
+    vorschlag: Option<String>,
 }
 
-/// Whether a proposed line may be a movable asset (anlage::may_be_asset).
+/// Whether a proposed line may be an asset (anlage::may_be_asset).
 fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
-    use decuma_buchhaltung::eingang::{Feld, PositionFelder, Zustand};
+    use decuma_buchhaltung::anlage::{CONSUMPTION, MayBeAsset, may_be_asset};
+    use decuma_buchhaltung::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
     let g: Wirtschaftsgut = crate::gegeben(f)?;
     let e: Frage = crate::erwartet(f)?;
     fn feld<T>(wert: T) -> Feld<T> {
@@ -324,23 +326,31 @@ fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             drink: None,
         })
         .collect();
-    let mut z = decuma_buchhaltung::erfassung::ZeileErfassung {
-        kategorie: Some(l.kategorie),
-        netto: l.netto,
-        steuersatz: l.steuersatz,
-        steuer: l.steuer,
-        brutto: l.brutto,
+    let z = ZeileFelder {
+        netto: l.netto.map(feld),
+        steuersatz: l.steuersatz.map(feld),
+        steuer: l.steuer.map(feld),
+        brutto: l.brutto.map(feld),
         ..Default::default()
     };
-    if l.ohne_vorsteuer {
-        decuma_buchhaltung::reading::line_without_vorsteuer(&mut z);
-    }
-    let ist =
-        decuma_buchhaltung::anlage::may_be_asset(&z, l.steuersatz, &positions, Some(1.into()), grenzen(r).aufwand);
-    if ist == e.frage {
+    let soll = match (e.frage, e.vorschlag.as_deref()) {
+        (false, _) => MayBeAsset::No,
+        (true, p) => MayBeAsset::Ask {
+            proposed: p == Some(CONSUMPTION),
+        },
+    };
+    let ist = may_be_asset(
+        Some(&l.kategorie),
+        &z,
+        &positions,
+        l.befristet,
+        Some(1.into()),
+        grenzen(r).aufwand,
+    );
+    if ist == soll {
         Ok(Gedeckt::new())
     } else {
-        Err(format!("frage {ist}, expected {}", e.frage))
+        Err(format!("{ist:?}, expected {soll:?}"))
     }
 }
 

@@ -1517,6 +1517,13 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         .fetch_all(ctx.db())
         .await?;
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    // A natural person issues its invoices under its own name, with or without a Betrieb: never an
+    // expense with Vorsteuer (kb, "Natürliche Person als Mandant", own invoice at the issuer).
+    let mut mandant_names = own.names;
+    for (p, betriebe) in &own.natural {
+        mandant_names.push(p.clone());
+        mandant_names.extend(betriebe.iter().flat_map(|b| [format!("{p} {b}"), format!("{b} {p}")]));
+    }
     let bewirtung_food_rate = match crate::regeln::kategorien(ctx, tag).await {
         Ok((_, k)) => k
             .iter()
@@ -1532,7 +1539,7 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         rates,
         ust_formats,
         known_issuers,
-        mandant_names: own.names,
+        mandant_names,
         mandant_ust_idnr: own.ust_idnr,
         max_age_days: MAX_AGE_DAYS,
         max_supply_gap_days: MAX_SUPPLY_GAP_DAYS,
@@ -2033,7 +2040,7 @@ pub(crate) fn issuer_key(f: &Felder) -> Option<String> {
         .find(|k| !k.is_empty())
 }
 
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
@@ -2605,11 +2612,7 @@ pub(crate) async fn answer(
             WAIT_FOR_AMENDMENT => {
                 crate::eingang::vorschlag_aendern(ctx, vorgang, |e| e.auf_berichtigung_warten = true).await?
             }
-            WITHOUT_VORSTEUER => {
-                crate::eingang::vorschlag_aendern(ctx, vorgang, without_vorsteuer).await?;
-                // The tax is part of the cost now.
-                crate::anlage::asset_guard(ctx, vorgang).await?;
-            }
+            WITHOUT_VORSTEUER => crate::eingang::vorschlag_aendern(ctx, vorgang, without_vorsteuer).await?,
             _ => {}
         }
     }
