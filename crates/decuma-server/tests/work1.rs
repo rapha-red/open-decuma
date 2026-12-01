@@ -1574,7 +1574,7 @@ async fn a_beleg_with_only_the_persons_name_is_booked_by_a_person() {
         &t,
         &m,
         "master_data.set",
-        json!({ "strasse": "Musterallee 3", "plz": "12345", "ort": "Musterstadt" }),
+        json!({ "street": "Musterallee 3", "postal_code": "12345", "city": "Musterstadt" }),
     )
     .await;
     let agent = agent_darf_buchen(&i, &t, &m).await;
@@ -1621,7 +1621,7 @@ async fn a_beleg_with_only_the_persons_name_is_booked_by_a_person() {
     let l = i.q(&t, &m, "inbox.list", open).await.to_string();
     assert!(l.contains(b["case_id"].as_str().unwrap()), "{l}");
     i.ok(&t, &m, "buchung.record", e).await;
-    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("46"));
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("45.6"));
     i.zustellen().await;
     // A Regel: its booking waits as a confirmation, which the person gives.
     let draft = json!({ "case_id": b["case_id"] });

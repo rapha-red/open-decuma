@@ -2192,11 +2192,12 @@ pub(crate) fn open_question(v: Option<Value>) -> Option<OpenQuestion> {
 }
 
 /// The SQL of [`open_question`] for the oldest open Rückfrage of the Vorgang `vorgang`, of the same
-/// instant the one with the smallest id.
+/// instant the one with the smallest id, the question about an asset last (the recipient decides first
+/// whether the Beleg counts at all).
 pub(crate) fn open_question_sql(vorgang: &str) -> String {
     format!(
         "(select jsonb_build_object('id', r.id, 'art', r.art, 'antworten', r.antworten) from rueckfrage r
-           where r.vorgang_id = {vorgang} and r.zustand = 'offen' order by r.erstellt_am, r.id limit 1)"
+           where r.vorgang_id = {vorgang} and r.zustand = 'offen' order by r.erstellt_am, r.art = 'asset_or_consumption', r.id limit 1)"
     )
 }
 
@@ -2998,7 +2999,7 @@ impl Command for VorgangLesen {
         }
         belege.sort_by_key(|b| b.nummer);
         let rf: Vec<RueckfrageRow> = sqlx::query_as(
-            "select id, art, antworten, zustand, antwort, andere_beleg_id, bezug from rueckfrage where vorgang_id = $1 order by erstellt_am, id",
+            "select id, art, antworten, zustand, antwort, andere_beleg_id, bezug from rueckfrage where vorgang_id = $1 order by erstellt_am, art = 'asset_or_consumption', id",
         )
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())
