@@ -2401,6 +2401,7 @@ impl Command for Klaeren {
                     e_rechnung_weg: None,
                     self_billing_tax: None,
                     input_tax_share: None,
+                    not_paid_before: false,
                     supply_kind: None,
                     beleg_id: None,
                     eigenbeleg: Some(eb()?),

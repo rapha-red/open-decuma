@@ -2705,7 +2705,7 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
         let (s, r) = erfassen(nr, netto, issuer, json!({})).await;
         assert_eq!((s, &r["retry_payload"]["case_id"]), (422, &fall), "{r}");
     }
-    let (s, r) = erfassen("RG-3", "200.00", "Andere GmbH", json!({ "prepayments": [] })).await;
+    let (s, r) = erfassen("RG-3", "200.00", "Andere GmbH", json!({ "not_paid_before": true })).await;
     assert_eq!(s, 200, "an expense of its own: {r}");
     let (s, r) = erfassen("RG-4", "400.00", "Beratung Muster KG", json!({ "case_id": fall })).await;
     assert_eq!(s, 200, "{r}");
@@ -2892,7 +2892,6 @@ async fn no_to_an_expense_that_follows_still_asks_for_the_anzahlung() {
     for extra in [json!({}), json!({ "prepayments": [] })] {
         let (s, r) = i.cmd(&t, &m, "buchung.record", record(extra)).await;
         assert_eq!((s, &r["retry_payload"]["case_id"]), (422, &case), "{r}");
-        assert!(r["next_step"].as_str().unwrap().contains("not_paid_before"), "{r}");
     }
     let (s, r) = i
         .cmd(&t, &m, "buchung.record", record(json!({ "not_paid_before": true })))

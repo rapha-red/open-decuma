@@ -2153,9 +2153,9 @@ pub(crate) async fn erfassen(
     // What a capture cannot state stays from the record before it: a credit note's reference and
     // its type code (gutschrift::lage reads them again).
     if let Some(vor) = eingang::verlauf(ctx, beleg).await?.into_iter().next() {
+        keep_periods(&mut felder, &vor.felder);
         felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
         felder.invoice_type_code = vor.felder.invoice_type_code;
-        keep_periods(&mut felder, &vor.felder);
         if e.belegdaten.positions.is_none() {
             felder.positions = vor.felder.positions;
         }

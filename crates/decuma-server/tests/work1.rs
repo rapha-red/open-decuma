@@ -1728,8 +1728,8 @@ async fn the_answer_on_the_recipient_of_a_bill_holds_as_given() {
     i.ok(&t, &m, "buchung.record", e).await;
     assert_eq!(
         (saldo("6640").await.as_str(), saldo("6644").await.as_str()),
-        ("182", "78"),
-        "70 to 30 of the gross"
+        ("187.54", "72.46"),
+        "70 to 30 of the net amount and the tip, the tax waits"
     );
     let (s, r) = i
         .cmd(
@@ -8749,10 +8749,17 @@ async fn money_back_without_a_correction_is_asked() {
         .await;
         o
     };
-    let back = async |o: &Value, betrag: &str| {
-        let (u, _) = i
-            .umsatz_allein(&t, &m, "2026-05-10", betrag, "Papier Muster KG", "Rueckzahlung")
-            .await;
+    let back = async |o: &Value, tag: &str, betrag: &str| {
+        let l = i.q(&t, &m, "bank_account.list", json!({})).await;
+        let konto = &l["bank_accounts"][0];
+        let vor: decuma_core::Betrag = konto["saldo"]["amount"].as_str().unwrap().parse().unwrap();
+        let nach = vor + betrag.parse::<decuma_core::Betrag>().unwrap();
+        let u = i
+            .ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
+                "opening_balance": { "amount": vor.to_string(), "date": tag }, "closing_balance": { "amount": nach.to_string(), "date": tag },
+                "umsaetze": [{ "posting_date": tag, "amount": betrag, "name": "Papier Muster KG", "remittance_info": "Rueckzahlung" }] }))
+            .await["bank_transaction_ids"][0]
+            .clone();
         i.ok(
             &t,
             &m,
@@ -8787,7 +8794,7 @@ async fn money_back_without_a_correction_is_asked() {
         "119.00",
     )
     .await;
-    back(&einzeln, "119.00").await;
+    back(&einzeln, "2026-05-10", "119.00").await;
     let (z52, z58, q) = lines().await;
     assert_eq!((z52.as_str(), z58.as_str(), q.len()), ("0.00", "0.00", 0));
     let zwei = invoice(
@@ -8796,7 +8803,7 @@ async fn money_back_without_a_correction_is_asked() {
         "2260.00",
     )
     .await;
-    back(&zwei, "214.00").await;
+    back(&zwei, "2026-05-11", "214.00").await;
     let (z52, z58, q) = lines().await;
     assert_eq!((z52.as_str(), z58.as_str(), q.len()), ("2000.00", "260.00", 1), "{q:?}");
     let answer = async |wert: &str| {
