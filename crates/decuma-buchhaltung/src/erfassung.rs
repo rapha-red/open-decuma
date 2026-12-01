@@ -235,6 +235,47 @@ pub struct WirtschaftsgutEingabe {
     /// without `years`), § 7 Abs. 1 EStG.
     #[serde(default)]
     pub useful_life_years: Option<u32>,
+    /// A kind of land: what the line is, as the notarised contract says; asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land_purchase: Option<LandPurchase>,
+}
+
+/// A purchase of land under the GrEStG (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
+/// UStG: Zeile und Kennzahl"; § 13b Abs. 2 Nr. 3, § 4 Nr. 9 Buchst. a, § 9 Abs. 3, § 1 Abs. 1a UStG; catalog
+/// ustva-rc-grestg-002).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LandPurchase {
+    /// The seller opted for the Umsatzsteuer in the notarised contract (in a Zwangsversteigerung before the bids
+    /// were called for), and it is no Geschäftsveräußerung im Ganzen: you owe the tax (Kennzahl 73 and 74).
+    TaxedByOption,
+    /// No option: tax-free, no Kennzahl.
+    NoOption,
+    /// A Geschäftsveräußerung im Ganzen, also when the seller opted as a precaution: no Kennzahl.
+    WholeBusiness,
+    /// No purchase price: Grunderwerbsteuer, notary, Grundbuch and the like, with their own treatment.
+    IncidentalCost,
+}
+
+/// The kinds of assets that are land.
+const LAND: [&str; 2] = ["grund_und_boden", "grundstueck_unbebaut"];
+
+/// The key of a purchase of land: by the person's answer only, never Kennzahl 84 and 85. None: the line's own key.
+pub fn land_key(n: usize, kind: Option<&str>, answer: Option<LandPurchase>) -> Result<Option<&'static str>, Error> {
+    if !kind.is_some_and(|k| LAND.contains(&k)) {
+        return Ok(None);
+    }
+    match answer {
+        Some(LandPurchase::TaxedByOption) => Ok(Some("RC_GRESTG")),
+        Some(LandPurchase::NoOption | LandPurchase::WholeBusiness) => Ok(Some("VST_KEINE")),
+        Some(LandPurchase::IncidentalCost) => Ok(None),
+        None => Err(validation(
+            format!("line {n}: a purchase of land: whether you owe Umsatzsteuer depends on the notarised contract (option of the seller, Geschäftsveräußerung im Ganzen); nothing is booked without the answer"),
+            format!("Zeile {n}: Grundstückskauf: Hat der Verkäufer im notariellen Vertrag zur Umsatzsteuer optiert (in der Zwangsversteigerung vor der Aufforderung zu Geboten), und ist es eine Geschäftsveräußerung im Ganzen? Ohne Antwort wird nichts gebucht."),
+        )
+        .next("Give wirtschaftsgut.land_purchase: taxed_by_option (opted, no Geschäftsveräußerung), no_option, whole_business, or incidental_cost (Grunderwerbsteuer, notary). The notarised contract can be the invoice: its day is then the Belegdatum.")
+        .next_de("Gib an, was der Vertrag sagt, oder dass es Nebenkosten sind (Grunderwerbsteuer, Notar). Enthält der notarielle Vertrag die Angaben einer Rechnung, ist sein Tag das Belegdatum.")),
+    }
 }
 
 /// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
@@ -1334,6 +1375,15 @@ pub(crate) async fn erfassen(
                     ),
                 ));
             }
+        };
+        let land = z.wirtschaftsgut.as_ref();
+        let key = match land_key(
+            n,
+            land.and_then(|w| w.art.as_deref()),
+            land.and_then(|w| w.land_purchase),
+        )? {
+            Some(k) => k.to_string(),
+            None => key,
         };
         let regel = plan.regel(&key)?.clone();
         eu_service_for_xi(n, &key, xi)?;

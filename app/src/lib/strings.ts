@@ -1211,6 +1211,7 @@ export const S = {
   'ustva.kz62': { de: 'Einfuhrumsatzsteuer', en: 'Import VAT' },
   'ustva.kz67': { de: 'Vorsteuer aus Leistungen, für die du die Steuer schuldest', en: 'Input VAT on services for which you owe the VAT' },
   'ustva.z45': { de: 'Verbleibender Betrag', en: 'Remaining amount' },
+  'ustva.kz65': { de: 'Nachsteuer auf Anzahlungen aus der Zeit als Kleinunternehmer', en: 'VAT on advances received as a Kleinunternehmer' },
   'ustva.kz69': { de: 'Zu hoch oder unberechtigt in Rechnungen ausgewiesene Steuer', en: 'VAT shown too high or without right on invoices' },
   'ustva.z48': { de: 'Vorauszahlung oder Überschuss', en: 'Advance payment or surplus' },
   'ustva.kz39': { de: 'Abzug der Sondervorauszahlung', en: 'Deduction of the Sondervorauszahlung' },
