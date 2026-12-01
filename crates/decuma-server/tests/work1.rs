@@ -710,8 +710,20 @@ async fn a_busy_mandant_loses_no_event() {
     let r = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await;
     i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     i.zustellen().await;
-    let b2 = i.beleg(&t, &m, "E-2", "121.00").await;
+    // A webhook that fails its last tries while the Mandant is busy: paused as soon as it is free.
+    let (port, _, _) = sink(500).await;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    let p = json!({ "url": format!("http://sink.test:{port}/h"), "events": ["case.ready"] });
+    i.ok(&t, &m, "webhook.create", p).await;
     let mut db = i.admin().await;
+    sqlx::query("update webhook set fehlschlaege_in_folge = 2")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let b2 = i.beleg(&t, &m, "E-2", "121.00").await;
     let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
     sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
         .bind(format!("mandant:{m}"))
@@ -747,6 +759,11 @@ async fn a_busy_mandant_loses_no_event() {
         (Some("gebucht"), Some("regel"), 0, 0),
         "{v}"
     );
+    let active: bool = sqlx::query_scalar("select aktiv from webhook")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert!(!active, "the webhook was not paused");
     // The answer says so: nothing was done, try again (a sender of a webhook or a program does).
     let p = decuma_api::problem(&e, Default::default(), false);
     assert_eq!((e.code.as_str(), p.status().as_u16()), ("busy", 503), "{e}");

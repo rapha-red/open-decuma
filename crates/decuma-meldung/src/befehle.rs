@@ -1892,6 +1892,7 @@ async fn may_file(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     checks_pass(s)
 }
 
+/// The checks hold the Freigabe, and the Übermittlung of a Freigabe given before one opened: an open
 /// question changes no value, so the hash alone does not see it.
 fn checks_pass(s: &Stand) -> Result<(), Error> {
     let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) else {
