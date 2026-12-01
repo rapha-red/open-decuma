@@ -2041,19 +2041,25 @@ const CREDITED_ON: &str = "credited_on";
 /// issuer it holds for. Revoking sets `revoked_at`.
 pub(crate) const ISSUER: &str = "issuer";
 
+/// The issuer a Beleg is grouped by: its USt-IdNr., else its name.
+pub(crate) fn issuer_key(f: &Felder) -> Option<String> {
+    [&f.issuer_ust_idnr, &f.aussteller]
+        .into_iter()
+        .flatten()
+        .map(|x| plain(&x.wert))
+        .find(|k| !k.is_empty())
+}
+
+fn plain(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// What an answer for the issuer of this Beleg holds for.
 async fn issuer_facts(ctx: &mut Ctx, f: &Felder) -> Result<IssuerFacts, Error> {
-    let plain = |x: &Option<Feld<String>>| {
-        x.as_ref()
-            .map(|x| {
-                x.wert
-                    .chars()
-                    .filter(|c| c.is_alphanumeric())
-                    .flat_map(char::to_lowercase)
-                    .collect::<String>()
-            })
-            .filter(|x| !x.is_empty())
-    };
+    let plain = |x: &Option<Feld<String>>| x.as_ref().map(|x| plain(&x.wert)).filter(|x| !x.is_empty());
     let seat = format!("{:?}", crate::kategorie_vorschlag::issuer_seat(ctx, f).await?).to_lowercase();
     let categories: std::collections::BTreeSet<String> = f
         .zeilen
