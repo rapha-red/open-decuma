@@ -80,8 +80,7 @@ pub struct Berichtsabfrage {
     pub kostenstelle_id: Option<Uuid>,
     #[serde(default)]
     pub format: Format,
-    /// Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
-    /// stand before the closing entries.
+    /// The books before the Abschlussbuchungen of the year-end (and their Stornos).
     #[serde(default)]
     pub ohne_abschlussbuchungen: bool,
 }

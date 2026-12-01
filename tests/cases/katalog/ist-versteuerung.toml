@@ -74,10 +74,10 @@ erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [
 
 [[fall]]
 id = "ustva-ist-011"
-quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“; kb/umsatzsteuer/saas-erloese-und-stripe.md, Abschnitte „Ergebnis“ (Vereinnahmung bei Istversteuerung) und „Offene Punkte“"
-norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 13.6 Abs. 1 Satz 3 und 5 UStAE; BFH, Urteil vom 17.08.2023, V R 12/22"
-erwartet_status = "nicht_berechenbar"
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01", zahlung_des_kunden_an_zahlungsdienstleister = { datum = "2026-03-31", brutto = "1190.00" }, gutschrift_der_auszahlung_auf_bankkonto = { datum = "2026-04-02", betrag = "1155.30" }, gegenpartei = "Unternehmer, Inland" }] }
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 17.1 Abs. 6 Satz 2 UStAE; BFH, Urteil vom 30.04.2025, XI R 15/22"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", dienstleister = "zieht die Entgelte für den Unternehmer ein", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01", zahlung_des_kunden_an_zahlungsdienstleister = { datum = "2026-03-31", brutto = "1190.00" }, gutschrift_der_auszahlung_auf_bankkonto = { datum = "2026-04-02", betrag = "1155.30" }, gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-04", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
 
 [[fall]]
 id = "ustva-ist-012"
@@ -85,3 +85,59 @@ quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Anwendung
 norm = "§ 20 Satz 1 UStG („kann auf Antrag gestatten“); § 13 Abs. 1 Nr. 1 Buchst. a UStG"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, antrag_nach_20_ustg = "gestellt, Genehmigung nicht zugegangen" }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-01-15", rechnungsdatum = "2026-01-20", zahlungen = [{ datum = "2026-03-05", brutto = "1190.00" }], gegenpartei = "Unternehmer, Inland" }] }
 erwartet = { zeitraum = [{ zeitraum = "2026-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ist-013"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“ (Regeln, Nummer 1 bis 6)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 17.1 Abs. 6 Satz 2 UStAE; BFH, Urteil vom 30.04.2025, XI R 15/22; § 18 Abs. 1 Satz 1, § 20 UStG; Abschnitt 13.1 Abs. 4 Satz 3 bis 5, Abs. 5, 13.6 Abs. 1 Satz 3, 5 und 12 UStAE"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", dienstleister = "ungeklärt", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-01", zahlung_des_kunden_an_zahlungsdienstleister = { datum = "2026-03-31", brutto = "1190.00" }, gutschrift_der_auszahlung_auf_bankkonto = { datum = "2026-04-02", betrag = "1155.30" }, gegenpartei = "Unternehmer, Inland" }] }
+
+[[fall]]
+id = "ustva-ist-014"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“ (Regeln, Nummer 7 und 8)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 17.1 Abs. 6 Satz 2 UStAE; BFH, Urteil vom 30.04.2025, XI R 15/22; § 20 Satz 3 UStG (entsprechend), § 153 Abs. 1 AO"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, dienstleister = "zieht die Entgelte für den Unternehmer ein", bisheriger_tag = "Gutschrift der Auszahlung" }, zahlungen = [{ nr = 1, netto = "500.00", steuer = "95.00", kunde = "2026-01-30", bank = "2026-02-03" }, { nr = 2, netto = "700.00", steuer = "133.00", kunde = "2026-03-10", bank = "2026-03-12" }, { nr = 3, netto = "1000.00", steuer = "190.00", kunde = "2026-03-31", bank = "2026-04-02" }] }
+erwartet = { ergebnis = [{ zeitraum = "2026-01", kz_81_uebermittelt = "0", kz_81_richtig = "500", steuer_unterschied = "95.00", folge = "Berichtigung zur Freigabe" }, { zeitraum = "2026-02", kz_81_uebermittelt = "500", kz_81_richtig = "0", steuer_unterschied = "-95.00", folge = "Berichtigung zur Freigabe" }, { zeitraum = "2026-03", kz_81_uebermittelt = "700", kz_81_richtig = "1700", steuer_unterschied = "190.00", folge = "Berichtigung zur Freigabe" }, { zeitraum = "2026-04", kz_81_richtig = "0", folge = "keine Zahlung 3" }] }
+
+[[fall]]
+id = "ustva-organ-001"
+quelle_kb = "kb/legal/organschaft-umsatzsteuer.md, Abschnitt „Wer antwortet, und was sich ändern lässt“"
+norm = "§ 2 Abs. 2 Nr. 2, § 18 Abs. 1 Satz 1 UStG; §§ 34, 150 Abs. 2, 153 Abs. 1 AO; Abschnitt 2.8 Abs. 1 Satz 2, 4 und 6, Abs. 4 UStAE"
+gegeben = { lagen = [{ nr = 1, beteiligung = "100 Prozent", antwort = "keine" }, { nr = 2, antwort = "ja, Organgesellschaft", seit = "2026-04-15", von = "Person" }, { nr = 3, antwort = "nein", von = "Programm" }, { nr = 4, antwort = "nein", von = "Person" }, { nr = 5, antwort = "geändert von nein auf ja, Organgesellschaft", seit = "2026-01-01", von = "Person", uebermittelt = ["2026-01", "2026-02"] }] }
+erwartet = { ergebnis = [{ nr = 1, frage = true, vorschlag = "keiner" }, { nr = 2, frage = false, eigene_voranmeldung = "Umsätze bis 14.04.2026", danach = "Verweis auf den Organträger" }, { nr = 3, angenommen = false }, { nr = 4, frage = false, eigene_voranmeldung = "ja" }, { nr = 5, angenommen = true, genannte_zeitraeume = ["2026-01", "2026-02"], selbsttaetige_berichtigung = false }] }
+
+[[fall]]
+id = "ustva-organ-002"
+quelle_kb = "kb/legal/organschaft-umsatzsteuer.md, Abschnitt „Beginn oder Ende mitten im Voranmeldungszeitraum“"
+norm = "§ 2 Abs. 2 Nr. 2, § 13 Abs. 1 Nr. 1 Buchst. a, § 13a Abs. 1 Nr. 1 UStG; Abschnitt 13.1 Abs. 3, 14c.2 Abs. 2a, 15.2 Abs. 2 Satz 9 UStAE; BFH XI R 84/07, V R 68/00"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", organschaft = "ja, Organgesellschaft", seit = "2026-04-15" }, vorgaenge = [{ nr = 1, art = "Ausgangsleistung", ausgefuehrt = "2026-04-10", netto = "1000.00" }, { nr = 2, art = "Ausgangsleistung", ausgefuehrt = "2026-04-20", netto = "2000.00" }, { nr = 3, art = "Wartung, Teilleistung", von = "2026-04-01", bis = "2026-04-30", netto = "500.00" }, { nr = 4, art = "Anzahlung auf eine Leistung über 1.000,00 am 2026-05-20", vereinnahmt = "2026-04-08", netto = "300.00" }, { nr = 5, art = "Leistung an den Organträger", ausgefuehrt = "2026-04-12", netto = "400.00" }, { nr = 6, art = "Leistung an den Organträger", ausgefuehrt = "2026-04-18", netto = "600.00" }, { nr = 7, art = "Eingangsleistung", bezogen = "2026-04-09", rechnung_erhalten = "2026-05-06", vorsteuer = "190.00" }, { nr = 8, art = "Eingangsleistung", bezogen = "2026-04-22", rechnung_erhalten = "2026-04-24", vorsteuer = "95.00" }, { nr = 9, art = "Minderung einer im März ausgeführten Leistung, vereinbart und zurückgezahlt", eingetreten = "2026-05-11", netto = "100.00" }] }
+erwartet = { eigene_voranmeldung_2026_04 = { kz_81 = "1700", steuer = "323.00", kz_66 = "0.00", kz_83 = "323.00" }, eigene_voranmeldung_2026_05 = { kz_81 = "0", kz_66 = "190.00", kz_83 = "-190.00" }, liste_organtraeger_2026_04 = { kz_81 = "2500", steuer = "475.00", kz_66 = "95.00" }, liste_organtraeger_2026_05 = { kz_81 = "600", steuer = "114.00" }, innenumsatz = [6] }
+
+[[fall]]
+id = "ustva-organ-003"
+quelle_kb = "kb/legal/organschaft-umsatzsteuer.md, Abschnitt „Beginn oder Ende mitten im Voranmeldungszeitraum“"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4, § 17 Abs. 2 Nr. 1, § 18a Abs. 5 Satz 4 UStG; Abschnitt 15.2 Abs. 2 Satz 9, 17.1 Abs. 5 Satz 15, 18.2 Abs. 1 Satz 3, 18a.1 Abs. 2 UStAE; BFH V R 68/00"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", organschaft = "ja, Organgesellschaft", bis = "2026-09-30" }, vorgaenge = [{ nr = 1, art = "Ausgangsleistung über 1.000,00, Anzahlung 300,00 vereinnahmt am 2026-08-12 und vom Organträger versteuert", ausgefuehrt = "2026-10-14" }, { nr = 2, art = "Eingangsleistung", bezogen = "2026-09-20", rechnung_erhalten = "2026-10-05", vorsteuer = "76.00" }, { nr = 3, art = "Eingangsleistung", bezogen = "2026-10-06", rechnung_erhalten = "2026-10-07", vorsteuer = "57.00" }, { nr = 4, art = "Entgelt einer im Mai bezogenen Leistung wird uneinbringlich", eingetreten = "2026-10-21", vorsteuer = "38.00" }, { nr = 5, art = "innergemeinschaftliche Lieferung", ausgefuehrt = "2026-09-10", netto = "900.00" }] }
+erwartet = { eigene_voranmeldung_2026_10 = { kz_81 = "700", steuer = "133.00", kz_66 = "19.00", kz_83 = "114.00" }, vorsteuer_des_organtraegers = [2], eigene_zusammenfassende_meldung = [5], eigene_voranmeldung_2026_09 = "keine" }
+
+[[fall]]
+id = "ustva-organ-004"
+quelle_kb = "kb/legal/organschaft-umsatzsteuer.md, Abschnitt „Beginn oder Ende mitten im Voranmeldungszeitraum“"
+norm = "§ 2 Abs. 2 Nr. 2, § 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 15.2 Abs. 2 Satz 10 UStAE (Halt: Festlegung des Produkts)"
+gegeben = { mandant = { art = "GmbH", zeitraumart = "Kalendermonat", organschaft = "ja, Organgesellschaft", seit = "2026-04-15" }, vorgaenge = [{ nr = 1, besteuerung = "Istversteuerung", ausgefuehrt = "2026-04-10", vereinnahmt = "2026-04-24" }, { nr = 2, besteuerung = "Istversteuerung", ausgefuehrt = "2026-04-10", vereinnahmt = "2026-04-13" }, { nr = 3, besteuerung = "Sollversteuerung", ausgefuehrt = "April 2026, Tag nicht genannt" }, { nr = 4, besteuerung = "Sollversteuerung", art = "geleistete Anzahlung", gezahlt = "2026-04-10", rechnung_erhalten = "2026-04-13", bezogen = "2026-05-20" }] }
+erwartet = { ergebnis = [{ nr = 1, berechnet = false, voranmeldung_wartet = true }, { nr = 2, berechnet = true, voranmeldung = "eigene" }, { nr = 3, frage = "Tag der Ausführung" }, { nr = 4, berechnet = false, voranmeldung_wartet = true }] }
+
+[[fall]]
+id = "ustva-ist-015"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“ (Regeln, Nummer 2)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b UStG; Abschnitt 17.1 Abs. 6 Satz 2 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Istversteuerung (genehmigt nach § 20 UStG)", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", dienstleister = "zieht die Entgelte für den Unternehmer ein", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "300.00", steuer = "57.00", leistungsdatum = "2026-03-31", rechnungsdatum = "2026-03-30", auftrag_der_lastschrift = "2026-03-30", zahlung_des_kunden_an_zahlungsdienstleister = { datum = "2026-04-28", brutto = "357.00" }, gutschrift_der_auszahlung_auf_bankkonto = { datum = "2026-05-04", betrag = "350.00" }, gegenpartei = "Unternehmer, Inland" }] }
+erwartet = { zeitraum = [{ zeitraum = "2026-03", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }, { zeitraum = "2026-04", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "300", exakt = "300.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "57.00" }, { kz = "83", zeile = 50, gemeldet = "57.00" }], ergebnis = "Zahllast" }, { zeitraum = "2026-05", vorgaenge = [], kennzahlen = [{ kz = "83", zeile = 50, gemeldet = "0.00" }], ergebnis = "null" }] }
+
+[[fall]]
+id = "ustva-ist-016"
+quelle_kb = "kb/umsatzsteuer/soll-und-istversteuerung.md, Abschnitt „Vereinnahmung über Zahlungsdienstleister und Marktplätze“ (Regeln, Nummer 4, 9 und 10)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 18 Abs. 1 Satz 1 UStG (Warten: Festlegung des Produkts)"
+gegeben = { lagen = [{ nr = 1, auszahlung = "2026-04-02", posten_fruehester_tag = "2026-02-20", berichte = [], uebermittelt = ["2026-01"] }, { nr = 2, auszahlung = "2026-04-02", posten_fruehester_tag = "2026-02-20", berichte = ["2026-02"], uebermittelt = ["2026-01"] }, { nr = 3, auszahlung = "2026-04-02", posten_fruehester_tag = "2026-02-20", berichte = ["2026-02", "2026-03", "2026-04"], uebermittelt = ["2026-01"] }, { nr = 4, auszahlung = "2026-04-02", posten_fruehester_tag = "2026-02-20", berichte = [], uebermittelt = ["2026-01", "2026-02"] }, { nr = 5, vorschuss = "2026-04-28", eingang = "2026-06-05", vertrag = "ungeklärt", uebermittelt = ["2026-03"] }, { nr = 6, vorschuss = "2026-04-28", eingang = "unbekannt", vertrag = "ungeklärt", uebermittelt = ["2026-03"], geprueft_bei = "2026-06" }, { nr = 7, vorschuss = "2026-04-28", eingang = "2026-06-05", antwort_einer_person = "2026-04-28", uebermittelt = ["2026-03"] }] }
+erwartet = { wartet = [{ nr = 1, zeitraeume = ["2026-02", "2026-03", "2026-04"] }, { nr = 2, zeitraeume = ["2026-03", "2026-04"] }, { nr = 3, zeitraeume = [] }, { nr = 4, zeitraeume = ["2026-03", "2026-04"], nach_der_zuordnung_in_2026_02 = "Berichtigung zur Freigabe" }, { nr = 5, zeitraeume = ["2026-04", "2026-05", "2026-06"] }, { nr = 6, zeitraeume = ["2026-04", "2026-05", "2026-06"] }, { nr = 7, zeitraeume = [] }] }

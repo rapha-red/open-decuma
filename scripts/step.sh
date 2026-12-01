@@ -7,15 +7,15 @@
 # the first failure (the gate); otherwise every step runs, so one loop shows every problem.
 # An oracle that did not run (not configured, SETUP missing) is printed as its own SKIPPED line; in a
 # step named oracles* it makes the run end with exit 3: skipped is a finding, never green.
-# Two named reasons are shown as SKIPPED but do not fail the run: ERiC plausibility (stage 3 of the
+# One named reason is shown as SKIPPED but does not fail the run: ERiC plausibility (stage 3 of the
 # ELSTER oracle) needs the library and the installation's own Hersteller-ID, which a development host does
-# not have; a form year without a plugin in the accepted release needs ERiC 45.
+# not have. A data set without a plugin and a library other than the pinned release are findings.
 STEP_PREFIX=${STEP_PREFIX:-test} STEP_FAILED="" STEP_SKIPPED="" STEP_RAN=0
 STEP_LOGS=${STEP_LOGS:-$(mktemp -d)}
 mkdir -p "$STEP_LOGS"
 
-STEP_SKIP='[1-9][0-9]* skipped \((oracle|validator) not configured\)|oracle: SETUP|skipped: oracle not configured'
-STEP_SKIP_NOTED='skipped \(needs Hersteller-ID\)|(^|[^0-9])[1-9][0-9]* skipped \(needs ERiC 45\)'
+STEP_SKIP='[1-9][0-9]* skipped \((oracle|validator) not configured\)|oracle: SETUP|skipped: oracle not configured|(^|[^0-9])[1-9][0-9]* skipped \(no plugin\)|ERiC not the pinned'
+STEP_SKIP_NOTED='skipped \(needs Hersteller-ID\)'
 
 step_summary() {
   # nextest, cargo test (summed), the case runners, Playwright.

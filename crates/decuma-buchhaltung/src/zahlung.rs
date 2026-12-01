@@ -88,6 +88,8 @@ pub enum Weg {
     Bank,
     Bar,
     PrivatAusgelegt,
+    /// The customer's payment arrived at a payment provider; the payout to the bank follows.
+    PaymentProvider,
 }
 
 impl Weg {
@@ -96,6 +98,7 @@ impl Weg {
             Weg::Bank => "bank",
             Weg::Bar => "bar",
             Weg::PrivatAusgelegt => "privat_ausgelegt",
+            Weg::PaymentProvider => "payment_provider",
         }
     }
 }
@@ -142,6 +145,12 @@ pub struct OffenerPosten {
     /// The day the Rechnung was held (Vorsteuer paid before the performance).
     #[serde(skip)]
     pub rechnung_erhalten: Option<NaiveDate>,
+    /// The day the supply counts with, when it is not `leistungsdatum` (credit: the end of its month).
+    #[serde(skip)]
+    pub counts_with: Option<NaiveDate>,
+    /// The supply is a section (a period with a last day, not one day), or the month of a credit.
+    #[serde(skip)]
+    pub section: bool,
     /// Due date, where the source carried one (an imported invoice).
     #[serde(rename = "due_date")]
     pub faellig_am: Option<NaiveDate>,
@@ -330,6 +339,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         };
         let f = felder.unwrap_or_default();
         let wert = |k: &str| f[k]["wert"].as_str().map(str::to_string);
+        let credit = crate::supply_date::credit_day(&f);
         let tage = (bezug - datum).num_days();
         out.push(OffenerPosten {
             posten_id: id,
@@ -341,6 +351,8 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             rechnungsnummer: wert("rechnungsnummer").or(belegfeld1),
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
             rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
+            counts_with: credit,
+            section: credit.is_some() || wert("supply_from").is_some() && wert("supply_from") != wert("supply_to"),
             faellig_am,
             beleg_ids,
             betrag,
@@ -445,6 +457,8 @@ async fn anzahlungen(
             rechnungsnummer: Some(nummer),
             leistungsdatum: leistung,
             rechnung_erhalten: None,
+            counts_with: None,
+            section: false,
             faellig_am: None,
             beleg_ids: beleg.into_iter().collect(),
             betrag,
@@ -644,7 +658,17 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
                 } else {
                     p.rechnung_erhalten
                 };
-                zaehlt = self::zaehlt(r, Some(md), p.leistungsdatum, besitz, datum, ist, ku, betrag);
+                zaehlt = self::zaehlt(
+                    r,
+                    Some(md),
+                    p.counts_with.or(p.leistungsdatum),
+                    p.section,
+                    besitz,
+                    datum,
+                    ist,
+                    ku,
+                    betrag,
+                );
             }
         }
         let zeile = Zeile {
@@ -977,6 +1001,7 @@ pub fn zaehlt(
     regel: &regeln::SchluesselRegel,
     meldedatum: Option<NaiveDate>,
     leistung: Option<NaiveDate>,
+    section: bool,
     erhalten: Option<NaiveDate>,
     datum: NaiveDate,
     ist_am_tag: bool,
@@ -984,7 +1009,13 @@ pub fn zaehlt(
     betrag: Betrag,
 ) -> Zaehlt {
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
-    let vorher = leistung.or(meldedatum).is_some_and(|m| datum < m) && betrag > Betrag::ZERO;
+    // A section ends with its last day: a payment on that day still comes before the supply (kb
+    // reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten"; Art. 64 Abs. 1
+    // of the Directive; catalog ustva-rc-ohne-beleg-001).
+    let vorher = leistung
+        .or(meldedatum)
+        .is_some_and(|m| datum < m || section && empfaenger && datum == m)
+        && betrag > Betrag::ZERO;
     // Vorsteuer of an invoice paid before its deciding day: due on the day invoice and payment
     // both exist (an Anzahlungsrechnung included, catalog ustva-vst-007, op-anzahlung-007).
     if regel.vorsteuer_aus_rechnung()
@@ -1336,13 +1367,17 @@ pub struct PostenBetrag {
 #[serde(deny_unknown_fields)]
 pub struct ZahlungEingabe {
     pub posten: Vec<PostenBetrag>,
-    /// The day the money moved (for a receipt the day of the credit).
+    /// The day the money moved (for a receipt the day of the credit; weg payment_provider: the day
+    /// the customer's payment arrived at the provider by its report).
     #[serde(rename = "date")]
     pub datum: NaiveDate,
     pub weg: Weg,
     #[serde(default)]
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Option<Uuid>,
+    /// With weg payment_provider.
+    #[serde(default)]
+    pub payment_provider_id: Option<Uuid>,
     #[serde(default)]
     pub text: Option<String>,
     /// `skonto`: the one Posten's remainder less `betrag` is the Skonto its Beleg's terms allow,
@@ -1411,7 +1446,7 @@ pub struct ZahlungErfassen;
 
 impl Command for ZahlungErfassen {
     const NAME: &'static str = "payment.record";
-    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.";
+    const DESCRIPTION: &'static str = "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt, payment_provider): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ZahlungEingabe;
     type Output = ZahlungErfasst;
@@ -1440,6 +1475,10 @@ impl Command for ZahlungErfassen {
                 let (konto, bankkonto) = match p.weg {
                     Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
                     Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
+                    Weg::PaymentProvider => (
+                        crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum).await?,
+                        None,
+                    ),
                     Weg::PrivatAusgelegt => {
                         return Err(validation(
                             "revenue is not paid out privately; choose bank or bar",
@@ -1499,6 +1538,16 @@ impl Command for ZahlungErfassen {
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
             Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
+            Weg::PaymentProvider if art.eingang() => (
+                crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum).await?,
+                None,
+            ),
+            Weg::PaymentProvider => {
+                return Err(validation(
+                    "weg payment_provider is for a payment received",
+                    "Über einen Zahlungsdienstleister erfasst du hier nur Einnahmen.",
+                ));
+            }
             Weg::PrivatAusgelegt if art.eingang() => {
                 return Err(validation(
                     "revenue is not paid out privately; choose bank or bar",

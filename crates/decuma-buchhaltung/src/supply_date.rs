@@ -73,14 +73,6 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
     }
 }
 
-/// What a period of an invoice bills.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SupplyKind {
-    Goods,
-    Service,
-}
-
 /// Whether the category alone says that the period bills a service, which counts with its last day
 /// (kb Nummer 1c, "Ware oder sonstige Leistung": software, telephone, rent, advice, advertising).
 pub fn service_category(category: &str) -> bool {
@@ -101,6 +93,8 @@ pub fn service_category(category: &str) -> bool {
         "fortbildung",
         "porto",
         "versand",
+        "versicherung",
+        "bankgebuehren",
         "werbung",
         // Energy and water count with the last day of the reading period, whatever the unit (number 2).
         "strom",
@@ -153,13 +147,6 @@ pub fn goods_open(f: &Felder) -> bool {
         true => f.leistung.as_ref().is_some_and(|l| time_unit(&l.wert)),
     };
     printed && !by_time
-}
-
-/// Whether the days of a period of deliveries lead to different periods of the Vorsteuer: the day of
-/// the delivery, not before the invoice is there (kb Nummer 1c; `vaz`: the Voranmeldungszeitraum).
-pub fn days_differ(vaz: &str, from: NaiveDate, to: NaiveDate, possession: NaiveDate) -> bool {
-    let period = |d: NaiveDate| crate::rechnungsbesitz::kennung(vaz, d.max(possession));
-    period(from) != period(to)
 }
 
 /// The question for the day of the supply of a Beleg that names none: the Belegdatum as the
@@ -268,17 +255,174 @@ impl IssuerAnswer {
         Self::ALL.into_iter().find(|a| a.code() == code)
     }
 
-    /// The day the supply counts with; none: the Beleg itself is no supply. Credit counts with the
-    /// last day of the month it was credited in (`credited`, else the invoice date): a payment in
-    /// that month then counts as one before the supply and the invoice up to the following month,
-    /// which gives the earlier of both (ustva-rc-guthaben-001, -004), the period and the rate month
-    /// staying those of the day itself.
+    /// The day of the supply as recorded; none: the Beleg itself is no supply, or the day of the
+    /// credit is not known (it then counts with its month, [`credit_counts_with`]).
     pub fn day(self, invoice: NaiveDate, credited: Option<NaiveDate>) -> Option<NaiveDate> {
         match self {
             Self::SuppliedInInvoiceMonth => Some(invoice),
-            Self::PrepaidOwnServices => month_end(&credited.unwrap_or(invoice).format("%Y-%m").to_string()),
+            Self::PrepaidOwnServices => credited,
             Self::PrepaidOther => None,
         }
+    }
+
+    /// Whether buying the credit is the supply.
+    pub fn credit(self) -> bool {
+        self == Self::PrepaidOwnServices
+    }
+}
+
+/// The day credit counts with for the period and the rate month: the last day of the month it was
+/// credited in (`credited`, else the invoice date). A payment in that month then counts as one before
+/// the supply and the invoice up to the following month, which gives the earlier of both
+/// (ustva-rc-guthaben-001, -004). Only computed, never recorded or shown as the day of the supply: the
+/// day itself decides the deduction when the taxation changes inside the month (kb umsatzsteuer/
+/// reverse-charge-eingangsleistungen.md, "Guthaben und Gutschein", Tag der Gutschrift; § 16 Abs. 6
+/// Satz 1 UStG, Abschnitt 15.1 Abs. 5 Satz 1 Nr. 4 UStAE; ustva-rc-guthaben-005).
+pub fn credit_counts_with(day: NaiveDate) -> NaiveDate {
+    month_end(&day.format("%Y-%m").to_string()).unwrap_or(day)
+}
+
+/// The day stored Belegdaten of credit count with; none: no credit.
+pub(crate) fn credit_day(felder: &serde_json::Value) -> Option<NaiveDate> {
+    let day = |f: &str| felder[f]["wert"].as_str().and_then(|d| d.parse().ok());
+    (felder["prepaid_credit"]["wert"] == serde_json::json!(true))
+        .then(|| day("leistungsdatum").or(day("belegdatum")))
+        .flatten()
+        .map(credit_counts_with)
+}
+
+/// What an answer for an issuer holds for (kb, "Rechnung ohne Leistungszeitpunkt", Nummer 3a).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct IssuerFacts {
+    pub ust_idnr: Option<String>,
+    pub name: Option<String>,
+    pub seat: String,
+    /// Kennzahl 46/47 or 84/85, as the Steuerschlüssel of the Kategorie say (else the seat).
+    pub treatment: String,
+    pub categories: Vec<String>,
+}
+
+impl IssuerFacts {
+    /// The same USt-IdNr., else the same name and seat; another USt-IdNr. is another issuer.
+    fn same_issuer(&self, o: &IssuerFacts) -> bool {
+        match (&self.ust_idnr, &o.ust_idnr) {
+            (Some(a), Some(b)) => a == b,
+            _ => self.name.is_some() && self.name == o.name && self.seat == o.seat,
+        }
+    }
+}
+
+impl IssuerFacts {
+    pub(crate) fn same_matter(&self, o: &IssuerFacts) -> bool {
+        self.same_issuer(o) && self.categories == o.categories && self.treatment == o.treatment
+    }
+}
+
+/// The answer that holds for a later Beleg without a question: of a person (only those stand), for the
+/// same issuer, treatment and Kategorie, all standing answers for issuer and Kategorie the same, and
+/// with a full Vorsteuerabzug; without one it is the proposal only (catalog
+/// ustva-rc-ohne-zeitpunkt-004).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Remembered {
+    Holds(IssuerAnswer),
+    Proposal(IssuerAnswer),
+    Ask,
+}
+
+pub fn remembered(standing: &[(IssuerFacts, IssuerAnswer)], f: &IssuerFacts, full_deduction: bool) -> Remembered {
+    let of: Vec<_> = standing
+        .iter()
+        .filter(|(s, _)| !f.categories.is_empty() && s.same_issuer(f) && s.categories == f.categories)
+        .collect();
+    let Some((_, a)) = of.iter().find(|(s, _)| s.same_matter(f)) else {
+        return Remembered::Ask;
+    };
+    if of.iter().any(|(_, x)| x != a) {
+        return Remembered::Ask;
+    }
+    if full_deduction {
+        Remembered::Holds(*a)
+    } else {
+        Remembered::Proposal(*a)
+    }
+}
+
+/// The Kategorie of a Beleg that names none, by what persons booked for the issuer: the one Kategorie
+/// of all of them (kb, "Rechnung ohne Leistungszeitpunkt", Nummer 3a; ustva-rc-ohne-zeitpunkt-005).
+pub fn category_by_booking(booked: &[&str]) -> Option<String> {
+    let (first, rest) = booked.split_first()?;
+    rest.iter().all(|k| k == first).then(|| first.to_string())
+}
+
+/// Goods or a service, per line of an invoice whose supply is a period (kb buchfuehrung/
+/// belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 1c, "Ware oder sonstige Leistung"):
+/// the Kategorie, then electricity by its unit, then a unit of time (BT-130); else open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SupplyKind {
+    /// Counts with the last day of the period (a service, or the reading period of a utility).
+    LastDay,
+    Goods,
+    Open,
+}
+
+// ponytail: the units of the whole E-Rechnung; the lines here are its tax breakdown, so mixed units are open.
+pub fn supply_kind(category: Option<&str>, units: &[String]) -> SupplyKind {
+    let all = |list: &[&str]| !units.is_empty() && units.iter().all(|u| list.contains(&u.as_str()));
+    match category {
+        Some(k) if service_category(k) => SupplyKind::LastDay,
+        Some("wareneinkauf_eu") => SupplyKind::Goods,
+        _ if all(&["KWH", "kWh"])
+            || all(&[
+                "HUR", "DAY", "WEE", "MON", "ANN", "Stunde", "Tag", "Woche", "Monat", "Jahr",
+            ]) =>
+        {
+            SupplyKind::LastDay
+        }
+        _ => SupplyKind::Open,
+    }
+}
+
+/// The period of a supply, when its Vorsteuer was possessed and, paid in full, when paid.
+#[derive(Clone, Copy, Debug)]
+pub struct SupplyPeriod {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    pub held: NaiveDate,
+    pub paid: Option<NaiveDate>,
+}
+
+impl SupplyPeriod {
+    /// The day that decides the Vorsteuer of a supply on `day` (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 and 3
+    /// UStG): supply and invoice, or payment and invoice before it.
+    pub fn vorsteuer(&self, day: NaiveDate) -> NaiveDate {
+        self.paid.map_or(day, |p| day.min(p)).max(self.held)
+    }
+
+    /// Goods, or a kind that is open, are asked only when the possible days lie in different
+    /// Voranmeldungszeiträume of the Vorsteuer (`same`); never because a boundary is crossed alone.
+    pub fn asks(&self, kind: SupplyKind, same: bool) -> bool {
+        kind != SupplyKind::LastDay && !same
+    }
+}
+
+/// Whether a payment comes before a supply that ends on `to` (kb umsatzsteuer/reverse-charge-
+/// eingangsleistungen.md, "Zahlung ohne Rechnung und ihre Erstattung"; § 13b Abs. 4 Satz 2 UStG).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaidBefore {
+    Yes,
+    No,
+    /// On the last day, and a section or one day is not said: taken as before, the earliest period;
+    /// asked without a full Vorsteuerabzug.
+    LastDayOpen,
+}
+
+pub fn paid_before_supply(from: Option<NaiveDate>, to: NaiveDate, paid: NaiveDate) -> PaidBefore {
+    match (paid.cmp(&to), from) {
+        (std::cmp::Ordering::Less, _) => PaidBefore::Yes,
+        (std::cmp::Ordering::Greater, _) => PaidBefore::No,
+        (_, Some(f)) if f == to => PaidBefore::No,
+        (_, Some(_)) => PaidBefore::Yes,
+        (_, None) => PaidBefore::LastDayOpen,
     }
 }
 
@@ -379,10 +523,6 @@ mod tests {
             ),
             (Some(d("2026-04-14")), None, Some(d("2026-03-31")))
         );
-        // Collective invoice of goods, possession on 30 March (re-lesen-021, numbers 11 and 12).
-        let days = |vaz, a, b| days_differ(vaz, d(a), d(b), d("2026-03-30"));
-        assert!(!days("monat", "2026-02-15", "2026-03-15") && days("monat", "2026-03-15", "2026-04-14"));
-        assert!(days("quartal", "2026-03-15", "2026-04-14") && !days("quartal", "2026-02-15", "2026-03-31"));
         assert!(
             time_unit("Wartung, 3 Monate") && time_unit("12,5 Std. Beratung") && !time_unit("Büromaterial, 3 Stück")
         );

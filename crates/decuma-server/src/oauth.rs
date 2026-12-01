@@ -57,6 +57,14 @@ pub(crate) fn resource(basis: &str) -> String {
     format!("{basis}/mcp")
 }
 
+/// Whether a client means this endpoint: the query of the address it connects with (`?areas=`) is
+/// no part of the resource; a fragment never is one (RFC 8707 section 2), and no
+/// address holds a control character (a NUL could not be logged).
+fn is_resource(r: &str, basis: &str) -> bool {
+    !r.contains(|c: char| c == '#' || c.is_control())
+        && r.split('?').next().unwrap_or_default().trim_end_matches('/') == resource(basis)
+}
+
 // ---------- clients ----------
 
 #[derive(Clone)]
@@ -297,10 +305,7 @@ async fn pruefen(
             "PKCE mit S256 ist Pflicht.",
         ));
     }
-    if a.resource
-        .as_deref()
-        .is_some_and(|r| r.trim_end_matches('/') != resource(basis))
-    {
+    if a.resource.as_deref().is_some_and(|r| !is_resource(r, basis)) {
         return Err(ungueltig("unknown resource", "Unbekannte resource."));
     }
     Ok(k)
@@ -433,7 +438,8 @@ impl Command for Zustimmen {
         .bind(ctx.now + Duration::minutes(CODE_GUELTIG_MINUTEN))
         .bind(&a.redirect_uri)
         .bind(&a.code_challenge)
-        .bind(&a.resource)
+        // The checked address, never the caller's text.
+        .bind(a.resource.as_ref().map(|_| resource(&basis)))
         .execute(ctx.db())
         .await?;
         let code = token("dc", mandant, id, &secret);
@@ -630,9 +636,7 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
             if !pkce_passt(g("code_verifier"), challenge.as_deref().unwrap_or_default()) {
                 return Ok(grant_fehler("code_verifier does not match"));
             }
-            if f.get("resource")
-                .is_some_and(|r| r.trim_end_matches('/') != resource(&basis(&app)))
-            {
+            if f.get("resource").is_some_and(|r| !is_resource(r, &basis(&app))) {
                 return Ok(oauth_fehler(
                     StatusCode::BAD_REQUEST,
                     "invalid_target",
@@ -818,6 +822,36 @@ async fn register(State(app): State<App>, Json(b): Json<Value>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The resource is this endpoint, byte for byte, but for a trailing slash and the query.
+    #[test]
+    fn a_resource_is_the_endpoint_of_this_installation() {
+        let is = |r: &str| is_resource(r, "https://x.example");
+        for r in ["", "/", "?areas=bank", "/?areas=bank", "?@evil/mcp", "??a", "?%00"] {
+            assert!(is(&format!("https://x.example/mcp{r}")), "{r}");
+        }
+        for r in [
+            "",
+            "https://evil.example/mcp",
+            "https://evil.example/mcp?areas=bank",
+            "https://evil.example/?https://x.example/mcp",
+            "https://x.example.evil.example/mcp",
+            "https://x.example@evil/mcp",
+            "https://x.example:444/mcp",
+            "http://x.example/mcp",
+            "https://X.example/mcp",
+            "https://x.example/mcp@evil",
+            "https://x.example/mcp2",
+            "https://x.example/other/mcp",
+            "https://x.example?/mcp",
+            "https://x.example/mcp%3Fareas=bank",
+            "https://x.example/mcp#f",
+            "https://x.example/mcp?areas=bank#f",
+            "https://x.example/mcp?\0",
+        ] {
+            assert!(!is(r), "{r}");
+        }
+    }
 
     #[test]
     fn redirect_matches_exactly_or_on_any_loopback_port() {

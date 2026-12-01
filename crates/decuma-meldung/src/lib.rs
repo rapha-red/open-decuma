@@ -483,6 +483,7 @@ pub(crate) async fn berechnen(
     .await?;
     if eigene > 0 {
         ergebnis.pruefungen.push(formular::Pruefung {
+            payment_provider: None,
             code: "own_supply_date_open".into(),
             kennzahl: Some("81".into()),
             ok: false,
@@ -493,28 +494,50 @@ pub(crate) async fn berechnen(
             ),
         });
     }
-    // A payout without receipt method (Ist) or a provider's fee not classified, credited in the period.
-    let anbieter: Vec<(String, NaiveDate, Option<String>)> = sqlx::query_as(
-        "select r.art, u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
-         where r.art in ('payout_receipt_method', 'provider_fee') and r.zustand = 'offen' and u.buchungstag between $1 and $2",
+    // Payments through a provider under Ist, in a period not transmitted yet: their days must be
+    // known (kb soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister", Regeln 4, 9, 10).
+    {
+        use decuma_buchhaltung::zahlungsdienstleister as zd;
+        let providers = zd::payments_complete(ctx, z.von, z.bis).await?;
+        if !providers.is_empty() && !zd::filed(ctx, z.von, z.bis).await? && zd::ist_in(ctx, z.von, z.bis).await? {
+            for o in zd::unsettled(ctx, None).await? {
+                let complete = providers.iter().any(|p| p.0 == o.payment_provider_id && p.2);
+                if o.holds(z.von, z.bis, complete) {
+                    ergebnis.pruefungen.push(formular::payout_open(
+                        ctx.sprache,
+                        o.credit,
+                        o.contract_known,
+                        o.payment_provider_id,
+                        &o.provider_name,
+                    ));
+                }
+            }
+            for (id, name, _) in providers.iter().filter(|p| !p.2) {
+                ergebnis
+                    .pruefungen
+                    .push(formular::provider_payments_unconfirmed(ctx.sprache, *id, name));
+            }
+        }
+    }
+    // A provider's fee not classified, credited in the period.
+    let anbieter: Vec<(NaiveDate, Option<String>)> = sqlx::query_as(
+        "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
+         where r.art = 'provider_fee' and r.zustand = 'offen' and u.buchungstag between $1 and $2",
     )
     .bind(z.von)
     .bind(z.bis)
     .fetch_all(ctx.db())
     .await?;
-    for (art, d, betrag) in anbieter {
-        if art == "provider_fee" {
-            let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
-            ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
-        } else {
-            ergebnis.pruefungen.push(formular::auszahlung_offen(ctx.sprache, d));
-        }
+    for (d, betrag) in anbieter {
+        let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
+        ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
     }
     // A month of an unentgeltliche Wertabgabe ended in the period and not booked: the period is not
     // complete (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Verteilung Nr. 3).
     let offen = decuma_buchhaltung::wertabgabe::offen_bis(ctx, z.bis).await?;
     if let Some((was, m)) = offen.iter().find(|(_, m)| *m <= z.bis) {
         ergebnis.pruefungen.push(formular::Pruefung {
+            payment_provider: None,
             code: "wertabgabe_offen".into(),
             kennzahl: Some("81".into()),
             ok: false,
@@ -728,6 +751,51 @@ impl OrgankreisStand {
     }
 }
 
+impl OrgankreisStand {
+    /// A period that straddles the start or the end (#141): whose turnover is whose, with the days;
+    /// Decuma does not split one period.
+    pub fn wechsel_text(&self, sp: Sprache, z: &Zeitraum) -> String {
+        let last = self
+            .ab
+            .filter(|ab| z.von < *ab && *ab <= z.bis)
+            .and_then(|ab| ab.pred_opt())
+            .map(|d| sp.tag(d));
+        let first = self
+            .bis
+            .filter(|b| z.von <= *b && *b < z.bis)
+            .and_then(|b| b.succ_opt())
+            .map(|d| sp.tag(d));
+        let own = match (last, first) {
+            (Some(l), Some(f)) => tx(
+                sp,
+                format!("turnover up to {l} and from {f}"),
+                format!("Umsätze bis {l} und ab {f}"),
+            ),
+            (Some(l), None) => tx(sp, format!("turnover up to {l}"), format!("Umsätze bis {l}")),
+            (_, Some(f)) => tx(sp, format!("turnover from {f}"), format!("Umsätze ab {f}")),
+            _ => tx(sp, "turnover outside it", "Umsätze außerhalb"),
+        };
+        tx(
+            sp,
+            format!(
+                "The Organkreis begins or ends within this period. In its own Voranmeldung the business files: {own}; the rest the Organträger files. Decuma does not split one period. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere, or correct the dates of the Organkreis."
+            ),
+            format!(
+                "Der Organkreis beginnt oder endet innerhalb dieses Zeitraums. In die eigene Voranmeldung gehören: {own}; das Übrige meldet der Organträger. Einen Zeitraum teilt Decuma nicht auf. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben, oder korrigiere die Daten des Organkreises."
+            ),
+        )
+    }
+
+    /// Whether a transmitted period means something else with this answer than with `old`.
+    pub fn changes(&self, old: &OrgankreisStand, z: &Zeitraum) -> bool {
+        let files = |s: &OrgankreisStand| match s.im_zeitraum(z) {
+            "offen" => "nein",
+            x => x,
+        };
+        files(self) != files(old)
+    }
+}
+
 pub(crate) async fn organkreis(ctx: &mut Ctx) -> Result<OrgankreisStand, Error> {
     let r: Option<(String, Option<NaiveDate>, Option<NaiveDate>)> =
         sqlx::query_as("select antwort, ab, bis from organkreis_antwort")
@@ -768,6 +836,7 @@ pub struct Stand {
     pub freigabe_zustand: Option<&'static str>,
     /// offen, ja, nein or wechsel for this period ([`OrgankreisStand::im_zeitraum`]).
     pub organkreis: String,
+    pub organkreis_stand: OrgankreisStand,
     pub frist: Option<Frist>,
     /// The caller's language, for the texts of the result.
     pub sp: Sprache,
@@ -929,7 +998,8 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
             "verfallen"
         }
     });
-    let organkreis = organkreis(ctx).await?.im_zeitraum(&z).to_string();
+    let organkreis_stand = organkreis(ctx).await?;
+    let organkreis = organkreis_stand.im_zeitraum(&z).to_string();
     let mut frist = frist(ctx, &z).await?;
     // A period with a transmitted version met its Frist (or was filed late once); a Berichtigung
     // is due without delay (§ 153 Abs. 1 AO), not late, so the late consequence is not shown
@@ -937,7 +1007,7 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     if let Some(f) = frist.as_mut()
         && !gesendet.is_empty()
     {
-        f.folge = None;
+        f.clear_consequence();
     }
     Ok(Stand {
         meldung: meldung.into(),
@@ -952,6 +1022,7 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
         freigabe,
         freigabe_zustand,
         organkreis,
+        organkreis_stand,
         frist,
         sp: ctx.sprache,
     })

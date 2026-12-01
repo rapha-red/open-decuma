@@ -1019,6 +1019,44 @@ fn the_mcp_tool_list_stays_small() {
     );
 }
 
+/// Every Command and query has one area (decuma_commands::area), and the table names nothing else.
+#[test]
+fn every_command_has_one_area() {
+    use decuma_commands::area::Area;
+    let entries = decuma_server::entries();
+    let without: Vec<&str> = entries
+        .iter()
+        .map(|e| e.name)
+        .filter(|n| Area::listed(n).is_none())
+        .collect();
+    assert!(
+        without.is_empty(),
+        "no area in crates/decuma-commands/src/area.rs: {without:?}"
+    );
+    // No area without a row: it could not be chosen.
+    let schema = schemars::schema_for!(Area);
+    let named: Vec<&str> = schema.as_value()["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(named.join(", "), Area::names());
+    let mut seen = std::collections::BTreeSet::new();
+    for (area, n) in Area::table() {
+        assert!(seen.insert(n), "{n} twice");
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.name == n || e.name.split('.').next() == Some(n)),
+            "{n}: no such Command"
+        );
+        // The name of the table is the one of the API.
+        assert_eq!(json!(area), json!(area.name()));
+        assert_eq!(Area::read(area.name()), Ok(vec![area]));
+    }
+}
+
 /// A tool names another tool's payload only when the caller has that tool: without it the shape is
 /// written out, so nothing points to a schema the caller cannot read.
 #[test]

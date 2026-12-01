@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import { cent, dezimal, eingabe, type Belegdaten } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
-  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; auto?: Partial<Record<Betrag, boolean>> }
+  export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; kostenstelle?: string; istLeistung?: boolean; geliefertAm?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
   /** A line whose Kategorie asks what tax the Beleg shows and which has no answer yet: no booking. */
   export const frageOffen = (zeilen: Zeile[], liste: { schluessel: string; nachfrage?: string | null }[]) =>
@@ -27,7 +27,7 @@
   export function weitereAngaben(fd: Belegdaten['felder'] | null | undefined) {
     const f = (fd ?? {}) as Record<string, { wert: unknown } | null | undefined>
     // read field (stored Belegdaten keep their keys) -> payload field
-    const keys = { belegart: 'belegart', aussteller_anschrift: 'issuer_postal_address', aussteller_steuernummer: 'issuer_steuernummer', issuer_ust_idnr: 'issuer_ust_idnr', empfaenger: 'empfaenger', empfaenger_anschrift: 'recipient_postal_address', leistung: 'leistung', skonto: 'skonto' } as const
+    const keys = { belegart: 'belegart', aussteller_anschrift: 'issuer_postal_address', aussteller_steuernummer: 'issuer_steuernummer', issuer_ust_idnr: 'issuer_ust_idnr', empfaenger: 'empfaenger', empfaenger_anschrift: 'recipient_postal_address', leistung: 'leistung', skonto: 'skonto', prepaid_credit: 'prepaid_credit', issuer_answer: 'issuer_answer' } as const
     return Object.fromEntries(Object.entries(keys).filter(([k]) => f[k]?.wert != null).map(([k, p]) => [p, f[k]!.wert])) as Record<(typeof keys)[keyof typeof keys], never>
   }
   /** The lines with the Kategorie the Vorschlag proposes where the reading named none. */
@@ -38,7 +38,7 @@
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, cost_center_id: z.kostenstelle || undefined }
+    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, is_service: z.istLeistung, delivered_on: z.geliefertAm || undefined, cost_center_id: z.kostenstelle || undefined }
   }
 </script>
 
