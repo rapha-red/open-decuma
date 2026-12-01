@@ -261,29 +261,9 @@ urteil = "nicht_gebaut"
 herleitung = "Number 8 of the case (added after the last port) is not built: the recipient question is asked without a proposal there; nothing is booked before the answer either way."
 
 [[abweichung]]
-id = "re-eingang-040"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the printed words of the time of the supply are not recorded. The month is kept as a month (supply_period) and its last day computed, a printed period gives its last day, a single day stays (supply_date::from_reading); the recorded day does not say whether it was computed or printed."
-
-[[abweichung]]
-id = "re-eingang-041"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the product compares no printed month with a captured period; the capture holds the day."
-
-[[abweichung]]
-id = "re-eingang-042"
-urteil = "nicht_gebaut"
-herleitung = "Not built: a printed month without its year is no value of supply_period (YYYY-MM); the missing day is asked with the Belegdatum as the proposal (supply_date::question), not with the month."
-
-[[abweichung]]
 id = "re-eingang-043"
 urteil = "fix_engine"
 herleitung = "The engine asks nothing: a printed month counts with its last day (supply_date::month_end), also when the seat of the issuer, the rate, an Organschaft, the Kleinunternehmer status, the certificate for Bauleistungen or the Geschäftsjahr changes inside it or a daily rate is used."
-
-[[abweichung]]
-id = "re-eingang-044"
-urteil = "nicht_gebaut"
-herleitung = "Not built: an incoming advance invoice has no expected period of supply and no month of receipt; a payment before a supply of a later month is asked (supply_date::prepaid_open), so the case's silent period is not computed."
 
 [[abweichung]]
 id = "re-eingang-045"

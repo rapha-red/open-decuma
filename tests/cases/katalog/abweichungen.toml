@@ -101,21 +101,6 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the own Voranmeldung of a month in which the Organschaft begins or ends is not split by the deciding day of each transaction; the Meldung is refused with the days named (ustva-organ-001)."
 
 [[abweichung]]
-id = "ustva-rc-monat-001"
-urteil = "fix_engine"
-herleitung = "With the last day of the month as the Leistungsdatum (supply_date::month_end) the engine gives every expected value except for event 3, paid on that last day: a payment on the day of the supply is none before it, so 300.00 / 57.00 fall into 2026-07 instead of 2026-06 (Kennzahl 67 the same, nothing to pay either way). The runner has no printed first day for such a line, and the assumption behind events 1, 2, 3 and 7 is not shown."
-
-[[abweichung]]
-id = "ustva-rc-monat-002"
-urteil = "fix_engine"
-herleitung = "The engine computes without asking: a printed month counts with its last day, so a payment inside the month is taken as before the supply also without full Vorsteuerabzug; only a Kleinunternehmer is asked, and only for a payment on the last day (supply_date::paid_before_supply). The question for the day and its answers are not built."
-
-[[abweichung]]
-id = "ustva-rc-monat-003"
-urteil = "fix_engine"
-herleitung = "The engine computes without asking: as ustva-rc-monat-002; the question for the last month of a quarter (event 2) is not built, event 1 asks nothing as expected."
-
-[[abweichung]]
 id = "ustva-rc-ohne-ausweis-001"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the seat an address alone gives is no list of answers without a proposal; the amounts of both answers are those of the Steuerschlüssel (RC_EU_19, RC_AUSLAND_19)."
