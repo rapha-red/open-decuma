@@ -2181,9 +2181,9 @@ class CommandBasis(TypedDict):
 
 class ConfirmPaymentsPayload(TypedDict):
     complete: NotRequired[bool | None]
-    from: str
+    first_day: str
+    last_day: str
     payment_provider_id: str
-    to: str
 
 
 class ContractAnswer(TypedDict):
@@ -6656,9 +6656,9 @@ class PaymentProvider(TypedDict):
 class PaymentsConfirmed(TypedDict):
     complete: bool
     confirmed_at: str
-    from: str
+    first_day: str
+    last_day: str
     payment_provider_id: str
-    to: str
 
 
 class PayoutMarked(TypedDict):

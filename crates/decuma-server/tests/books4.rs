@@ -3955,7 +3955,7 @@ async fn payout_of_a_payment_provider() {
         &t,
         &m,
         "payment_provider.confirm_payments",
-        json!({ "payment_provider_id": provider, "from": "2026-06-01", "to": "2026-06-30" }),
+        json!({ "payment_provider_id": provider, "first_day": "2026-06-01", "last_day": "2026-06-30" }),
     )
     .await;
     assert!(offen(&i, &t, &m, "ustva-2026-06", open).await.is_empty());
@@ -4675,7 +4675,7 @@ async fn no_way_around_the_day_of_a_payout() {
             &t,
             &m,
             "payment_provider.confirm_payments",
-            json!({ "payment_provider_id": provider, "from": from, "to": to }),
+            json!({ "payment_provider_id": provider, "first_day": from, "last_day": to }),
         )
         .await;
         assert_eq!(
@@ -4736,7 +4736,7 @@ async fn no_way_around_the_day_of_a_payout() {
         &t,
         &m,
         "payment_provider.confirm_payments",
-        json!({ "payment_provider_id": provider, "from": "2026-06-01", "to": "2026-06-30", "complete": false }),
+        json!({ "payment_provider_id": provider, "first_day": "2026-06-01", "last_day": "2026-06-30", "complete": false }),
     )
     .await;
     assert_eq!(offen(&i, &t, &m, "ustva-2026-06", open).await.len(), 1);
@@ -4961,7 +4961,7 @@ async fn each_rule_of_the_payout_day_holds() {
     }
     // Only a period that is over is confirmed.
     contract("collects").await;
-    let confirm = |to: &str| json!({ "payment_provider_id": provider, "from": "2026-05-01", "to": to });
+    let confirm = |to: &str| json!({ "payment_provider_id": provider, "first_day": "2026-05-01", "last_day": to });
     if i.cmd(&t, &m, "payment_provider.confirm_payments", confirm("2026-08-31"))
         .await
         .0

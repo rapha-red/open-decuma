@@ -213,7 +213,7 @@
             <div class="actions left" role="group" aria-label={t('fr.contract', { name: x.name })} data-testid="provider-contract"><span class="strong">{t('fr.contract', { name: x.name })}</span>{#each ['collects', 'buys_claim', 'platform_is_customer'] as const as c (c)}<button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_contract', { payment_provider_id: x.payment_provider_id, contract: c }))}>{t(`fr.contract.${c}`, { name: x.name })}</button>{/each}</div>
           {/each}
           {#each anbieter('provider_payments_unconfirmed') as x (x.payment_provider_id)}
-            <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.confirm_payments', { payment_provider_id: x.payment_provider_id, from: m!.period.von, to: m!.period.bis }))} data-testid="provider-payments">{t('fr.provider_payments', { name: x.name })}</button></div>
+            <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.confirm_payments', { payment_provider_id: x.payment_provider_id, first_day: m!.period.von, last_day: m!.period.bis }))} data-testid="provider-payments">{t('fr.provider_payments', { name: x.name })}</button></div>
           {/each}
         {:else}
           <p class="status an">{t('fr.pruefungen.ok', { n: m.checks.length })}</p>
