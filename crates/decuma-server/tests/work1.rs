@@ -8427,7 +8427,7 @@ async fn what_a_person_booked_for_the_issuer_is_proposed_for_the_same_service() 
             n,
             json!({ "belegart": f("rechnung"), "aussteller": f(issuer), "belegdatum": f("2026-03-30"),
             "leistungsdatum": f("2026-03-30"), "rechnungsnummer": f(n), "brutto": f(gross), "leistung": f(text),
-            "aussteller_steuernummer": f("Muster-Steuernummer"),
+            "aussteller_steuernummer": f(&stnr_muster()),
             "zeilen": [{ "netto": f("56.00"), "steuersatz": f(rate), "steuer": f(tax), "brutto": f(gross) }] }),
         )
         .await
@@ -8656,16 +8656,13 @@ async fn beside_a_question_nothing_is_proposed_that_the_checks_would_hold() {
     let i = start_entscheidung().await;
     let (t, m) = i.gmbh("daneben-gehalten@example.com").await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
-    let name = i.q(&t, &m, "mandant.get", json!({})).await["name"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let name = "Muster GmbH";
     i.entscheidung
         .danach(antwort(&[("buerobedarf", 0.95), ("software_inland", 0.9)]));
     let mut proposed = vec![];
     for (n, more) in [
         ("BG-0", json!({})),
-        ("BG-1", json!({ "aussteller": f(&name) })),
+        ("BG-1", json!({ "aussteller": f(name) })),
         ("BG-2", json!({ "belegart": f("mahnung") })),
         ("BG-3", json!({ "belegart": f("credit_note") })),
         ("BG-4", json!({ "issuer_ust_idnr": f(&ie_muster()) })),
@@ -8751,6 +8748,8 @@ async fn a_correction_beside_a_question_reaches_the_proposal() {
     assert_eq!(v["proposal"]["erfassung"]["belegdaten"]["brutto"], "1190.00", "{v}");
     let mut x = d("BK-1", "119.00", "100.00", "19.00");
     x["leistungsdatum"] = json!("2026-03-30");
+    // Proposed again from the corrected record: the port is asked once more.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
     let v = correct(&b, x).await;
     assert_eq!(v["state"], "rueckfrage", "{v}");
     let row = |v: &Value| v["proposal"]["erfassung"]["belegdaten"]["rows"][0].clone();

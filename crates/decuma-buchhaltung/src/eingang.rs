@@ -1546,8 +1546,9 @@ async fn tax_of_eu_issuer(ctx: &mut Ctx, f: &Felder) -> Result<bool, Error> {
 }
 
 /// Whether the checks `abschliessen` runs once the open question is answered would leave the case
-/// without a Vorschlag or held: an own invoice, a Mahnung, a credit note or another finding, German tax
-/// of an issuer abroad, an invoice requirement, an e-invoice due, a duplicate.
+/// without a Vorschlag or held by a finding: an own invoice, a Mahnung, a credit note or another gating
+/// finding, German tax of an issuer abroad, an e-invoice due, a duplicate. A missing invoice detail holds
+/// only the Vorsteuer there, not the Vorschlag.
 pub(crate) async fn held_by_the_checks(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &Felder) -> Result<bool, Error> {
     if crate::reading::findings(ctx, f).await?.iter().any(|x| x.code.gates())
         || tax_of_eu_issuer(ctx, f).await?
@@ -1556,7 +1557,7 @@ pub(crate) async fn held_by_the_checks(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &
         return Ok(true);
     }
     let p = crate::rechnungspruefung::at_reading(ctx, v, beleg, f, false).await?;
-    Ok(p.no_proposal || !p.held.is_empty())
+    Ok(p.no_proposal)
 }
 
 /// After the Belegdaten of a reading (port, structured E-Rechnung, or a person's answer to a

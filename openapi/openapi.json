@@ -7926,6 +7926,13 @@
               "null"
             ]
           },
+          "issuer_country": {
+            "description": "The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issuer_postal_address": {
             "default": null,
             "description": "Full address of the issuer.",
@@ -13432,6 +13439,14 @@
       "EingangVorschlag": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
+          "belegdaten_id": {
+            "description": "The Belegdaten record the decided Kategorien rest on.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "erfassung": {
             "$ref": "#/components/schemas/Erfassung"
           },

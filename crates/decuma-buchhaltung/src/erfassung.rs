@@ -298,7 +298,7 @@ pub struct BelegdatenEingabe {
     /// The number printed as the recipient's (USt-IdNr. or Steuernummer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<String>,
-    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US).
+    /// State of the issuer's address, ISO alpha-2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_country: Option<String>,
     // Internal: Books 4
@@ -320,8 +320,8 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     #[serde(rename = "rows")]
     pub zeilen: Vec<ZeileErfassung>,
-    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
-    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    /// The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps
+    /// those of the record before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<PositionEingabe>>,
 }
@@ -907,9 +907,8 @@ pub struct Erfassung {
     #[serde(rename = "amendment_received_on", alias = "berichtigung_zugang")]
     pub berichtigung_zugang: Option<NaiveDate>,
     // Internal: kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1
-    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-    /// Kategorie.
+    /// A supplier's Anzahlungsrechnung: what was ordered; the amount stands on the Anzahlung Konto
+    /// of that kind, not on the expense Konto of the Kategorie.
     #[serde(default)]
     pub prepayment_for: Option<crate::anzahlung::PrepaymentFor>,
     /// A supplier's Endrechnung: the own Anzahlungen (Buchungen) it settles; empty: none. Absent while own

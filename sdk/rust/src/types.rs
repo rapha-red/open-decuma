@@ -2742,6 +2742,9 @@ pub struct BelegdatenEingabe {
     pub empfaenger: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_country: Option<String>,
     /// Full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_postal_address: Option<String>,
@@ -4709,6 +4712,9 @@ pub struct EingangVorgangId {
 /// A Vorschlag: the sentence, and the capture that "Passt" books.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EingangVorschlag {
+    /// The Belegdaten record the decided Kategorien rest on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdaten_id: Option<uuid::Uuid>,
     pub erfassung: Erfassung,
     /// Where the Kategorie of each line came from (decision port); `grund` is written from it in
     /// the reader's language. Empty for a Vorschlag from the reading alone.

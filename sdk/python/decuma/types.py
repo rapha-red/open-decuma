@@ -1535,6 +1535,7 @@ class BelegdatenEingabe(TypedDict):
     currency: NotRequired[str | None]
     empfaenger: NotRequired[str | None]
     issuer: NotRequired[str | None]
+    issuer_country: NotRequired[str | None]
     issuer_postal_address: NotRequired[str | None]
     issuer_steuernummer: NotRequired[str | None]
     issuer_ust_idnr: NotRequired[str | None]
@@ -2630,6 +2631,7 @@ class EingangVorgangId(TypedDict):
 
 class EingangVorschlag(TypedDict):
     "A Vorschlag: the sentence, and the capture that \"Passt\" books."
+    belegdaten_id: NotRequired[str | None]
     erfassung: Erfassung
     origin: NotRequired[list[Herkunft]]
     reason: NotRequired[str | None]

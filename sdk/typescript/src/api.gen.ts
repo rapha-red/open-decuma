@@ -11982,6 +11982,8 @@ export interface components {
             empfaenger?: string | null;
             /** @default null */
             issuer?: string | null;
+            /** @description The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US). */
+            issuer_country?: string | null;
             /**
              * @description Full address of the issuer.
              * @default null
@@ -13889,6 +13891,11 @@ export interface components {
         };
         /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         EingangVorschlag: {
+            /**
+             * Format: uuid
+             * @description The Belegdaten record the decided Kategorien rest on.
+             */
+            belegdaten_id?: string | null;
             erfassung: components["schemas"]["Erfassung"];
             /**
              * @description Where the Kategorie of each line came from (decision port); `grund` is written from it in
