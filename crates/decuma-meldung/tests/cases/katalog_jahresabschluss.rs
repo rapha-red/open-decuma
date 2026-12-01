@@ -414,6 +414,64 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         | "ja-anlage-004" | "ja-anlage-005" | "ja-anlage-006" | "ja-anlage-007" | "ja-anlage-043" | "ja-anlage-044" => {
             return gwg_fall(r, f);
         }
+        // Asked before a line is proposed as an expense (anlage::may_be_asset).
+        "ja-anlage-060" => {
+            use decuma_buchhaltung::eingang::{Feld, ZeileFelder, Zustand};
+            let e = e.ok_or("erwartet")?;
+            let feld = |wert: Option<Betrag>| {
+                wert.map(|wert| Feld {
+                    wert,
+                    zustand: Zustand::Gelesen,
+                })
+            };
+            for z in arr(g, "zeilen") {
+                // An earlier answer (6, 14) is a fact of the database: the server test
+                // an_ongoing_service_is_asked_once_until_revoked.
+                if z.get("fruehere_antwort").is_some() {
+                    continue;
+                }
+                let key = match s(z, "kategorie").unwrap_or_default() {
+                    "Bürobedarf" => "buerobedarf",
+                    "Ausgabe ohne Steuerausweis" => "ohne_steuerausweis",
+                    "Telefon und Internet" => "telefon_internet",
+                    "Fachliteratur" => "fachliteratur",
+                    "Berufskleidung" => "kleidung",
+                    "Werbung" => "werbung",
+                    "Waren aus einem anderen EU-Staat" => "wareneinkauf_eu",
+                    "Versicherung" => "versicherung",
+                    "Software" => "software_inland",
+                    "Fremdleistung" => "fremdleistung_inland",
+                    x => return Err(format!("no Kategorie for {x}")),
+                };
+                let line = ZeileFelder {
+                    netto: feld(b(z, "netto")),
+                    steuer: feld(b(z, "steuer")),
+                    ..Default::default()
+                };
+                let asked = anlage::may_be_asset(
+                    &anlage::AssetLine {
+                        category: Some(key),
+                        line: &line,
+                        positions: &[],
+                        incidental: Betrag::ZERO,
+                        period: z.get("nur_befristetes_recht").and_then(Value::as_bool) == Some(true),
+                        description: s(z, "beschreibung"),
+                        to_euro: Some(Betrag::ONE),
+                    },
+                    grenzen.aufwand,
+                );
+                let soll = arr(e, "ergebnis").iter().find(|x| i(x, "nr") == i(z, "nr"));
+                let soll = soll.and_then(|x| x.get("frage")?.as_bool());
+                // A Kategorie the person chose is asked about when she answers the question for it, not
+                // when she captures the Beleg herself (buchung.record).
+                if s(z, "kategorie_gewaehlt_von") == Some("Person") {
+                    diff.push(format!("line {:?}: the person's own capture asks nothing", i(z, "nr")));
+                }
+                if soll != Some(asked != anlage::MayBeAsset::No) {
+                    diff.push(format!("line {:?}: {asked:?}", i(z, "nr")));
+                }
+            }
+        }
         // The uniform choice of the year is enforced (§ 6 Abs. 2a Satz 5 EStG).
         "ja-anlage-008" => {
             let vorhanden = arr(g, "vorhanden")

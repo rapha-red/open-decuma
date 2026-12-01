@@ -276,6 +276,91 @@ struct Befund {
     vorschlag: Option<bool>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wirtschaftsgut {
+    zeile: ProposedLine,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProposedLine {
+    kategorie: String,
+    netto: Option<Betrag>,
+    steuersatz: Option<Betrag>,
+    steuer: Option<Betrag>,
+    brutto: Option<Betrag>,
+    #[serde(default)]
+    zeitraum: bool,
+    #[serde(default)]
+    positionen: Vec<Betrag>,
+    /// The net shipping, assembly and other incidental costs in lines of their own Kategorie.
+    versand: Option<Betrag>,
+    beschreibung: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frage {
+    frage: bool,
+    vorschlag: Option<String>,
+}
+
+/// Whether a proposed line may be an asset (anlage::may_be_asset).
+fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::anlage::{AssetLine, CONSUMPTION, MayBeAsset, ONGOING, may_be_asset};
+    use decuma_buchhaltung::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
+    let g: Wirtschaftsgut = crate::gegeben(f)?;
+    let e: Frage = crate::erwartet(f)?;
+    fn feld<T>(wert: T) -> Feld<T> {
+        Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        }
+    }
+    let l = g.zeile;
+    let positions: Vec<PositionFelder> = l
+        .positionen
+        .iter()
+        .map(|b| PositionFelder {
+            text: feld("Position".into()),
+            steuersatz: l.steuersatz.map(feld),
+            brutto: Some(feld(*b)),
+            drink: None,
+        })
+        .collect();
+    let z = ZeileFelder {
+        netto: l.netto.map(feld),
+        steuersatz: l.steuersatz.map(feld),
+        steuer: l.steuer.map(feld),
+        brutto: l.brutto.map(feld),
+        ..Default::default()
+    };
+    let soll = match (e.frage, e.vorschlag.as_deref()) {
+        (false, _) => MayBeAsset::No,
+        (true, p) => MayBeAsset::Ask {
+            proposed: [CONSUMPTION, ONGOING].into_iter().find(|x| p == Some(*x)),
+        },
+    };
+    let ist = may_be_asset(
+        &AssetLine {
+            category: Some(&l.kategorie),
+            line: &z,
+            positions: &positions,
+            incidental: l.versand.unwrap_or_default(),
+            period: l.zeitraum,
+            description: l.beschreibung.as_deref(),
+            to_euro: Some(1.into()),
+        },
+        grenzen(r).aufwand,
+    );
+    if ist == soll {
+        Ok(Gedeckt::new())
+    } else {
+        Err(format!("{ist:?}, expected {soll:?}"))
+    }
+}
+
 /// A flat value of the case as a Belegdaten field `{wert, zustand: gelesen}`, lines included.
 fn als_feld(v: &serde_json::Value) -> serde_json::Value {
     use serde_json::{Value, json};
@@ -540,7 +625,7 @@ fn feld_text(s: &str) -> Option<decuma_buchhaltung::eingang::Feld<String>> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Frage {
+struct ZeitraumFrage {
     frage: bool,
 }
 
@@ -548,7 +633,7 @@ struct Frage {
 fn zeitraum(f: &Fall) -> Result<Gedeckt, String> {
     use decuma_buchhaltung::supply_date::{SupplyPeriod, billed_by_time, supply_kind};
     let g: Gelesen = crate::gegeben(f)?;
-    let e: Frage = crate::erwartet(f)?;
+    let e: ZeitraumFrage = crate::erwartet(f)?;
     let mut felder = als_feld(&g.felder);
     if let Some(u) = g.felder.get("units") {
         felder["units"] = u.clone();
@@ -578,6 +663,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         Some("angebot" | "sitz" | "schluessel" | "erinnerung") => kategorieangebot(f, r),
         Some("reading") => reading(f, r),
         Some("mitbenutzung") => mitbenutzung(f),
+        Some("wirtschaftsgut") => wirtschaftsgut(f, r),
         Some("kleinbetragsrechnung") => kleinbetragsrechnung(f, r),
         Some("eingang") => eingang(f, r),
         Some("zeitraum") => zeitraum(f),

@@ -4740,6 +4740,9 @@ impl Command for BankUndSteuerSetzenCmd {
         .bind(teil)
         .execute(ctx.db())
         .await?;
+        if p.ust_idnr.is_some() {
+            decuma_mandant::mandant::warn_own_ust_idnr(ctx).await?;
+        }
         angaben(ctx, b).await
     }
 }

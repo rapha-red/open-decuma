@@ -2365,6 +2365,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 ust_idnr: Some("DE999999999".into()), // leakguard: allow
                 steuernummern: vec![STNR.into()],
                 people: vec!["Erika Beispiel".into()],
+                ..Default::default()
             };
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
@@ -2499,6 +2500,99 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     &format!("Nr. {n}: period"),
                     Some(day.format("%Y-%m").to_string().as_str()),
                     s(m, "zeitraum"),
+                )?;
+            }
+            Ok(())
+        }
+        "re-eingang-045" | "re-eingang-046" => {
+            const HERS: &str = "Musterallee 3, 12345 Musterstadt";
+            const OTHER: &str = "Hauptstraße 9, 12345 Musterstadt";
+            let m = g.get("mandant").ok_or("mandant")?;
+            let name = s(m, "name").ok_or("name")?.to_string();
+            let betriebe: Vec<String> = m
+                .get("betriebe")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|b| b.as_str().map(String::from))
+                .collect();
+            // Whatever the Mandant is displayed as: it is no sign of the business.
+            let household = liste(g, "haushalt");
+            let others = household.iter().filter_map(|p| s(p, "name").map(String::from));
+            let persons: Vec<String> = std::iter::once(name.clone()).chain(others).collect();
+            let shown = [name.as_str(), "Familie Muster", "Mia und Jan Muster", "M. Muster"];
+            let rows: Vec<_> = liste(g, "belege").into_iter().collect();
+            for (display, b) in shown.iter().flat_map(|d| rows.iter().map(move |b| (d, *b))) {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let mut stored = rp::StoredSigns {
+                    display_name: display.to_string(),
+                    betriebe: betriebe.clone(),
+                    address: HERS.into(),
+                    steuernummern: vec![STNR.into()],
+                    natural_person: true,
+                    owners: vec![(name.clone(), betriebe.clone())],
+                    persons: persons.clone(),
+                    ..Default::default()
+                };
+                if b.get("haushalt_zweite_person_gleichen_namens").is_some() {
+                    stored.persons.push(name.clone());
+                }
+                // The address she had before is still the sender's of the invoice details.
+                if s(b, "anschrift").is_some_and(|a| a.starts_with("frühere")) {
+                    stored.details.push((None, None, Some(OTHER.into())));
+                }
+                let own = rp::OwnSigns::of(stored);
+                let address = match s(b, "anschrift") {
+                    Some("ihre") => txt(HERS),
+                    Some("keine") | None => None,
+                    Some(_) => txt(OTHER),
+                };
+                let gross = s(b, "brutto").unwrap_or("1190.00");
+                let recipient = s(b, "empfaenger");
+                let f = Felder {
+                    belegdatum: datum("2026-03-04"),
+                    brutto: geld(gross),
+                    empfaenger: recipient.and_then(txt),
+                    empfaenger_anschrift: address,
+                    recipient_ust_idnr: s(b, "steuernummer_empfaenger").and_then(|_| txt(STNR)),
+                    zeilen: vec![ZeileFelder {
+                        steuersatz: geld("19"),
+                        brutto: geld(gross),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                };
+                let ask = rp::recipient_ask(&f, f.brutto_gesamt(), grenze()?, false, false, recipient, &own);
+                let q = match ask {
+                    rp::RecipientAsk::Ask(q) => Some(q),
+                    _ => None,
+                };
+                if id == "re-eingang-045" {
+                    soll(
+                        &format!("Beleg {n}"),
+                        (q.is_some(), q.and_then(|q| q.proposal)),
+                        (
+                            x.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                            (s(x, "vorschlag") == Some("Ich bin gemeint")).then_some(EmpfaengerAntwort::WirSindGemeint),
+                        ),
+                    )?;
+                    continue;
+                }
+                let for_us = s(x, "frage") == Some("War es für uns?");
+                soll(
+                    &format!("Beleg {n}: asked"),
+                    q.map(|q| q.for_us),
+                    for_us.then_some(true),
+                )?;
+                // The gate of the booking (reading::flag_hold): only a person books it.
+                let number = f.recipient_ust_idnr.as_ref().map(|x| x.wert.as_str());
+                let person_only = recipient.is_some_and(|r| own.name_only(r, number));
+                let confirmed = s(b, "bestaetigt").is_some_and(|c| c.contains("von einer Person"));
+                soll(
+                    &format!("Beleg {n}: booked"),
+                    q.is_none() && (confirmed || !person_only),
+                    x.get("gebucht").and_then(Value::as_bool) == Some(true),
                 )?;
             }
             Ok(())
@@ -3098,14 +3192,14 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         }
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         "lesen" if id == "re-lesen-022" || id == "re-lesen-024" => ware_fall(&g, e),
-        "lesen" if id == "re-lesen-025" => fruehere_kategorie_fall(&g, e),
+        "lesen" if id == "re-lesen-025" => fruehere_kategorie_fall(r, &g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
 }
 
 /// re-lesen-025: the Kategorie persons booked before (category_offer::as_booked); what a program
 /// booked is not among the rows (work1.rs proves it in the books).
-fn fruehere_kategorie_fall(g: &Value, e: &Value) -> Result<(), String> {
+fn fruehere_kategorie_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::category_offer::{BookedRow, as_booked, key_for};
     use decuma_buchhaltung::eingang::{Feld, Felder, Zustand};
     let before = g.get("frueher").ok_or("frueher")?;
@@ -3153,8 +3247,30 @@ fn fruehere_kategorie_fall(g: &Value, e: &Value) -> Result<(), String> {
             ist.unwrap_or("keiner"),
             s(nr(e, n)?, "vorschlag").ok_or("vorschlag")?,
         )?;
-        if nr(e, n)?.get("frage_wirtschaftsgut").and_then(Value::as_bool) == Some(true) {
-            return Err(format!("Beleg {n}: the question about an asset is not built"));
+        // A proposed line above the limit is asked about as a possible asset first (anlage::may_be_asset).
+        let line = decuma_buchhaltung::eingang::ZeileFelder {
+            netto: s(x, "netto").map(|w| Feld {
+                wert: betrag(w),
+                zustand: Zustand::Gelesen,
+            }),
+            ..Default::default()
+        };
+        let asked = ist.is_some()
+            && decuma_buchhaltung::anlage::may_be_asset(
+                &decuma_buchhaltung::anlage::AssetLine {
+                    category: Some("buerobedarf"),
+                    line: &line,
+                    positions: &[],
+                    incidental: Betrag::ZERO,
+                    period: false,
+                    description: s(x, "beschreibung"),
+                    to_euro: Some(Betrag::ONE),
+                },
+                crate::ausgaben::grenzen(r).aufwand,
+            ) != decuma_buchhaltung::anlage::MayBeAsset::No;
+        let soll_asked = nr(e, n)?.get("frage_wirtschaftsgut").and_then(Value::as_bool) == Some(true);
+        if asked != soll_asked {
+            return Err(format!("Beleg {n}: asked about an asset {asked}, expected {soll_asked}"));
         }
     }
     Ok(())

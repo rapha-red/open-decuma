@@ -1211,19 +1211,32 @@ impl Command for KategorieVorschlagen {
             offen.sort_by_key(|o| o.0);
         }
         if offen.is_empty() {
-            return Ok(match vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await? {
-                true => {
-                    if beside {
-                        // The question stays: its answer takes the Vorschlag along (eingang::abschliessen).
-                        eingang::zustand_setzen(ctx, p.vorgang_id, "rueckfrage").await?;
-                    }
-                    Entschieden {
-                        ergebnis: Ergebnis::Vorgeschlagen,
-                        rueckfrage_id: None,
-                        rueckfrage_ids: vec![],
-                    }
-                }
-                false => nichts,
+            if !vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await? {
+                return Ok(nichts);
+            }
+            if beside {
+                // The question stays: its answer takes the Vorschlag along (eingang::abschliessen), and
+                // asks about a possible asset after it, on the Belegdaten it left.
+                eingang::zustand_setzen(ctx, p.vorgang_id, "rueckfrage").await?;
+                return Ok(Entschieden {
+                    ergebnis: Ergebnis::Vorgeschlagen,
+                    rueckfrage_id: None,
+                    rueckfrage_ids: vec![],
+                });
+            }
+            // Asked first when a line may be an asset.
+            return Ok(match crate::anlage::asset_settled(ctx, p.vorgang_id).await? {
+                Ok(true) => Entschieden {
+                    ergebnis: Ergebnis::Vorgeschlagen,
+                    rueckfrage_id: None,
+                    rueckfrage_ids: vec![],
+                },
+                Ok(false) => nichts,
+                Err(question) => Entschieden {
+                    ergebnis: Ergebnis::Rueckfrage,
+                    rueckfrage_id: Some(question),
+                    rueckfrage_ids: vec![question],
+                },
             });
         }
         // Beside another question nothing more is asked; after its answer the case comes again.
