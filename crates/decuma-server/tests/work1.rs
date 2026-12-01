@@ -1970,11 +1970,18 @@ async fn the_structured_part_of_an_e_rechnung_caps_the_vorsteuer() {
     assert!(r.to_string().contains("strukturierten Teil"), "{r}");
     // A person corrects to the picture: the hold is released, the ceiling is not.
     i.ok(&t, &m, "beleg_data.correct", korrektur("1.1")).await;
-    let (s, r) = i.cmd(&t, &m, "buchung.record", erfassen("1.1")).await;
+    // The correction kept the recipient of the E-Rechnung, another company: asked first, and the
+    // answer books nothing above the ceiling either.
+    let wir = |r: &Value| json!({ "question_id": r["question_id"], "answer": "wir_sind_gemeint" });
+    let r = i.ok(&t, &m, "buchung.record", erfassen("1.1")).await;
+    assert!(r["buchung_id"].is_null(), "{r}");
+    let (s, r) = i.cmd(&t, &m, "question.answer", wir(&r)).await;
     assert_eq!(s, 422, "{r}");
     assert!(r["next_step"].as_str().unwrap().contains("berichtigte Rechnung"), "{r}");
     i.ok(&t, &m, "beleg_data.correct", korrektur("1")).await;
-    i.ok(&t, &m, "buchung.record", erfassen("1")).await;
+    let r = i.ok(&t, &m, "buchung.record", erfassen("1")).await;
+    let r = i.ok(&t, &m, "question.answer", wir(&r)).await;
+    assert!(r["buchung_id"].is_string(), "{r}");
     assert_eq!(
         i.kz(&t, &m, "ustva-2026-03", "66").await,
         Some(steuer.normalize().to_string())
