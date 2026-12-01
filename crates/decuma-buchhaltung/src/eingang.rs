@@ -2570,8 +2570,7 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
     let auszug = verlauf
         .iter()
         .any(|d| d.felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::Kontoauszug))
-        && !decuma_mandant::richtlinie::sieht_lohn(ctx).await?
-        && decuma_mandant::richtlinie::hat_lohn(ctx).await?;
+        && decuma_mandant::richtlinie::kontoauszug_verborgen(ctx).await?;
     let (verlauf, reading_outcome, hints) = if auszug {
         (vec![], None, vec![])
     } else {

@@ -583,8 +583,27 @@ pub async fn datei_pruefen(ctx: &mut Ctx, hash: &[u8]) -> Result<(), Error> {
     .next_de("Bitte den Inhaber um das Dokument oder um das Recht; die Zeilen eines Kontoauszugs stehen bei den Bankumsätzen."))
 }
 
+/// Whether what was read from a bank statement is kept from the Actor of the context: it may hold
+/// payroll lines, as its file does ([`lohn_dateien`]).
+pub async fn kontoauszug_verborgen(ctx: &mut Ctx) -> Result<bool, Error> {
+    Ok(!sieht_lohn(ctx).await? && hat_lohn(ctx).await?)
+}
+
+/// Whether a stored payload or result holds, anywhere, the Belegdaten of a bank statement.
+pub fn kontoauszug_darin(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Object(o) => {
+            o.get("belegart")
+                .is_some_and(|b| b == "kontoauszug" || b["wert"] == "kontoauszug")
+                || o.values().any(kontoauszug_darin)
+        }
+        serde_json::Value::Array(a) => a.iter().any(kontoauszug_darin),
+        _ => false,
+    }
+}
+
 /// Whether the Mandant has (or had) employees.
-pub async fn hat_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
+async fn hat_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
     Ok(sqlx::query_scalar("select exists(select 1 from arbeitnehmer)")
         .fetch_one(ctx.db())
         .await?)
