@@ -28,6 +28,8 @@ pub struct Fields<'a> {
     pub freigabeklasse: Option<Freigabeklasse>,
     pub begruendung: Option<&'a str>,
     pub origin: Option<&'a Origin>,
+    /// The batch the Command was an item of (ADR 0056).
+    pub batch: Option<decuma_core::Uuid>,
 }
 
 /// SHA-256 over the RFC 8785 canonical JSON of the entry object.
@@ -49,6 +51,9 @@ pub fn hash(target: Target, seq: i64, f: &Fields, prev: &[u8]) -> Vec<u8> {
     // Only when set: an entry without one hashes as before the key existed.
     if let Some(o) = f.origin {
         entry["origin"] = json!(o);
+    }
+    if let Some(b) = f.batch {
+        entry["batch_id"] = json!(b);
     }
     let canonical = serde_jcs::to_vec(&entry).expect("canonical JSON");
     Sha256::digest(&canonical).to_vec()
@@ -76,8 +81,8 @@ pub(crate) async fn append(
     let h = hash(target, seq, f, &prev);
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into {prefix}command_log
-           ({col}, seq, at, actor, command, payload, result, freigabeklasse, begruendung, idempotency_key, prev_hash, hash, origin, payload_hash)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"
+           ({col}, seq, at, actor, command, payload, result, freigabeklasse, begruendung, idempotency_key, prev_hash, hash, origin, payload_hash, batch_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)"
     )))
     .bind(target.id())
     .bind(seq)
@@ -93,6 +98,7 @@ pub(crate) async fn append(
     .bind(&h)
     .bind(f.origin.map(sqlx::types::Json))
     .bind(idempotency.map(|(_, h)| h))
+    .bind(f.batch)
     .execute(&mut *db)
     .await?;
     Ok(seq)
@@ -134,20 +140,21 @@ type Row = (
     Vec<u8>,
     Vec<u8>,
     Option<sqlx::types::Json<Origin>>,
+    Option<decuma_core::Uuid>,
 );
 
 /// Walks the chain of the target and reports the first broken link.
 pub async fn verify(db: &mut PgConnection, target: Target) -> Result<Verification, Error> {
     let (prefix, col, _) = target.sql();
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select seq, at, actor, command, payload, result, freigabeklasse, begruendung, prev_hash, hash, origin
+        "select seq, at, actor, command, payload, result, freigabeklasse, begruendung, prev_hash, hash, origin, batch_id
          from {prefix}command_log where {col} = $1 order by seq"
     )))
     .bind(target.id())
     .fetch_all(db)
     .await?;
     let mut prev = vec![0u8; 32];
-    for (i, (seq, at, actor, command, payload, result, klasse, begruendung, prev_hash, stored, origin)) in
+    for (i, (seq, at, actor, command, payload, result, klasse, begruendung, prev_hash, stored, origin, batch)) in
         rows.iter().enumerate()
     {
         let fault = |kind| {
@@ -176,6 +183,7 @@ pub async fn verify(db: &mut PgConnection, target: Target) -> Result<Verificatio
             freigabeklasse,
             begruendung: begruendung.as_deref(),
             origin: origin.as_ref().map(|o| &o.0),
+            batch: *batch,
         };
         if hash(target, *seq, &f, prev_hash) != *stored {
             return fault(FaultKind::Content);

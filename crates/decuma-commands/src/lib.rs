@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
+pub mod batch;
 pub mod bedingung;
 pub mod betrag;
 pub mod bezeichnung;
@@ -706,6 +707,20 @@ pub trait Command: Send + Sync + 'static {
 
     fn handle(payload: Self::Payload, ctx: &mut Ctx) -> impl Future<Output = Result<Self::Output, Error>> + Send;
 
+    /// An item of `command.batch` (ADR 0056); none unless the Command states its check.
+    const BATCH: bool = false;
+
+    /// Whether this call may run inside a batch, after the policy and before the handler; the group
+    /// all items of one batch share (their kind, answer and facts) and what the caller has to have
+    /// seen of the item ([`batch::Checked`]). Reads only. A refusal
+    /// ([`batch::excluded`]) names what is decided on its own.
+    fn batch_check(
+        _payload: Self::Payload,
+        _ctx: &mut Ctx,
+    ) -> impl Future<Output = Result<batch::Checked, Error>> + Send {
+        async { Err(batch::excluded(Self::NAME, Self::NAME)) }
+    }
+
     /// The stored first result as a repeated idempotency key answers it: an output that depends on
     /// the rights of the caller is cut to those of now.
     fn replayed(out: Value, _ctx: &mut Ctx) -> impl Future<Output = Result<Value, Error>> + Send {
@@ -720,6 +735,8 @@ pub trait Command: Send + Sync + 'static {
 }
 
 type Run = for<'a> fn(Value, &'a mut Ctx) -> BoxFuture<'a, Result<Value, Error>>;
+
+type BatchCheck = for<'a> fn(Value, &'a mut Ctx) -> BoxFuture<'a, Result<batch::Checked, Error>>;
 
 /// A registered Command or query with its metadata, type-erased.
 pub struct Entry {
@@ -752,6 +769,8 @@ pub struct Entry {
     pub books_belege: bool,
     /// `Command::PERSON_ONLY_REASON`.
     pub person_only_reason: Option<(&'static str, &'static str)>,
+    /// `Command::batch_check` of a Command marked `BATCH`.
+    pub batch: Option<BatchCheck>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     pub output_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     validate: fn(&Value) -> Result<(), Error>,
@@ -879,6 +898,12 @@ pub fn entry<C: Command>() -> Entry {
     fn replayed<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<Value, Error>> {
         Box::pin(C::replayed(v, ctx))
     }
+    fn batch_check<C: Command>(v: Value, ctx: &mut Ctx) -> BoxFuture<'_, Result<batch::Checked, Error>> {
+        Box::pin(async move {
+            let payload: C::Payload = serde_json::from_value(v).map_err(|e| fuer_befehl(aus_serde(e), C::NAME))?;
+            C::batch_check(payload, ctx).await
+        })
+    }
     Entry {
         name: C::NAME,
         description: C::DESCRIPTION,
@@ -903,6 +928,7 @@ pub fn entry<C: Command>() -> Entry {
         columns: C::COLUMNS,
         books_belege: C::BOOKS_BELEGE,
         person_only_reason: C::PERSON_ONLY_REASON,
+        batch: if C::BATCH { Some(batch_check::<C>) } else { None },
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
         validate: validate::<C>,
@@ -995,6 +1021,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<surface::Befehle>(),
         entry::<surface::Werkzeuge>(),
         entry::<surface::BefehlPruefen>(),
+        entry::<batch::CommandBatch>(),
     ]
 }
 
@@ -1072,6 +1099,8 @@ pub struct Ctx {
     /// True in a dry run ([`Executor::dry_run`]): the transaction is rolled back, so a handler that
     /// writes outside it (object storage, a transaction of its own) skips that write.
     pub dry_run: bool,
+    /// The batch this Command is an item of; logged with every entry of the call.
+    batch: Option<Uuid>,
     /// The running Command's [`Command::BOOKS_BELEGE`].
     books_belege: bool,
     events: Vec<(String, Value)>,
@@ -1136,6 +1165,24 @@ impl Ctx {
             m.insert(key, Arc::new(v));
         }
     }
+    /// Checks this call as an item of the batch, and its log entries name it.
+    async fn in_batch(&mut self, entry: &Entry, payload: &Value, b: &batch::Batch) -> Result<(), Error> {
+        let check = entry.batch.ok_or_else(|| batch::excluded(entry.name, entry.name))?;
+        let checked = check(payload.clone(), self).await?;
+        b.check(checked, matches!(self.actor, Actor::Human { .. }))?;
+        self.batch = Some(b.id);
+        Ok(())
+    }
+
+    /// The batch check of a Command this one runs inside itself (`confirmation.accept`).
+    pub async fn batch_check_of(&mut self, name: &str, payload: Value) -> Result<batch::Checked, Error> {
+        let check = self.registry.get(name).and_then(|e| e.batch);
+        match check {
+            Some(check) => check(payload, self).await,
+            None => Err(batch::excluded(name, name)),
+        }
+    }
+
     /// The Begründung the caller gave, if any (it is written to the Command-Log).
     pub fn begruendung(&self) -> Option<&str> {
         self.begruendung.as_deref()
@@ -1243,6 +1290,7 @@ impl Ctx {
                 freigabeklasse: entry.freigabeklasse,
                 begruendung: begruendung.or(self.begruendung.as_deref()),
                 origin: self.origin.as_ref(),
+                batch: self.batch,
             },
             None,
         )
@@ -1310,6 +1358,7 @@ impl Ctx {
                 freigabeklasse: None,
                 begruendung: self.begruendung.as_deref(),
                 origin: self.origin.as_ref(),
+                batch: self.batch,
             },
             None,
         )
@@ -1371,6 +1420,10 @@ pub trait Policy: Send + Sync {
     /// the outer call's, as it is logged; the dry run `command.check` passes the one it was given.
     /// A policy that approves a Command ahead of time for one process of a caller binds the
     /// approval to it.
+    ///
+    /// `command.batch` is asked once for itself, with a null payload and before validation: a
+    /// refusal stops the whole batch, `Ok` approves nothing (each item is asked as its own call),
+    /// and the transaction is rolled back, so consume nothing and do nothing outside it.
     fn decide<'a>(
         &'a self,
         db: &'a mut PgConnection,
@@ -1637,7 +1690,20 @@ impl Executor {
 
     /// Executes a Command: admit, lock the chain, policy, validate, idempotency, limit, handler,
     /// log entry, Events, commit. A refusal or failure is recorded as an attempt instead.
-    pub async fn execute(&self, mut call: Call) -> Result<Value, Error> {
+    pub async fn execute(&self, call: Call) -> Result<Value, Error> {
+        if call.name == batch::NAME {
+            self.lookup(&call, Kind::Command)?;
+            return self.batch(call, false).await;
+        }
+        self.execute_one(call, None).await
+    }
+
+    /// One item of a batch, executed like a Command of its own.
+    pub(crate) async fn execute_item(&self, call: Call, batch: &batch::Batch) -> Result<Value, Error> {
+        self.execute_one(call, Some(batch)).await
+    }
+
+    async fn execute_one(&self, mut call: Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
         if let Some(o) = &call.origin {
             origin_pruefen(o)?;
@@ -1645,7 +1711,7 @@ impl Executor {
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
         let now = truncate(self.clock.now());
-        let mut result = self.try_execute(entry, &call, now).await;
+        let mut result = self.try_execute(entry, &call, now, batch).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
             && e.code == Code::NeedsHuman
             && !matches!(
@@ -1653,15 +1719,18 @@ impl Executor {
                 Actor::Human { .. } | Actor::System { .. } | Actor::Anonymous
             )
         {
-            result = Box::pin(self.execute(Call {
-                actor: Actor::System {
-                    name: "richtlinie".into(),
+            result = Box::pin(self.execute_one(
+                Call {
+                    actor: Actor::System {
+                        name: "richtlinie".into(),
+                    },
+                    name: vormerken.into(),
+                    payload: serde_json::json!({ "actor": call.actor, "payload": call.payload }),
+                    idempotency_key: None,
+                    ..call.clone()
                 },
-                name: vormerken.into(),
-                payload: serde_json::json!({ "actor": call.actor, "payload": call.payload }),
-                idempotency_key: None,
-                ..call.clone()
-            }))
+                None,
+            ))
             .await
             .and_then(|v| {
                 let id = v["bestaetigung_id"].as_str().unwrap_or_default().to_string();
@@ -1692,7 +1761,13 @@ impl Executor {
         result
     }
 
-    async fn try_execute(&self, entry: &Entry, call: &Call, now: DateTime<Utc>) -> Result<Value, Error> {
+    async fn try_execute(
+        &self,
+        entry: &Entry,
+        call: &Call,
+        now: DateTime<Utc>,
+        batch: Option<&batch::Batch>,
+    ) -> Result<Value, Error> {
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
         if let Some(o) = &call.origin {
@@ -1703,15 +1778,28 @@ impl Executor {
             chain::lock(&mut tx, call.target).await?;
         }
         let payload = redact(&call.payload, entry.secret);
-        let first = match pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await? {
-            Geprueft::Frei => None,
-            Geprueft::Fragen => return Err(needs_confirmation(entry, &call.payload)),
-            Geprueft::Wiederholung(first) => Some(first),
-        };
+        let geprueft = pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await?;
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         ctx.books_belege = entry.books_belege;
-        if let Some(first) = first {
+        if let Geprueft::Wiederholung(first) = geprueft {
+            if let (Some(b), Some(key)) = (batch, &call.idempotency_key) {
+                let of: Option<Uuid> = sqlx::query_scalar(
+                    "select batch_id from command_log where command = $1 and idempotency_key = $2 and actor = $3",
+                )
+                .bind(entry.name)
+                .bind(key)
+                .bind(sqlx::types::Json(&call.actor))
+                .fetch_one(ctx.db())
+                .await?;
+                b.replayed(of);
+            }
             return (entry.replayed)(first, &mut ctx).await;
+        }
+        if let Some(b) = batch {
+            ctx.in_batch(entry, &call.payload, b).await?;
+        }
+        if let Geprueft::Fragen = geprueft {
+            return Err(needs_confirmation(entry, &call.payload));
         }
         let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
         let Ctx {
@@ -1736,6 +1824,7 @@ impl Executor {
                     freigabeklasse: entry.freigabeklasse,
                     begruendung: call.begruendung.as_deref(),
                     origin: call.origin.as_ref(),
+                    batch: batch.map(|b| b.id),
                 },
                 call.idempotency_key
                     .as_deref()
@@ -1772,6 +1861,7 @@ impl Executor {
             idempotency_key: call.idempotency_key.clone(),
             origin: call.origin.clone(),
             dry_run,
+            batch: None,
             books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -1789,7 +1879,20 @@ impl Executor {
     /// warnings inside) or its refusal. When the policy asks a person, the answer is
     /// `braucht_menschen` with where to confirm, and no `output`. A read-only Command
     /// (`NUR_LESEND`: its output is its effect, an export) has no dry run.
-    pub async fn dry_run(&self, mut call: Call) -> Result<Value, Error> {
+    pub async fn dry_run(&self, call: Call) -> Result<Value, Error> {
+        if call.name == batch::NAME {
+            self.lookup(&call, Kind::Command)?;
+            return self.batch(call, true).await;
+        }
+        self.dry_run_one(call, None).await
+    }
+
+    /// The dry run of one item of a batch.
+    pub(crate) async fn dry_run_item(&self, call: Call, batch: &batch::Batch) -> Result<Value, Error> {
+        self.dry_run_one(call, Some(batch)).await
+    }
+
+    async fn dry_run_one(&self, mut call: Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
         // Sign-in and registration count failed attempts; a dry run must not bypass that.
         if matches!(call.actor, Actor::Anonymous) || entry.scope == Scope::Installation {
@@ -1840,16 +1943,18 @@ impl Executor {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
             chain::lock(&mut tx, call.target).await?;
-            let first = match pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await? {
-                Geprueft::Frei => None,
-                // Held for a person: the verdict only, never what the handler would return.
-                Geprueft::Fragen => return Err(needs_confirmation(entry, &call.payload)),
-                Geprueft::Wiederholung(first) => Some(first),
-            };
+            let geprueft = pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await?;
             let mut ctx = self.ctx(tx, &call, now, services, true);
             ctx.books_belege = entry.books_belege;
-            if let Some(first) = first {
+            if let Geprueft::Wiederholung(first) = geprueft {
                 return (entry.replayed)(first, &mut ctx).await;
+            }
+            if let Some(b) = batch {
+                ctx.in_batch(entry, &call.payload, b).await?;
+            }
+            // Held for a person: the verdict only, never what the handler would return.
+            if let Geprueft::Fragen = geprueft {
+                return Err(needs_confirmation(entry, &call.payload));
             }
             let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
             let Ctx { tx, warnungen, .. } = ctx;
@@ -1947,6 +2052,7 @@ impl Executor {
             idempotency_key: None,
             origin: None,
             dry_run: false,
+            batch: None,
             books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),

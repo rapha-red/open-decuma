@@ -2633,3 +2633,334 @@ async fn no_day_question_without_vorsteuer_and_a_credit_note_asks_its_kind() {
     );
     i.ende().await;
 }
+
+// ---------- batch (ADR 0056) ----------
+
+/// `seen` of the case's row in the inbox.
+async fn seen_of(i: &I, t: &str, m: &str, b: &Value) -> Value {
+    let l = i.q(t, m, "inbox.list", json!({})).await;
+    let mut r = l["rows"].as_array().unwrap().iter();
+    r.find(|r| r["case_id"] == b["case_id"]).unwrap()["seen"].clone()
+}
+
+fn states(v: &Value) -> Vec<(&str, Option<&str>)> {
+    let r = v["results"].as_array().unwrap().iter();
+    r.map(|x| (x["status"].as_str().unwrap(), x["code"].as_str())).collect()
+}
+
+const DONE: (&str, Option<&str>) = ("done", None);
+const NOT_HERE: (&str, Option<&str>) = ("refused", Some("not_allowed"));
+
+/// Proposals in a batch: each unchanged one books as a Command of its own, named in the history by
+/// the batch, with one warning for all; a changed one, a held one and one booked meanwhile are
+/// listed and stop nothing; a Storno reverses one item; the chain verifies.
+#[tokio::test]
+async fn a_batch_books_unchanged_proposals_and_lists_the_rest() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("batch@example.com").await;
+    let (mut p, mut seen) = (vec![], vec![]);
+    for nr in ["s1", "s2", "s3"] {
+        let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
+        (f["belegdatum"], f["leistungsdatum"]) = (g("2026-04-01"), g("2026-04-01"));
+        f["rechnungsnummer"] = g(nr);
+        let b = gelesen_mit(&i, &t, &m, nr, Some(f), json!({ "outcome": "filled" })).await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        assert_eq!(v["state"], "vorgeschlagen", "{v}");
+        let mut e = v["proposal"]["erfassung"].clone();
+        e["case_id"] = b["case_id"].clone();
+        p.push(e);
+        seen.push(seen_of(&i, &t, &m, &b).await);
+    }
+    // A page that differs from its sum is held: it needs a look.
+    let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
+    (f["belegdatum"], f["leistungsdatum"]) = (g("2026-04-01"), g("2026-04-01"));
+    f["rechnungsnummer"] = g("s4");
+    let held = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "s4",
+        Some(f),
+        json!({ "outcome": "flagged", "flags": [{ "code": "image_part_differs" }] }),
+    )
+    .await;
+    let mut h = p[0].clone();
+    (h["case_id"], h["beleg_id"]) = (held["case_id"].clone(), held["beleg_id"].clone());
+    let mut changed = p[2].clone();
+    changed["paid"] = json!("bank");
+    // An unauthenticated mail: nothing of it is decided in a batch.
+    let mut db = i.admin().await;
+    let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
+    (f["belegdatum"], f["leistungsdatum"]) = (g("2026-04-01"), g("2026-04-01"));
+    f["rechnungsnummer"] = g("s5");
+    let mail = gelesen_mit(&i, &t, &m, "s5", Some(f), json!({ "outcome": "filled" })).await;
+    let vm = i.q(&t, &m, "case.get", json!({ "case_id": mail["case_id"] })).await;
+    let mut e = vm["proposal"]["erfassung"].clone();
+    e["case_id"] = mail["case_id"].clone();
+    let smail = seen_of(&i, &t, &m, &mail).await;
+    let mailed = sqlx::query(
+        "insert into email_nachricht (mandant_id, id, message_id, von, empfangen_am, ergebnis, einlieferung_id, absender_geprueft)
+         select mandant_id, gen_random_uuid(), 'm-1', 'x@example.com', now(), 'angenommen', einlieferung_id, false from beleg where id = $1",
+    )
+    .bind(mail["beleg_id"].as_str().unwrap().parse::<decuma_core::Uuid>().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(mailed.rows_affected(), 1);
+    let item = |p: &Value, s: &Value| json!({ "payload": p, "seen": s });
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "command.batch",
+            json!({ "command": "buchung.record", "items": [item(&p[0], &seen[0]), item(&changed, &seen[2]), item(&h, &seen[0]),
+                item(&p[0], &seen[0]), item(&p[1], &seen[1]), item(&e, &smail), item(&p[2], &seen[1]), { "payload": p[2] }] }),
+        )
+        .await;
+    const CHANGED: (&str, Option<&str>) = ("refused", Some("conflict"));
+    const UNSEEN: (&str, Option<&str>) = ("refused", Some("validation"));
+    assert_eq!(
+        states(&v),
+        [DONE, NOT_HERE, NOT_HERE, NOT_HERE, DONE, NOT_HERE, CHANGED, UNSEEN],
+        "{v}"
+    );
+    // Corrected after the list was read: another thing than the person saw.
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": p[2]["beleg_id"], "belegdaten": p[2]["belegdaten"] }),
+    )
+    .await;
+    let n = seen_of(&i, &t, &m, &json!({ "case_id": p[2]["case_id"] })).await;
+    assert_ne!(n, seen[2], "a new record of the Belegdaten is another thing seen");
+    assert_eq!((&v["done"], &v["not_done"]), (&json!(2), &json!(6)), "{v}");
+    for w in v["shared_warnings"].as_array().unwrap() {
+        assert_eq!(w["positions"], json!([0, 4]), "once for the items it holds for: {v}");
+    }
+    let log = i
+        .q(
+            &t,
+            &m,
+            "history.list",
+            json!({ "filter": { "batch_id": [v["batch_id"]] } }),
+        )
+        .await;
+    assert_eq!(log["total"], 2, "an entry per item: {log}");
+    assert!(
+        log["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["command"] == "buchung.record" && r["actor"]["kind"] == "human"),
+        "{log}"
+    );
+    let buchung = v["results"][0]["result"]["buchung_id"].clone();
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": buchung })).await;
+    let c = i.q(&t, &m, "history.check", json!({})).await;
+    assert!(c["fault"].is_null(), "{c}");
+    i.ende().await;
+}
+
+/// The same question of one issuer gets one answer; another issuer, the recipient of an invoice, a
+/// question that needs a look at its Beleg and a second need on the case are refused; the groups
+/// list exactly what the batch takes.
+#[tokio::test]
+async fn one_answer_for_questions_of_one_kind_and_the_same_facts() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("gruppe@example.com").await;
+    let category = json!({ "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie",
+        "options": [{ "key": "buerobedarf", "text_de": "Büro", "text_en": "Office" }, { "key": "telefon_internet", "text_de": "Telefon", "text_en": "Phone" }] });
+    let mut held = category.clone();
+    held["flags"] = json!([{ "code": "image_part_differs" }]);
+    let mut q = vec![];
+    for (nr, issuer, outcome) in [
+        ("g1", "Papier Muster KG", category.clone()),
+        ("g2", "Papier Muster KG", category.clone()),
+        ("g3", "Druck Beispiel AG", category.clone()),
+        (
+            "g4",
+            "Papier Muster KG",
+            json!({ "outcome": "question", "kind": "document_kind",
+            "options": [{ "key": "rechnung", "text_de": "Rechnung", "text_en": "Invoice" }, { "key": "vertrag", "text_de": "Vertrag", "text_en": "Contract" }] }),
+        ),
+        (
+            "g5",
+            "Papier Muster KG",
+            json!({ "outcome": "question", "kind": "missing_supply_date" }),
+        ),
+        ("g6", "Papier Muster KG", held),
+        // The recipient of an invoice is decided one by one.
+        (
+            "g7",
+            "Papier Muster KG",
+            json!({ "outcome": "question", "kind": "other_recipient" }),
+        ),
+    ] {
+        let mut f = rechnung(issuer, None, "19.00");
+        f["rechnungsnummer"] = g(nr);
+        if nr == "g5" {
+            f.as_object_mut().unwrap().remove("leistungsdatum");
+        }
+        if nr == "g7" {
+            f["empfaenger"] = g("Erika Beispiel");
+        }
+        let b = gelesen_mit(&i, &t, &m, nr, Some(f), outcome).await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let f = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["state"] == "offen");
+        q.push(f.unwrap_or_else(|| panic!("{nr}: {v}"))["question_id"].clone());
+    }
+    let gr = i.q(&t, &m, "question.groups", json!({})).await;
+    assert_eq!(gr["groups"].as_array().unwrap().len(), 1, "{gr}");
+    let one = &gr["groups"][0];
+    assert_eq!(
+        (&one["issuer"], &one["count"], &one["total"]),
+        (&json!("Papier Muster KG"), &json!(2), &json!("238.00")),
+        "{gr}"
+    );
+    let seen = |x: &Value| {
+        let mut items = one["items"].as_array().unwrap().iter();
+        items
+            .find(|y| y["question_id"] == *x)
+            .map_or(json!("0"), |y| y["seen"].clone())
+    };
+    let a = |x: &Value, answer: &str, s: Value| json!({ "seen": s, "payload": { "question_id": x, "answer": answer } });
+    let mut items = vec![a(&q[0], "buerobedarf", seen(&q[0]))];
+    // Another answer, and another thing seen, in the same batch.
+    items.push(a(&q[1], "telefon_internet", seen(&q[1])));
+    items.push(a(&q[1], "buerobedarf", seen(&q[0])));
+    items.extend(q[1..].iter().map(|x| a(x, "buerobedarf", seen(x))));
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "command.batch",
+            json!({ "command": "question.answer", "items": items }),
+        )
+        .await;
+    let s = states(&v);
+    assert_eq!(s[..4], [DONE, NOT_HERE, ("refused", Some("conflict")), DONE], "{v}");
+    assert!(s[4..].iter().all(|x| x.0 == "refused"), "{v}");
+    let n: i64 = sqlx::query_scalar("select count(*) from buchung")
+        .fetch_one(&mut i.admin().await)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "an answer books nothing");
+    i.ende().await;
+}
+
+/// The closed list: exactly these Commands opt in; filings, payments, sending, the approval policy
+/// and administration are refused as a whole, also a batch in a batch; the limits hold.
+#[tokio::test]
+async fn a_batch_holds_only_what_its_closed_list_names() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("grenzen@example.com").await;
+    let marked: Vec<&str> = i
+        .app
+        .exec
+        .registry
+        .iter()
+        .filter(|e| e.batch.is_some())
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(
+        marked,
+        [
+            "bank_transaction.assign",
+            "buchung.record",
+            "confirmation.accept",
+            "confirmation.reject",
+            "question.answer"
+        ]
+    );
+    for c in i.app.exec.registry.iter().filter(|e| e.batch.is_some()) {
+        assert!(
+            !c.human_inhaber_only && !c.zweiter_faktor && !c.nur_inhaber,
+            "{}",
+            c.name
+        );
+        assert!(
+            matches!(
+                c.freigabeklasse,
+                None | Some(decuma_commands::Freigabeklasse::LedgerWrite)
+            ),
+            "{}",
+            c.name
+        );
+    }
+    for name in [
+        "filing.release",
+        "approval_policy.set_cell",
+        "invoice.send",
+        "buchung.post",
+        "rule.activate",
+        "command.batch",
+    ] {
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "command.batch",
+                json!({ "command": name, "items": [{ "payload": {} }] }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
+    }
+    // Its items have no verdict together, and a key is valid and used once before anything runs.
+    let c = i
+        .q(
+            &t,
+            &m,
+            "command.check",
+            json!({ "command": "command.batch", "payload": { "command": "question.answer", "items": [] } }),
+        )
+        .await;
+    assert_eq!(
+        (&c["result"], &c["code"]),
+        (&json!("abgelehnt"), &json!("validation")),
+        "{c}"
+    );
+    for k in [
+        json!(["a", "a"]),
+        json!(["", "b"]),
+        json!(["ä", "b"]),
+        json!(["x".repeat(256), "b"]),
+    ] {
+        let items: Vec<Value> = k
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| json!({ "payload": {}, "idempotency_key": k }))
+            .collect();
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "command.batch",
+                json!({ "command": "question.answer", "items": items }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{k}: {r}");
+    }
+    let many: Vec<Value> = (0..101).map(|_| json!({ "payload": {} })).collect();
+    for items in [
+        json!([]),
+        json!(many),
+        json!([{ "payload": { "answer": "x".repeat(270_000) } }]),
+    ] {
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "command.batch",
+                json!({ "command": "question.answer", "items": items }),
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    }
+    i.ende().await;
+}

@@ -1336,6 +1336,44 @@ class Basiszins(TypedDict):
     valid_from: str
 
 
+class BatchItem(TypedDict):
+    idempotency_key: NotRequired[str | None]
+    payload: Any
+    rationale: NotRequired[str | None]
+    seen: NotRequired[str | None]
+
+
+class BatchOutput(TypedDict):
+    batch_id: str
+    done: int
+    not_done: int
+    results: list[BatchResult]
+    shared_warnings: list[BatchWarning]
+
+
+class BatchPayload(TypedDict):
+    command: str
+    items: list[BatchItem]
+
+
+class BatchResult(TypedDict):
+    batch_id: NotRequired[str | None]
+    code: NotRequired[str | None]
+    detail: NotRequired[str | None]
+    next_command: NotRequired[str | None]
+    next_step: NotRequired[str | None]
+    position: int
+    replayed: NotRequired[bool]
+    result: NotRequired[Any]
+    status: BatchStatus
+
+
+class BatchWarning(TypedDict):
+    code: str
+    positions: list[int]
+    text: str
+
+
 class Beantwortet(TypedDict):
     buchung_id: NotRequired[str | None]
     case_id: str
@@ -7008,6 +7046,30 @@ class Quelle(TypedDict):
     url: str
 
 
+class QuestionGroup(TypedDict):
+    answers: list[EingangSchritt]
+    count: int
+    issuer: str
+    items: list[QuestionGroupItem]
+    kind: str
+    question: str
+    total: Decimal | str
+    without_total: int
+
+
+class QuestionGroupItem(TypedDict):
+    amount: NotRequired[Decimal | str | None]
+    case_id: str
+    currency: NotRequired[str | None]
+    line: str
+    question_id: str
+    seen: str
+
+
+class QuestionGroups(TypedDict):
+    groups: list[QuestionGroup]
+
+
 class QuestionOption(TypedDict):
     "One answer of a reading question: the key is a value of the field, the texts are what the\nBeleg shows (an amount, a date, a name)."
     key: str
@@ -8852,6 +8914,7 @@ class VerlaufDetail(TypedDict):
     actor: ActorInfo
     actor_art: str
     actor_id: NotRequired[str | None]
+    batch_id: NotRequired[str | None]
     change: NotRequired[list[Aenderung] | None]
     command: str
     objekt: NotRequired[VerlaufObjekt | None]
@@ -8886,6 +8949,7 @@ class Verlaufseintrag(TypedDict):
     actor: ActorInfo
     actor_art: str
     actor_id: NotRequired[str | None]
+    batch_id: NotRequired[str | None]
     command: str
     objekt: NotRequired[VerlaufObjekt | None]
     objekt_art: NotRequired[str | None]
@@ -9024,6 +9088,7 @@ class Vorgangszeile(TypedDict):
     quelle: NotRequired[str | None]
     question: NotRequired[OpenQuestion | None]
     question_open: bool
+    seen: NotRequired[str | None]
     state: str
     zeile: str
 
@@ -9809,6 +9874,7 @@ Antwort = Literal["beleg_folgt", "kein_beleg", "privat", "refund_of_payment"]
 Art = Literal["natuerliche_person", "kapitalgesellschaft"]
 AttentionKind = Literal["release", "filing", "frist", "year_end", "question", "beleg", "bank_transaction", "notice"]
 AusfallGrund = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
+BatchStatus = Literal["done", "refused", "needs_human", "not_run"]
 Bedingung = BedingungAll | BedingungEines | BedingungNicht | BedingungFeld
 BefehlPruefenErgebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
 Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug", "kassenfuehrung"]
@@ -10100,6 +10166,8 @@ CheckExportPayload = PruefungPayload
 CheckExportOutput = PruefungDateien
 ClosingSetInputPayload = AbschlussAngabePayload
 ClosingSetInputOutput = AbschlussErfasst
+CommandBatchPayload = BatchPayload
+CommandBatchOutput = BatchOutput
 ConfirmationAcceptPayload = BestaetigungPayload
 ConfirmationAcceptOutput = RegelEntschieden
 ConfirmationRejectPayload = BestaetigungPayload
@@ -10900,6 +10968,8 @@ PruefvermerkListPayload = PruefvermerkMeldungPayload
 PruefvermerkListOutput = list[Pruefvermerk]
 PushKeyPayload = Leer
 PushKeyOutput = PushSchluessel
+QuestionGroupsPayload = Leer
+QuestionGroupsOutput = QuestionGroups
 QuoteGetPayload = AngebotId
 QuoteGetOutput = Angebot
 QuoteListPayload = Listenabfrage
@@ -11353,6 +11423,10 @@ class Methods:
     def closing_set_input(self, payload: AbschlussAngabePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbschlussErfasst:
         "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent."
         return self.command("closing.set_input", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def command_batch(self, payload: BatchPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> BatchOutput:
+        "Run one Command for up to 100 items (question.answer of one kind with one answer, buchung.record of proposals unchanged, bank_transaction.assign to the only match, confirmation.accept and .reject). Each item runs on its own, with its own rationale, policy decision and log entry; what is refused is listed per item and the others run. dry_run checks the items without executing them."
+        return self.command("command.batch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def confirmation_accept(self, payload: BestaetigungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> RegelEntschieden:
         "Confirm a Command of a Regel: it runs now with you as the one who confirmed and the Regel as origin."
@@ -12965,6 +13039,10 @@ class Methods:
     def push_key(self, payload: Leer | None = None) -> PushSchluessel:
         "The VAPID public key the browser subscribes with."
         return self.query("push.key", payload)
+
+    def question_groups(self, payload: Leer | None = None) -> QuestionGroups:
+        "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group."
+        return self.query("question.groups", payload)
 
     def quote_get(self, payload: AngebotId) -> Angebot:
         "One Angebot with its state and the Rechnung made from it."

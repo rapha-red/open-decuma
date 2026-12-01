@@ -69,7 +69,7 @@
     actions?: Snippet<[T]>
     cell?: Snippet<[T, Col<T>]>
     reload?: number
-    onpage?: (p: Page<T>) => void
+    onpage?: (p: Page<T>, params: ListParams) => void
     /** Filters the screen sets itself (a tab), on top of those in the URL. */
     fest?: Record<string, string | string[]>
     /** Further entries of the export menu (label, action). */
@@ -122,7 +122,7 @@
     void reload
     const n = ++lauf
     laden<T>(liste, p).then(
-      (r) => n === lauf && ((page = r), (error = null), onpage?.(r)),
+      (r) => n === lauf && ((page = r), (error = null), onpage?.(r, p)),
       (e) => n === lauf && (error = e),
     )
   })

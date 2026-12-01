@@ -258,6 +258,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Einspruch gegen den Einkommensteuerbescheid vorbereitet",
     ),
     ("confirmation.reject", "Confirmation declined", "Bestätigung abgelehnt"),
+    (
+        "command.batch",
+        "Several carried out at once",
+        "Mehreres gesammelt ausgeführt",
+    ),
     ("confirmation.accept", "Confirmation given", "Bestätigt"),
     (
         "confirmation.stage",

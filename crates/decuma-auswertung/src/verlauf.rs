@@ -57,6 +57,9 @@ pub struct Verlaufseintrag {
     /// For the filters: the kind and id of the origin.
     pub origin_kind: Option<String>,
     pub origin_id: Option<String>,
+    /// The batch the entry was an item of (`command.batch`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch_id: Option<String>,
 }
 
 /// Keys that name an object, in the order the first one becomes the entry's object.
@@ -114,11 +117,12 @@ type Row = (
     Value,
     Option<String>,
     Option<sqlx::types::Json<Origin>>,
+    Option<Uuid>,
 );
 
 async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintrag, Value, Value)>, Error> {
     let rows: Vec<Row> = sqlx::query_as(
-        "select seq, at, actor, command, payload, result, begruendung, origin from command_log
+        "select seq, at, actor, command, payload, result, begruendung, origin, batch_id from command_log
          where ($1::bigint is null or seq = $1) order by seq desc",
     )
     .bind(seq)
@@ -147,7 +151,7 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
     // Nor the lines of a bank delivery that pay an employee and became no Bankumsatz.
     let ibans = decuma_mandant::richtlinie::lohn_ibans_verborgen(ctx).await?;
     let mut out = vec![];
-    for (seq, at, actor, command, payload, result, begruendung, origin) in rows {
+    for (seq, at, actor, command, payload, result, begruendung, origin, batch) in rows {
         let origin = origin.map(|o| o.0);
         if !decuma_mandant::richtlinie::ist_lohn(&command)
             && (decuma_mandant::richtlinie::nennt(&payload, &verborgen)
@@ -243,6 +247,7 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
                 origin_kind: origin.as_ref().map(|o| o.kind.clone()),
                 origin_id: origin.as_ref().map(|o| o.id.clone()),
                 origin,
+                batch_id: batch.map(|b| b.to_string()),
             },
             payload,
             result,
@@ -261,6 +266,7 @@ const VERLAUF: Spalten = Spalten {
         "objekt_id",
         "origin_kind",
         "origin_id",
+        "batch_id",
     ],
     sortierbar: &["time", "seq"],
     csv: Some(&[

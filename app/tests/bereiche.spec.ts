@@ -105,11 +105,11 @@ test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; di
   await expect.poll(zustaende, { timeout: 20_000 }).toEqual(['vorgeschlagen', 'vorgeschlagen'])
   await page.goto('/#/eingang')
   await expect(page.getByRole('table').getByText(k.satz).first()).toBeVisible()
-  await page.getByLabel('Alle Vorschläge dieser Seite auswählen').check()
-  await expect(page.getByText('2 ausgewählt')).toBeVisible()
+  await page.getByLabel('Alle 2 Vorschläge der Liste auswählen').check()
+  await expect(page.getByText('2 werden gebucht wie vorgeschlagen, zusammen 178,50')).toBeVisible()
   await a11y(page)
   await page.getByRole('button', { name: 'Wie vorgeschlagen buchen' }).click()
-  await expect(page.locator('.toast')).toContainText('2 gebucht.')
+  await expect(page.getByText('2 von 2 erledigt.')).toBeVisible()
 })
 
 test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter nach Art, Schalter der Abschlussbuchungen, Stand und Betrag im Kopf, was dem Jahresabschluss fehlt', async ({ page }) => {

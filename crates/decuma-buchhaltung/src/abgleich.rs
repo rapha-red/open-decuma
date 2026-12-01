@@ -2132,8 +2132,19 @@ impl Command for Zuordnen {
     const DESCRIPTION: &'static str = "Match a payment of the bank statement (Zahlung, Bankumsatz) to the invoice it pays, or link it otherwise: Offene Posten (posts the payment Buchung), a payment recorded before (no second Buchung), a transfer between own Bankkonten, or a Beleg not booked yet (captured with the Bankkonto as the way).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
+    const BATCH: bool = true;
     type Payload = ZuordnenPayload;
     type Output = Zugeordnet;
+    /// The unambiguous candidate only, whatever it was when the list was shown.
+    async fn batch_check(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<decuma_commands::batch::Checked, Error> {
+        if bank_match(ctx, p).await?.proposal_matches {
+            return Ok(Default::default());
+        }
+        Err(decuma_commands::batch::excluded(
+            "this is not the only match of the bank transaction",
+            "das ist nicht die eindeutige Zuordnung des Bankumsatzes.",
+        ))
+    }
     async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
         zuordnen(ctx, p).await
     }

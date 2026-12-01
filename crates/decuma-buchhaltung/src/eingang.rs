@@ -2149,6 +2149,10 @@ pub struct Vorgangszeile {
     /// How it came in: upload (the app), email, bank (a Bankumsatz or a bank file), api (API or
     /// webhook), created (made in Decuma itself, such as an issued Rechnung).
     pub quelle: Option<String>,
+    /// Of a proposal: the fingerprint of it and of the Belegdaten it rests on, for `seen` of an item
+    /// of command.batch with buchung.record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
 }
 
 const EINGANG: Spalten = Spalten {
@@ -2183,6 +2187,7 @@ type VorgangRow = (
     Option<String>,
     Option<String>,
     Option<Betrag>,
+    Option<Value>,
     Option<Value>,
 );
 
@@ -2252,9 +2257,10 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
       else sum(z.betrag) filter (where z.seite = 'soll') end
     from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
       and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1)),
-           {}
+           {}, {}
          from vorgang v order by v.erstellt_am desc, v.id",
-        open_question_sql("v.id")
+        open_question_sql("v.id"),
+        crate::batch::SEEN
     )))
     .fetch_all(ctx.db())
     .await?;
@@ -2278,6 +2284,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                 vorgeschlagen,
                 gebucht_brutto,
                 frage,
+                shown,
             )| {
                 let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
                 let tag = zone.tag(eingang.unwrap_or(erstellt_am));
@@ -2321,6 +2328,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                         .map(|k| k.wert.clone())
                         .or(vorgeschlagen),
                     quelle,
+                    seen: shown.as_ref().map(decuma_commands::batch::seen),
                 }
             },
         )
@@ -2679,6 +2687,14 @@ pub struct AntwortVorschlag {
     pub grund: String,
 }
 
+/// The text of an answer as its question stores it, else the general one.
+pub(crate) fn answer_text(code: &str, bezug: &Value, s: Sprache) -> String {
+    bezug[s.pick("antwort_texte_en", "antwort_texte_de")][code]
+        .as_str()
+        .or(bezug["antwort_texte"][code].as_str())
+        .map_or_else(|| antwort_text(code, s), String::from)
+}
+
 fn antwort_text(code: &str, s: Sprache) -> String {
     match code {
         "derselbe" => s.pick("Yes, the same Beleg", "Ja, derselbe Beleg"),
@@ -2946,14 +2962,7 @@ impl Command for VorgangLesen {
                         .filter_map(|a| a.as_str())
                         .map(|c| Schritt {
                             code: c.into(),
-                            text: bezug
-                                .as_ref()
-                                .and_then(|b| {
-                                    b[s.pick("antwort_texte_en", "antwort_texte_de")][c]
-                                        .as_str()
-                                        .or(b["antwort_texte"][c].as_str())
-                                })
-                                .map_or_else(|| antwort_text(c, s), String::from),
+                            text: answer_text(c, bezug.as_ref().unwrap_or(&Value::Null), s),
                         })
                         .collect(),
                     zustand,
@@ -3693,8 +3702,12 @@ impl Command for RueckfrageBeantworten {
     const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
+    const BATCH: bool = true;
     type Payload = AntwortPayload;
     type Output = Beantwortet;
+    async fn batch_check(p: AntwortPayload, ctx: &mut Ctx) -> Result<decuma_commands::batch::Checked, Error> {
+        crate::batch::answer(p, ctx).await
+    }
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
         if art == "kurs_fehlt" {
