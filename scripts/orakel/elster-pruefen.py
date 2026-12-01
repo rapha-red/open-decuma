@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""elster-pruefen.py: checks ELSTER data sets (ERiC documentation package 45.1.5.0) in two stages:
+"""elster-pruefen.py: checks ELSTER data sets (documentation package of the pinned ERiC release, eric-pruefen.py) in three stages:
 
   UStVA (ElsterAnmeldung, 2025 to 2027; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md):
     1. the official XSD elster11_UStVA_<Jahr>_extern.xsd, envelope and Nutzdaten;
@@ -20,7 +20,7 @@
      `stage 2/3 differ <file>: ...` (for ZMDO and the E-Bilanz only what stage 2 alone reports).
 
 Usage (python -I with lxml, the interpreter of DECUMA_ORAKEL_PYTHON; scripts/orakel/elster-pruefen.sh):
-  elster-pruefen.py --setup [<ERiC-45.1.5.0-Dokumentation.zip>]   fetch (or take) the archive, check its
+  elster-pruefen.py --setup [<ERiC-<release>-Dokumentation.zip>]   fetch (or take) the archive, check its
         pinned SHA-256, extract the files below into ${XDG_CACHE_HOME:-~/.cache}/decuma-orakel, drop it
   elster-pruefen.py <file.xml> [...]       `OK <file>`, `ABGELEHNT <file>: schema` (reason on the next
         line) or `ABGELEHNT <file>: <codes>`, `HINWEIS <file>: <codes>`
@@ -41,14 +41,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-ARCHIV_URL = "https://download.elster.de/download/eric/eric_45/ERiC-45.1.5.0-Dokumentation.zip"
-ARCHIV_SHA256 = "9b43f426d006e1b892bbc9cd15d789c18dc3017f7f0d4d5c0399dfbf48b30b64"
-PREFIX = "ERiC-45.1.5.0/Dokumentation/"
 # SHA-256 over the extracted files (sorted "path sha256" lines), checked on every run.
-BAUM_SHA256 = "3e63e9c018eca919a8beba28c799e60e9d758da2005abb44519e45e25e4be137"
-CACHE = os.path.join(
-    os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "decuma-orakel", "elster-45.1.5.0"
-)
+BAUM_SHA256 = "2210553a0044664c29da9dec7e6b1b3c99b3a7b25ee6c6c24999bc0a4d44ec51"
 USTVA_JAHRE = ("2025", "2026", "2027")
 NS = "{http://www.elster.de/elsterxml/schema/v11}"
 GEBRAUCHT = re.compile(
@@ -69,37 +63,7 @@ R = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(R)
 
 
-def baum_hash():
-    zeilen = []
-    for wurzel, _, dateien in os.walk(CACHE):
-        for d in dateien:
-            p = os.path.join(wurzel, d)
-            with open(p, "rb") as f:
-                zeilen.append(f"{os.path.relpath(p, CACHE)} {hashlib.sha256(f.read()).hexdigest()}")
-    return hashlib.sha256("\n".join(sorted(zeilen)).encode()).hexdigest()
-
-
-def setup(archiv=None):
-    if archiv:
-        with open(archiv, "rb") as f:
-            daten = f.read()
-    else:
-        with urllib.request.urlopen(ARCHIV_URL, timeout=600) as r:
-            daten = r.read()
-    if hashlib.sha256(daten).hexdigest() != ARCHIV_SHA256:
-        raise RuntimeError("checksum of the archive differs from the pinned one")
-    shutil.rmtree(CACHE, ignore_errors=True)
-    with zipfile.ZipFile(io.BytesIO(daten)) as z:
-        for n in z.namelist():
-            if n.endswith("/") or not GEBRAUCHT.fullmatch(n.removeprefix(PREFIX)):
-                continue
-            ziel = os.path.join(CACHE, n[len(PREFIX):])
-            os.makedirs(os.path.dirname(ziel), exist_ok=True)
-            with open(ziel, "wb") as f:
-                f.write(z.read(n))
-    h = baum_hash()
-    if h != BAUM_SHA256:
-        raise RuntimeError(f"extracted files hash {h}, pinned {BAUM_SHA256}")
+CACHE = os.path.join(os.path.dirname(R.CACHE), f"elster-{R.P.RELEASE}")
 
 
 def c(*teile):
@@ -186,7 +150,7 @@ class Pruefer:
     def __init__(self):
         if not os.path.isdir(CACHE):
             raise RuntimeError(f"cache {CACHE} missing: run scripts/orakel/elster-pruefen.sh --setup")
-        if baum_hash() != BAUM_SHA256:
+        if R.P.tree_hash(CACHE) != BAUM_SHA256:
             raise RuntimeError(f"files in {CACHE} differ from the pinned ones: run --setup again")
         from lxml import etree
 
@@ -314,7 +278,7 @@ def fixtures(datei, p):
 def main(argv):
     try:
         if argv[:1] == ["--setup"]:
-            setup(argv[1] if len(argv) > 1 else None)
+            R.setup(CACHE, GEBRAUCHT.fullmatch, BAUM_SHA256, *argv[1:2])
             print(f"setup: {CACHE}")
             return 0
         p = Pruefer()
