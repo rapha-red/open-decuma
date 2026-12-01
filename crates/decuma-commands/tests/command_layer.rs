@@ -262,6 +262,25 @@ impl Command for BeispielViele {
     }
 }
 
+/// Asks two questions at once; refused after the answers while `scheitern`.
+struct BeispielZwei;
+impl Command for BeispielZwei {
+    const NAME: &'static str = "beispiel.zwei";
+    const DESCRIPTION: &'static str = "Sample Command that asks two questions.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = Buchen;
+    type Output = usize;
+    async fn handle(p: Buchen, ctx: &mut Ctx) -> Result<usize, Error> {
+        for a in ctx.ask_all((0..2).map(|n| fragt(p.text.clone(), n)).collect()).await? {
+            a.map_err(|e| internal(e.to_string()))?;
+        }
+        if p.scheitern {
+            return Err(Error::new(Code::Conflict, "handler failed on purpose"));
+        }
+        Ok(ctx.take_metering().len())
+    }
+}
+
 /// Reads a file that takes long and asks in the same wait.
 struct BeispielDatei;
 impl Command for BeispielDatei {
@@ -467,6 +486,7 @@ async fn setup(policy: Arc<dyn Policy>) -> H {
         entry::<BeispielFragen>(),
         entry::<BeispielViele>(),
         entry::<BeispielDatei>(),
+        entry::<BeispielZwei>(),
     ]);
     let exec = Executor {
         registry: Arc::new(Registry::new(entries, &[], &[])),
@@ -950,6 +970,66 @@ async fn thirty_questions_are_answered_in_a_few_runs() {
     assert_eq!(r, json!([all, 30]));
     let calls = PORT_CALLS.lock().unwrap().clone();
     assert_eq!((calls["many"], calls["runs"]), (30, 30usize.div_ceil(ask::CHUNK) + 1));
+    h.db.drop().await.unwrap();
+}
+
+/// A kept answer gone in the last moment is asked for again; what the run before it took is not
+/// metered a second time.
+#[tokio::test]
+async fn a_run_that_asks_again_meters_each_answer_once() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    let zwei = |scheitern: bool| {
+        let p = json!({ "amount": "1.00", "text": "zwei", "scheitern": scheitern });
+        call(human(), Target::Mandant(A), "beispiel.zwei", p)
+    };
+    h.exec.execute(zwei(true)).await.unwrap_err();
+    let mut gate = PgConnection::connect_with(&h.db.admin).await.unwrap();
+    let lock = "select pg_advisory_lock(hashtextextended($1, 0))";
+    let release = "select pg_advisory_unlock(hashtextextended($1, 0))";
+    let (claim, chain) = (format!("port_answer:{}", A.0), format!("mandant:{}", A.0));
+    sqlx::query(lock).bind(&claim).execute(&mut gate).await.unwrap();
+    let e = h.exec.clone();
+    let c = zwei(false);
+    let t = tokio::spawn(async move { e.execute(c).await });
+    // It looks for the kept answers, then waits with them for its second run.
+    wartend(&mut h, &claim, 1).await;
+    sqlx::query(lock).bind(&chain).execute(&mut gate).await.unwrap();
+    sqlx::query(release).bind(&claim).execute(&mut gate).await.unwrap();
+    wartend(&mut h, &chain, 1).await;
+    let gone = "update port_answer set used_at = now() where question->'about'->>1 = '1'";
+    assert_eq!(sqlx::query(gone).execute(&mut gate).await.unwrap().rows_affected(), 1);
+    sqlx::query(release).bind(&chain).execute(&mut gate).await.unwrap();
+    assert_eq!(t.await.unwrap().unwrap(), json!(2));
+    assert_eq!(PORT_CALLS.lock().unwrap()["zwei"], 3);
+    h.db.drop().await.unwrap();
+}
+
+/// An answer nobody used within the hour is asked for again.
+#[tokio::test]
+async fn an_answer_that_is_too_old_is_not_used() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    for (text, minutes, calls) in [("fresh", 59, 1), ("stale", 61, 2)] {
+        h.exec.execute(fragen(text, true)).await.unwrap_err();
+        h.clock.set(h.clock.now() + chrono::Duration::minutes(minutes));
+        h.exec.execute(fragen(text, false)).await.unwrap();
+        assert_eq!(PORT_CALLS.lock().unwrap()[text], calls, "{text}");
+    }
+    h.db.drop().await.unwrap();
+}
+
+/// The time of the Command is over before anybody was asked: refused, to come again; that is no
+/// failure of the port.
+#[tokio::test]
+async fn out_of_time_before_the_question_is_a_refusal() {
+    let h = setup(Arc::new(HumansOnly)).await;
+    let mut limit = ask::Limit::new(1);
+    limit.budget = std::time::Duration::ZERO;
+    let mut exec = h.exec.clone();
+    exec.services = Arc::new((*exec.services).clone().with(limit));
+    let p = json!({ "amount": "1.00", "text": "late" });
+    let c = call(human(), Target::Mandant(A), "beispiel.zwei", p);
+    let e = exec.execute(c).await.unwrap_err();
+    assert!(ask::busy(&e), "{e:?}");
     h.db.drop().await.unwrap();
 }
 

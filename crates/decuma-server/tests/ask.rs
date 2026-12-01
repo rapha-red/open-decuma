@@ -402,7 +402,8 @@ async fn use_and_drop_lock_the_answer_before_what_it_cost() {
             tokio::task::yield_now().await;
         }
     };
-    // The use first: it is in time, the drop comes when the answer is too old.
+    // The use first: it is in time, the drop comes when the answer is too old; it passes over a row
+    // somebody holds.
     let (e, call) = (
         i.exec.clone(),
         i.call("beleg.deliver", json!({ "pages": [i.hash] }), None),
@@ -410,16 +411,14 @@ async fn use_and_drop_lock_the_answer_before_what_it_cost() {
     let used = tokio::spawn(async move { e.execute(call).await });
     waiting(1).await;
     i.o.clock.set("2026-04-02T10:30:00Z".parse().unwrap());
-    let (e, target) = (i.exec.clone(), i.target);
-    let dropped = tokio::spawn(async move { e.drop_unused(target).await });
-    waiting(2).await;
-    sqlx::query("select 1 from port_usage for update nowait")
-        .execute(&mut *tx)
+    assert_eq!(i.exec.drop_unused(i.target).await.unwrap(), 0);
+    let kept: Vec<i32> = sqlx::query_scalar("select 1 from port_usage for update nowait")
+        .fetch_all(&mut *tx)
         .await
-        .expect("neither holds what it cost while it waits for the answer");
+        .expect("neither holds what it cost while the answer is held");
+    assert_eq!(kept.len(), 1);
     tx.rollback().await.unwrap();
     used.await.unwrap().unwrap();
-    assert_eq!(dropped.await.unwrap().unwrap(), 0);
     assert_eq!(i.counts(), (1, 0));
     i.ende().await;
 }
@@ -428,12 +427,19 @@ async fn use_and_drop_lock_the_answer_before_what_it_cost() {
 /// while he waits for his turn: his document is not sent at all.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_access_that_ends_during_the_question_records_and_sends_nothing() {
+    for limit in [Limit::new(1), Limit::new(4).total(1)] {
+        access_ends(limit).await;
+    }
+}
+
+async fn access_ends(limit: Limit) {
     let i = start().await;
-    let exec = i.with_limit(Limit::new(1));
+    let exec = i.with_limit(limit);
     let gate = i.gate(1);
     let a = spawn(&exec, i.call("beleg.deliver", json!({ "pages": [i.hash] }), None));
     i.asked(1).await;
-    // Held at its look for an answer, which comes after its first run; then it waits for the turn.
+    // Held at its look for an answer, which comes after its first run; then it waits for the turn (or
+    // has it and waits for a place).
     let mut c = i.admin().await;
     let before: i64 = sqlx::query_scalar("select count(*) from beleg")
         .fetch_one(&mut c)
@@ -464,6 +470,59 @@ async fn an_access_that_ends_during_the_question_records_and_sends_nothing() {
         .await
         .unwrap();
     assert_eq!((i.counts().0, after), (1, before));
+    i.ende().await;
+}
+
+/// The places are of all Mandanten and kinds: without one a decision is refused to come again and
+/// nobody is asked; one is free once the port has answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_place_a_decision_comes_again() {
+    let mut i = start().await;
+    i.exec.services = Arc::new((*i.exec.services).clone().with(Limit::new(4).total(1)));
+    let gate = i.gate(1);
+    let a = spawn(&i.exec, i.call("beleg.deliver", json!({ "pages": [i.hash] }), None));
+    i.asked(1).await;
+    let e = i.decide().await.unwrap_err();
+    assert!(decuma_commands::ask::busy(&e), "{e:?}");
+    assert_eq!(i.counts().0, 1);
+    gate.add_permits(1);
+    a.await.unwrap().unwrap();
+    i.decide().await.unwrap();
+    assert_eq!(i.counts().0, 2);
+    i.ende().await;
+}
+
+/// What a failed call consumed is not recorded while a deletion of the Mandant may be under way
+/// (`lock_questions`), nor is an old answer dropped.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_recorded_or_dropped_while_the_questions_are_locked() {
+    let i = start().await;
+    i.port.fails.store(true, SeqCst);
+    let gate = i.gate(1);
+    let t = spawn(&i.exec, i.call("beleg.deliver", json!({ "pages": [i.hash] }), None));
+    i.asked(1).await;
+    t.abort();
+    assert!(t.await.unwrap_err().is_cancelled());
+    let mut c = i.admin().await;
+    let mut tx = c.begin().await.unwrap();
+    decuma_commands::ask::lock_questions(&mut tx, i.target.id())
+        .await
+        .unwrap();
+    gate.add_permits(1);
+    i.waiting(1).await;
+    let (e, target) = (i.exec.clone(), i.target);
+    let dropped = tokio::spawn(async move { e.drop_unused(target).await });
+    i.waiting(2).await;
+    assert_eq!(i.counts(), (1, 0));
+    tx.rollback().await.unwrap();
+    dropped.await.unwrap().unwrap();
+    for _ in 0..500 {
+        if i.counts().1 == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(i.counts(), (1, 1));
     i.ende().await;
 }
 

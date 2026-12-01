@@ -44,6 +44,19 @@ pub struct Limit {
     /// limit across processes.
     // ponytail: one small entry per Mandant and kind for the life of the process.
     turns: Mutex<HashMap<(Uuid, &'static str), Arc<Semaphore>>>,
+    /// The questions out at the same time in this process, over all Mandanten
+    /// (`DECUMA_ASKS_TOTAL`, default 16); a place is waited for like a turn.
+    places: Arc<Semaphore>,
+}
+
+fn number(var: &str, default: usize) -> Result<usize, String> {
+    match std::env::var(var) {
+        Ok(v) => match v.parse() {
+            Ok(n) if n > 0 && n <= 1000 => Ok(n),
+            _ => Err(format!("{var}: {v:?} is no number from 1 to 1000")),
+        },
+        Err(_) => Ok(default),
+    }
 }
 
 impl Limit {
@@ -52,17 +65,18 @@ impl Limit {
             max,
             budget: BUDGET,
             turns: Default::default(),
+            places: Arc::new(Semaphore::new(16)),
         }
     }
 
+    /// With this many questions out at the same time over all Mandanten.
+    pub fn total(mut self, n: usize) -> Self {
+        self.places = Arc::new(Semaphore::new(n));
+        self
+    }
+
     pub fn from_env() -> Result<Self, String> {
-        match std::env::var("DECUMA_ASKS_PER_MANDANT") {
-            Ok(v) => match v.parse() {
-                Ok(n) if n > 0 && n <= 1000 => Ok(Self::new(n)),
-                _ => Err(format!("DECUMA_ASKS_PER_MANDANT: {v:?} is no number from 1 to 1000")),
-            },
-            Err(_) => Ok(Self::new(4)),
-        }
+        Ok(Self::new(number("DECUMA_ASKS_PER_MANDANT", 4)?).total(number("DECUMA_ASKS_TOTAL", 16)?))
     }
 
     fn turns(&self, mandant: Uuid, kind: &'static str) -> Arc<Semaphore> {
@@ -178,6 +192,8 @@ pub(crate) struct Asks {
     /// The turn of this Command, kept until it ends: after a wait the next run looks at everything
     /// again and then asks at once, and the next in line sees what this Command changed.
     turn: Mutex<Option<(&'static str, OwnedSemaphorePermit)>>,
+    /// The place waited for, for the next run; given back once the port has answered.
+    place: Mutex<Option<OwnedSemaphorePermit>>,
     /// When the first question was put.
     start: Mutex<Option<Instant>>,
 }
@@ -200,6 +216,7 @@ impl Asks {
             runs: Default::default(),
             asked: Default::default(),
             turn: Default::default(),
+            place: Default::default(),
             start: Default::default(),
         }
     }
@@ -229,6 +246,9 @@ impl Asks {
                 .get(&subject(q))
                 .is_none_or(|n| *n < MAX_SAME)
     }
+    fn was_asked(&self, q: &Question) -> bool {
+        self.asked.lock().expect("lock").contains_key(&subject(q))
+    }
     /// Keeps the turn for the next question or run of this Command.
     fn keep(&self, kind: &'static str, turn: Option<OwnedSemaphorePermit>) {
         *self.turn.lock().expect("lock") = turn.map(|t| (kind, t));
@@ -236,6 +256,7 @@ impl Asks {
     /// The Command ended: what it changed (a debit, a limit) is there for whoever gets the turn.
     pub(crate) fn release(&self) {
         self.turn.lock().expect("lock").take();
+        self.place.lock().expect("lock").take();
     }
     pub(crate) fn pending(&self) -> bool {
         self.pending.lock().expect("lock").is_some()
@@ -321,6 +342,10 @@ impl Ctx {
         let (mut out, mut gone) = (vec![], vec![]);
         for a in all {
             let Some(r) = known(&a) else {
+                // Asked for by hand and the time went by in line: refused, not a failure of the port.
+                if a.question.busy == Busy::WaitThenRefuse && !asks.was_asked(&a.question) {
+                    return Err(busy_refusal());
+                }
                 out.push(Err(a.out_of_time));
                 continue;
             };
@@ -509,13 +534,16 @@ impl Executor {
     pub(crate) async fn abandoned(&self, asks: &Asks, effect: bool) {
         let lost = asks.lost(effect);
         if !lost.is_empty() {
-            self.record_lost(asks.target, lost).await;
+            let (exec, target) = (self.clone(), asks.target);
+            // A task of its own: a caller that hangs up now loses no figure either.
+            let _ = tokio::spawn(async move { exec.record_lost(target, lost).await }).await;
         }
     }
 
     async fn record_lost(&self, target: Target, lost: Vec<Value>) {
         let r = async {
             let mut tx = begin(&self.pool, target).await?;
+            lock_questions(&mut tx, target.id()).await?;
             for m in &lost {
                 self.unused(&mut tx, target, m).await?;
             }
@@ -546,12 +574,19 @@ impl Executor {
         let turns = limit.turns(target.id(), q.kind);
         let kept = asks.turn.lock().expect("lock").take();
         let mut turn = kept.filter(|t| t.0 == q.kind).map(|t| t.1);
+        let mut place = asks.place.lock().expect("lock").take();
         let mut waited = false;
         let id = loop {
             if turn.is_none() {
                 turn = turns.clone().try_acquire_owned().ok();
             }
-            let take = turn.is_some() && !waited;
+            // A place only with a turn: nobody holds one while waiting for the other.
+            if turn.is_none() {
+                place = None;
+            } else if place.is_none() {
+                place = limit.places.clone().try_acquire_owned().ok();
+            }
+            let take = turn.is_some() && place.is_some() && !waited;
             let found = self.claim(target, &q, &key, used, limit.max as i64, take).await?;
             match found {
                 Claim::Kept(answer, metering) => {
@@ -567,8 +602,9 @@ impl Executor {
                 }
                 Claim::Mine(id) => break id,
                 // Free after a wait: what the run saw (access, balance, time) may be no more.
-                Claim::Free if turn.is_some() => {
+                Claim::Free if turn.is_some() && place.is_some() => {
                     asks.keep(q.kind, turn);
+                    *asks.place.lock().expect("lock") = place;
                     return Ok(None);
                 }
                 _ if q.busy == Busy::Refuse => return Err(busy_refusal()),
@@ -587,18 +623,31 @@ impl Executor {
                         return Ok(None);
                     }
                 }
+                // With a turn and no place: in line for one, the same way.
+                Claim::Free => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if let Ok(p) = tokio::time::timeout(left, limit.places.clone().acquire_owned()).await {
+                        asks.keep(q.kind, turn);
+                        *asks.place.lock().expect("lock") = Some(p.map_err(internal)?);
+                        return Ok(None);
+                    }
+                }
                 // Someone else asks this very question: the turn is for a question nobody asks.
                 Claim::Asked => {
-                    turn = None;
+                    (turn, place) = (None, None);
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
                 // Another process asks as many as allowed.
-                Claim::Free | Claim::Full => tokio::time::sleep(Duration::from_millis(100)).await,
+                Claim::Full => {
+                    place = None;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
             }
             waited = true;
         };
         *asks.asked.lock().expect("lock").entry(subject(&q)).or_default() += 1;
         let reply = port().await;
+        drop(place);
         let mut tx = begin(&self.pool, target).await?;
         let reply = match reply {
             Ok(r) => r,
@@ -635,7 +684,8 @@ impl Executor {
         .await?;
         let mine = n == 1;
         if !mine && let Some(m) = &reply.metering {
-            // The claim had expired and someone else asked again.
+            // The claim had expired and someone else asked again, or the Mandant was deleted.
+            lock_questions(&mut tx, target.id()).await?;
             self.unused(&mut tx, target, m).await?;
         }
         tx.commit().await?;
@@ -718,6 +768,7 @@ impl Executor {
     /// Drops the answers of the target nobody used in time, with `OnUnused` for each.
     pub async fn drop_unused(&self, target: Target) -> Result<usize, Error> {
         let mut tx = begin(&self.pool, target).await?;
+        lock_questions(&mut tx, target.id()).await?;
         let v = take_unused(&mut tx, target, self.clock.now(), None).await?;
         for m in &v {
             self.unused(&mut tx, target, m).await?;
@@ -727,7 +778,7 @@ impl Executor {
     }
 }
 
-/// No claim of the Mandant is made or dropped until this transaction ends: before he is deleted.
+/// No claim of the Mandant is made or dropped and no figure of one recorded until this transaction ends: before he is deleted.
 pub async fn lock_questions(db: &mut PgConnection, mandant: Uuid) -> Result<(), Error> {
     sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("port_answer:{mandant}"))
@@ -743,11 +794,13 @@ async fn take_unused(
     now: DateTime<Utc>,
     key: Option<&[u8]>,
 ) -> Result<Vec<Value>, Error> {
-    // The rows locked first: a Command that uses one of them locks in the same order.
-    let ids: Vec<Uuid> = sqlx::query_scalar(
+    // The rows locked first: a Command that uses one of them locks in the same order. Of several, one
+    // that somebody holds is left for the next time: a Command locks them in the order of its questions.
+    let skip = if key.is_none() { "skip locked" } else { "" };
+    let ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "select id from port_answer where mandant_id = $1 and used_at is null and ($2::bytea is null or key = $2)
-           and ((answer is null and claimed_until <= $3) or answered_at < $4) for update",
-    )
+           and ((answer is null and claimed_until <= $3) or answered_at < $4) for update {skip}"
+    )))
     .bind(target.id())
     .bind(key)
     .bind(now)
