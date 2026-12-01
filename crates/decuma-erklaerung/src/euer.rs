@@ -144,6 +144,7 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
                         Event::Reduced(je) => Some(je.iter().zip(&paid).map(|(c, p)| *c.min(p)).collect::<Vec<_>>()),
                         _ => None,
                     });
+                    let corrected = corrected.filter(|c| c.iter().any(|x| !x.is_zero()));
                     now = match &corrected {
                         Some(c) if c.iter().copied().sum::<Betrag>() >= -*b => proportional(*b, c),
                         // More than corrected: the corrected lines whole, the rest by what is paid (asked).

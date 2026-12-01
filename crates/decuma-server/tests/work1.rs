@@ -2628,20 +2628,20 @@ async fn money_back_after_the_correction_of_a_paid_invoice() {
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
     let b = i.beleg(&t, &m, "ZK-1", "0.00").await;
     let o = i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": "Papier Muster KG",
-        "belegdatum": "2026-11-03", "leistungsdatum": "2026-11-03", "rechnung_erhalten_am": "2026-11-03", "rechnungsnummer": "ZK-1",
+        "belegdatum": "2026-03-03", "leistungsdatum": "2026-03-03", "rechnung_erhalten_am": "2026-03-03", "rechnungsnummer": "ZK-1",
         "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }, { "category": "buerobedarf", "netto": "1000.00", "steuersatz": "7" }] } })).await["buchung_id"].clone();
     i.ok(
         &t,
         &m,
         "payment.record",
-        json!({ "posten": [{ "open_item_id": o, "amount": "2260.00" }], "date": "2026-11-17", "weg": "bank" }),
+        json!({ "posten": [{ "open_item_id": o, "amount": "2260.00" }], "date": "2026-03-17", "weg": "bank" }),
     )
     .await;
-    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-12-04"),
+    let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-04-07"),
         "rechnungsnummer": f("ZG-1"), "corrects_invoice_number": f("ZK-1"), "brutto": f("214.00"),
         "zeilen": [{ "netto": f("200.00"), "steuersatz": f("7"), "steuer": f("14.00"), "brutto": f("214.00") }] });
     let c = i.beleg_gelesen(&t, &m, "ZG-1", gs).await;
-    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": c["beleg_id"], "erstattung": true, "refunded_on": "2026-12-10", "paid": "noch_offen", "belegdaten": {
+    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": c["beleg_id"], "erstattung": true, "refunded_on": "2026-05-10", "paid": "noch_offen", "belegdaten": {
         "rows": [{ "category": "buerobedarf", "netto": "200.00", "steuersatz": "7" }] } })).await;
     let u = i.umsatz(&t, &m, &bank, "214.00", "10214.00").await;
     i.ok(
@@ -2653,6 +2653,7 @@ async fn money_back_after_the_correction_of_a_paid_invoice() {
     .await;
     let op = i.q(&t, &m, "open_item.get", json!({ "open_item_id": o })).await;
     assert_eq!(op["remainder"], json!("0.00"), "{op}");
+    i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": "zeile.6815", "wert": "52", "reason": "Angabe der Inhaberin" })).await;
     let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     let zeile = |nr: u64| {
         e["rows"]
