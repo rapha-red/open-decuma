@@ -3642,8 +3642,9 @@ async fn a_payment_before_the_supply_decides_the_period_and_an_unpaid_section_is
     p["paid_in_advance"] = json!(true);
     i.ok(&t, &m, "bank_transaction.clarify", p.clone()).await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "84").await["exakt"]), b("100.00"));
-    // Supplied before the payment and never invoiced: the month after the supply.
-    p = json!({ "bank_transaction_id": u[1], "answer": "kein_beleg", "category": "software_drittland", "eigenbeleg": eb, "supply_to": "2026-03-29" });
+    // Supplied on the one day of the payment and never invoiced: the month after the supply (catalog
+    // ustva-rc-ohne-beleg-001 number 2; only the last day given would be the period of the payment).
+    p = json!({ "bank_transaction_id": u[1], "answer": "kein_beleg", "category": "software_drittland", "eigenbeleg": eb, "supply_from": "2026-03-29", "supply_to": "2026-03-29" });
     i.ok(&t, &m, "bank_transaction.clarify", p).await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "84").await["exakt"]), b("100.00"));
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "84").await["exakt"]), b("30.00"));
