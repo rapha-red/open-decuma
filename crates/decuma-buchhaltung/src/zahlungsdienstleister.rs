@@ -484,14 +484,13 @@ impl Tax {
         .fetch_all(ctx.db())
         .await?;
         for (id, day) in headers {
-            if self.ist(day) && !out.contains_key(&id) {
-                out.insert(
-                    id,
+            if self.ist(day) {
+                out.entry(id).or_insert_with(|| {
                     vec![Supply {
                         day: Some(day),
                         on_receipt: true,
-                    }],
-                );
+                    }]
+                });
             }
         }
         let requested: Vec<(Uuid, serde_json::Value)> =
