@@ -3388,7 +3388,8 @@ async fn payroll_rows_only_with_sieht_lohn() {
         let (_, r) = i.q(wer, &m, "search", p).await;
         assert_eq!(r["groups"][0]["hits"][0]["amount"].is_string(), sieht, "{r}");
     }
-    // A Beleg filed with a payroll Buchung carries no booked amount of it in the list.
+    // A Beleg filed with a payroll Buchung only is payroll; filed with another one too it stays in the
+    // list with the amount of that one.
     let zettel: String = sqlx::query_scalar(
         "with b as (
            insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
@@ -3401,15 +3402,26 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    for (wer, sieht) in [(&t, true), (&ohne, false)] {
-        let (_, v) = i.q(wer, &m, "beleg.list", liste.clone()).await;
-        let z = v["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|z| z["beleg_id"] == zettel.as_str())
+    for mit_anderer in [false, true] {
+        if mit_anderer {
+            sqlx::query(
+                "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+                 select mandant_id, id, $1::uuid, now() from buchung where text = 'Einzahlung Stammkapital'",
+            )
+            .bind(&zettel)
+            .execute(&pool)
+            .await
             .unwrap();
-        assert_eq!(z["amount_posted"].is_string(), sieht, "{z}");
+        }
+        for (wer, sieht) in [(&t, true), (&ohne, false)] {
+            let (_, v) = i.q(wer, &m, "beleg.list", liste.clone()).await;
+            let rows = v["rows"].as_array().unwrap();
+            let z = rows.iter().find(|z| z["beleg_id"] == zettel.as_str());
+            assert_eq!(z.is_some(), sieht || mit_anderer, "{z:?}");
+            if let Some(z) = z.filter(|_| !sieht) {
+                assert_eq!(z["amount_posted"], "25000.00", "{z}");
+            }
+        }
     }
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
