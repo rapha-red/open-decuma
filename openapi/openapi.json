@@ -17743,6 +17743,45 @@
         ],
         "type": "object"
       },
+      "FactsPayload": {
+        "additionalProperties": false,
+        "description": "What a person says about a provider; fields left out stay as they were.",
+        "properties": {
+          "buyer_bears_risk": {
+            "default": null,
+            "description": "buys_claim: the contract says that the buyer bears the risk of default.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "connected_since": {
+            "default": null,
+            "description": "The first day of the connection: no customer paid through it before.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "never_before_supply": {
+            "default": null,
+            "description": "true: customers never pay through it before the supply. false takes that back.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_provider_id"
+        ],
+        "type": "object"
+      },
       "FaelligerLauf": {
         "properties": {
           "ausstellen": {
@@ -33551,6 +33590,21 @@
       },
       "PaymentProvider": {
         "properties": {
+          "buyer_bears_risk": {
+            "description": "buys_claim: the buyer bears the risk of default.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "connected_since": {
+            "description": "The first day of the connection: no customer paid through it before.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "contract": {
             "anyOf": [
               {
@@ -33582,6 +33636,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "never_before_supply": {
+            "description": "Customers never pay through it before the supply; null: not answered.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "payment_provider_id": {
             "format": "uuid",
@@ -33651,7 +33712,7 @@
             "type": "string"
           },
           "question_id": {
-            "description": "The Rückfrage about the contract (Istversteuerung, not answered yet).",
+            "description": "The Rückfrage that decides its day, not answered yet: about the contract, or under Sollversteuerung\nwhether customers pay through the provider before the supply.",
             "format": "uuid",
             "type": [
               "string",
@@ -33679,11 +33740,18 @@
             "description": "What the contract with the provider says; null: not answered."
           },
           "day_needed": {
-            "description": "Under Istversteuerung the day of receipt is needed with the link.",
+            "description": "The day of receipt may be needed with the link (customer_paid_on); false: only for a payment before\nthe supply or beyond the invoice.",
             "type": "boolean"
           },
           "name": {
             "type": "string"
+          },
+          "never_before_supply": {
+            "description": "Customers never pay through the provider before the supply; null: not answered.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "payment_provider_id": {
             "format": "uuid",
@@ -54393,7 +54461,7 @@
             "cookie": []
           }
         ],
-        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
+        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
         "tags": [
           "bank_transaction"
         ],
@@ -73448,7 +73516,104 @@
             "cookie": []
           }
         ],
-        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.",
+        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.",
+        "tags": [
+          "payment_provider"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/payment_provider.set_facts": {
+      "post": {
+        "operationId": "payment_provider.set_facts",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FactsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentProvider"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim). Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.",
         "tags": [
           "payment_provider"
         ],

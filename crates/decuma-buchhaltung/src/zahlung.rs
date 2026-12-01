@@ -979,7 +979,9 @@ pub fn ist_anteile_aus(
                     betrag: anteil,
                     meldedatum: Some(tag),
                     bei_zahlung: false,
-                    leistung_meldedatum: None,
+                    // The method on the day of the supply decides, not on the day of the payment
+                    // (Abschnitt 13.6 Abs. 3 UStAE): an advance received while Istversteuerung applied.
+                    leistung_meldedatum: z.meldedatum.filter(|_| *zaehlt == Zaehlt::Anzahlung),
                     ..z.clone()
                 });
                 out.push(Zeile {

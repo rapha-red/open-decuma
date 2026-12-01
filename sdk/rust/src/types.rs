@@ -6134,6 +6134,21 @@ pub struct Extern {
     pub version: i32,
 }
 
+/// What a person says about a provider; fields left out stay as they were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FactsPayload {
+    /// buys_claim: the contract says that the buyer bears the risk of default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_bears_risk: Option<bool>,
+    /// The first day of the connection: no customer paid through it before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_since: Option<chrono::NaiveDate>,
+    /// true: customers never pay through it before the supply. false takes that back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_before_supply: Option<bool>,
+    pub payment_provider_id: uuid::Uuid,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FaelligerLauf {
     pub ausstellen: bool,
@@ -11554,6 +11569,12 @@ pub struct Pausiert {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PaymentProvider {
+    /// buys_claim: the buyer bears the risk of default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_bears_risk: Option<bool>,
+    /// The first day of the connection: no customer paid through it before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_since: Option<chrono::NaiveDate>,
     /// Null until a person answered (payment_provider.set_contract or the Rückfrage).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<ProviderContract>,
@@ -11563,6 +11584,9 @@ pub struct PaymentProvider {
     /// The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself.
     pub filed_periods: Vec<String>,
     pub name: String,
+    /// Customers never pay through it before the supply; null: not answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_before_supply: Option<bool>,
     pub payment_provider_id: uuid::Uuid,
     /// Payouts whose payments still count on another day than the contract says.
     pub payouts_to_review: Vec<PayoutToReview>,
@@ -11582,7 +11606,8 @@ pub struct PaymentsConfirmed {
 pub struct PayoutMarked {
     pub bank_transaction_id: uuid::Uuid,
     pub payment_provider_id: uuid::Uuid,
-    /// The Rückfrage about the contract (Istversteuerung, not answered yet).
+    /// The Rückfrage that decides its day, not answered yet: about the contract, or under Sollversteuerung
+    /// whether customers pay through the provider before the supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question_id: Option<uuid::Uuid>,
 }
@@ -11592,9 +11617,13 @@ pub struct PayoutOf {
     /// What the contract with the provider says; null: not answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<ProviderContract>,
-    /// Under Istversteuerung the day of receipt is needed with the link.
+    /// The day of receipt may be needed with the link (customer_paid_on); false: only for a payment before
+    /// the supply or beyond the invoice.
     pub day_needed: bool,
     pub name: String,
+    /// Customers never pay through the provider before the supply; null: not answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_before_supply: Option<bool>,
     pub payment_provider_id: uuid::Uuid,
 }
 
@@ -17608,6 +17637,8 @@ pub type PaymentProviderCreatePayload = ProviderNew;
 pub type PaymentProviderCreateOutput = PaymentProvider;
 pub type PaymentProviderSetContractPayload = ContractPayload;
 pub type PaymentProviderSetContractOutput = PaymentProvider;
+pub type PaymentProviderSetFactsPayload = FactsPayload;
+pub type PaymentProviderSetFactsOutput = PaymentProvider;
 pub type PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload;
 pub type PayrollConfirmKirchensteuerRateOutput = LohnOk;
 pub type PayrollRecordChecklistStepPayload = RecordStepPayload;
@@ -18589,7 +18620,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.fetch", payload, opts).await
     }
-    /// Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.
+    /// Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.
     pub async fn bank_transaction_mark_payout(
         &self,
         payload: &MarkPayoutPayload,
@@ -20183,13 +20214,21 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.create", payload, opts).await
     }
-    /// Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.
+    /// Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.
     pub async fn payment_provider_set_contract(
         &self,
         payload: &ContractPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.set_contract", payload, opts).await
+    }
+    /// State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim). Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.
+    pub async fn payment_provider_set_facts(
+        &self,
+        payload: &FactsPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
+        self.command("payment_provider.set_facts", payload, opts).await
     }
     /// Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
     pub async fn payroll_confirm_kirchensteuer_rate(

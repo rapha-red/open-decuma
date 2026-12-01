@@ -864,7 +864,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
+        /** Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
         post: operations["bank_transaction.mark_payout"];
         delete?: never;
         options?: never;
@@ -4213,8 +4213,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract. */
+        /** Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract. */
         post: operations["payment_provider.set_contract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payment_provider.set_facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim). Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only. */
+        post: operations["payment_provider.set_facts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15359,6 +15376,27 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description What a person says about a provider; fields left out stay as they were. */
+        FactsPayload: {
+            /**
+             * @description buys_claim: the contract says that the buyer bears the risk of default.
+             * @default null
+             */
+            buyer_bears_risk?: boolean | null;
+            /**
+             * Format: date
+             * @description The first day of the connection: no customer paid through it before.
+             * @default null
+             */
+            connected_since?: string | null;
+            /**
+             * @description true: customers never pay through it before the supply. false takes that back.
+             * @default null
+             */
+            never_before_supply?: boolean | null;
+            /** Format: uuid */
+            payment_provider_id: string;
+        };
         FaelligerLauf: {
             ausstellen: boolean;
             /** Format: date */
@@ -20676,6 +20714,13 @@ export interface components {
             reason: string;
         };
         PaymentProvider: {
+            /** @description buys_claim: the buyer bears the risk of default. */
+            buyer_bears_risk?: boolean | null;
+            /**
+             * Format: date
+             * @description The first day of the connection: no customer paid through it before.
+             */
+            connected_since?: string | null;
             /** @description Null until a person answered (payment_provider.set_contract or the Rückfrage). */
             contract?: components["schemas"]["ProviderContract"] | null;
             /** @description Every answer, the newest last. */
@@ -20685,6 +20730,8 @@ export interface components {
             /** @description The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself. */
             filed_periods: string[];
             name: string;
+            /** @description Customers never pay through it before the supply; null: not answered. */
+            never_before_supply?: boolean | null;
             /** Format: uuid */
             payment_provider_id: string;
             /** @description Payouts whose payments still count on another day than the contract says. */
@@ -20709,16 +20756,22 @@ export interface components {
             payment_provider_id: string;
             /**
              * Format: uuid
-             * @description The Rückfrage about the contract (Istversteuerung, not answered yet).
+             * @description The Rückfrage that decides its day, not answered yet: about the contract, or under Sollversteuerung
+             *     whether customers pay through the provider before the supply.
              */
             question_id?: string | null;
         };
         PayoutOf: {
             /** @description What the contract with the provider says; null: not answered. */
             contract?: components["schemas"]["ProviderContract"] | null;
-            /** @description Under Istversteuerung the day of receipt is needed with the link. */
+            /**
+             * @description The day of receipt may be needed with the link (customer_paid_on); false: only for a payment before
+             *     the supply or beyond the invoice.
+             */
             day_needed: boolean;
             name: string;
+            /** @description Customers never pay through the provider before the supply; null: not answered. */
+            never_before_supply?: boolean | null;
             /** Format: uuid */
             payment_provider_id: string;
         };
@@ -37893,6 +37946,54 @@ export interface operations {
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ContractPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvider"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.set_facts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["FactsPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

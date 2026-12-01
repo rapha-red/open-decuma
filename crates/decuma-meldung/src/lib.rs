@@ -512,7 +512,7 @@ pub(crate) async fn berechnen(
                     let check = formular::payout_open(ctx.sprache, o.credit, o.contract_known, id, name);
                     ergebnis.pruefungen.push(check);
                     // Under Soll the confirmation of the period is asked only while a payout waits for it.
-                    if o.linked.is_none() {
+                    if o.linked.is_none() && o.contract_known {
                         unconfirmed.insert(id);
                     }
                 } else if ask.insert(id) {

@@ -3525,6 +3525,14 @@ class Extern(TypedDict):
     version: int
 
 
+class FactsPayload(TypedDict):
+    "What a person says about a provider; fields left out stay as they were."
+    buyer_bears_risk: NotRequired[bool | None]
+    connected_since: NotRequired[str | None]
+    never_before_supply: NotRequired[bool | None]
+    payment_provider_id: str
+
+
 class FaelligerLauf(TypedDict):
     ausstellen: bool
     date: str
@@ -6643,11 +6651,14 @@ class Pausiert(TypedDict):
 
 
 class PaymentProvider(TypedDict):
+    buyer_bears_risk: NotRequired[bool | None]
+    connected_since: NotRequired[str | None]
     contract: NotRequired[ProviderContract | None]
     contract_answers: list[ContractAnswer]
     created_at: str
     filed_periods: list[str]
     name: str
+    never_before_supply: NotRequired[bool | None]
     payment_provider_id: str
     payouts_to_review: list[PayoutToReview]
     seat: Seat
@@ -6671,6 +6682,7 @@ class PayoutOf(TypedDict):
     contract: NotRequired[ProviderContract | None]
     day_needed: bool
     name: str
+    never_before_supply: NotRequired[bool | None]
     payment_provider_id: str
 
 
@@ -10497,6 +10509,8 @@ PaymentProviderCreatePayload = ProviderNew
 PaymentProviderCreateOutput = PaymentProvider
 PaymentProviderSetContractPayload = ContractPayload
 PaymentProviderSetContractOutput = PaymentProvider
+PaymentProviderSetFactsPayload = FactsPayload
+PaymentProviderSetFactsOutput = PaymentProvider
 PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload
 PayrollConfirmKirchensteuerRateOutput = LohnOk
 PayrollRecordChecklistStepPayload = RecordStepPayload
@@ -11284,7 +11298,7 @@ class Methods:
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
-        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
+        "Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
         return self.command("bank_transaction.mark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
@@ -12072,8 +12086,12 @@ class Methods:
         return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_set_contract(self, payload: ContractPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract."
+        "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract."
         return self.command("payment_provider.set_contract", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payment_provider_set_facts(self, payload: FactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
+        "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim). Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only."
+        return self.command("payment_provider.set_facts", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
         "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."

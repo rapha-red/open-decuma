@@ -5419,10 +5419,7 @@ async fn a_provider_marked_before_is_asked_about_payments_before_the_supply() {
         )
         .await;
     assert_eq!(s, 200, "{e}");
-    assert_eq!(
-        p.held("07").await,
-        ["payment_provider_contract", "provider_payments_unconfirmed"]
-    );
+    assert_eq!(p.held("07").await, ["payment_provider_contract"]);
     let asked = rueckfragen(&i, "payment_provider_contract").await;
     assert!(asked.iter().any(|(_, b)| b["payment_provider_id"] == p.id), "{asked:?}");
     i.ende().await;

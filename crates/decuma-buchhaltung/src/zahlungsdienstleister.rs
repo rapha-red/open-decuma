@@ -678,17 +678,15 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
         }
         let period = |d: NaiveDate| tax.period(d);
         let mut settled_if_stated = true;
-        for l in &links {
+        // Beside payments of Posten the Buchung of the payout itself carries no supply.
+        let paying = links.iter().any(|l| l.posten.is_some());
+        for l in links.iter().filter(|l| l.posten.is_some() || !paying) {
             let day = l.day.filter(|_| l.at_provider).unwrap_or(r.credit);
             let mut of_link = supplies
                 .get(&l.posten.unwrap_or(l.buchung))
                 .cloned()
                 .unwrap_or_default();
-            if of_link.is_empty()
-                && l.posten.is_none()
-                && !links.iter().any(|x| x.posten.is_some())
-                && tax.ist(r.credit)
-            {
+            if of_link.is_empty() && !paying && tax.ist(r.credit) {
                 of_link.push(Supply {
                     day: None,
                     on_receipt: true,
