@@ -226,39 +226,19 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: a Buchung of an E-Rechnung with more Vorsteuer than its structured part shows is refused, also from a person (reading::vorsteuer_ceiling); proved by work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."
 
 [[abweichung]]
-id = "re-eingang-034"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
-
-[[abweichung]]
-id = "re-lesen-019"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without a reader: the printed dispatch date of shipped goods is read as the day of the supply (reading contract, ADR 0045); without one the day is asked (supply_date::question). The periods of the numbers 1 and 2 are those of any day of the supply (catalog ustva-vst-029)."
-
-[[abweichung]]
-id = "re-lesen-020"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
-
-[[abweichung]]
 id = "re-lesen-021"
 urteil = "nicht_vergleichbar"
-herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, different months asked. Not built: one line per position with its own period (number 10, asked instead), the proposal of the end day (7), goods over the turn of a period (12)."
+herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, one line per position with its own period (number 10), different months asked, the end day as the proposal (7), none for a beginning alone (8). goods over the turn of a period (11, 12): supply_date::supply_kind and SupplyPeriod, asked by the capture; proved by crates/decuma-server/tests/work1.rs a_period_of_an_e_rechnung_asks_goods_or_service, a_corrected_period_asks_goods_or_service and a_period_recorded_before_the_question_asks_goods_or_service."
 
 [[abweichung]]
 id = "re-eingang-039"
 urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
+herleitung = "Built: an invoice to follow is refused for these categories, the Bankumsatz waits for the Beleg. Not built: the mark of the waiting Bankumsatz and its Buchung as not deductible at the closing of the year."
 
 [[abweichung]]
 id = "re-lesen-023"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: decided in the kb after the last port, its build is planned; until then the product asks or refuses (no amount is declared otherwise than the catalog says)."
-
-[[abweichung]]
-id = "re-eingang-035"
-urteil = "nicht_gebaut"
-herleitung = "Number 8 of the case (added after the last port) is not built: the recipient question is asked without a proposal there; nothing is booked before the answer either way."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: three answers of a person, the gate reading::flag_hold, the waiting Buchung as not deductible and the corrected bill; proved by crates/decuma-server/tests/work1.rs a_typed_recipient_does_not_release_a_bill_over_the_limit_by_its_tip and the_answer_on_the_recipient_of_a_bill_holds_as_given."
 
 [[abweichung]]
 id = "re-eingang-043"

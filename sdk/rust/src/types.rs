@@ -20,6 +20,9 @@ pub struct AbPayload {
     /// leaves the Finanzamt out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundesfinanzamtsnummer: Option<String>,
+    /// What the company does in a few words ("Art des Unternehmens"), at most 25 characters; a person states it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_kind: Option<String>,
     /// Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets
     /// it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -30,6 +33,10 @@ pub struct AbPayload {
     /// second year after it (§ 1a Abs. 4 Satz 3 UStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub erwerbsschwelle: Option<Erwerbsschwelle>,
+    /// Whether there are tax-free turnovers without the deduction of Vorsteuer (§ 15 Abs. 2 Satz 1
+    /// Nr. 1 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exempt_turnover: Option<bool>,
     /// A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
     /// valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -234,11 +241,15 @@ pub struct AbgleichKlaerenPayload {
     pub refund_of: Option<uuid::Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuersatz: Option<rust_decimal::Decimal>,
+    /// With beleg_folgt and a category: where the supplier sits. Only a supplier at home can be waited for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier_seat: Option<Sitz>,
     /// With supply_to: the first day of the section; the same day says that the service was supplied
     /// on one day, not before the payment of that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<chrono::NaiveDate>,
-    /// The same: the last day of the service instead; paid by the end of it, the payment decides.
+    /// The same: the last day of the service instead; paid by the end of it, the payment decides. With
+    /// beleg_folgt and a category: the day of the supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<chrono::NaiveDate>,
 }
@@ -2767,7 +2778,7 @@ pub struct BelegdatenEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<rust_decimal::Decimal>,
     /// ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
-    /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+    /// with the BMF monthly rate before any sum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency: Option<String>,
     /// The recipient's name.
@@ -2800,7 +2811,7 @@ pub struct BelegdatenEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub received_latest: Option<ReceivedLatest>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
+    /// Eingang in Decuma lie in different months.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechnung_erhalten_am: Option<chrono::NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2822,6 +2833,9 @@ pub struct BelegdatenEingabe {
     /// As printed; default days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_precision: Option<SupplyPrecision>,
+    /// Sections under one total.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_sections: Option<Vec<SupplySection>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<chrono::NaiveDate>,
     /// Month printed: true all of it, false one day (leistungsdatum).
@@ -2842,6 +2856,12 @@ pub struct BelegfeldDecimal {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BelegfeldDispatch {
+    pub wert: Dispatch,
+    pub zustand: Zustand,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegfeldNaiveDate {
     pub wert: chrono::NaiveDate,
     pub zustand: Zustand,
@@ -2856,6 +2876,12 @@ pub struct BelegfeldSkonto {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BelegfeldSupplyPrecision {
     pub wert: SupplyPrecision,
+    pub zustand: Zustand,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BelegfeldTipEvidence {
+    pub wert: TipEvidence,
     pub zustand: Zustand,
 }
 
@@ -4462,6 +4488,21 @@ pub struct DifferenzPayload {
     pub umstieg_id: uuid::Uuid,
 }
 
+/// What a printed dispatch day is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Dispatch {
+    #[serde(rename = "goods")]
+    Goods,
+    #[serde(rename = "planned")]
+    Planned,
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "installation")]
+    Installation,
+    #[serde(rename = "delivery_note")]
+    DeliveryNote,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DokumentePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5425,7 +5466,7 @@ pub struct ErfassenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Erfassung {
     /// Set by incoming_invoice.receive_amendment when the correction does not work back: the
-    /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+    /// day it arrived, from which the Vorsteuer counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amendment_received_on: Option<chrono::NaiveDate>,
     /// The document; or `eigenbeleg` for an entry without one.
@@ -5434,8 +5475,7 @@ pub struct Erfassung {
     pub belegdaten: BelegdatenEingabe,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
-    /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
-    /// Satz 2 und 3 EStG); stored with the Buchung.
+    /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`); stored with the Buchung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bewirtung: Option<Bewirtung>,
     /// The Kunde or Lieferant of the Buchung, optional.
@@ -5457,9 +5497,15 @@ pub struct Erfassung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter_id: Option<uuid::Uuid>,
     /// A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
-    /// together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+    /// together; stored with the Buchung for the Freigrenze per recipient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gift: Option<GiftCapture>,
+    /// How much of the tax you owe is deducted, when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_tax_share: Option<InputTaxShare>,
+    /// Not the invoice of an expense booked before it, when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_paid_before: Option<bool>,
     /// Without it the Buchung is booked as noch offen, with a warning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paid: Option<Bezahlt>,
@@ -5467,13 +5513,12 @@ pub struct Erfassung {
     /// payment's or the supply's); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepaid_period: Option<PrepaidPeriod>,
-    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-    /// Kategorie.
+    /// A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung
+    /// Konto of that kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayment_for: Option<PrepaymentFor>,
-    /// A supplier's Endrechnung: the own Anzahlungen (Buchungen) it settles; empty: none. Absent while own
-    /// Anzahlungen to this supplier are open: asked.
+    /// The own Anzahlungen (Buchungen of their Anzahlungsrechnungen) a supplier's Endrechnung settles;
+    /// empty: no payment made before belongs to it. Asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayments: Option<Vec<uuid::Uuid>>,
     /// Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
@@ -5483,17 +5528,17 @@ pub struct Erfassung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refunded: Option<bool>,
     /// With `erstattung`: the day the money went back, which decides the period of the change of
-    /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+    /// the base; asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refunded_on: Option<chrono::NaiveDate>,
-    /// A customer's self-billing credit note shows more tax than you owe: object, or declare the excess in
-    /// Kennzahl 69 (§ 14c Abs. 1 UStG); a Kleinunternehmer can only object.
+    /// A self-billing credit note that shows more tax than you owe: object, or declare the excess in
+    /// Kennzahl 69 (a Kleinunternehmer can only object); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub self_billing_tax: Option<SelfBillingTax>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
-    /// that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+    /// that cannot be worn privately; without it the capture asks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typical_work_clothing: Option<bool>,
     /// The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
@@ -6311,6 +6356,9 @@ pub struct Felder {
     /// the planned one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advance_invoice: Option<Belegfeldboolean>,
+    /// The amount charged by the card slip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_charged: Option<BelegfeldDecimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller: Option<Belegfeldstring>,
     /// full address of the issuer.
@@ -6328,6 +6376,11 @@ pub struct Felder {
     /// The number of the invoice a credit note or correction refers to (E-Rechnung BT-25).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corrects_invoice_number: Option<Belegfeldstring>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<BelegfeldDispatch>,
+    /// The day the goods were sent, as printed ("Versandt am"), and what that day means.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatched_on: Option<BelegfeldNaiveDate>,
     /// the recipient's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger: Option<Belegfeldstring>,
@@ -6354,6 +6407,14 @@ pub struct Felder {
     /// ...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lohnsteuerbescheinigung: Option<std::collections::BTreeMap<String, BelegfeldDecimal>>,
+    /// Occasion and participants of a Bewirtung as written on the bill (participants by comma).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occasion: Option<Belegfeldstring>,
+    /// The mail address the order came from, as printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_email: Option<Belegfeldstring>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub participants: Option<Belegfeldstring>,
     /// The itemised positions as printed, when the reader gives them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<PositionFelder>>,
@@ -6368,6 +6429,9 @@ pub struct Felder {
     /// block) or its Steuernummer; never the issuer's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<Belegfeldstring>,
+    /// A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_charge: Option<Vec<ZeileFelder>>,
     /// The agreed cash discount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skonto: Option<BelegfeldSkonto>,
@@ -6391,6 +6455,10 @@ pub struct Felder {
     /// one calendar month: not known which (an E-Rechnung, BT-73 and BT-74).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_precision: Option<BelegfeldSupplyPrecision>,
+    /// Several sections on one Beleg that states one total for them (usage in arrears and the next
+    /// month's base fee): their periods, in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_sections: Option<Vec<SupplySection>>,
     /// The time of the supply in the words of the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_text: Option<Belegfeldstring>,
@@ -6399,6 +6467,12 @@ pub struct Felder {
     /// The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tax_total_euro: Option<BelegfeldDecimal>,
+    /// A tip for the staff outside the tax lines; `brutto` is the total without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<BelegfeldDecimal>,
+    /// Where the tip is named: printed on the bill, receipted by the staff, or on the card slip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_evidence: Option<BelegfeldTipEvidence>,
     /// The units of the positions, each once: the codes of an E-Rechnung (BT-130), else as printed
     /// (Stunde, Tag, Woche, Monat, Jahr, kWh).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8079,6 +8153,17 @@ pub enum InputKind {
     Church,
     #[serde(rename = "prepayments")]
     Prepayments,
+}
+
+/// How far the tax of a supply the Mandant owes is deducted (the Merkmal of the single supply).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InputTaxShare {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "partial")]
+    Partial,
+    #[serde(rename = "none")]
+    None,
 }
 
 /// The legal documents of the installation; unset ones are null and hidden by the app.
@@ -12062,7 +12147,7 @@ pub struct Prepayment {
 }
 
 /// What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-/// on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+/// on until the supply: never the expense Konto of the Kategorie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PrepaymentFor {
     #[serde(rename = "building")]
@@ -13608,7 +13693,7 @@ pub struct SeiteInfo {
 }
 
 /// The person's choice on a self-billing credit note that shows more tax than the
-/// Mandant owes (`buchung.record` `self_billing_tax`).
+/// Mandant owes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SelfBillingTax {
     #[serde(rename = "object")]
@@ -14471,6 +14556,12 @@ pub enum SupplyPrecision {
     Days,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SupplySection {
+    pub first_day: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
+}
+
 /// The fields every report result carries.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SusaAusgabe {
@@ -14918,6 +15009,16 @@ pub struct Testlauf {
     pub hits: u64,
     pub pruefsumme: String,
     pub warnings: Vec<Warnung>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TipEvidence {
+    #[serde(rename = "printed")]
+    Printed,
+    #[serde(rename = "receipted")]
+    Receipted,
+    #[serde(rename = "card_slip")]
+    CardSlip,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16372,13 +16473,12 @@ pub struct WirtschaftsgutEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-    /// which the person confirms (R 7.4 Abs. 9 EStR).
+    /// which the person confirms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restnutzungsdauer: Option<u32>,
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
     pub selbstaendig_nutzbar: bool,
-    /// The useful life in years the person chose: required for a kind without a single proposal (asset.kinds
-    /// without `years`), § 7 Abs. 1 EStG.
+    /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub useful_life_years: Option<u32>,
 }
@@ -16559,7 +16659,8 @@ pub struct ZahlungsplanZeile {
     pub empfaenger: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesetzlicher_tag: Option<chrono::NaiveDate>,
-    /// meldung, sondervorauszahlung, vorauszahlung or bescheid.
+    /// meldung, sondervorauszahlung, vorauszahlung, bescheid, or bank (a payment of or to the Finanzamt
+    /// for a Voranmeldung not recorded here; a refund is negative).
     pub kind: String,
     /// The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16661,7 +16762,7 @@ pub struct ZeileErfassung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub netto: Option<rust_decimal::Decimal>,
     /// The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
-    /// deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+    /// deduction): refused until the deductible amount is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partly_deductible: Option<bool>,
     /// The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above
@@ -16685,9 +16786,8 @@ pub struct ZeileErfassung {
     /// A running cost of a vehicle (fuel): whose it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vehicle: Option<Vehicle>,
-    /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
-    /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-    /// for the Anlagenverzeichnis.
+    /// The purchase of a movable asset: booked by its cost and the choice of the year (expense, GWG,
+    /// Sammelposten, Anlagenverzeichnis).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
 }
@@ -18748,7 +18848,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Passende>, crate::Error> {
         self.command("bank_transaction.assign_matching", payload, opts).await
     }
-    /// Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person.
+    /// Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case; or with category, supplier_seat, supply_to and eigenbeleg, the expense of a supplier at home, booked gross without Vorsteuer now; capturing the invoice into the same case moves its tax to the Vorsteuer in the period of the invoice). privat: a Privateinlage of a natürliche Person.
     pub async fn bank_transaction_clarify(
         &self,
         payload: &AbgleichKlaerenPayload,
@@ -20102,7 +20202,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Export>, crate::Error> {
         self.command("mandant.export", payload, opts).await
     }
-    /// Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.
+    /// Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too.
     pub async fn mandant_set_brands(
         &self,
         payload: &BrandsPayload,

@@ -10,7 +10,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtLeistung, fragtVorab, fragtWare, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtVorab, tagVorschlag, zahlungFolgt, fragtSteuerfrei, fragtAnteil, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
@@ -22,6 +22,7 @@
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import Lieferart from '../lib/Lieferart.svelte'
   import Zeilen, { frageOffen, leereZeile, mitVorschlag, mitVorsteuer, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
@@ -65,6 +66,7 @@
   const inWaehrung = (c: number | null) => (text(fe.waehrung) && text(fe.waehrung) !== 'EUR' ? geld(c).replace('€', text(fe.waehrung)) : geld(c))
 
   function fuellen() {
+    vorab = rechnungZu = anteil = undefined
     const fd = beleg?.belegdaten?.felder
     f.aussteller = text(fd?.aussteller)
     f.belegdatum = text(fd?.belegdatum)
@@ -182,6 +184,10 @@
 
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
+  // The invoice of an expense booked before it: its case, or null for an expense of its own.
+  let rechnungZu = $state<string | null | undefined>(undefined)
+  let anteil = $state<'full' | 'partial' | 'none' | undefined>(undefined)
+  const steuerfrei = () => command('master_data.set_from', { valid_from: `${(f.leistungsdatum || heute()).slice(0, 4)}-01-01`, exempt_turnover: true }).then(() => toast(t('steuerfrei.gespeichert')), (x) => (error = x))
 
   async function tun(fn: () => Promise<unknown>) {
     busy = true
@@ -219,7 +225,7 @@
 
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.record', { case_id: v!.case_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab })
+      const r = await command('buchung.record', { case_id: rechnungZu ?? v!.case_id, not_paid_before: rechnungZu === null || undefined, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, input_tax_share: anteil })
       warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
@@ -267,6 +273,13 @@
     })
   // A question whose answers are choices (reading questions, the Kategorie per line): one answer,
   // the inputs it takes prefilled with their proposal; the warning stays visible beside it.
+  // The corrected invoice, filed as a Beleg of its own.
+  let berichtigt = $state<FileList | null>(null)
+  async function berichtigterBeleg() {
+    if (!berichtigt?.length) return undefined
+    const { hash } = await hochladen(berichtigt[0])
+    return (await command('beleg.deliver', { pages: [hash], channel: 'app' })).beleg_id
+  }
   let gewaehlt = $state('')
   let eingaben = $state<Record<string, string>>({})
   let fuerFrage = ''
@@ -279,6 +292,7 @@
   const wahl_ = $derived(offen?.choices?.find((c) => c.code === gewaehlt) ?? null)
   const waehlen = () =>
     tun(async () => {
+      if (wahl_?.inputs?.some((i) => i.field === 'corrected_beleg_id')) eingaben.corrected_beleg_id = (await berichtigterBeleg())!
       const inputs = (wahl_?.inputs ?? []).map((i) => ({ field: i.field, value: (eingaben[i.field] ?? '').trim() }))
       const r = await command('question.answer', { question_id: offen!.question_id, answer: gewaehlt, inputs: inputs.length ? inputs : undefined })
       zaehlen()
@@ -354,7 +368,7 @@
   const berichtigungErhalten = () =>
     tun(async () => {
       const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
-      const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
+      const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, berichtigung_beleg_id: await berichtigterBeleg(), belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
       warnungen = r.warnings ?? []
       toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.period ?? '') }), r.next_step ?? ''].join(' ').trim())
       zaehlen()
@@ -425,6 +439,7 @@
           {#each ANGABEN as k (k)}<label class="field"><span>{t(`er.angabe.${k}` as Key)}</span><input bind:value={angaben[k]} placeholder={text(fe[k])} autocomplete="off" /></label>{/each}
           <span class="actions left">
             <label class="field"><span>{t('er.berichtigung.zugang')}</span><input type="date" bind:value={zugang} max={heute()} required /></label>
+            <label class="field"><span>{t('wahl.feld.corrected_beleg_id')}</span><input type="file" accept="application/pdf,image/*,.xml" bind:files={berichtigt} /></label>
             <button type="button" class="btn unten" disabled={busy || !zugang} onclick={berichtigungErhalten}>{t('er.berichtigung')}</button>
           </span>
         </div>
@@ -516,6 +531,7 @@
                   <label class="field"><span>{eingabeName(i.field)}</span>
                     {#if i.input === 'date'}<input type="date" bind:value={eingaben[i.field]} required />
                     {:else if i.input === 'choice'}<select bind:value={eingaben[i.field]} required><option value="" disabled>{t('wahl.waehlen')}</option>{#each i.options ?? [] as o (o.key)}<option value={o.key}>{lang() === 'de' ? o.text_de : o.text_en}</option>{/each}</select>
+                    {:else if i.field === 'corrected_beleg_id'}<input type="file" accept="application/pdf,image/*,.xml" bind:files={berichtigt} required />
                     {:else}<input bind:value={eingaben[i.field]} required autocomplete="off" />{/if}
                   </label>
                 {/each}
@@ -601,8 +617,11 @@
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bd?.felder.issuer_answer}<p class="quiet small" data-testid="aus-frueherer-antwort">{t('leistung.frueher')}</p>{/if}
           {#if bearbeitbar && monatOffen}<label class="check"><input type="checkbox" bind:checked={ganzerMonat} onchange={() => ganzerMonat && (f.leistungsdatum = text(fe.supply_to))} data-testid="ganzer-monat" /> <span>{t('leistung.ganzer_monat')}</span></label>{/if}
-          {#if bearbeitbar && !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
-          {#if bearbeitbar && fragtWare(error)}<div class="actions left" data-testid="ware"><button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.istLeistung)} onclick={() => zeilen.forEach((z) => ((z.istLeistung = true), (z.geliefertAm = undefined)))}>{t('ware.dienstleistung')}</button>{#if f.leistungsdatum}<button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.geliefertAm)} onclick={() => zeilen.forEach((z) => ((z.geliefertAm = f.leistungsdatum), (z.istLeistung = undefined)))}>{t('ware.geliefert', { tag: datum(f.leistungsdatum) })}</button>{/if}</div>{/if}
+          {#if bearbeitbar && !f.leistungsdatum && tagVorschlag(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = tagVorschlag(error)!)}>{t('leistung.vorschlag.tag', { tag: datum(tagVorschlag(error)!) })}</button></div>{/if}
+          {#if bearbeitbar && zahlungFolgt(error)}<div class="actions left" data-testid="invoice-follows"><button type="button" class="btn small" aria-pressed={!!rechnungZu} onclick={() => (rechnungZu = zahlungFolgt(error))}>{t('folgt.ja')}</button><button type="button" class="btn small" aria-pressed={rechnungZu === null} onclick={() => (rechnungZu = null)}>{t('folgt.nein')}</button></div>{/if}
+          {#if bearbeitbar && fragtSteuerfrei(error)}<div class="actions left" data-testid="exempt-turnover"><button type="button" class="btn small" onclick={steuerfrei}>{t('steuerfrei.ja')}</button></div>{/if}
+          {#if bearbeitbar && (fragtAnteil(error) || anteil)}<div class="actions left" data-testid="input-tax-share">{#each ['full', 'partial', 'none'] as const as x (x)}<button type="button" class="btn small" aria-pressed={anteil === x} onclick={() => (anteil = x)}>{t(`anteil.${x}`)}</button>{/each}</div>{/if}
+          {#if bearbeitbar}<Lieferart bind:zeilen {error} />{/if}
           {#if bearbeitbar && fragtVorab(error)}<div class="actions left" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
           {#if bearbeitbar && vorsteuer && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}
@@ -664,6 +683,11 @@
 <NichtRelevant bind:open={erledigenFrage} vorgangId={v?.case_id ?? ''} titel={t('erledigen.frage')} ondone={() => (toast(t('toast.erledigt')), zaehlen(), go(close.slice(1)))} />
 
 <style>
+  /* Its intrinsic width is wider than a phone. */
+  input[type='file'] {
+    width: 100%;
+    min-width: 0;
+  }
   .kopf {
     display: flex;
     align-items: baseline;

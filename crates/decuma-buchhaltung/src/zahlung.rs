@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use decuma_commands::liste::{Liste, Listenabfrage, Spalten};
 use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
@@ -803,7 +803,113 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             _ => false,
         });
     }
-    ist_anteile_aus(&zeilen, vorher, betrag, brutto, datum, &faellig)
+    let mut lines = ist_anteile_aus(&zeilen, vorher, betrag, brutto, datum, &faellig)?;
+    if p.art == Art::Forderung
+        && lines.iter().any(|z| z.bei_zahlung)
+        && let Some(u) = crate::waehrung::der_buchung(ctx, p.buchung_id).await?
+    {
+        let diff = at_payment_month(ctx, &mut lines, &u, datum).await?;
+        if !diff.is_zero() {
+            lines.push(Zeile {
+                konto: plan.konto_der_regel(if diff > Betrag::ZERO { "4847" } else { "6881" })?,
+                seite: if diff > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
+                betrag: diff.abs(),
+                steuerschluessel: None,
+                steuerschluessel_ab: None,
+                rolle: None,
+                meldedatum: None,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+            });
+        }
+    }
+    Ok(lines)
+}
+
+/// The factor from the booked euro to the euro of the month of receipt: foreign sum over booked euro
+/// sum over the rate of that month.
+#[derive(Clone, Copy, Debug)]
+pub struct AtPayment {
+    pub net: Betrag,
+    pub tax: Betrag,
+}
+
+impl AtPayment {
+    pub fn new(foreign: (Betrag, Betrag), booked: (Betrag, Betrag), rate: Betrag) -> Self {
+        let f = |x: Betrag, y: Betrag| if y.is_zero() { Betrag::ZERO } else { x / y / rate };
+        AtPayment {
+            net: f(foreign.0, booked.0),
+            tax: f(foreign.1, booked.1),
+        }
+    }
+}
+
+/// Own revenue in a foreign currency under Istversteuerung: what is due with the payment is converted
+/// at the rate of its month (§ 16 Abs. 6 Satz 2 UStG; kb umsatzsteuer/waehrungsumrechnung.md, "Nach
+/// Gewinnermittlung und Besteuerung"; catalog op-waehrung-022). The tax noted is released as noted;
+/// the difference (positive: a gain) is neither Entgelt nor tax.
+pub fn convert_at_payment(lines: &mut [Zeile], f: AtPayment) -> Betrag {
+    let mut diff = Betrag::ZERO;
+    // Each due line follows the line that takes it off its Konto (ist_anteile_aus).
+    for i in 1..lines.len() {
+        if !lines[i].bei_zahlung {
+            continue;
+        }
+        let basis = lines[i].rolle == Some(Rolle::Basis);
+        let neu = (lines[i].betrag * if basis { f.net } else { f.tax }).round_dp(2);
+        if basis {
+            lines[i - 1].betrag = neu;
+        } else {
+            let d = lines[i].betrag - neu;
+            diff += if lines[i].seite == Seite::Haben { d } else { -d };
+        }
+        lines[i].betrag = neu;
+    }
+    diff
+}
+
+/// Applies [`convert_at_payment`] with the recorded conversion of the invoice.
+async fn at_payment_month(
+    ctx: &mut Ctx,
+    lines: &mut [Zeile],
+    umrechnung: &serde_json::Value,
+    datum: NaiveDate,
+) -> Result<Betrag, Error> {
+    let w = umrechnung["currency"].as_str().unwrap_or_default();
+    let monat = NaiveDate::from_ymd_opt(datum.year(), datum.month(), 1).expect("date");
+    let Some(k) = crate::waehrung::finden(ctx, w, monat).await? else {
+        return Err(validation(
+            format!("no rate for {w} in the month of the payment; under Istversteuerung it decides the tax"),
+            format!("Für {w} fehlt der Kurs des Zahlungsmonats; bei Istversteuerung bestimmt er die Steuer."),
+        )
+        .next("Enter the published rate (exchange_rate.record), then record the payment again.")
+        .next_de("Trag den veröffentlichten Kurs ein und erfasse die Zahlung dann erneut."));
+    };
+    let sum = |k: &str| -> Betrag {
+        umrechnung["betraege"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r[k].as_str()?.parse::<Betrag>().ok())
+            .sum()
+    };
+    let gross = |net: Betrag, tax: Betrag, brutto: Betrag| {
+        if tax.is_zero() && net.is_zero() {
+            (brutto, tax)
+        } else {
+            (net, tax)
+        }
+    };
+    // Captured gross: the tax is not stated apart, both parts share one factor.
+    let (mut foreign, mut booked) = (
+        gross(sum("netto"), sum("steuer"), sum("brutto")),
+        gross(sum("netto_euro"), sum("steuer_euro"), sum("brutto_euro")),
+    );
+    if foreign.1.is_zero() || booked.1.is_zero() {
+        (foreign.1, booked.1) = (foreign.0, booked.0);
+    }
+    Ok(convert_at_payment(lines, AtPayment::new(foreign, booked, k.kurs)))
 }
 
 /// A payment of a Forderung before the performance of a line whose key leaves open whether the
