@@ -4955,12 +4955,7 @@ impl<'a> Provider<'a> {
         if let Some(d) = paid {
             p["customer_paid_on"] = json!(d);
         }
-        let r = self.cmd("bank_transaction.assign", p).await;
-        if r.0 == 200 {
-            return r;
-        }
-        assert_eq!(r.1["code"], "validation", "{}", r.1);
-        r
+        self.cmd("bank_transaction.assign", p).await
     }
     async fn facts(&self, p: Value) -> (u16, Value) {
         let mut x = json!({ "payment_provider_id": self.id });
