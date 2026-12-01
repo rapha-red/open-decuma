@@ -1318,6 +1318,12 @@ pub(crate) async fn mit_port_lesen(
     let gesperrt = [kept.clone(), gesperrt].concat();
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
+        if gesperrt
+            .iter()
+            .any(|h| h == crate::reading::FindingCode::TipRecipientMissing.as_str())
+        {
+            crate::reading::open_tip_recipient_question(ctx, v, beleg).await?;
+        }
         let ku = crate::regeln::status(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
             .await
             .is_ok_and(|s| s.kleinunternehmer);
@@ -1640,6 +1646,9 @@ pub(crate) async fn abschliessen(
             if let Some(a) = &pruefung.e_invoice_answer {
                 crate::rechnungspruefung::apply_e_invoice_answer(&mut v.erfassung, a);
             }
+        }
+        if crate::reading::apply_tip_recipient(ctx, beleg, vs.as_mut().map(|v| &mut v.erfassung)).await? {
+            held.retain(|h| h != crate::reading::FindingCode::TipRecipientMissing.as_str());
         }
         vs
     };

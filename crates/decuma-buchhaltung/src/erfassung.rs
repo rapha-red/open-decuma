@@ -1293,7 +1293,9 @@ pub(crate) async fn erfassen(
         } else {
             status_einnahme
         };
-        if e.auf_berichtigung_warten && !(regel.richtung == "eingang" && regel.vorsteuer_aus_rechnung()) {
+        // A tip of a Bewirtung has no Vorsteuer to wait for; it stays with the bill it belongs to.
+        let tip = key == regeln::VST_KEINE && z.kategorie.as_deref() == Some("bewirtung");
+        if e.auf_berichtigung_warten && !tip && !(regel.richtung == "eingang" && regel.vorsteuer_aus_rechnung()) {
             return Err(validation(
                 format!(
                     "line {n}: waiting for a corrected invoice is for Vorsteuer from an invoice; {key} does not depend on the invoice"
@@ -1702,7 +1704,11 @@ pub(crate) async fn erfassen(
         brutto_summe += zeile_brutto;
         let mut a = a;
         if z.kategorie.as_deref() == Some("bewirtung") {
-            bewirtung_aufteilen(&e, &mut a.zeilen, plan.konto_der_regel("6644")?)?;
+            let name_missing = match e.beleg_id.filter(|_| e.auf_berichtigung_warten) {
+                Some(b) => crate::reading::tip_recipient_answer(ctx, b).await?.is_some(),
+                None => false,
+            };
+            bewirtung_aufteilen(&e, &mut a.zeilen, plan.konto_der_regel("6644")?, name_missing)?;
         }
         begrenzt_pruefen(&e, z.kategorie.as_deref())?;
         if z.kategorie.as_deref() == Some("geschenk") {
@@ -3912,7 +3918,14 @@ async fn bewirtung_von_hand(
     Ok(einzeln)
 }
 
-fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: String) -> Result<(), Error> {
+/// `name_missing`: nothing is deductible until the bill with the own name is there (BMF-Schreiben vom 19.11.2025,
+/// Rn. 12; catalog re-lesen-023, number 2).
+fn bewirtung_aufteilen(
+    e: &Erfassung,
+    zeilen: &mut Vec<Zeile>,
+    nicht_abziehbar: String,
+    name_missing: bool,
+) -> Result<(), Error> {
     let ok = e
         .bewirtung
         .as_ref()
@@ -3928,6 +3941,10 @@ fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: 
     let Some(i) = zeilen.iter().position(|z| z.rolle == Some(journal::Rolle::Basis)) else {
         return Ok(());
     };
+    if name_missing {
+        zeilen[i].konto = nicht_abziehbar;
+        return Ok(());
+    }
     let (abziehbar, nicht) = crate::ausgaben::bewirtung(zeilen[i].betrag, Betrag::from(70));
     zeilen[i].betrag = abziehbar;
     if nicht > Betrag::ZERO {

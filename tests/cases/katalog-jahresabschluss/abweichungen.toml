@@ -239,11 +239,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: the Anzahlung before its invoice counts gross in the year of the payment, its line is asked (euer_befehle); proved by crates/decuma-server/tests/books4.rs an_expense_whose_invoice_follows. Not built: the tax of an Anzahlung on an asset in the year of the payment when the invoice comes later (number 3: nothing before the invoice)."
 
 [[abweichung]]
-id = "ja-euer-034"
-urteil = "nicht_gebaut"
-herleitung = "Built: line 16 without domestic tax, 12 for a Kleinunternehmer's own key. Not built: line 13 beside it for what is not taxable, line 19 for the sale of an asset, the question for an undetermined treatment."
-
-[[abweichung]]
 id = "ja-euer-035"
 urteil = "nicht_vergleichbar"
 herleitung = "Not one Meldung: the split over the corrected lines and what is asked run in crates/decuma-erklaerung/src/euer.rs (money_back_is_of_the_corrected_lines)."

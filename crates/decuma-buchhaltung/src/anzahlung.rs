@@ -113,10 +113,12 @@ pub(crate) async fn zahlungszeilen(
     let status = regeln::status(ctx, datum).await?;
     let ist = status.ist;
     // Issued as a Kleinunternehmer, received under regular taxation (or the reverse): how the
-    // Anzahlung is taxed then, Decuma does not compute (kb Abschnitt 2, Regel 5).
-    if positionen
-        .iter()
-        .any(|p| (p.steuerschluessel == "KLEINUNTERNEHMER") != status.kleinunternehmer)
+    // Anzahlung is taxed then, Decuma does not compute (kb Abschnitt 2, Regel 5). A place of supply abroad does
+    // not depend on the status.
+    if positionen.iter().any(|p| {
+        !p.steuerschluessel.starts_with("NSTB_")
+            && (p.steuerschluessel == "KLEINUNTERNEHMER") != status.kleinunternehmer
+    })
     {
         return Err(validation(
             "this Anzahlungsrechnung was issued under another Kleinunternehmer status than the one on the day of receipt; how the Anzahlung is taxed Decuma does not compute",

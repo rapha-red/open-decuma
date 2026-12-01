@@ -1116,7 +1116,8 @@ impl Command for BerichtigungEingegangen {
             .and_then(|v| serde_json::from_value(v).ok())
             .ok_or_else(|| crate::internal("the waiting Buchung has no capture"))?;
         let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
-        let zurueck = berichtigung_wirkt_zurueck(&f);
+        let named = crate::reading::tip_recipient_corrected(ctx, p.beleg_id, p.berichtigung_beleg_id, p.zugang).await?;
+        let zurueck = berichtigung_wirkt_zurueck(&f) && !named;
         if let Some(d) = p.belegdaten {
             let mut alt = crate::json(&e.belegdaten)?;
             if let (Some(a), serde_json::Value::Object(neu)) = (alt.as_object_mut(), crate::json(&d)?) {

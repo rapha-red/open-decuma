@@ -1968,6 +1968,43 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // Received Anzahlungen without domestic tax: the line by the treatment and the status, or the question.
+        "ja-euer-034" => {
+            use eu::Advance as A;
+            for (name, jahr, small) in [
+                ("regelbesteuerung_2026", 2026, false),
+                ("regelbesteuerung_2027", 2027, false),
+                ("kleinunternehmer_2026", 2026, true),
+            ] {
+                let mut p = vec![];
+                for v in arr(g, "vorgaenge")
+                    .iter()
+                    .filter(|v| (s(v, "mandant") == Some("Kleinunternehmer")) == small)
+                {
+                    let nr = v["nr"].as_integer().unwrap();
+                    let a = match nr {
+                        1 | 5 | 7 => A::NotTaxable,
+                        2 | 3 => A::Untaxed,
+                        4 => A::SmallBusiness,
+                        _ => A::Open,
+                    };
+                    let tag = d(s(v, "datum").unwrap());
+                    let line = eu::advance_line(a, small);
+                    if let Some(z) = line {
+                        p.push(einzel(z, b(v, "betrag").unwrap(), Betrag::ZERO, None, tag));
+                    }
+                    if jahr == 2026 && nr == 6 && line.is_some() {
+                        diff.push(format!("Vorgang 6: engine line {line:?}, expected Frage"));
+                    }
+                }
+                let erg = eu::berechnen(jahr, &f26(), &p, &[]);
+                for key in e[name].as_table().unwrap().keys() {
+                    if let Some(z) = key.strip_prefix("zeile_") {
+                        gleich(&mut diff, &e[name], key, z0(&erg, z.parse().unwrap()));
+                    }
+                }
+            }
+        }
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {

@@ -97,6 +97,34 @@ pub fn paid(amount: Betrag, how: Settlement) -> Betrag {
     }
 }
 
+/// The treatment of a received Anzahlung (kb, "Erhaltene Anzahlung ohne deutsche Umsatzsteuer").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Advance {
+    /// Taxed at home.
+    Taxed,
+    /// § 4 exempt, 0 percent, or the recipient owes the tax.
+    Untaxed,
+    /// The place of the supply lies abroad.
+    NotTaxable,
+    /// § 19 UStG.
+    SmallBusiness,
+    /// Whether German tax arises is not settled, or the line depends on more than the key says.
+    Open,
+}
+
+/// The line (2026) a received Anzahlung counts in when received; none: it is asked, never silently line 16. 13 is
+/// the "davon" of 12 (`berechnen`). A Kleinunternehmer's exempt or taxed turnover is asked: whether it stands in
+/// line 13 too (§ 19 Abs. 2 UStG) depends on more than the key.
+pub fn advance_line(a: Advance, small_business: bool) -> Option<u32> {
+    match (a, small_business) {
+        (Advance::SmallBusiness, _) => Some(12),
+        (Advance::NotTaxable, true) => Some(13),
+        (Advance::Taxed, false) => Some(15),
+        (Advance::Untaxed | Advance::NotTaxable, false) => Some(16),
+        _ => None,
+    }
+}
+
 /// What happened to an invoice of several lines on a day (the sides as for one's own debt; a claim
 /// alike).
 #[derive(Clone, Debug)]
@@ -460,6 +488,8 @@ impl Formular {
 /// The sums of income, expenses and the profit in the lines of `f`.
 pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Betrag)]) -> Ergebnis {
     let mut e = Ergebnis::default();
+    // Line 13 (2026): what of line 12 is not taxable, named only, never added again.
+    let davon = f.zeile(13);
     let mut zeilen: BTreeMap<u32, Betrag> = BTreeMap::new();
     let mut add = |z: u32, b: Betrag| {
         if !b.is_zero() {
@@ -480,6 +510,9 @@ pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Be
             continue;
         }
         add(p.zeile, p.betrag);
+        if p.zeile == davon {
+            add(f.zeile(12), p.betrag);
+        }
         if let Some(z) = p.steuerzeile {
             add(z, p.steuer);
         }
@@ -490,7 +523,7 @@ pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Be
     e.zehn_tage = zehn;
     e.zeilen = zeilen;
     let summe = |r: std::ops::RangeInclusive<u32>| e.zeilen.range(r).map(|(_, b)| *b).sum::<Betrag>();
-    let einnahmen = summe(f.einnahmen.0..=f.einnahmen.1);
+    let einnahmen = summe(f.einnahmen.0..=f.einnahmen.1) - e.zeilen.get(&davon).copied().unwrap_or_default();
     // Zeile 73 (2026) is deducted from the expenses (Anleitung zur Anlage EÜR 2026, Zeilen 69 bis 74).
     let g73 = e.zeilen.get(&f.zeile(73)).copied().unwrap_or_default();
     let ausgaben = summe(f.ausgaben.0..=f.ausgaben.1) - g73 - g73;

@@ -30,6 +30,7 @@ fn zeilenname(z: u32) -> &'static str {
     match z {
         8 => "Einkunftsart",
         12 => "Betriebseinnahmen als Kleinunternehmer",
+        13 => "Davon nicht steuerbare Umsätze sowie Umsätze nach § 19 Abs. 2 und § 19a UStG",
         15 => "Umsatzsteuerpflichtige Betriebseinnahmen",
         16 => "Steuerfreie und nicht steuerbare Betriebseinnahmen",
         17 => "Vereinnahmte Umsatzsteuer",
@@ -311,6 +312,29 @@ fn counter(
 
 /// The Angabe that answers whether a waiver had a business reason: `business` or `private`.
 pub const WAIVER: &str = "waiver.";
+
+/// The Angabe `zeile.advance.<Buchung>`: the line of a received Anzahlung, as a person says it.
+const ADVANCE: &str = "advance.";
+
+/// The treatment of a received Anzahlung by its key (the keys of anzahlung::pruefen and § 13b).
+fn treatment(plan: &decuma_buchhaltung::journal::Plan, key: &str) -> eu::Advance {
+    use eu::Advance as A;
+    if key == decuma_buchhaltung::journal::KLEINUNTERNEHMER {
+        return A::SmallBusiness;
+    }
+    let Ok(r) = plan.regel(key) else { return A::Open };
+    if r.richtung != "ausgang" || r.meldezeitraum == "keine" {
+        return A::Open;
+    }
+    match (r.steuer_schuldet.as_deref(), r.satz) {
+        (Some("empfaenger"), _) => A::Untaxed,
+        (Some(_), Some(s)) if r.anzahlung_bei_zahlung && s.is_zero() => A::Untaxed,
+        (Some(_), Some(_)) if r.anzahlung_bei_zahlung => A::Taxed,
+        (None, None) if key.starts_with("NSTB_") => A::NotTaxable,
+        (None, None) => A::Untaxed,
+        _ => A::Open,
+    }
+}
 
 /// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Ergebnis, Error> {
@@ -637,6 +661,8 @@ pub async fn rechnen_bis(
     }
     // A received Anzahlung counts when received: the Entgelt by its treatment, the tax collected.
     let mut posten = vec![];
+    // (Buchung, day, key, amount) of what was received on Erhaltene Anzahlungen, or set off against it by hand.
+    let mut advances: Vec<(Uuid, NaiveDate, Option<String>, Betrag)> = vec![];
     let voll = |t: &NaiveDate| bis_zahlung.is_none_or(|b| *t <= b);
     let einzeln = |zeile: u32, betrag: Betrag, tag: NaiveDate| Posten {
         zeile,
@@ -652,22 +678,12 @@ pub async fn rechnen_bis(
     {
         let Some((_, _, l)) = je.get(&z.buchung) else { continue };
         for x in l.iter() {
-            let (Some(key), Some(r)) = (&x.3, x.4.as_deref()) else {
-                continue;
-            };
             let v = if x.1 == "haben" { x.2 } else { -x.2 };
-            let zeile = match r {
-                "steuer" => rg.steuer,
-                "basis" if key == decuma_buchhaltung::journal::KLEINUNTERNEHMER => rg.formular.zeile(12),
-                "basis" => {
-                    let taxed = plan
-                        .regel(key)
-                        .is_ok_and(|r| r.eigene_steuer() && r.satz.is_some_and(|s| !s.is_zero()));
-                    rg.formular.zeile(if taxed { 15 } else { 16 })
-                }
-                _ => continue,
-            };
-            posten.push(einzeln(zeile, v, z.datum));
+            match x.4.as_deref() {
+                Some("steuer") => posten.push(einzeln(rg.steuer, v, z.datum)),
+                Some("basis") => advances.push((z.buchung, z.datum, x.3.clone(), v)),
+                _ => {}
+            }
         }
     }
     let mut offen: BTreeMap<String, String> = BTreeMap::new();
@@ -816,8 +832,16 @@ pub async fn rechnen_bis(
             }
         }
     }
+    // The Storno of a payment: the payment counts nothing, so neither does its reversal.
+    let reversed: BTreeSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
+        "select b.id from buchung b join zahlung z on z.buchung_id = b.storno_von and z.posten_id <> z.buchung_id",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
     for (id, (datum, erfassung, l)) in &je {
-        if zahlbuchungen.contains(id) {
+        if zahlbuchungen.contains(id) || reversed.contains(id) {
             continue;
         }
         let op: Option<Betrag> = l
@@ -916,6 +940,19 @@ pub async fn rechnen_bis(
                     }
                     _ => {}
                 }
+                // An Anzahlung booked by hand, or its set-off in the Schlussrechnung.
+                if Some(k) == erhaltene.as_ref() {
+                    advances.push((*id, tag, st.clone(), if soll { -v } else { v }));
+                    continue;
+                }
+                // Not taxable revenue of a Kleinunternehmer stands in line 12 and, as a part of it, in 13.
+                if st.as_ref().is_some_and(|k| treatment(&plan, k) == eu::Advance::NotTaxable)
+                    && kontoart(k) == "ertrag"
+                    && regeln::status(ctx, tag).await?.kleinunternehmer
+                {
+                    posten.push(p(rg.formular.zeile(13), if soll { -v } else { v }, None));
+                    continue;
+                }
                 let (k, art) = match &ausgabe {
                     Some(x) if r.as_deref() == Some("basis") => (x.as_ref().unwrap_or(k), "aufwand".to_string()),
                     _ => (k, kontoart(k)),
@@ -958,6 +995,35 @@ pub async fn rechnen_bis(
                 }
                 posten.push(p(zeile, betrag, None));
             }
+        }
+    }
+    for (id, tag, key, v) in advances {
+        let schluessel = format!("{ADVANCE}{id}");
+        // The answer comes first: the sale of an asset (line 19) is not told by the key.
+        let line = match zeile_von(&schluessel, &None) {
+            Some(n) => Some(n),
+            None => {
+                let small = regeln::status(ctx, tag).await?.kleinunternehmer;
+                let t = key.map_or(eu::Advance::Open, |k| treatment(&plan, &k));
+                eu::advance_line(t, small).map(|z| rg.formular.zeile(z))
+            }
+        };
+        match line {
+            Some(n) => posten.push(einzeln(n, v, tag)),
+            None if tag.year() == jahr => rueckfragen.push(Frage {
+                schluessel: format!("zeile.{schluessel}"),
+                frage: tx(
+                    sp,
+                    format!("On {tag} an Anzahlung of {v} was received; how its supply is taxed is not recorded. If German tax arises, reverse it and book it with its Steuerschlüssel. Else which line: 16 (exempt, not taxable, the recipient owes the tax), 19 (sale of an asset), as a Kleinunternehmer 12, or 13 (not taxable; counts in 12 too)?"),
+                    format!(
+                        "Am {} ist eine Anzahlung von {} eingegangen; wie die Leistung zu versteuern ist, ist nicht erfasst. Entsteht deutsche Steuer, storniere sie und buche sie mit ihrem Steuerschlüssel. Sonst welche Zeile: 16 (steuerfrei, nicht steuerbar, der Kunde schuldet die Steuer), 19 (Verkauf von Anlagevermögen), als Kleinunternehmer 12, oder 13 (nicht steuerbar, zählt auch in 12)?",
+                        decuma_commands::Sprache::De.tag(tag),
+                        decuma_commands::Sprache::De.eur(v)
+                    ),
+                ),
+                norm: "§ 11 Abs. 1 Satz 1 EStG".into(),
+            }),
+            None => {}
         }
     }
     let mut weitere = vec![];

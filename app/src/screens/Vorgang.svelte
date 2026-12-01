@@ -252,6 +252,13 @@
     })
   // A question whose answers are choices (reading questions, the Kategorie per line): one answer,
   // the inputs it takes prefilled with their proposal; the warning stays visible beside it.
+  // The corrected invoice, filed as a Beleg of its own.
+  let berichtigt = $state<FileList | null>(null)
+  async function berichtigterBeleg() {
+    if (!berichtigt?.length) return undefined
+    const { hash } = await hochladen(berichtigt[0])
+    return (await command('beleg.deliver', { pages: [hash], channel: 'app' })).beleg_id
+  }
   let gewaehlt = $state('')
   let eingaben = $state<Record<string, string>>({})
   let fuerFrage = ''
@@ -264,6 +271,7 @@
   const wahl_ = $derived(offen?.choices?.find((c) => c.code === gewaehlt) ?? null)
   const waehlen = () =>
     tun(async () => {
+      if (wahl_?.inputs?.some((i) => i.field === 'corrected_beleg_id')) eingaben.corrected_beleg_id = (await berichtigterBeleg())!
       const inputs = (wahl_?.inputs ?? []).map((i) => ({ field: i.field, value: (eingaben[i.field] ?? '').trim() }))
       const r = await command('question.answer', { question_id: offen!.question_id, answer: gewaehlt, inputs: inputs.length ? inputs : undefined })
       zaehlen()
@@ -339,7 +347,7 @@
   const berichtigungErhalten = () =>
     tun(async () => {
       const belegdaten = Object.fromEntries(ANGABEN.filter((k) => angaben[k].trim()).map((k) => [k, angaben[k].trim()]))
-      const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
+      const r = await command('incoming_invoice.receive_amendment', { beleg_id: beleg!.beleg_id, zugang, berichtigung_beleg_id: await berichtigterBeleg(), belegdaten: Object.keys(belegdaten).length ? belegdaten : undefined })
       warnungen = r.warnings ?? []
       toast([t('er.berichtigung.ok', { zeitraum: zeitraumName(r.period ?? '') }), r.next_step ?? ''].join(' ').trim())
       zaehlen()
@@ -410,6 +418,7 @@
           {#each ANGABEN as k (k)}<label class="field"><span>{t(`er.angabe.${k}` as Key)}</span><input bind:value={angaben[k]} placeholder={text(fe[k])} autocomplete="off" /></label>{/each}
           <span class="actions left">
             <label class="field"><span>{t('er.berichtigung.zugang')}</span><input type="date" bind:value={zugang} max={heute()} required /></label>
+            <label class="field"><span>{t('wahl.feld.corrected_beleg_id')}</span><input type="file" accept="application/pdf,image/*,.xml" bind:files={berichtigt} /></label>
             <button type="button" class="btn unten" disabled={busy || !zugang} onclick={berichtigungErhalten}>{t('er.berichtigung')}</button>
           </span>
         </div>
@@ -501,6 +510,7 @@
                   <label class="field"><span>{eingabeName(i.field)}</span>
                     {#if i.input === 'date'}<input type="date" bind:value={eingaben[i.field]} required />
                     {:else if i.input === 'choice'}<select bind:value={eingaben[i.field]} required><option value="" disabled>{t('wahl.waehlen')}</option>{#each i.options ?? [] as o (o.key)}<option value={o.key}>{lang() === 'de' ? o.text_de : o.text_en}</option>{/each}</select>
+                    {:else if i.field === 'corrected_beleg_id'}<input type="file" accept="application/pdf,image/*,.xml" bind:files={berichtigt} required />
                     {:else}<input bind:value={eingaben[i.field]} required autocomplete="off" />{/if}
                   </label>
                 {/each}
