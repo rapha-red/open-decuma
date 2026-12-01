@@ -11988,7 +11988,7 @@ export interface components {
             brutto?: string | number | null;
             /**
              * @description ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
-             *     with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+             *     with the BMF monthly rate before any sum.
              * @default null
              */
             currency?: string | null;
@@ -21093,7 +21093,7 @@ export interface components {
         };
         /**
          * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-         *     on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+         *     on until the supply: never the expense Konto of the Kategorie.
          */
         PrepaymentFor: ("building" | "machinery" | "equipment") | "goods" | "intangible_asset" | "land" | "service";
         PrivatAngabePayload: {
@@ -23359,9 +23359,9 @@ export interface components {
         };
         SupplySection: {
             /** Format: date */
-            from: string;
+            first_day: string;
             /** Format: date */
-            to: string;
+            last_day: string;
         };
         /** @description The fields every report result carries. */
         SusaAusgabe: {

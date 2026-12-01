@@ -2745,7 +2745,7 @@ pub struct BelegdatenEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brutto: Option<rust_decimal::Decimal>,
     /// ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
-    /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+    /// with the BMF monthly rate before any sum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currency: Option<String>,
     /// The recipient's name.
@@ -12023,7 +12023,7 @@ pub struct Prepayment {
 }
 
 /// What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-/// on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+/// on until the supply: never the expense Konto of the Kategorie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PrepaymentFor {
     #[serde(rename = "building")]
@@ -14407,8 +14407,8 @@ pub struct Summen {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SupplySection {
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub first_day: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
 }
 
 /// The fields every report result carries.

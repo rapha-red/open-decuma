@@ -8220,8 +8220,8 @@ class Summen(TypedDict):
 
 
 class SupplySection(TypedDict):
-    from: str
-    to: str
+    first_day: str
+    last_day: str
 
 
 class SusaAusgabe(TypedDict):
