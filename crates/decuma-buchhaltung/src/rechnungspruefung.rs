@@ -784,7 +784,9 @@ impl OwnSigns {
         let natural = self.natural.iter().flat_map(|(p, _)| name_words(p).0);
         let stored: Vec<String> = stored.into_iter().chain(natural).collect();
         name_words(name).1.is_empty()
-            && person_words(name).iter().all(|w| stored.contains(w) || initial(w, &stored) || HOUSEHOLD.contains(&w.as_str()))
+            && person_words(name)
+                .iter()
+                .all(|w| stored.contains(w) || initial(w, &stored) || HOUSEHOLD.contains(&w.as_str()))
     }
 
     /// Whether nothing but the name of the natural person the Mandant is connects the Beleg with the
@@ -886,7 +888,18 @@ impl OwnSigns {
 /// academic title.
 fn person_words(name: &str) -> std::collections::BTreeSet<String> {
     const BESIDE: [&str; 12] = [
-        "inh", "inhaber", "inhaberin", "herr", "herrn", "frau", "firma", "dr", "prof", "med", "dipl", "ing",
+        "inh",
+        "inhaber",
+        "inhaberin",
+        "herr",
+        "herrn",
+        "frau",
+        "firma",
+        "dr",
+        "prof",
+        "med",
+        "dipl",
+        "ing",
     ];
     let (words, _) = name_words(name);
     words.into_iter().filter(|w| !BESIDE.contains(&w.as_str())).collect()
@@ -1044,9 +1057,8 @@ pub fn for_us_open(name: Option<&str>, address: Option<&str>, number: Option<&st
         return false;
     };
     let sign = own.person_sign(name);
-    let elsewhere = sign == PersonSign::Full
-        && address.is_some_and(|a| !a.trim().is_empty())
-        && !own.own_address(address);
+    let elsewhere =
+        sign == PersonSign::Full && address.is_some_and(|a| !a.trim().is_empty()) && !own.own_address(address);
     // Of two Unternehmer the number may be the one's beside the name of the other.
     let number = own.number(number) == RecipientNumber::Own && (own.natural.len() < 2 || sign == PersonSign::None);
     (elsewhere || !own.shown_by(name)) && !number

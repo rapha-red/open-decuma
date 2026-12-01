@@ -4351,7 +4351,11 @@ async fn held_capture(ctx: &mut Ctx, e: &Erfassung) -> Result<bool, Error> {
     if halt.code == Code::NeedsHuman {
         let en = format!("Your answer is kept; the Beleg is not booked yet: {}.", halt.message);
         let de = halt.message_de.unwrap_or_else(|| de.into());
-        ctx.warn("needs_human", &en, &format!("Deine Antwort ist gespeichert; gebucht wird der Beleg noch nicht. {de}"));
+        ctx.warn(
+            "needs_human",
+            &en,
+            &format!("Deine Antwort ist gespeichert; gebucht wird der Beleg noch nicht. {de}"),
+        );
     } else {
         ctx.warn("held_by_reading", en, de);
     }

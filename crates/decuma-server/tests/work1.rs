@@ -1485,6 +1485,24 @@ async fn a_possible_asset_is_asked_before_the_expense_is_proposed() {
     assert!(r["buchung_id"].is_string(), "{r}");
     let v = i.vorgang(&t, &m, &b).await;
     assert!(open(&v).iter().all(|q| q["kind"] != "asset_or_consumption"), "{v}");
+    // The assembly in a line of another Kategorie belongs to the cost of the thing (§ 255 Abs. 1 Satz 2 HGB).
+    let mut x = complete_invoice("WG-6", "Schrank", "245.00", Some("buerobedarf"));
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    x["zeilen"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "netto": f("60.00"), "steuersatz": f("19"),
+        "steuer": f("11.40"), "brutto": f("71.40"), "kategorie": f("fremdleistung_inland") }));
+    x["brutto"] = f("362.95");
+    let b = i.beleg_gelesen(&t, &m, "WG-6", x).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v);
+    assert_eq!(
+        (q.len(), q[0]["kind"].as_str()),
+        (1, Some("asset_or_consumption")),
+        "{v}"
+    );
+    assert!(q[0].to_string().contains("mit den Nebenkosten der Lieferung"), "{v}");
     // At the limit nothing is asked; a Kleinunternehmer's limit is the net price too.
     let z = || complete_invoice("WG-4", "Papier", "250.00", Some("buerobedarf"));
     let b = i.beleg_gelesen(&t, &m, "WG-4", z()).await;
@@ -1586,7 +1604,11 @@ async fn a_program_neither_answers_nor_books_past_the_question_about_an_asset() 
     let agent = agent_darf_buchen(&i, &t, &m).await;
     let refused = async |command: &str, p: Value, next: &str| {
         let e = i.exec_als(agent.clone(), &m, command, p).await.unwrap_err();
-        assert_eq!((e.code, e.next_command()), (Code::NeedsHuman, Some(next)), "{command}: {e:?}");
+        assert_eq!(
+            (e.code, e.next_command()),
+            (Code::NeedsHuman, Some(next)),
+            "{command}: {e:?}"
+        );
     };
     let question = async |b: &Value| {
         let v = i.vorgang(&t, &m, b).await;
@@ -1616,17 +1638,32 @@ async fn a_program_neither_answers_nor_books_past_the_question_about_an_asset() 
     let q = question(&b).await;
     let a = json!({ "question_id": q["question_id"], "answer": "consumption" });
     let a = i.exec_als(agent.clone(), &m, "question.answer", a).await.unwrap();
-    assert_eq!((&a["state"], &a["buchung_id"]), (&json!("rueckfrage"), &Value::Null), "{a}");
+    assert_eq!(
+        (&a["state"], &a["buchung_id"]),
+        (&json!("rueckfrage"), &Value::Null),
+        "{a}"
+    );
     let now = question(&b).await;
-    assert_eq!((&now["question_id"], &now["proposed_answer"]), (&q["question_id"], &json!("consumption")), "{now}");
-    refused("question.withdraw", json!({ "question_id": q["question_id"] }), "question.answer").await;
+    assert_eq!(
+        (&now["question_id"], &now["proposed_answer"]),
+        (&q["question_id"], &json!("consumption")),
+        "{now}"
+    );
+    refused(
+        "question.withdraw",
+        json!({ "question_id": q["question_id"] }),
+        "question.answer",
+    )
+    .await;
     refused("buchung.record", capture("PR-1", &b, &["2600.00"]), "question.answer").await;
     refused("buchung.post", by_hand(&b), "question.answer").await;
     // The person's answer: the program records what it is about, nothing dearer.
     i.no_asset(&t, &m, &b, "consumption").await;
     let dearer = capture("PR-1", &b, &["2600.00", "300.00"]);
     refused("buchung.record", dearer, "beleg_data.correct").await;
-    let r = i.exec_als(agent.clone(), &m, "buchung.record", capture("PR-1", &b, &["2600.00"])).await;
+    let r = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("PR-1", &b, &["2600.00"]))
+        .await;
     let r = r.unwrap();
     assert!(r["buchung_id"].is_string(), "{r}");
     // A correction keeps what is booked, and brings in no new line.
@@ -1635,19 +1672,31 @@ async fn a_program_neither_answers_nor_books_past_the_question_about_an_asset() 
     refused("buchung.correct", correct(e.clone()), "beleg_data.correct").await;
     e = capture("PR-1", &b, &["2600.00"]);
     e["text"] = json!("Papier");
-    i.exec_als(agent.clone(), &m, "buchung.correct", correct(e)).await.unwrap();
+    i.exec_als(agent.clone(), &m, "buchung.correct", correct(e))
+        .await
+        .unwrap();
     // Read without a Kategorie no question is open: neither the line, nor its split, nor the row by hand.
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
     let b = read("PR-2", "Schreibtisch", None).await;
     assert!(question(&b).await.is_null());
-    refused("buchung.record", capture("PR-2", &b, &["2600.00"]), "beleg_data.correct").await;
+    refused(
+        "buchung.record",
+        capture("PR-2", &b, &["2600.00"]),
+        "beleg_data.correct",
+    )
+    .await;
     let split = capture("PR-2", &b, &["240.00"; 10]);
     refused("buchung.record", split, "beleg_data.correct").await;
     refused("buchung.post", by_hand(&b), "buchung.record").await;
     // The next step it names opens the question; the person says it is an asset: no expense.
     let d = capture("PR-2", &b, &["2600.00"])["belegdaten"].clone();
     let v = i.vorgang(&t, &m, &b).await;
-    for q in v["questions"].as_array().unwrap().iter().filter(|q| q["state"] == "offen") {
+    for q in v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|q| q["state"] == "offen")
+    {
         i.ok(&t, &m, "question.withdraw", json!({ "question_id": q["question_id"] }))
             .await;
     }

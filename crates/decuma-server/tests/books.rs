@@ -2270,6 +2270,8 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
                 .ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
                 .await;
             assert!(r["warnings"].to_string().contains("own_ust_idnr_differs"), "{r}");
+            let (_, g) = i.query(&t, &m, "mandant.get", json!({})).await;
+            assert!(g["warnings"].to_string().contains("own_ust_idnr_differs"), "{g}");
         }
         let mut f = rechnung("Papier Muster KG", None, "19.00");
         f["rechnungsnummer"] = g(nr);

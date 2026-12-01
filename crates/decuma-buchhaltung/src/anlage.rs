@@ -295,7 +295,10 @@ fn names_thing(category: &str, text: &str) -> bool {
     // A printer is a thing, a printing house is none.
     let text = text.to_lowercase().replace("druckerei", "");
     let any = |words: &[&str]| words.iter().any(|w| text.contains(w));
-    let app = || text.split(|c: char| !c.is_alphanumeric()).any(|w| w == "app" || w == "apps");
+    let app = || {
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|w| w == "app" || w == "apps")
+    };
     // To rent or insure a thing is no supply of it; to carry or serve is what the Kategorie is for.
     let things = !matches!(category, "miete_ohne_ust" | "miete_mit_ust" | "versicherung");
     let supply = !matches!(category, "porto" | "bewirtung");
@@ -559,8 +562,10 @@ async fn find(
         found.known &= alone.is_some();
         found.incidental |= alone == Some(false);
         found.itemised.push(itemised(z, &f.positions).is_some());
-        found.lines.push(json!({ "line": n, "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
-            "net": price, "currency": currency }));
+        found.lines.push(
+            json!({ "line": n, "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
+            "net": price, "currency": currency }),
+        );
     }
     found.proposed = match proposals.first() {
         Some(p) if proposals.iter().all(|x| x == p) => *p,
@@ -570,9 +575,11 @@ async fn find(
     if let (Some(issuer), Some(text)) = (crate::reading::issuer_key(&f), text) {
         let mut positions: Vec<String> = f.positions.iter().map(|p| description(&p.text.wert)).collect();
         positions.sort();
-        found.matter = Some(json!({ "issuer_key": issuer, "betrieb_id": betrieb, "currency": currency,
+        found.matter = Some(
+            json!({ "issuer_key": issuer, "betrieb_id": betrieb, "currency": currency,
             "description": text, "positions": positions,
-            "categories": found.lines.iter().map(|l| &l["category"]).collect::<Vec<_>>() }));
+            "categories": found.lines.iter().map(|l| &l["category"]).collect::<Vec<_>>() }),
+        );
     }
     Ok(Some(found))
 }
@@ -605,7 +612,9 @@ fn covers(then: &Value, now: &[Value]) -> bool {
     let amount = |l: &Value, k: &str| l[k].as_str().and_then(|s| s.parse::<Betrag>().ok());
     now.iter().all(|l| {
         // A Buchung posted by hand names every Kategorie of its Konto.
-        let category = |t: &Value| l["category"] == t["category"] || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]));
+        let category = |t: &Value| {
+            l["category"] == t["category"] || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]))
+        };
         let price = |t: &Value| match (amount(l, "net"), amount(t, "net")) {
             (Some(a), Some(b)) => a == b,
             _ => false,
@@ -767,15 +776,24 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
     let at: Vec<String> = found.lines.iter().map(|l| l["line"].to_string()).collect();
     let (limit, limit_de) = (found.limit, crate::DE.eur(found.limit));
     let (lines_de, lines_en) = match at.as_slice() {
-        [n] => (format!("Zeile {n} des Belegs liegt"), format!("Line {n} of the Beleg is")),
+        [n] => (
+            format!("Zeile {n} des Belegs liegt"),
+            format!("Line {n} of the Beleg is"),
+        ),
         _ => {
             let at = at.join(", ");
-            (format!("Die Zeilen {at} des Belegs liegen"), format!("Lines {at} of the Beleg are"))
+            (
+                format!("Die Zeilen {at} des Belegs liegen"),
+                format!("Lines {at} of the Beleg are"),
+            )
         }
     };
     let (how_de, how_en) = match (found.known, found.incidental) {
         (false, _) => ("vielleicht über", "possibly above"),
-        (true, true) => ("mit den Nebenkosten der Lieferung über", "with the incidental costs of the delivery above"),
+        (true, true) => (
+            "mit den Nebenkosten der Lieferung über",
+            "with the incidental costs of the delivery above",
+        ),
         (true, false) => ("über", "above"),
     };
     let id = eingang::rueckfrage_anlegen(
@@ -861,8 +879,7 @@ pub(crate) async fn answer_asset(
         // The findings, questions and holds of the new record decide as at a reading.
         Some(d) if json!(d.id) != bezug["belegdaten_id"] => {
             let mut f = d.felder;
-            let (held, mut no_proposal) = crate::reading::apply(ctx, &mut f).await?;
-            no_proposal |= f.issuer_answer.as_ref().map(|a| a.wert) == Some(crate::reading::IssuerAnswer::PrepaidOther);
+            let (held, no_proposal) = crate::reading::apply(ctx, &mut f).await?;
             let flags = crate::reading::stored_flags(ctx, beleg).await?;
             sqlx::query("update vorgang set vorschlag = null where id = $1")
                 .bind(vorgang)
@@ -980,10 +997,11 @@ pub(crate) async fn hold_manual(
     if crate::reading::by_person(ctx) {
         return Ok(None);
     }
-    let mut cases: Vec<Uuid> = sqlx::query_scalar("select vorgang_id from beleg where id = any($1) and vorgang_id is not null")
-        .bind(&p.belege)
-        .fetch_all(ctx.db())
-        .await?;
+    let mut cases: Vec<Uuid> =
+        sqlx::query_scalar("select vorgang_id from beleg where id = any($1) and vorgang_id is not null")
+            .bind(&p.belege)
+            .fetch_all(ctx.db())
+            .await?;
     cases.extend(p.vorgang_id);
     if replaced.is_none() && open_question(ctx, &cases).await?.is_some() {
         return Ok(Some(hold_open()));
@@ -1013,7 +1031,11 @@ pub(crate) async fn hold_manual(
             continue;
         }
         let f = match z.beleg_id.or(p.belege.first().copied()) {
-            Some(b) => crate::eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+            Some(b) => crate::eingang::verlauf(ctx, b)
+                .await?
+                .into_iter()
+                .next()
+                .map(|d| d.felder),
             None => None,
         }
         .unwrap_or_default();
