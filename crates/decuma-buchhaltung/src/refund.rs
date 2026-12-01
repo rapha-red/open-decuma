@@ -262,6 +262,7 @@ pub(crate) async fn book(
                 "basis" => Rolle::Basis,
                 "vorsteuer" => Rolle::Vorsteuer,
                 "nicht_abziehbar" => Rolle::NichtAbziehbar,
+                "nachsteuer" => Rolle::Nachsteuer,
                 _ => Rolle::Steuer,
             }),
             meldedatum: r.6,

@@ -266,33 +266,55 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
 /// without a deciding day booked in it.
 pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
     let v = Verlauf::laden(ctx).await?;
-    type Row = (
-        Uuid,
-        i64,
-        NaiveDate,
-        String,
-        i32,
-        String,
-        String,
-        Betrag,
-        Option<String>,
-        Option<String>,
-        Option<NaiveDate>,
-        Uuid,
-        Vec<Uuid>,
-        bool,
-        Option<NaiveDate>,
-        Option<NaiveDate>,
-    );
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: Uuid,
+        nummer: i64,
+        datum: NaiveDate,
+        text: String,
+        pos: i32,
+        konto: String,
+        seite: String,
+        betrag: Betrag,
+        steuerschluessel: Option<String>,
+        rolle: Option<String>,
+        meldedatum: Option<NaiveDate>,
+        betrieb_id: Uuid,
+        belege: Vec<Uuid>,
+        bei_zahlung: bool,
+        ab: Option<NaiveDate>,
+        supply: Option<NaiveDate>,
+        of_posten: bool,
+        requested: bool,
+    }
+    // `supply`: the day of the supply a line keeps; of an advance booked before it was kept, the day of its
+    // counter line; of the base a Schlussrechnung deducts under Istversteuerung, the day of its tax line.
+    // `of_posten`: a payment of a Posten with an invoice of its own; `requested`: of an Anzahlungsrechnung.
     let rows: Vec<Row> = sqlx::query_as(
-        "select b.id, b.nummer, b.datum, b.text, l.pos, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle,
-                l.meldedatum, b.betrieb_id,
-                coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
-                l.bei_zahlung, l.steuerschluessel_ab, l.leistung_meldedatum
-         from buchungszeile l join buchung b on b.id = l.buchung_id
-         where l.steuerschluessel is not null
-           and (l.meldedatum between $1 and $2 or (l.meldedatum is null and b.datum between $1 and $2))
-         order by b.betrieb_id, b.nummer, l.pos",
+        "select * from (
+           select b.id, b.nummer, b.datum, b.text, l.pos, l.konto, l.seite, l.betrag, l.steuerschluessel, l.rolle,
+             l.meldedatum, b.betrieb_id,
+             coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}') as belege,
+             l.bei_zahlung, l.steuerschluessel_ab as ab,
+             coalesce(l.leistung_meldedatum,
+               case when p.of_posten and not l.bei_zahlung and l.meldedatum is not null then
+                 (select g.meldedatum from buchungszeile g where g.buchung_id = l.buchung_id and g.pos = l.pos + 1
+                    and g.steuerschluessel = l.steuerschluessel and g.rolle = l.rolle and g.konto = l.konto
+                    and g.betrag = l.betrag and g.seite <> l.seite and g.meldedatum > l.meldedatum)
+                 when p.deducted and l.meldedatum is null and l.rolle = 'basis' then
+                 (select max(g.leistung_meldedatum) from buchungszeile g where g.buchung_id = l.buchung_id
+                    and g.steuerschluessel = l.steuerschluessel and g.rolle = 'steuer') end) as supply,
+             coalesce(p.of_posten, false) as of_posten, coalesce(p.requested, false) as requested
+           from buchungszeile l join buchung b on b.id = l.buchung_id
+           left join lateral (select bool_or(z.posten_id <> z.buchung_id and z.weg not in ('verrechnung', 'erlass')) as of_posten,
+               bool_or(z.art = 'anzahlung') as requested, bool_or(z.weg = 'verrechnung') as deducted
+             from zahlung z where z.buchung_id = coalesce(b.storno_von, b.id)) p on true
+           where l.steuerschluessel is not null
+             and (l.meldedatum between $1 and $2 or l.leistung_meldedatum between $1 and $2
+               or (l.meldedatum is null and (l.rolle = 'basis' or b.datum between $1 and $2)))) x
+         where x.meldedatum between $1 and $2 or (x.meldedatum is null and x.datum between $1 and $2)
+           or x.supply between $1 and $2
+         order by x.betrieb_id, x.nummer, x.pos",
     )
     .bind(z.von)
     .bind(z.bis)
@@ -304,42 +326,83 @@ pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Resu
     )
     .fetch_all(ctx.db())
     .await?;
+    let ist_am = |d: NaiveDate| v.am::<String>("besteuerungsart", d).as_deref() == Some("ist");
+    let within = |d: NaiveDate| d >= z.von && d <= z.bis;
     let mut regeln_ab: BTreeMap<NaiveDate, Vec<regeln::SchluesselRegel>> = BTreeMap::new();
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        let ab = r.14.unwrap_or(z.von);
+        let ab = r.ab.unwrap_or(z.von);
         if let std::collections::btree_map::Entry::Vacant(e) = regeln_ab.entry(ab) {
             e.insert(regeln::schluessel(ctx, ab).await?.1);
         }
-        let regel =
-            r.8.as_ref()
-                .and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
+        let regel = r
+            .steuerschluessel
+            .as_ref()
+            .and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
         let mut zeile = Zeile {
-            buchung_id: r.0,
-            nummer: r.1,
-            datum: r.2,
-            text: r.3,
-            pos: r.4,
-            konto: r.5,
-            seite: r.6,
-            betrag: r.7,
-            steuerschluessel: r.8.clone(),
-            rolle: r.9,
-            meldedatum: r.10,
-            betrieb_id: r.11,
-            beleg_ids: r.12,
-            bei_zahlung: r.13,
+            buchung_id: r.id,
+            nummer: r.nummer,
+            datum: r.datum,
+            text: r.text,
+            pos: r.pos,
+            konto: r.konto,
+            seite: r.seite,
+            betrag: r.betrag,
+            steuerschluessel: r.steuerschluessel.clone(),
+            rolle: r.rolle,
+            meldedatum: r.meldedatum,
+            betrieb_id: r.betrieb_id,
+            beleg_ids: r.belege,
+            bei_zahlung: r.bei_zahlung,
             satz: None,
             ist_bei_zahlung: false,
             ist: false,
-            uneinbringlich: uneinbringlich.contains(&r.0),
+            uneinbringlich: uneinbringlich.contains(&r.id),
         };
-        einordnen(&mut zeile, regel, r.15, z, ist_fest, |d| {
-            v.am::<String>("besteuerungsart", d).as_deref() == Some("ist")
-        });
-        out.push(zeile);
+        einordnen(&mut zeile, regel, r.supply, z, ist_fest, ist_am);
+        // Own tax of an invoice booked under Istversteuerung whose supply counts under Sollversteuerung now (the
+        // change was recorded after it): due on the day of the supply (Abschnitt 13.6 Abs. 3 UStAE).
+        if zeile.ist_bei_zahlung && !zeile.ist && zeile.meldedatum.is_none() {
+            zeile.meldedatum = r.supply;
+        }
+        let Some(counter) = advance(&mut zeile, r.supply, r.of_posten, r.requested) else {
+            if zeile.meldedatum.map_or(within(zeile.datum), within) {
+                out.push(zeile);
+            }
+            continue;
+        };
+        for (mut l, einordnung) in [(zeile, false), (counter, true)] {
+            if l.meldedatum.is_some_and(within) {
+                if einordnung {
+                    einordnen(&mut l, regel, None, z, ist_fest, ist_am);
+                }
+                out.push(l);
+            }
+        }
     }
     Ok(out)
+}
+
+/// An advance stays in the period of its receipt, whatever the Besteuerungsart on the day of the supply is now: it
+/// arises with the receipt under both (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 and Buchst. b UStG, Abschnitt 13.6 Abs. 1
+/// Satz 2 UStAE; kb soll-und-istversteuerung.md, Regel 12); only the rest follows that day. One booked under
+/// Istversteuerung carries no line that takes it off the invoice on the day of the supply: it is returned, and
+/// counts when that day is under Sollversteuerung.
+fn advance(zeile: &mut Zeile, supply: Option<NaiveDate>, of_posten: bool, requested: bool) -> Option<Zeile> {
+    let vorab = zeile
+        .meldedatum
+        .zip(supply)
+        .is_some_and(|(received, supply)| received < supply);
+    if !(requested || vorab && (of_posten || zeile.bei_zahlung)) {
+        return None;
+    }
+    zeile.ist = zeile.bei_zahlung;
+    (vorab && of_posten && zeile.bei_zahlung && zeile.ist_bei_zahlung).then(|| Zeile {
+        seite: if zeile.seite == "soll" { "haben" } else { "soll" }.into(),
+        meldedatum: supply,
+        bei_zahlung: false,
+        ..zeile.clone()
+    })
 }
 
 /// The rate of a line's key and whether it counts under Istversteuerung: own output tax counts by
@@ -484,6 +547,7 @@ pub(crate) async fn berechnen(
     if eigene > 0 {
         ergebnis.pruefungen.push(formular::Pruefung {
             payment_provider: None,
+            ku_advance: None,
             code: "own_supply_date_open".into(),
             kennzahl: Some("81".into()),
             ok: false,
@@ -501,6 +565,7 @@ pub(crate) async fn berechnen(
         let providers = zd::payments_complete(ctx, z.von, z.bis).await?;
         if !providers.is_empty() && !zd::filed(ctx, z.von, z.bis).await? && zd::taxed_in(ctx, z.von, z.bis).await? {
             let mut ask = std::collections::BTreeSet::new();
+            let mut ist_unconfirmed = std::collections::BTreeSet::new();
             let mut unconfirmed = std::collections::BTreeSet::new();
             for o in zd::unsettled(ctx, None).await? {
                 let complete = providers.iter().any(|p| p.0 == o.payment_provider_id && p.2);
@@ -508,7 +573,12 @@ pub(crate) async fn berechnen(
                     continue;
                 }
                 let (id, name) = (o.payment_provider_id, o.provider_name.as_str());
-                if !o.statement_open {
+                if let Some(last) = o.ist_unconfirmed {
+                    if ist_unconfirmed.insert(id) {
+                        let check = formular::ist_supplies_unconfirmed(ctx.sprache, id, name, last);
+                        ergebnis.pruefungen.push(check);
+                    }
+                } else if !o.statement_open {
                     let check = formular::payout_open(ctx.sprache, o.credit, o.contract_known, id, name);
                     ergebnis.pruefungen.push(check);
                     // Under Soll the confirmation of the period is asked only while a payout waits for it.
@@ -529,6 +599,27 @@ pub(crate) async fn berechnen(
             }
         }
     }
+    // An advance received as a Kleinunternehmer (kb kleinunternehmer-19-ustg.md): a period transmitted, or wholly
+    // under § 19 UStG, never waits.
+    {
+        use decuma_buchhaltung::{ku_advance, zahlungsdienstleister as zd};
+        let here = |d: &NaiveDate| *d >= z.von && *d <= z.bis;
+        let advances = ku_advance::open(ctx).await?;
+        if advances.iter().any(|a| a.days.iter().any(here))
+            && !zd::filed(ctx, z.von, z.bis).await?
+            && zd::taxed_in(ctx, z.von, z.bis).await?
+        {
+            for a in advances.iter().filter(|a| a.days.iter().any(here)) {
+                ergebnis.pruefungen.push(formular::ku_advance_open(ctx.sprache, a));
+            }
+        }
+    }
+    let nachsteuer = |r: &Option<String>| r.as_deref() == Some("nachsteuer");
+    if zeilen.iter().any(|l| nachsteuer(&l.rolle)) && !def.felder.iter().any(|f| f.kennzahl.as_deref() == Some("65")) {
+        ergebnis
+            .pruefungen
+            .push(formular::nachsteuer_not_supported(ctx.sprache));
+    }
     // A provider's fee not classified, credited in the period.
     let anbieter: Vec<(NaiveDate, Option<String>)> = sqlx::query_as(
         "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
@@ -548,6 +639,7 @@ pub(crate) async fn berechnen(
     if let Some((was, m)) = offen.iter().find(|(_, m)| *m <= z.bis) {
         ergebnis.pruefungen.push(formular::Pruefung {
             payment_provider: None,
+            ku_advance: None,
             code: "wertabgabe_offen".into(),
             kennzahl: Some("81".into()),
             ok: false,

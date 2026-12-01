@@ -9,6 +9,8 @@ create table provider_facts (
   never_before_supply boolean,
   connected_since date,
   buyer_bears_risk boolean,
+  -- Every supply performed under Istversteuerung up to this day is recorded.
+  ist_supplies_recorded_until date,
   recorded_at timestamptz not null,
   actor jsonb not null
 );

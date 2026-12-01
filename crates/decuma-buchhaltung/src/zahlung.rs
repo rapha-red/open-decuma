@@ -619,6 +619,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     // A Rechnung posted before the Konten „nicht fällig“ whose open tax was moved there
     // (umsatzsteuer.reclassify_not_due): its tax line is read as standing there.
     let umgebucht = crate::nicht_faellig::umgebucht(ctx, p.posten_id).await?;
+    let ku_status = crate::ku_advance::Status::load(ctx).await?;
     let mut zeilen = Vec::with_capacity(rows.len());
     for (mut konto, seite, b, key, ab, rolle, md) in rows {
         if umgebucht
@@ -658,6 +659,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
                 } else {
                     p.rechnung_erhalten
                 };
+                let advance = crate::ku_advance::of_line(ctx, &ku_status, p, md, datum, betrag, true).await?;
                 zaehlt = self::zaehlt(
                     r,
                     Some(md),
@@ -667,6 +669,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
                     datum,
                     ist,
                     ku,
+                    advance.as_ref().map(|a| &a.1),
                     betrag,
                 );
             }
@@ -848,6 +851,10 @@ pub enum Zaehlt {
     /// Buchst. a Satz 4, § 13b Abs. 4 Satz 2 UStG; kb buchfuehrung/skonto-anzahlung-forderungsausfall.md,
     /// Beispiel 3). Not under Ist, where the payment decides anyway.
     Anzahlung,
+    /// An advance received as a Kleinunternehmer in an earlier calendar year than the supply under regular taxation:
+    /// its tax is due as Nachsteuer (Kennzahl 65) on the line's own day, in place of the paid share of the line
+    /// (kb kleinunternehmer-19-ustg.md, "Anzahlung vor dem Übergang zur Regelbesteuerung").
+    Nachsteuer,
     /// Vorsteuer of an invoice paid before its deciding day: like [`Zaehlt::Anzahlung`], due on the
     /// day both invoice and payment exist.
     VorsteuerAm(NaiveDate),
@@ -883,9 +890,8 @@ async fn rechnungsbesitz(ctx: &mut Ctx, p: &OffenerPosten) -> Result<Option<Naiv
 /// recipient owes) and the payment comes before the performance (`leistung`, else the line's
 /// deciding day): a payment after the performance never moves the period forward (§ 13 Abs. 1
 /// Nr. 1 Buchst. a Satz 4, § 13b Abs. 4 Satz 2 UStG); else the Ist/Soll rule.
-/// A payment received while a Kleinunternehmer (`ku_am_zahltag`) is no Anzahlung of own tax: when
-/// the turnover is taxed after the change by the limit, it is taxed whole on its own day
-/// (Abschnitt 19.7 Abs. 1 Satz 4 UStAE).
+/// A payment received while a Kleinunternehmer (`ku_am_zahltag`) is no Anzahlung of own tax; `ku`: the verdict on it
+/// as an advance for a turnover taxed after the change (crate::ku_advance).
 /// Vorsteuer from a Rechnung paid before the performance (a ticket bought in advance): deductible in
 /// the period in which Rechnung and payment are first both given (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3
 /// UStG; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, Regel Nummer 6), so an Anzahlung when
@@ -900,8 +906,12 @@ pub fn zaehlt(
     datum: NaiveDate,
     ist_am_tag: bool,
     ku_am_zahltag: bool,
+    ku: Option<&crate::ku_advance::Verdict>,
     betrag: Betrag,
 ) -> Zaehlt {
+    if let Some(v) = ku.filter(|_| regel.eigene_steuer() && regel.anzahlung_bei_zahlung && betrag > Betrag::ZERO) {
+        return crate::ku_advance::zaehlt(v, ist_am_tag);
+    }
     let empfaenger = regel.steuer_schuldet.as_deref() == Some("empfaenger") && regel.richtung == "eingang";
     // A section ends with its last day: a payment on that day still comes before the supply (kb
     // reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten"; Art. 64 Abs. 1
@@ -992,6 +1002,40 @@ pub fn ist_anteile_aus(
                     ..z.clone()
                 });
             }
+            continue;
+        }
+        if *zaehlt == Zaehlt::Nachsteuer {
+            let anteil = match steuer_danach(i) {
+                Some(t) => {
+                    faellig_basis(z.betrag, t, vorher + betrag, brutto) - faellig_basis(z.betrag, t, vorher, brutto)
+                }
+                None => faellig(z.betrag, vorher + betrag, brutto) - faellig(z.betrag, vorher, brutto),
+            };
+            if anteil.is_zero() {
+                continue;
+            }
+            // The paid share leaves the line on its own day; its tax is due there as Nachsteuer, its base stays as
+            // turnover without a key. One shape under Soll and Ist: under Ist the line itself never counts.
+            out.push(Zeile {
+                seite: z.seite.gegen(),
+                betrag: anteil,
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                ..z.clone()
+            });
+            let tax = z.rolle == Some(Rolle::Steuer);
+            out.push(Zeile {
+                konto: nicht_faellig.get(&z.konto).filter(|_| tax).unwrap_or(&z.konto).clone(),
+                betrag: anteil,
+                steuerschluessel: z.steuerschluessel.clone().filter(|_| tax),
+                steuerschluessel_ab: z.steuerschluessel_ab.filter(|_| tax),
+                rolle: tax.then_some(Rolle::Nachsteuer),
+                meldedatum: z.meldedatum.filter(|_| tax),
+                bei_zahlung: false,
+                leistung_meldedatum: None,
+                kostenstelle_id: None,
+                ..z.clone()
+            });
             continue;
         }
         let bezahlt = |x: Betrag| match zaehlt {
@@ -1115,7 +1159,13 @@ pub(crate) async fn buchen(
             ist.extend(ist_anteile(ctx, p, t.betrag, datum).await?);
             // After the limit was exceeded, an Entgelt received later for a turnover performed
             // before is taxed too (Abschnitt 19.7 Abs. 1 UStAE, kb kleinunternehmer-19-ustg.md).
-            if t.betrag > Betrag::ZERO && !regeln::status(ctx, datum).await?.kleinunternehmer {
+            let ku_status = crate::ku_advance::Status::load(ctx).await?;
+            if t.betrag > Betrag::ZERO
+                && !regeln::status(ctx, datum).await?.kleinunternehmer
+                && ku_status
+                    .change_after(p.leistungsdatum.unwrap_or(p.datum))
+                    .is_some_and(|(_, by_limit)| by_limit)
+            {
                 let ku: bool = sqlx::query_scalar(
                     "select exists(select 1 from buchungszeile where buchung_id = $1 and steuerschluessel = $2)",
                 )
@@ -1131,7 +1181,10 @@ pub(crate) async fn buchen(
                     );
                 }
             }
-            if t.betrag > Betrag::ZERO && p.leistungsdatum.is_some_and(|l| datum < l) {
+            if t.betrag > Betrag::ZERO
+                && p.leistungsdatum.is_some_and(|l| datum < l)
+                && !regeln::status(ctx, datum).await?.kleinunternehmer
+            {
                 ctx.warn(
                     "payment_before_supply",
                     "Received before the performance: the tax of the share received arises with the receipt (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG) and is booked in the period of this payment as an Anzahlung.",

@@ -62,6 +62,8 @@ payout_mark = "a mark taken back or set again stays; the newest counts"
 provider_payments_confirmed = "a statement that a period is complete stays"
 payout_advance = "a recorded advance stays; the newest counts"
 provider_facts = "what a person said about a payment provider stays; the newest counts"
+payout_not_paid = "what a person said about a payout stays; the newest counts"
+ku_advance = "a person's answer about the period of an advance stays; the newest counts"
 zahlungsdienstleister_vertrag = "an answer about the contract with a payment provider stays; the newest counts"
 umsatz_ausnahme = "an answer that a payment does not count toward the Gesamtumsatz is a fact"
 # Lohn 1 (ADR 0040)
@@ -209,6 +211,8 @@ payout_mark = "the reference seed takes no payment through a payment provider"
 provider_payments_confirmed = "the reference seed takes no payment through a payment provider"
 payout_advance = "the reference seed takes no payment through a payment provider"
 provider_facts = "the reference seed takes no payment through a payment provider"
+payout_not_paid = "the reference seed takes no payment through a payment provider"
+ku_advance = "the reference seed is no Kleinunternehmer"
 zahlungsdienstleister_vertrag = "the reference seed takes no payment through a payment provider"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
@@ -311,6 +315,7 @@ tables = [
   "kontenplan",
   "konto_eigen",
   "kostenstelle",
+  "ku_advance",
   "kurs_eingabe",
   "mahnfall_aussetzung",
   "mahnung",
@@ -323,6 +328,7 @@ tables = [
   "payout_advance",
   "payout_basis",
   "payout_mark",
+  "payout_not_paid",
   "person",
   "pflicht_angabe",
   "produkt",

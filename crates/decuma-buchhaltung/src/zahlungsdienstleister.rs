@@ -9,7 +9,8 @@
 //! Nothing is chosen: the answer assesses a contract, every answer is kept, the newest counts.
 //! The day matters for a supply under Istversteuerung, and under Sollversteuerung for a payment before the
 //! supply or beyond it (Regeln 11 and 12; § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG): it is asked when the
-//! possible days lead to different Voranmeldungszeiträume.
+//! possible days lead to different Voranmeldungszeiträume. A claim sold to a buyer who bears the risk: the
+//! customer's payment to the buyer, under Istversteuerung also for a supply made (Regel 3; BFH V R 15/09).
 //! kb umsatzsteuer/saas-erloese-und-stripe.md, "Ergebnis": the fee of a provider seated in another
 //! EU member state is its own Eingangsleistung, tax-free under § 4 Nr. 8 Buchst. d UStG (no entry)
 //! or taxable with § 13b Abs. 1 UStG (Kennzahl 46, 47 and 67); the provider's statement decides, and
@@ -93,6 +94,8 @@ pub struct Terms {
     pub connected_since: Option<NaiveDate>,
     /// A buyer of claims bears the risk of default (Abschnitt 13.1 Abs. 4 and 5 UStAE).
     pub buyer_bears_risk: Option<bool>,
+    /// Every supply performed under Istversteuerung up to this day is recorded (Regel 11).
+    pub ist_recorded_until: Option<NaiveDate>,
 }
 
 /// A supply a payment is for: a line of a Posten with own tax.
@@ -103,6 +106,8 @@ pub struct Supply {
     /// The tax arises with the receipt whenever it is: Istversteuerung on the day of the supply, an
     /// Anzahlung requested, an excess over the gross.
     pub on_receipt: bool,
+    /// The last day before the supply on which the Mandant was a Kleinunternehmer.
+    pub ku_until: Option<NaiveDate>,
 }
 
 /// Days from and to; none: without a bound.
@@ -111,27 +116,69 @@ pub type Days = (Option<NaiveDate>, Option<NaiveDate>);
 /// The Voranmeldungszeitraum that holds a day.
 pub type PeriodOf<'a> = &'a dyn Fn(NaiveDate) -> (NaiveDate, NaiveDate);
 
+/// As what a payment counts: as turnover, as Nachsteuer (Kennzahl 65), or in a period asked for an advance received
+/// as a Kleinunternehmer (kb kleinunternehmer-19-ustg.md, "Anzahlung vor dem Übergang zur Regelbesteuerung", Nr. 4).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Landing {
+    Turnover,
+    Nachsteuer,
+    Asked,
+}
+
 impl Supply {
     /// The day whose period a payment on `t` counts in (Regeln 11 and 12): its own day when the tax arises
-    /// with the receipt or the payment comes before the supply, else the day of the supply.
+    /// with the receipt or the payment comes before the supply, else the day of the supply; received as a
+    /// Kleinunternehmer before it, the day of the supply.
     pub fn counts(&self, t: NaiveDate) -> NaiveDate {
         match self.day {
-            Some(d) if !self.on_receipt && t >= d => d,
+            Some(d) if self.ku_until.is_some_and(|u| t <= u) || !self.on_receipt && t >= d => d,
             _ => t,
         }
     }
-    /// The days the possible days of the payment count with.
-    pub fn led(&self, (from, to): Days) -> Days {
+    fn landing(&self, t: NaiveDate) -> Landing {
+        match self.day.filter(|_| self.ku_until.is_some_and(|u| t <= u)) {
+            Some(d) if t.year() < d.year() => Landing::Nachsteuer,
+            Some(_) if self.on_receipt => Landing::Asked,
+            _ => Landing::Turnover,
+        }
+    }
+    fn lands(&self, t: NaiveDate, period: PeriodOf) -> ((NaiveDate, NaiveDate), Landing) {
+        (period(self.counts(t)), self.landing(t))
+    }
+    /// The days the possible days of the payment count with, and as what.
+    pub fn led(&self, (from, to): Days) -> Vec<(Days, Landing)> {
+        let mut out = vec![];
+        let mut from = from;
+        if let (Some(day), Some(until)) = (self.day, self.ku_until) {
+            // Under § 19: the earlier calendar years, and the year of the supply.
+            let year = NaiveDate::from_ymd_opt(day.year(), 1, 1).unwrap_or(day);
+            for (first, last) in [(None, year.pred_opt().map(|x| x.min(until))), (Some(year), Some(until))] {
+                let (first, last) = (first.max(from), last.into_iter().chain(to).min());
+                if let Some(last) = last.filter(|l| first.is_none_or(|f| f <= *l)) {
+                    out.push(((Some(day), Some(day)), self.landing(last)));
+                }
+            }
+            if to.is_some_and(|t| t <= until) {
+                return out;
+            }
+            from = from.max(until.succ_opt());
+        }
         let to = match to {
             Some(t) => Some(self.counts(t)),
             None => self.day.filter(|_| !self.on_receipt),
         };
-        (from.map(|t| self.counts(t)), to)
+        out.push(((from.map(|t| self.counts(t)), to), Landing::Turnover));
+        out
     }
 }
 
-fn one_period((from, to): Days, period: PeriodOf) -> bool {
-    matches!((from, to), (Some(a), Some(b)) if period(a) == period(b))
+fn one_period(parts: &[(Days, Landing)], period: PeriodOf) -> bool {
+    let to = |((from, to), l): &(Days, Landing)| match (from, to) {
+        (Some(a), Some(b)) if period(*a) == period(*b) => Some((period(*a), *l)),
+        _ => None,
+    };
+    let first = parts.first().and_then(to);
+    first.is_some() && parts.iter().all(|p| to(p) == first)
 }
 
 impl Terms {
@@ -143,15 +190,14 @@ impl Terms {
         let supply = s
             .day
             .filter(|x| self.never_before_supply == Some(true) && d.credit >= *x);
-        since.max(supply)
+        let unpaid = d.not_paid_until.and_then(|x| x.succ_opt());
+        since.max(supply).max(unpaid)
     }
-    /// The claim of a supply still to be made was sold to a buyer who bears the risk: the customer's payment
-    /// to the buyer is the receipt.
-    fn sold_ahead(&self, d: &PayoutDays, s: &Supply) -> bool {
-        self.contract == Some(ProviderContract::BuysClaim)
-            && self.buyer_bears_risk == Some(true)
-            && !s.on_receipt
-            && s.day.is_some_and(|x| d.credit < x)
+    /// The claim was sold to a buyer who bears the risk: the customer's payment to the buyer is the receipt, never
+    /// the purchase price (Regel 3; BFH V R 15/09, V B 123/09, Abschnitt 13.1 Abs. 4 and 5 UStAE). For a supply
+    /// made under Sollversteuerung it decides nothing ([`Supply::counts`]).
+    fn sold(&self) -> bool {
+        self.contract == Some(ProviderContract::BuysClaim) && self.buyer_bears_risk == Some(true)
     }
     /// The possible days of receipt of a payment for the supply, without a stated day (Regeln 3, 4, 9 to 12).
     pub fn possible(&self, d: &PayoutDays, s: &Supply) -> Days {
@@ -160,9 +206,9 @@ impl Terms {
         match (self.contract, d.customer_paid_on) {
             (Some(PlatformIsCustomer), _) => (Some(d.credit), Some(d.credit)),
             (Some(Collects), Some(p)) if p <= d.credit => (Some(p), Some(p)),
-            (_, Some(p)) if self.sold_ahead(d, s) => (Some(p), Some(p)),
+            (_, Some(p)) if self.sold() => (Some(p), Some(p)),
             (_, Some(p)) => (Some(p.min(d.credit)), Some(p.max(d.credit))),
-            (_, None) if self.sold_ahead(d, s) => (first, s.day),
+            (_, None) if self.sold() => (first, s.day.filter(|_| !s.on_receipt)),
             (_, None) if d.advance.is_some() => (Some(d.credit), d.advance.and_then(|a| a.customer_paid_on)),
             (Some(BuysClaim), None) => (first, None),
             (_, None) => (first, Some(d.credit)),
@@ -170,7 +216,7 @@ impl Terms {
     }
     /// The possible days lead each supply to one period: the day is not asked.
     pub fn settled(&self, d: &PayoutDays, supplies: &[Supply], period: PeriodOf) -> bool {
-        supplies.iter().all(|s| one_period(s.led(self.possible(d, s)), period))
+        supplies.iter().all(|s| one_period(&s.led(self.possible(d, s)), period))
     }
     /// The days a payout not linked may have been paid on; none: it holds no period. `receipt`: it may pay a
     /// supply under Istversteuerung, which the statement never releases (Regel 11, catalog ustva-ist-017).
@@ -233,6 +279,8 @@ pub struct PaymentProvider {
     pub connected_since: Option<NaiveDate>,
     /// buys_claim: the buyer bears the risk of default.
     pub buyer_bears_risk: Option<bool>,
+    /// Every supply performed under Istversteuerung up to this day is recorded, as a person confirmed.
+    pub ist_supplies_recorded_until: Option<NaiveDate>,
     /// Payouts whose payments still count on another day than the contract says.
     pub payouts_to_review: Vec<PayoutToReview>,
     /// The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself.
@@ -247,6 +295,7 @@ impl PaymentProvider {
             never_before_supply: self.never_before_supply,
             connected_since: self.connected_since,
             buyer_bears_risk: self.buyer_bears_risk,
+            ist_recorded_until: self.ist_supplies_recorded_until,
         }
     }
 }
@@ -274,9 +323,9 @@ async fn aus_zeile(ctx: &mut Ctx, z: Zeile) -> Result<PaymentProvider, Error> {
         .last()
         .map(|a| a.contract)
         .or((z.3.as_deref() == Some("customer_payment")).then_some(ProviderContract::Collects));
-    type Facts = (Option<bool>, Option<NaiveDate>, Option<bool>);
-    let (never_before_supply, connected_since, buyer_bears_risk): Facts = sqlx::query_as(
-        "select never_before_supply, connected_since, buyer_bears_risk from provider_facts
+    type Facts = (Option<bool>, Option<NaiveDate>, Option<bool>, Option<NaiveDate>);
+    let (never_before_supply, connected_since, buyer_bears_risk, ist_supplies_recorded_until): Facts = sqlx::query_as(
+        "select never_before_supply, connected_since, buyer_bears_risk, ist_supplies_recorded_until from provider_facts
          where zahlungsdienstleister_id = $1 order by nr desc limit 1",
     )
     .bind(z.0)
@@ -292,6 +341,7 @@ async fn aus_zeile(ctx: &mut Ctx, z: Zeile) -> Result<PaymentProvider, Error> {
         never_before_supply,
         connected_since,
         buyer_bears_risk,
+        ist_supplies_recorded_until,
         payouts_to_review: vec![],
         filed_periods: vec![],
         created_at: z.4,
@@ -358,6 +408,10 @@ pub struct Unsettled {
     /// The days its payments may count with.
     pub days: Vec<Days>,
     pub advance: Option<Advance>,
+    /// A person stated that the customers have not paid up to this day (a sold claim, Regel 3).
+    pub not_paid_until: Option<NaiveDate>,
+    /// Only the confirmation is missing that every supply under Istversteuerung up to this day is recorded.
+    pub ist_unconfirmed: Option<NaiveDate>,
     pub payment_provider_id: Uuid,
     pub provider_name: String,
 }
@@ -375,6 +429,9 @@ impl Unsettled {
     /// a transmitted period is never blocked, Regel 7 corrects it). `complete`: the provider's report
     /// of the whole period is recorded, or a person confirmed it.
     pub fn holds(&self, von: NaiveDate, bis: NaiveDate, complete: bool) -> bool {
+        if self.not_paid_until.is_some_and(|d| bis <= d) {
+            return false;
+        }
         if let Some(a) = self.advance
             && bis >= self.credit
             && a.customer_paid_on.is_none_or(|d| von <= d)
@@ -395,6 +452,17 @@ struct Tax {
     stand: Vec<(String, NaiveDate, serde_json::Value)>,
     /// Keys with own tax per version of the rule data; whether an earlier payment moves it.
     keys: HashMap<NaiveDate, HashMap<String, bool>>,
+    /// An open Posten over a supply under Istversteuerung; none: not read yet.
+    ist_open: Option<bool>,
+}
+
+/// Whether a credit not linked may pay a supply under Istversteuerung.
+#[derive(Clone, Copy, PartialEq)]
+enum Receipt {
+    No,
+    Yes,
+    /// Only because no person confirmed that every such supply up to the day is recorded.
+    Unconfirmed(NaiveDate),
 }
 
 impl Tax {
@@ -408,6 +476,7 @@ impl Tax {
         Ok(Tax {
             stand,
             keys: HashMap::new(),
+            ist_open: None,
         })
     }
     fn at(&self, field: &str, day: NaiveDate) -> Option<&serde_json::Value> {
@@ -415,6 +484,18 @@ impl Tax {
             .iter()
             .find(|(f, ab, _)| f == field && *ab <= day)
             .map(|(_, _, w)| w)
+    }
+    /// The last day before `day` on which the Mandant was a Kleinunternehmer.
+    fn ku_until(&self, day: NaiveDate) -> Option<NaiveDate> {
+        let before = |ab: &NaiveDate| ab.pred_opt().is_some_and(|d| self.exempt(d));
+        let changes = self
+            .stand
+            .iter()
+            .filter(|(f, ab, _)| f == "kleinunternehmer" && *ab <= day);
+        changes
+            .map(|(_, ab, _)| *ab)
+            .find(|ab| before(ab) && !self.exempt(*ab))
+            .and_then(|ab| ab.pred_opt())
     }
     fn exempt(&self, day: NaiveDate) -> bool {
         self.at("kleinunternehmer", day).and_then(|v| v.as_bool()) == Some(true)
@@ -472,6 +553,7 @@ impl Tax {
                 out.entry(id).or_default().push(Supply {
                     day: Some(day),
                     on_receipt,
+                    ku_until: self.ku_until(day),
                 });
             }
         }
@@ -488,6 +570,7 @@ impl Tax {
                     vec![Supply {
                         day: Some(day),
                         on_receipt: true,
+                        ku_until: None,
                     }]
                 });
             }
@@ -506,6 +589,7 @@ impl Tax {
                     vec![Supply {
                         day: None,
                         on_receipt: true,
+                        ku_until: None,
                     }],
                 );
             }
@@ -526,24 +610,44 @@ pub async fn taxed_in(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<b
     Ok(!tax.exempt(von) || !tax.exempt(bis))
 }
 
-/// Whether a credit not linked may pay a supply under Istversteuerung: under Istversteuerung, while the
-/// period of the last such day is not filed, or with an open Posten dated under it (its tax counts on
-/// payment, whatever is filed: a filed period is corrected, Regel 7).
-async fn needs_day(ctx: &mut Ctx, tax: &mut Tax, credit: NaiveDate) -> Result<bool, Error> {
+/// Whether a credit not linked may pay a supply under Istversteuerung (Regel 11, catalog ustva-ist-019): under
+/// Istversteuerung, while the period of the last such day is not filed (here, or before these books begin), with an
+/// open Posten dated under it (its tax counts on payment, whatever is filed: a filed period is corrected, Regel 7),
+/// and until a person confirmed that every supply of that time is recorded. Never under Istversteuerung: no.
+async fn needs_day(
+    ctx: &mut Ctx,
+    tax: &mut Tax,
+    credit: NaiveDate,
+    confirmed: Option<NaiveDate>,
+) -> Result<Receipt, Error> {
     let Some(last) = tax.last_ist(credit) else {
-        return Ok(false);
+        return Ok(Receipt::No);
     };
     let (von, bis) = tax.period(last);
-    if last == credit || !filed(ctx, von, bis).await? {
-        return Ok(true);
+    if last == credit {
+        return Ok(Receipt::Yes);
     }
-    let open: Vec<Uuid> = crate::zahlung::alle(ctx, credit, None)
-        .await?
-        .into_iter()
-        .filter(|p| p.art == crate::zahlung::Art::Forderung && p.rest > Betrag::ZERO)
-        .map(|p| p.posten_id)
-        .collect();
-    Ok(tax.supplies(ctx, &open).await?.values().flatten().any(|s| s.on_receipt))
+    let first: Option<NaiveDate> = sqlx::query_scalar("select min(datum) from buchung")
+        .fetch_one(ctx.db())
+        .await?;
+    if first.is_none_or(|d| d <= bis) && !filed(ctx, von, bis).await? {
+        return Ok(Receipt::Yes);
+    }
+    if tax.ist_open.is_none() {
+        let open: Vec<Uuid> = crate::zahlung::alle(ctx, NaiveDate::MAX, None)
+            .await?
+            .into_iter()
+            .filter(|p| p.art == crate::zahlung::Art::Forderung && p.rest > Betrag::ZERO)
+            .map(|p| p.posten_id)
+            .collect();
+        let supplies = tax.supplies(ctx, &open).await?;
+        tax.ist_open = Some(supplies.values().flatten().any(|s| s.on_receipt));
+    }
+    Ok(match (tax.ist_open, confirmed) {
+        (Some(true), _) => Receipt::Yes,
+        (_, Some(d)) if d >= last => Receipt::No,
+        _ => Receipt::Unconfirmed(last),
+    })
 }
 
 /// The payouts without a settled day (Regeln 4, 9 to 12): not linked, or linked on a day that may lead to
@@ -562,6 +666,8 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
         never_before_supply: Option<bool>,
         connected_since: Option<NaiveDate>,
         buyer_bears_risk: Option<bool>,
+        ist_recorded_until: Option<NaiveDate>,
+        not_paid_until: Option<NaiveDate>,
         advance: bool,
         advance_paid_on: Option<NaiveDate>,
         basis: Option<String>,
@@ -572,7 +678,8 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
         "select u.id, u.buchungstag as credit, u.betrag, p.name, p.id as provider, p.vereinnahmung as old_day,
            coalesce((select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1),
              case when p.vereinnahmung = 'customer_payment' then 'collects' end) as contract,
-           f.never_before_supply, f.connected_since, f.buyer_bears_risk,
+           f.never_before_supply, f.connected_since, f.buyer_bears_risk, f.ist_supplies_recorded_until as ist_recorded_until,
+           (select x.until from payout_not_paid x where x.umsatz_id = u.id order by x.nr desc limit 1) as not_paid_until,
            coalesce(not v.taken_back, false) as advance, v.customer_paid_on as advance_paid_on,
            k.contract as basis, k.customer_paid_on as basis_paid_on, k.stated as basis_stated
          from auszahlung a join bankumsatz u on u.id = a.umsatz_id
@@ -631,6 +738,7 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
             never_before_supply: r.never_before_supply,
             connected_since: r.connected_since,
             buyer_bears_risk: r.buyer_bears_risk,
+            ist_recorded_until: r.ist_recorded_until,
         };
         // The same, had the person stated that customers never pay before the supply.
         let stated = Terms {
@@ -650,6 +758,8 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
             statement_open: false,
             days: vec![],
             advance: None,
+            not_paid_until: r.not_paid_until,
+            ist_unconfirmed: None,
             payment_provider_id: r.provider,
             provider_name: r.name.clone(),
         };
@@ -657,8 +767,14 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
             if platform || tax.exempt(r.credit) && tax.last_ist(r.credit).is_none() {
                 continue;
             }
-            let receipt = needs_day(ctx, &mut tax, r.credit).await?;
+            let needs = needs_day(ctx, &mut tax, r.credit, terms.ist_recorded_until).await?;
+            let receipt = needs != Receipt::No;
             open.days.extend(terms.unlinked(r.credit, receipt));
+            if let Receipt::Unconfirmed(d) = needs
+                && terms.unlinked(r.credit, false).is_none()
+            {
+                open.ist_unconfirmed = Some(d);
+            }
             // The customer's payment for a bought claim may come after its price (Regel 3).
             let bought = contract == Some(ProviderContract::BuysClaim) && !open.days.is_empty();
             open.advance = flagged.or(bought.then_some(Advance { customer_paid_on: None }));
@@ -688,6 +804,7 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
                 of_link.push(Supply {
                     day: None,
                     on_receipt: true,
+                    ku_until: None,
                 });
             }
             // Tax of its own day on a payment after a supply under Soll: an excess, which counts on the day.
@@ -706,19 +823,21 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
                 // A stated day assesses the contract of its time.
                 stated: r.basis_stated.filter(|_| l.at_provider && r.basis == r.contract),
                 advance: flagged.filter(|_| !l.at_provider),
+                not_paid_until: r.not_paid_until,
             };
             let same = |t: &Terms| {
                 receipt_day(&r.name, t, &of_link, d, &period)
-                    .is_ok_and(|x| of_link.iter().all(|s| period(s.counts(x)) == period(s.counts(day))))
+                    .is_ok_and(|x| of_link.iter().all(|s| s.lands(x, &period) == s.lands(day, &period)))
             };
             if same(&terms) {
                 continue;
             }
             settled_if_stated &= same(&stated);
             for s in &of_link {
-                let (from, to) = s.led(terms.possible(&d, s));
                 let at = s.counts(day);
-                open.days.push((from.map(|x| x.min(at)), to.map(|x| x.max(at))));
+                let led = s.led(terms.possible(&d, s)).into_iter();
+                open.days
+                    .extend(led.map(|((from, to), _)| (from.map(|x| x.min(at)), to.map(|x| x.max(at)))));
             }
         }
         if !open.days.is_empty() {
@@ -773,8 +892,10 @@ pub(crate) async fn refuse_credit_day(
         customer_paid_on: None,
         stated: None,
         advance: None,
+        not_paid_until: None,
     };
-    if p.terms().settled(&d, &supplies, &|d| tax.period(d)) && !needs_day(ctx, &mut tax, credit).await? {
+    let needs = needs_day(ctx, &mut tax, credit, p.ist_supplies_recorded_until).await?;
+    if p.terms().settled(&d, &supplies, &|d| tax.period(d)) && needs == Receipt::No {
         return Ok(());
     }
     let mut e = validation(
@@ -797,7 +918,7 @@ pub(crate) async fn day_may_matter(ctx: &mut Ctx, p: &PaymentProvider, credit: N
     if tax.exempt(credit) && tax.last_ist(credit).is_none() {
         return Ok(false);
     }
-    let receipt = needs_day(ctx, &mut tax, credit).await?;
+    let receipt = needs_day(ctx, &mut tax, credit, p.ist_supplies_recorded_until).await? != Receipt::No;
     Ok(p.terms().unlinked(credit, receipt).is_some())
 }
 
@@ -848,13 +969,15 @@ pub struct PayoutDays {
     pub customer_paid_on: Option<NaiveDate>,
     pub stated: Option<NaiveDate>,
     pub advance: Option<Advance>,
+    /// A person stated that the customers have not paid up to this day.
+    pub not_paid_until: Option<NaiveDate>,
 }
 
 /// The day the payments of a payout for these supplies count as received (Regeln 1 to 4, 11 and 12;
 /// catalogs ustva-ist-011, -013, -015, -017, ustva-soll-anzahlung-003, -004). Days that lead each supply to
 /// one Voranmeldungszeitraum: nothing is asked. Else a provider that collects: the arrival (an earlier payout
-/// is an advance: asked); a bought claim, the day a person states, for a supply still to be made of a buyer who
-/// bears the risk the customer's payment; a platform that is the customer, its payment (a credit for use or a
+/// is an advance: asked); a bought claim, the day a person states, of a buyer who bears the risk the customer's
+/// payment to it; a platform that is the customer, its payment (a credit for use or a
 /// set-off, stated); the contract open, refused.
 pub fn receipt_day(
     provider: &str,
@@ -878,7 +1001,6 @@ pub fn receipt_day(
         .next_de("Gib einen Tag an, der nicht nach der Auszahlung oder der Zahlung des Kunden liegt."))
     };
     let between = |day: NaiveDate, last: NaiveDate| if day <= last { Ok(day) } else { outside() };
-    let ahead = supplies.iter().any(|s| terms.sold_ahead(&d, s));
     // Without the report the statement settles a payout not credited before a supply.
     let (hint_en, hint_de) = if terms.never_before_supply.is_none()
         && supplies
@@ -903,11 +1025,11 @@ pub fn receipt_day(
                 format!("Die Auszahlung von {provider} kam in einem früheren Voranmeldungszeitraum als die Zahlung des Kunden beim Anbieter (Vorschuss). Gib den Tag der Vereinnahmung an."),
             ),
         },
-        (Some(BuysClaim), paid) if paid.is_some() || !ahead => match d.stated {
+        (Some(BuysClaim), paid) if !terms.sold() => match d.stated {
             Some(day) => between(day, paid.map_or(d.credit, |p| p.max(d.credit))),
             None => ask_day(
                 "the provider buys the claim; the purchase price and the customer's payment lie in different Voranmeldungszeiträume: state the day of receipt",
-                format!("{provider} kauft deine Forderungen. Liegen Kaufpreis und Zahlung des Kunden in verschiedenen Voranmeldungszeiträumen, gib den Tag der Vereinnahmung an. Für noch nicht erbrachte Leistungen nennt Abschnitt 13.1 Abs. 4 und 5 UStAE die Zahlung des Kunden."),
+                format!("{provider} kauft deine Forderungen. Liegen Kaufpreis und Zahlung des Kunden in verschiedenen Voranmeldungszeiträumen, gib den Tag der Vereinnahmung an. Trägt der Käufer das Ausfallrisiko, zählt die Zahlung des Kunden an ihn; halte das beim Anbieter fest."),
             ),
         },
         (None, _) => Err(validation(
@@ -916,6 +1038,12 @@ pub fn receipt_day(
         )
         .next(format!("A person answers the question about the contract (payment_provider.set_contract or question.answer): collects (the usual case: the day the customer's payment arrives at the provider), buys_claim or platform_is_customer.{hint_en}"))
         .next_de(format!("Beantworte die Frage zum Vertrag. Zieht der Anbieter für dich ein (Regelfall), zählt der Tag, an dem die Zahlung des Kunden bei ihm eingeht.{hint_de}"))),
+        (Some(BuysClaim), _) => Err(validation(
+            format!("the payment counts on the day the customer paid {provider}, which bought the claim; the purchase price does not carry that day"),
+            format!("Die Zahlung zählt an dem Tag, an dem dein Kunde an {provider} gezahlt hat. Der Kaufpreis nennt ihn nicht."),
+        )
+        .next(format!("Ask the buyer and give customer_paid_on with the link. The customer has not paid yet: a person states it (bank_transaction.set_not_paid_until).{hint_en}"))
+        .next_de(format!("Frag den Käufer und gib den Tag an; lässt er sich nicht klären, nach bestem Wissen. Hat der Kunde noch nicht gezahlt, gib an, bis wann nicht.{hint_de}"))),
         _ => Err(validation(
             format!("the payment counts on the day it arrived at {provider}; the bank credit does not carry that day"),
             format!("Die Zahlung zählt an dem Tag, an dem sie bei {provider} eingegangen ist. Die Gutschrift nennt ihn nicht."),
@@ -923,6 +1051,17 @@ pub fn receipt_day(
         .next(format!("Give customer_paid_on, the day of the provider's report, with the link; payments of several days: record each one (payment.record, weg payment_provider), then link the payout to them (bank_transaction.assign with provider_payments).{hint_en}"))
         .next_de(format!("Gib den Tag aus dem Bericht des Anbieters an; lässt er sich nicht klären, nach bestem Wissen. Enthält die Auszahlung Zahlungen mehrerer Tage, erfasse jede mit ihrem Tag und ordne die Auszahlung ihnen zu.{hint_de}"))),
     }
+}
+
+/// The day up to which, as a person stated last, the customers of a payout have not paid.
+async fn not_paid_until(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option<NaiveDate>, Error> {
+    Ok(
+        sqlx::query_scalar("select until from payout_not_paid where umsatz_id = $1 order by nr desc limit 1")
+            .bind(umsatz)
+            .fetch_optional(ctx.db())
+            .await?
+            .flatten(),
+    )
 }
 
 /// [`receipt_day`] of a marked payout; a stated day only from a person. `posten`: those it is linked to.
@@ -969,6 +1108,7 @@ pub(crate) async fn payout_day(
             customer_paid_on,
             stated,
             advance: advance.filter(|a| !a.0).map(|a| Advance { customer_paid_on: a.1 }),
+            not_paid_until: not_paid_until(ctx, u.0).await?,
         },
         &|d| tax.period(d),
     )
@@ -1098,6 +1238,21 @@ pub struct FactsPayload {
     /// buys_claim: the contract says that the buyer bears the risk of default.
     #[serde(default)]
     pub buyer_bears_risk: Option<bool>,
+    /// true, after the change to Sollversteuerung: every supply performed under Istversteuerung is recorded.
+    #[serde(default)]
+    pub ist_supplies_recorded: Option<bool>,
+    /// Facts given by mistake, taken back.
+    #[serde(default)]
+    pub clear: Vec<ProviderFact>,
+}
+
+/// A fact of [`FactsPayload`] that is taken back; a payment before the supply is taken back with false.
+#[derive(Clone, Copy, PartialEq, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderFact {
+    ConnectedSince,
+    BuyerBearsRisk,
+    IstSuppliesRecorded,
 }
 
 async fn set_facts(ctx: &mut Ctx, x: FactsPayload) -> Result<PaymentProvider, Error> {
@@ -1115,18 +1270,48 @@ async fn set_facts(ctx: &mut Ctx, x: FactsPayload) -> Result<PaymentProvider, Er
         ));
     }
     let never = x.never_before_supply.or(p.never_before_supply);
+    let keep = |f: ProviderFact| !x.clear.contains(&f);
+    let ist_recorded = match x.ist_supplies_recorded {
+        Some(true) => {
+            let heute = ctx.heute();
+            match Tax::load(ctx).await?.last_ist(heute) {
+                Some(last) if last < heute => Some(last),
+                last => {
+                    let (en, de) = if last.is_some() {
+                        (
+                            "Istversteuerung applies: there is nothing to confirm before a change to Sollversteuerung",
+                            "Die Istversteuerung gilt noch: Zu bestätigen ist erst nach einem Wechsel zur Sollversteuerung etwas.",
+                        )
+                    } else {
+                        (
+                            "Istversteuerung never applied: there is nothing to confirm",
+                            "Die Istversteuerung galt nie: Es gibt nichts zu bestätigen.",
+                        )
+                    };
+                    return Err(validation(en, de)
+                        .next("Leave ist_supplies_recorded out.")
+                        .next_de("Lass die Angabe weg."));
+                }
+            }
+        }
+        Some(false) => None,
+        None => p
+            .ist_supplies_recorded_until
+            .filter(|_| keep(ProviderFact::IstSuppliesRecorded)),
+    };
     sqlx::query(
-        "insert into provider_facts (mandant_id, id, zahlungsdienstleister_id, never_before_supply, connected_since, buyer_bears_risk, recorded_at, actor)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "insert into provider_facts (mandant_id, id, zahlungsdienstleister_id, never_before_supply, connected_since, buyer_bears_risk, recorded_at, actor, ist_supplies_recorded_until)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(ctx.target.id())
     .bind(Uuid::new_v4())
     .bind(x.payment_provider_id)
     .bind(never)
-    .bind(x.connected_since.or(p.connected_since))
-    .bind(x.buyer_bears_risk.or(p.buyer_bears_risk))
+    .bind(x.connected_since.or(p.connected_since.filter(|_| keep(ProviderFact::ConnectedSince))))
+    .bind(x.buyer_bears_risk.or(p.buyer_bears_risk.filter(|_| keep(ProviderFact::BuyerBearsRisk))))
     .bind(ctx.now)
     .bind(crate::actor_json(ctx)?)
+    .bind(ist_recorded)
     .execute(ctx.db())
     .await?;
     if let Some(never) = x.never_before_supply {
@@ -1179,6 +1364,8 @@ pub(crate) async fn answer_before_supply(ctx: &mut Ctx, rueckfrage: Uuid, antwor
         never_before_supply: Some(antwort == "never"),
         connected_since: None,
         buyer_bears_risk: None,
+        ist_supplies_recorded: None,
+        clear: vec![],
     };
     set_facts(ctx, facts).await?;
     Ok(())
@@ -1249,8 +1436,8 @@ async fn transit(ctx: &mut Ctx, tag: NaiveDate) -> Result<String, Error> {
 }
 
 /// The Konto of a payment recorded by hand on the day it arrived at the provider. When that day decides a
-/// period (Istversteuerung, or before the supply) only with a provider that collects: else the payout carries
-/// the day.
+/// period (Istversteuerung, or before the supply) only with a provider that collects or a buyer of claims who bears
+/// the risk: else the payout carries the day.
 pub(crate) async fn payment_konto(
     ctx: &mut Ctx,
     id: Option<Uuid>,
@@ -1274,10 +1461,11 @@ pub(crate) async fn payment_konto(
     }
     let supplies = Tax::load(ctx).await?.supplies(ctx, posten).await?;
     let decides = |s: &Supply| s.on_receipt || s.day.is_some_and(|d| tag < d);
-    if supplies.values().flatten().any(decides) && p.contract != Some(ProviderContract::Collects) {
+    let counts = p.contract == Some(ProviderContract::Collects) || p.terms().sold();
+    if supplies.values().flatten().any(decides) && !counts {
         return Err(validation(
-            format!("a payment is recorded on the day it arrived at {} only when the provider collects for you", p.name),
-            format!("Den Tag des Eingangs bei {} erfasst du nur, wenn der Anbieter für dich einzieht.", p.name),
+            format!("a payment is recorded on the day it arrived at {} only when the provider collects for you, or bought the claim and bears the risk", p.name),
+            format!("Den Tag des Eingangs bei {} erfasst du nur, wenn der Anbieter für dich einzieht oder die Forderung mit dem Ausfallrisiko gekauft hat.", p.name),
         )
         .next("Answer the question about the contract (payment_provider.set_contract), or link the payout itself (bank_transaction.assign).")
         .next_de("Beantworte die Frage zum Vertrag, oder ordne die Auszahlung selbst zu."));
@@ -1366,7 +1554,7 @@ pub(crate) async fn recorded_payments(
         let supplies: Vec<Supply> = tax.supplies(ctx, posten).await?.into_values().flatten().collect();
         if supplies
             .iter()
-            .any(|s| tax.period(s.counts(day)) != tax.period(s.counts(*tag)))
+            .any(|s| s.lands(day, &|d| tax.period(d)) != s.lands(*tag, &|d| tax.period(d)))
         {
             return Err(validation(
                 format!("a payment of {tag} counts on {day} by the contract with {}", p.name),
@@ -1720,12 +1908,70 @@ impl Command for SetFacts {
     const NAME: &'static str = "payment_provider.set_facts";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(FACTS);
-    const DESCRIPTION: &'static str = "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim). Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.";
+    const DESCRIPTION: &'static str = "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FactsPayload;
     type Output = PaymentProvider;
     async fn handle(p: FactsPayload, ctx: &mut Ctx) -> Result<PaymentProvider, Error> {
         set_facts(ctx, p).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NotPaidPayload {
+    pub bank_transaction_id: Uuid,
+    /// The last day up to which the customers have not paid; null takes an earlier statement back.
+    pub until: Option<NaiveDate>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct NotPaid {
+    pub bank_transaction_id: Uuid,
+    pub until: Option<NaiveDate>,
+}
+
+pub struct SetNotPaidUntil;
+
+impl Command for SetNotPaidUntil {
+    const NAME: &'static str = "bank_transaction.set_not_paid_until";
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(FACTS);
+    const DESCRIPTION: &'static str = "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    type Payload = NotPaidPayload;
+    type Output = NotPaid;
+    async fn handle(p: NotPaidPayload, ctx: &mut Ctx) -> Result<NotPaid, Error> {
+        let Some(pr) = der_auszahlung(ctx, p.bank_transaction_id).await? else {
+            return Err(not_found("payout", "Diese Auszahlung"));
+        };
+        if p.until.is_some() && pr.contract != Some(ProviderContract::BuysClaim) {
+            return Err(validation(
+                "only the customer of a sold claim may pay after the payout",
+                "Nur der Kunde einer verkauften Forderung kann nach der Auszahlung zahlen.",
+            )
+            .next("Answer what the contract says (payment_provider.set_contract).")
+            .next_de("Beantworte die Frage zum Vertrag."));
+        }
+        if p.until.is_some_and(|d| d > ctx.heute()) {
+            return Err(validation(
+                "the day lies in the future",
+                "Der Tag liegt in der Zukunft.",
+            ));
+        }
+        sqlx::query("insert into payout_not_paid (mandant_id, id, umsatz_id, until, recorded_at, actor) values ($1, $2, $3, $4, $5, $6)")
+            .bind(ctx.target.id())
+            .bind(Uuid::new_v4())
+            .bind(p.bank_transaction_id)
+            .bind(p.until)
+            .bind(ctx.now)
+            .bind(crate::actor_json(ctx)?)
+            .execute(ctx.db())
+            .await?;
+        Ok(NotPaid {
+            bank_transaction_id: p.bank_transaction_id,
+            until: p.until,
+        })
     }
 }
 

@@ -204,6 +204,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Markierung als Auszahlung zurückgenommen",
     ),
     (
+        "kleinunternehmer.set_advance_period",
+        "Period of an advance received as a Kleinunternehmer stated",
+        "Zeitraum einer Anzahlung aus der Zeit als Kleinunternehmer angegeben",
+    ),
+    (
+        "bank_transaction.set_not_paid_until",
+        "Customers of a sold claim stated as not paid yet",
+        "Angabe, dass Kunden verkaufter Forderungen noch nicht gezahlt haben",
+    ),
+    (
         "payment_provider.set_facts",
         "Facts about a payment provider stated",
         "Angaben zu einem Zahlungsdienstleister gemacht",

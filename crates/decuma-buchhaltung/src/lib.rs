@@ -29,6 +29,7 @@ pub mod kasse;
 pub mod kategorie_vorschlag;
 pub mod kleinunternehmer;
 pub mod kostenstelle;
+pub mod ku_advance;
 pub mod mahnung;
 pub mod nicht_faellig;
 pub mod partner;
@@ -132,6 +133,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<zahlungsdienstleister::Create>(),
         entry::<zahlungsdienstleister::SetContract>(),
         entry::<zahlungsdienstleister::SetFacts>(),
+        entry::<zahlungsdienstleister::SetNotPaidUntil>(),
+        entry::<ku_advance::SetAdvancePeriod>(),
         entry::<zahlungsdienstleister::ConfirmPayments>(),
         entry::<zahlungsdienstleister::List>(),
         entry::<zahlungsdienstleister::MarkPayout>(),

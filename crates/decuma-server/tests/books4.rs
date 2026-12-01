@@ -5285,7 +5285,8 @@ async fn an_advance_across_the_change_of_the_besteuerungsart() {
         "29: June is filed, the open Posten of it keeps July",
     );
     let o = Provider::new(&i, "w29", "ist", Some("2026-07-01")).await;
-    o.facts(json!({ "never_before_supply": true })).await;
+    o.facts(json!({ "never_before_supply": true, "ist_supplies_recorded": true }))
+        .await;
     o.record_filed("06", "2026-07-20").await;
     let (u, r) = o.payout("2026-08-03", "119.00").await;
     check(
@@ -5572,13 +5573,9 @@ async fn what_a_person_states_releases_the_payouts() {
     o.contract("collects").await;
     o.facts(json!({ "never_before_supply": true })).await;
     o.payout("2026-07-06", "50.00").await;
-    let text = i
-        .q(&o.t, &o.m, "filing.get", json!({ "meldung": "ustva-2026-07" }))
-        .await["checks"]
-        .to_string();
     check(
-        text.contains("ist_supplies_recorded"),
-        format!("4: the check does not name the confirmation: {text}"),
+        o.held("07").await == ["ist_supplies_unconfirmed"],
+        format!("4: the check does not name the confirmation: {:?}", o.held("07").await),
     );
     o.facts(json!({ "ist_supplies_recorded": true })).await;
     check(
