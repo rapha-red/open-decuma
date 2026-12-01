@@ -1882,7 +1882,7 @@ async fn a_person_or_installation_only_command_is_no_tool_of_a_program() {
 }
 
 /// A check that opens after the Freigabe (an Istversteuerer names a payment provider) changes no value:
-/// the Übermittlung and its Transferticket wait for it as the Freigabe does (review of the payout day).
+/// the Übermittlung waits for it as the Freigabe does; a ticket of a return already sent is recorded.
 #[tokio::test]
 async fn a_check_opened_after_the_freigabe_holds_the_transmission() {
     let i = start("2026-05-04T10:00:00Z", None).await;

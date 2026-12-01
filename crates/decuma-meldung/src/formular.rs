@@ -350,6 +350,15 @@ pub struct Pruefung {
     pub kennzahl: Option<String>,
     pub ok: bool,
     pub text: String,
+    /// The payment provider the check is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_provider: Option<CheckProvider>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct CheckProvider {
+    pub payment_provider_id: Uuid,
+    pub name: String,
 }
 
 #[derive(Clone)]
@@ -668,6 +677,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             .count();
         if n > 0 {
             pruefungen.push(Pruefung {
+                payment_provider: None,
                 code: "rueckfrage".into(),
                 kennzahl: None,
                 ok: false,
@@ -689,6 +699,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             let w = werte.iter().find(|w| &w.feld.schluessel == k).expect("checked on load");
             let ok = p.code != "vorzeichen" || w.gemeldet >= Betrag::ZERO;
             pruefungen.push(Pruefung {
+                payment_provider: None,
                 code: p.code.clone(),
                 kennzahl: w.feld.kennzahl.clone(),
                 ok,
@@ -723,6 +734,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             .count();
         if offen > 0 {
             pruefungen.push(Pruefung {
+                payment_provider: None,
                 code: "zeitraum_offen".into(),
                 kennzahl: f.kennzahl.clone(),
                 ok: false,
@@ -759,6 +771,7 @@ pub fn kz70(d: &Definition, von: NaiveDate, bis: NaiveDate, wechsel: Option<Naiv
 pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -> Pruefung {
     let (l, e) = (leistung.format("%d.%m.%Y"), erhalten.format("%d.%m.%Y"));
     Pruefung {
+        payment_provider: None,
         code: "kz70_datum".into(),
         kennzahl: Some("70".into()),
         ok: false,
@@ -780,6 +793,7 @@ pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -
 pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefung {
     let d = datum.format("%d.%m.%Y");
     Pruefung {
+        payment_provider: None,
         code: "ueberzahlung".into(),
         kennzahl: None,
         ok: false,
@@ -799,35 +813,39 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
 /// contract is open, or the day each payment arrived at the provider is missing (kb
 /// umsatzsteuer/soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister und
 /// Marktplätze", Regel 4; catalog ustva-ist-013).
-/// `contract_of`: the provider whose contract is open.
-pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_of: Option<Uuid>) -> Pruefung {
+pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool, id: Uuid, name: &str) -> Pruefung {
     let d = credit.format("%d.%m.%Y");
-    let (code, text) = match contract_of {
-        None => (
-            "payout_receipt_day".to_string(),
+    let (code, text) = if contract_known {
+        (
+            "payout_receipt_day",
             match sp {
                 Sprache::De => format!(
-                    "Bei der Auszahlung vom {d} fehlt der Tag, an dem die Zahlungen beim Anbieter eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
+                    "Bei der Auszahlung von {name} vom {d} fehlt der Tag, an dem die Zahlungen dort eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
                 ),
                 Sprache::En => format!(
-                    "The payout of {d} lacks the day its payments arrived at the provider. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
+                    "The payout of {name} of {d} lacks the day its payments arrived there. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
                 ),
             },
-        ),
-        Some(id) => (
-            format!("{CONTRACT_OPEN}:{id}"),
+        )
+    } else {
+        (
+            CONTRACT_OPEN,
             match sp {
                 Sprache::De => format!(
-                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit dem Zahlungsdienstleister sagt. Davon hängt der Zeitraum ab. Beantworte die Frage zum Vertrag; bis dahin ist keine Freigabe möglich."
+                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit {name} sagt. Davon hängt der Zeitraum ab. Beantworte die Frage zum Vertrag; bis dahin ist keine Freigabe möglich."
                 ),
                 Sprache::En => format!(
-                    "For the payout of {d}, what the contract with the payment provider says is open; it decides the period. A person answers it (payment_provider.set_contract); until then no Freigabe is possible."
+                    "For the payout of {d}, what the contract with {name} says is open; it decides the period. A person answers it (payment_provider.set_contract); until then no Freigabe is possible."
                 ),
             },
-        ),
+        )
     };
     Pruefung {
-        code,
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        code: code.into(),
         kennzahl: None,
         ok: false,
         text,
@@ -838,7 +856,11 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_of: Option<Uuid>) ->
 /// period, or a person's word that every customer payment of it is recorded (Regel 9).
 pub fn provider_payments_unconfirmed(sp: Sprache, id: Uuid, name: &str) -> Pruefung {
     Pruefung {
-        code: format!("provider_payments_unconfirmed:{id}"),
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        code: "provider_payments_unconfirmed".into(),
         kennzahl: None,
         ok: false,
         text: match sp {
@@ -863,6 +885,7 @@ pub fn gebuehr_offen(sp: Sprache, datum: NaiveDate, betrag: Betrag) -> Vec<Pruef
     ["46", "47", "67"]
         .into_iter()
         .map(|kz| Pruefung {
+            payment_provider: None,
             code: "provider_fee".into(),
             kennzahl: Some(kz.into()),
             ok: false,

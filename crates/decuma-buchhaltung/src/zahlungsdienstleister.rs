@@ -198,8 +198,9 @@ pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<PaymentProvider, Er
 /// The provider whose payout a Bankumsatz is, if it is marked as one.
 pub(crate) async fn der_auszahlung(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option<PaymentProvider>, Error> {
     let id: Option<Uuid> = sqlx::query_scalar(
-        "select zahlungsdienstleister_id from auszahlung where umsatz_id = $1
-           and coalesce((select m.marked from payout_mark m where m.umsatz_id = $1 order by m.nr desc limit 1), true)",
+        "select coalesce(m.zahlungsdienstleister_id, a.zahlungsdienstleister_id) from auszahlung a
+         left join lateral (select * from payout_mark x where x.umsatz_id = a.umsatz_id order by x.nr desc limit 1) m on true
+         where a.umsatz_id = $1 and coalesce(m.marked, true)",
     )
     .bind(umsatz)
     .fetch_optional(ctx.db())
@@ -222,6 +223,7 @@ pub struct Unsettled {
     pub earliest: Option<NaiveDate>,
     pub advance: Option<Advance>,
     pub payment_provider_id: Uuid,
+    pub provider_name: String,
 }
 
 /// A payout credited before its customer payments arrived at the provider (or that may be: a bought
@@ -260,16 +262,29 @@ pub async fn ist_in(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<boo
     Ok(ist(ctx, von).await? || ist(ctx, bis).await?)
 }
 
-/// Whether a credit may carry a payment of a day under Istversteuerung: on its day, or in the
-/// Voranmeldungszeitraum before (a change of the Besteuerungsart between both).
+/// Whether a credit may carry a payment of a day under Istversteuerung that still decides a period: on
+/// its day, or on the last such day before it while that period is not filed (a change of the
+/// Besteuerungsart between both; no fixed distance, kb Regel 9).
 async fn ist_reach(ctx: &mut Ctx, credit: NaiveDate) -> Result<bool, Error> {
     if ist(ctx, credit).await? {
         return Ok(true);
     }
-    match period(ctx, credit).await?.and_then(|(von, _)| von.pred_opt()) {
-        Some(before) => ist(ctx, before).await,
-        None => Ok(false),
+    let changes: Vec<NaiveDate> = sqlx::query_scalar(
+        "select distinct gueltig_ab from stammdaten_stand
+         where feld in ('besteuerungsart', 'kleinunternehmer') and gueltig_ab <= $1 order by 1 desc",
+    )
+    .bind(credit)
+    .fetch_all(ctx.db())
+    .await?;
+    for last in changes.into_iter().filter_map(|d| d.pred_opt()) {
+        if ist(ctx, last).await? {
+            return match period(ctx, last).await? {
+                Some((von, bis)) => Ok(!filed(ctx, von, bis).await?),
+                None => Ok(true),
+            };
+        }
     }
+    Ok(false)
 }
 
 /// The payouts without a settled day (Regel 4): not linked, or linked on a day the contract does not
@@ -301,7 +316,8 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
            l.links, l.by_hand, l.days, v.umsatz_id is not null as advance, v.customer_paid_on as advance_paid_on,
            k.contract as basis, k.customer_paid_on as basis_paid_on, k.stated as basis_stated
          from auszahlung a join bankumsatz u on u.id = a.umsatz_id
-         join zahlungsdienstleister p on p.id = a.zahlungsdienstleister_id
+         left join lateral (select * from payout_mark x where x.umsatz_id = u.id order by x.nr desc limit 1) m on true
+         join zahlungsdienstleister p on p.id = coalesce(m.zahlungsdienstleister_id, a.zahlungsdienstleister_id)
          left join lateral (select x.umsatz_id, x.customer_paid_on from payout_advance x where x.umsatz_id = u.id order by x.nr desc limit 1) v on true
          left join lateral (select x.contract, x.customer_paid_on, x.stated from payout_basis x where x.umsatz_id = u.id order by x.nr desc limit 1) k on true
          cross join lateral (select count(*) as links,
@@ -312,7 +328,7 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
              and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)
              and not exists (select 1 from buchung s where s.storno_von = o.buchung_id)) l
          where ($1::uuid is null or p.id = $1)
-           and coalesce((select m.marked from payout_mark m where m.umsatz_id = u.id order by m.nr desc limit 1), true)
+           and coalesce(m.marked, true)
          order by u.buchungstag, u.id",
     )
     .bind(provider)
@@ -359,6 +375,7 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
                     customer_paid_on: r.advance_paid_on,
                 }),
                 payment_provider_id: r.provider,
+                provider_name: r.name.clone(),
             });
         }
     }
@@ -1034,11 +1051,12 @@ pub struct PayoutMarked {
     pub question_id: Option<Uuid>,
 }
 
-async fn mark(ctx: &mut Ctx, umsatz: Uuid, marked: bool) -> Result<(), Error> {
-    sqlx::query("insert into payout_mark (mandant_id, id, umsatz_id, marked, recorded_at, actor) values ($1, $2, $3, $4, $5, $6)")
+async fn mark(ctx: &mut Ctx, umsatz: Uuid, provider: Uuid, marked: bool) -> Result<(), Error> {
+    sqlx::query("insert into payout_mark (mandant_id, id, umsatz_id, zahlungsdienstleister_id, marked, recorded_at, actor) values ($1, $2, $3, $4, $5, $6, $7)")
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
         .bind(umsatz)
+        .bind(provider)
         .bind(marked)
         .bind(ctx.now)
         .bind(crate::actor_json(ctx)?)
@@ -1072,9 +1090,9 @@ impl Command for UnmarkPayout {
     type Payload = UnmarkPayload;
     type Output = PayoutUnmarked;
     async fn handle(p: UnmarkPayload, ctx: &mut Ctx) -> Result<PayoutUnmarked, Error> {
-        if der_auszahlung(ctx, p.bank_transaction_id).await?.is_none() {
+        let Some(pr) = der_auszahlung(ctx, p.bank_transaction_id).await? else {
             return Err(not_found("payout", "Diese Auszahlung"));
-        }
+        };
         let l = crate::abgleich::lage(ctx).await?;
         if !l.zugeordnet(p.bank_transaction_id).is_zero() {
             return Err(validation(
@@ -1084,7 +1102,7 @@ impl Command for UnmarkPayout {
             .next("bank_transaction.unassign")
             .next_de("Zuordnung lösen"));
         }
-        mark(ctx, p.bank_transaction_id, false).await?;
+        mark(ctx, p.bank_transaction_id, pr.payment_provider_id, false).await?;
         Ok(PayoutUnmarked {
             bank_transaction_id: p.bank_transaction_id,
         })
@@ -1188,20 +1206,13 @@ impl Command for MarkPayout {
                     format!("Dieser Bankumsatz ist schon als Auszahlung von {} markiert.", a.name),
                 ));
             }
-        } else if let Some(before) =
-            sqlx::query_scalar::<_, Uuid>("select zahlungsdienstleister_id from auszahlung where umsatz_id = $1")
-                .bind(u.umsatz_id)
-                .fetch_optional(ctx.db())
-                .await?
+        } else if sqlx::query_scalar::<_, bool>("select exists(select 1 from auszahlung where umsatz_id = $1)")
+            .bind(u.umsatz_id)
+            .fetch_one(ctx.db())
+            .await?
         {
-            // Unmarked before: the mark of the same provider counts again.
-            if before != pr.payment_provider_id {
-                return Err(validation(
-                    "this Bankumsatz was marked as a payout of another provider before",
-                    "Dieser Bankumsatz war schon als Auszahlung eines anderen Zahlungsdienstleisters markiert.",
-                ));
-            }
-            mark(ctx, u.umsatz_id, true).await?;
+            // Unmarked before: the newest mark decides, also of another provider.
+            mark(ctx, u.umsatz_id, pr.payment_provider_id, true).await?;
         } else {
             sqlx::query("insert into auszahlung (mandant_id, id, umsatz_id, zahlungsdienstleister_id, erfasst_am) values ($1, $2, $3, $4, $5)")
                 .bind(ctx.target.id())
@@ -1285,6 +1296,7 @@ mod tests {
             earliest,
             advance,
             payment_provider_id: Uuid::nil(),
+            provider_name: "P".into(),
         };
         let waits = |o: &Unsettled, reports: &[u32], filed: &[u32], until: u32| -> Vec<u32> {
             (1..=until)

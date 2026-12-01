@@ -1879,14 +1879,7 @@ fn checks_pass(s: &Stand) -> Result<(), Error> {
         return Ok(());
     };
     // These ask for a fact, not for a Buchung behind a value.
-    let code = pr.code.split(':').next().unwrap_or_default();
-    if [
-        "payout_receipt_day",
-        crate::formular::CONTRACT_OPEN,
-        "provider_payments_unconfirmed",
-    ]
-    .contains(&code)
-    {
+    if pr.payment_provider.is_some() {
         return Err(conflict(
             pr.text.clone(),
             pr.text.clone(),
@@ -1902,7 +1895,7 @@ fn checks_pass(s: &Stand) -> Result<(), Error> {
     ))
 }
 
-/// The Freigabe an Übermittlung acts on: valid for the values, and no check opened since.
+/// The Freigabe an Übermittlung acts on, valid for the values.
 fn valid_release(s: &Stand) -> Result<crate::FreigabeRow, Error> {
     let f = match (&s.freigabe, s.freigabe_zustand) {
         (Some(f), Some("gueltig")) => f.clone(),
@@ -1916,7 +1909,6 @@ fn valid_release(s: &Stand) -> Result<crate::FreigabeRow, Error> {
             ));
         }
     };
-    checks_pass(s)?;
     Ok(f)
 }
 
@@ -2048,6 +2040,7 @@ impl Command for Uebermitteln {
             return Err(schon_uebermittelt());
         }
         let f = valid_release(&s)?;
+        checks_pass(&s)?;
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
         weg.pruefen(&f.stand).await.map_err(|g| {
@@ -2129,6 +2122,14 @@ impl Command for Vermerken {
             return Err(schon_uebermittelt());
         }
         let f = valid_release(&s)?;
+        // The return is sent by then: its ticket is a fact and is recorded.
+        if let Err(e) = checks_pass(&s) {
+            ctx.warn(
+                "check_open_since",
+                &format!("Recorded. A check opened since the Freigabe: {} Settle it; a value that changes by it is corrected with a Berichtigung.", e.message),
+                &format!("Vermerkt. Seit der Freigabe ist eine Prüfung offen: {} Kläre sie; ändert sich dadurch ein Wert, berichtigst du die Meldung.", e.message_de.clone().unwrap_or_default()),
+            );
+        }
         let u = crate::uebermittlung(ctx, f.id)
             .await?
             .filter(|u| u.zustand == "begonnen")

@@ -483,6 +483,7 @@ pub(crate) async fn berechnen(
     .await?;
     if eigene > 0 {
         ergebnis.pruefungen.push(formular::Pruefung {
+            payment_provider: None,
             code: "own_supply_date_open".into(),
             kennzahl: Some("81".into()),
             ok: false,
@@ -505,7 +506,9 @@ pub(crate) async fn berechnen(
                     ergebnis.pruefungen.push(formular::payout_open(
                         ctx.sprache,
                         o.credit,
-                        (!o.contract_known).then_some(o.payment_provider_id),
+                        o.contract_known,
+                        o.payment_provider_id,
+                        &o.provider_name,
                     ));
                 }
             }
@@ -534,6 +537,7 @@ pub(crate) async fn berechnen(
     let offen = decuma_buchhaltung::wertabgabe::offen_bis(ctx, z.bis).await?;
     if let Some((was, m)) = offen.iter().find(|(_, m)| *m <= z.bis) {
         ergebnis.pruefungen.push(formular::Pruefung {
+            payment_provider: None,
             code: "wertabgabe_offen".into(),
             kennzahl: Some("81".into()),
             ok: false,

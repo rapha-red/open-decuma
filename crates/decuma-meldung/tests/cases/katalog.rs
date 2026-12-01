@@ -1407,6 +1407,7 @@ fn open_payout_fall(k: &KFall) -> Result<Gedeckt, String> {
         let o = Unsettled {
             umsatz_id: Uuid::nil(),
             payment_provider_id: Uuid::nil(),
+            provider_name: "P".into(),
             credit: tag(advance.or(s("auszahlung")).ok_or("auszahlung")?),
             linked: None,
             contract_known: s("vertrag").is_none(),
