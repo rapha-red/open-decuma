@@ -175,6 +175,8 @@ Commands:
           Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
   bank_transaction.unassign
           Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen.
+  bank_transaction.unmark_payout
+          Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked.
   beispiel.buchen
           Sample ledger write.
   beispiel.lesen
@@ -796,13 +798,15 @@ Commands:
   payable.write_off
           The debtor's decision (Begründung required) that an own Verbindlichkeit will not be paid: the Vorsteuer of its remainder is corrected in the period of the day named (Kennzahl 66 reduced, Kennzahl 37); the debt stays open, a later payment deducts the Vorsteuer of its share again.
   payment.record
-          Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders.
+          Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt, payment_provider): posts the payment Buchung and reduces the remainders.
+  payment_provider.confirm_payments
+          State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts).
   payment_provider.create
-          Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out.
+          Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally what the contract says (contract: collects, buys_claim, platform_is_customer), by a person only: a program leaves it out.
   payment_provider.list
-          The payment providers of the Mandant with seat and receipt method, by name.
-  payment_provider.set_receipt_method
-          Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit.
+          The payment providers of the Mandant with seat, what the contract says, and the payouts to review, by name.
+  payment_provider.set_contract
+          Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung.
   payroll.calendar
           The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state.
   payroll.checklist

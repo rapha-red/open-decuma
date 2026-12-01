@@ -240,6 +240,11 @@ pub struct Meldung {
     /// Invoices that are here while their supply ends after the period, unpaid by its end: paid in
     /// the period after all (link the bank line), the paid part counts in it.
     pub unpaid_sections: Vec<decuma_buchhaltung::zahlung::UnpaidSection>,
+    /// Belege that count in the period and whose time of the supply comes from an earlier answer for
+    /// the issuer: a person can change the day of each.
+    pub days_by_answer: Vec<decuma_buchhaltung::reading::DayByAnswer>,
+    /// Kennzahlen whose declared tax differs from the booked tax lines by rounding.
+    pub tax_by_sum: Vec<crate::formular::TaxBySum>,
     #[serde(rename = "release")]
     pub freigabe: Option<Freigabe>,
     #[serde(rename = "versions")]
@@ -423,7 +428,11 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz
         ));
     }
     if s.organkreis == "wechsel" {
-        return Some(schritt("organkreis_wechsel", organkreis_wechsel_text(sp), Some(r)));
+        return Some(schritt(
+            "organkreis_wechsel",
+            s.organkreis_stand.wechsel_text(sp, &s.z),
+            Some(r),
+        ));
     }
     if s.steuernummer.is_none() {
         return Some(schritt(
@@ -486,16 +495,6 @@ fn freigabe_fehlt(s: &Stand, offen: &[OffenerVorgang], bank: &[OffenerBankumsatz
         ),
         Some(r),
     ))
-}
-
-/// A period that straddles the start or the end of the Organkreis (#141): which turnover of it the
-/// Mandant files itself Decuma does not split; a Rückfrage with the way out.
-fn organkreis_wechsel_text(sp: Sprache) -> String {
-    tx(
-        sp,
-        "The Organkreis begins or ends within this period: for the days outside it the business files itself, for the days inside it the Organträger files. Decuma does not split one period. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere, or correct the dates of the Organkreis.",
-        "Der Organkreis beginnt oder endet innerhalb dieses Zeitraums: für die Tage außerhalb meldet das Unternehmen selbst, für die Tage darin der Organträger. Einen Zeitraum teilt Decuma nicht auf. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben, oder korrigiere die Daten des Organkreises.",
-    )
 }
 
 fn zahlen_text(betrag: Betrag, frist: &Option<Frist>, sp: Sprache) -> Schritt {
@@ -894,6 +893,54 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    let days_by_answer = decuma_buchhaltung::reading::days_by_answer(ctx, s.z.von, s.z.bis).await?;
+    if !days_by_answer.is_empty() {
+        let n: Vec<String> = days_by_answer.iter().map(|b| b.beleg_number.to_string()).collect();
+        let n = n.join(", ");
+        hinweise.push(hinweis(
+            "days_by_answer",
+            tx(
+                s.sp,
+                format!("The time of the supply comes from an earlier answer for the issuer (Beleg {n}). If it was another one, correct it at the Beleg."),
+                format!("Der Leistungszeitpunkt stammt aus einer früheren Antwort zum Aussteller (Beleg {n}). War es ein anderer, korrigiere ihn am Beleg."),
+            ),
+        ));
+    }
+    let tax_by_sum = crate::formular::tax_by_sum(&s.b.ergebnis);
+    if !tax_by_sum.is_empty() {
+        let each = |sp: Sprache| {
+            tax_by_sum
+                .iter()
+                .map(|x| {
+                    tx(
+                        sp,
+                        format!(
+                            "Kennzahl {}: booked {}, declared {}",
+                            x.kennzahl,
+                            sp.eur(x.booked),
+                            sp.eur(x.declared)
+                        ),
+                        format!(
+                            "Kennzahl {}: gebucht {}, gemeldet {}",
+                            x.kennzahl,
+                            sp.eur(x.booked),
+                            sp.eur(x.declared)
+                        ),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        };
+        let l = each(s.sp);
+        hinweise.push(hinweis(
+            "tax_by_sum",
+            tx(
+                s.sp,
+                format!("{l}. The tax is computed from the sum of the bases of the period, not from each rounded Beleg (§ 16 Abs. 1, § 18 Abs. 1 UStG). Nothing needs to be booked or corrected for it."),
+                format!("{l}. Die Steuer wird aus der Summe der Bemessungsgrundlagen des Zeitraums berechnet, nicht aus den je Beleg gerundeten Beträgen (§ 16 Abs. 1, § 18 Abs. 1 UStG). Deswegen ist nichts zu buchen oder zu berichtigen."),
+            ),
+        ));
+    }
     let wege = wege_der(ctx, MELDUNGSART).await?;
     for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung).await? {
         hinweise.push(hinweis(code, tx(s.sp, en, de)));
@@ -931,6 +978,8 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         offene_vorgaenge: offen,
         offene_bankumsaetze: bank,
         unpaid_sections,
+        days_by_answer,
+        tax_by_sum,
         freigabe,
         versionen,
         abweichungen: abw,
@@ -1816,8 +1865,8 @@ async fn may_file(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
         }
         "wechsel" => {
             return Err(conflict(
-                organkreis_wechsel_text(Sprache::En),
-                organkreis_wechsel_text(Sprache::De),
+                s.organkreis_stand.wechsel_text(Sprache::En, &s.z),
+                s.organkreis_stand.wechsel_text(Sprache::De, &s.z),
                 "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (filing.record_external), or correct the dates (organkreis.answer).",
                 "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
             ));
@@ -1843,18 +1892,43 @@ async fn may_file(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
     checks_pass(s)
 }
 
-/// The checks hold the Freigabe, and the Übermittlung of a Freigabe given before one opened: an open
 /// question changes no value, so the hash alone does not see it.
 fn checks_pass(s: &Stand) -> Result<(), Error> {
     let Some(pr) = s.b.ergebnis.pruefungen.iter().find(|x| !x.ok) else {
         return Ok(());
     };
+    // These ask for a fact, not for a Buchung behind a value.
+    if pr.payment_provider.is_some() {
+        return Err(conflict(
+            pr.text.clone(),
+            pr.text.clone(),
+            "Give what the check asks for, then go on.",
+            "Das Verlangte angeben, dann weiter",
+        ));
+    }
     Err(conflict(
         format!("a check of the Formulardefinition fails: {}", pr.text),
         format!("Eine Prüfung der Formulardefinition schlägt fehl: {}", pr.text),
         "Correct the Buchungen behind the Kennzahl, then release.",
         "Buchungen hinter der Kennzahl korrigieren, dann freigeben",
     ))
+}
+
+/// The Freigabe an Übermittlung acts on, valid for the values.
+fn valid_release(s: &Stand) -> Result<crate::FreigabeRow, Error> {
+    let f = match (&s.freigabe, s.freigabe_zustand) {
+        (Some(f), Some("gueltig")) => f.clone(),
+        (Some(_), Some("verfallen")) => return Err(verfallen()),
+        _ => {
+            return Err(conflict(
+                "this Meldung has no valid Freigabe",
+                "Diese Meldung hat keine gültige Freigabe.",
+                "Release the Meldung first.",
+                "erst freigeben",
+            ));
+        }
+    };
+    Ok(f)
 }
 
 fn verfallen() -> Error {
@@ -1995,18 +2069,7 @@ impl Command for Uebermitteln {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        let f = match (&s.freigabe, s.freigabe_zustand) {
-            (Some(f), Some("gueltig")) => f.clone(),
-            (Some(_), Some("verfallen")) => return Err(verfallen()),
-            _ => {
-                return Err(conflict(
-                    "this Meldung has no valid Freigabe",
-                    "Diese Meldung hat keine gültige Freigabe.",
-                    "Release the Meldung first.",
-                    "erst freigeben",
-                ));
-            }
-        };
+        let f = valid_release(&s)?;
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
         may_file(ctx, &s).await?;
@@ -2132,16 +2195,14 @@ impl Command for Vermerken {
             return Err(schon_uebermittelt());
         }
         crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, None).await?;
-        let Some(f) = &s.freigabe else {
-            return Err(conflict(
-                "this Meldung has no Freigabe",
-                "Diese Meldung ist nicht freigegeben.",
-                "Release the Meldung first.",
-                "erst freigeben",
-            ));
-        };
-        if s.freigabe_zustand != Some("gueltig") {
-            return Err(verfallen());
+        let f = valid_release(&s)?;
+        // The return is sent by then: its ticket is a fact and is recorded.
+        if let Err(e) = checks_pass(&s) {
+            ctx.warn(
+                "check_open_since",
+                &format!("Recorded. A check opened since the Freigabe: {} Settle it; a value that changes by it is corrected with a Berichtigung.", e.message),
+                &format!("Vermerkt. Seit der Freigabe ist eine Prüfung offen: {} Kläre sie; ändert sich dadurch ein Wert, berichtigst du die Meldung.", e.message_de.clone().unwrap_or_default()),
+            );
         }
         let u = crate::uebermittlung(ctx, f.id)
             .await?
@@ -2375,6 +2436,9 @@ pub struct OrgankreisAntwort {
     pub bis: Option<NaiveDate>,
     #[serde(rename = "answered_at")]
     pub beantwortet_am: chrono::DateTime<chrono::Utc>,
+    /// The transmitted Voranmeldungen the answer changes the meaning of; nothing is corrected by
+    /// itself.
+    pub filed_periods: Vec<String>,
 }
 
 /// The answer to "Gehört das Unternehmen zu einem Organkreis?".
@@ -2413,6 +2477,32 @@ impl Command for Organkreis {
             }
             _ => {}
         }
+        let old = crate::organkreis(ctx).await?;
+        let new = crate::OrgankreisStand {
+            antwort: p.antwort.clone(),
+            ab: p.ab,
+            bis: p.bis,
+        };
+        let filed: Vec<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
+            "select distinct u.meldung, u.von, u.bis from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+             where u.meldungsart = $1 order by u.von",
+        )
+        .bind(MELDUNGSART)
+        .fetch_all(ctx.db())
+        .await?;
+        let filed_periods: Vec<String> = filed
+            .into_iter()
+            .filter(|(_, von, bis)| new.changes(&old, &Zeitraum { von: *von, bis: *bis }))
+            .map(|(m, _, _)| m)
+            .collect();
+        if !filed_periods.is_empty() {
+            let l = filed_periods.join(", ");
+            ctx.warn(
+                "filed_periods_to_check",
+                &format!("This answer concerns transmitted Voranmeldungen: {l}. It also concerns the other company. Whether they were incorrect you assess; an incorrect one is notified and corrected without delay (§ 153 Abs. 1 AO). Nothing is corrected by itself."),
+                &format!("Diese Antwort betrifft übermittelte Voranmeldungen: {l}. Sie betrifft auch die andere Gesellschaft. Ob sie unrichtig waren, beurteilst du; eine unrichtige ist unverzüglich anzuzeigen und richtigzustellen (§ 153 Abs. 1 AO). Von selbst wird nichts berichtigt."),
+            );
+        }
         let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
         sqlx::query(
             "insert into organkreis_antwort (mandant_id, antwort, ab, bis, beantwortet_am, actor) values ($1, $2, $3, $4, $5, $6)
@@ -2432,6 +2522,7 @@ impl Command for Organkreis {
             ab: p.ab,
             bis: p.bis,
             beantwortet_am: ctx.now,
+            filed_periods,
         })
     }
 }

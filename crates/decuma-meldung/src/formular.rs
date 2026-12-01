@@ -350,6 +350,15 @@ pub struct Pruefung {
     pub kennzahl: Option<String>,
     pub ok: bool,
     pub text: String,
+    /// The payment provider the check is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_provider: Option<CheckProvider>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct CheckProvider {
+    pub payment_provider_id: Uuid,
+    pub name: String,
 }
 
 #[derive(Clone)]
@@ -385,6 +394,34 @@ fn euro(x: Betrag, regel: &str) -> Betrag {
         RoundingStrategy::MidpointAwayFromZero
     };
     x.round_dp_with_strategy(0, s)
+}
+
+/// A Kennzahl whose declared tax differs from the sum of its booked tax lines.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct TaxBySum {
+    pub kennzahl: String,
+    pub booked: Betrag,
+    pub declared: Betrag,
+    pub difference: Betrag,
+}
+
+/// Tax the recipient owes and its Vorsteuer are declared from the sum of the bases per rate, the
+/// Buchungen carry the tax of each Beleg: the difference is shown with its reason, nothing is booked
+/// or corrected for it (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Folgen für die
+/// Software"; § 16 Abs. 1 Satz 3, § 18 Abs. 1 Satz 3 UStG; catalog ustva-rund-008).
+pub fn tax_by_sum(e: &Ergebnis) -> Vec<TaxBySum> {
+    e.werte
+        .iter()
+        .filter(|w| w.exakt != w.gemeldet)
+        .filter_map(|w| Some((w.feld.kennzahl.as_deref()?, w)))
+        .filter(|(k, _)| ["47", "74", "85", "61", "67"].contains(k))
+        .map(|(k, w)| TaxBySum {
+            kennzahl: k.into(),
+            booked: w.exakt,
+            declared: w.gemeldet,
+            difference: w.gemeldet - w.exakt,
+        })
+        .collect()
 }
 
 /// Kennzahl 61 without an acquisition in Kennzahl 89, 93 or 95 of the same period: the Meldung is
@@ -640,6 +677,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             .count();
         if n > 0 {
             pruefungen.push(Pruefung {
+                payment_provider: None,
                 code: "rueckfrage".into(),
                 kennzahl: None,
                 ok: false,
@@ -661,6 +699,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             let w = werte.iter().find(|w| &w.feld.schluessel == k).expect("checked on load");
             let ok = p.code != "vorzeichen" || w.gemeldet >= Betrag::ZERO;
             pruefungen.push(Pruefung {
+                payment_provider: None,
                 code: p.code.clone(),
                 kennzahl: w.feld.kennzahl.clone(),
                 ok,
@@ -695,6 +734,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             .count();
         if offen > 0 {
             pruefungen.push(Pruefung {
+                payment_provider: None,
                 code: "zeitraum_offen".into(),
                 kennzahl: f.kennzahl.clone(),
                 ok: false,
@@ -731,6 +771,7 @@ pub fn kz70(d: &Definition, von: NaiveDate, bis: NaiveDate, wechsel: Option<Naiv
 pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -> Pruefung {
     let (l, e) = (leistung.format("%d.%m.%Y"), erhalten.format("%d.%m.%Y"));
     Pruefung {
+        payment_provider: None,
         code: "kz70_datum".into(),
         kennzahl: Some("70".into()),
         ok: false,
@@ -752,6 +793,7 @@ pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -
 pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefung {
     let d = datum.format("%d.%m.%Y");
     Pruefung {
+        payment_provider: None,
         code: "ueberzahlung".into(),
         kennzahl: None,
         ok: false,
@@ -767,26 +809,72 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
     }
 }
 
-/// A payout of a payment provider without a receipt method under Istversteuerung, credited in the
-/// period: which day is the receipt the sources leave open (kb umsatzsteuer/soll-und-istversteuerung.md,
-/// "Vereinnahmung über Zahlungsdienstleister und Marktplätze"); the period waits for the person's
-/// choice (ADR 0039, catalog ustva-ist-011).
-pub fn auszahlung_offen(sp: Sprache, datum: NaiveDate) -> Pruefung {
-    let d = datum.format("%d.%m.%Y");
+/// A payout of a payment provider under Istversteuerung whose payments may belong to the period: the
+/// contract is open, or the day each payment arrived at the provider is missing (kb
+/// umsatzsteuer/soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister und
+/// Marktplätze", Regel 4; catalog ustva-ist-013).
+pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool, id: Uuid, name: &str) -> Pruefung {
+    let d = credit.format("%d.%m.%Y");
+    let (code, text) = if contract_known {
+        (
+            "payout_receipt_day",
+            match sp {
+                Sprache::De => format!(
+                    "Bei der Auszahlung von {name} vom {d} fehlt der Tag, an dem die Zahlungen dort eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
+                ),
+                Sprache::En => format!(
+                    "The payout of {name} of {d} lacks the day its payments arrived there. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
+                ),
+            },
+        )
+    } else {
+        (
+            CONTRACT_OPEN,
+            match sp {
+                Sprache::De => format!(
+                    "Für die Auszahlung vom {d} ist offen, was der Vertrag mit {name} sagt. Davon hängt der Zeitraum ab. Beantworte die Frage zum Vertrag; bis dahin ist keine Freigabe möglich."
+                ),
+                Sprache::En => format!(
+                    "For the payout of {d}, what the contract with {name} says is open; it decides the period. A person answers it (payment_provider.set_contract); until then no Freigabe is possible."
+                ),
+            },
+        )
+    };
     Pruefung {
-        code: "payout_receipt_method".into(),
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        code: code.into(),
+        kennzahl: None,
+        ok: false,
+        text,
+    }
+}
+
+/// Before each Voranmeldung under Istversteuerung with a payment provider: the provider's report of the
+/// period, or a person's word that every customer payment of it is recorded (Regel 9).
+pub fn provider_payments_unconfirmed(sp: Sprache, id: Uuid, name: &str) -> Pruefung {
+    Pruefung {
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        code: "provider_payments_unconfirmed".into(),
         kennzahl: None,
         ok: false,
         text: match sp {
             Sprache::De => format!(
-                "Für die Auszahlung vom {d} ist noch nicht festgelegt, welcher Tag als Vereinnahmung gilt. Beantworte die Rückfrage im Eingang; bis dahin ist keine Freigabe möglich."
+                "Sind alle Zahlungen deiner Kunden über {name} in diesem Zeitraum erfasst? Prüfe es am Bericht des Anbieters und bestätige es; bis dahin ist keine Freigabe möglich."
             ),
             Sprache::En => format!(
-                "For the payout of {d}, which day counts as the receipt is not chosen yet. Answer the question in the inbox (question.answer); until then no Freigabe is possible."
+                "Are all customer payments through {name} of this period recorded? Check the provider's report and confirm it (payment_provider.confirm_payments, a person); until then no Freigabe is possible."
             ),
         },
     }
 }
+
+pub const CONTRACT_OPEN: &str = "payment_provider_contract";
 
 /// The fee of a payment provider in another EU member state without a tax treatment, booked in the
 /// period: tax-free (no entry) or § 13b UStG (Kennzahl 46, 47 and 67) is open until the person
@@ -797,6 +885,7 @@ pub fn gebuehr_offen(sp: Sprache, datum: NaiveDate, betrag: Betrag) -> Vec<Pruef
     ["46", "47", "67"]
         .into_iter()
         .map(|kz| Pruefung {
+            payment_provider: None,
             code: "provider_fee".into(),
             kennzahl: Some(kz.into()),
             ok: false,
