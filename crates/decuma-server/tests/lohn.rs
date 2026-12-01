@@ -5120,7 +5120,7 @@ async fn every_query_hides_payroll_without_the_right() {
             "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
              select mandant_id, gen_random_uuid(), id, 'port', '{}', now(), jsonb_build_object(
                'belegart', jsonb_build_object('wert', $2::text, 'zustand', 'gelesen'),
-               'aussteller', jsonb_build_object('wert', $3::text, 'zustand', 'gelesen'),
+               case when $2 = 'kontoauszug' then 'leistung' else 'aussteller' end, jsonb_build_object('wert', $3::text, 'zustand', 'gelesen'),
                'belegdatum', jsonb_build_object('wert', '2026-11-30', 'zustand', 'gelesen'),
                'brutto', jsonb_build_object('wert', $4::text, 'zustand', 'gelesen'))
              from beleg where id = $1::uuid",
@@ -5134,6 +5134,27 @@ async fn every_query_hides_payroll_without_the_right() {
         "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
          select mandant_id, (select buchung_id from lohn_zahlung limit 1), id, now() from beleg where id = $1::uuid",
         vec![belege[0].clone()],
+    )
+    .await;
+    // What a person corrected in it, in the log.
+    tun(
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
+         select mandant_id, seq + 1, at, actor, 'beleg_data.correct',
+           '{\"belegdaten\": {\"belegart\": \"kontoauszug\", \"leistung\": \"KANARIE Auszug\"}}', '{}', hash, sha256('x')
+         from command_log where mandant_id = $1::uuid order by seq desc limit 1",
+        vec![m.clone()],
+    )
+    .await;
+    // A line of the bank that names nobody, with the amount of a payroll payment not linked yet.
+    tun(
+        "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
+           'kennung', '\\x' || repeat('ee', 32), 'position', 910, 'name', null, 'iban', null, 'verwendungszweck', 'Überweisung',
+           'ende_zu_ende_referenz', null, 'bankreferenz', 'REF-910', 'buchungstag', z.datum, 'valuta', z.datum, 'betrag', -z.betrag))).*
+         from bankumsatz u, lohn_zahlung z
+         where z.schluessel like 'nettolohn-%' and z.monat = '2026-06-01'
+           and not exists (select 1 from zuordnung o where o.buchung_id = z.buchung_id)
+           and u.id = (select umsatz_id from zuordnung limit 1) order by z.schluessel limit 1",
+        vec![],
     )
     .await;
     // The file of the bank delivery that holds the net wage.
