@@ -1541,7 +1541,8 @@ impl Command for Abgleichen {
     async fn handle(p: AbgleichenPayload, ctx: &mut Ctx) -> Result<Vermerkt, Error> {
         let z = zeile_im_plan(ctx, p.jahr, &p.schluessel).await?;
         if z.zustand == "offen" {
-            let gezahlt_am = p.gezahlt_am.ok_or_else(|| {
+            // A row from a bank line carries its day.
+            let gezahlt_am = p.gezahlt_am.or(z.faellig.filter(|_| z.art == "bank")).ok_or_else(|| {
                 validation(
                     "give the day of the credit at the Finanzamt (gezahlt_am)",
                     "Gib den Tag der Gutschrift bei der Finanzbehörde an.",

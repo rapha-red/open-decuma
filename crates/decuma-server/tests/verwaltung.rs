@@ -1347,11 +1347,12 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
         let (s, r) = i
             .cmd(&t, &m, "tax_payment.reconcile", reconcile(&maerz, json!(konto)))
             .await;
-        assert_eq!(s, 422, "{konto}: {r}");
+        assert!(s == 422 && r.to_string().contains("Umsatzsteuerkonto"), "{konto}: {r}");
     }
     let mut other = reconcile(&maerz, Value::Null);
     other["bank_transaction_id"] = april["candidate"].clone();
-    assert_eq!(i.cmd(&t, &m, "tax_payment.reconcile", other).await.0, 422);
+    let (s, r) = i.cmd(&t, &m, "tax_payment.reconcile", other).await;
+    assert!(s == 422 && r.to_string().contains("anderen Bankumsatz"), "{r}");
     let key = i.schluessel(&t, &m, json!(["ledger_write"])).await;
     assert_ne!(
         i.cmd(&key, &m, "tax_payment.reconcile", reconcile(&maerz, Value::Null))
