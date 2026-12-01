@@ -2653,8 +2653,14 @@ async fn an_expense_whose_invoice_follows() {
 async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
     let i = start("2026-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.neu("folgt-folgejahr@example.org", "natuerliche_person").await;
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
-        "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat",
+        "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
     i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
     let k = i
         .ok(
@@ -2671,11 +2677,17 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
         let u = i.liefern(&t, &m, &k, &[(tag, betrag, name, "Beratung")]).await;
         i.ok(&t, &m, "bank_transaction.clarify", json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "category": "beratung", "supplier_seat": "inland", "supply_to": tag,
             "eigenbeleg": { "rationale": "Rechnung angefordert", "empfaenger": name, "zweck": "Beratung" } })).await;
-        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] })).await["case_id"].clone()
+        i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+            .await["case_id"]
+            .clone()
     };
     let fall = folgt("2025-12-18", "-238.00", "Beratung Muster KG").await;
-    let hinweis = async || i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-01" })).await["notices"].to_string();
-    assert!(hinweis().await.contains("Beratung Muster KG"), "listed before the Voranmeldung");
+    let hinweis =
+        async || i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-01" })).await["notices"].to_string();
+    assert!(
+        hinweis().await.contains("Beratung Muster KG"),
+        "listed before the Voranmeldung"
+    );
     let erfassen = async |nr: &str, netto: &str, issuer: &str, extra: Value| {
         let bel = i.beleg(&t, &m, nr).await;
         let mut p = json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": issuer, "belegdatum": "2026-01-11",
@@ -2686,7 +2698,10 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
         i.cmd(&t, &m, "buchung.record", p).await
     };
     // Outside the case, by name or by amount.
-    for (nr, netto, issuer) in [("RG-1", "400.00", "Beratung Muster KG"), ("RG-2", "200.00", "Andere GmbH")] {
+    for (nr, netto, issuer) in [
+        ("RG-1", "400.00", "Beratung Muster KG"),
+        ("RG-2", "200.00", "Andere GmbH"),
+    ] {
         let (s, r) = erfassen(nr, netto, issuer, json!({})).await;
         assert_eq!((s, &r["retry_payload"]["case_id"]), (422, &fall), "{r}");
     }
@@ -2695,22 +2710,55 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
     let (s, r) = erfassen("RG-4", "400.00", "Beratung Muster KG", json!({ "case_id": fall })).await;
     assert_eq!(s, 200, "{r}");
     assert_eq!(i.posten(&t, &m, &r["buchung_id"]).await["remainder"], "238.00");
-    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": r["buchung_id"] }], "date": "2026-01-11", "weg": "bank" })).await;
-    let konto = i.q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] })).await["rows"][0]["konto"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": r["buchung_id"] }], "date": "2026-01-11", "weg": "bank" }),
+    )
+    .await;
+    let konto = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
+        .await["rows"][0]["konto"]
+        .clone();
     for jahr in [2025, 2026] {
         i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": jahr, "zeile": format!("zeile.{}", konto.as_str().unwrap()), "wert": "53", "reason": "Angabe der Inhaberin" })).await;
     }
     let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
-    let zeile = |nr: u64| e["rows"].as_array().unwrap().iter().find(|z| z["nr"] == nr).map(|z| dec(&z["wert"])).unwrap_or_default();
-    assert_eq!((zeile(53), zeile(58)), (b("200.00"), b("38.00")), "the other payment of that day: {e}");
+    let zeile = |nr: u64| {
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["nr"] == nr)
+            .map(|z| dec(&z["wert"]))
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        (zeile(53), zeile(58)),
+        (b("200.00"), b("38.00")),
+        "the other payment of that day: {e}"
+    );
     assert!(!hinweis().await.contains("Beratung Muster KG"));
     // Paid more than the invoice asks.
     let fall = folgt("2026-01-15", "-300.00", "Planung Muster").await;
     let (s, r) = erfassen("RG-5", "200.00", "Planung Muster", json!({ "case_id": fall })).await;
     assert_eq!(s, 200, "{r}");
     let v = i.q(&t, &m, "case.get", json!({ "case_id": fall })).await;
-    let q = v["questions"].as_array().unwrap().iter().find(|q| q["question"].as_str().is_some_and(|q| q.contains("62,00"))).unwrap_or_else(|| panic!("{v}")).clone();
-    i.ok(&t, &m, "question.answer", json!({ "question_id": q["question_id"], "answer": "credit" })).await;
+    let q = v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["question"].as_str().is_some_and(|q| q.contains("62,00")))
+        .unwrap_or_else(|| panic!("{v}"))
+        .clone();
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "credit" }),
+    )
+    .await;
     i.ende().await;
 }
 

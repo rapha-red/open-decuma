@@ -121,12 +121,25 @@ pub fn time_unit(text: &str) -> bool {
         .map(|w| w.trim_matches(|c: char| ".,:".contains(c)).to_lowercase())
         .filter(|w| !w.is_empty())
         .collect();
-    let quantity = |w: &str| w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || ",.".contains(c));
+    let quantity = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || ",.".contains(c))
+    };
     words.windows(2).any(|w| {
         quantity(&w[0])
             && matches!(
                 w[1].as_str(),
-                "stunde" | "stunden" | "std" | "tag" | "tage" | "woche" | "wochen" | "monat" | "monate" | "jahr" | "jahre" | "kwh"
+                "stunde"
+                    | "stunden"
+                    | "std"
+                    | "tag"
+                    | "tage"
+                    | "woche"
+                    | "wochen"
+                    | "monat"
+                    | "monate"
+                    | "jahr"
+                    | "jahre"
+                    | "kwh"
             )
     })
 }
@@ -365,7 +378,9 @@ mod tests {
         let days = |vaz, a, b| days_differ(vaz, d(a), d(b), d("2026-03-30"));
         assert!(!days("monat", "2026-02-15", "2026-03-15") && days("monat", "2026-03-15", "2026-04-14"));
         assert!(days("quartal", "2026-03-15", "2026-04-14") && !days("quartal", "2026-02-15", "2026-03-31"));
-        assert!(time_unit("Wartung, 3 Monate") && time_unit("12,5 Std. Beratung") && !time_unit("Büromaterial, 3 Stück"));
+        assert!(
+            time_unit("Wartung, 3 Monate") && time_unit("12,5 Std. Beratung") && !time_unit("Büromaterial, 3 Stück")
+        );
         assert!(!time_unit("Monatskalender 2026"));
         assert!(service_category("software_inland") && !service_category("buerobedarf"));
         assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));

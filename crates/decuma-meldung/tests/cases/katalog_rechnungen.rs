@@ -3066,7 +3066,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 };
                 let unit = s(b, "einheit").is_some_and(|u| sd::time_unit(&format!("1 {u}")));
                 let taxed = s(b, "steuer").is_none_or(|t| betrag(t) > Betrag::ZERO);
-                let ask = taxed && !unit && !sd::service_category(category) && sd::days_differ("monat", von, bis, received);
+                let ask =
+                    taxed && !unit && !sd::service_category(category) && sd::days_differ("monat", von, bis, received);
                 let wort = format!("Beleg {}", b["nr"]);
                 soll(&wort, ask, x.get("frage").and_then(Value::as_bool) == Some(true))?;
                 if let Some(z) = s(x, "zeitraum") {

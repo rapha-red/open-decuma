@@ -1310,8 +1310,13 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
     // The books were taken over on 1 May with a claim of 100.00 (Vorsteuer 250.00 less Umsatzsteuer 150.00).
     let b = i.ok(&t, &m, "buchung.post", json!({ "date": "2026-05-01", "text": "Eröffnung", "eigenbeleg": { "rationale": "Übernahme", "empfaenger": "Muster GmbH", "zweck": "Eröffnung" },
         "rows": [{ "konto": "1406", "side": "debit", "amount": "250.00" }, { "konto": "3806", "side": "credit", "amount": "150.00" }, { "konto": "2900", "side": "credit", "amount": "100.00" }] })).await["buchung_id"].clone();
-    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin).await.unwrap();
-    sqlx::query("set session_replication_role = replica").execute(&mut db).await.unwrap();
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query("set session_replication_role = replica")
+        .execute(&mut db)
+        .await
+        .unwrap();
     sqlx::query("update buchung set erfassung = '{\"saldenvortrag\": 2026}' where id = $1::uuid")
         .bind(b.as_str().unwrap())
         .execute(&mut db)
@@ -1322,39 +1327,74 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
         { "posting_date": "2026-06-10", "amount": "50.00", "name": "Finanzamt", "remittance_info": "UMS.ST 04/2026 ERSTATT." },
         { "posting_date": "2026-06-10", "amount": "-300.00", "name": "Finanzamt", "remittance_info": "LOHNSTEUER AUGUST 08/2026" }] })).await;
     let plan = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2026 })).await;
-    let rows: Vec<Value> = plan["rows"].as_array().unwrap().iter().filter(|z| z["kind"] == "bank").cloned().collect();
+    let rows: Vec<Value> = plan["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|z| z["kind"] == "bank")
+        .cloned()
+        .collect();
     assert_eq!(rows.len(), 2, "the wage tax is no row: {plan}");
-    let row = |p: &str| rows.iter().find(|z| z["schluessel"].as_str().unwrap().ends_with(p)).unwrap().clone();
+    let row = |p: &str| {
+        rows.iter()
+            .find(|z| z["schluessel"].as_str().unwrap().ends_with(p))
+            .unwrap()
+            .clone()
+    };
     let (maerz, april) = (row("2026-03"), row("2026-04"));
     let reconcile = |z: &Value, konto: Value| json!({ "year": 2026, "schluessel": z["schluessel"], "bank_transaction_id": z["candidate"], "konto": konto, "begruendung": if konto.is_null() { Value::Null } else { json!("so") } });
     for konto in ["1406", "3806"] {
-        let (s, r) = i.cmd(&t, &m, "tax_payment.reconcile", reconcile(&maerz, json!(konto))).await;
+        let (s, r) = i
+            .cmd(&t, &m, "tax_payment.reconcile", reconcile(&maerz, json!(konto)))
+            .await;
         assert_eq!(s, 422, "{konto}: {r}");
     }
     let mut other = reconcile(&maerz, Value::Null);
     other["bank_transaction_id"] = april["candidate"].clone();
     assert_eq!(i.cmd(&t, &m, "tax_payment.reconcile", other).await.0, 422);
     let key = i.schluessel(&t, &m, json!(["ledger_write"])).await;
-    assert_ne!(i.cmd(&key, &m, "tax_payment.reconcile", reconcile(&maerz, Value::Null)).await.0, 200, "a person confirms");
-    i.ok(&t, &m, "tax_payment.reconcile", reconcile(&maerz, Value::Null)).await;
-    let fragen = |db: &mut sqlx::PgConnection| -> std::pin::Pin<Box<dyn Future<Output = Vec<(uuid::Uuid, uuid::Uuid)>> + '_>> {
-        Box::pin(async move {
-            sqlx::query_as("select id, vorgang_id from rueckfrage where art = 'reading_question' and zustand = 'offen'")
+    assert_ne!(
+        i.cmd(&key, &m, "tax_payment.reconcile", reconcile(&maerz, Value::Null))
+            .await
+            .0,
+        200,
+        "a person confirms"
+    );
+    i.ok(&t, &m, "tax_payment.reconcile", reconcile(&maerz, Value::Null))
+        .await;
+    let fragen =
+        |db: &mut sqlx::PgConnection| -> std::pin::Pin<Box<dyn Future<Output = Vec<(uuid::Uuid, uuid::Uuid)>> + '_>> {
+            Box::pin(async move {
+                sqlx::query_as(
+                    "select id, vorgang_id from rueckfrage where art = 'reading_question' and zustand = 'offen'",
+                )
                 .fetch_all(db)
                 .await
                 .unwrap()
-        })
-    };
+            })
+        };
     assert!(fragen(&mut db).await.is_empty(), "covered by the claim");
-    i.ok(&t, &m, "tax_payment.reconcile", reconcile(&april, Value::Null)).await;
-    assert_eq!(i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3820" })).await["closing_balance"], "-150.00");
+    i.ok(&t, &m, "tax_payment.reconcile", reconcile(&april, Value::Null))
+        .await;
+    assert_eq!(
+        i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3820" })).await["closing_balance"],
+        "-150.00"
+    );
     let f = fragen(&mut db).await;
     assert_eq!(f.len(), 1, "the claim is used up");
     let answer = json!({ "question_id": f[0].0, "answer": "opening_claim_missing" });
-    assert_ne!(i.cmd(&key, &m, "question.answer", answer.clone()).await.0, 200, "a person answers");
+    assert_ne!(
+        i.cmd(&key, &m, "question.answer", answer.clone()).await.0,
+        200,
+        "a person answers"
+    );
     i.ok(&t, &m, "question.answer", answer).await;
     assert!(fragen(&mut db).await.is_empty());
-    let state: String = sqlx::query_scalar("select zustand from vorgang where id = $1").bind(f[0].1).fetch_one(&mut db).await.unwrap();
+    let state: String = sqlx::query_scalar("select zustand from vorgang where id = $1")
+        .bind(f[0].1)
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
     assert_eq!(state, "erledigt_ohne_buchung");
     i.ende().await;
 }
@@ -2480,9 +2520,24 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
     .await;
     // Art des Unternehmens (ja-ebilanz-056): at most 25 characters, stated by a person.
     let kind = |k: &str| json!({ "valid_from": "2027-01-04", "business_kind": k });
-    assert_eq!(i.cmd(&t, &m, "master_data.set_from", kind("Entwicklung und Vertrieb von Software")).await.0, 422);
+    assert_eq!(
+        i.cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            kind("Entwicklung und Vertrieb von Software")
+        )
+        .await
+        .0,
+        422
+    );
     let key = i.schluessel(&t, &m, json!(["administration"])).await;
-    assert_ne!(i.cmd(&key, &m, "master_data.set_from", kind("Softwareentwicklung")).await.0, 200);
+    assert_ne!(
+        i.cmd(&key, &m, "master_data.set_from", kind("Softwareentwicklung"))
+            .await
+            .0,
+        200
+    );
     i.ok(&t, &m, "master_data.set_from", kind("Softwareentwicklung")).await;
     let f = i.q(&t, &m, "opening_balance_sheet.export_ebilanz", json!({})).await;
     assert_eq!(f["file_name"], "ebilanz-eroeffnungsbilanz-2027-01-04.xml");

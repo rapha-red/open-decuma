@@ -2092,7 +2092,14 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         );
         p.posten = follows
             .iter()
-            .map(|f| format!("{} {} {}", ctx.sprache.tag(f.datum), f.payee.as_deref().unwrap_or_default(), ctx.sprache.eur(f.betrag)))
+            .map(|f| {
+                format!(
+                    "{} {} {}",
+                    ctx.sprache.tag(f.datum),
+                    f.payee.as_deref().unwrap_or_default(),
+                    ctx.sprache.eur(f.betrag)
+                )
+            })
             .collect();
         out.push(p);
     }

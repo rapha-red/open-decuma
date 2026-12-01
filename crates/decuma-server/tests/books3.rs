@@ -2163,13 +2163,21 @@ async fn the_fee_of_a_received_anzahlung_is_deducted_once() {
             json!({ "steuernummer": "Muster-Steuernummer" }),
         )
         .await;
-    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
     let k = i.kunde(&t, &m, json!({})).await;
     let e = i
         .ok(&t, &m, "invoice.create_draft", json!({ "kind": "anzahlung", "customer_id": k, "leistungsdatum": "2026-05-31",
             "line_items": [{ "name": "Beratung", "quantity": "1", "unit": "pauschal", "net_price": "100.00", "category": "erloes_inland_19" }] }))
         .await;
-    let a = i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
+    let a = i
+        .ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] }))
+        .await;
     let bank = i
         .ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "opening_balance": "0.00", "opened_on": "2026-01-01" }))
         .await["bank_account_id"]
@@ -2180,10 +2188,22 @@ async fn the_fee_of_a_received_anzahlung_is_deducted_once() {
             "umsaetze": [{ "posting_date": "2026-03-14", "amount": "117.50", "name": "Beispiel AG", "remittance_info": "Anzahlung" }] }))
         .await["bank_transaction_ids"][0]
         .clone();
-    i.ok(&t, &m, "bank_transaction.assign", json!({ "bank_transaction_id": u, "posten": [a["open_item_id"]], "difference": "bankgebuehr" })).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": u, "posten": [a["open_item_id"]], "difference": "bankgebuehr" }),
+    )
+    .await;
     let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
     let zeile = |nr: u64| {
-        e["rows"].as_array().unwrap().iter().find(|z| z["nr"] == nr).and_then(|z| z["wert"].as_str().map(str::to_string)).unwrap_or_default()
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|z| z["nr"] == nr)
+            .and_then(|z| z["wert"].as_str().map(str::to_string))
+            .unwrap_or_default()
     };
     assert_eq!(
         [15, 16, 17, 61].map(zeile),

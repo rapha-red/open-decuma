@@ -1207,10 +1207,12 @@ impl Command for StammdatenAbSetzen {
                     .next_de("Bitte eine Person, sie einzutragen."));
             }
             if k.is_empty() || k.chars().count() > 25 {
-                return Err(Error::new(Code::Validation, "the kind of the business has 1 to 25 characters")
-                    .de("Die Art des Unternehmens hat 1 bis 25 Zeichen.")
-                    .next("Shorten it to a few words.")
-                    .next_de("Kürze sie auf wenige Wörter."));
+                return Err(
+                    Error::new(Code::Validation, "the kind of the business has 1 to 25 characters")
+                        .de("Die Art des Unternehmens hat 1 bis 25 Zeichen.")
+                        .next("Shorten it to a few words.")
+                        .next_de("Kürze sie auf wenige Wörter."),
+                );
             }
         }
         let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);

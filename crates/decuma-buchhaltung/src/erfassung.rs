@@ -1562,9 +1562,7 @@ pub(crate) async fn erfassen(
             let vaz = crate::rechnungsbesitz::vaz(ctx, r).await?;
             let possession = tage.erhalten.unwrap_or(r);
             // Paid on the Beleg: with it every day counts in the period of the possession.
-            if !vorab
-                && crate::supply_date::days_differ(&vaz, from, to, possession)
-            {
+            if !vorab && crate::supply_date::days_differ(&vaz, from, to, possession) {
                 // Goods have a day of delivery; the last day of the period is none by itself.
                 if e.supply_kind.is_some() {
                     if z.leistungsdatum.is_none() || z.supply_to.is_some() {
@@ -1582,7 +1580,7 @@ pub(crate) async fn erfassen(
                         "Dienstleistung, wie du es für diesen Aussteller und diese Kategorie schon beantwortet hast.",
                     );
                 } else {
-                return Err(validation(
+                    return Err(validation(
                     format!("line {n}: the invoice bills the period {from} to {to}; whether it is goods or a service decides the period of the Vorsteuer"),
                     format!("Zeile {n}: Die Rechnung nennt den Zeitraum {} bis {}; ob sie Ware oder eine Dienstleistung betrifft, bestimmt den Zeitraum der Vorsteuer. Ware oder Dienstleistung?", DE.tag(from), DE.tag(to)),
                 )
@@ -2554,10 +2552,17 @@ pub(crate) async fn erfassen(
                 vorgang,
                 (
                     &format!("{more} more was paid than this invoice asks. What is it?"),
-                    &format!("Es wurden {} mehr bezahlt, als diese Rechnung verlangt. Was ist es?", DE.eur(more)),
+                    &format!(
+                        "Es wurden {} mehr bezahlt, als diese Rechnung verlangt. Was ist es?",
+                        DE.eur(more)
+                    ),
                 ),
                 &[
-                    ("further_invoice", "Another invoice follows", "Eine weitere Rechnung folgt"),
+                    (
+                        "further_invoice",
+                        "Another invoice follows",
+                        "Eine weitere Rechnung folgt",
+                    ),
                     ("credit", "A credit with the supplier", "Ein Guthaben beim Lieferanten"),
                     ("other", "Something else", "Etwas anderes"),
                 ],
@@ -3213,7 +3218,8 @@ async fn service_remembered(ctx: &mut Ctx, beleg: Option<Uuid>, category: Option
     let own: Vec<bool> = before
         .into_iter()
         .filter(|(_, f)| {
-            serde_json::from_value::<Felder>(f.clone()).is_ok_and(|f| crate::reading::issuer_key(&f).as_ref() == Some(&issuer))
+            serde_json::from_value::<Felder>(f.clone())
+                .is_ok_and(|f| crate::reading::issuer_key(&f).as_ref() == Some(&issuer))
         })
         .map(|(k, _)| k == "service")
         .collect();

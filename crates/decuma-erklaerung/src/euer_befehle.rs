@@ -683,7 +683,9 @@ pub async fn rechnen_bis(
             match x.4.as_deref() {
                 Some("steuer") => posten.push(einzeln(rg.steuer, v, z.datum)),
                 // A fee the bank kept is a line of its own (below).
-                Some("basis") if Some(&x.0) == erhaltene.as_ref() => advances.push((z.buchung, z.datum, x.3.clone(), v)),
+                Some("basis") if Some(&x.0) == erhaltene.as_ref() => {
+                    advances.push((z.buchung, z.datum, x.3.clone(), v))
+                }
                 _ => {}
             }
         }
@@ -962,7 +964,9 @@ pub async fn rechnen_bis(
                     continue;
                 }
                 // Not taxable revenue of a Kleinunternehmer stands in line 12 and, as a part of it, in 13.
-                if st.as_ref().is_some_and(|k| treatment(&plan, k) == eu::Advance::NotTaxable)
+                if st
+                    .as_ref()
+                    .is_some_and(|k| treatment(&plan, k) == eu::Advance::NotTaxable)
                     && kontoart(k) == "ertrag"
                     && regeln::status(ctx, tag).await?.kleinunternehmer
                 {

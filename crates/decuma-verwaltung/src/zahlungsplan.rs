@@ -1086,7 +1086,9 @@ async fn buchen(
                     "Eine Zahlung des Finanzamts wird nie gegen ein Vorsteuer- oder Umsatzsteuerkonto gebucht.",
                 )
                 .next("Give the Konto of the Umsatzsteuer of that year, or leave konto out for the prepayments.")
-                .next_de("Gib das Konto für die Umsatzsteuer jenes Jahres an, oder lass das Konto weg (Vorauszahlungen)."));
+                .next_de(
+                    "Gib das Konto für die Umsatzsteuer jenes Jahres an, oder lass das Konto weg (Vorauszahlungen).",
+                ));
             }
             let seite = if betrag > Betrag::ZERO {
                 Seite::Soll

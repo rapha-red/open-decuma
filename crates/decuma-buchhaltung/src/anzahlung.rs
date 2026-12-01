@@ -118,8 +118,7 @@ pub(crate) async fn zahlungszeilen(
     if positionen.iter().any(|p| {
         !p.steuerschluessel.starts_with("NSTB_")
             && (p.steuerschluessel == "KLEINUNTERNEHMER") != status.kleinunternehmer
-    })
-    {
+    }) {
         return Err(validation(
             "this Anzahlungsrechnung was issued under another Kleinunternehmer status than the one on the day of receipt; how the Anzahlung is taxed Decuma does not compute",
             "Diese Anzahlungsrechnung wurde mit einem anderen Kleinunternehmer-Status ausgestellt, als am Tag der Zahlung gilt; wie die Anzahlung dann zu versteuern ist, berechnet Decuma nicht.",
@@ -896,7 +895,12 @@ pub(crate) async fn follows_candidate(
     issuer: Option<&str>,
     gross: Betrag,
 ) -> Result<Option<FollowsOpen>, Error> {
-    let plain = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let plain = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
     let issuer = issuer.map(plain).filter(|i| !i.is_empty());
     Ok(follows_open(ctx, ctx.heute()).await?.into_iter().find(|f| {
         f.betrag == gross

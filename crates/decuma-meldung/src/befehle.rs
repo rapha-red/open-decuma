@@ -889,7 +889,11 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
     if !follows.is_empty() {
         let names = follows
             .iter()
-            .map(|f| format!("{} {}", f.payee.as_deref().unwrap_or_default(), s.sp.eur(f.betrag)).trim().to_string())
+            .map(|f| {
+                format!("{} {}", f.payee.as_deref().unwrap_or_default(), s.sp.eur(f.betrag))
+                    .trim()
+                    .to_string()
+            })
             .collect::<Vec<_>>()
             .join(", ");
         hinweise.push(hinweis(

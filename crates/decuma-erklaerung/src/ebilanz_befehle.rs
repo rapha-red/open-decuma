@@ -772,7 +772,8 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
     .bind(vor(12, 31))
     .fetch_one(ctx.db())
     .await?;
-    let vorjahr = previous_year(chrono::Datelike::year(&ende), None, gebucht, eroeffnet, begonnen).filter(|_| !eroeffnung);
+    let vorjahr =
+        previous_year(chrono::Datelike::year(&ende), None, gebucht, eroeffnet, begonnen).filter(|_| !eroeffnung);
     Ok(MandantDaten {
         w_idnr,
         art_des_unternehmens,
