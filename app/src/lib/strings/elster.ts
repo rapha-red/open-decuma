@@ -37,6 +37,7 @@ export const ELSTER = {
   'fr.eric.erneut': { de: 'Erneut freigeben', en: 'Release again' },
   'fr.eric.unklar.wann': { de: 'Gestartet am {datum}; eintragen kannst du das zehn Minuten danach.', en: 'Started on {datum}; you can record it ten minutes later.' },
   'fr.eric.unklar.ticket': { de: 'Vor dem Abbruch genanntes Transferticket: {ticket}', en: 'Transferticket named before it broke off: {ticket}' },
+  'fr.eric.naechster': { de: 'Sende die Meldung direkt an ELSTER, oder trag sie von Hand in Mein ELSTER ein.', en: 'Send the Meldung to ELSTER directly, or enter it by hand in Mein ELSTER.' },
   'fr.eric.senden': { de: 'Jetzt an ELSTER übermitteln', en: 'Transmit to ELSTER now' },
   'fr.eric.abgelehnt': { de: 'ELSTER hat die Meldung nicht angenommen: {grund}', en: 'ELSTER did not accept the Meldung: {grund}' },
   'fr.eric.test': { de: 'Probeübermittlung angenommen (Transferticket {ticket}). Es wurde nichts abgegeben.', en: 'Test transmission accepted (Transferticket {ticket}). Nothing was filed.' },

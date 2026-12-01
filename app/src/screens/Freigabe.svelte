@@ -154,7 +154,7 @@
         <p class="status attn"><span use:tip={t('zustand.freigegeben.tip')}>{t('hand.stand', { datum: datum(m.release?.am ?? '') })}</span></p>
       </div>
       {#each warnungen as w}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
-      <Naechster text={t('hand.naechster')} attn />
+      <Naechster text={t(m.wege.some((w) => w.weg === 'eric' && !w.refusal) ? 'fr.eric.naechster' : 'hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       {#each elster.filter((h) => h.code !== 'transmission_unknown') as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       {#if flag('eric')}<ElsterWeg meldung={id} befehl="filing.transmit" wege={m.wege} release={m.release} begonnen={m.release?.uebermittlung?.state === 'begonnen'} veraltet={blatt.outdated} {laden} erneut={() => (wieder = true)} />{/if}

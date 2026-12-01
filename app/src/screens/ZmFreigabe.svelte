@@ -126,7 +126,7 @@
     {:else if z && z.state === 'freigegeben' && blatt && !wieder}
       <h1>{t('hand.titel')}</h1>
       <Warnungen warnungen={[...(z?.warnings ?? []), ...warnungen]} />
-      <Naechster text={t('hand.naechster')} attn />
+      <Naechster text={t(z.wege.some((w) => w.weg === 'eric' && !w.refusal) ? 'fr.eric.naechster' : 'hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
       {#if flag('eric')}<ElsterWeg meldung={z.meldung} befehl="zusammenfassende_meldung.transmit" wege={z.wege} release={z.release} begonnen={z.begun_by_hand} veraltet={blatt.outdated} {laden} erneut={() => (wieder = true)} />{/if}
       <section>
@@ -227,6 +227,24 @@
     border: 0;
     margin: 0;
     padding: 0;
+  }
+  .opt {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--s1) var(--s3);
+    align-items: center;
+    min-height: 52px;
+    padding: var(--s2) 0;
+    border-bottom: var(--hairline);
+  }
+  .opt input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .opt .quiet {
+    grid-column: 2;
   }
   .knopf p {
     margin: var(--s2) 0 0;

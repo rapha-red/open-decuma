@@ -32,7 +32,11 @@
   let nichtVonHand = $state(false)
   let ticket = $state('')
   const lesen = () => query('filing.attempts', { meldung }).then((r) => (versuche = r.attempts), (e) => (error = e))
-  lesen()
+  // Again with every load of the screen: the transmission right after a Freigabe ends after this mounts.
+  $effect(() => {
+    void release
+    lesen()
+  })
 
   const weg = $derived(wege.find((w) => w.weg === 'eric'))
   const unklar = $derived(versuche.find((a) => a.mode === 'live' && a.outcome === 'unknown'))
@@ -49,7 +53,6 @@
     } finally {
       busy = false
     }
-    await lesen()
     await laden()
   }
   const senden = () => tun(() => command(befehl, { meldung, weg: 'eric', not_filed_by_hand: nichtVonHand }))
