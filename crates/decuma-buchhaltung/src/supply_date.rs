@@ -692,6 +692,44 @@ mod tests {
         })
     }
 
+    /// Nummer 3a: what a stored period leaves open, and the changes that split a month
+    /// (re-eingang-043, numbers 1, 3, 4, 5, 9 and 10).
+    #[test]
+    fn a_printed_month_is_open_until_the_day_or_the_whole_month_is_said() {
+        use SupplyPrecision::*;
+        let (a, b) = (d("2026-06-01"), d("2026-06-30"));
+        let s = |day: &str, p, w| span(Some(a), Some(b), Some(d(day)), p, w);
+        assert_eq!(s("2026-06-30", Some(Month), None), Span::Month);
+        assert_eq!(s("2026-06-30", None, None), Span::Month);
+        assert_eq!(s("2026-06-30", Some(Days), None), Span::Section);
+        assert_eq!(s("2026-06-30", Some(Month), Some(true)), Span::Section);
+        assert_eq!(s("2026-06-30", Some(Month), Some(false)), Span::Day);
+        assert_eq!(s("2026-06-05", Some(Month), None), Span::Day);
+        assert_eq!(
+            span(Some(a), Some(d("2026-06-29")), None, Some(Month), None),
+            Span::Section
+        );
+        assert!(month_split(a, b, &[d("2026-06-15")]) && month_split(a, b, &[b]));
+        assert!(!month_split(a, b, &[a, d("2026-07-01")]));
+        // Printed days stay days, a contradicting month does not win.
+        let mut f = Felder {
+            supply_period: g("2026-06".into()),
+            supply_from: g(a),
+            supply_to: g(d("2026-06-29")),
+            whole_month: g(true),
+            ..Default::default()
+        };
+        from_reading(&mut f, false);
+        assert_eq!(
+            (
+                f.supply_to.map(|x| x.wert),
+                f.supply_precision.map(|x| x.wert),
+                f.whole_month
+            ),
+            (Some(d("2026-06-29")), Some(Days), None)
+        );
+    }
+
     #[test]
     fn the_day_from_what_the_beleg_says() {
         let mut f = Felder {
