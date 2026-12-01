@@ -224,7 +224,7 @@ async fn betrieb(ctx: &mut Ctx, b: Uuid, jahr: i32) -> Result<Vec<Frist>, Error>
             .await?;
         if gesendet {
             f.lage = Lage::Erledigt;
-            f.folge = None;
+            f.ohne_folge();
         }
         out.push(f);
     }

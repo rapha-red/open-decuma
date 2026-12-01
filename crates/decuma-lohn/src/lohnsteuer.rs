@@ -44,8 +44,8 @@ pub struct Merkmale {
     pub freibetrag_monat: Decimal,
     #[serde(default)]
     pub hinzurechnungsbetrag_monat: Decimal,
-    /// The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
-    /// und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+    /// The yearly amount of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
+    /// the run takes the monthly one.
     #[serde(default)]
     pub freibetrag_jahr: Decimal,
     #[serde(default)]

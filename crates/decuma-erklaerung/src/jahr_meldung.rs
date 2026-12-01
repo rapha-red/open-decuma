@@ -523,7 +523,7 @@ const fn art(a: usize) -> Art {
 pub struct JahrPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
-    /// The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.
+    /// Einnahmenüberschussrechnung (one per Betrieb): default the main Betrieb.
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
 }
@@ -573,7 +573,7 @@ pub struct FreigebenPayload {
     /// The person saw every flag with its triggers.
     #[serde(default)]
     pub markierungen_gesehen: bool,
-    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    /// Einnahmenüberschussrechnung: default the main Betrieb.
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
 }
@@ -904,7 +904,7 @@ pub struct VermerkenPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
     pub transferticket: String,
-    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    /// Einnahmenüberschussrechnung: default the main Betrieb.
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
 }
@@ -957,7 +957,7 @@ pub struct ExternPayload {
     /// the values computed now.
     #[serde(default)]
     pub werte: Option<BTreeMap<String, String>>,
-    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    /// Einnahmenüberschussrechnung: default the main Betrieb.
     #[serde(default)]
     pub betrieb_id: Option<Uuid>,
 }

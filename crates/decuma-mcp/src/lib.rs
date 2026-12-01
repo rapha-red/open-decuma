@@ -8,6 +8,7 @@
 //! without state.
 
 use decuma_cli::{Client, Problem, inline_schema};
+use decuma_commands::area::Area;
 use decuma_commands::{BoxFuture, KONTO_MIT_SCHLUESSEL, Kind, Registry, Scope};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
@@ -285,6 +286,13 @@ pub fn version(msg: &Value) -> Option<&str> {
 
 /// Answers one JSON-RPC message; None for notifications.
 pub async fn handle(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value) -> Option<Value> {
+    handle_in(registry, ruf, msg, &[]).await
+}
+
+/// As [`handle`]; `tools/list` keeps the tools of `areas` and of core (none chosen: all). The filter
+/// comes after the caller's own list, so it only leaves tools out, and `tools/call` knows nothing
+/// of it: what may be called is the Freigaberichtlinie's alone.
+pub async fn handle_in(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value, areas: &[Area]) -> Option<Value> {
     let id = msg.get("id")?.clone();
     let params = &msg["params"];
     let modern = version(msg);
@@ -299,7 +307,10 @@ pub async fn handle(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value)
             "_meta lacks io.modelcontextprotocol/clientCapabilities".to_string(),
             Value::Null,
         )),
-        _ => antworten(registry, ruf, msg["method"].as_str().unwrap_or_default(), params).await,
+        _ => {
+            let method = msg["method"].as_str().unwrap_or_default();
+            antworten(registry, ruf, method, params, areas).await
+        }
     };
     Some(match result {
         Ok(mut r) => {
@@ -328,6 +339,7 @@ async fn antworten(
     ruf: &(impl Ruf + ?Sized),
     method: &str,
     params: &Value,
+    areas: &[Area],
 ) -> Result<Value, (i64, String, Value)> {
     match method {
         "initialize" => {
@@ -347,7 +359,10 @@ async fn antworten(
         "ping" => Ok(json!({})),
         "tools/list" => visible(ruf)
             .await
-            .map(|v| json!({ "tools": tools(registry, Some(&v)) }))
+            .map(|mut v| {
+                v.retain(|n| areas.is_empty() || matches!(Area::of(n), a if a == Area::Core || areas.contains(&a)));
+                json!({ "tools": tools(registry, Some(&v)) })
+            })
             .map_err(|e| (fehler::INVALID_REQUEST, e, Value::Null)),
         "tools/call" => Ok(call(registry, ruf, params).await),
         other => Err((
@@ -400,7 +415,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         return tool_error(json!({
             "code": "validation",
             "detail": format!("{} needs a rationale", entry.name),
-            "next_step": "Say in rationale why you issue this Command; it is stored in the history (Command-Log)."
+            "next_step": "Say why in rationale; it is stored in the history."
         }));
     }
     let origin = args.get("origin").filter(|o| !o.is_null()).cloned();
@@ -431,7 +446,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     }
 }
 
-fn tool_error(problem: Value) -> Value {
+/// A refusal of a tool call; a member without a value (no next Command, nothing to retry) is left out.
+fn tool_error(mut problem: Value) -> Value {
+    if let Some(o) = problem.as_object_mut() {
+        o.retain(|_, v| !v.is_null());
+    }
     json!({ "content": [{ "type": "text", "text": problem.to_string() }], "structuredContent": problem, "isError": true })
 }
 

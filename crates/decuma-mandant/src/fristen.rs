@@ -166,6 +166,14 @@ pub struct Frist {
     pub remind_on: Option<NaiveDate>,
 }
 
+impl Frist {
+    /// The Meldung is filed: no consequence of a passed Frist is shown, with or without an amount.
+    pub fn ohne_folge(&mut self) {
+        self.folge = None;
+        self.folge_ohne_zahllast = None;
+    }
+}
+
 /// One entry of the Fristen or holiday rule data (one shape for both files).
 #[derive(Deserialize, Default)]
 pub struct Eintrag {
@@ -944,7 +952,7 @@ impl Command for Liste {
         for f in &mut fristen {
             if erledigt(ctx, f).await? {
                 f.lage = Lage::Erledigt;
-                f.folge = None;
+                f.ohne_folge();
             }
         }
         Ok(FristenListe { jahr, fristen })

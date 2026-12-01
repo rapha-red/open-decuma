@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
+pub mod area;
 pub mod batch;
 pub mod bedingung;
 pub mod betrag;
@@ -785,10 +786,23 @@ impl Entry {
     }
 }
 
+/// serde repeats the value it refuses, a whole payload or file sent as text included: its beginning
+/// is enough to find it.
+fn without_echo(text: String) -> String {
+    const KEPT: usize = 80;
+    match text.rfind(", expected ") {
+        Some(end) if text[..end].chars().count() > KEPT => {
+            let head: String = text.chars().take(KEPT).collect();
+            format!("{head}…{}", &text[end..])
+        }
+        _ => text,
+    }
+}
+
 /// The refusal for a payload serde cannot read, with a German sentence generated from the shape of the
 /// message (never one per message); used by every surface for every payload.
 pub fn aus_serde(e: serde_json::Error) -> Error {
-    let text = e.to_string();
+    let text = without_echo(e.to_string());
     // serde names the allowed values of an enum: "unknown variant `x`, expected one of `a`, `b`".
     if let Some((_, werte)) = text.split_once("expected one of ") {
         let werte = werte.split(" at line ").next().unwrap_or(werte);
@@ -807,6 +821,12 @@ pub fn aus_serde(e: serde_json::Error) -> Error {
         format!("Die Angabe „{f}“ fehlt.")
     } else if let Some(f) = feld("unknown field `") {
         format!("Die Angabe „{f}“ gibt es hier nicht.")
+    } else if text.starts_with("invalid type: string \"{") {
+        // A client that sent the object as text (seen with programs): the way out is one sentence.
+        return Error::new(Code::Validation, text)
+            .de("Hier steht ein Text, der JSON enthält, statt des JSON-Objekts selbst.")
+            .next("Send the JSON object itself, not a string that holds it.")
+            .next_de("Sende das JSON-Objekt selbst, nicht einen Text, der es enthält.");
     } else if text.contains("invalid") {
         "Eine Angabe hat nicht die erwartete Form, zum Beispiel ein Betrag, ein Datum oder eine Zahl.".to_string()
     } else {

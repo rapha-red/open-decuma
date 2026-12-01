@@ -309,6 +309,10 @@ class Abzug(TypedDict):
     summe_abzug: Decimal | str
 
 
+class AccessCommandsPayload(TypedDict):
+    areas: NotRequired[list[Area]]
+
+
 class AccountBeendet(TypedDict):
     session_id: str
 
@@ -9195,6 +9199,7 @@ class Weiterleitung(TypedDict):
 class Werkzeug(TypedDict):
     "One tool of the catalogue: a Command or query with its schemas and marks."
     approval_class: NotRequired[Freigabeklasse | None]
+    area: Area
     description: str
     human_only: bool
     idempotent: bool
@@ -9764,6 +9769,7 @@ AngebotZustand = Literal["offen", "angenommen", "abgelehnt"]
 Anmeldungszeitraum = Literal["monat", "vierteljahr", "jahr"]
 Antrag = AntragFristverlaengerung | AntragVorauszahlungAnpassen | AntragBankverbindung | AntragAdresse | AntragSonstigeNachricht
 Antwort = Literal["beleg_folgt", "kein_beleg", "privat"]
+Area = Literal["core", "belege", "bank", "books", "reports", "assets", "sales", "filings", "year_end", "payroll", "company", "administration"]
 Art = Literal["natuerliche_person", "kapitalgesellschaft"]
 AttentionKind = Literal["release", "filing", "frist", "year_end", "question", "beleg", "bank_transaction", "notice"]
 AusfallGrund = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
@@ -9804,7 +9810,7 @@ Feldtyp = Literal["text", "betrag", "datum", "id"]
 FlagCode = Literal["useful_life_choice", "description_too_vague", "already_paid", "handwritten_addition", "invoice_to_request", "image_part_differs", "tax_shown_without_basis"]
 Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
-Format = Literal["json", "csv", "pdf", "xlsx"]
+Format = Literal["json", "csv", "xlsx", "pdf"]
 FragebogenGewinnermittlung = Literal["einnahmenueberschussrechnung", "betriebsvermoegensvergleich"]
 Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission", "administration"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
@@ -10553,7 +10559,6 @@ ZusammenfassendeMeldungReleasePayload = ZmFreigebenPayload
 ZusammenfassendeMeldungReleaseOutput = ZmFreigegeben
 ZusammenfassendeMeldungTransmitPayload = ZmPayload
 ZusammenfassendeMeldungTransmitOutput = ZmBegonnen
-AccessCommandsPayload = Leer
 AccessCommandsOutput = list[str]
 AccessFlagsPayload = Leer
 AccessFlagsOutput = list[FlagState]
@@ -12309,7 +12314,7 @@ class Methods:
         "Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket."
         return self.command("zusammenfassende_meldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def access_commands(self, payload: Leer | None = None) -> list[str]:
+    def access_commands(self, payload: AccessCommandsPayload | None = None) -> list[str]:
         "List the Commands and queries you can use on this Mandant (MCP tools follow it)."
         return self.query("access.commands", payload)
 

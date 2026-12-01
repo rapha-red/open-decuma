@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::area::Area;
 use crate::chain::Leer;
 use crate::{Call, Code, Command, Ctx, Entry, Error, Freigabeklasse, Kind, Scope, inline_schema};
 
@@ -55,6 +56,15 @@ impl Command for AccessFlags {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "AccessCommandsPayload")]
+#[serde(deny_unknown_fields)]
+pub struct BefehlePayload {
+    /// Only these areas.
+    #[serde(default)]
+    pub areas: Vec<Area>,
+}
+
 /// Query: the names of the Commands and queries the caller can use on this Mandant.
 pub struct Befehle;
 
@@ -63,10 +73,14 @@ impl Command for Befehle {
     const DESCRIPTION: &'static str =
         "List the Commands and queries you can use on this Mandant (MCP tools follow it).";
     const KIND: Kind = Kind::Query;
-    type Payload = Leer;
+    type Payload = BefehlePayload;
     type Output = Vec<String>;
-    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Vec<String>, Error> {
-        Ok(sichtbar(ctx).await.into_iter().map(String::from).collect())
+    async fn handle(p: BefehlePayload, ctx: &mut Ctx) -> Result<Vec<String>, Error> {
+        let names = sichtbar(ctx).await.into_iter();
+        Ok(names
+            .filter(|n| p.areas.is_empty() || p.areas.contains(&Area::of(n)))
+            .map(String::from)
+            .collect())
     }
 }
 
@@ -97,6 +111,8 @@ pub struct Werkzeug {
     pub art: Kind,
     #[serde(rename = "description")]
     pub beschreibung: String,
+    /// Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right.
+    pub area: Area,
     /// The row of the Freigaberichtlinie that decides a Command; none for queries and
     /// administration.
     #[serde(rename = "approval_class")]
@@ -119,6 +135,7 @@ impl Werkzeug {
             name: e.name.into(),
             art: e.kind,
             beschreibung: e.description.into(),
+            area: Area::of(e.name),
             freigabeklasse: e.freigabeklasse,
             nur_mensch: e.human_inhaber_only || e.run_by == crate::RunBy::Person,
             idempotent: e.idempotent,
