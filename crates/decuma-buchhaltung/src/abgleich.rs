@@ -1926,13 +1926,16 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
             .flatten()
             .collect();
         if let Some(b) = p.zahlung_buchung_id {
-            let paid: Vec<Uuid> = sqlx::query_scalar("select distinct posten_id from zahlung where buchung_id = $1")
-                .bind(b)
-                .fetch_all(ctx.db())
-                .await?;
-            for id in paid {
-                let o = zahlung::einer(ctx, id).await?;
-                days.push(o.leistungsdatum.unwrap_or(o.datum));
+            let paid: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
+                "select distinct z.posten_id, b.datum from zahlung z join buchung b on b.id = z.posten_id where z.buchung_id = $1",
+            )
+            .bind(b)
+            .fetch_all(ctx.db())
+            .await?;
+            for (id, datum) in paid {
+                // A Buchung paid at once is no Offener Posten: its own day.
+                let o = zahlung::alle(ctx, NaiveDate::MAX, Some(id)).await?.pop();
+                days.push(o.and_then(|o| o.leistungsdatum).unwrap_or(datum));
             }
         }
         crate::zahlungsdienstleister::refuse_credit_day(ctx, a, u.buchungstag, &days).await?;
