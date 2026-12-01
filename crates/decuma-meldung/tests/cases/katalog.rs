@@ -487,19 +487,19 @@ struct Kz {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Abweichungen {
+pub struct Abweichungen {
     #[serde(default)]
-    abweichung: Vec<Abweichung>,
+    pub abweichung: Vec<Abweichung>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Abweichung {
-    id: String,
+pub struct Abweichung {
+    pub id: String,
     /// fix_engine, rueckfrage, produktentscheidung, nicht_gebaut or nicht_vergleichbar.
-    urteil: String,
+    pub urteil: String,
     /// Our derivation of what the engine does and why.
-    herleitung: String,
+    pub herleitung: String,
 }
 
 #[derive(Clone, Copy, Deserialize, serde::Serialize)]
