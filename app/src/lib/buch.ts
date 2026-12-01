@@ -20,9 +20,16 @@ export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgeleg
  *  `rechnung_erhalten_am` in its text; the app then shows that field and nothing of its own. */
 // The refusal names the day of receipt: in German in plain words, in English by its field.
 /** The refusal asks for the day of the supply (the Beleg names none) with the Belegdatum as the proposal. */
-export const fragtLeistung = (e: unknown) => e instanceof Problem && /keinen Tag der Leistung|no day of the supply/.test(`${e.detail}`)
-/** The refusal asks whether the lines of an E-Rechnung over a period are goods or a service. */
-export const fragtWare = (e: unknown) => e instanceof Problem && /Ware oder Dienstleistung|goods or a service/.test(`${e.detail}`)
+const fragtLeistung = (e: unknown) => e instanceof Problem && /keinen Tag der Leistung|no day of the supply/.test(`${e.detail}`)
+/** The day it proposes, if any. */
+export const tagVorschlag = (e: unknown) => (fragtLeistung(e) ? (e as Problem).retry_payload?.belegdaten?.leistungsdatum : undefined)
+/** A period on the invoice, goods or a service: the row the refusal asks about. */
+export const fragtArt = (e: unknown) => (e instanceof Problem && /Ware oder Dienstleistung|goods or a service/.test(`${e.detail}`) ? Number(/(?:Zeile|line) (\d+)/i.exec(`${e.detail}`)?.[1] ?? 1) - 1 : undefined)
+/** A section over the turn of the year: are there exempt turnovers, and how much of the tax is deducted? */
+export const fragtSteuerfrei = (e: unknown) => e instanceof Problem && /steuerfreie Umsätze ohne Vorsteuerabzug gebucht|tax-free turnovers without the deduction/.test(`${e.detail}`)
+export const fragtAnteil = (e: unknown) => e instanceof Problem && /wie viel der Steuer auf diese Leistung|how much of the tax of this service/.test(`${e.detail}`)
+/** The case of an expense booked before its invoice, when the refusal asks whether this is the invoice. */
+export const zahlungFolgt = (e: unknown) => (e instanceof Problem && /deren Rechnung folgt|whose invoice follows/.test(`${e.detail}`) ? e.retry_payload?.case_id : undefined)
 /** The refusal asks for the period of a Beleg paid before its supply in a later month. */
 export const fragtVorab = (e: unknown) => e instanceof Problem && /vor der Leistung am|before the supply on/.test(`${e.detail}`)
 export const fragtErhalten = (e: unknown) => e instanceof Problem && /rechnung_erhalten_am|Rechnung erhalten am/.test(`${e.detail} ${e.next_step ?? ''}`)

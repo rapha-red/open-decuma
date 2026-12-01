@@ -1008,7 +1008,7 @@ fn the_mcp_tool_list_stays_small() {
     // of nullable fields, constants, defaults and decimals and shorter texts. No shape repeats inside
     // buchung_record, so a `$defs` of its own would save next to nothing.
     assert!(total <= 650_000, "{total}");
-    assert!(size(largest) <= 18_000, "{}", largest["name"]);
+    assert!(size(largest) <= 18_000, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
     let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];

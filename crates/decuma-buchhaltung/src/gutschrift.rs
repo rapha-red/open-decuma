@@ -97,7 +97,7 @@ pub fn self_billing_answers(shown: Betrag, owed: Betrag, kleinunternehmer: bool)
 }
 
 /// The person's choice on a self-billing credit note that shows more tax than the
-/// Mandant owes (`buchung.record` `self_billing_tax`).
+/// Mandant owes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "SelfBillingTax")]
@@ -479,6 +479,44 @@ pub async fn corrections_of(ctx: &mut Ctx, buchung: Uuid) -> Result<Vec<Uuid>, E
     .bind(buchung)
     .fetch_all(ctx.db())
     .await?)
+}
+
+/// The supplier paid back what a correction took off a paid invoice: the money reopens the invoice
+/// (a returned payment), the booked correction closes it again, up to what it did not reduce before.
+pub(crate) async fn reduce_after_return(ctx: &mut Ctx, posten: Uuid, datum: chrono::NaiveDate) -> Result<(), Error> {
+    for c in corrections_of(ctx, posten).await? {
+        let open: Option<(String, Betrag)> = sqlx::query_as(
+            "select l.konto, sum(case when l.seite = 'soll' then l.betrag else -l.betrag end)
+               - coalesce((select sum(z.betrag) from zahlung z where z.buchung_id = $1), 0)
+             from buchungszeile l
+             where l.buchung_id = $1 and l.konto in (select x.konto from buchungszeile x
+               where x.buchung_id = $2 and x.seite = 'haben' and x.steuerschluessel is null)
+             group by l.konto order by 2 desc limit 1",
+        )
+        .bind(c)
+        .bind(posten)
+        .fetch_optional(ctx.db())
+        .await?;
+        let rest = crate::zahlung::einer(ctx, posten).await?.rest;
+        let Some((konto, x)) = open.map(|(k, o)| (k, o.min(rest))).filter(|o| o.1 > Betrag::ZERO) else {
+            continue;
+        };
+        sqlx::query(
+            "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+             values ($1, $2, $3, $4, 'verbindlichkeit', $5, $6, 'verrechnung', $7, null, $8)",
+        )
+        .bind(ctx.target.id())
+        .bind(Uuid::new_v4())
+        .bind(c)
+        .bind(posten)
+        .bind(x)
+        .bind(datum)
+        .bind(&konto)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
+    Ok(())
 }
 
 /// Rules 2, 3 and 6: the Vorschlag of a correction whose original is booked. Each line takes the

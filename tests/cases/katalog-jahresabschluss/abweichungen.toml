@@ -229,39 +229,14 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: closing.workbook lists, in its check gutschrift_rest, a supplier's correction of the year whose part on consideration already paid is not booked (gross of the credit note above the gross booked with it), with the open part and the next step to record the repayment or offset; Decuma books nothing (decuma-abschluss befehle.rs gutschrift_rest); proved by crates/decuma-server/tests/work1.rs a_correction_above_the_open_rest_is_listed_before_the_close."
 
 [[abweichung]]
-id = "ja-ebilanz-055"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the GCD module writes the master data the case names (house number apart from the street, country, previous Wirtschaftsjahr, Art des Unternehmens, W-IdNr.) as NIL, the street as entered; the official library accepts both (level-3 run of 2026-11-30). Follow-up after the verification of the catalog."
+id = "ja-euer-033"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: the Anzahlung before its invoice counts gross in the year of the payment, its line is asked (euer_befehle); proved by crates/decuma-server/tests/books4.rs an_expense_whose_invoice_follows. Not built: the tax of an Anzahlung on an asset in the year of the payment when the invoice comes later (number 3: nothing before the invoice)."
 
 [[abweichung]]
-id = "ja-euer-027"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the reduction of the price of an asset after the year of its delivery; the Freigabe of such a year is refused with the way by hand."
-
-[[abweichung]]
-id = "ja-euer-028"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the reduction of a fully deducted small asset after its year; the Freigabe of such a year is refused with the way by hand."
-
-[[abweichung]]
-id = "ja-euer-029"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the withheld bank fee as its own expense and the paid euro of a foreign-currency invoice in the Einnahmenüberschussrechnung."
-
-[[abweichung]]
-id = "ja-euer-030"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: an Anzahlung counted on the day it is paid or received instead of with its set-off."
-
-[[abweichung]]
-id = "ja-euer-031"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the kind of a taken-over settlement row read from its counter Konto."
-
-[[abweichung]]
-id = "ja-euer-032"
-urteil = "nicht_gebaut"
-herleitung = "Not built yet: the paid and open state per line of an invoice with several rates."
+id = "ja-euer-035"
+urteil = "nicht_vergleichbar"
+herleitung = "Not one Meldung: the split over the corrected lines and what is asked run in crates/decuma-erklaerung/src/euer.rs (money_back_is_of_the_corrected_lines); the question which lines money back without a correction, or above it, is of (numbers 4 and 5) and its answer: crates/decuma-server/tests/work1.rs money_back_without_a_correction_is_asked."
 
 [[abweichung]]
 id = "ja-anlage-010"

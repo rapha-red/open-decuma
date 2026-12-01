@@ -730,6 +730,45 @@ fn zahlung(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // A refund for a Voranmeldung filed elsewhere, from its bank line.
+        "vw-zahl-023" => {
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let b = b_(x, "gutschrift");
+                let k = z::gegenkonto(
+                    b,
+                    b_(x, "anfangsbestand_forderung"),
+                    x["vorgaenge_gebucht"].as_bool().unwrap_or(false),
+                );
+                let claim = s(soll_, &["haben"]).is_some_and(|h| h.contains("Anfangsbestand"));
+                let frage = soll_["rueckfrage"].as_bool().unwrap_or(false);
+                let ok = z::umsatzsteuer_zeitraum(s(x, &["zweck"]).unwrap_or_default(), false).is_some()
+                    && k.rueckfrage == frage
+                    && (if claim { k.anfangsbestand } else { k.vorauszahlungen }) == b_(soll_, "betrag");
+                if !ok {
+                    diff.push(format!("nr {}: {k:?}", x["nr"]));
+                }
+            }
+        }
+        // The period in the text of a payment; number 10 proposes by the amounts filed, which is not built.
+        "vw-zahl-025" => {
+            for (x, soll_) in g["eingaben"]
+                .as_array()
+                .ok_or("eingaben")?
+                .iter()
+                .zip(e["ergebnisse"].as_array().ok_or("ergebnisse")?)
+            {
+                let quarterly = s(x, &["zeitraumart"]).is_some_and(|a| a.contains("viertel"));
+                let ist = z::umsatzsteuer_zeitraum(s(x, &["zweck"]).unwrap_or_default(), quarterly);
+                if ist != s(soll_, &["zeitraum"]).map(String::from) {
+                    diff.push(format!("nr {}: {ist:?}", x["nr"]));
+                }
+            }
+        }
         // The Bescheid hint of a natürliche Person only with a Betrieb: Einkommensteuer, the Gewerbesteuer
         // with a Gewerbebetrieb (vw-zahl-021).
         "vw-zahl-021" => {

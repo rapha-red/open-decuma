@@ -114,8 +114,7 @@ impl EInvoice {
 
 /// (path of local names joined by '/', text) for every element with text; an amount with a currency
 /// also as `path@<currency>` (a second tax total, BT-111, differs from the first only by it); a unit code
-/// as `path@unit`; the
-/// syntax error else.
+/// (BT-130) as `path@unit`; the syntax error else.
 fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
     if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
         return Err("a document type declaration is not allowed".into());
@@ -258,7 +257,6 @@ fn zeilen(netto: Vec<String>, steuer: Vec<String>, satz: Vec<String>) -> Vec<Zei
 /// Nummer 1c; catalog re-lesen-021): BT-72, or the period of the lines (BT-134, BT-135), else of the
 /// invoice (BT-73, BT-74) with its last day. A day and a period of different months, half a period
 /// and lines whose periods end on different days leave the day open: it is asked.
-// ponytail: the lines here are the tax breakdown, so periods per position are asked, not split.
 fn supply_time(
     delivered: Option<NaiveDate>,
     lines: usize,
@@ -281,8 +279,85 @@ fn supply_time(
         (Some(d), _, Some(t)) if month(d) != month(t) => (None, None, None),
         (Some(d), _, _) => (feld(d), None, None),
         (None, Some(f), Some(t)) if f <= t => (feld(t), feld(f), feld(t)),
+        // Half a period: no day; the end is the proposal of the question.
+        (None, None, Some(t)) => (None, None, feld(t)),
+        (None, Some(f), None) => (None, feld(f), None),
         _ => (None, None, None),
     }
+}
+
+/// The positions as lines of their own where each has its period and the periods end on different days
+/// (kb Nummer 1a: each position with its own price is a part supply with its own last day): net, rate,
+/// beginning and end per position. None unless their nets add up to the tax breakdown per rate; the
+/// tax of a rate stays the one of the breakdown, its last line takes the rest of the rounding.
+fn lines_per_position(
+    breakdown: &[ZeileFelder],
+    net: &[String],
+    rate: &[String],
+    from: &[String],
+    to: &[String],
+) -> Option<Vec<ZeileFelder>> {
+    let n = net.len();
+    if n < 2 || [rate.len(), from.len(), to.len()] != [n; 3] {
+        return None;
+    }
+    let mut lines: Vec<(Betrag, NaiveDate, NaiveDate, Betrag)> = vec![];
+    for i in 0..n {
+        let (a, b) = (tag(Some(from[i].clone()))?, tag(Some(to[i].clone()))?);
+        let (x, r): (Betrag, Betrag) = (net[i].parse().ok()?, rate[i].parse().ok()?);
+        if a > b {
+            return None;
+        }
+        match lines.iter_mut().find(|l| (l.0, l.1, l.2) == (r, a, b)) {
+            Some(l) => l.3 += x,
+            None => lines.push((r, a, b, x)),
+        }
+    }
+    if lines.iter().all(|l| l.2 == lines[0].2) {
+        return None;
+    }
+    let mut out = vec![];
+    for z in breakdown {
+        let (x, t, r) = (
+            z.netto.as_ref()?.wert,
+            z.steuer.as_ref()?.wert,
+            z.steuersatz.as_ref()?.wert,
+        );
+        let own: Vec<_> = lines.iter().filter(|l| l.0 == r).collect();
+        if own.iter().map(|l| l.3).sum::<Betrag>() != x {
+            return None;
+        }
+        let mut rest = t;
+        for (i, l) in own.iter().enumerate() {
+            let tax = if i + 1 == own.len() {
+                rest
+            } else {
+                crate::regeln::steuer_aus_netto(l.3, r)
+            };
+            rest -= tax;
+            out.push(ZeileFelder {
+                netto: feld(l.3),
+                steuer: feld(tax),
+                steuersatz: feld(r),
+                supply_from: feld(l.1),
+                supply_to: feld(l.2),
+                leistungsdatum: feld(l.2),
+                ..Default::default()
+            });
+        }
+    }
+    (out.len() == lines.len()).then_some(out)
+}
+
+/// [`lines_per_position`] on the fields read, when the invoice names no day of its own.
+fn per_position(mut f: Felder, net: Vec<String>, rate: Vec<String>, from: Vec<String>, to: Vec<String>) -> Felder {
+    if f.leistungsdatum.is_none()
+        && let Some(z) = lines_per_position(&f.zeilen, &net, &rate, &from, &to)
+    {
+        f.leistungsdatum = z.iter().filter_map(|z| z.leistungsdatum.clone()).max_by_key(|d| d.wert);
+        f.zeilen = z;
+    }
+    f
 }
 
 /// The day, and the period it is the last day of.
@@ -311,7 +386,7 @@ fn ubl(k: &K) -> Felder {
     let sp = "AccountingSupplierParty/Party/";
     let bp = "AccountingCustomerParty/Party/";
     let a = |p: &str, t: &str| k.erst(&format!("{p}PostalAddress/{t}"));
-    Felder {
+    let f = Felder {
         belegart: feld(Belegart::Rechnung),
         rechnungsnummer: k.erst("Invoice/ID").or(k.erst("CreditNote/ID")).and_then(feld),
         invoice_type_code: k
@@ -367,7 +442,10 @@ fn ubl(k: &K) -> Felder {
             k.alle("TaxSubtotal/TaxCategory/Percent"),
         ),
         ..Default::default()
-    }
+    };
+    let net = k.alle("InvoiceLine/LineExtensionAmount");
+    let rate = k.alle("InvoiceLine/Item/ClassifiedTaxCategory/Percent");
+    per_position(f, net, rate, line("StartDate"), line("EndDate"))
 }
 
 fn cii(k: &K) -> Felder {
@@ -391,7 +469,7 @@ fn cii(k: &K) -> Felder {
     let ag = "ApplicableHeaderTradeAgreement/";
     let a = |p: &str, t: &str| k.erst(&format!("{ag}{p}/PostalTradeAddress/{t}"));
     let st = "ApplicableHeaderTradeSettlement/ApplicableTradeTax/";
-    Felder {
+    let f = Felder {
         belegart: feld(Belegart::Rechnung),
         rechnungsnummer: k.erst("ExchangedDocument/ID").and_then(feld),
         invoice_type_code: k
@@ -453,7 +531,10 @@ fn cii(k: &K) -> Felder {
             k.alle(&format!("{st}RateApplicablePercent")),
         ),
         ..Default::default()
-    }
+    };
+    let net = k.alle("SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount");
+    let rate = k.alle("SpecifiedLineTradeSettlement/ApplicableTradeTax/RateApplicablePercent");
+    per_position(f, net, rate, line("StartDateTime"), line("EndDateTime"))
 }
 
 /// Reads an XML file (UBL or CII). A file that is no well-formed XML, or an invoice that lacks
@@ -604,6 +685,45 @@ mod tests {
             None,
             "a day and a period of other months"
         );
+        // Positions with periods of their own become lines of their own (number 10).
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let breakdown = zeilen(s(&["100.00"]), s(&["19.00"]), s(&["19"]));
+        let split = |net: &[&str]| {
+            lines_per_position(
+                &breakdown,
+                &s(net),
+                &s(&["19", "19.00"]),
+                &s(&["2026-03-01", "2026-04-01"]),
+                &s(&["2026-03-31", "2026-04-30"]),
+            )
+            .map(|z| {
+                z.iter()
+                    .map(|z| {
+                        (
+                            z.steuer.as_ref().unwrap().wert.to_string(),
+                            z.leistungsdatum.as_ref().unwrap().wert.to_string(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let x = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            split(&["50.00", "50.00"]),
+            Some(vec![x("9.50", "2026-03-31"), x("9.50", "2026-04-30")])
+        );
+        assert_eq!(split(&["50.00", "40.00"]), None, "not the net of the breakdown: asked");
+        // What the positions bill: by time (or the kilowatt hour) a service, by the piece open.
+        let open = |t: &str| match xml(t) {
+            Gelesen::ERechnung { felder, .. } => !crate::supply_date::billed_by_time(&felder),
+            _ => panic!("not read"),
+        };
+        let unit = |u: &str| {
+            t.replace("\"HUR\"", &format!("\"{u}\""))
+                .replace("\"C62\"", &format!("\"{u}\""))
+        };
+        assert_eq!(["MON", "KWH", "C62"].map(|u| open(&unit(u))), [false, false, true]);
+        assert!(open(&t), "by time and by the piece");
         assert_eq!(head(&without, "", "2026-11-30"), None);
         assert_eq!(head(&without, "2026-11-01", ""), None);
         assert_eq!(

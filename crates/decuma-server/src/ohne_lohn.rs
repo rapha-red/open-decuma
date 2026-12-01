@@ -9,7 +9,8 @@
 //! 2. The payroll ids: the rows of the one filter of every read (`richtlinie::lohn_zeilen`), every
 //!    id of the payroll tables, the Belege and Vorgänge that belong to payroll Buchungen only.
 //! 3. A row of any other table is left out when it names a payroll id anywhere (key or value), the
-//!    account of an employee, a payroll Command, or a Lohnsteuer-Anmeldung; its own id then counts as payroll too, until
+//!    account of an employee, a payroll Command, a Lohnsteuer-Anmeldung, or was read from a bank statement once the
+//!    Mandant has payroll; its own id then counts as payroll too, until
 //!    nothing more is found (an Event leads to its webhook deliveries, a Freigabe to its
 //!    Übermittlung).
 //! 4. A stored file goes along only when a row that stays refers to it and no left-out row does;
@@ -115,6 +116,14 @@ impl OhneLohn {
         .collect();
         // ponytail: reads every row once per round (as a full export does) until no id is new;
         // two or three rounds in practice. Index the references when a Mandant makes it slow.
+        // Belege ever read as a bank statement, also when a person changed the kind later.
+        let auszuege: BTreeSet<String> = sqlx::query_scalar(
+            "select distinct beleg_id::text from belegdaten where felder->'belegart'->>'wert' = 'kontoauszug'",
+        )
+        .fetch_all(&mut *db)
+        .await?
+        .into_iter()
+        .collect();
         let mut bezug: BTreeSet<Vec<u8>>;
         let mut bezug_weg: BTreeSet<Vec<u8>>;
         loop {
@@ -127,7 +136,13 @@ impl OhneLohn {
                 let weg = s.weg.entry(t.clone()).or_default();
                 while let Some(r) = rows.try_next().await? {
                     let v: Value = r.try_get(1)?;
-                    let raus = lohn_darin(&v, &ids) || decuma_mandant::richtlinie::nennt_iban(&v, &ibans);
+                    // What was read from a bank statement holds its lines. (A credit from an employee's account
+                    // is left out too: its row names that account.)
+                    let raus = hat_lohn
+                        && (kontoauszug_darin(&v)
+                            || t == "belegdaten" && v["beleg_id"].as_str().is_some_and(|b| auszuege.contains(b)))
+                        || lohn_darin(&v, &ids)
+                        || decuma_mandant::richtlinie::nennt_iban(&v, &ibans);
                     if raus {
                         weg.push(r.try_get(0)?);
                         if let Some(id) = v["id"].as_str().and_then(|x| x.parse().ok()) {
@@ -176,6 +191,20 @@ impl OhneLohn {
             );
         }
         Ok(s)
+    }
+}
+
+/// Whether a row holds, anywhere, what was read from a bank statement (a record of Belegdaten, the result of its
+/// reading in the log, the payload of a correction).
+fn kontoauszug_darin(v: &Value) -> bool {
+    match v {
+        Value::Object(o) => {
+            o.get("belegart")
+                .is_some_and(|b| b == "kontoauszug" || b["wert"] == "kontoauszug")
+                || o.values().any(kontoauszug_darin)
+        }
+        Value::Array(a) => a.iter().any(kontoauszug_darin),
+        _ => false,
     }
 }
 

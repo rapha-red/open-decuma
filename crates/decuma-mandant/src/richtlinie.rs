@@ -465,8 +465,8 @@ pub async fn lohn_verborgen_fuer(
 /// Every payroll row of the Mandant, whatever the Actor may see: the filter for a recipient
 /// without "Sieht Lohn" whose rows are not read through a context (a webhook). Bank lines count
 /// when linked to a payroll Buchung or when their other side is the account an employee's net
-/// wages go to or went to (a debit to any IBAN stored for an employee, compared without spaces
-/// and case; also before it is linked).
+/// wages go to or went to (a debit or a credit, such as wages that came back; any IBAN stored for an
+/// employee that is no own account, compared without spaces and case; also before it is linked).
 pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     let rows: Vec<(Uuid, chrono::NaiveDate, String, chrono::NaiveDate)> = sqlx::query_as(
         "with recursive l(id, monat, art) as (
@@ -483,9 +483,9 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
              where not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = z.id)
            union
            select b.id, date_trunc('month', b.buchungstag)::date from bankumsatz b
-             where b.betrag < 0
-               and upper(replace(b.iban, ' ', '')) in
-                   (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null)
+             where upper(replace(b.iban, ' ', '')) in
+                   (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null
+                    except select upper(replace(k.iban, ' ', '')) from bankkonto k where k.iban is not null)
          ), alle(id, monat, art) as (
            select id, monat, art from h
            union all select beleg_id, monat, 'lauf' from lohnlauf
@@ -506,15 +506,16 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
         .collect())
 }
 
-/// The accounts stored for employees, now or earlier (without spaces, upper case), a debit to which
-/// is payroll; empty with "Sieht Lohn". For a bank line that is no Bankumsatz yet (held back by an
+/// The accounts stored for employees, now or earlier (without spaces, upper case), any movement of
+/// which is payroll; empty with "Sieht Lohn". For a bank line that is no Bankumsatz yet (held back by an
 /// import): the part of [`lohn_verborgen`] that can judge it already.
 pub async fn lohn_ibans_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeSet<String>, Error> {
     if sieht_lohn(ctx).await? {
         return Ok(Default::default());
     }
     Ok(sqlx::query_scalar::<_, String>(
-        "select distinct upper(replace(iban, ' ', '')) from arbeitnehmer_bankverbindung where iban is not null",
+        "select upper(replace(iban, ' ', '')) from arbeitnehmer_bankverbindung where iban is not null
+         except select upper(replace(iban, ' ', '')) from bankkonto where iban is not null",
     )
     .fetch_all(ctx.db())
     .await?

@@ -50,6 +50,16 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
             .filter_map(|z| z.leistungsdatum.clone())
             .max_by_key(|d| d.wert);
     }
+    // The dispatch of goods is the day of their supply (Abschnitt 14.5 Abs. 16 Nr. 2 Satz 2 and 3 UStAE;
+    // kb Nummer 1b; catalog re-lesen-019); never a planned one, of the document, with installation.
+    if f.leistungsdatum.is_none()
+        && !e_invoice
+        && f.dispatch
+            .as_ref()
+            .is_some_and(|d| d.wert == crate::eingang::Dispatch::Goods)
+    {
+        f.leistungsdatum = f.dispatched_on.clone();
+    }
     if f.leistungsdatum.is_some() {
         return;
     }
@@ -63,6 +73,81 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
     }
 }
 
+/// Whether the category alone says that the period bills a service, which counts with its last day
+/// (kb Nummer 1c, "Ware oder sonstige Leistung": software, telephone, rent, advice, advertising).
+pub fn service_category(category: &str) -> bool {
+    [
+        "software",
+        "telefon",
+        "miete",
+        "beratung",
+        "buchfuehrung",
+        "jahresabschluss",
+        "steuerberatung",
+        "rechtsberatung",
+        "plattform",
+        "vermittlung",
+        "zahlungsentgelt",
+        "hosting",
+        "domain",
+        "fortbildung",
+        "porto",
+        "versand",
+        "versicherung",
+        "bankgebuehren",
+        "werbung",
+        // Energy and water count with the last day of the reading period, whatever the unit (number 2).
+        "strom",
+        "gas",
+        "waerme",
+        "kaelte",
+        "wasser",
+    ]
+    .iter()
+    .any(|p| category.starts_with(p))
+}
+
+/// Whether a printed quantity is billed by time or the kilowatt hour ("3 Monate", "12,5 Std."): a service, or energy
+/// (kb Nummer 1c, "Andere Rechnungen mit gedrucktem Zeitraum": the printed unit instead of BT-130).
+pub fn time_unit(text: &str) -> bool {
+    let words: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || "()x×;/".contains(c))
+        .map(|w| w.trim_matches(|c: char| ".,:".contains(c)).to_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let quantity = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || ",.".contains(c))
+    };
+    words.windows(2).any(|w| {
+        quantity(&w[0])
+            && matches!(
+                w[1].as_str(),
+                "stunde"
+                    | "stunden"
+                    | "std"
+                    | "tag"
+                    | "tage"
+                    | "woche"
+                    | "wochen"
+                    | "monat"
+                    | "monate"
+                    | "jahr"
+                    | "jahre"
+                    | "kwh"
+            )
+    })
+}
+
+/// Whether a record says that its period is billed by time or the kilowatt hour: by the units of an E-Rechnung, else by
+/// what is printed. A record that says nothing of it does not.
+pub fn billed_by_time(f: &Felder) -> bool {
+    match f.units.as_deref() {
+        Some(u) if !u.is_empty() => supply_kind(None, u) == SupplyKind::LastDay,
+        _ if !f.positions.is_empty() => f.positions.iter().all(|p| time_unit(&p.text.wert)),
+        _ => f.leistung.as_ref().is_some_and(|l| time_unit(&l.wert)),
+    }
+}
+
 /// The question for the day of the supply of a Beleg that names none: the Belegdatum as the
 /// proposal. `only_same_month`: an invoice above the small-amount limit (it lacks a required
 /// detail), where the proposal holds only when the supply was in the month of the invoice
@@ -72,6 +157,10 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
 pub struct Question {
     pub proposal: NaiveDate,
     pub only_same_month: bool,
+    /// The proposal is the stated end of a period, not the Belegdatum.
+    pub period_end: bool,
+    /// Only the beginning of a period is stated: nothing is proposed (kb Nummer 1c).
+    pub open: bool,
 }
 
 /// `grenze`: the limit of a small-amount invoice on that day (rechnungspruefung::kleinbetrag_grenze).
@@ -81,14 +170,34 @@ pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Optio
     Question {
         proposal: belegdatum,
         only_same_month: !klein,
+        period_end: false,
+        open: false,
     }
+}
+
+/// Only the beginning of the supply is stated: asked without a proposal.
+pub fn only_beginning(n: usize, bezeichnung: &str) -> decuma_commands::Error {
+    crate::validation(
+        format!("line {n}: the Beleg names only the beginning of the supply; its end decides the period for {bezeichnung}"),
+        format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung, nur ihren Beginn; das Ende bestimmt den Zeitraum für „{bezeichnung}“."),
+    )
+    .next("Enter the last day of the supply as leistungsdatum.")
+    .next_de("Trag den letzten Tag der Leistung ein.")
 }
 
 impl Question {
     /// The refusal that asks; nothing of the Vorsteuer is booked until the person answers.
     pub fn error(&self, n: usize, bezeichnung: &str) -> decuma_commands::Error {
         let (p, p_de) = (self.proposal, crate::DE.tag(self.proposal));
-        let (nur, nur_de) = if self.only_same_month {
+        if self.open {
+            return only_beginning(n, bezeichnung);
+        }
+        let (what, what_de) = if self.period_end {
+            ("the end of the period stated", "das angegebene Ende des Zeitraums")
+        } else {
+            ("the invoice date", "das Belegdatum")
+        };
+        let (nur, nur_de) = if self.only_same_month && !self.period_end {
             (
                 "; it holds only when the supply was made in that month",
                 "; er gilt nur, wenn die Leistung in diesem Monat erbracht wurde",
@@ -101,10 +210,10 @@ impl Question {
             format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung; er bestimmt den Zeitraum für „{bezeichnung}“."),
         )
         .next(format!(
-            "Proposal: {p}, the invoice date{nur}. Confirm it as leistungsdatum (retry_payload; several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
+            "Proposal: {p}, {what}{nur}. Confirm it as leistungsdatum (retry_payload; several Belege at once: invoice_receipt.confirm with supply_date), or enter the day of the supply."
         ))
         .next_de(format!(
-            "Vorschlag: {p_de}, das Belegdatum{nur_de}. Bestätige ihn als Leistungsdatum (mehrere Belege auf einmal: Rechnungseingang bestätigen) oder trag den Tag der Leistung ein."
+            "Vorschlag: {p_de}, {what_de}{nur_de}. Bestätige ihn als Leistungsdatum (mehrere Belege auf einmal: Rechnungseingang bestätigen) oder trag den Tag der Leistung ein."
         ))
         .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": p } }))
     }
@@ -259,26 +368,7 @@ pub enum SupplyKind {
 pub fn supply_kind(category: Option<&str>, units: &[String]) -> SupplyKind {
     let all = |list: &[&str]| !units.is_empty() && units.iter().all(|u| list.contains(&u.as_str()));
     match category {
-        Some(
-            "software_inland"
-            | "software_eu"
-            | "software_drittland"
-            | "telefon_internet"
-            | "miete_mit_ust"
-            | "miete_ohne_ust"
-            | "beratung"
-            | "werbung"
-            | "werbung_eu"
-            | "werbung_drittland"
-            | "buchfuehrung"
-            | "jahresabschluss"
-            | "plattform_eu"
-            | "plattform_drittland"
-            | "bankgebuehren"
-            | "fortbildung"
-            | "porto"
-            | "versicherung",
-        ) => SupplyKind::LastDay,
+        Some(k) if service_category(k) => SupplyKind::LastDay,
         Some("wareneinkauf_eu") => SupplyKind::Goods,
         _ if all(&["KWH", "kWh"])
             || all(&[
@@ -432,6 +522,11 @@ mod tests {
             ),
             (Some(d("2026-04-14")), None, Some(d("2026-03-31")))
         );
+        assert!(
+            time_unit("Wartung, 3 Monate") && time_unit("12,5 Std. Beratung") && !time_unit("Büromaterial, 3 Stück")
+        );
+        assert!(!time_unit("Monatskalender 2026"));
+        assert!(service_category("software_inland") && !service_category("buerobedarf"));
         assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));
     }
 }

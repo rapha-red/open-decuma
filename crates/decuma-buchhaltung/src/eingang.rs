@@ -435,11 +435,73 @@ pub struct Felder {
     /// The itemised positions as printed, when the reader gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub positions: Vec<PositionFelder>,
+    /// Several sections on one Beleg that states one total for them (usage in arrears and the next
+    /// month's base fee): their periods, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supply_sections: Vec<SupplySection>,
+    /// The day the goods were sent, as printed ("Versandt am"), and what that day means.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatched_on: Option<Feld<NaiveDate>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<Feld<Dispatch>>,
+    /// The mail address the order came from, as printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_email: Option<Feld<String>>,
+    /// A tip for the staff outside the tax lines; `brutto` is the total without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<Feld<Betrag>>,
+    /// Where the tip is named: printed on the bill, receipted by the staff, or on the card slip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_evidence: Option<Feld<TipEvidence>>,
+    /// The amount charged by the card slip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_charged: Option<Feld<Betrag>>,
+    /// A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_charge: Vec<ZeileFelder>,
+    /// Occasion and participants of a Bewirtung as written on the bill (participants by comma).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occasion: Option<Feld<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub participants: Option<Feld<String>>,
     // Internal: Privat 1
     /// A Lohnsteuerbescheinigung: the amounts by their number on the printout ("3", "4", "22a",
     /// ...).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub lohnsteuerbescheinigung: std::collections::BTreeMap<String, Feld<Betrag>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SupplySection {
+    #[serde(rename = "first_day")]
+    pub from: NaiveDate,
+    #[serde(rename = "last_day")]
+    pub to: NaiveDate,
+}
+
+/// What a printed dispatch day is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Dispatch {
+    /// Goods sent on that day, delivered by the dispatch (§ 3 Abs. 6 UStG).
+    Goods,
+    /// Expected or latest dispatch.
+    Planned,
+    /// The document was sent, or a service.
+    Document,
+    /// Goods with installation or assembly, or on approval.
+    Installation,
+    /// The date of a delivery note alone.
+    DeliveryNote,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipEvidence {
+    Printed,
+    Receipted,
+    CardSlip,
 }
 
 impl Felder {
@@ -453,6 +515,9 @@ impl Felder {
             || z(self.rechnungsnummer.as_ref().map(|f| f.zustand))
             || z(self.brutto.as_ref().map(|f| f.zustand))
             || z(self.recipient_ust_idnr.as_ref().map(|f| f.zustand))
+            || z(self.tip.as_ref().map(|f| f.zustand))
+            || z(self.occasion.as_ref().map(|f| f.zustand))
+            || z(self.participants.as_ref().map(|f| f.zustand))
             || self
                 .lohnsteuerbescheinigung
                 .values()
@@ -1245,6 +1310,7 @@ pub(crate) async fn mit_port_lesen(
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     crate::supply_date::from_reading(&mut felder, false);
+    crate::reading::tip_outside_total(&mut felder);
     let grenze =
         crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
             .await?;
@@ -1263,6 +1329,12 @@ pub(crate) async fn mit_port_lesen(
     let gesperrt = [kept.clone(), gesperrt].concat();
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
+        if gesperrt
+            .iter()
+            .any(|h| h == crate::reading::FindingCode::TipRecipientMissing.as_str())
+        {
+            crate::reading::open_tip_recipient_question(ctx, v, beleg).await?;
+        }
         let ku = crate::regeln::status(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
             .await
             .is_ok_and(|s| s.kleinunternehmer);
@@ -1591,6 +1663,9 @@ pub(crate) async fn abschliessen(
                 crate::rechnungspruefung::apply_e_invoice_answer(&mut v.erfassung, a);
             }
         }
+        if crate::reading::apply_tip_recipient(ctx, beleg, vs.as_mut().map(|v| &mut v.erfassung)).await? {
+            held.retain(|h| h != crate::reading::FindingCode::TipRecipientMissing.as_str());
+        }
         vs
     };
     let hat_vorschlag = vorschlag.is_some();
@@ -1828,7 +1903,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
     if f.zeilen.is_empty() || f.belegdatum.is_none() || keine_buchung(f.belegart.as_ref().map(|b| b.wert)) {
         return None;
     }
-    let zeilen = f
+    let mut zeilen = f
         .zeilen
         .iter()
         .map(|z| {
@@ -1849,6 +1924,31 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
+    // A tip is no Entgelt: no Vorsteuer, split like the Bewirtung it belongs to (kb
+    // umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Buchung mit Trinkgeld").
+    if let Some(tip) = f.tip.as_ref().map(|t| t.wert).filter(|t| *t > Betrag::ZERO) {
+        zeilen.push(crate::erfassung::ZeileErfassung {
+            kategorie: Some(
+                zeilen
+                    .iter()
+                    .find_map(|z| z.kategorie.clone().filter(|k| k == "bewirtung"))
+                    .or_else(|| zeilen.first()?.kategorie.clone())?,
+            ),
+            brutto: Some(tip),
+            steuerschluessel: Some("VST_KEINE".into()),
+            ..Default::default()
+        });
+    }
+    let bewirtung = match (&f.occasion, &f.participants) {
+        (Some(o), Some(p)) if !o.wert.trim().is_empty() && !p.wert.trim().is_empty() => {
+            Some(crate::erfassung::Bewirtung {
+                anlass: o.wert.clone(),
+                teilnehmer: p.wert.split(',').map(|t| t.trim().to_string()).collect(),
+                only_drinks: false,
+            })
+        }
+        _ => None,
+    };
     let satz = satz(
         f.aussteller.as_ref().map(|a| a.wert.as_str()),
         f.brutto_gesamt(),
@@ -1866,6 +1966,8 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             deducted_on_invoice: None,
             e_rechnung_weg: None,
             self_billing_tax: None,
+            input_tax_share: None,
+            not_paid_before: false,
             beleg_id: Some(beleg),
             eigenbeleg: None,
             vorgang_id: None,
@@ -1877,13 +1979,21 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 // A section over the turn of the year: its day is derived, or asked, at the capture.
                 leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
                 supply_from: f.supply_from.as_ref().map(|x| x.wert),
-                supply_to: f.supply_to.as_ref().map(|x| x.wert),
+                // Half a period gives no day (a printed one that does has its Leistungsdatum).
+                supply_to: f
+                    .supply_to
+                    .as_ref()
+                    .filter(|_| f.leistungsdatum.is_some() || f.supply_from.is_some())
+                    .map(|x| x.wert),
                 prepaid_credit: f.prepaid_credit.as_ref().map(|x| x.wert),
                 issuer_answer: f.issuer_answer.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
                 rechnung_erhalten_am: None,
                 received_latest: None,
-                brutto: f.brutto.as_ref().map(|x| x.wert),
+                brutto: f
+                    .brutto
+                    .as_ref()
+                    .map(|x| x.wert + f.tip.as_ref().map_or(Betrag::ZERO, |t| t.wert.max(Betrag::ZERO))),
                 waehrung: f.waehrung.as_ref().map(|x| x.wert.clone()),
                 skonto: f.skonto.as_ref().map(|x| x.wert.clone()),
                 aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
@@ -1895,13 +2005,19 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistung: f.leistung.as_ref().map(|x| x.wert.clone()),
                 zeilen,
                 positions: None,
+                supply_sections: f.supply_sections.clone(),
+                read_period_end: None,
+                read_period_open: false,
+                read_sections: vec![],
+                read_by_time: false,
+                read_units: vec![],
             },
             erstattung: false,
             refunded_on: None,
             bezahlt: None,
             text: None,
             geschaeftspartner_id: None,
-            bewirtung: None,
+            bewirtung,
             gift: None,
             typical_work_clothing: None,
             gesellschafter_id: None,
@@ -3351,6 +3467,57 @@ pub async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<
     Ok(())
 }
 
+/// The own case of a Beleg booked into another case (the case of its payment) ends with that Buchung; its Storno
+/// opens it again ([`reopen_own_cases`]).
+pub(crate) async fn close_own_case(ctx: &mut Ctx, beleg: Uuid, booked: Uuid, note: &str) -> Result<(), Error> {
+    let own: Option<Uuid> = sqlx::query_scalar(
+        "update vorgang set vorher = zustand where id = (select vorgang_id from beleg where id = $1) and id <> $2
+            and zustand not in ('gebucht', 'erledigt_ohne_buchung') returning id",
+    )
+    .bind(beleg)
+    .bind(booked)
+    .fetch_optional(ctx.db())
+    .await?;
+    match own {
+        Some(v) => erledigen(ctx, v, FURTHER_BELEG, Some(note)).await,
+        None => Ok(()),
+    }
+}
+
+/// The cases [`close_own_case`] ended with a Buchung that is reversed now.
+pub(crate) async fn reopen_own_cases(ctx: &mut Ctx, buchung: Uuid, number: i64) -> Result<(), Error> {
+    sqlx::query(
+        "update vorgang set zustand = case when vorher <> 'rueckfrage' then vorher when vorschlag is null then 'gelesen' else 'vorgeschlagen' end,
+           vorher = null, erledigt_grund = null, erledigt_notiz = null, geaendert_am = $4
+          where id in (select b.vorgang_id from buchung_beleg bb join beleg b on b.id = bb.beleg_id where bb.buchung_id = $1)
+            and zustand = 'erledigt_ohne_buchung' and erledigt_grund = $2 and erledigt_notiz = $3 and vorher is not null",
+    )
+    .bind(buchung)
+    .bind(FURTHER_BELEG)
+    .bind(format!("Buchung {number}"))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// The cases of open questions on the difference between a payment and the invoice `buchung` end with its Storno.
+pub(crate) async fn end_over_payment_questions(ctx: &mut Ctx, buchung: Uuid, number: i64) -> Result<(), Error> {
+    let open: Vec<Uuid> = sqlx::query_scalar(
+        "select vorgang_id from rueckfrage where zustand = 'offen' and bezug->>'over_payment_of' = $1",
+    )
+    .bind(buchung.to_string())
+    .fetch_all(ctx.db())
+    .await?;
+    for v in open {
+        erledigen(ctx, v, "sonstiges", Some(&format!("Storno von Buchung {number}"))).await?;
+    }
+    Ok(())
+}
+
+/// The reason of a case closed because its Beleg belongs to a Buchung of another case.
+pub(crate) const FURTHER_BELEG: &str = "weiterer_beleg";
+
 /// "Ohne Buchung erledigen" and "Nicht relevant": closes a Vorgang with a reason; it counts nowhere.
 pub struct OhneBuchungErledigen;
 
@@ -3458,7 +3625,7 @@ impl Command for Zuordnen {
         .rows_affected()
             == 1;
         match vorgang {
-            Some(v) if neu => erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?,
+            Some(v) if neu => erledigen(ctx, v, FURTHER_BELEG, Some(&format!("Buchung {nummer}"))).await?,
             Some(v) => {
                 let offen: bool = sqlx::query_scalar(
                     "select zustand not in ('gebucht', 'erledigt_ohne_buchung') from vorgang where id = $1",

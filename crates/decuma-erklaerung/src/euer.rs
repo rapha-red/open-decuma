@@ -97,6 +97,232 @@ pub fn paid(amount: Betrag, how: Settlement) -> Betrag {
     }
 }
 
+/// The treatment of a received Anzahlung (kb, "Erhaltene Anzahlung ohne deutsche Umsatzsteuer").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Advance {
+    /// Taxed at home.
+    Taxed,
+    /// § 4 exempt, 0 percent, or the recipient owes the tax.
+    Untaxed,
+    /// The place of the supply lies abroad.
+    NotTaxable,
+    /// § 19 UStG.
+    SmallBusiness,
+    /// Whether German tax arises is not settled, or the line depends on more than the key says.
+    Open,
+}
+
+/// The line (2026) a received Anzahlung counts in when received; none: it is asked, never silently line 16. 13 is
+/// the "davon" of 12 (`berechnen`). A Kleinunternehmer's exempt or taxed turnover is asked: whether it stands in
+/// line 13 too (§ 19 Abs. 2 UStG) depends on more than the key.
+pub fn advance_line(a: Advance, small_business: bool) -> Option<u32> {
+    match (a, small_business) {
+        (Advance::SmallBusiness, _) => Some(12),
+        (Advance::NotTaxable, true) => Some(13),
+        (Advance::Taxed, false) => Some(15),
+        (Advance::Untaxed | Advance::NotTaxable, false) => Some(16),
+        _ => None,
+    }
+}
+
+/// What happened to an invoice of several lines on a day (the sides as for one's own debt; a claim
+/// alike).
+#[derive(Clone, Debug)]
+pub enum Event {
+    /// Money, or an Aufrechnung; negative: money back.
+    Paid(Betrag),
+    /// No payment: what each line no longer owes (as many as lines).
+    Reduced(Vec<Betrag>),
+    /// No payment and no line named: in proportion of what is open.
+    ReducedAll(Betrag),
+    /// Money back no correction shares out, as the person said: of one line, or (None) of every line in proportion
+    /// of what was paid.
+    Back(Betrag, Option<usize>),
+}
+
+/// `amount` over `weights`, the last line with a weight takes the rest of the rounding.
+pub fn proportional(amount: Betrag, weights: &[Betrag]) -> Vec<Betrag> {
+    let sum: Betrag = weights.iter().copied().sum();
+    let mut out = vec![Betrag::ZERO; weights.len()];
+    let Some(last) = weights.iter().rposition(|w| !w.is_zero()).filter(|_| !sum.is_zero()) else {
+        return out;
+    };
+    let mut rest = amount;
+    for (i, w) in weights.iter().enumerate().take(last) {
+        out[i] = (amount * w / sum).round_dp(2);
+        rest -= out[i];
+    }
+    out[last] = rest;
+    out
+}
+
+/// What was paid per line at each event, gross (kb, "Rechnung mit mehreren Steuersätzen"): a payment
+/// is split over the lines as they are open on its day and never split again; a correction first lowers
+/// the open rest of its own line; money back before a correction is of its lines, in proportion of what
+/// they were corrected by (ja-euer-035); what exceeds the open rest is set off against the open rest of the other lines
+/// (money back of the one, payment of the other), as far as they are open.
+pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
+    let mut open = gross.to_vec();
+    let mut paid = vec![Betrag::ZERO; gross.len()];
+    let mut out = vec![];
+    for (nr, e) in events.iter().enumerate() {
+        let mut now = vec![Betrag::ZERO; gross.len()];
+        match e {
+            Event::Paid(b) => {
+                let sum: Betrag = open.iter().copied().sum();
+                if *b < Betrag::ZERO {
+                    let corrected = events[nr..].iter().find_map(|x| match x {
+                        Event::Reduced(je) => Some(je.iter().zip(&paid).map(|(c, p)| *c.min(p)).collect::<Vec<_>>()),
+                        _ => None,
+                    });
+                    let corrected = corrected.filter(|c| c.iter().any(|x| !x.is_zero()));
+                    now = match &corrected {
+                        Some(c) if c.iter().copied().sum::<Betrag>() >= -*b => proportional(*b, c),
+                        // More than corrected: the corrected lines whole, the rest by what is paid (asked).
+                        Some(c) => {
+                            let rest: Vec<Betrag> = paid.iter().zip(c).map(|(p, c)| p - c).collect();
+                            let over = proportional(*b + c.iter().copied().sum::<Betrag>(), &rest);
+                            over.iter().zip(c).map(|(o, c)| o - c).collect()
+                        }
+                        None if paid.iter().all(Betrag::is_zero) => proportional(*b, gross),
+                        None => proportional(*b, &paid),
+                    };
+                } else if *b > sum {
+                    // Overpaid: the excess in proportion of the invoice.
+                    now = open.clone();
+                    for (n, x) in now.iter_mut().zip(proportional(*b - sum, gross)) {
+                        *n += x;
+                    }
+                } else {
+                    now = proportional(*b, &open);
+                }
+                for (i, x) in now.iter().enumerate() {
+                    open[i] = (open[i] - *x).max(Betrag::ZERO);
+                }
+            }
+            Event::Back(b, line) => match line {
+                Some(i) => now[*i] = -*b,
+                None => now = proportional(-*b, if paid.iter().all(Betrag::is_zero) { gross } else { &paid }),
+            },
+            Event::ReducedAll(b) => {
+                let less = proportional(*b, &open);
+                for (o, x) in open.iter_mut().zip(less) {
+                    *o = (*o - x).max(Betrag::ZERO);
+                }
+            }
+            Event::Reduced(je) => {
+                for (i, b) in je.iter().enumerate() {
+                    let own = (*b).min(open[i]);
+                    open[i] -= own;
+                    let others: Vec<Betrag> = open
+                        .iter()
+                        .enumerate()
+                        .map(|(j, o)| if i == j { Betrag::ZERO } else { *o })
+                        .collect();
+                    let excess = (*b - own).min(others.iter().copied().sum()).min(paid[i]);
+                    for (j, x) in proportional(excess, &others).into_iter().enumerate() {
+                        now[j] += x;
+                        open[j] -= x;
+                    }
+                    now[i] -= excess;
+                }
+            }
+        }
+        for (p, x) in paid.iter_mut().zip(&now) {
+            *p += *x;
+        }
+        out.push(now);
+    }
+    out
+}
+
+/// Money back that no correction shares out: the correction names no line, or less than came back (kb,
+/// "Rückzahlung des Lieferanten", 3 and 4), or no correction at all: asked, per event with the amount that is open. A
+/// returned payment (Rücklastschrift) is no money back; the caller leaves it out.
+pub fn return_open(events: &[Event]) -> Vec<(usize, Betrag)> {
+    let Some(first) = events
+        .iter()
+        .position(|e| matches!(e, Event::Paid(b) if *b < Betrag::ZERO))
+    else {
+        return vec![];
+    };
+    let (mut lines, mut whole) = (Betrag::ZERO, false);
+    for e in &events[first..] {
+        match e {
+            Event::Reduced(je) => lines += je.iter().copied().sum::<Betrag>(),
+            Event::ReducedAll(_) => whole = true,
+            Event::Paid(_) | Event::Back(..) => {}
+        }
+    }
+    let mut cover = if whole { Betrag::ZERO } else { lines };
+    let mut open = vec![];
+    for (i, e) in events.iter().enumerate() {
+        if let Event::Paid(b) = e
+            && *b < Betrag::ZERO
+        {
+            let covered = cover.min(-*b);
+            cover -= covered;
+            if -*b > covered {
+                open.push((i, -*b - covered));
+            }
+        }
+    }
+    open
+}
+
+/// The counter Konto of a taken-over settlement row (kb, "Aus einem übernommenen Journal").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Counter {
+    /// Bank, Kasse, Geldtransit, a payment provider's or a private Konto.
+    Money,
+    /// Aufwand or Wareneingang.
+    Expense,
+    /// Forderungsverlust.
+    BadDebt,
+    InputTax,
+    OutputTax,
+    Revenue,
+    /// Erlösschmälerung or Skonto granted.
+    RevenueReduction,
+    /// Debitor against Kreditor.
+    OtherParty,
+    FixedAsset,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Imported {
+    Payment,
+    /// No payment.
+    Reduction,
+    /// The cost of an asset is lowered, no payment.
+    CostReduction,
+    /// Counts as a payment.
+    SetOff,
+    /// The person is asked.
+    Ask,
+}
+
+/// The kind of a taken-over settlement of a Kreditor (else of a Debitor) from its counter Konto.
+pub fn imported_settlement(kreditor: bool, c: Counter) -> Imported {
+    match (kreditor, c) {
+        (_, Counter::Money) => Imported::Payment,
+        (_, Counter::OtherParty) => Imported::SetOff,
+        (true, Counter::Expense | Counter::InputTax) => Imported::Reduction,
+        (true, Counter::FixedAsset) => Imported::CostReduction,
+        (true, Counter::Revenue) => Imported::SetOff,
+        (false, Counter::RevenueReduction | Counter::BadDebt | Counter::OutputTax) => Imported::Reduction,
+        (false, Counter::Expense) => Imported::SetOff,
+        _ => Imported::Ask,
+    }
+}
+
+/// A payment in another euro amount than the item was booked with (a foreign currency): the declared
+/// tax stays, the rest of the money is the Entgelt (kb, "Kursdifferenz").
+pub fn at_paid_euro(tax: Betrag, money: Betrag) -> (Betrag, Betrag) {
+    (money - tax, tax)
+}
+
 /// One payment as the report reads it: the line of the net amount (15, 16, 12, 18, 19, 40, ...),
 /// the tax and its line (17 for collected Umsatzsteuer, 58 for paid Vorsteuer), the day and the
 /// ten-day mark.
@@ -119,6 +345,8 @@ pub struct Anlagegut {
     pub gruppe: Option<String>,
     /// Movable (lines 40 to 63) or intangible (34 to 39).
     pub beweglich: bool,
+    /// Reductions of the price after the year of delivery: (year, amount).
+    pub reductions: Vec<(i32, Betrag)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
@@ -138,6 +366,9 @@ pub struct Aveuer {
     /// Line 63 (movable) and 37 (intangible): the sums of the Abschreibung, independent of the group.
     pub zeile_63: Betrag,
     pub zeile_37: Betrag,
+    /// Reductions above the book value of their asset: profit of the year.
+    #[serde(skip)]
+    pub excess: Betrag,
 }
 
 /// The Anlage AVEÜR of `jahr` from the Anlagenverzeichnis (GWG are not entered).
@@ -155,6 +386,22 @@ pub fn aveuer(jahr: i32, anlagen: &[Anlagegut], r: Rundung) -> Aveuer {
             g.linear.anschaffungskosten
         } else {
             Betrag::ZERO
+        };
+        let (beginn, zugang, x) = if g.reductions.iter().any(|m| m.0 <= jahr) {
+            let p = afa::plan_reduced(&g.linear, afa::Verfahren::Linear, &g.reductions, jahr, r);
+            let vor = p
+                .iter()
+                .find(|y| y.jahr == jahr - 1)
+                .map_or(Betrag::ZERO, |y| y.buchwert);
+            match p.last() {
+                Some(y) => {
+                    a.excess += y.excess;
+                    (vor, y.addition, y.afa)
+                }
+                None => (beginn, zugang, x),
+            }
+        } else {
+            (beginn, zugang, x)
         };
         let e = a
             .gruppen
@@ -255,6 +502,8 @@ impl Formular {
 /// The sums of income, expenses and the profit in the lines of `f`.
 pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Betrag)]) -> Ergebnis {
     let mut e = Ergebnis::default();
+    // Line 13 (2026): what of line 12 is not taxable, named only, never added again.
+    let davon = f.zeile(13);
     let mut zeilen: BTreeMap<u32, Betrag> = BTreeMap::new();
     let mut add = |z: u32, b: Betrag| {
         if !b.is_zero() {
@@ -275,6 +524,9 @@ pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Be
             continue;
         }
         add(p.zeile, p.betrag);
+        if p.zeile == davon {
+            add(f.zeile(12), p.betrag);
+        }
         if let Some(z) = p.steuerzeile {
             add(z, p.steuer);
         }
@@ -285,7 +537,7 @@ pub fn berechnen(jahr: i32, f: &Formular, posten: &[Posten], weitere: &[(u32, Be
     e.zehn_tage = zehn;
     e.zeilen = zeilen;
     let summe = |r: std::ops::RangeInclusive<u32>| e.zeilen.range(r).map(|(_, b)| *b).sum::<Betrag>();
-    let einnahmen = summe(f.einnahmen.0..=f.einnahmen.1);
+    let einnahmen = summe(f.einnahmen.0..=f.einnahmen.1) - e.zeilen.get(&davon).copied().unwrap_or_default();
     // Zeile 73 (2026) is deducted from the expenses (Anleitung zur Anlage EÜR 2026, Zeilen 69 bis 74).
     let g73 = e.zeilen.get(&f.zeile(73)).copied().unwrap_or_default();
     let ausgaben = summe(f.ausgaben.0..=f.ausgaben.1) - g73 - g73;
@@ -420,4 +672,45 @@ pub fn buchfuehrungsgrenze_text(jahr: i32, u: &[Ueberschritten]) -> Option<(Stri
     en += "For a Gewerbebetrieb the Finanzamt may therefore require you to keep books and prepare annual accounts, from the Wirtschaftsjahr after its notice. Merchants (Kaufleute) have limits of their own under the Handelsgesetzbuch. If you received a notice of the Finanzamt, enter the date it was announced.";
     de += "Bei einem Gewerbebetrieb kann das Finanzamt deshalb verlangen, dass du Bücher führst und Abschlüsse machst, ab dem Wirtschaftsjahr nach seiner Mitteilung. Für Kaufleute gelten eigene Grenzen nach dem Handelsgesetzbuch. Hast du eine Mitteilung des Finanzamts erhalten, trag das Datum ihrer Bekanntgabe ein.";
     Some((en, de))
+}
+
+/// Money back after a correction of a paid invoice (kb jahresabschluss/euer-und-anlage-aveuer.md, "Rückzahlung des
+/// Lieferanten nach der Korrektur einer bezahlten Rechnung", 1 and 2): the corrected lines only.
+#[test]
+fn money_back_is_of_the_corrected_lines() {
+    let x = |t: &str| -> Betrag { t.parse().unwrap() };
+    for (je, back, soll) in [
+        (["0.00", "214.00"], "214.00", ["0.00", "-214.00"]),
+        (["59.50", "53.50"], "113.00", ["-59.50", "-53.50"]),
+    ] {
+        let paid = settle(
+            &[x("1190.00"), x("1070.00")],
+            &[
+                Event::Paid(x("2260.00")),
+                Event::Paid(-x(back)),
+                Event::Reduced(je.map(x).to_vec()),
+            ],
+        );
+        assert_eq!(paid[1], soll.map(x));
+        assert!(return_open(&[Event::Paid(-x(back)), Event::Reduced(je.map(x).to_vec())]).is_empty());
+        assert!(paid[2].iter().copied().sum::<Betrag>().is_zero(), "{paid:?}");
+    }
+    // Without lines, or more than corrected: asked; sent back without a correction: not.
+    let back = || Event::Paid(x("-224.00"));
+    let all = vec![(0, x("224.00"))];
+    assert_eq!(return_open(&[back(), Event::ReducedAll(x("224.00"))]), all);
+    assert_eq!(
+        return_open(&[back(), Event::Reduced(vec![x("0.00"), x("214.00")])]),
+        vec![(0, x("10.00"))],
+        "only what exceeds the correction"
+    );
+    assert_eq!(return_open(&[back()]), all, "without a correction");
+    // As answered: of one line, or of the payment as a whole.
+    for (line, soll) in [(Some(1), ["0.00", "-214.00"]), (None, ["-112.68", "-101.32"])] {
+        let paid = settle(
+            &[x("1190.00"), x("1070.00")],
+            &[Event::Paid(x("2260.00")), Event::Back(x("214.00"), line)],
+        );
+        assert_eq!(paid[1], soll.map(x));
+    }
 }
