@@ -297,7 +297,7 @@ pub(crate) async fn at_reading(
         let e = pruefen(f, brutto, grenze);
         // The day of the supply is what the open question asks.
         let missing = |p: &&Pruefung| ask || p.code != "leistungszeitpunkt";
-        if !e.kleinbetrag && e.fehlend().iter().any(|p| missing(p)) {
+        if !e.kleinbetrag && e.fehlend().iter().any(missing) {
             for p in e.fehlend().iter().filter(|_| ask) {
                 ctx.warn(
                     &format!("{INVOICE_DETAIL_MISSING}.{}", p.code),
