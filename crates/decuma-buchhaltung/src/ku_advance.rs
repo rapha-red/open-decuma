@@ -165,7 +165,7 @@ pub fn zaehlt(v: &Verdict, ist: bool) -> Zaehlt {
 
 /// The day a line was supplied on: its own, else the day of the header when a Korrektur after the crossing moved the
 /// line to the rest payment (Abschnitt 19.7 Abs. 1 Satz 6 UStAE).
-fn supplied(md: NaiveDate, header: Option<NaiveDate>, change: NaiveDate, rest: Option<NaiveDate>) -> NaiveDate {
+pub fn supplied(md: NaiveDate, header: Option<NaiveDate>, change: NaiveDate, rest: Option<NaiveDate>) -> NaiveDate {
     match header {
         Some(h) if h < change && rest == Some(md) => h,
         _ => md,

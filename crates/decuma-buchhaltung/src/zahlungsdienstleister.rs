@@ -457,12 +457,31 @@ struct Tax {
 }
 
 /// Whether a credit not linked may pay a supply under Istversteuerung.
-#[derive(Clone, Copy, PartialEq)]
-enum Receipt {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Receipt {
     No,
     Yes,
     /// Only because no person confirmed that every such supply up to the day is recorded.
     Unconfirmed(NaiveDate),
+}
+
+/// Whether a credit not linked may pay a supply under Istversteuerung (Regel 11, catalog ustva-ist-019): under
+/// Istversteuerung (`last`, the last day under it, is the credit), while the period of that day is not filed, with an
+/// `open` Posten dated under it (its tax counts on payment, whatever is filed: a filed period is corrected, Regel 7),
+/// and until a person confirmed that every supply of that time is recorded. Never under Istversteuerung: no.
+pub fn may_pay_ist(
+    last: Option<NaiveDate>,
+    credit: NaiveDate,
+    filed: bool,
+    open: bool,
+    confirmed: Option<NaiveDate>,
+) -> Receipt {
+    match last {
+        None => Receipt::No,
+        Some(d) if d == credit || !filed || open => Receipt::Yes,
+        Some(d) if confirmed.is_some_and(|c| c >= d) => Receipt::No,
+        Some(d) => Receipt::Unconfirmed(d),
+    }
 }
 
 impl Tax {
@@ -610,10 +629,7 @@ pub async fn taxed_in(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<b
     Ok(!tax.exempt(von) || !tax.exempt(bis))
 }
 
-/// Whether a credit not linked may pay a supply under Istversteuerung (Regel 11, catalog ustva-ist-019): under
-/// Istversteuerung, while the period of the last such day is not filed (here, or before these books begin), with an
-/// open Posten dated under it (its tax counts on payment, whatever is filed: a filed period is corrected, Regel 7),
-/// and until a person confirmed that every supply of that time is recorded. Never under Istversteuerung: no.
+/// [`may_pay_ist`] of a credit; a period before these books begin counts as filed.
 async fn needs_day(
     ctx: &mut Ctx,
     tax: &mut Tax,
@@ -624,16 +640,11 @@ async fn needs_day(
         return Ok(Receipt::No);
     };
     let (von, bis) = tax.period(last);
-    if last == credit {
-        return Ok(Receipt::Yes);
-    }
     let first: Option<NaiveDate> = sqlx::query_scalar("select min(datum) from buchung")
         .fetch_one(ctx.db())
         .await?;
-    if first.is_none_or(|d| d <= bis) && !filed(ctx, von, bis).await? {
-        return Ok(Receipt::Yes);
-    }
-    if tax.ist_open.is_none() {
+    let filed = first.is_some_and(|d| d > bis) || filed(ctx, von, bis).await?;
+    if last != credit && filed && tax.ist_open.is_none() {
         let open: Vec<Uuid> = crate::zahlung::alle(ctx, NaiveDate::MAX, None)
             .await?
             .into_iter()
@@ -643,11 +654,8 @@ async fn needs_day(
         let supplies = tax.supplies(ctx, &open).await?;
         tax.ist_open = Some(supplies.values().flatten().any(|s| s.on_receipt));
     }
-    Ok(match (tax.ist_open, confirmed) {
-        (Some(true), _) => Receipt::Yes,
-        (_, Some(d)) if d >= last => Receipt::No,
-        _ => Receipt::Unconfirmed(last),
-    })
+    let open = tax.ist_open == Some(true);
+    Ok(may_pay_ist(Some(last), credit, filed, open, confirmed))
 }
 
 /// The payouts without a settled day (Regeln 4, 9 to 12): not linked, or linked on a day that may lead to
