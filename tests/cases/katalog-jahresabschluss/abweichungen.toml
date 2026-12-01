@@ -274,14 +274,9 @@ urteil = "fix_engine"
 herleitung = "The engine compares the gross cost with the limits, as ja-anlage-010: numbers 1, 4, 6 and 7 differ; 2, 3 and 5 agree. The share of a partly deductible tax (7) is no input."
 
 [[abweichung]]
-id = "ja-anlage-060"
-urteil = "nicht_gebaut"
-herleitung = "Not built: no line of a running expense is asked whether it is an asset; the person states it with the capture (wirtschaftsgut)."
-
-[[abweichung]]
 id = "ja-anlage-061"
 urteil = "nicht_gebaut"
-herleitung = "Not built: as ja-anlage-060; a position has no quantity and unit price."
+herleitung = "Not built: a position has no quantity and unit price, so number 1 is asked without the proposal (anlage::may_be_asset); the others are built."
 
 [[abweichung]]
 id = "ja-anlage-062"
