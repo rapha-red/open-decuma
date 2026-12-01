@@ -8750,9 +8750,16 @@ async fn money_back_without_a_correction_is_asked() {
         o
     };
     let back = async |o: &Value, betrag: &str| {
-        let (u, _) = i
-            .umsatz_allein(&t, &m, "2026-05-10", betrag, "Papier Muster KG", "Rueckzahlung")
-            .await;
+        let l = i.q(&t, &m, "bank_account.list", json!({})).await;
+        let konto = &l["bank_accounts"][0];
+        let vor: decuma_core::Betrag = konto["saldo"]["amount"].as_str().unwrap().parse().unwrap();
+        let nach = vor + betrag.parse::<decuma_core::Betrag>().unwrap();
+        let u = i
+            .ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
+                "opening_balance": { "amount": vor.to_string(), "date": "2026-05-10" }, "closing_balance": { "amount": nach.to_string(), "date": "2026-05-10" },
+                "umsaetze": [{ "posting_date": "2026-05-10", "amount": betrag, "name": "Papier Muster KG", "remittance_info": "Rueckzahlung" }] }))
+            .await["bank_transaction_ids"][0]
+            .clone();
         i.ok(
             &t,
             &m,
