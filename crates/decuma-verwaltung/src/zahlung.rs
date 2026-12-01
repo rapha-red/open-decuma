@@ -535,6 +535,16 @@ mod tests {
         let d = NaiveDate::from_ymd_opt(2027, 1, 31).unwrap();
         assert_eq!(monatsbeginn(d, 2), NaiveDate::from_ymd_opt(2027, 3, 1).unwrap());
     }
+
+    /// Umsatzsteuer as a word, never inside another one, never beside the Lohnsteuer.
+    #[test]
+    fn a_text_names_the_umsatzsteuer_as_a_word() {
+        let p = |t| umsatzsteuer_zeitraum(t, false);
+        assert_eq!(p("UST 08/2026").as_deref(), Some("2026-08"));
+        for t in ["LOHNSTEUER AUGUST 08/2026", "INDUSTRIE 04/2026", "LST UST 08/2026"] {
+            assert_eq!(p(t), None, "{t}");
+        }
+    }
 }
 
 /// The period of a Voranmeldung a payment of the Finanzamt names in its text ("UMS.ST 04/2026 ERSTATT."), as
