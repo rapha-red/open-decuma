@@ -284,10 +284,21 @@ impl Command for Groups {
     type Output = QuestionGroups;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<QuestionGroups, Error> {
         let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        // Nor of a case with a payroll Beleg or a bank statement beside others: one by one.
+        let belege: Vec<Uuid> = hidden
+            .keys()
+            .copied()
+            .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+            .collect();
+        let teil: Vec<Uuid> =
+            sqlx::query_scalar("select distinct vorgang_id from beleg where id = any($1) and vorgang_id is not null")
+                .bind(&belege)
+                .fetch_all(ctx.db())
+                .await?;
         let s = ctx.sprache;
         let mut by: BTreeMap<String, QuestionGroup> = BTreeMap::new();
         for q in open_questions(ctx, None).await? {
-            if hidden.contains_key(&q.case) || hidden.contains_key(&q.id) {
+            if hidden.contains_key(&q.case) || hidden.contains_key(&q.id) || teil.contains(&q.case) {
                 continue;
             }
             let Ok(facts) = q.facts() else { continue };

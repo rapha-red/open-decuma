@@ -5233,10 +5233,24 @@ const OPTIONAL_PLAIN: &[(&str, &str)] = &[
 /// number, an amount, or those known by its name. None: a text nobody can make values for.
 fn optionale(name: &str, feld: &Value) -> Vec<Value> {
     match name {
-        "per_page" | "count" | "je_art" | "horizon_days" => return vec![json!(if name == "je_art" { 100 } else { 500 })],
+        "per_page" | "count" | "je_art" | "horizon_days" => {
+            return vec![json!(if name == "je_art" { 100 } else { 500 })];
+        }
         "von" | "since" => return vec![json!("2026-01-01")],
         "nach" => return vec![json!(0)],
-        "kind" => return ["page", "beleg", "invoice", "contact", "buchung", "bank_transaction", "kb"].map(|x| json!(x)).to_vec(),
+        "kind" => {
+            return [
+                "page",
+                "beleg",
+                "invoice",
+                "contact",
+                "buchung",
+                "bank_transaction",
+                "kb",
+            ]
+            .map(|x| json!(x))
+            .to_vec();
+        }
         "query" | "reason" => return vec![json!("a")],
         "role" => return vec![json!("bank"), json!("kreditor")],
         "direction" => return vec![json!("ausgabe"), json!("einnahme")],
@@ -5246,14 +5260,29 @@ fn optionale(name: &str, feld: &Value) -> Vec<Value> {
         _ => {}
     }
     let mut out = vec![];
-    for s in [feld].into_iter().chain(feld["anyOf"].as_array().into_iter().flatten()).chain(feld["oneOf"].as_array().into_iter().flatten()) {
-        out.extend(s["enum"].as_array().into_iter().flatten().filter(|x| !x.is_null()).cloned());
+    for s in [feld]
+        .into_iter()
+        .chain(feld["anyOf"].as_array().into_iter().flatten())
+        .chain(feld["oneOf"].as_array().into_iter().flatten())
+    {
+        out.extend(
+            s["enum"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|x| !x.is_null())
+                .cloned(),
+        );
         out.extend(s.get("const").cloned());
         let typ = |t: &str| s["type"] == t || s["type"].as_array().is_some_and(|l| l.iter().any(|x| x == t));
         if typ("boolean") {
             out.extend([json!(true), json!(false)]);
         } else if s["format"] == "date" {
-            out.push(json!(if name.ends_with("von") { "2026-01-01" } else { "2026-12-31" }));
+            out.push(json!(if name.ends_with("von") {
+                "2026-01-01"
+            } else {
+                "2026-12-31"
+            }));
         } else if typ("integer") && name != "year" {
             out.push(json!(1));
         } else if typ("number") {
@@ -5542,7 +5571,12 @@ async fn every_query_hides_payroll_without_the_right() {
     // Also as a text prints them.
     let deutsch: Vec<String> = betraege
         .iter()
-        .map(|b| decuma_commands::Sprache::De.eur(b.parse().unwrap()).replace("\u{a0}€", "").replace(" €", ""))
+        .map(|b| {
+            decuma_commands::Sprache::De
+                .eur(b.parse().unwrap())
+                .replace("\u{a0}€", "")
+                .replace(" €", "")
+        })
         .collect();
     betraege.extend(deutsch);
     let leck = |name: &str, v: &Value| -> Vec<String> {
@@ -5627,7 +5661,10 @@ async fn every_query_hides_payroll_without_the_right() {
     .unwrap();
     // A query that leaks under an optional field only: one the schema or the name gives values for is
     // called with them, another fails the guard.
-    assert_eq!(optionale("mode", &json!({ "enum": ["plain", "full"], "type": "string" })), [json!("plain"), json!("full")]);
+    assert_eq!(
+        optionale("mode", &json!({ "enum": ["plain", "full"], "type": "string" })),
+        [json!("plain"), json!("full")]
+    );
     assert!(optionale("mode", &json!({ "type": ["string", "null"] })).is_empty() && werte("mode").is_empty());
     let mut fehler: Vec<String> = vec![];
     let (mut gezaehlt, mut aufrufe) = (0, 0);
@@ -5771,7 +5808,12 @@ async fn lohn_seed() -> (I, String, String, sqlx::PgPool) {
         )
         .await;
     let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
-    (i, r["token"].as_str().unwrap().to_string(), vars["mandant"].clone(), pool)
+    (
+        i,
+        r["token"].as_str().unwrap().to_string(),
+        vars["mandant"].clone(),
+        pool,
+    )
 }
 
 /// A PDF of the Mandant: its hash.
@@ -5844,7 +5886,12 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
                         { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Muster Unbekannt", "remittance_info": "Ohne Beleg", "bank_reference": "R4" } ] }),
             )
             .await;
-        let ids: Vec<String> = u["bank_transaction_ids"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().into()).collect();
+        let ids: Vec<String> = u["bank_transaction_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().into())
+            .collect();
         assert_eq!(ids.len(), 4, "{u}");
         i.ok(wer, &m, "bank_transaction.assign_matching", json!({})).await;
         let zustand: Vec<String> = sqlx::query_scalar(
@@ -5863,13 +5910,20 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
         if als_mitglied {
             // The candidates stay hidden; the line is open and asks nothing.
             for id in &ids[..3] {
-                let (_, v) = i.q(&ohne, &m, "bank_transaction.get", json!({ "bank_transaction_id": id })).await;
+                let (_, v) = i
+                    .q(&ohne, &m, "bank_transaction.get", json!({ "bank_transaction_id": id }))
+                    .await;
                 assert!(!v.to_string().contains("Lohn") && v["matches"] == false, "{v}");
                 assert!(v["case_id"].is_null(), "{v}");
             }
-            let (_, l) = i.q(&ohne, &m, "bank_transaction.list", json!({ "per_page": 200 })).await;
+            let (_, l) = i
+                .q(&ohne, &m, "bank_transaction.list", json!({ "per_page": 200 }))
+                .await;
             for z in l["rows"].as_array().unwrap() {
-                assert!(!ids[..3].iter().any(|x| z["bank_transaction_id"] == x.as_str()) || z["matches"] == false, "{z}");
+                assert!(
+                    !ids[..3].iter().any(|x| z["bank_transaction_id"] == x.as_str()) || z["matches"] == false,
+                    "{z}"
+                );
             }
             // Nor is the line booked a second time by the one who cannot see its payment: not as a
             // new capture, not as a rate, not as the answer to a question asked before the payment.
@@ -5880,9 +5934,17 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
                 .await;
             assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
             assert!(r.to_string().contains("Inhaber"), "{r}");
-            let lauf: String = sqlx::query_scalar("select id::text from fixkosten_lauf limit 1").fetch_one(&pool).await.unwrap();
+            let lauf: String = sqlx::query_scalar("select id::text from fixkosten_lauf limit 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
             let (s, r) = i
-                .cmd(&ohne, &m, "bank_transaction.assign", json!({ "bank_transaction_id": ids[1], "fixkosten_lauf_id": lauf }))
+                .cmd(
+                    &ohne,
+                    &m,
+                    "bank_transaction.assign",
+                    json!({ "bank_transaction_id": ids[1], "fixkosten_lauf_id": lauf }),
+                )
                 .await;
             assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
             sqlx::query(
@@ -6020,36 +6082,92 @@ async fn mixed_cases_and_statements_without_the_right() {
     let mut fehler: Vec<String> = vec![];
     let mut pruefe = |ok: bool, was: &str, v: &Value| {
         if !ok {
-            fehler.push(format!("{was}: {}", v.to_string().chars().take(600).collect::<String>()));
+            fehler.push(format!(
+                "{was}: {}",
+                v.to_string().chars().take(600).collect::<String>()
+            ));
         }
     };
     let sauber = |v: &Value| {
         let s = v.to_string();
-        !["KANARIE", "4716.77", "4717.88", "4718.99"].iter().any(|x| s.contains(x))
+        !["KANARIE", "4716.77", "4717.88", "4718.99"]
+            .iter()
+            .any(|x| s.contains(x))
     };
     let (_, liste) = i.q(&ohne, &m, "inbox.list", json!({ "per_page": 200 })).await;
     pruefe(sauber(&liste), "4 inbox.list", &liste);
     for (id, name, b) in [(&offen, "unbooked", &rechnung), (&gebucht, "booked", &quittung)] {
         let (s, v) = i.q(&ohne, &m, "case.get", json!({ "case_id": id })).await;
-        pruefe(s == 200 && v["belege"].as_array().is_some_and(|l| l.len() == 1 && l[0]["beleg_id"] == b.as_str()), &format!("4 case.get {name}"), &v);
+        pruefe(
+            s == 200
+                && v["belege"]
+                    .as_array()
+                    .is_some_and(|l| l.len() == 1 && l[0]["beleg_id"] == b.as_str()),
+            &format!("4 case.get {name}"),
+            &v,
+        );
         pruefe(sauber(&v), &format!("4 case.get {name} texts"), &v);
-        pruefe(liste["rows"].as_array().unwrap().iter().any(|z| z["case_id"] == id.as_str()), &format!("4 inbox.list {name} missing"), &liste);
+        pruefe(
+            liste["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|z| z["case_id"] == id.as_str()),
+            &format!("4 inbox.list {name} missing"),
+            &liste,
+        );
         let (s, v) = i.q(&t, &m, "case.get", json!({ "case_id": id })).await;
-        pruefe(s == 200 && v["belege"].as_array().is_some_and(|l| l.len() == 2) && v.to_string().contains("KANARIE"), &format!("4 Inhaber {name}"), &v);
+        pruefe(
+            s == 200 && v["belege"].as_array().is_some_and(|l| l.len() == 2) && v.to_string().contains("KANARIE"),
+            &format!("4 Inhaber {name}"),
+            &v,
+        );
     }
-    let z = liste["rows"].as_array().unwrap().iter().find(|z| z["case_id"] == offen.as_str()).cloned().unwrap_or_default();
-    pruefe(z["amount"] == "119.00" && z["beleg_ids"] == json!([rechnung]), "4 inbox.list unbooked", &z);
+    let z = liste["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["case_id"] == offen.as_str())
+        .cloned()
+        .unwrap_or_default();
+    pruefe(
+        z["amount"] == "119.00" && z["beleg_ids"] == json!([rechnung]),
+        "4 inbox.list unbooked",
+        &z,
+    );
     let (_, v) = i.q(&ohne, &m, "case.get", json!({ "case_id": gebucht })).await;
-    pruefe(v["title"] == "Büromaterial" && v["buchungen"].as_array().is_some_and(|b| b.len() == 1), "4 case.get booked title", &v);
-    pruefe(i.q(&ohne, &m, "case.get", json!({ "case_id": nur })).await.0 == 404, "4 case.get only payroll", &json!(nur));
+    pruefe(
+        v["title"] == "Büromaterial" && v["buchungen"].as_array().is_some_and(|b| b.len() == 1),
+        "4 case.get booked title",
+        &v,
+    );
+    pruefe(
+        i.q(&ohne, &m, "case.get", json!({ "case_id": nur })).await.0 == 404,
+        "4 case.get only payroll",
+        &json!(nur),
+    );
     for b in [&zettel, &abrechnung] {
-        pruefe(i.q(&ohne, &m, "beleg.get", json!({ "beleg_id": b })).await.0 == 404, "4 beleg.get payslip", &json!(b));
+        pruefe(
+            i.q(&ohne, &m, "beleg.get", json!({ "beleg_id": b })).await.0 == 404,
+            "4 beleg.get payslip",
+            &json!(b),
+        );
     }
-    let (_, v) = i.q(&ohne, &m, "filing.get", json!({ "meldung": "ustva-2026-12" })).await;
-    pruefe(sauber(&v) && v.to_string().contains("Papier Muster KG"), "4 filing.get", &v);
+    let (_, v) = i
+        .q(&ohne, &m, "filing.get", json!({ "meldung": "ustva-2026-12" }))
+        .await;
+    pruefe(
+        sauber(&v) && v.to_string().contains("Papier Muster KG"),
+        "4 filing.get",
+        &v,
+    );
     // The note of the open cases in a report adds up the visible ones.
     let summe = |v: &Value| {
-        let h = v["notices"].as_array().into_iter().flatten().find(|h| h["code"] == "offene_vorgaenge");
+        let h = v["notices"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|h| h["code"] == "offene_vorgaenge");
         h.map_or(Value::Null, |h| h["amount"].clone())
     };
     let zeit = json!({ "von": "2026-12-01", "bis": "2026-12-31" });
@@ -6060,7 +6178,10 @@ async fn mixed_cases_and_statements_without_the_right() {
 
     // A bank statement read as a Beleg: corrected, asked about, reported by the reading.
     let hash = pdf(&i, &t, &m, "KANARIE Auszug").await;
-    let auszug = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [hash] })).await["beleg_id"].as_str().unwrap().to_string();
+    let auszug = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [hash] })).await["beleg_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     sqlx::query(
         "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
          select mandant_id, gen_random_uuid(), id, 'port', '{}', now(), '{\"belegart\": {\"wert\": \"kontoauszug\", \"zustand\": \"gelesen\"},
@@ -6073,9 +6194,21 @@ async fn mixed_cases_and_statements_without_the_right() {
     let (_, v) = i.q(&ohne, &m, "beleg.get", json!({ "beleg_id": auszug })).await;
     pruefe(sauber(&v), "statement beleg.get", &v);
     pruefe(!v.to_string().contains(&hash), "6 beleg.get page hash", &v);
-    pruefe(v["hints"].as_array().is_some_and(|h| h.iter().any(|h| h["code"] == "payroll_withheld")), "7 beleg.get says what is withheld", &v);
-    i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": auszug, "belegdaten": { "issuer": "KANARIE Bank", "belegdatum": "2026-12-15",
-        "rows": [{ "category": "bankgebuehren", "brutto": "4719.10" }] } })).await;
+    pruefe(
+        v["hints"]
+            .as_array()
+            .is_some_and(|h| h.iter().any(|h| h["code"] == "payroll_withheld")),
+        "7 beleg.get says what is withheld",
+        &v,
+    );
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": auszug, "belegdaten": { "issuer": "KANARIE Bank", "belegdatum": "2026-12-15",
+        "rows": [{ "category": "bankgebuehren", "brutto": "4719.10" }] } }),
+    )
+    .await;
     let seqs: Vec<i64> = sqlx::query_scalar("select seq from command_log where mandant_id = $1::uuid and command in ('beleg_data.correct', 'beleg.deliver') order by seq desc limit 3")
         .bind(&m)
         .fetch_all(&pool)
@@ -6086,8 +6219,21 @@ async fn mixed_cases_and_statements_without_the_right() {
         pruefe(sauber(&v) && !v.to_string().contains("4719.10"), "2 history.get", &v);
     }
     let (_, v) = i.q(&ohne, &m, "history.list", json!({ "per_page": 200 })).await;
-    pruefe(sauber(&v) && !v["rows"].as_array().unwrap().iter().any(|z| z["command"] == "beleg_data.correct"), "2 history.list", &v);
-    let fall_auszug: String = sqlx::query_scalar("select vorgang_id::text from beleg where id = $1::uuid").bind(&auszug).fetch_one(&pool).await.unwrap();
+    pruefe(
+        sauber(&v)
+            && !v["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|z| z["command"] == "beleg_data.correct"),
+        "2 history.list",
+        &v,
+    );
+    let fall_auszug: String = sqlx::query_scalar("select vorgang_id::text from beleg where id = $1::uuid")
+        .bind(&auszug)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     for sql in [
         "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
          select e.mandant_id, e.seq + 1, gen_random_uuid(), 'beleg.reading_outcome', jsonb_build_object('beleg_id', $1::text, 'vorgang_id', $2::text,
@@ -6105,11 +6251,27 @@ async fn mixed_cases_and_statements_without_the_right() {
     }
     let (_, v) = i.q(&ohne, &m, "event.poll", json!({ "nach": 0, "count": 500 })).await;
     pruefe(sauber(&v), "3 event.poll", &v);
-    pruefe(v["events"].as_array().unwrap().iter().any(|e| e["type"] == "case.ready" && e["data"]["beleg_id"] == auszug.as_str()), "3 event.poll keeps what holds ids only", &v["cursor"]);
+    pruefe(
+        v["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "case.ready" && e["data"]["beleg_id"] == auszug.as_str()),
+        "3 event.poll keeps what holds ids only",
+        &v["cursor"],
+    );
     let (_, v) = i.q(&t, &m, "event.poll", json!({ "nach": 0, "count": 500 })).await;
-    pruefe(v.to_string().contains("KANARIE Ereignis"), "3 Inhaber event.poll", &v["cursor"]);
+    pruefe(
+        v.to_string().contains("KANARIE Ereignis"),
+        "3 Inhaber event.poll",
+        &v["cursor"],
+    );
     let (s, v) = i.q(&ohne, &m, "case.get", json!({ "case_id": fall_auszug })).await;
-    pruefe(s == 200 && sauber(&v) && !v.to_string().contains("4719.10"), "3 case.get", &v);
+    pruefe(
+        s == 200 && sauber(&v) && !v.to_string().contains("4719.10"),
+        "3 case.get",
+        &v,
+    );
     for (name, p) in [
         ("inbox.list", json!({ "per_page": 200 })),
         ("beleg.list", json!({ "per_page": 200 })),
@@ -6128,7 +6290,11 @@ async fn mixed_cases_and_statements_without_the_right() {
         ("invoice_details.set", json!({ "logo": hash })),
     ] {
         let (s, r) = i.cmd(&ohne, &m, name, p).await;
-        pruefe((s, r["code"].as_str()) == (403, Some("not_allowed")), &format!("6 {name}"), &r);
+        pruefe(
+            (s, r["code"].as_str()) == (403, Some("not_allowed")),
+            &format!("6 {name}"),
+            &r,
+        );
     }
     let (s, r) = i.cmd(&ohne, &m, "beleg.deliver", json!({ "pages": [andere] })).await;
     pruefe(s == 200, "6 an own page", &r);

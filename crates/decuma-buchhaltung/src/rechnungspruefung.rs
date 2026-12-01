@@ -1188,6 +1188,9 @@ impl Command for Lesen {
         if decuma_mandant::richtlinie::lohn_verborgen(ctx)
             .await?
             .contains_key(&p.beleg_id)
+            || decuma_mandant::richtlinie::auszuege_verborgen(ctx)
+                .await?
+                .contains(&p.beleg_id)
         {
             return Err(crate::not_found("Beleg", "Diesen Beleg"));
         }
@@ -1517,7 +1520,13 @@ impl Command for EingangsrechnungListe {
              left join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, nr desc limit 1) d on true
              where b.eigenbeleg is null and not b.id = any($1)",
         )
-        .bind(verborgen.keys().copied().collect::<Vec<Uuid>>())
+        .bind(
+            verborgen
+                .keys()
+                .copied()
+                .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+                .collect::<Vec<Uuid>>(),
+        )
         .fetch_all(ctx.db())
         .await?;
         let mut alle = crate::zahlung::alle(ctx, chrono::NaiveDate::MAX, None).await?;

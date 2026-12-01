@@ -733,7 +733,8 @@ impl Zusteller {
         }
         // A webhook acts within the lesser rights of who created it and who changed it last; one
         // without a known creator as a team member without "Sieht Lohn" (fails closed). An Event
-        // naming a payroll row reaches it only with "Sieht Lohn". The payroll rows are read once.
+        // naming a payroll row, or telling what was read from a bank statement, reaches it only with
+        // "Sieht Lohn". The payroll rows are read once.
         let mut erlaubt = vec![];
         let mut lohn = None;
         for (id, url) in ziele {
@@ -745,11 +746,14 @@ impl Zusteller {
             let rechte = decuma_mandant::richtlinie::eigentuemer_rechte(&mut tx, e, g, event.target).await?;
             if rechte.is_some_and(|r| !r.lohn) {
                 if lohn.is_none() {
-                    lohn = Some(decuma_mandant::richtlinie::lohn_zeilen(&mut tx).await?);
+                    lohn = Some((
+                        decuma_mandant::richtlinie::lohn_zeilen(&mut tx).await?,
+                        decuma_mandant::richtlinie::auszuege(&mut tx).await?,
+                    ));
                 }
                 if lohn
                     .as_ref()
-                    .is_some_and(|v| decuma_mandant::richtlinie::nennt(&event.payload, v))
+                    .is_some_and(|(v, a)| decuma_mandant::richtlinie::ereignis_verborgen(&event.payload, v, a))
                 {
                     continue;
                 }

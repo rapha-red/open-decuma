@@ -675,11 +675,16 @@ impl Command for Testen {
                 .bind(ctx.now - Duration::days(90))
                 .fetch_all(ctx.db())
                 .await?;
-        // An Event naming a payroll row only with "Sieht Lohn" (the filter of every read).
+        // An Event naming a payroll row or a bank statement (its Belegdaten are the values of the
+        // Event) only with "Sieht Lohn" (the filter of every read).
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let auszuege = decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?;
         let events: Vec<_> = events
             .into_iter()
-            .filter(|e| !decuma_mandant::richtlinie::nennt(&e.2, &verborgen))
+            .filter(|e| {
+                !decuma_mandant::richtlinie::nennt(&e.2, &verborgen)
+                    && !decuma_mandant::richtlinie::nennt_auszug(&e.2, &auszuege)
+            })
             .collect();
         let andere: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "select {SPALTEN_SQL} from regel where aktiv and ausloeser = $1"
@@ -906,18 +911,18 @@ impl Command for EntwurfAusVorgang {
     type Payload = VorgangId;
     type Output = Entwurf;
     async fn handle(p: VorgangId, ctx: &mut Ctx) -> Result<Entwurf, Error> {
-        if decuma_mandant::richtlinie::lohn_verborgen(ctx)
-            .await?
-            .contains_key(&p.vorgang_id)
-        {
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        if verborgen.contains_key(&p.vorgang_id) {
             return Err(Error::new(Code::NotFound, "no such case").de("Diesen Vorgang gibt es nicht."));
         }
         let erfassung: Option<Value> = sqlx::query_scalar(
             "select b.erfassung from buchung b where b.vorgang_id = $1 and b.erfassung is not null
                and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+               and not b.id = any($2)
              order by b.nummer desc limit 1",
         )
         .bind(p.vorgang_id)
+        .bind(verborgen.keys().copied().collect::<Vec<Uuid>>())
         .fetch_optional(ctx.db())
         .await?
         .flatten();
@@ -1414,10 +1419,21 @@ impl Engine {
         }
         let neu = tiefe(quelle.and_then(|q| q.0).as_deref()) + 1;
         let w = ereignisse::werte(&mut tx, typ, &event.payload).await?;
+        // A bank statement's Belegdaten are no values for a Regel that acts without "Sieht Lohn".
+        let auszug = decuma_mandant::richtlinie::nennt_auszug(
+            &event.payload,
+            &decuma_mandant::richtlinie::auszuege(&mut tx).await?,
+        );
         let mut auftraege = vec![];
         for r in rows {
             let r = aus_zeile(r, Sprache::De)?;
             if !r.regel.gilt(typ, &w) {
+                continue;
+            }
+            if auszug
+                && !decuma_mandant::richtlinie::sieht_lohn_fuer(&mut tx, &Actor::Regel { id: r.regel_id }, event.target)
+                    .await?
+            {
                 continue;
             }
             let b = format!("Regel {}: Event {}, Tiefe {neu}", r.regel_id, event.id);

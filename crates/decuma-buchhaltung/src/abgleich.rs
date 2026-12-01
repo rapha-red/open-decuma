@@ -122,12 +122,44 @@ type LinkRow = (
     Vec<Uuid>,
 );
 
+type Verborgen = std::collections::BTreeMap<Uuid, decuma_mandant::richtlinie::Lohnzeile>;
+
+/// Whether a candidate may be shown: none that is a payroll row hidden from the caller.
+fn sichtbar(k: &Kandidat, verborgen: &Verborgen) -> bool {
+    ![k.posten_id, k.buchung_id, k.umsatz_id]
+        .iter()
+        .flatten()
+        .any(|id| verborgen.contains_key(id))
+}
+
+/// Refuses to book a Bankumsatz anew to whoever cannot see that it may be a payroll payment recorded
+/// before (a hidden candidate of its amount): it would be booked twice.
+async fn verborgene_zahlung_pruefen(ctx: &mut Ctx, umsatz: Uuid) -> Result<(), Error> {
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    if verborgen.is_empty() {
+        return Ok(());
+    }
+    let l = lage(ctx).await?;
+    let u = l.umsatz(umsatz)?;
+    if l.kandidaten(u)
+        .iter()
+        .all(|k| k.betrag != u.betrag.abs() || sichtbar(k, &verborgen))
+    {
+        return Ok(());
+    }
+    Err(konflikt(
+        "this Bankumsatz may be booked already (a Buchung your Zugriff does not include)",
+        "Dieser Bankumsatz ist womöglich schon gebucht (in einer Buchung, die dein Zugriff nicht enthält).",
+    )
+    .next("Ask the Inhaber, or a person with the right \"Sees payroll\", to link it.")
+    .next_de("Bitte den Inhaber oder jemanden mit dem Recht „Sieht Lohn“, ihn zuzuordnen."))
+}
+
 pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     let umsaetze = bank::umsaetze(ctx).await?;
-    // Payroll is no candidate for whoever lacks "Sieht Lohn".
-    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-    let mut posten = zahlung::alle(ctx, NaiveDate::MAX, None).await?;
-    posten.retain(|p| !verborgen.contains_key(&p.buchung_id));
+    // Complete, whoever asks: what a Command stores does not depend on "Sieht Lohn". The payroll
+    // candidates are left out where they are shown ([`sichtbar`]).
+    let posten = zahlung::alle(ctx, NaiveDate::MAX, None).await?;
     let rows: Vec<LinkRow> = sqlx::query_as(
         "select o.id, o.umsatz_id, o.buchung_id, b.nummer, o.betrag, o.eigene_buchung, o.angelegt_am, l.geloest_am, l.storno_id,
            exists(select 1 from buchung s where s.storno_von = b.id),
@@ -173,7 +205,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     .await?;
     let frei = frei_rows
         .into_iter()
-        .filter(|r| !verborgen.contains_key(&r.0) && !links.iter().any(|l| l.lebt && l.buchung_id == r.0))
+        .filter(|r| !links.iter().any(|l| l.lebt && l.buchung_id == r.0))
         .map(|r| Frei {
             buchung_id: r.0,
             nummer: r.1,
@@ -898,6 +930,7 @@ pub(crate) async fn fixkosten_verknuepfen(
     if !l.offen(&u) {
         return Err(voll_zugeordnet());
     }
+    verborgene_zahlung_pruefen(ctx, umsatz).await?;
     let (konto, _) = l.konto(u.bankkonto_id);
     mit_fixkosten(ctx, &u, konto, lauf, einmalig).await
 }
@@ -1071,7 +1104,8 @@ impl Command for BankumsatzListe {
                 }
                 Umsatzzeile {
                     zugeordnet: l.zugeordnet(u.umsatz_id),
-                    passt: zustand != "zugeordnet" && l.kandidaten(u).iter().any(|k| k.passt),
+                    passt: zustand != "zugeordnet"
+                        && l.kandidaten(u).iter().any(|k| k.passt && sichtbar(k, &verborgen)),
                     vorgang_id: l
                         .vorgaenge
                         .iter()
@@ -1178,14 +1212,15 @@ impl Command for BankumsatzLesen {
             .fetch_one(ctx.db())
             .await?;
         let zustand = l.zustand(&u);
-        let kandidaten = if zustand == "zugeordnet" {
+        // A line paying payroll, for whoever lacks "Sieht Lohn": amount and day, no person, no
+        // case (its question names the person), no payroll row as a candidate.
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let mut kandidaten = if zustand == "zugeordnet" {
             vec![]
         } else {
             l.kandidaten(&u)
         };
-        // A line paying payroll, for whoever lacks "Sieht Lohn": amount and day, no person, no
-        // case (its question names the person).
-        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        kandidaten.retain(|k| sichtbar(k, &verborgen));
         let lohn = verborgen.contains_key(&u.umsatz_id);
         let vorgang_id = l
             .vorgaenge
@@ -2170,6 +2205,9 @@ impl Command for Zuordnen {
         ))
     }
     async fn handle(p: ZuordnenPayload, ctx: &mut Ctx) -> Result<Zugeordnet, Error> {
+        if p.erfassung.is_some() || p.fixkosten_lauf_id.is_some() {
+            verborgene_zahlung_pruefen(ctx, p.umsatz_id).await?;
+        }
         zuordnen(ctx, p).await
     }
 }
@@ -2241,12 +2279,7 @@ pub async fn bank_match(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<BankMatch, 
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     let kandidaten: Vec<Kandidat> = (if l.offen(u) { l.kandidaten(u) } else { vec![] })
         .into_iter()
-        .filter(|k| {
-            ![k.posten_id, k.buchung_id, k.umsatz_id]
-                .iter()
-                .flatten()
-                .any(|id| verborgen.contains_key(id))
-        })
+        .filter(|k| sichtbar(k, &verborgen))
         .collect();
     let single_match = einziger(&kandidaten).cloned();
     let proposal_matches = single_match.as_ref().is_some_and(|k| {
@@ -2294,10 +2327,8 @@ impl Command for PassendeZuordnen {
             {
                 if let Some(k) = einziger(&l.kandidaten(u))
                     // Payroll only with "Sieht Lohn", as bank_transaction.assign by id.
-                    && ![Some(u.umsatz_id), k.posten_id, k.buchung_id, k.umsatz_id]
-                        .iter()
-                        .flatten()
-                        .any(|id| verborgen.contains_key(id))
+                    && !verborgen.contains_key(&u.umsatz_id)
+                    && sichtbar(k, &verborgen)
                     && !out.iter().any(|x: &UmsatzBuchung| x.umsatz_id == u.umsatz_id)
                 {
                     auftraege.push(auftrag(u.umsatz_id, k));
@@ -2495,6 +2526,7 @@ impl Command for Klaeren {
         if !l.offen(&u) {
             return Err(voll_zugeordnet());
         }
+        verborgene_zahlung_pruefen(ctx, u.umsatz_id).await?;
         let code = match p.antwort {
             Antwort::BelegFolgt => "beleg_folgt",
             Antwort::KeinBeleg => "kein_beleg",

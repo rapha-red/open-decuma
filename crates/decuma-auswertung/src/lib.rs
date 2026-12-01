@@ -546,18 +546,25 @@ pub async fn basis_mit(
 
 /// The note of open Vorgänge of the period, and the day of the last Buchung.
 pub async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
+    // The cases inbox.list shows, with what it shows of them.
+    let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+        .await?
+        .into_keys()
+        .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+        .collect();
     let (anzahl, betrag): (i64, Option<Betrag>) = sqlx::query_as(
         "select count(*), sum((d.felder->'brutto'->>'wert')::numeric)
          from vorgang v
          left join lateral (select d.felder from beleg x join belegdaten d on d.beleg_id = x.id
-                            where x.vorgang_id = v.id order by d.erfasst_am desc limit 1) d on true
-         where v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
+                            where x.vorgang_id = v.id and not x.id = any($4) order by d.erfasst_am desc limit 1) d on true
+         where not v.id = any($4) and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
            and coalesce((d.felder->'belegdatum'->>'wert')::date, (v.erstellt_am at time zone $3)::date)
                between $1 and $2",
     )
     .bind(b.z.von)
     .bind(b.z.bis)
     .bind(ctx.zeitzone().0.name())
+    .bind(&verborgen)
     .fetch_one(ctx.db())
     .await?;
     let mut hinweise = vec![];

@@ -1071,27 +1071,46 @@ pub struct Wirkung {
 }
 
 async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<OffenerVorgang>, Error> {
-    let rows: Vec<(Uuid, String, chrono::DateTime<chrono::Utc>, Option<Value>)> = sqlx::query_as(
+    // A case stays in its period whoever reads; of a payroll Beleg or a bank statement in it nothing
+    // shows without "Sieht Lohn".
+    let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+        .await?
+        .into_keys()
+        .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+        .collect();
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(
+        Uuid,
+        String,
+        chrono::DateTime<chrono::Utc>,
+        Option<Value>,
+        Option<Value>,
+    )> = sqlx::query_as(
         "select v.id, v.zustand, v.erstellt_am,
                 (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
-                  where b.vorgang_id = v.id order by d.erfasst_am desc limit 1)
+                  where b.vorgang_id = v.id order by d.erfasst_am desc limit 1),
+                (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id
+                  where b.vorgang_id = v.id and not b.id = any($1) order by d.erfasst_am desc limit 1)
          from vorgang v where v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
            -- a Bankumsatz without Beleg counts by its Buchungstag (offene_bankumsaetze)
            and not exists (select 1 from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
                             and r.art = 'bankumsatz_ohne_beleg' where bv.vorgang_id = v.id)
          order by v.erstellt_am",
     )
+    .bind(&verborgen)
     .fetch_all(ctx.db())
     .await?;
     let zone = ctx.zeitzone();
     let mut out = Vec::new();
-    for (id, zustand, erstellt, felder) in rows {
-        let f = felder.unwrap_or(Value::Null);
-        let datum: Option<NaiveDate> = f["belegdatum"]["wert"].as_str().and_then(|s| s.parse().ok());
-        let tag = datum.unwrap_or_else(|| zone.tag(erstellt));
+    for (id, zustand, erstellt, alle, felder) in rows {
+        let datum =
+            |f: &Option<Value>| -> Option<NaiveDate> { f.as_ref()?["belegdatum"]["wert"].as_str()?.parse().ok() };
+        let tag = datum(&alle).unwrap_or_else(|| zone.tag(erstellt));
         if tag < z.von || tag > z.bis {
             continue;
         }
+        let datum = datum(&felder);
+        let f = felder.unwrap_or(Value::Null);
         let aussteller = f["aussteller"]["wert"].as_str().map(str::to_string);
         let zeile = match (aussteller, datum) {
             (Some(a), Some(d)) => format!("{a}, {}", d.format("%d.%m.%Y")),
