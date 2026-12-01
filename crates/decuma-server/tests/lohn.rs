@@ -5857,7 +5857,8 @@ async fn pdf(i: &I, t: &str, m: &str, text: &str) -> String {
 /// has that one candidate, a second one (a rate of a recurring expense, an open item), or a question.
 #[tokio::test]
 async fn an_import_stores_the_same_for_a_member_without_the_right() {
-    let mut zustaende = vec![];
+    let mut zustaende: Vec<Vec<String>> = vec![];
+    let mut fehler: Vec<String> = vec![];
     for als_mitglied in [false, true] {
         let (i, t, m, pool) = lohn_seed().await;
         let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
@@ -5920,21 +5921,41 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
             .map(|x| x.as_str().unwrap().into())
             .collect();
         assert_eq!(ids.len(), 4, "{u}");
-        i.ok(wer, &m, "bank_transaction.assign_matching", json!({})).await;
-        let zustand: Vec<String> = sqlx::query_scalar(
-            "select * from (select 'question ' || r.art || ' ' || coalesce(u.verwendungszweck, '-') || ' ' || r.zustand as x from rueckfrage r
+        let zustand = || {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, String>(
+                    "select * from (select 'question ' || r.art || ' ' || coalesce(u.verwendungszweck, '-') || ' ' || r.zustand as x from rueckfrage r
                 left join bankumsatz_vorgang b on b.vorgang_id = r.vorgang_id left join bankumsatz u on u.id = b.umsatz_id
              union all select 'case ' || zustand || ' ' || count(*) from vorgang group by zustand
              union all select 'link ' || u.verwendungszweck || ' ' || b.text || ' ' || o.betrag from zuordnung o
                 join bankumsatz u on u.id = o.umsatz_id join buchung b on b.id = o.buchung_id
              union all select 'buchung ' || text || ' ' || count(*) from buchung group by text
              union all select 'konto 1800 ' || sum(case when seite = 'soll' then betrag else -betrag end) from buchungszeile where konto = '1800') s order by x",
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-        zustaende.push(zustand);
+                )
+                .fetch_all(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        zustaende.push(zustand().await);
         if als_mitglied {
+            // The payment of payroll a member does not see keeps its line from being linked elsewhere.
+            i.ok(&ohne, &m, "bank_transaction.assign_matching", json!({})).await;
+            let danach: Vec<String> = zustand().await;
+            fehler.extend(
+                danach
+                    .iter()
+                    .filter(|z| !zustaende[1].contains(z))
+                    .map(|z| format!("assign_matching: {z}")),
+            );
+        }
+        if als_mitglied {
+            for (wer, a, b) in [("Inhaber", 0, 1), ("member", 1, 0)] {
+                let nur = zustaende[a].iter().filter(|z| !zustaende[b].contains(z));
+                fehler.extend(nur.map(|z| format!("import, only for the {wer}: {z}")));
+            }
+            assert!(fehler.is_empty(), "{} differences\n{}", fehler.len(), fehler.join("\n"));
             // The candidates stay hidden; the line is open and asks nothing.
             for id in &ids[..3] {
                 let (_, v) = i
@@ -5994,7 +6015,6 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
         }
         i.ende().await;
     }
-    assert_eq!(zustaende[0], zustaende[1]);
 }
 
 /// Cases that hold payroll beside something else, for a member without "Sieht Lohn": what is not
