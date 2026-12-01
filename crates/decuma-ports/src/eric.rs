@@ -124,12 +124,6 @@ impl Journal {
 /// How long after it was asked a worker may still begin to send.
 const BEGIN: u64 = 90;
 
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
 /// Transmissions at once.
 const SENDING: usize = 2;
 
@@ -211,7 +205,7 @@ impl Uebermittlungsweg for Way {
                 .0
                 .call(Request::Send {
                     mode,
-                    not_after: unix_now() + BEGIN,
+                    not_after: decuma_eric_worker::unix_now() + BEGIN,
                     datenart: d.datenart.clone(),
                     xml: d.xml.clone(),
                     certificate: z.pkcs12.clone(),

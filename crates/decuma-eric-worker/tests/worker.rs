@@ -142,7 +142,10 @@ fn a_worker_per_connection_behind_its_socket() {
     let s = Stub::new("listen");
     let path = s.dir.join("worker.sock");
     std::fs::write(&path, "stale").unwrap();
-    let mut service = s.command(WORKER, &["--listen", path.to_str().unwrap()]).spawn().unwrap();
+    let mut service = s
+        .command(WORKER, &["--listen", path.to_str().unwrap()])
+        .spawn()
+        .unwrap();
     for _ in 0..2 {
         let from = Instant::now();
         let mut c = loop {

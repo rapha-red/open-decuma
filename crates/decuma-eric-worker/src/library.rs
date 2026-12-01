@@ -363,12 +363,12 @@ impl Library {
         let p = self.properties(handle, pin)?;
         let refused = match p.valid_until {
             None => Some(p),
-            Some(end) if end < now() as i64 => Some(Answer::with(
+            Some(end) if end < unix_now() as i64 => Some(Answer::with(
                 Outcome::Rejected,
                 "expired",
                 "the certificate has expired",
             )),
-            Some(_) if now() > not_after => Some(Answer::with(
+            Some(_) if unix_now() > not_after => Some(Answer::with(
                 Outcome::Rejected,
                 "late",
                 "the worker started too late; nothing was sent",
@@ -427,12 +427,6 @@ fn cstring(b: impl Into<Vec<u8>>) -> Result<CString, String> {
 
 fn setup(text: impl Into<String>) -> Answer {
     Answer::with(Outcome::Setup, "setup", text)
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 /// Checks the request, then runs it; the checks need no library.

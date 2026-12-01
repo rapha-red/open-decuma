@@ -238,6 +238,14 @@ pub fn valid_until(properties: &str) -> Option<i64> {
     (read.len() == ends.len()).then(|| read.into_iter().min()).flatten()
 }
 
+/// Between two processes of one host: the server and its worker, which has no other clock.
+#[allow(clippy::disallowed_methods)]
+pub fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// No other process of this user reads the memory or the environment of this one, and it writes no
 /// core dump. For the server that holds the certificate during a call, and for the worker.
 #[cfg(target_os = "linux")]
