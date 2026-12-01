@@ -3501,14 +3501,22 @@ pub(crate) async fn reopen_own_cases(ctx: &mut Ctx, buchung: Uuid, number: i64) 
     Ok(())
 }
 
-/// The cases of open questions on the difference between a payment and the invoice `buchung` end with its Storno.
-pub(crate) async fn end_over_payment_questions(ctx: &mut Ctx, buchung: Uuid, number: i64) -> Result<(), Error> {
+/// The cases of open questions on the difference between a payment and the invoice `buchung` end with its Storno
+/// (buchung.storno only: a correction moves them to the new Buchung, journal::buchen).
+pub(crate) async fn end_over_payment_questions(ctx: &mut Ctx, buchung: Uuid) -> Result<(), Error> {
     let open: Vec<Uuid> = sqlx::query_scalar(
         "select vorgang_id from rueckfrage where zustand = 'offen' and bezug->>'over_payment_of' = $1",
     )
     .bind(buchung.to_string())
     .fetch_all(ctx.db())
     .await?;
+    if open.is_empty() {
+        return Ok(());
+    }
+    let number: i64 = sqlx::query_scalar("select nummer from buchung where id = $1")
+        .bind(buchung)
+        .fetch_one(ctx.db())
+        .await?;
     for v in open {
         erledigen(ctx, v, "sonstiges", Some(&format!("Storno von Buchung {number}"))).await?;
     }
