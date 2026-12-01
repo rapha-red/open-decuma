@@ -460,11 +460,10 @@ impl Tax {
         .await?;
         let mut out: HashMap<Uuid, Vec<Supply>> = HashMap::new();
         for (id, day, key, ab) in lines {
-            if !self.keys.contains_key(&ab) {
+            if let std::collections::hash_map::Entry::Vacant(e) = self.keys.entry(ab) {
                 let (_, rules) = regeln::schluessel(ctx, ab).await?;
                 let own = rules.into_iter().filter(|r| r.eigene_steuer());
-                self.keys
-                    .insert(ab, own.map(|r| (r.schluessel, r.anzahlung_bei_zahlung)).collect());
+                e.insert(own.map(|r| (r.schluessel, r.anzahlung_bei_zahlung)).collect());
             }
             let on_receipt = self.ist(day);
             if let Some(advance) = self.keys[&ab].get(&key)

@@ -67,10 +67,10 @@ erwartet = { anschaffungskosten = "800.00", behandlung = "Sofortabzug" }
 
 [[fall]]
 id = "ja-anlage-010"
-quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Anschaffungskosten“ (Umkehrschluss)"
-norm = "§ 9b Abs. 1, § 6 Abs. 2 Satz 1 EStG"
+quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Anschaffungskosten“; kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Folgen für die Software“"
+norm = "§ 9b Abs. 1, § 6 Abs. 2 Satz 1 EStG; R 9b Abs. 1 Satz 1, Abs. 2 Satz 1 und 2 EStR"
 gegeben = { rechnung = { brutto = "952.00", steuer = "152.00", netto = "800.00" }, vorsteuerabzug = "keiner", wahl_des_jahres = "Sofortabzug" }
-erwartet = { anschaffungskosten = "952.00", behandlung = "Abschreibung über die Nutzungsdauer", sofortabzug = false }
+erwartet = { anschaffungskosten = "952.00", behandlung = "Sofortabzug", sofortabzug = true, betriebsausgabe = "952.00" }
 
 [[fall]]
 id = "ja-anlage-011"
@@ -407,3 +407,31 @@ quelle_kb = "kb/jahresabschluss/anlagenverzeichnis-und-afa.md, Abschnitt „Grun
 norm = "§ 5b Abs. 1 EStG; § 60 Abs. 2 EStDV"
 erwartet_ablehnung = true
 gegeben = { wirtschaftsgut = { art = "Gebäude", anschaffungskosten = "300000.00", handelsbilanz_nutzungsdauer = "25 Jahre (Angabe der Person)", steuerbilanz = "3 Prozent nach § 7 Abs. 4 Satz 1 Nr. 1 EStG" } }
+
+[[fall]]
+id = "ja-anlage-059"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Folgen für die Software“"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 1, § 9b Abs. 1 EStG; R 9b Abs. 1 Satz 1, Abs. 2 Satz 1 und 2 EStR; § 15 Abs. 1 Satz 1 Nr. 3 UStG"
+gegeben = { vorsteuerabzug = "keiner", rechnungen = [{ nr = 1, netto = "250.00", steuer = "47.50", wahl_des_jahres = "Sofortabzug" }, { nr = 2, netto = "250.01", steuer = "47.50", wahl_des_jahres = "Sofortabzug" }, { nr = 3, netto = "800.01", steuer = "152.00", wahl_des_jahres = "Sofortabzug" }, { nr = 4, netto = "1000.00", steuer = "190.00", wahl_des_jahres = "Sammelposten" }, { nr = 5, aussteller = "Kleinunternehmer", gesamt = "850.00", steuer = "0.00", wahl_des_jahres = "Sofortabzug" }, { nr = 6, art = "innergemeinschaftlicher Erwerb", netto = "800.00", selbst_geschuldete_steuer = "152.00", wahl_des_jahres = "Sofortabzug" }, { nr = 7, netto = "800.00", steuer = "152.00", vorsteuerabzug_anteil = "50", wahl_des_jahres = "Sofortabzug" }] }
+erwartet = { ergebnis = [{ nr = 1, nettowert = "250.00", behandlung = "Aufwand", verzeichnis = false, betrag = "297.50" }, { nr = 2, nettowert = "250.01", behandlung = "Sofortabzug", verzeichnis = true, betrag = "297.51" }, { nr = 3, nettowert = "800.01", behandlung = "Abschreibung über die Nutzungsdauer", anschaffungskosten = "952.01" }, { nr = 4, nettowert = "1000.00", behandlung = "Sammelposten", anschaffungskosten = "1190.00", aufloesung_je_jahr = "238.00" }, { nr = 5, nettowert = "850.00", behandlung = "Abschreibung über die Nutzungsdauer", anschaffungskosten = "850.00" }, { nr = 6, nettowert = "800.00", behandlung = "Sofortabzug", verzeichnis = true, betrag = "952.00" }, { nr = 7, nettowert = "800.00", behandlung = "Sofortabzug", verzeichnis = true, betrag = "876.00" }] }
+
+[[fall]]
+id = "ja-anlage-060"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Frage nach einem Wirtschaftsgut bei laufenden Ausgaben“"
+norm = "§ 6 Abs. 2 Satz 1 EStG; R 5.5 Abs. 1, R 6.1 Abs. 1 und 2, R 9b Abs. 2 EStR; H 6.13 EStH; AfA-Tabelle AV 6.3, 6.13.2.2"
+gegeben = { zeilen = [{ nr = 1, kategorie = "Bürobedarf", netto = "600.00" }, { nr = 2, kategorie = "Bürobedarf", netto = "600.00", kategorie_gewaehlt_von = "Person" }, { nr = 3, kategorie = "Bürobedarf", netto = "250.00" }, { nr = 4, kategorie = "Ausgabe ohne Steuerausweis", netto = "600.00" }, { nr = 5, kategorie = "Telefon und Internet", netto = "900.00" }, { nr = 6, kategorie = "Telefon und Internet", netto = "900.00", fruehere_antwort = "laufende Leistung, derselbe Aussteller, dieselbe Beschreibung" }, { nr = 7, kategorie = "Fachliteratur", netto = "600.00" }, { nr = 8, kategorie = "Berufskleidung", netto = "600.00" }, { nr = 9, kategorie = "Werbung", netto = "2000.00" }, { nr = 10, kategorie = "Waren aus einem anderen EU-Staat", netto = "600.00", als_ware_zum_verkauf_festgehalten = false }, { nr = 11, kategorie = "Versicherung", netto = "600.00" }, { nr = 12, kategorie = "Bürobedarf", netto = "250.00", steuer = "47.50", vorsteuerabzug = "keiner" }, { nr = 13, kategorie = "Software", netto = "600.00", nur_befristetes_recht = false }, { nr = 14, kategorie = "Telefon und Internet", netto = "900.00", fruehere_antwort = "laufende Leistung, derselbe Aussteller, dieselbe Beschreibung", weitere_position = "Mobiltelefon" }, { nr = 15, kategorie = "Fremdleistung", netto = "2000.00", beschreibung = "Herstellung eines Programms" }] }
+erwartet = { ergebnis = [{ nr = 1, frage = true }, { nr = 2, frage = true }, { nr = 3, frage = false }, { nr = 4, frage = true }, { nr = 5, frage = true }, { nr = 6, frage = false }, { nr = 7, frage = true }, { nr = 8, frage = true }, { nr = 9, frage = true }, { nr = 10, frage = true }, { nr = 11, frage = false }, { nr = 12, frage = false }, { nr = 13, frage = true }, { nr = 14, frage = true }, { nr = 15, frage = true }] }
+
+[[fall]]
+id = "ja-anlage-061"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Frage nach einem Wirtschaftsgut bei laufenden Ausgaben“ (Grenze je Wirtschaftsgut, Regel zu Positionen)"
+norm = "§ 6 Abs. 2 Satz 1 und 2, Abs. 2a Satz 1 EStG; R 6.13 Abs. 1 EStR; H 6.13 EStH; BMF-Schreiben vom 30.09.2010 (Beispiel nach Rn. 11)"
+gegeben = { kategorie = "Bürobedarf", zeilen = [{ nr = 1, netto = "600.00", positionen = [{ text = "Stuhl", menge = 10, stueckpreis = "60.00" }] }, { nr = 2, netto = "440.00", positionen = [{ text = "Tischgestell", menge = 1, stueckpreis = "240.00" }, { text = "Tischplatte", menge = 1, stueckpreis = "200.00" }] }, { nr = 3, netto = "600.00", positionen = [{ text = "Regal", menge = 2, stueckpreis = "300.00" }] }, { nr = 4, netto = "600.00", positionen = [{ text = "Papier", menge = 10, stueckpreis = "20.00" }], alle_positionen_gelesen = false }, { nr = 5, netto = "240.00", positionen = [{ text = "Stuhl", menge = 4, stueckpreis = "60.00" }] }, { nr = 6, netto = "245.00", positionen = [{ text = "Schrank", menge = 1, stueckpreis = "245.00" }], versand_andere_zeile = "10.00" }] }
+erwartet = { ergebnis = [{ nr = 1, frage = true, vorschlag = "Verbrauch oder einzelne Gegenstände bis 250 Euro" }, { nr = 2, frage = true, vorschlag = "Verbrauch oder einzelne Gegenstände bis 250 Euro" }, { nr = 3, frage = true, vorschlag = "keiner" }, { nr = 4, frage = true, vorschlag = "keiner" }, { nr = 5, frage = false }, { nr = 6, frage = true, vorschlag = "keiner" }] }
+
+[[fall]]
+id = "ja-anlage-062"
+quelle_kb = "kb/buchfuehrung/hardware-gwg-nutzungsdauer.md, Abschnitt „Offene Punkte“"
+norm = "R 5.5 Abs. 1 Satz 3, R 9b Abs. 2 EStR"
+erwartet_ablehnung = true
+gegeben = { rechnung = { art = "Software, gekauft", netto = "800.00", steuer = "152.00", brutto = "952.00" }, vorsteuerabzug = "keiner" }
