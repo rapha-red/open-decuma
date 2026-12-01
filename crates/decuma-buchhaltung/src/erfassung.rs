@@ -52,8 +52,7 @@ pub struct ZeileErfassung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered_on: Option<NaiveDate>,
     // Internal: kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md
-    /// Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-    /// an object, its assignment.
+    /// Also used privately (an Einzelunternehmer only).
     #[serde(default)]
     pub mitbenutzung: Option<MitbenutzungEingabe>,
     // Internal: kb buchfuehrung/hardware-gwg-nutzungsdauer.md
@@ -71,7 +70,7 @@ pub struct ZeileErfassung {
     #[serde(default)]
     pub foreign_vat: Option<Betrag>,
     // Internal: kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen"
-    /// Fuel or another running cost of a vehicle: whose vehicle it is.
+    /// A running cost of a vehicle (fuel): whose it is.
     #[serde(default)]
     pub vehicle: Option<Vehicle>,
     /// With `vehicle`: the business trip is documented (date, destination, occasion, km).
@@ -343,9 +342,9 @@ pub struct BelegdatenEingabe {
 pub struct ReceivedLatest {
     pub on: NaiveDate,
     pub evidence: ReceiptEvidence,
-    /// Where the evidence is found (the bank line, the e-mail, the stamped page).
+    /// Where the evidence is found.
     pub reference: String,
-    /// Several periods of one year are possible: confirms the period of this day.
+    /// Confirms this day where several periods of one year are possible.
     #[serde(default)]
     pub latest_confirmed: bool,
 }
