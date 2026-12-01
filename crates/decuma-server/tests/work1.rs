@@ -1858,6 +1858,107 @@ async fn a_correction_keeps_the_period_read() {
     i.ende().await;
 }
 
+/// A Mandant with monthly Voranmeldung, and a capture of 100.00 net invoiced and received on 2026-03-30.
+async fn monthly(email: &str) -> (I, String, String) {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh(email).await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    (i, t, m)
+}
+
+fn of_march(beleg: &Value, nr: &str, category: &str, period: Value, row: Value) -> Value {
+    let mut d = json!({ "issuer": "Papier Muster KG", "belegart": "rechnung", "belegdatum": "2026-03-30", "rechnungsnummer": nr,
+        "rechnung_erhalten_am": "2026-03-30", "rows": [{ "category": category, "netto": "100.00", "steuersatz": "19" }] });
+    d.as_object_mut().unwrap().extend(period.as_object().unwrap().clone());
+    d["rows"][0]
+        .as_object_mut()
+        .unwrap()
+        .extend(row.as_object().unwrap().clone());
+    json!({ "beleg_id": beleg["beleg_id"], "belegdaten": d })
+}
+
+fn read_in_march(nr: &str, what: &str) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-30"), "leistungsdatum": f("2026-03-30"),
+        "rechnungsnummer": f(nr), "brutto": f("119.00"), "leistung": f(what),
+        "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] })
+}
+
+/// A period a caller corrects onto a Beleg that is unread, or was read without one, is not judged as billed by time
+/// (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag der Leistung", 1c; catalog re-lesen-024, number 6): the
+/// capture asks, with the period in its payload and without.
+#[tokio::test]
+async fn a_corrected_period_asks_goods_or_service() {
+    let (i, t, m) = monthly("zeitraum-korrigiert@example.com").await;
+    let period = json!({ "supply_from": "2026-03-15", "supply_to": "2026-04-14" });
+    let unread = i.beleg(&t, &m, "UG-1", "119.00").await;
+    let without = i.beleg_gelesen(&t, &m, "UG-2", read_in_march("UG-2", "Papier")).await;
+    for (nr, b) in [("UG-1", &unread), ("UG-2", &without)] {
+        let p = of_march(b, nr, "buerobedarf", period.clone(), json!({}));
+        i.ok(&t, &m, "beleg_data.correct", p).await;
+        for stated in [json!({}), period.clone()] {
+            let mut p = of_march(b, nr, "buerobedarf", stated, json!({}));
+            p["paid"] = json!("noch_offen");
+            let (s, r) = i.cmd(&t, &m, "buchung.record", p).await;
+            assert!(
+                s == 422 && r.to_string().contains("Ware oder Dienstleistung?"),
+                "{nr}: {s} {r}"
+            );
+        }
+    }
+    i.ende().await;
+}
+
+/// A record kept before the question existed holds the period and the printed quantity alone: what is not billed by
+/// time is asked (same section; catalog re-lesen-024, numbers 6 and 9).
+#[tokio::test]
+async fn a_period_recorded_before_the_question_asks_goods_or_service() {
+    let (i, t, m) = monthly("zeitraum-frueher@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let mut db = i.admin().await;
+    for (nr, what, status) in [
+        ("UG-4", "Online-Zugang, 1 Monat", 200),
+        ("UG-3", "Papier, 3 Stück", 422),
+    ] {
+        let b = i.beleg_gelesen(&t, &m, nr, read_in_march(nr, what)).await;
+        sqlx::query("update belegdaten set felder = felder || $2 where beleg_id = $1::uuid")
+            .bind(b["beleg_id"].as_str().unwrap())
+            .bind(json!({ "supply_from": f("2026-03-15"), "supply_to": f("2026-04-14"), "leistungsdatum": f("2026-04-14") }))
+            .execute(&mut db)
+            .await
+            .unwrap();
+        let mut p = of_march(&b, nr, "fachliteratur", json!({}), json!({}));
+        p["paid"] = json!("noch_offen");
+        let (s, r) = i.cmd(&t, &m, "buchung.record", p).await;
+        assert_eq!(s, status, "{nr}: {r}");
+        assert_eq!(
+            r.to_string().contains("Ware oder Dienstleistung?"),
+            status == 422,
+            "{nr}: {r}"
+        );
+    }
+    i.ende().await;
+}
+
+/// A day of the delivery outside the period of the Beleg is refused on a line without Vorsteuer from an invoice too.
+#[tokio::test]
+async fn a_delivery_outside_the_period_is_refused_on_every_line() {
+    let (i, t, m) = monthly("lieferung-ausserhalb@example.com").await;
+    let b = i.beleg(&t, &m, "UG-5", "100.00").await;
+    let period = json!({ "supply_from": "2026-03-15", "supply_to": "2026-04-14" });
+    let mut p = of_march(
+        &b,
+        "UG-5",
+        "wareneinkauf_eu",
+        period,
+        json!({ "delivered_on": "2026-05-02" }),
+    );
+    p["paid"] = json!("noch_offen");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", p).await;
+    assert!(s == 422 && r.to_string().contains("liegt nicht im Zeitraum"), "{s} {r}");
+    i.ende().await;
+}
+
 /// re-lesen-015 nr 1, re-lesen-016: a hybrid E-Rechnung over 1.190,00 (190,00 tax in its structured
 /// part) whose picture shows 1.309,00: a program's correction to the picture is saved, the hold
 /// stays; a capture with the 209,00 of the picture is refused, also by a person; after the person's

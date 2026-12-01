@@ -2764,6 +2764,23 @@ fn its_invoice(beleg: &Value, nr: &str, issuer: &str, extra: Value) -> Value {
     p
 }
 
+/// The open question on the 62.00 paid more than the invoice `nr` asks.
+async fn over_payment_asked(i: &I, t: &str, m: &str, nr: &str) -> Option<Value> {
+    let inbox = i.q(t, m, "inbox.list", json!({})).await;
+    for c in inbox["rows"].as_array().unwrap() {
+        let v = i.q(t, m, "case.get", json!({ "case_id": c["case_id"] })).await;
+        for q in v["questions"].as_array().unwrap() {
+            if q["question"]
+                .as_str()
+                .is_some_and(|q| q.contains("62,00") && q.contains(nr))
+            {
+                return Some(q["question_id"].clone());
+            }
+        }
+    }
+    None
+}
+
 /// Paid more than the invoice asks (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Ausgabe bezahlt, Rechnung
 /// folgt", 3): asked in a case of its own, the booked case stays booked before and after the answer.
 #[tokio::test(flavor = "multi_thread")]
@@ -2778,20 +2795,7 @@ async fn the_question_of_an_over_payment_leaves_the_case_booked() {
     i.ok(&t, &m, "buchung.record", record.clone()).await;
     let state = async || i.q(&t, &m, "case.get", json!({ "case_id": case })).await["state"].clone();
     assert_eq!(state().await, "gebucht");
-    let inbox = i.q(&t, &m, "inbox.list", json!({})).await;
-    let mut asked = None;
-    for c in inbox["rows"].as_array().unwrap() {
-        let v = i.q(&t, &m, "case.get", json!({ "case_id": c["case_id"] })).await;
-        for q in v["questions"].as_array().unwrap() {
-            if q["question"]
-                .as_str()
-                .is_some_and(|q| q.contains("62,00") && q.contains("UE-1"))
-            {
-                asked = Some(q["question_id"].clone());
-            }
-        }
-    }
-    let asked = asked.unwrap_or_else(|| panic!("{inbox}"));
+    let asked = over_payment_asked(&i, &t, &m, "UE-1").await.expect("asked");
     i.ok(
         &t,
         &m,
@@ -2802,6 +2806,18 @@ async fn the_question_of_an_over_payment_leaves_the_case_booked() {
     assert_eq!(state().await, "gebucht");
     let (s, r) = i.cmd(&t, &m, "buchung.record", record).await;
     assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    // The invoice reversed: there is no difference to ask about.
+    let (t, m) = i
+        .mandant("ueberzahlt-storno@example.org", "juristische_person", "soll", false)
+        .await;
+    let case = expense_to_follow(&i, &t, &m, "-300.00", "Planung Muster").await;
+    let bel = i.beleg(&t, &m, "UE-2").await;
+    let record = its_invoice(&bel, "UE-2", "Planung Muster", json!({ "case_id": case }));
+    let e = i.ok(&t, &m, "buchung.record", record).await;
+    assert!(over_payment_asked(&i, &t, &m, "UE-2").await.is_some());
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": e["buchung_id"] }))
+        .await;
+    assert_eq!(over_payment_asked(&i, &t, &m, "UE-2").await, None);
     i.ende().await;
 }
 
