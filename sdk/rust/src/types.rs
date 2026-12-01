@@ -1619,13 +1619,18 @@ pub struct Assigned {
 pub struct Attempt {
     pub attempt_id: uuid::Uuid,
     pub dataset_sha256: String,
+    /// Accepted, but another transmission is recorded for its version: filed twice.
+    pub extra: bool,
     /// test or live.
     pub mode: String,
     /// accepted, rejected, unknown, arrived or not_arrived.
     pub outcome: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The Freigabe it carried out.
+    pub release_id: uuid::Uuid,
     pub started_at: chrono::DateTime<chrono::Utc>,
+    /// Of an unknown one: what the official library named before it failed; compare it in Mein ELSTER.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transferticket: Option<String>,
 }
@@ -3760,6 +3765,8 @@ pub struct CertificateInfo {
     pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
     pub stored_at: chrono::DateTime<chrono::Utc>,
     pub uses: i64,
+    /// The end of its validity; after it nothing is transmitted with it.
+    pub valid_until: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4342,7 +4349,7 @@ pub struct Durchsucht {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Duty {
-    /// privacy_notice, privacy_notice_acknowledged, minimum_release or log_information.
+    /// privacy_notice, privacy_notice_acknowledged, certificate_valid, minimum_release or log_information.
     pub code: String,
     pub met: bool,
     pub text: String,
@@ -10617,7 +10624,13 @@ pub struct MeldungVersion {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MeldungWeg {
+    /// Of a way that sends itself: test (nothing is filed) or live.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
     pub name: String,
+    /// Why this way is not possible now (no certificate, an expired one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
     pub weg: String,
 }
 
@@ -14727,7 +14740,9 @@ pub struct UebermittelnPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Uebermittelt {
-    pub eingabeblatt: EingabeblattAusgabe,
+    /// None when only an earlier transmission was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingabeblatt: Option<EingabeblattAusgabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
@@ -16558,7 +16573,9 @@ pub struct ZmAbweichung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZmBegonnen {
-    pub eingabeblatt: ZmEingabeblatt,
+    /// None when only an earlier transmission was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eingabeblatt: Option<ZmEingabeblatt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted.
@@ -16871,6 +16888,8 @@ pub struct ZusammenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Zusammenfassende {
     pub abgleich: Vec<ZmAbgleich>,
+    /// The input sheet was opened for a transmission by hand and nothing is recorded yet.
+    pub begun_by_hand: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub berichtigung_bis: Option<chrono::NaiveDate>,
     pub bis: chrono::NaiveDate,
@@ -16905,6 +16924,7 @@ pub struct Zusammenfassende {
     /// 1, then one more per Berichtigung.
     pub version: i32,
     pub von: chrono::NaiveDate,
+    pub wege: Vec<MeldungWeg>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

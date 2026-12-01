@@ -10976,13 +10976,21 @@ export interface components {
             /** Format: uuid */
             attempt_id: string;
             dataset_sha256: string;
+            /** @description Accepted, but another transmission is recorded for its version: filed twice. */
+            extra: boolean;
             /** @description test or live. */
             mode: string;
             /** @description accepted, rejected, unknown, arrived or not_arrived. */
             outcome: string;
             reason?: string | null;
+            /**
+             * Format: uuid
+             * @description The Freigabe it carried out.
+             */
+            release_id: string;
             /** Format: date-time */
             started_at: string;
+            /** @description Of an unknown one: what the official library named before it failed; compare it in Mein ELSTER. */
             transferticket?: string | null;
         };
         AttemptList: {
@@ -13041,6 +13049,11 @@ export interface components {
             stored_at: string;
             /** Format: int64 */
             uses: number;
+            /**
+             * Format: date-time
+             * @description The end of its validity; after it nothing is transmitted with it.
+             */
+            valid_until: string;
         };
         CertificateRemovePayload: {
             /** @description Your own password, confirmed again. */
@@ -13583,7 +13596,7 @@ export interface components {
             kind: string;
         };
         Duty: {
-            /** @description privacy_notice, privacy_notice_acknowledged, minimum_release or log_information. */
+            /** @description privacy_notice, privacy_notice_acknowledged, certificate_valid, minimum_release or log_information. */
             code: string;
             met: boolean;
             text: string;
@@ -19811,7 +19824,11 @@ export interface components {
             };
         };
         MeldungWeg: {
+            /** @description Of a way that sends itself: test (nothing is filed) or live. */
+            mode?: string | null;
             name: string;
+            /** @description Why this way is not possible now (no certificate, an expired one). */
+            refusal?: string | null;
             weg: string;
         };
         MeldungZeile: {
@@ -23733,7 +23750,8 @@ export interface components {
             weg: string;
         };
         Uebermittelt: {
-            eingabeblatt: components["schemas"]["EingabeblattAusgabe"];
+            /** @description None when only an earlier transmission was recorded. */
+            eingabeblatt?: components["schemas"]["EingabeblattAusgabe"] | null;
             reason?: string | null;
             /**
              * @description begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
@@ -25614,7 +25632,8 @@ export interface components {
             ust_idnr: string;
         };
         ZmBegonnen: {
-            eingabeblatt: components["schemas"]["ZmEingabeblatt"];
+            /** @description None when only an earlier transmission was recorded. */
+            eingabeblatt?: components["schemas"]["ZmEingabeblatt"] | null;
             reason?: string | null;
             /** @description begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted. */
             state: string;
@@ -25926,6 +25945,8 @@ export interface components {
         };
         Zusammenfassende: {
             abgleich: components["schemas"]["ZmAbgleich"][];
+            /** @description The input sheet was opened for a transmission by hand and nothing is recorded yet. */
+            begun_by_hand: boolean;
             /** Format: date */
             berichtigung_bis?: string | null;
             /** Format: date */
@@ -25964,6 +25985,7 @@ export interface components {
             version: number;
             /** Format: date */
             von: string;
+            wege: components["schemas"]["MeldungWeg"][];
         };
         Zusammengefuehrt: {
             /** Format: uuid */

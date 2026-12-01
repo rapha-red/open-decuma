@@ -950,9 +950,11 @@ class Assigned(TypedDict):
 class Attempt(TypedDict):
     attempt_id: str
     dataset_sha256: str
+    extra: bool
     mode: str
     outcome: str
     reason: NotRequired[str | None]
+    release_id: str
     started_at: str
     transferticket: NotRequired[str | None]
 
@@ -2126,6 +2128,7 @@ class CertificateInfo(TypedDict):
     last_used_at: NotRequired[str | None]
     stored_at: str
     uses: int
+    valid_until: str
 
 
 class CertificateRemovePayload(TypedDict):
@@ -6132,7 +6135,9 @@ class MeldungVersion(TypedDict):
 
 
 class MeldungWeg(TypedDict):
+    mode: NotRequired[str | None]
     name: str
+    refusal: NotRequired[str | None]
     weg: str
 
 
@@ -8466,7 +8471,7 @@ class UebermittelnPayload(TypedDict):
 
 
 class Uebermittelt(TypedDict):
-    eingabeblatt: EingabeblattAusgabe
+    eingabeblatt: NotRequired[EingabeblattAusgabe | None]
     reason: NotRequired[str | None]
     state: str
     transferticket: NotRequired[str | None]
@@ -9556,7 +9561,7 @@ class ZmAbweichung(TypedDict):
 
 
 class ZmBegonnen(TypedDict):
-    eingabeblatt: ZmEingabeblatt
+    eingabeblatt: NotRequired[ZmEingabeblatt | None]
     reason: NotRequired[str | None]
     state: str
     transferticket: NotRequired[str | None]
@@ -9773,6 +9778,7 @@ class ZusammenPayload(TypedDict):
 
 class Zusammenfassende(TypedDict):
     abgleich: list[ZmAbgleich]
+    begun_by_hand: bool
     berichtigung_bis: NotRequired[str | None]
     bis: str
     erkannt_am: NotRequired[str | None]
@@ -9793,6 +9799,7 @@ class Zusammenfassende(TypedDict):
     transmitted: list[ZmVersion]
     version: int
     von: str
+    wege: list[MeldungWeg]
 
 
 class Zusammengefuehrt(TypedDict):
