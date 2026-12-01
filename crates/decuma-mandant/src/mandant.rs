@@ -2327,13 +2327,14 @@ pub async fn attempt_ended(ctx: &mut Ctx, attempt: Uuid) -> Result<bool, Error> 
 /// A transmission may run on after its Command (the caller hung up): its answer is recorded, and in the
 /// export, before its Mandant can be deleted. None begins meanwhile: the caller holds the turn of the Mandant.
 pub(crate) async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
-    let open: Vec<Uuid> = sqlx::query_scalar(
-        "select a.id from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id where r.attempt_id is null",
+    let open: Vec<(Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "select a.id, a.started_at from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id where r.attempt_id is null",
     )
     .fetch_all(ctx.db())
     .await?;
-    for id in open {
-        if !attempt_ended(ctx, id).await? {
+    for (id, started_at) in open {
+        // A lost connection frees the lock; none takes longer than ten minutes.
+        if !attempt_ended(ctx, id).await? || ctx.now - started_at < chrono::Duration::minutes(10) {
             return Err(Error::new(
                 Code::Busy,
                 "a transmission to ELSTER of this Mandant is still running; nothing was deleted",

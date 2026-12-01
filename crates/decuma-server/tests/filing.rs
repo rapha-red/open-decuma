@@ -3054,7 +3054,21 @@ async fn a_mandant_is_not_deleted_during_a_transmission() {
         .await;
     assert_eq!(a["attempts"][0]["outcome"], "accepted", "{a}");
     assert!(a["attempts"][0]["transferticket"].is_string(), "{a}");
-    i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    // Its connection is lost and its answer still to come.
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for (started, status) in [("2026-04-02T08:55:00Z", 503), ("2026-04-02T08:45:00Z", 200)] {
+        sqlx::raw_sql("set session_replication_role = replica; delete from eric_attempt_result; delete from eric_attempt where attempt_no = 9; set session_replication_role = origin")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        attempt_row(&i, &m, started, 9, None).await;
+        sqlx::raw_sql("set session_replication_role = replica; delete from eric_attempt where attempt_no < 9; set session_replication_role = origin")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        let (s, r) = i.cmd(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+        assert_eq!(s, status, "{started}: {r}");
+    }
     assert!(!dir.exists(), "left behind");
     i.ende().await;
 }
