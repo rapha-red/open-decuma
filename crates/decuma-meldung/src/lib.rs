@@ -625,14 +625,17 @@ pub(crate) async fn berechnen(
     // was recorded after it): its tax counts on the payment (§ 13 Abs. 1 Nr. 1 Buchst. b UStG, Abschnitt 13.6 Abs. 3
     // UStAE), but no line of it says so. Held until it is booked again (D-262).
     // ponytail: a gate, not a re-posting; the change could re-post such payments itself.
+    // Per Posten and own tax line: a payment Buchung covers a line only with a line of the same key that keeps the
+    // line's day (posted at payment, or an advance and its counter line).
     let gebucht_unter_soll: Vec<(NaiveDate, NaiveDate)> = sqlx::query_as(
-        "select z.datum, s.leistung from zahlung z
-           join lateral (select min(l.meldedatum) as leistung from buchungszeile l
-             where l.buchung_id = z.posten_id and l.rolle = 'steuer' and not l.bei_zahlung and l.meldedatum is not null) s on true
+        "select z.datum, l.meldedatum from zahlung z
+           join buchungszeile l on l.buchung_id = z.posten_id and l.rolle = 'steuer' and not l.bei_zahlung
+             and l.meldedatum is not null and l.steuerschluessel is not null
          where z.datum between $1 and $2 and z.betrag > 0 and z.art = 'forderung' and z.weg not in ('verrechnung', 'erlass')
-           and s.leistung is not null
            and not exists (select 1 from buchung r where r.storno_von = z.buchung_id)
-           and not exists (select 1 from buchungszeile x where x.buchung_id = z.buchung_id and x.steuerschluessel is not null)",
+           and not exists (select 1 from buchungszeile x where x.buchung_id = z.buchung_id
+             and x.steuerschluessel = l.steuerschluessel and (x.buchung_id, x.pos) <> (l.buchung_id, l.pos)
+             and (x.leistung_meldedatum = l.meldedatum or (x.leistung_meldedatum is null and x.meldedatum = l.meldedatum)))",
     )
     .bind(z.von)
     .bind(z.bis)

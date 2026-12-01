@@ -250,8 +250,9 @@ pub enum LandPurchase {
     IncidentalCost,
 }
 
-/// The kinds of assets that are land.
-const LAND: [&str; 2] = ["grund_und_boden", "grundstueck_unbebaut"];
+/// The kinds of assets bought under the GrEStG. Buildings too: protective until it is settled that a building is part
+/// of the Grundstück here (question open; D-262).
+const LAND: [&str; 4] = ["grund_und_boden", "grundstueck_unbebaut", "geschaeftsbau", "wohnbau"];
 
 /// The key of a purchase of land: by the person's answer only, never Kennzahl 84 and 85. None: the line's own key.
 pub fn land_key(n: usize, kind: Option<&str>, answer: Option<LandPurchase>) -> Result<Option<&'static str>, Error> {
