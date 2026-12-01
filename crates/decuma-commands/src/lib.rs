@@ -1783,7 +1783,16 @@ impl Executor {
             chain::lock(&mut tx, call.target).await?;
         }
         let payload = redact(&call.payload, entry.secret);
-        let geprueft = pruefen(self.policy.as_ref(), &self.pool, &self.services, &mut tx, access, call, entry).await?;
+        let geprueft = pruefen(
+            self.policy.as_ref(),
+            &self.pool,
+            &self.services,
+            &mut tx,
+            access,
+            call,
+            entry,
+        )
+        .await?;
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         ctx.books_belege = entry.books_belege;
         if let Geprueft::Wiederholung(first) = geprueft {
@@ -1950,7 +1959,16 @@ impl Executor {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
             chain::lock(&mut tx, call.target).await?;
-            let geprueft = pruefen(self.policy.as_ref(), &self.pool, &self.services, &mut tx, access, &call, entry).await?;
+            let geprueft = pruefen(
+                self.policy.as_ref(),
+                &self.pool,
+                &self.services,
+                &mut tx,
+                access,
+                &call,
+                entry,
+            )
+            .await?;
             let mut ctx = self.ctx(tx, &call, now, services, true);
             ctx.books_belege = entry.books_belege;
             if let Geprueft::Wiederholung(first) = geprueft {
