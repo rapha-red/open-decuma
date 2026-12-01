@@ -315,10 +315,10 @@ pub struct BelegdatenEingabe {
     /// Internal: the end of a period whose beginning the Beleg does not state.
     #[serde(skip)]
     pub(crate) read_period_end: Option<NaiveDate>,
-    /// Internal: the period read from an E-Rechnung that may bill goods (Felder::goods_or_service_open); the app
-    /// sends its last day as the Leistungsdatum.
+    /// Internal: the periods read from an E-Rechnung that may bill goods (Felder::goods_or_service_open); the app
+    /// sends the last day as the Leistungsdatum.
     #[serde(skip)]
-    pub(crate) open_period: Option<(NaiveDate, NaiveDate)>,
+    pub(crate) open_periods: Vec<(NaiveDate, NaiveDate)>,
 }
 
 /// The latest provable day an invoice was in possession, with its evidence.
@@ -525,12 +525,11 @@ impl BelegdatenEingabe {
         let day = |x: &NaiveDate| x.to_string();
         // A period in the payload is the day. Half a period of the structured part (no day was read with
         // it) is none: its end is the proposal of the question (kb Nummer 1c).
-        self.open_period = read
-            .supply_from
-            .as_ref()
-            .zip(read.supply_to.as_ref())
+        self.open_periods = std::iter::once((&read.supply_from, &read.supply_to))
+            .chain(read.zeilen.iter().map(|z| (&z.supply_from, &z.supply_to)))
             .filter(|_| read.goods_or_service_open)
-            .map(|(a, b)| (a.wert, b.wert));
+            .filter_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
+            .collect();
         let half = read.leistungsdatum.is_none() && read.supply_from.is_none();
         self.read_period_end = read.supply_to.as_ref().filter(|_| half).map(|x| x.wert);
         if self.supply_to.is_none() && self.leistungsdatum.is_none() && !half {
@@ -1500,8 +1499,10 @@ pub(crate) async fn erfassen(
             && z.kategorie
                 .as_deref()
                 .is_none_or(|k| !crate::supply_date::service_category(k))
-            && let (Some((from, to)), Some(r)) = (d.open_period, tage.rechnung)
-            && leistung == Some(to)
+            && let (Some((from, to)), Some(r)) = (
+                d.open_periods.iter().find(|p| Some(p.1) == leistung).copied(),
+                tage.rechnung,
+            )
         {
             let vaz = crate::rechnungsbesitz::vaz(ctx, r).await?;
             let possession = tage.erhalten.unwrap_or(r);

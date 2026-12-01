@@ -1980,7 +1980,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 positions: None,
                 supply_sections: f.supply_sections.clone(),
                 read_period_end: None,
-                open_period: None,
+                open_periods: vec![],
             },
             erstattung: false,
             refunded_on: None,
