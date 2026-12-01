@@ -928,9 +928,9 @@ struct Visits {
     places: Arc<tokio::sync::Semaphore>,
 }
 
-/// Visits at once.
+/// Visits at once: each may use connections of the pool, which the API shares.
 // ponytail: so many Mandanten that stay busy hold up the others for ten minutes at most.
-const VISITS: usize = 8;
+const VISITS: usize = 3;
 
 impl Visits {
     fn new() -> Self {

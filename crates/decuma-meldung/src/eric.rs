@@ -909,7 +909,9 @@ async fn not_restored(
     recording: Option<&str>,
 ) -> Result<Option<i32>, Error> {
     let all = missing(ctx).await?;
-    if all.damaged.iter().any(|d| d.concerns(art, von, bis)) {
+    // Recording a filing sends nothing and comes before the damaged file is moved away.
+    let records = recording.is_some_and(|t| !t.is_empty());
+    if !records && all.damaged.iter().any(|d| d.concerns(art, von, bis)) {
         return Err(journal_unreadable());
     }
     let Some(e) = all.entries.into_iter().find(|e| e.concerns(art, meldung, von, bis)) else {

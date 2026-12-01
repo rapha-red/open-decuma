@@ -771,6 +771,19 @@ async fn a_busy_mandant_loses_no_event() {
         .await
         .unwrap();
     assert_eq!(active, [false, false], "a webhook was not paused");
+    // Its pause was lost (a dead letter): the next failing call is enough.
+    sqlx::query("update webhook set aktiv = true, fehlschlaege_in_folge = 3")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    i.beleg(&t, &m, "E-3", "122.00").await;
+    i.zustellen().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from webhook where aktiv")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    println!("R4-4 still active: {n}");
+    assert_eq!(n, 0, "the pause waits for a final failure");
     // The answer says so: nothing was done, try again (a sender of a webhook or a program does).
     let p = decuma_api::problem(&e, Default::default(), false);
     assert_eq!((e.code.as_str(), p.status().as_u16()), ("busy", 503), "{e}");

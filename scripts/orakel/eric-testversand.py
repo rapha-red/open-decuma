@@ -215,7 +215,13 @@ def durch_worker(worker, daten, pfx, pin, name, wirklich, tmp):
         if not wirklich:
             print(f"DRY RUN: {satz['datenart']}, Testmerker {TESTMERKER}, {name}, worker with ERiC {version}: ready; nothing sent, no network")
             return 0
-        a = d.frage({"op": "send", "mode": "test", "not_after": int(time.time()) + 90, **satz, **geheim})
+        try:
+            a = d.frage({"op": "send", "mode": "test", "not_after": int(time.time()) + 90, **satz, **geheim})
+        except (OSError, RuntimeError, ValueError):
+            a = {"outcome": "unknown"}
+        if a["outcome"] == "unknown":
+            print(f"UNKNOWN: it may have arrived ({befund(a)}): do not repeat it; look into the ELSTER test environment first")
+            return 1
         feld = lambda n: ", ".join(re.findall(rf"<(?:\w+:)?{n}>([^<]*)<", a.get("server_answer") or "")) or "-"
         print(f"SENT through the worker: {a['outcome']}, TransferTicket {a.get('transferticket') or '-'}, server code {feld('Code')}, {feld('Text')}; {befund(a)}; {len(a.get('protocol_pdfs', []))} protocol PDF (not kept)")
         return 0 if a["outcome"] == "accepted" else 1
@@ -232,6 +238,7 @@ while True:
     while x := c.recv(65536): t += x
     r = json.loads(t)["request"]
     with open({log!r}, "a") as f: f.write(json.dumps([r["op"], r.get("mode"), r.get("xml", "")]) + "\n")
+    if r["op"] == "send" and "<Kz66>51.00" in r["xml"]: c.close(); continue
     c.sendall(json.dumps({{"outcome": {{"version": "version", "send": "accepted"}}.get(r["op"], "valid"), "version": "45", "transferticket": "x"}}).encode()); c.close()
 """
 
@@ -288,6 +295,10 @@ def selbsttest_worker(gut, faelle, tmp):
         gut_so = rc == 0 and not gesendet
         ok &= gut_so
         print(f"{'ok' if gut_so else 'FAILED'} worker, without --send nothing is sent: {text}")
+        rc, gesendet, text = lauf(gut.replace(b"<Kz66>50.00", b"<Kz66>51.00"))
+        gut_so = rc == 1 and len(gesendet) == 1 and text.startswith("UNKNOWN") and "do not repeat" in text
+        ok &= gut_so
+        print(f"{'ok' if gut_so else 'FAILED'} worker, no answer is unknown: {text}")
         rc, gesendet, text = lauf(gut)
         gut_so = rc == 0 and [g[1] for g in gesendet] == ["test"] and "<Testmerker>700000004<" in gesendet[0][2] and "98765" not in gesendet[0][2]
         ok &= gut_so

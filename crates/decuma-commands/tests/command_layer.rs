@@ -1200,6 +1200,17 @@ async fn a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
     println!("R3-a one pass: {took:?}, of B {}", count.lock().unwrap());
     assert_eq!(*count.lock().unwrap(), 3);
     assert!(took < std::time::Duration::from_millis(3500), "{took:?}");
+    // It stays busy: after some passes whoever writes for it waits longer.
+    let mut d = d;
+    d.patience = std::time::Duration::from_millis(300);
+    for n in 2..=6 {
+        let t = h.clock.now() + chrono::Duration::seconds(31);
+        h.clock.set(t);
+        let from = std::time::Instant::now();
+        d.run_once().await.unwrap();
+        println!("R4-3 pass {n}: {:?}", from.elapsed());
+        assert_eq!(from.elapsed().as_millis() >= 1400, n > 4, "pass {n}");
+    }
     other.close().await.unwrap();
     h.db.drop().await.unwrap();
 }

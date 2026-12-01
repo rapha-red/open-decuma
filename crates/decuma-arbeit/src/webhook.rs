@@ -705,8 +705,16 @@ impl Zusteller {
         }
     }
 
+    /// Where it is due, after any call: the Mandant may have been busy when it was. One wait per Event.
+    async fn pause(&self, event: &Event, id: Uuid, busy: Option<Error>) -> Option<Error> {
+        match busy {
+            None => self.pause_due(event, id).await.err(),
+            busy => busy,
+        }
+    }
+
     /// After PAUSE_NACH failures in a row.
-    async fn pause(&self, event: &Event, id: Uuid) -> Result<(), Error> {
+    async fn pause_due(&self, event: &Event, id: Uuid) -> Result<(), Error> {
         let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
         let due: bool = sqlx::query_scalar("select aktiv and fehlschlaege_in_folge >= $2 from webhook where id = $1")
             .bind(id)
@@ -830,10 +838,7 @@ impl Zusteller {
             .await?;
             tx.commit().await?;
             if status != "offen" {
-                // Failed for good in an earlier delivery, and the Mandant was busy when it was to be paused.
-                if status == "fehlgeschlagen" {
-                    belegt = self.pause(event, id).await.err().or(belegt);
-                }
+                belegt = self.pause(event, id, belegt).await;
                 continue;
             }
             let (code, ms, res) = self.post(&url, &g, event, &daten).await;
@@ -867,9 +872,7 @@ impl Zusteller {
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            if status == "fehlgeschlagen" {
-                belegt = self.pause(event, id).await.err().or(belegt);
-            }
+            belegt = self.pause(event, id, belegt).await;
             if status == "offen" {
                 nochmal = res.err();
             }

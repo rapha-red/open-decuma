@@ -3129,6 +3129,16 @@ async fn a_damaged_journal_stops_only_its_own_meldung() {
         s == 409 && r["detail"].as_str().unwrap().contains("nicht lesbar"),
         "{r}"
     );
+    // Where the database knows nothing: a person records what Mein ELSTER shows while the damaged entry
+    // still blocks every way; only then it is moved away.
+    let feb = own("2026-02-01.2026-02-28");
+    std::fs::write(&feb, "{").unwrap();
+    let hand_feb = json!({ "meldung": "ustva-2026-02", "weg": "von_hand" });
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand_feb).await.0, 409);
+    let external = json!({ "meldung": "ustva-2026-02", "transmitted_on": "2026-03-10", "transferticket": "et-feb", "werte": { "81": "0", "83": "0.00" } });
+    let (s, r) = i.cmd(&t, &m, "filing.record_external", external).await;
+    println!("R4-6 recorded while damaged: {s} {}", r["detail"]);
+    assert_eq!(s, 200, "{r}");
     // The whole directory.
     std::fs::rename(&dir, dir.with_extension("away")).unwrap();
     std::fs::write(&dir, "no directory").unwrap();

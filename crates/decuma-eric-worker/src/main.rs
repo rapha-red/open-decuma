@@ -4,6 +4,8 @@
 mod landlock;
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
 mod library;
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+mod seccomp;
 
 /// Set by [`listen`] for its workers: Landlock is required there.
 #[cfg(all(target_os = "linux", target_pointer_width = "64"))]

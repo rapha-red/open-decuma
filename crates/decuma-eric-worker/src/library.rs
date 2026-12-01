@@ -136,7 +136,9 @@ impl LogDirectory {
         // SAFETY: no other thread yet.
         let tmp = std::env::temp_dir();
         unsafe { std::env::set_var("TMPDIR", &self.path) };
-        crate::landlock::restrict(&home, &self.path, &tmp) || (!required && crate::landlock::version() == 0)
+        let confined =
+            crate::landlock::restrict(&home, &self.path, &tmp) || (!required && crate::landlock::version() == 0);
+        confined && (crate::seccomp::restrict() || !required)
     }
 }
 

@@ -683,6 +683,9 @@ pub trait Command: Send + Sync + 'static {
     /// A critical Command (ADR 0036): a person without a second factor is refused with
     /// `second_factor_required` and sets it up first; the app does that at this moment and retries.
     const ZWEITER_FAKTOR: bool = false;
+    /// Takes the turn of the calling person's Account before that of the Mandant: it ends with both, in
+    /// the order of a Command of the Account that reaches into its Mandanten.
+    const ACCOUNT_FIRST: bool = false;
     /// The Inhaber's alone, also for a team member with Verwalten: deleting the Mandant,
     /// transferring it, managing the team.
     const NUR_INHABER: bool = false;
@@ -769,6 +772,7 @@ pub struct Entry {
     pub public: bool,
     pub fuer_team: bool,
     pub zweiter_faktor: bool,
+    pub account_first: bool,
     pub nur_inhaber: bool,
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
     pub betrag: fn(&Value) -> Option<Betrag>,
@@ -964,6 +968,7 @@ pub fn entry<C: Command>() -> Entry {
         public: C::PUBLIC,
         fuer_team: C::FUER_TEAM,
         zweiter_faktor: C::ZWEITER_FAKTOR,
+        account_first: C::ACCOUNT_FIRST,
         nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
         freigabe_ort: C::FREIGABE_ORT,
@@ -1276,10 +1281,15 @@ impl Ctx {
             .bind(target.id().to_string())
             .execute(&mut *self.tx)
             .await?;
-        let limit = turn::limit(&self.services);
-        chain::lock(&mut self.tx, target, limit).await?;
+        self.hold(target).await?;
         self.target = target;
         Ok(())
+    }
+    /// Takes the turn of another Mandant or Account until this Command ends, without switching to it:
+    /// before anything a rollback does not undo.
+    pub async fn hold(&mut self, target: Target) -> Result<(), Error> {
+        let limit = turn::limit(&self.services);
+        chain::lock(&mut self.tx, target, limit).await
     }
     /// Runs another registered Command inside this transaction, for the same Actor and target:
     /// the policy (with the capabilities of a team member) is asked, "human Inhaber only" is
@@ -1815,11 +1825,16 @@ impl Executor {
     }
 
     async fn try_execute(&self, entry: &Entry, call: &Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
+        let first = first_turn(entry, call);
+        let _first = turn::within(first, turn::limit(&self.services)).await?;
         let _turn = turn::within(call.target, turn::limit(&self.services)).await?;
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
         if let Some(o) = &call.origin {
             origin_reserviert(&mut tx, call.target, o).await?;
+        }
+        if !first.id().is_nil() {
+            chain::lock(&mut tx, first, turn::limit(&self.services)).await?;
         }
         // An anonymous call (registration, sign-in) learns its Account in the handler.
         if !call.target.id().is_nil() {
@@ -2005,6 +2020,10 @@ impl Executor {
             let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
             if let Some(o) = &call.origin {
                 origin_reserviert(&mut tx, call.target, o).await?;
+            }
+            let first = first_turn(entry, &call);
+            if !first.id().is_nil() {
+                chain::lock(&mut tx, first, turn::limit(&self.services)).await?;
             }
             chain::lock(&mut tx, call.target, turn::limit(&self.services)).await?;
             let geprueft = pruefen(
@@ -2384,6 +2403,14 @@ pub(crate) fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
 /// Whether the Account has its second factor on. Reads the Account table of the open layer
 /// (decuma-mandant) in a transaction of its own, as the Account.
+/// [`Command::ACCOUNT_FIRST`]; else the installation, which has no turn.
+fn first_turn(entry: &Entry, call: &Call) -> Target {
+    match call.actor {
+        Actor::Human { account_id } if entry.account_first => Target::Account(account_id),
+        _ => Target::Installation,
+    }
+}
+
 fn zweiter_faktor_fehlt(entry: &Entry) -> Error {
     Error::new(
         Code::SecondFactorRequired,

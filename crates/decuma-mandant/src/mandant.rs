@@ -2354,6 +2354,9 @@ pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> 
         .bind(mandant.to_string())
         .execute(ctx.db())
         .await?;
+    // Whatever may have to wait, before the objects: they do not come back with a rollback.
+    ctx.hold(Target::Account(account)).await?;
+    ctx.hold(Target::Mandant(mandant)).await?;
     none_transmitting(ctx).await?;
     if !ctx.dry_run {
         let objekte = ctx.services.get::<ObjekteLoeschen>()?;
@@ -2389,6 +2392,7 @@ pub struct MandantLoeschen;
 
 impl Command for MandantLoeschen {
     const NAME: &'static str = "mandant.delete";
+    const ACCOUNT_FIRST: bool = true;
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";

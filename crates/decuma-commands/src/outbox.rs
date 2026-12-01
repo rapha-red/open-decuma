@@ -77,8 +77,11 @@ pub trait Consumer: Send + Sync {
 }
 
 /// How long the Commands of consumers wait for a busy Mandant, once per pass: the Events of every other
-/// one wait meanwhile, and a busy delivery comes again.
+/// one wait meanwhile, and a busy delivery comes again. After so many busy passes in a row it waits
+/// longer: a Mandant under steady writes frees its turn only for who stands in the queue.
 const PATIENCE: Duration = Duration::from_secs(2);
+const BUSY_PASSES: u32 = 4;
+const LONGER: u32 = 5;
 
 pub struct Dispatcher {
     pub pool: PgPool,
@@ -88,6 +91,10 @@ pub struct Dispatcher {
     pub max_failures: i32,
     /// Wait after the first failure; doubled after each further one.
     pub backoff: chrono::Duration,
+    /// How long the Commands of the consumers wait for a busy Mandant, together and once per pass.
+    pub patience: Duration,
+    /// Passes in a row in which a Mandant or Account was busy; gone when it caught up.
+    busy: std::sync::Mutex<std::collections::HashMap<Uuid, u32>>,
 }
 
 impl Dispatcher {
@@ -98,6 +105,8 @@ impl Dispatcher {
             consumers,
             max_failures: 5,
             backoff: chrono::Duration::seconds(30),
+            patience: PATIENCE,
+            busy: Default::default(),
         }
     }
 
@@ -124,11 +133,17 @@ impl Dispatcher {
                 Target::Account(AccountId(id))
             };
             let mut done = true;
-            let mut patience = PATIENCE;
+            let passes = self.busy.lock().expect("the busy").get(&id).copied().unwrap_or(0);
+            let mut patience = self.patience * if passes >= BUSY_PASSES { LONGER } else { 1 };
             for c in &self.consumers {
                 let (n, caught_up) = self.drain(target, c.as_ref(), &mut patience).await?;
                 attempted += n;
                 done &= caught_up;
+            }
+            match &mut *self.busy.lock().expect("the busy") {
+                b if patience.is_zero() => drop(b.insert(id, passes + 1)),
+                b if done => drop(b.remove(&id)),
+                _ => {}
             }
             if done {
                 sqlx::query("delete from pending_event where scope = $1 and id = $2 and version = $3")

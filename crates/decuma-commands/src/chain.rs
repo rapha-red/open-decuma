@@ -24,8 +24,9 @@ pub(crate) async fn lock(db: &mut PgConnection, target: Target, limit: std::time
     .execute(db)
     .await
     .map_err(|e| match &e {
-        // lock_not_available: another process holds it for longer than a Command waits.
-        sqlx::Error::Database(d) if d.code().as_deref() == Some("55P03") => crate::turn::busy(),
+        // lock_not_available: another process holds it for longer than a Command waits; deadlock_detected:
+        // two wait for each other.
+        sqlx::Error::Database(d) if matches!(d.code().as_deref(), Some("55P03" | "40P01")) => crate::turn::busy(),
         _ => Error::from(e),
     })?;
     Ok(())

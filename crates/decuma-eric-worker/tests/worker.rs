@@ -27,13 +27,20 @@ int EricInitialisiere(const char *p, const char *log) {
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <netinet/in.h>
+#include <sys/syscall.h>
 #include <arpa/inet.h>
 static int dial(int port) {
   struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr = {htonl(0x7f000001)}};
   int s = socket(AF_INET, SOCK_STREAM, 0); int e = connect(s, (void *)&a, sizeof a) == 0 ? 0 : errno; close(s); return e; }
 /* Network and system files: 1 is what must not be, or is missing. */
 static void reach(char *out) {
-  int r[6] = {0};
+  int r[9] = {0};
+  struct sockaddr_in d = {.sin_family = AF_INET, .sin_port = htons(atoi(getenv("STUB_PORT"))), .sin_addr = {htonl(0x7f000001)}};
+  /* The database by TCP Fast Open (no connect), other protocols of a stream, a ring that does what a filter refuses. */
+  r[6] = sendto(socket(AF_INET, SOCK_STREAM, 0), "x", 1, 0x20000000, (void *)&d, sizeof d) >= 0;
+  r[7] = !(socket(AF_INET, SOCK_STREAM, 262) < 0 && errno == EACCES) || !(socket(AF_INET, SOCK_STREAM, 132) < 0 && errno == EACCES)
+      || !(socket(43, SOCK_STREAM, 0) < 0 && errno == EACCES) || !(socket(40, SOCK_STREAM, 0) < 0 && errno == EACCES);
+  r[8] = !(syscall(425, 1, 0) < 0 && errno == EACCES) || socket(AF_INET6, SOCK_DGRAM, 0) < 0 || socket(16, SOCK_RAW, 0) < 0;
   r[0] = dial(atoi(getenv("STUB_PORT"))) != EACCES;
   r[1] = dial(443) == EACCES || dial(53) == EACCES;
   struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr = {htonl(0x7f000001)}, .sin_port = htons(48123)};
@@ -42,7 +49,7 @@ static void reach(char *out) {
   const char *need[] = {"/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/etc/ssl/certs/ca-certificates.crt"};
   for (int i = 0; i < 4; i++) r[4] |= open(need[i], O_RDONLY) < 0 && errno == EACCES;
   r[5] = fcntl(57, F_GETFD) != -1;
-  snprintf(out, 4096, "reach %d,%d,%d,%d,%d,%d", r[0], r[1], r[2], r[3], r[4], r[5]); }
+  snprintf(out, 4096, "reach %d,%d,%d,%d,%d,%d,%d,%d,%d", r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]); }
 /* What a hostile library of the same user would try; each 1 is a success. The listener is the parent. */
 static void attack(const char *dir, char *out) {
   char p[4096]; int r[6] = {0}; pid_t l = getppid();
@@ -282,7 +289,7 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
     assert!(first.contains("attack 0,0,0,0,0,0"), "{first}");
     // Another port, not the one of ELSTER or of the resolver; a port of its own; other files of /etc; what
     // TLS and the resolver need; a descriptor of the starter.
-    assert!(first.contains("reach 0,0,0,0,0,0"), "{first}");
+    assert!(first.contains("reach 0,0,0,0,0,0,0,0,0"), "{first}");
     assert!(ask().contains("45.2.6.0"), "the service still answers");
 }
 
