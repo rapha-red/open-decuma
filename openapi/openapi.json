@@ -7927,7 +7927,7 @@
             ]
           },
           "issuer_country": {
-            "description": "The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US).",
+            "description": "State of the issuer's address, ISO alpha-2.",
             "type": [
               "string",
               "null"
@@ -7974,7 +7974,7 @@
             ]
           },
           "positions": {
-            "description": "The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps\nthose of the record before; a correction states them, e.g. that a position is a drink.",
+            "description": "The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps\nthose of the record before.",
             "items": {
               "$ref": "#/components/schemas/BelegPositionInput"
             },
@@ -15303,7 +15303,7 @@
               }
             ],
             "default": null,
-            "description": "A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the\namount stands on the Anzahlung Konto of that kind, not on the expense Konto of the\nKategorie."
+            "description": "A supplier's Anzahlungsrechnung: what was ordered; the amount stands on the Anzahlung Konto\nof that kind, not on the expense Konto of the Kategorie."
           },
           "prepayments": {
             "default": null,

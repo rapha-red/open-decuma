@@ -2742,7 +2742,7 @@ pub struct BelegdatenEingabe {
     pub empfaenger: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
-    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US).
+    /// State of the issuer's address, ISO alpha-2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_country: Option<String>,
     /// Full address of the issuer.
@@ -2759,8 +2759,8 @@ pub struct BelegdatenEingabe {
     pub leistung: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
-    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
-    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    /// The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps
+    /// those of the record before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<BelegPositionInput>>,
     /// Credit taxed with its purchase; leistungsdatum: the day credited, if known.
@@ -5368,9 +5368,8 @@ pub struct Erfassung {
     /// payment's or the supply's); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepaid_period: Option<PrepaidPeriod>,
-    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-    /// Kategorie.
+    /// A supplier's Anzahlungsrechnung: what was ordered; the amount stands on the Anzahlung Konto
+    /// of that kind, not on the expense Konto of the Kategorie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayment_for: Option<PrepaymentFor>,
     /// A supplier's Endrechnung: the own Anzahlungen (Buchungen) it settles; empty: none. Absent while own

@@ -11982,7 +11982,7 @@ export interface components {
             empfaenger?: string | null;
             /** @default null */
             issuer?: string | null;
-            /** @description The state of the issuer's printed address, ISO 3166-1 alpha-2 (DE, IE, US). */
+            /** @description State of the issuer's address, ISO alpha-2. */
             issuer_country?: string | null;
             /**
              * @description Full address of the issuer.
@@ -12010,8 +12010,8 @@ export interface components {
              */
             leistungsdatum?: string | null;
             /**
-             * @description The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
-             *     those of the record before; a correction states them, e.g. that a position is a drink.
+             * @description The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps
+             *     those of the record before.
              */
             positions?: components["schemas"]["BelegPositionInput"][] | null;
             /** @description Credit taxed with its purchase; leistungsdatum: the day credited, if known. */
@@ -14588,9 +14588,8 @@ export interface components {
              */
             prepaid_period?: components["schemas"]["PrepaidPeriod"] | null;
             /**
-             * @description A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-             *     amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-             *     Kategorie.
+             * @description A supplier's Anzahlungsrechnung: what was ordered; the amount stands on the Anzahlung Konto
+             *     of that kind, not on the expense Konto of the Kategorie.
              * @default null
              */
             prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
