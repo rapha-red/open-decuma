@@ -12496,11 +12496,11 @@ pub enum ReceiptEvidence {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReceivedLatest {
     pub evidence: ReceiptEvidence,
-    /// Several periods of one year are possible: confirms the period of this day.
+    /// Confirms this day where several periods of one year are possible.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_confirmed: Option<bool>,
     pub on: chrono::NaiveDate,
-    /// Where the evidence is found (the bank line, the e-mail, the stamped page).
+    /// Where the evidence is found.
     pub reference: String,
 }
 
@@ -16532,8 +16532,7 @@ pub struct ZeileErfassung {
     /// A line performed on a day of its own; default the Leistungsdatum of the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
-    /// Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-    /// an object, its assignment.
+    /// Also used privately (an Einzelunternehmer only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mitbenutzung: Option<MitbenutzungEingabe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16560,7 +16559,7 @@ pub struct ZeileErfassung {
     /// With `vehicle`: the business trip is documented (date, destination, occasion, km).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trip_documented: Option<bool>,
-    /// Fuel or another running cost of a vehicle: whose vehicle it is.
+    /// A running cost of a vehicle (fuel): whose it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vehicle: Option<Vehicle>,
     /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its

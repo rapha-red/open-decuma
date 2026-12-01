@@ -21532,13 +21532,13 @@ export interface components {
         ReceivedLatest: {
             evidence: components["schemas"]["ReceiptEvidence"];
             /**
-             * @description Several periods of one year are possible: confirms the period of this day.
+             * @description Confirms this day where several periods of one year are possible.
              * @default false
              */
             latest_confirmed?: boolean;
             /** Format: date */
             on: string;
-            /** @description Where the evidence is found (the bank line, the e-mail, the stamped page). */
+            /** @description Where the evidence is found. */
             reference: string;
         };
         Rechnung: {
@@ -25535,8 +25535,7 @@ export interface components {
              */
             leistungsdatum?: string | null;
             /**
-             * @description Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-             *     an object, its assignment.
+             * @description Also used privately (an Einzelunternehmer only).
              * @default null
              */
             mitbenutzung?: components["schemas"]["MitbenutzungEingabe"] | null;
@@ -25577,7 +25576,7 @@ export interface components {
              */
             trip_documented?: boolean;
             /**
-             * @description Fuel or another running cost of a vehicle: whose vehicle it is.
+             * @description A running cost of a vehicle (fuel): whose it is.
              * @default null
              */
             vehicle?: components["schemas"]["Vehicle"] | null;
