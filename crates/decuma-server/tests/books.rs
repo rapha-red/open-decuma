@@ -2049,7 +2049,22 @@ async fn a_missing_supply_date_is_one_question_with_choices() {
             json!({ "question_id": q["question_id"], "answer": "deduct", "inputs": { "leistungsdatum": "2026-03-10" } }),
         )
         .await;
-    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    // 1,000.00 of Bürobedarf: an asset or not is the next question, the day stays answered.
+    assert_eq!(a["state"], "rueckfrage", "{a}");
+    let no_asset = async |b: &Value| {
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        let q: Vec<_> = q.filter(|q| q["state"] == "offen").collect();
+        assert_eq!(
+            (q.len(), q[0]["kind"].as_str()),
+            (1, Some("asset_or_consumption")),
+            "{v}"
+        );
+        let a = json!({ "question_id": q[0]["question_id"], "answer": "consumption" });
+        let a = i.ok(&t, &m, "question.answer", a).await;
+        assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    };
+    no_asset(&b).await;
     let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
     assert_eq!(d["belegdaten"]["felder"]["leistungsdatum"]["wert"], "2026-03-10");
     assert!(
@@ -2070,6 +2085,7 @@ async fn a_missing_supply_date_is_one_question_with_choices() {
             json!({ "question_id": v["questions"][0]["question_id"], "answer": antwort }),
         )
         .await;
+        no_asset(&b).await;
         let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
         let e = &v["proposal"]["erfassung"];
         if antwort == "wait_for_amendment" {
@@ -2138,6 +2154,145 @@ async fn an_own_brand_is_a_sign_of_the_mandant() {
         let n = v["questions"].as_array().unwrap().iter();
         let n = n.filter(|q| q["kind"] == "empfaenger_weicht_ab").count();
         assert_eq!(n, asked, "{recipient}: {v}");
+    }
+    i.ende().await;
+}
+
+/// The time of the supply is asked when the question about the recipient falls away, and after it was
+/// answered; a case whose only question is answered continues (kb umsatzsteuer/
+/// rechnungsanforderungen-vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger": the one question
+/// does not hide the other; re-eingang-037 Nr. 9).
+#[tokio::test]
+async fn the_day_is_asked_when_the_recipient_is_not() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("tag-fehlt@example.com").await;
+    i.ok(&t, &m, "mandant.set_brands", json!({ "brands": ["Musterwerk"] }))
+        .await;
+    let other = json!({ "outcome": "question", "kind": "other_recipient" });
+    let kinds = |v: &Value| -> Vec<String> {
+        v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|q| q["state"] == "offen")
+            .map(|q| q["kind"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let deliver = async |nr: &str, f: Value| {
+        let b = gelesen_mit(&i, &t, &m, nr, Some(f), other.clone()).await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        (b, v)
+    };
+    let domestic = |nr: &str, recipient: &str, day: bool| {
+        let mut f = rechnung("Papier Muster KG", None, "19.00");
+        f["rechnungsnummer"] = g(nr);
+        f["empfaenger"] = g(recipient);
+        if !day {
+            f.as_object_mut().unwrap().remove("leistungsdatum");
+        }
+        f
+    };
+    // The brand shows the Mandant: nothing hides the missing day, and nothing is proposed before it.
+    let (_, v) = deliver("d1", domestic("d1", "Musterwerk", false)).await;
+    assert_eq!(kinds(&v), ["reading_question"], "{v}");
+    assert!(
+        v["proposal"].is_null() && v["questions"][0]["choices"][0]["inputs"][0]["input"] == "date",
+        "{v}"
+    );
+    let (b, v) = deliver("d2", domestic("d2", "Musterwerk", true)).await;
+    assert!(kinds(&v).is_empty(), "{v}");
+    assert_eq!(bereit(&i, &b).await, 1);
+    // Asked and answered without a Kategorie read: the case goes on to the decision about it.
+    let (b, v) = deliver("d3", domestic("d3", "Erika Beispiel", true)).await;
+    assert_eq!(kinds(&v), ["empfaenger_weicht_ab"], "{v}");
+    assert_eq!(bereit(&i, &b).await, 0);
+    let answer = async |v: &Value, code: &str| {
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["state"] == "offen")
+            .unwrap();
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": code }),
+        )
+        .await
+    };
+    answer(&v, "for_us").await;
+    assert_eq!(bereit(&i, &b).await, 1);
+    // A tax the recipient may owe, without a time of the supply: asked without the recipient, and
+    // after its answer.
+    let abroad = |nr: &str, recipient: &str| {
+        json!({ "belegart": g("rechnung"), "aussteller": g("Beispiel Software Ltd."), "belegdatum": g("2026-03-10"),
+            "rechnungsnummer": g(nr), "brutto": g("400.00"), "empfaenger": g(recipient),
+            "issuer_ust_idnr": g("IE1234567AB"), // leakguard: allow
+            "zeilen": [{ "netto": g("400.00"), "brutto": g("400.00") }] })
+    };
+    let (_, v) = deliver("d4", abroad("d4", "Musterwerk")).await;
+    assert_eq!(kinds(&v), ["reading_question"], "{v}");
+    let (b, v) = deliver("d5", abroad("d5", "Erika Beispiel")).await;
+    assert_eq!(kinds(&v), ["empfaenger_weicht_ab"], "{v}");
+    answer(&v, "for_us").await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert_eq!(kinds(&v), ["reading_question"], "{v}");
+    assert_eq!(bereit(&i, &b).await, 0);
+    i.ende().await;
+}
+
+/// The own number of the master data, and of the invoice details as far as it counts (kb umsatzsteuer/
+/// rechnungsanforderungen-vorsteuer.md, "Eigene USt-IdNr."): equal shows the Mandant, another one, also a
+/// second one stored for the invoices, is asked about.
+#[tokio::test]
+async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("nummer@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "invoice_details.set_sender_identity",
+        json!({ "ust_idnr": "DE 999 999 999" }), // leakguard: allow
+    )
+    .await;
+    for (nr, number, asked) in [
+        ("o1", "DE999999999", 0), // leakguard: allow
+        ("o2", "DE111111111", 1), // leakguard: allow
+        // Another number in the master data: only that one is the Mandant's, the other is like none.
+        ("o3", "DE999999999", 1), // leakguard: allow
+        ("o4", "DE222222222", 0), // leakguard: allow
+    ] {
+        if nr == "o3" {
+            let c = i.fake.last_context().expect("the port got the context");
+            assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
+            let r = i
+                .ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
+                .await;
+            assert!(r["warnings"].to_string().contains("own_ust_idnr_differs"), "{r}");
+            let (_, g) = i.query(&t, &m, "mandant.get", json!({})).await;
+            assert!(g["warnings"].to_string().contains("own_ust_idnr_differs"), "{g}");
+        }
+        let mut f = rechnung("Papier Muster KG", None, "19.00");
+        f["rechnungsnummer"] = g(nr);
+        f["brutto"] = g("1190.00");
+        f["zeilen"] =
+            json!([{ "netto": g("1000.00"), "steuersatz": g("19"), "steuer": g("190.00"), "brutto": g("1190.00") }]);
+        f["empfaenger"] = g("Muster");
+        f["recipient_ust_idnr"] = g(number);
+        let b = gelesen_mit(
+            &i,
+            &t,
+            &m,
+            nr,
+            Some(f),
+            json!({ "outcome": "question", "kind": "other_recipient" }),
+        )
+        .await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let n = v["questions"].as_array().unwrap().iter();
+        let n = n.filter(|q| q["kind"] == "empfaenger_weicht_ab").count();
+        assert_eq!(n, asked, "{number}: {v}");
     }
     i.ende().await;
 }

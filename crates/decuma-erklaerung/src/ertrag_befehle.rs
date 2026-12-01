@@ -514,14 +514,19 @@ async fn rechnen_mit(
             .filter(|x| x.bezeichnung.contains("Gesellschafter") && s.get(&x.nummer).is_some_and(|b| !b.is_zero()))
             .map(|x| format!("{} {}", x.nummer, x.bezeichnung))
             .collect();
+        let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .into_keys()
+            .collect();
         let partner: Vec<(i64, NaiveDate, String, String, String)> = sqlx::query_as(
-            "select b.nummer, b.datum, b.text, g.name, g.beziehung from buchung b
+            "select b.nummer, b.datum, case when b.id = any($4) then 'Lohn' else b.text end, g.name, g.beziehung from buchung b
                join buchung_partner p on p.buchung_id = b.id join geschaeftspartner g on g.id = p.geschaeftspartner_id
               where b.betrieb_id = $1 and b.datum between $2 and $3 and g.beziehung is not null order by b.nummer",
         )
         .bind(betrieb)
         .bind(von)
         .bind(bis)
+        .bind(&verborgen)
         .fetch_all(ctx.db())
         .await?;
         for (nr, d, text, name, bz) in partner {

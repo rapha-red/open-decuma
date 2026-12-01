@@ -1166,6 +1166,17 @@ impl I {
     async fn vorgang(&self, t: &str, m: &str, b: &Value) -> Value {
         self.q(t, m, "case.get", json!({ "case_id": b["case_id"] })).await
     }
+    /// Answers the open question whether a line of the case is an asset: its proposal comes.
+    async fn no_asset(&self, t: &str, m: &str, b: &Value, answer: &str) {
+        let v = self.vorgang(t, m, b).await;
+        assert!(v["proposal"].is_null() && v["state"] == "rueckfrage", "{v}");
+        let q = v["questions"].as_array().unwrap().iter();
+        let mut q = q.filter(|q| q["state"] == "offen" && q["kind"] == "asset_or_consumption");
+        let q = q.next().unwrap_or_else(|| panic!("no question about an asset: {v}"));
+        let a = json!({ "question_id": q["question_id"], "answer": answer });
+        let a = self.ok(t, m, "question.answer", a).await;
+        assert!(a["state"] == "vorgeschlagen" && a["buchung_id"].is_null(), "{a}");
+    }
     /// A Beleg read with these fields and this reading outcome beside them.
     async fn beleg_mit(&self, t: &str, m: &str, n: &str, felder: Value, outcome: Value) -> Value {
         let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(pdf(n)));
@@ -1402,6 +1413,7 @@ async fn a_kleinunternehmer_keeps_the_reverse_charge_key_without_kennzahl_67() {
         json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }),
     )
     .await;
+    i.no_asset(&t, &m, &b, "ongoing_service").await;
     let v = i.vorgang(&t, &m, &b).await;
     let mut e = v["proposal"]["erfassung"].clone();
     assert_ne!(e["belegdaten"]["rows"][0]["steuerschluessel"], "VST_KEINE", "{v}");
@@ -1523,6 +1535,542 @@ async fn a_foreign_ust_idnr_with_german_tax_asks_without_the_reading_flag() {
             "rows": [{ "category": "software_inland", "netto": "1000.00", "steuersatz": "19", "steuer": "190.00" }] } }))
         .await;
     assert!(r["buchung_id"].is_null() && r["question_id"].is_string(), "{r}");
+    i.ende().await;
+}
+
+/// A Beleg of complete details for 19 percent Vorsteuer.
+fn complete_invoice(n: &str, leistung: &str, netto: &str, kategorie: Option<&str>) -> Value {
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let net: rust_decimal::Decimal = netto.parse().unwrap();
+    let tax = (net * rust_decimal::Decimal::new(19, 2)).round_dp(2);
+    let (tax, gross) = (tax.to_string(), (net + tax).to_string());
+    let mut z = json!({ "netto": f(netto), "steuersatz": f("19"), "steuer": f(&tax), "brutto": f(&gross) });
+    if let Some(k) = kategorie {
+        z["kategorie"] = f(k);
+    }
+    json!({ "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+        "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f(n), "brutto": f(&gross), "leistung": f(leistung),
+        "aussteller_anschrift": f("Hauptstraße 9, 12345 Musterstadt"), "aussteller_steuernummer": f("12/345/67890"), // leakguard: allow
+        "empfaenger": f("Muster GmbH"), "empfaenger_anschrift": f("Musterstraße 1, 12345 Musterstadt"), "zeilen": [z] })
+}
+
+/// A line above the expense limit in a Kategorie that can hold a movable asset is proposed only after
+/// the person said it is none (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem
+/// Wirtschaftsgut bei laufenden Ausgaben"; § 6 Abs. 2 and 2a EStG; ja-anlage-060), from the file to
+/// the Buchung: whoever chose the Kategorie (the reader, the decision port, the person); consumption
+/// is booked as expense, an asset on the Konto of its treatment, the Vorsteuer is the same.
+#[tokio::test]
+async fn a_possible_asset_is_asked_before_the_expense_is_proposed() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("wirtschaftsgut@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let open = |v: &Value| -> Vec<Value> {
+        let q = v["questions"].as_array().unwrap().iter();
+        q.filter(|q| q["state"] == "offen").cloned().collect()
+    };
+    let konten = async |r: &Value| -> Vec<String> {
+        let g = json!({ "buchung_id": r["buchung_id"] });
+        let g = i.q(&t, &m, "buchung.get", g).await;
+        let rows = g["rows"].as_array().unwrap().iter();
+        rows.map(|z| z["konto"].as_str().unwrap().to_string()).collect()
+    };
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.97)]));
+    // The decision port's Kategorie: consumption gives the proposal, unbooked, and is not asked again.
+    let b = i
+        .beleg_gelesen(&t, &m, "WG-1", complete_invoice("WG-1", "Papier", "500.00", None))
+        .await;
+    i.no_asset(&t, &m, &b, "consumption").await;
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert_eq!(e["belegdaten"]["rows"][0]["category"], "buerobedarf", "{v}");
+    assert!(open(&v).is_empty() && v["state"] == "vorgeschlagen", "{v}");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-04-01");
+    e["paid"] = json!("noch_offen");
+    let r = i.ok(&t, &m, "buchung.record", e).await;
+    let verbrauch = konten(&r).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("95"));
+    // The reader's: an asset is not proposed as an expense, the next step is named.
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "WG-2",
+            complete_invoice("WG-2", "Regal", "500.00", Some("buerobedarf")),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v);
+    assert_eq!(
+        (q.len(), q[0]["kind"].as_str()),
+        (1, Some("asset_or_consumption")),
+        "{v}"
+    );
+    let a = json!({ "question_id": q[0]["question_id"], "answer": "asset" });
+    let a = i.ok(&t, &m, "question.answer", a).await;
+    assert_eq!(codes(&a), ["capture_as_asset"], "{a}");
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        v["proposal"].is_null() && v["state"] == "gelesen" && open(&v).is_empty(),
+        "{v}"
+    );
+    // Captured with its wirtschaftsgut: on the Konto of its treatment after the choice of the year.
+    let capture = |n: &str, b: &Value| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n,
+            "rows": [{ "category": "buerobedarf", "netto": "500.00", "steuersatz": "19", "steuer": "95.00",
+                "wirtschaftsgut": { "selbstaendig_nutzbar": true } }] } })
+    };
+    let r = i.ok(&t, &m, "buchung.record", capture("WG-2", &b)).await;
+    assert!(r["buchung_id"].is_null(), "the choice of the year is asked: {r}");
+    let a = json!({ "question_id": r["question_id"], "answer": "sofortabzug" });
+    let r = i.ok(&t, &m, "question.answer", a).await;
+    let gut = konten(&r).await;
+    assert!(
+        gut.contains(&"0670".into()) && !verbrauch.contains(&"0670".into()),
+        "{gut:?} {verbrauch:?}"
+    );
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("190"));
+    // The person's own choice of the Kategorie is asked too; a capture that states the asset settles it.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let b = i
+        .beleg_gelesen(&t, &m, "WG-3", complete_invoice("WG-3", "Regal", "500.00", None))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let a = json!({ "question_id": open(&v)[0]["question_id"], "answer": "buerobedarf" });
+    i.ok(&t, &m, "question.answer", a).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        v["proposal"].is_null() && open(&v)[0]["kind"] == "asset_or_consumption",
+        "{v}"
+    );
+    let r = i.ok(&t, &m, "buchung.record", capture("WG-3", &b)).await;
+    assert!(r["buchung_id"].is_string(), "{r}");
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open(&v).iter().all(|q| q["kind"] != "asset_or_consumption"), "{v}");
+    // The assembly in a line of another Kategorie belongs to the cost of the thing (§ 255 Abs. 1 Satz 2 HGB).
+    let mut x = complete_invoice("WG-6", "Schrank", "245.00", Some("buerobedarf"));
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    x["zeilen"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "netto": f("60.00"), "steuersatz": f("19"),
+        "steuer": f("11.40"), "brutto": f("71.40"), "kategorie": f("fremdleistung_inland") }));
+    x["brutto"] = f("362.95");
+    let b = i.beleg_gelesen(&t, &m, "WG-6", x).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v);
+    assert_eq!(
+        (q.len(), q[0]["kind"].as_str()),
+        (1, Some("asset_or_consumption")),
+        "{v}"
+    );
+    assert!(q[0].to_string().contains("mit den Nebenkosten der Lieferung"), "{v}");
+    // At the limit nothing is asked; a Kleinunternehmer's limit is the net price too.
+    let z = || complete_invoice("WG-4", "Papier", "250.00", Some("buerobedarf"));
+    let b = i.beleg_gelesen(&t, &m, "WG-4", z()).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open(&v).is_empty() && v["state"] == "vorgeschlagen", "{v}");
+    let (t, m) = i.gmbh("wirtschaftsgut-ku@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": true })).await;
+    let b = i.beleg_gelesen(&t, &m, "WG-5", z()).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open(&v).is_empty() && v["proposal"].is_object(), "{v}");
+    i.ende().await;
+}
+
+/// A person's `ongoing_service` holds for the same issuer, Kategorie, description and positions, at
+/// no higher price while no positions are read, until revoked; a program's answer holds nothing
+/// (same kb section; ja-anlage-060 no. 5, 6 and 14).
+#[tokio::test]
+async fn an_ongoing_service_is_asked_once_until_revoked() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("laufend@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let deliver = async |n: &str, leistung: &str, netto: &str, positions: &[(&str, &str)]| {
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        let mut x = complete_invoice(n, leistung, netto, Some("telefon_internet"));
+        if !positions.is_empty() {
+            let p = positions.iter();
+            let p = p.map(|(text, b)| json!({ "text": f(text), "steuersatz": f("19"), "brutto": f(b) }));
+            x["positions"] = p.collect();
+        }
+        let b = i.beleg_gelesen(&t, &m, n, x).await;
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        let q: Vec<Value> = q.filter(|q| q["state"] == "offen").cloned().collect();
+        assert!(q.iter().all(|q| q["kind"] == "asset_or_consumption"), "{v}");
+        assert_eq!(v["proposal"].is_null(), !q.is_empty(), "{n}: {v}");
+        (b, q.first().map(|q| q["question_id"].clone()))
+    };
+    let april = "Anschlüsse April 2026";
+    // An Agent's answer is kept as the proposal and holds for nothing.
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let (b0, q) = deliver("LL-0", april, "900.00", &[]).await;
+    let a = json!({ "question_id": q.expect("asked"), "answer": "ongoing_service" });
+    let a = i.exec_als(agent, &m, "question.answer", a).await.unwrap();
+    assert_eq!(a["state"], "rueckfrage", "{a}");
+    let v = i.vorgang(&t, &m, &b0).await;
+    assert!(v["proposal"].is_null() && v["questions"][0]["state"] == "offen", "{v}");
+    let (b1, q1) = deliver("LL-1", april, "900.00", &[]).await;
+    let q1 = q1.expect("asked");
+    i.no_asset(&t, &m, &b1, "ongoing_service").await;
+    let (b2, q) = deliver("LL-2", "Anschlüsse Mai 2026", "900.00", &[]).await;
+    assert!(q.is_none(), "the earlier answer holds");
+    for (n, leistung, netto, positions) in [
+        ("LL-3", april, "900.01", &[][..]),
+        // A lower price too: a position nobody read may hide in it.
+        ("LL-7", april, "880.00", &[]),
+        ("LL-4", "Anschlüsse und Mobiltelefon", "900.00", &[]),
+        (
+            "LL-5",
+            april,
+            "900.00",
+            &[("Anschlüsse", "714.00"), ("Mobiltelefon", "357.00")],
+        ),
+    ] {
+        assert!(deliver(n, leistung, netto, positions).await.1.is_some(), "{n}");
+    }
+    let l = i.q(&t, &m, "issuer_answer.list", json!({})).await;
+    let rows = l["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "the Agent's answer is none: {l}");
+    assert_eq!(
+        (&rows[0]["question_id"], &rows[0]["answer"], &rows[0]["issuer"]),
+        (&q1, &json!("ongoing_service"), &json!("Energie Muster AG")),
+        "{l}"
+    );
+    let r = i.ok(&t, &m, "issuer_answer.revoke", json!({ "question_id": q1 })).await;
+    assert_eq!(r["beleg_ids"], json!([b2["beleg_id"]]), "{r}");
+    assert!(deliver("LL-6", april, "900.00", &[]).await.1.is_some(), "revoked");
+    i.ende().await;
+}
+
+/// Whether a line is an asset only a person states: a program neither answers nor withdraws the question
+/// nor books past it on any way, also where no question is open yet (a Beleg read without Kategorie)
+/// and after the person answered that it is one; after her other answer it records the proposal
+/// (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden
+/// Ausgaben": "die Antwort 'nur Verbrauch' ist die Angabe der Person", "Eine Kategorie, die ein
+/// Programm gewählt hat, zählt nicht").
+#[tokio::test]
+async fn a_program_neither_answers_nor_books_past_the_question_about_an_asset() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("programm@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(
+        &t,
+        &m,
+        "approval_policy.set_cell",
+        json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let refused = async |command: &str, p: Value, next: &str| {
+        let e = i.exec_als(agent.clone(), &m, command, p).await.unwrap_err();
+        assert_eq!(
+            (e.code, e.next_command()),
+            (Code::NeedsHuman, Some(next)),
+            "{command}: {e:?}"
+        );
+    };
+    let question = async |b: &Value| {
+        let v = i.vorgang(&t, &m, b).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        let mut q = q.filter(|q| q["state"] == "offen" && q["kind"] == "asset_or_consumption");
+        q.next().cloned().unwrap_or(Value::Null)
+    };
+    let capture = |n: &str, b: &Value, rows: &[&str]| {
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|net| json!({ "category": "buerobedarf", "netto": net, "steuersatz": "19" }))
+            .collect();
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n, "rows": rows } })
+    };
+    let by_hand = |b: &Value| {
+        json!({ "date": "2026-04-01", "text": "Bürobedarf", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "6815", "side": "debit", "amount": "2600.00" }, { "konto": "1800", "side": "credit", "amount": "2600.00" }] })
+    };
+    let read = async |n: &str, text: &str, k: Option<&str>| {
+        i.beleg_gelesen(&t, &m, n, complete_invoice(n, text, "2600.00", k))
+            .await
+    };
+    // The question is open: answered it stays open with the answer as its proposal.
+    let b = read("PR-1", "Papier", Some("buerobedarf")).await;
+    let q = question(&b).await;
+    let a = json!({ "question_id": q["question_id"], "answer": "consumption" });
+    let a = i.exec_als(agent.clone(), &m, "question.answer", a).await.unwrap();
+    assert_eq!(
+        (&a["state"], &a["buchung_id"]),
+        (&json!("rueckfrage"), &Value::Null),
+        "{a}"
+    );
+    let now = question(&b).await;
+    assert_eq!(
+        (&now["question_id"], &now["proposed_answer"]),
+        (&q["question_id"], &json!("consumption")),
+        "{now}"
+    );
+    refused(
+        "question.withdraw",
+        json!({ "question_id": q["question_id"] }),
+        "question.answer",
+    )
+    .await;
+    refused("buchung.record", capture("PR-1", &b, &["2600.00"]), "question.answer").await;
+    refused("buchung.post", by_hand(&b), "question.answer").await;
+    // The person's answer: the program records what it is about, nothing dearer.
+    i.no_asset(&t, &m, &b, "consumption").await;
+    let dearer = capture("PR-1", &b, &["2600.00", "300.00"]);
+    refused("buchung.record", dearer, "beleg_data.correct").await;
+    let r = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("PR-1", &b, &["2600.00"]))
+        .await;
+    let r = r.unwrap();
+    assert!(r["buchung_id"].is_string(), "{r}");
+    // A correction keeps what is booked, and brings in no new line.
+    let correct = |neu: Value| json!({ "buchung_id": r["buchung_id"], "neu": { "erfassung": neu } });
+    let mut e = capture("PR-1", &b, &["2700.00"]);
+    refused("buchung.correct", correct(e.clone()), "beleg_data.correct").await;
+    e = capture("PR-1", &b, &["2600.00"]);
+    e["text"] = json!("Papier");
+    i.exec_als(agent.clone(), &m, "buchung.correct", correct(e))
+        .await
+        .unwrap();
+    // Read without a Kategorie no question is open: neither the line, nor its split, nor the row by hand.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let b = read("PR-2", "Schreibtisch", None).await;
+    assert!(question(&b).await.is_null());
+    refused(
+        "buchung.record",
+        capture("PR-2", &b, &["2600.00"]),
+        "beleg_data.correct",
+    )
+    .await;
+    let split = capture("PR-2", &b, &["240.00"; 10]);
+    refused("buchung.record", split, "beleg_data.correct").await;
+    refused("buchung.post", by_hand(&b), "buchung.record").await;
+    // The next step it names opens the question; the person says it is an asset: no expense.
+    let d = capture("PR-2", &b, &["2600.00"])["belegdaten"].clone();
+    let v = i.vorgang(&t, &m, &b).await;
+    for q in v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|q| q["state"] == "offen")
+    {
+        i.ok(&t, &m, "question.withdraw", json!({ "question_id": q["question_id"] }))
+            .await;
+    }
+    let c = json!({ "beleg_id": b["beleg_id"], "belegdaten": d });
+    i.exec_als(agent.clone(), &m, "beleg_data.correct", c).await.unwrap();
+    let a = json!({ "question_id": question(&b).await["question_id"], "answer": "asset" });
+    i.ok(&t, &m, "question.answer", a).await;
+    refused("buchung.record", capture("PR-2", &b, &["2600.00"]), "buchung.record").await;
+    let mut other = capture("PR-2", &b, &["2600.00"]);
+    other["belegdaten"]["rows"][0]["category"] = json!("beratung");
+    refused("buchung.record", other, "buchung.record").await;
+    // A Regel that names the Kategorie books none of it: it waits for the person's confirmation.
+    let b = read("PR-3", "Papier", Some("buerobedarf")).await;
+    i.no_asset(&t, &m, &b, "consumption").await;
+    let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-04-01");
+    e["paid"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let draft = json!({ "case_id": b["case_id"] });
+    let r = i.q(&t, &m, "rule.draft_from_case", draft).await;
+    let r = i.ok(&t, &m, "rule.create", json!({ "rule": r["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
+    i.zustellen().await;
+    let b = read("PR-4", "Schreibtisch", None).await;
+    i.zustellen().await;
+    assert_ne!(i.vorgang(&t, &m, &b).await["state"], "gebucht");
+    let l = i
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
+        .await;
+    assert_eq!(l["rows"].as_array().unwrap().len(), 1, "{l}");
+    i.ende().await;
+}
+
+/// A question about an asset does not outlive the proposal it is about: a Beleg that turns out to be
+/// an own invoice has none (its answer would give an expense with Vorsteuer), and the answer after a
+/// correction follows the findings of the corrected record.
+#[tokio::test]
+async fn the_question_about_an_asset_follows_the_belegdaten() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("wechselt@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "FB-1",
+            complete_invoice("FB-1", "Papier", "500.00", Some("buerobedarf")),
+        )
+        .await;
+    let open = async |b: &Value| {
+        let v = i.vorgang(&t, &m, b).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        q.filter(|q| q["state"] == "offen").cloned().collect::<Vec<Value>>()
+    };
+    let q = open(&b).await;
+    assert_eq!(q[0]["kind"], "asset_or_consumption");
+    // Corrected to an own invoice while the question is open.
+    let d = json!({ "belegart": "rechnung", "issuer": "Muster GmbH", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnungsnummer": "FB-1", "empfaenger": "Kunde AG", "rows": [{ "category": "buerobedarf", "netto": "500.00", "steuersatz": "19", "steuer": "95.00" }] });
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": d }),
+    )
+    .await;
+    let a = json!({ "question_id": q[0]["question_id"], "answer": "consumption" });
+    let a = i.ok(&t, &m, "question.answer", a).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let keys = v["proposal"]["erfassung"]["belegdaten"]["rows"].to_string();
+    assert!(!keys.contains("buerobedarf"), "{a} {v}");
+    i.ende().await;
+}
+
+/// A Beleg that only the name of the natural person connects with the business is never booked
+/// without her (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Natürliche Person als Mandant",
+/// "Für sein Unternehmen"; catalog re-eingang-046): no question about the recipient, an Agent that
+/// may book alone is refused, a Regel's booking waits for her confirmation; with the name of her
+/// Betrieb, or after a correction by a program, as before.
+#[tokio::test]
+async fn a_beleg_with_only_the_persons_name_is_booked_by_a_person() {
+    let i = start().await;
+    let p = json!({ "display_name": "Mia Muster", "mandantenart": "natuerliche_person", "persons": [{ "first_name": "Mia", "last_name": "Muster" }] });
+    let (t, m) = i.mandant("mia@example.com", p).await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "street": "Musterallee 3", "postal_code": "12345", "city": "Musterstadt" }),
+    )
+    .await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.ok(
+        &t,
+        &m,
+        "approval_policy.set_cell",
+        json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    let deliver = async |n: &str, name: &str| {
+        let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+        let mut x = complete_invoice(n, "Papier", "240.00", Some("buerobedarf"));
+        x["empfaenger"] = f(name);
+        x["empfaenger_anschrift"] = f("Musterallee 3, 12345 Musterstadt");
+        let other = json!({ "outcome": "question", "kind": "other_recipient" });
+        let b = i.beleg_mit(&t, &m, n, x, other).await;
+        let v = i.vorgang(&t, &m, &b).await;
+        assert!(v["questions"].as_array().unwrap().is_empty(), "{n}: {v}");
+        let mut e = v["proposal"]["erfassung"].clone();
+        e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-04-01");
+        e["paid"] = json!("noch_offen");
+        (b, e)
+    };
+    let (added, e0) = deliver("MM-0", "Mia Muster").await;
+    let (b, e) = deliver("MM-1", "Mia Muster").await;
+    let r = i.exec_als(agent.clone(), &m, "buchung.record", e.clone()).await;
+    assert_eq!(r.unwrap_err().code, decuma_commands::Code::NeedsHuman);
+    // Neither without the recipient in the capture, nor after its own correction of the Belegdaten.
+    let mut other = e.clone();
+    other["belegdaten"]["empfaenger"] = Value::Null;
+    let r = i.exec_als(agent.clone(), &m, "buchung.record", other).await;
+    assert_eq!(r.unwrap_err().code, decuma_commands::Code::NeedsHuman);
+    let mut d = e["belegdaten"].clone();
+    d["empfaenger"] = json!("Muster e. K.");
+    let c = json!({ "beleg_id": b["beleg_id"], "belegdaten": d });
+    i.exec_als(agent.clone(), &m, "beleg_data.correct", c).await.unwrap();
+    let mut other = e.clone();
+    other["belegdaten"]["empfaenger"] = json!("Muster e. K.");
+    let r = i.exec_als(agent.clone(), &m, "buchung.record", other).await;
+    assert_eq!(r.unwrap_err().code, decuma_commands::Code::NeedsHuman);
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await, None);
+    // Unbooked it is in the list before the Voranmeldung.
+    let open = json!({ "filter": { "state": ["rueckfrage", "neu", "gelesen", "vorgeschlagen"] } });
+    let l = i.q(&t, &m, "inbox.list", open).await.to_string();
+    assert!(l.contains(b["case_id"].as_str().unwrap()), "{l}");
+    let r = i.ok(&t, &m, "buchung.record", e).await;
+    assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("45.6"));
+    // Nor by adding another such Beleg to the Buchung, read before it, and correcting it to that Beleg,
+    // whose case is closed.
+    let a = json!({ "beleg_id": added["beleg_id"], "buchung_id": r["buchung_id"] });
+    i.exec_als(agent.clone(), &m, "beleg.assign", a).await.unwrap();
+    let c = json!({ "buchung_id": r["buchung_id"], "neu": { "erfassung": e0 } });
+    let r = i.exec_als(agent.clone(), &m, "buchung.correct", c).await;
+    assert_eq!(r.unwrap_err().code, decuma_commands::Code::Conflict);
+    i.zustellen().await;
+    // A Regel: its booking waits as a confirmation, which the person gives.
+    let draft = json!({ "case_id": b["case_id"] });
+    let r = i.q(&t, &m, "rule.draft_from_case", draft).await;
+    let r = i.ok(&t, &m, "rule.create", json!({ "rule": r["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
+    let (b, _) = deliver("MM-2", "Mia Muster").await;
+    assert_ne!(i.vorgang(&t, &m, &b).await["state"], "gebucht");
+    let l = i
+        .q(&t, &m, "confirmation.list", json!({ "filter": { "state": ["offen"] } }))
+        .await;
+    let c = &l["rows"][0]["bestaetigung_id"];
+    assert!(c.is_string(), "{l}");
+    i.ok(&t, &m, "confirmation.accept", json!({ "bestaetigung_id": c }))
+        .await;
+    assert_eq!(i.vorgang(&t, &m, &b).await["state"], "gebucht");
+    // The Betrieb beside the name is a sign of the business: the Regel books alone.
+    let (b, _) = deliver("MM-3", "Mia Muster, Muster e. K.").await;
+    assert_eq!(i.vorgang(&t, &m, &b).await["posted_by"]["kind"], "regel");
+    i.ende().await;
+}
+
+/// The answer how to book an invoice without a time of the supply reaches the proposal that waits in
+/// the question about an asset: waiting for a correction stays waiting.
+#[tokio::test]
+async fn the_choice_of_an_earlier_question_stays_in_the_proposal_that_waits() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("wartet@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = json!({ "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+        "rechnungsnummer": f("WT-1"), "brutto": f("595.00"), "leistung": f("Bürostuhl"), "empfaenger": f("Muster GmbH"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("500.00"), "steuersatz": f("19"), "steuer": f("95.00"), "brutto": f("595.00") }] });
+    let b = i
+        .beleg_mit(
+            &t,
+            &m,
+            "WT-1",
+            felder,
+            json!({ "outcome": "question", "kind": "missing_supply_date" }),
+        )
+        .await;
+    for (kind, code) in [
+        ("reading_question", "wait_for_amendment"),
+        ("asset_or_consumption", "consumption"),
+    ] {
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["state"] == "offen")
+            .cloned();
+        let q = q.unwrap_or_else(|| panic!("{v}"));
+        assert_eq!(q["kind"], kind, "{v}");
+        i.ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": code }),
+        )
+        .await;
+    }
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["proposal"]["erfassung"]["wait_for_amendment"], true, "{v}");
     i.ende().await;
 }
 
@@ -2650,6 +3198,7 @@ async fn the_euer_counts_only_what_was_paid() {
         "leistungsdatum": f("2026-11-12"), "rechnungsnummer": f("EU-1"), "brutto": f("1190.00"), "leistung": f("Bürobedarf"),
         "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
     let o = i.beleg_gelesen(&t, &m, "EU-1", buero).await;
+    i.no_asset(&t, &m, &o, "consumption").await;
     let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-11-12");
     e["paid"] = json!("noch_offen");
@@ -3270,6 +3819,7 @@ async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
         "leistungsdatum": f("2026-01-12"), "rechnungsnummer": f("GR-1"), "brutto": f("1190.00"), "leistung": f("Bürobedarf"),
         "zeilen": [{ "kategorie": f("buerobedarf"), "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
     let o = i.beleg_gelesen(&t, &m, "GR-1", rechnung).await;
+    i.no_asset(&t, &m, &o, "consumption").await;
     let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-01-12");
     e["paid"] = json!("noch_offen");
@@ -4159,7 +4709,9 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
             json!({ "question_id": v["questions"][0]["question_id"], "answer": "software_eu" }),
         )
         .await;
-    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    // A licence above the limit: an asset or not is the next question.
+    assert_eq!(a["state"], "rueckfrage", "{a}");
+    i.no_asset(&t, &m, b, "ongoing_service").await;
     let v = i.vorgang(&t, &m, b).await;
     // The answered question no longer holds the case (repin37); the capture gate stays.
     assert!(v["held"].is_null(), "{v}");
@@ -4187,7 +4739,8 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
             json!({ "question_id": v["questions"][0]["question_id"], "answer": "domestic_warehouse" }),
         )
         .await;
-    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    assert_eq!(a["state"], "rueckfrage", "{a}");
+    i.no_asset(&t, &m, b, "consumption").await;
     let mut e = i.vorgang(&t, &m, b).await["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-31");
     i.ok(&t, &m, "buchung.record", e).await;

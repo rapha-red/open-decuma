@@ -1540,6 +1540,9 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
     }
     let betrieb = betrieb(ctx, p.betrieb_id).await?;
     let plan = plan(ctx, betrieb, p.datum, true).await?;
+    if let Some(halt) = crate::anlage::hold_manual(ctx, &p, &plan, korrektur_von).await? {
+        return Err(halt);
+    }
     let mut belege = p.belege.clone();
     let mut tage = Tage::default();
     if let Some(b) = belege.first() {

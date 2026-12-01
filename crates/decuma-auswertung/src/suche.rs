@@ -156,7 +156,8 @@ fn objekte(basis: &str) -> String {
 }
 
 // $12: the payroll rows hidden from the caller (`richtlinie::lohn_verborgen`): the Lohnjournal of a run,
-// and the amount of a payroll Buchung a Beleg is linked to.
+// and the amount of a payroll Buchung a Beleg is linked to. $13: the bank statements whose Belegdaten
+// are hidden from the caller.
 const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         array[f->'rechnungsnummer'->>'wert'] as refs, b.nummer as nr,
         concat_ws(' ', f->'aussteller'->>'wert', f->'rechnungsnummer'->>'wert', f->'belegart'->>'wert') as hay,
@@ -169,6 +170,7 @@ const BELEG: &str = "select b.id, f->'aussteller'->>'wert' as name,
         '#/belege/' || b.id as href
       from beleg b
       left join lateral (select d.felder as f from belegdaten d where d.beleg_id = b.id
+                           and not d.beleg_id = any($13)
                          order by d.erfasst_am desc limit 1) x on true
       where not b.id = any($12)";
 
@@ -269,6 +271,10 @@ impl Command for Suche {
                 .into_keys()
                 .collect()
         };
+        let auszuege: Vec<Uuid> = decuma_mandant::richtlinie::auszuege_verborgen(ctx)
+            .await?
+            .into_iter()
+            .collect();
 
         if will("page") {
             let betrieb: bool = sqlx::query_scalar("select exists(select 1 from betrieb)")
@@ -339,6 +345,7 @@ impl Command for Suche {
                 .bind(if de { "Rechnung" } else { "Invoice" })
                 .bind(if de { "Entwurf" } else { "Draft" })
                 .bind(&verborgen)
+                .bind(&auszuege)
                 .fetch_all(ctx.db())
                 .await
                 .map_err(zu_lange)?;

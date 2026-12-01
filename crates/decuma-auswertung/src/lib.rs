@@ -546,8 +546,16 @@ pub async fn basis_mit(
 
 /// The note of open Vorgänge of the period, and the day of the last Buchung.
 pub async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>) -> Result<Kopf, Error> {
+    // Every open case counts; the sum is of what the caller may see of them.
+    let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+        .await?
+        .into_keys()
+        .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+        .collect();
     let (anzahl, betrag): (i64, Option<Betrag>) = sqlx::query_as(
-        "select count(*), sum((d.felder->'brutto'->>'wert')::numeric)
+        "select count(*), sum(case when not v.id = any($4) then
+             (select (s.felder->'brutto'->>'wert')::numeric from beleg x join belegdaten s on s.beleg_id = x.id
+              where x.vorgang_id = v.id and not x.id = any($4) order by s.erfasst_am desc limit 1) end)
          from vorgang v
          left join lateral (select d.felder from beleg x join belegdaten d on d.beleg_id = x.id
                             where x.vorgang_id = v.id order by d.erfasst_am desc limit 1) d on true
@@ -558,6 +566,7 @@ pub async fn kopf(ctx: &mut Ctx, b: &Basis, format: Format, csv: Option<String>)
     .bind(b.z.von)
     .bind(b.z.bis)
     .bind(ctx.zeitzone().0.name())
+    .bind(&verborgen)
     .fetch_one(ctx.db())
     .await?;
     let mut hinweise = vec![];
@@ -2156,12 +2165,13 @@ impl Command for Liquiditaet {
                 .collect();
         let mut offen = vec![];
         for seite in 1.. {
-            let l = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+            let l = decuma_buchhaltung::zahlung::posten_liste(
                 serde_json::from_value(serde_json::json!({
                     "bis": heute, "filter": {"state": ["offen"]}, "per_page": 500, "page": seite
                 }))
                 .map_err(internal)?,
                 ctx,
+                &Default::default(),
             )
             .await?;
             let n = l.liste.zeilen.len();
@@ -2170,6 +2180,8 @@ impl Command for Liquiditaet {
                 break;
             }
         }
+        // The forecast stays complete: payroll without "Sieht Lohn" as a neutral line.
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         for p in offen.into_iter().filter(|p| eigene.contains(&p.buchung_id)) {
             let v = serde_json::to_value(&p).map_err(internal)?;
             let art = v["kind"].as_str().unwrap_or_default().to_string();
@@ -2179,8 +2191,13 @@ impl Command for Liquiditaet {
                 art,
                 datum: datum.max(start),
                 betrag: rest,
-                text: v["text"].as_str().unwrap_or_default().to_string(),
-                posten_id: serde_json::from_value(v["posten_id"].clone()).ok(),
+                text: match verborgen.get(&p.buchung_id) {
+                    Some(l) => format!("Lohn {}", l.monat.format("%Y-%m")),
+                    None => v["text"].as_str().unwrap_or_default().to_string(),
+                },
+                posten_id: serde_json::from_value(v["posten_id"].clone())
+                    .ok()
+                    .filter(|_| !verborgen.contains_key(&p.buchung_id)),
                 meldung: None,
             });
         }
@@ -2371,10 +2388,12 @@ pub struct UebersichtAusgabe {
 }
 
 pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
-    <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+    // Only its sums are shown.
+    decuma_buchhaltung::zahlung::posten_liste(
         serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"state": ["offen", "guthaben"]}}))
             .map_err(internal)?,
         ctx,
+        &Default::default(),
     )
     .await
 }

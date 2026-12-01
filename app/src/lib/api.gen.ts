@@ -3209,7 +3209,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for. */
+        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for. */
         post: operations["issuer_answer.revoke"];
         delete?: never;
         options?: never;
@@ -4569,7 +4569,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify. */
+        /** Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify. */
         post: operations["question.answer"];
         delete?: never;
         options?: never;
@@ -7714,7 +7714,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included. */
+        /** The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included. */
         post: operations["issuer_answer.list"];
         delete?: never;
         options?: never;
@@ -17438,7 +17438,7 @@ export interface components {
             question_id: string;
         };
         IssuerAnswerRevoked: {
-            /** @description The earlier Belege whose time of the supply came from it: they stay as they are. */
+            /** @description The earlier Belege it was used for: they stay as they are. */
             beleg_ids: string[];
             /** Format: uuid */
             question_id: string;

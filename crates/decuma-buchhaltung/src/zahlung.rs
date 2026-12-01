@@ -1759,42 +1759,55 @@ impl Command for OffenePostenListe {
     type Payload = Listenabfrage;
     type Output = PostenListe;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<PostenListe, Error> {
-        betrieb(ctx, None).await?;
-        let stichtag = q.bis.unwrap_or_else(|| ctx.heute());
-        let zeilen = alle(ctx, stichtag, None).await?;
-        let (_, idx) = q.auswahl(&zeilen, &POSTEN)?;
-        let (mut f, mut v) = (Betrag::ZERO, Betrag::ZERO);
-        let mut klassen: BTreeMap<String, (usize, Betrag)> = BTreeMap::new();
-        for i in idx {
-            let p = &zeilen[i];
-            if p.rest.is_zero() {
-                continue;
-            }
-            match p.art {
-                Art::Forderung | Art::Anzahlung => f += p.rest,
-                Art::Verbindlichkeit => v += p.rest,
-            }
-            let k = klassen.entry(p.altersklasse.clone()).or_default();
-            k.0 += 1;
-            k.1 += p.rest;
-        }
-        Ok(PostenListe {
-            liste: q.anwenden(zeilen, &POSTEN)?,
-            summe_forderungen: f,
-            summe_verbindlichkeiten: v,
-            altersklassen: ["bis_30", "31_60", "61_90", "ueber_90"]
-                .into_iter()
-                .map(|k| {
-                    let (anzahl, summe) = klassen.get(k).copied().unwrap_or_default();
-                    Altersklasse {
-                        klasse: k.into(),
-                        anzahl,
-                        summe,
-                    }
-                })
-                .collect(),
-        })
+        // Payroll rows only with "Sieht Lohn", out of the rows and their sums.
+        let ohne = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        posten_liste(q, ctx, &ohne).await
     }
+}
+
+/// `open_item.list` without the Buchungen `ohne`; complete for what adds the rows up (empty `ohne`),
+/// which shows none of them.
+pub async fn posten_liste(
+    q: Listenabfrage,
+    ctx: &mut Ctx,
+    ohne: &BTreeMap<Uuid, decuma_mandant::richtlinie::Lohnzeile>,
+) -> Result<PostenListe, Error> {
+    betrieb(ctx, None).await?;
+    let stichtag = q.bis.unwrap_or_else(|| ctx.heute());
+    let mut zeilen = alle(ctx, stichtag, None).await?;
+    zeilen.retain(|p| !ohne.contains_key(&p.buchung_id));
+    let (_, idx) = q.auswahl(&zeilen, &POSTEN)?;
+    let (mut f, mut v) = (Betrag::ZERO, Betrag::ZERO);
+    let mut klassen: BTreeMap<String, (usize, Betrag)> = BTreeMap::new();
+    for i in idx {
+        let p = &zeilen[i];
+        if p.rest.is_zero() {
+            continue;
+        }
+        match p.art {
+            Art::Forderung | Art::Anzahlung => f += p.rest,
+            Art::Verbindlichkeit => v += p.rest,
+        }
+        let k = klassen.entry(p.altersklasse.clone()).or_default();
+        k.0 += 1;
+        k.1 += p.rest;
+    }
+    Ok(PostenListe {
+        liste: q.anwenden(zeilen, &POSTEN)?,
+        summe_forderungen: f,
+        summe_verbindlichkeiten: v,
+        altersklassen: ["bis_30", "31_60", "61_90", "ueber_90"]
+            .into_iter()
+            .map(|k| {
+                let (anzahl, summe) = klassen.get(k).copied().unwrap_or_default();
+                Altersklasse {
+                    klasse: k.into(),
+                    anzahl,
+                    summe,
+                }
+            })
+            .collect(),
+    })
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1815,6 +1828,12 @@ impl Command for OffenerPostenLesen {
     async fn handle(p: PostenId, ctx: &mut Ctx) -> Result<OffenerPosten, Error> {
         betrieb(ctx, None).await?;
         let mut op = einer(ctx, p.posten_id).await?;
+        if decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .contains_key(&op.buchung_id)
+        {
+            return Err(not_found("Offener Posten", "Diesen Offenen Posten"));
+        }
         op.buchung = journal::buchungen(ctx, Some(op.buchung_id)).await?.pop();
         Ok(op)
     }

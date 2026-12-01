@@ -1133,6 +1133,9 @@ pub(crate) async fn erfassen(
     {
         return Err(halt);
     }
+    if let Some(halt) = crate::anlage::hold_capture(ctx, &e, korrektur_von).await? {
+        return Err(halt);
+    }
     // The supplier's Anzahlungsrechnung of an own Anzahlung booked gross before it (bank_transaction.clarify,
     // beleg_folgt with prepayment_for): captured into that Vorgang, it is paid by the Anzahlung.
     // ponytail: a correction (korrektur_von) does not clear again; its old clearing stays with the Storno.
@@ -3421,7 +3424,7 @@ async fn ersetzt_original(ctx: &mut Ctx, beleg: Uuid, buchung_id: Uuid) -> Resul
 /// An unbooked Vorgang waiting with its Belegdaten (gelesen or vorgeschlagen) follows the corrected
 /// record: the Vorschlag from it when every line has a Kategorie; else none, and the Event
 /// `beleg_data.corrected` lets the decision port answer the lines without one, once per correction.
-async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -> Result<(), Error> {
+pub(crate) async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -> Result<(), Error> {
     let Some(vorgang): Option<Uuid> = sqlx::query_scalar(
         "select v.id from beleg b join vorgang v on v.id = b.vorgang_id
          where b.id = $1 and v.zustand in ('gelesen', 'vorgeschlagen')",
@@ -3447,6 +3450,7 @@ async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder: &Felder) -
         "gelesen"
     };
     eingang::zustand_setzen(ctx, vorgang, zustand).await?;
+    crate::anlage::asset_guard(ctx, vorgang).await?;
     if felder.zeilen.iter().any(|z| z.kategorie.is_none()) {
         ctx.emit(
             "beleg_data.corrected",
@@ -3688,7 +3692,7 @@ async fn kurs_fehlt(
 /// deductible (the Kategorie's Konto) and 30 percent not deductible (6644), the Vorsteuer stays in
 /// full (§ 4 Abs. 5 Satz 1 Nr. 2, Abs. 7 EStG; § 15 Abs. 1a Satz 2 UStG; Abschnitt 15.6 Abs. 6 UStAE).
 /// The Wirtschaftsjahr of the delivery, the GWG limits of its day and the choice of that year.
-async fn gwg_jahr(
+pub(crate) async fn gwg_jahr(
     ctx: &mut Ctx,
     betrieb: Uuid,
     tag: NaiveDate,

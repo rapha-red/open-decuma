@@ -1,0 +1,462 @@
+# Whether a proposed expense line may be a movable asset, so that the person is asked before it is
+# proposed (decuma_buchhaltung::anlage::may_be_asset): the limit of rule data `grenze` `gwg` on the
+# net price of the line. One case per equivalence class.
+#
+# gegeben: kategorie, netto / steuersatz / steuer / brutto of the line, zeitraum (the Beleg names a
+# period for it), positionen (the amounts of the itemised positions of its rate), versand (the net
+# shipping, assembly and other incidental costs in other lines), beschreibung (what the Beleg is for).
+# erwartet: frage, and vorschlag (the answer proposed) where there is one.
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.bis_250"
+titel = "Bürobedarf über genau 250,00 Euro netto"
+klasse = "limit included"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "250.00", steuersatz = "19", steuer = "47.50", brutto = "297.50" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ueber_250"
+titel = "Bürobedarf über 250,01 Euro netto"
+klasse = "one cent above the limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "250.01", steuersatz = "19", steuer = "47.50", brutto = "297.51" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.gwg_800"
+titel = "800,00 Euro netto, ein geringwertiges Wirtschaftsgut"
+klasse = "between the limits: asked, whatever the choice of the year"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "800.00", steuersatz = "19", steuer = "152.00", brutto = "952.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ueber_1000"
+titel = "1.000,01 Euro netto"
+klasse = "above every limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "1000.01", steuersatz = "19", steuer = "190.00", brutto = "1190.01" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.nur_brutto"
+titel = "Nur Brutto und Satz gelesen, 297,50 Euro zu 19 Prozent"
+klasse = "net computed from the gross amount"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "297.50 / 1.19 = 250.00."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", steuersatz = "19", brutto = "297.50" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ohne_vorsteuer"
+titel = "Ohne Vorsteuerabzug: 240,00 netto, 285,60 brutto"
+klasse = "the net price counts, also without Vorsteuerabzug"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Folgen für die Software"
+norm = "R 9b Abs. 2 Satz 1 und 2 EStR"
+norm_url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/4a-Umsatzsteuerrechtlicher-Vorsteuerabzug-9b/Paragraf-9b/inhalt.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "240.00", steuersatz = "19", steuer = "45.60", brutto = "285.60" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.dienstleistung"
+titel = "Subunternehmer, 5.000,00 Euro netto"
+klasse = "a Kategorie that holds no movable asset"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Projektleitung im März", netto = "5000.00", steuersatz = "19", steuer = "950.00", brutto = "5950.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_einzeln_klein"
+titel = "Sieben Positionen zusammen 297,00 netto, jede unter 250"
+klasse = "the positions add up to the line and none is above the limit: proposed, not released"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "42 + 138 + 46 + 14.50 + 19.20 + 15.60 + 21.70 = 297.00; the limit is per single asset."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "297.00", steuersatz = "19", steuer = "56.43", brutto = "353.43", positionen = ["42.00", "138.00", "46.00", "14.50", "19.20", "15.60", "21.70"] }
+[fall.erwartet]
+frage = true
+vorschlag = "consumption"
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_brutto"
+titel = "Positionen mit Bruttopreisen, eine über 250 netto"
+klasse = "gross positions, one above the limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "357.00 / 1.19 = 300.00 > 250."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "400.00", steuersatz = "19", steuer = "76.00", brutto = "476.00", positionen = ["357.00", "119.00"] }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_grenze"
+titel = "Positionen mit Bruttopreisen, die größte genau 250,00 netto"
+klasse = "gross positions, limit included: proposed"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "297.50 / 1.19 = 250.00."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "350.00", steuersatz = "19", steuer = "66.50", brutto = "416.50", positionen = ["297.50", "119.00"] }
+[fall.erwartet]
+frage = true
+vorschlag = "consumption"
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.positionen_unvollstaendig"
+titel = "Positionen ergeben nicht die Zeile"
+klasse = "positions that do not add up release nothing"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00", positionen = ["60.00", "60.00"] }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.sammelzeile"
+titel = "Eine Position, 600,00 netto"
+klasse = "one position above the limit"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00", positionen = ["600.00"] }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.ohne_betrag"
+titel = "Zeile ohne Netto und Brutto"
+klasse = "cost not known"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
+norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", steuersatz = "19", steuer = "114.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.kleinunternehmer"
+titel = "ohne_steuerausweis, 600,00 netto"
+klasse = "Kategorie ohne_steuerausweis"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "ohne_steuerausweis", netto = "600.00", brutto = "600.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.telefon"
+titel = "telefon_internet, 600,00 netto"
+klasse = "Kategorie telefon_internet"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "telefon_internet", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fachliteratur"
+titel = "fachliteratur, 600,00 netto"
+klasse = "Kategorie fachliteratur"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fachliteratur", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.kleidung"
+titel = "kleidung, 600,00 netto"
+klasse = "Kategorie kleidung"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "kleidung", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.werbung"
+titel = "werbung, 600,00 netto"
+klasse = "Kategorie werbung"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "werbung", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.waren_eu"
+titel = "wareneinkauf_eu, 600,00 netto"
+klasse = "Kategorie wareneinkauf_eu"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "wareneinkauf_eu", netto = "600.00", brutto = "600.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software"
+titel = "software_inland, 600,00 netto"
+klasse = "Kategorie software_inland"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.versicherung"
+titel = "versicherung, 600,00 netto"
+klasse = "Kategorie versicherung"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG, R 6.1 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "versicherung", netto = "600.00", brutto = "600.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.werbung_aus_der_eu"
+titel = "werbung_eu, 600,00 netto"
+klasse = "Kategorie werbung_eu"
+quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md"
+norm = "§ 13b Abs. 1 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "The key RC_EU_19 is the one of a sonstige Leistung: such a line holds no thing unless the Beleg names one (next cases)."
+[fall.gegeben]
+zeile = { kategorie = "werbung_eu", netto = "600.00", brutto = "600.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_mit_zeitraum"
+titel = "Software mit einem Zeitraum auf dem Beleg, 600,00 netto"
+klasse = "a period on the Beleg may be one of use, of maintenance or of the making: asked, ongoing service proposed"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "R 5.5 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+herleitung = "Only \"nur ein zeitlich befristetes Recht\" is not asked; a period alone does not show that."
+[fall.gegeben]
+zeile = { kategorie = "software_inland", zeitraum = true, netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
+[fall.erwartet]
+frage = true
+vorschlag = "ongoing_service"
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_programm"
+titel = "Fremdleistung: Herstellung eines Programms, 2.000,00 netto"
+klasse = "a Kategorie of services whose Beleg names a thing made"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Herstellung eines Programms", netto = "2000.00", steuersatz = "19", steuer = "380.00", brutto = "2380.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_unbeschrieben"
+titel = "Fremdleistung ohne lesbare Beschreibung, 2.000,00 netto"
+klasse = "a Kategorie of services, nothing readable described"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", netto = "2000.00", steuersatz = "19", steuer = "380.00", brutto = "2380.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.versand"
+titel = "Schrank 245,00 netto und Versand 10,00 in einer anderen Zeile"
+klasse = "incidental costs of the delivery count for the limit, no proposal"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 255 Abs. 1 Satz 2 HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__255.html"
+herleitung = "245.00 + 10.00 = 255.00 > 250."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "245.00", steuersatz = "19", steuer = "46.55", brutto = "291.55", positionen = ["245.00"], versand = "10.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_beratung"
+titel = "beratung: Beratung und Lieferung eines Notebooks, 1.000,00 netto"
+klasse = "a service Kategorie whose Beleg names the supply of a thing"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "beratung", beschreibung = "Beratung und Lieferung eines Notebooks", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_miete_mietkauf"
+titel = "miete_mit_ust: Mietkauf Kopierer, Rate 1, 1.000,00 netto"
+klasse = "a Mietkauf under rent"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "miete_mit_ust", beschreibung = "Mietkauf Kopierer, Rate 1", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_miete_geraet"
+titel = "miete_mit_ust: Miete Kopiergerät Juni, 1.000,00 netto"
+klasse = "renting a thing is no supply of it"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "miete_mit_ust", beschreibung = "Miete Kopiergerät Juni", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_beratung_ohne_sache"
+titel = "beratung: Beratung Juni, 1.000,00 netto"
+klasse = "a service Kategorie, no thing named"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "beratung", beschreibung = "Beratung Juni", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_porto_lieferung"
+titel = "porto: Paketversand und Lieferung, 1.000,00 netto"
+klasse = "carrying is what the Kategorie is for"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "porto", beschreibung = "Paketversand und Lieferung", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_werbung_eu_sache"
+titel = "werbung_eu: Messestand mit Monitor, 1.000,00 netto"
+klasse = "advertising from abroad that names a thing"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "werbung_eu", beschreibung = "Messestand mit Monitor", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_fremdleistung_app"
+titel = "fremdleistung_inland: Erstellung einer App, 1.000,00 netto"
+klasse = "a program named by the short word"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Erstellung einer App", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_fremdleistung_website"
+titel = "fremdleistung_inland: Relaunch der Website, 1.000,00 netto"
+klasse = "a website made"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Relaunch der Website", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_fremdleistung_einbau"
+titel = "fremdleistung_inland: Einbau einer Trennwand, 1.000,00 netto"
+klasse = "an installation"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Einbau einer Trennwand", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_fremdleistung_druckerei"
+titel = "fremdleistung_inland: Flyer, Druckerei, 1.000,00 netto"
+klasse = "a printing house is no printer"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Flyer, Druckerei", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_fremdleistung_text"
+titel = "fremdleistung_inland: Lektorat Juni, 1.000,00 netto"
+klasse = "a service described, no thing named"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Lektorat Juni", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = false

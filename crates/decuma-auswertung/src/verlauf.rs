@@ -150,6 +150,8 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
     let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     // Nor the lines of a bank delivery that pay an employee and became no Bankumsatz.
     let ibans = decuma_mandant::richtlinie::lohn_ibans_verborgen(ctx).await?;
+    // Nor what was read from a bank statement.
+    let auszuege = decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?;
     let mut out = vec![];
     for (seq, at, actor, command, payload, result, begruendung, origin, batch) in rows {
         let origin = origin.map(|o| o.0);
@@ -157,7 +159,12 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
             && (decuma_mandant::richtlinie::nennt(&payload, &verborgen)
                 || decuma_mandant::richtlinie::nennt(&result, &verborgen)
                 || decuma_mandant::richtlinie::nennt_iban(&payload, &ibans)
-                || decuma_mandant::richtlinie::nennt_iban(&result, &ibans))
+                || decuma_mandant::richtlinie::nennt_iban(&result, &ibans)
+                || (!auszuege.is_empty()
+                    && [&payload, &result].into_iter().any(|v| {
+                        decuma_mandant::richtlinie::nennt_auszug(v, &auszuege)
+                            || decuma_mandant::richtlinie::kontoauszug_darin(v)
+                    })))
         {
             continue;
         }
