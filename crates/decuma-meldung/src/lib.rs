@@ -19,6 +19,8 @@ use sha2::{Digest, Sha256};
 pub mod angaben;
 pub mod befehle;
 pub mod dauerfrist;
+pub mod elster;
+pub mod eric;
 pub mod formular;
 pub mod pruefvermerk;
 pub mod umstieg;
@@ -80,6 +82,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<pruefvermerk::Liste>(),
         entry::<pruefvermerk::Kanzlei>(),
         entry::<befehle::DateiLesen>(),
+        entry::<eric::Status>(),
+        entry::<eric::CertificateSet>(),
+        entry::<eric::CertificateRemove>(),
+        entry::<eric::Attempts>(),
+        entry::<eric::ResolveAttempt>(),
         entry::<zm::Lesen>(),
         entry::<zm::Freigeben>(),
         entry::<zm::Eingabeblatt>(),
@@ -568,7 +575,10 @@ pub(crate) async fn berechnen(
         }
     }
     let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
-    let stand = stand_json(&def, steuernummer, z, nummer, &werte);
+    let mut stand = stand_json(&def, steuernummer, z, nummer, &werte);
+    if let Some(d) = elster::declarant(ctx, steuernummer.as_deref(), z.bis, false).await? {
+        stand["declarant"] = d;
+    }
     let hash = hash(&stand);
     Ok(Berechnet {
         version,

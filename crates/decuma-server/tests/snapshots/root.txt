@@ -1104,7 +1104,7 @@ Commands:
   zusammenfassende_meldung.release
           Gives the Freigabe for exactly the lines of the Zusammenfassende Meldung the person saw (its hash): a human of the Mandant only, for one Übermittlung.
   zusammenfassende_meldung.transmit
-          Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
+          Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket.
   help
           Print this message or the help of the given subcommand(s)
 

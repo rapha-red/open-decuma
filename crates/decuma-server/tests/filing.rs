@@ -39,10 +39,10 @@ impl Uebermittlungsweg for Skript {
     fn meldungsarten(&self) -> &'static [&'static str] {
         &["umsatzsteuer_voranmeldung"]
     }
-    fn pruefen<'a>(&'a self, _: &'a Value) -> BoxFuture<'a, Result<(), String>> {
+    fn pruefen<'a>(&'a self, _: decuma_ports::Auftrag<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
-    fn senden<'a>(&'a self, _: &'a Value, _: &'a Value) -> BoxFuture<'a, Sendung> {
+    fn senden<'a>(&'a self, _: decuma_ports::Auftrag<'a>) -> BoxFuture<'a, Sendung> {
         let s = self.0.lock().unwrap().remove(0);
         Box::pin(async move { s })
     }
@@ -812,6 +812,7 @@ async fn the_port_boundary_with_a_scripted_way() {
         Sendung::Angenommen {
             transferticket: "et-skript".into(),
             protokoll: json!({ "ok": true }),
+            datei: None,
         },
     ])));
     let i = start("2026-04-02T09:00:00Z", Some(skript)).await;
@@ -1933,5 +1934,1600 @@ async fn a_check_opened_after_the_freigabe_holds_the_transmission() {
     // The return is sent by then: its ticket is recorded, with a warning.
     assert_eq!(s, 200, "{e}");
     assert!(codes(&e).iter().any(|c| c == "check_open_since"), "{e}");
+    i.ende().await;
+}
+
+// ---------- the way eric (ADR 0055) ----------
+
+use decuma_ports::eric::{Answer, Fake, Mode, Outcome, Seen};
+
+/// The instance with the flag `eric` and the fake worker.
+async fn mit_eric() -> (I, Arc<Fake>) {
+    let mut i = start("2026-04-02T09:00:00Z", None).await;
+    i.app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
+    let (app, fake) = i.app.clone().mit_eric_fake();
+    i.url = common::serve(&app).await;
+    i.app = app;
+    (i, fake)
+}
+
+impl I {
+    /// A GmbH with a 13-digit Steuernummer and a Voranmeldung for March.
+    async fn eric_gmbh(&self, email: &str) -> (String, String) {
+        let (t, m) = self.gmbh(email).await;
+        let nr = format!("{}{}", "9181", "081508155");
+        self.ok(
+            &t,
+            &m,
+            "master_data.set",
+            json!({ "steuernummer": nr, "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt" }),
+        )
+        .await;
+        self.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+            .await;
+        (t, m)
+    }
+    async fn zertifikat(&self, t: &str, m: &str) -> Value {
+        self.ok(t, m, "elster.certificate_set", zertifikat()).await
+    }
+    async fn eric(&self, t: &str, m: &str) -> (u16, Value) {
+        self.cmd(
+            t,
+            m,
+            "filing.transmit",
+            json!({ "meldung": "ustva-2026-03", "weg": "eric" }),
+        )
+        .await
+    }
+    async fn zustand(&self, t: &str, m: &str) -> String {
+        let l = self.q(t, m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+        l["state"].as_str().unwrap().into()
+    }
+}
+
+/// A synthetic file of the outer shape of a PKCS#12 container, with a recognisable content.
+fn zertifikat() -> Value {
+    use base64::Engine;
+    let mut p12 = vec![0x30, 0x82, 0x01, 0x00];
+    p12.extend(b"geheimes-zertifikat".iter().cycle().take(256));
+    json!({ "content": base64::engine::general_purpose::STANDARD.encode(p12), "pin": "pin-48151623",
+        "password": PASSWORT, "notice_acknowledged": true })
+}
+
+fn gesendet(f: &Fake) -> Vec<(Mode, String)> {
+    let s = f.seen.lock().unwrap();
+    s.iter()
+        .filter_map(|s| match s {
+            Seen::Send(m, d) => Some((*m, d.xml.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #3: no secret in any table, answer or export; a person with her password only; per Mandant;
+/// removal leaves nothing.
+#[tokio::test]
+async fn the_elster_certificate_is_write_only() {
+    let (i, _) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-zert@example.com").await;
+    let mut alle = String::new();
+    let mut falsch = zertifikat();
+    falsch["password"] = json!("ein falsches Passwort!");
+    let (s, r) = i.cmd(&t, &m, "elster.certificate_set", falsch).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    for (feld, wert) in [
+        ("pin", json!(48151623)),
+        ("notice_acknowledged", json!(false)),
+        ("content", json!("AAAA")),
+    ] {
+        let mut x = zertifikat();
+        x[feld] = wert;
+        let (s, r) = i.cmd(&t, &m, "elster.certificate_set", x).await;
+        assert_eq!(s, 422, "{feld}: {r}");
+        alle += &r.to_string();
+    }
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing", "ledger_write", "administration"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    for (name, p) in [
+        ("elster.certificate_set", zertifikat()),
+        ("elster.certificate_remove", json!({ "password": PASSWORT })),
+    ] {
+        let (s, r) = i.post(&format!("/v1/commands/{name}"), &key, None, p).await;
+        assert_eq!(s, 403, "{name}: {r}");
+        alle += &r.to_string();
+    }
+    let mit_schluessel = |p: Value| {
+        i.http
+            .post(format!("{}/v1/commands/elster.certificate_set", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("idempotency-key", "k-1")
+            .json(&json!({ "payload": p }))
+            .send()
+    };
+    for _ in 0..2 {
+        assert_eq!(mit_schluessel(zertifikat()).await.unwrap().status(), 200);
+    }
+    let mut andere = zertifikat();
+    andere["pin"] = json!("pin-anders");
+    assert_eq!(mit_schluessel(andere).await.unwrap().status(), 409, "another payload");
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let h: Vec<u8> = sqlx::query_scalar("select payload_hash from command_log where idempotency_key = 'k-1'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    use sha2::Digest;
+    let mut plain = b"k-1\0".to_vec();
+    plain.extend(serde_jcs::to_vec(&zertifikat()).unwrap());
+    assert_ne!(
+        h,
+        sha2::Sha256::digest(&plain).to_vec(),
+        "no unkeyed hash of the PIN and the password"
+    );
+    alle += &i.zertifikat(&t, &m).await.to_string();
+    let st = i.q(&t, &m, "elster.status", json!({})).await;
+    assert_eq!(
+        (st["mode"].as_str(), st["certificate"]["uses"].as_i64()),
+        (Some("test"), Some(0)),
+        "{st}"
+    );
+    alle += &st.to_string();
+    let (_, m2) = i.eric_gmbh("eric-zert2@example.com").await;
+    let t2 = i.anmelden("eric-zert2@example.com", PASSWORT).await;
+    assert_eq!(
+        i.q(&t2, &m2, "elster.status", json!({})).await["certificate"],
+        Value::Null
+    );
+    // Every row of every table as text, bytes as text too.
+    let tabellen: Vec<String> = sqlx::query_scalar("select tablename::text from pg_tables where schemaname = 'public'")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    for tab in tabellen {
+        let z: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select x::text from {tab} x")))
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+        alle += &z.join("\n");
+    }
+    let voll = zertifikat();
+    let b64 = voll["content"].as_str().unwrap();
+    for geheim in [
+        "48151623",
+        &b64[40..80],
+        "geheimes-zertifikat",
+        &hex::encode("geheimes-zertifikat"),
+        &hex::encode("48151623"),
+    ] {
+        assert!(!alle.contains(geheim), "{geheim} found");
+    }
+    let n = "select count(*) from geheimnis where art like 'elster%'";
+    let da: i64 = sqlx::query_scalar(n).fetch_one(&mut db).await.unwrap();
+    assert_eq!(da, 2);
+    i.ok(&t, &m, "elster.certificate_remove", json!({ "password": PASSWORT }))
+        .await;
+    let da: i64 = sqlx::query_scalar(n).fetch_one(&mut db).await.unwrap();
+    assert_eq!(da, 0);
+    i.ende().await;
+}
+
+/// A test installation sends with the Testmerker and files nothing; a Freigabe carries one accepted
+/// attempt; without certificate, Freigabe or after a refusal of the official check nothing is sent.
+#[tokio::test]
+async fn a_test_transmission_files_nothing() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-test@example.com").await;
+    assert_eq!(i.eric(&t, &m).await.0, 409, "no Freigabe");
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    assert_eq!(i.eric(&t, &m).await.0, 409, "no certificate");
+    i.zertifikat(&t, &m).await;
+    fake.verdicts
+        .lock()
+        .unwrap()
+        .push(Answer::with(Outcome::Invalid, "110085064", "Kz83"));
+    let (s, r) = i.eric(&t, &m).await;
+    assert!(s == 409 && r["detail"].as_str().unwrap().contains("110085064"), "{r}");
+    assert!(gesendet(&fake).is_empty());
+    let p = json!({ "payload": { "meldung": "ustva-2026-03", "weg": "eric" }, "dry_run": true });
+    let r = i
+        .http
+        .post(format!("{}/v1/commands/filing.transmit", i.url))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .json(&p)
+        .send();
+    assert_eq!(r.await.unwrap().status(), 200);
+    assert!(gesendet(&fake).is_empty(), "a dry run sends nothing");
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!((s, r["state"].as_str()), (200, Some("test_accepted")), "{r}");
+    let g = gesendet(&fake);
+    assert_eq!(g.len(), 1);
+    assert!(g[0].0 == Mode::Test && g[0].1.contains("<Testmerker>700000004</Testmerker>"));
+    assert!(g[0].1.contains("<Kz81>1000</Kz81>") && g[0].1.contains("<HerstellerID>00000</HerstellerID>"));
+    assert_eq!(i.zustand(&t, &m).await, "freigegeben");
+    for live in [false, true] {
+        fake.live.store(live, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(i.eric(&t, &m).await.0, 409, "the Freigabe carried one");
+    }
+    assert_eq!(gesendet(&fake).len(), 1);
+    assert_eq!(i.q(&t, &m, "elster.status", json!({})).await["certificate"]["uses"], 1);
+    i.ende().await;
+}
+
+/// Live: a rejection keeps the Freigabe; an unknown outcome blocks every way until a person says
+/// what happened; an acceptance files with Transferticket and protocol, once.
+#[tokio::test]
+async fn live_outcomes_of_the_way_eric() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-live@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    fake.answers.lock().unwrap().extend([
+        Answer::with(Outcome::Rejected, "371015213", "nicht zugeordnet"),
+        Answer::with(Outcome::Unknown, "610101283", "Zeitüberschreitung"),
+    ]);
+    let (_, r) = i.eric(&t, &m).await;
+    assert!(
+        r["state"] == "abgelehnt" && r["reason"].as_str().unwrap().contains("371015213"),
+        "{r}"
+    );
+    assert_eq!(i.zustand(&t, &m).await, "freigegeben");
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(r["state"], "unknown", "{r}");
+    let hand = json!({ "meldung": "ustva-2026-03", "weg": "von_hand" });
+    assert_eq!(i.eric(&t, &m).await.0, 409, "never resent");
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand).await.0, 409, "by hand neither");
+    assert_eq!(gesendet(&fake).len(), 2);
+    let l = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    let offen: Vec<&Value> = l["attempts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["outcome"] == "unknown")
+        .collect();
+    assert_eq!(offen.len(), 1, "{l}");
+    let a = offen[0]["attempt_id"].clone();
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing"] }),
+        )
+        .await;
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": a, "arrived": false });
+    let (s, r) = i.cmd(&t, &m, "filing.resolve_attempt", p.clone()).await;
+    assert_eq!(s, 409, "a worker the server cannot kill may still run: {r}");
+    i.clock.set("2026-04-02T09:11:00Z".parse().unwrap());
+    let (s, _) = i
+        .post(
+            "/v1/commands/filing.resolve_attempt",
+            k["token"].as_str().unwrap(),
+            None,
+            p.clone(),
+        )
+        .await;
+    assert_eq!(s, 403, "a person only");
+    i.ok(&t, &m, "filing.resolve_attempt", p.clone()).await;
+    assert_eq!(i.cmd(&t, &m, "filing.resolve_attempt", p).await.0, 409, "once");
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(r["state"], "angenommen", "{r}");
+    let g = gesendet(&fake);
+    assert!(g.len() == 3 && !g[2].1.contains("Testmerker"));
+    assert_eq!(i.zustand(&t, &m).await, "uebermittelt");
+    assert_eq!(i.eric(&t, &m).await.0, 409, "one accepted version");
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let pdf: Vec<u8> =
+        sqlx::query_scalar("select protokoll_datei from uebermittlung_ergebnis where ergebnis = 'angenommen'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(pdf, b"%PDF-fake");
+    i.ende().await;
+}
+
+/// The Command that sent did not get to its end: without an answer the outcome is unknown and a
+/// person records the arrival (with the state that was sent); with one the next call takes it over.
+/// Nothing is sent twice. A Freigabe that is not a person's is not enough.
+#[tokio::test]
+async fn an_attempt_outlives_its_command() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for answered in [true, false] {
+        let (t, m) = i.eric_gmbh(&format!("eric-weg-{answered}@example.com")).await;
+        i.zertifikat(&t, &m).await;
+        assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+        let id = Uuid::new_v4();
+        let m_id: Uuid = m.parse().unwrap();
+        sqlx::query(
+            "insert into eric_attempt (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode, dataset_sha256,
+               certificate_id, actor, started_at, attempt_no)
+             select f.mandant_id, $1, f.meldung, 'umsatzsteuer_voranmeldung', '2026-03-01', '2026-03-31', f.version, f.id, f.hash, 'live', f.hash, $1, f.actor,
+               '2026-04-02T08:00:00Z', 1 from meldung_freigabe f where f.mandant_id = $2",
+        )
+        .bind(id)
+        .bind(m_id)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        if answered {
+            sqlx::query(
+                "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
+                 values ($1, $2, 'accepted', 'et-frueher', '{}', now())",
+            )
+            .bind(m_id)
+            .bind(id)
+            .execute(&mut db)
+            .await
+            .unwrap();
+            let (_, r) = i.eric(&t, &m).await;
+            assert_eq!(
+                (r["state"].as_str(), r["transferticket"].as_str()),
+                (Some("angenommen"), Some("et-frueher")),
+                "{r}"
+            );
+        } else {
+            assert_eq!(i.eric(&t, &m).await.0, 409);
+            // A value changes meanwhile: the arrival still records what was sent.
+            i.rechnung(&t, &m, "AR-2", "2026-03-11", "erloes_inland_19", "500.00")
+                .await;
+            let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": true, "transferticket": "et-spaeter" });
+            i.ok(&t, &m, "filing.resolve_attempt", p).await;
+            let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+            assert_eq!(l["versions"][0]["transferticket"], "et-spaeter", "{l}");
+        }
+    }
+    assert!(gesendet(&fake).is_empty(), "nothing was sent again");
+    let (t, m) = i.eric_gmbh("eric-regel@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    sqlx::query("alter table meldung_freigabe disable trigger user")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("update meldung_freigabe set actor = '{\"kind\":\"agent\"}' where mandant_id = $1")
+        .bind(m.parse::<Uuid>().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(i.eric(&t, &m).await.0, 409);
+    assert!(gesendet(&fake).is_empty());
+    i.ende().await;
+}
+
+/// The probes of the review: a caller who hangs up, at any moment and while the certificate is in
+/// use, never leads to a second transmission.
+#[tokio::test]
+async fn a_caller_who_hangs_up_is_never_sent_twice() {
+    use sha2::Digest;
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    *fake.delay.lock().unwrap() = std::time::Duration::from_millis(700);
+    let voll = zertifikat();
+    let p12 = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        voll["content"].as_str().unwrap(),
+    )
+    .unwrap();
+    let schloss = format!("elster_certificate:{}", hex::encode(sha2::Sha256::digest(p12)));
+    let mut db = PgConnection::connect_with(&i.db.app).await.unwrap();
+    for (n, ms) in [2u64, 15, 60, 200, 450, 900].into_iter().enumerate() {
+        let (t, m) = i.eric_gmbh(&format!("eric-auf-{n}@example.com")).await;
+        i.zertifikat(&t, &m).await;
+        assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+        let vorher = gesendet(&fake).len();
+        // The certificate is in use elsewhere for the first second.
+        let halten = n % 2 == 0;
+        if halten {
+            sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+                .bind(&schloss)
+                .execute(&mut db)
+                .await
+                .unwrap();
+        }
+        let aufgelegt = tokio::time::timeout(std::time::Duration::from_millis(ms), i.eric(&t, &m)).await;
+        let zweiter = tokio::spawn({
+            let (http, url, t, m) = (i.http.clone(), i.url.clone(), t.clone(), m.clone());
+            async move {
+                let p = json!({ "payload": { "meldung": "ustva-2026-03", "weg": "eric" } });
+                let r = http
+                    .post(format!("{url}/v1/commands/filing.transmit"))
+                    .bearer_auth(t)
+                    .header("decuma-mandant", m);
+                r.json(&p).send().await.unwrap().status().as_u16()
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+        if halten {
+            sqlx::query("select pg_advisory_unlock(hashtextextended($1, 0))")
+                .bind(&schloss)
+                .execute(&mut db)
+                .await
+                .unwrap();
+        }
+        let st = zweiter.await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        let sent = gesendet(&fake).len() - vorher;
+        assert!(
+            sent <= 1,
+            "{ms} ms: sent {sent} times ({}, then {st})",
+            aufgelegt.is_err()
+        );
+        // A further call takes the acceptance over, or says that it is not known.
+        let (st, r) = i.eric(&t, &m).await;
+        assert!(st == 409 || r["state"] == "angenommen", "{ms}: {r}");
+        assert_eq!(
+            gesendet(&fake).len() - vorher,
+            sent.max(usize::from(r["state"] == "angenommen")),
+            "{ms}"
+        );
+    }
+    i.ende().await;
+}
+
+/// A transmission that waits for the certificate sends nothing once a person recorded what happened,
+/// and nobody records it while it can still run.
+#[tokio::test]
+async fn a_resolved_attempt_is_not_sent() {
+    use sha2::Digest;
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-warten@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let p12 = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        zertifikat()["content"].as_str().unwrap(),
+    )
+    .unwrap();
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("elster_certificate:{}", hex::encode(sha2::Sha256::digest(p12))))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let person = async {
+        let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+        // The intent is there before anything waits for the certificate.
+        let mut begun = None::<Uuid>;
+        for _ in 0..250 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let a = sqlx::query_scalar("select id from eric_attempt").fetch_optional(&mut db);
+            begun = a.await.unwrap();
+            if begun.is_some() {
+                break;
+            }
+        }
+        assert!(begun.is_some(), "no intent while the transmission waits");
+        sqlx::query(
+            "insert into eric_attempt_resolution (mandant_id, attempt_id, outcome, actor, at)
+             select mandant_id, id, 'not_arrived', '{}', now() from eric_attempt",
+        )
+        .execute(&mut db)
+        .await
+        .unwrap();
+        other.close().await.unwrap();
+    };
+    let ((s, r), ()) = tokio::join!(i.eric(&t, &m), person);
+    assert_eq!((s, r["state"].as_str()), (200, Some("abgelehnt")), "{r}");
+    assert!(gesendet(&fake).is_empty(), "a resolved attempt was sent");
+    // Without a result and started a moment ago: it may still run.
+    let id = Uuid::new_v4();
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::query(
+        "insert into eric_attempt (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode, dataset_sha256,
+           certificate_id, actor, started_at, attempt_no)
+         select mandant_id, $1, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode, dataset_sha256, certificate_id, actor,
+           '2026-04-02T08:55:00Z', 2 from eric_attempt",
+    )
+    .bind(id)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": false });
+    let (s, r) = i.cmd(&t, &m, "filing.resolve_attempt", p).await;
+    assert_eq!(s, 409, "{r}");
+    i.ende().await;
+}
+
+/// An accepted transmission nobody recorded stands in the way of every way, also after a value
+/// changed and a new Freigabe was given: it is recorded with the state that was sent, once.
+#[tokio::test]
+async fn an_accepted_attempt_is_settled_before_anything_else() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for (n, weg) in ["eric", "von_hand"].into_iter().enumerate() {
+        let (t, m) = i.eric_gmbh(&format!("eric-uebernahme-{n}@example.com")).await;
+        i.zertifikat(&t, &m).await;
+        assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+        let (id, m_id) = (Uuid::new_v4(), m.parse::<Uuid>().unwrap());
+        sqlx::query(
+            "insert into eric_attempt (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode, dataset_sha256,
+               certificate_id, actor, started_at, attempt_no)
+             select f.mandant_id, $1, f.meldung, 'umsatzsteuer_voranmeldung', '2026-03-01', '2026-03-31', f.version, f.id, f.hash, 'live', f.hash, $1, f.actor,
+               '2026-04-02T08:00:00Z', 1 from meldung_freigabe f where f.mandant_id = $2",
+        )
+        .bind(id)
+        .bind(m_id)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        // A person said it did not arrive; the server's acceptance, written later, still wins.
+        sqlx::query("insert into eric_attempt_resolution (mandant_id, attempt_id, outcome, actor, at) values ($1, $2, 'not_arrived', '{}', now())")
+            .bind(m_id)
+            .bind(id)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
+             values ($1, $2, 'accepted', 'et-frueher', '{}', now())",
+        )
+        .bind(m_id)
+        .bind(id)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        i.rechnung(&t, &m, "AR-2", "2026-03-12", "erloes_inland_19", "500.00")
+            .await;
+        assert_eq!(
+            i.freigeben(&t, &m, "ustva-2026-03").await.0,
+            200,
+            "a new Freigabe of other values"
+        );
+        let p = json!({ "meldung": "ustva-2026-03", "transferticket": "et-hand" });
+        assert_eq!(i.cmd(&t, &m, "filing.mark_as_transmitted", p).await.0, 409);
+        let p = json!({ "meldung": "ustva-2026-03", "transmitted_on": "2026-04-01", "transferticket": "et-x", "werte": { "83": "0.00" } });
+        assert_eq!(i.cmd(&t, &m, "filing.record_external", p).await.0, 409);
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "filing.transmit",
+                json!({ "meldung": "ustva-2026-03", "weg": weg }),
+            )
+            .await;
+        assert_eq!(
+            (r["state"].as_str(), r["transferticket"].as_str()),
+            (Some("angenommen"), Some("et-frueher")),
+            "{weg}: {r}"
+        );
+        let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+        assert_eq!(l["versions"].as_array().unwrap().len(), 1, "{l}");
+        assert_eq!(
+            l["state"], "berichtigung_noetig",
+            "the new value follows as a Berichtigung"
+        );
+        let kz81: String = sqlx::query_scalar("select stand->'werte'->>'81' from uebermittlung where mandant_id = $1")
+            .bind(m_id)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(kz81, "1000", "the state that was sent");
+    }
+    assert!(gesendet(&fake).is_empty(), "nothing was sent");
+    i.ende().await;
+}
+
+/// By hand and directly exclude each other until a person says so; live a person starts it; name,
+/// address, Steuernummer and Finanzamt are shown, released and sent.
+#[tokio::test]
+async fn the_way_eric_is_a_persons_and_declares_what_was_released() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-mensch@example.com").await;
+    i.zertifikat(&t, &m).await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    let d = &l["stand"]["declarant"];
+    assert!(
+        d["name"] == "Muster GmbH" && d["recipient"]["number"] == "9181" && d["city"] == "Musterstadt",
+        "{d}"
+    );
+    assert!(d["recipient"]["name"].is_string() && d["steuernummer"].as_str().unwrap().len() == 13);
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    i.ok(&t, &m, "master_data.set", json!({ "city": "Beispielstadt" }))
+        .await;
+    i.clock.set("2026-04-02T09:01:00Z".parse().unwrap());
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert_eq!(l["release"]["state"], "verfallen", "another address is another release");
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing"] }),
+        )
+        .await;
+    let p = json!({ "meldung": "ustva-2026-03", "weg": "eric" });
+    let (s, r) = i
+        .post("/v1/commands/filing.transmit", k["token"].as_str().unwrap(), None, p)
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "filing.transmit",
+        json!({ "meldung": "ustva-2026-03", "weg": "von_hand" }),
+    )
+    .await;
+    assert_eq!(i.eric(&t, &m).await.0, 409, "the input sheet is open");
+    assert!(gesendet(&fake).is_empty());
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "filing.transmit",
+            json!({ "meldung": "ustva-2026-03", "weg": "eric", "not_filed_by_hand": true }),
+        )
+        .await;
+    assert_eq!(r["state"], "angenommen", "{r}");
+    assert!(gesendet(&fake)[0].1.contains("<Ort>Beispielstadt</Ort>"));
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let more: i32 = sqlx::query_scalar("select jsonb_array_length(protocol->'more_files') from eric_attempt_result")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(more, 1, "a second file is kept apart");
+    i.ende().await;
+}
+
+/// With the flag off nothing of it exists: no Command, no way, no text of the Meldung.
+#[tokio::test]
+async fn without_the_flag_there_is_no_way_eric() {
+    let i = start("2026-04-02T09:00:00Z", None).await;
+    let (t, m) = i.eric_gmbh("eric-aus@example.com").await;
+    let (s, r) = i.cmd(&t, &m, "elster.certificate_set", zertifikat()).await;
+    assert_eq!((s, r["code"].as_str()), (404, Some("unknown_command")), "{r}");
+    assert_eq!(i.eric(&t, &m).await.0, 422);
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert_eq!(l["wege"].as_array().unwrap().len(), 1, "{}", l["wege"]);
+    assert!(l["stand"].get("declarant").is_none());
+    i.ende().await;
+}
+
+/// The columns of the period; a Freigabe of March.
+const PERIOD: (&str, &str) = ("von, bis, ", "'2026-03-01', '2026-03-31', ");
+
+/// An attempt of the newest Freigabe of the Mandant, as a Command that did not get to its end left it.
+async fn attempt_row(i: &I, m: &str, started: &str, no: i32, result: Option<(&str, Option<&str>)>) -> Uuid {
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let id = Uuid::new_v4();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "insert into eric_attempt (mandant_id, id, meldung, meldungsart, {}version, freigabe_id, hash, mode, dataset_sha256,
+           certificate_id, actor, started_at, attempt_no)
+         select f.mandant_id, $1, f.meldung, 'umsatzsteuer_voranmeldung', {}f.version, f.id, f.hash, 'live', f.hash, $1, f.actor,
+           $3::timestamptz, $4 from meldung_freigabe f where f.mandant_id = $2 order by f.erstellt_am desc limit 1",
+        PERIOD.0, PERIOD.1
+    )))
+    .bind(id)
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(started.parse::<chrono::DateTime<chrono::Utc>>().unwrap())
+    .bind(no)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    if let Some((outcome, ticket)) = result {
+        sqlx::query(
+            "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
+             values ($1, $2, $3, $4, '{}', $5)",
+        )
+        .bind(m.parse::<Uuid>().unwrap())
+        .bind(id)
+        .bind(outcome)
+        .bind(ticket)
+        .bind(started.parse::<chrono::DateTime<chrono::Utc>>().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    }
+    id
+}
+
+/// A Command that waited for the Mandant is not old when it begins: while its attempt runs nobody
+/// resolves it, and it is sent once.
+#[tokio::test]
+async fn a_waited_attempt_is_not_resolved_in_flight() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    *fake.delay.lock().unwrap() = std::time::Duration::from_secs(8);
+    let (t, m) = i.eric_gmbh("eric-gewartet@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    let key = format!("mandant:{m}");
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(&key)
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let (url, http, t1, m1) = (i.url.clone(), i.http.clone(), t.clone(), m.clone());
+    let first = tokio::spawn(async move {
+        let p = json!({ "payload": { "meldung": "ustva-2026-03", "weg": "eric" } });
+        let r = http
+            .post(format!("{url}/v1/commands/filing.transmit"))
+            .bearer_auth(t1)
+            .header("decuma-mandant", m1);
+        tokio::time::timeout(std::time::Duration::from_secs(4), r.json(&p).send())
+            .await
+            .is_err()
+    });
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    i.clock.set("2026-04-02T09:11:00Z".parse().unwrap());
+    other.close().await.unwrap();
+    assert!(first.await.unwrap(), "the caller gave up");
+    let l = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": l["attempts"][0]["attempt_id"], "arrived": false });
+    let (s, r) = i.cmd(&t, &m, "filing.resolve_attempt", p.clone()).await;
+    println!("PROBE 1 resolve while running: {s} {r}");
+    // Also ten minutes later by the clock: the task holds the lock of its attempt.
+    i.clock.set("2026-04-02T09:30:00Z".parse().unwrap());
+    let (s2, _) = i.cmd(&t, &m, "filing.resolve_attempt", p).await;
+    let (s3, r3) = i.eric(&t, &m).await;
+    println!("PROBE 1 second: {s3} {}; sent {}", r3["state"], gesendet(&fake).len());
+    assert_eq!((s, s2), (409, 409));
+    assert_eq!(gesendet(&fake).len(), 1, "sent twice");
+    i.ende().await;
+}
+
+/// The day of the filing is the day it was sent, or received by the server, not the day it is settled.
+#[tokio::test]
+async fn the_day_of_a_settled_filing_is_the_day_it_was_sent() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-tag@example.com").await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    attempt_row(&i, &m, "2026-04-02T09:00:00Z", 1, Some(("accepted", Some("et-b")))).await;
+    i.clock.set("2026-04-20T09:00:00Z".parse().unwrap());
+    let t = i.anmelden("eric-tag@example.com", PASSWORT).await;
+    let (s, r) = i.eric(&t, &m).await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    println!(
+        "PROBE 2 {s} {} transmitted_on {}",
+        r["state"], l["versions"][0]["transmitted_on"]
+    );
+    assert_eq!(
+        l["versions"][0]["transmitted_on"], "2026-04-02",
+        "filed on 2 April, before the Frist"
+    );
+    // The server names the moment of receipt: after midnight in Germany it is the next day.
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    i.clock.set("2026-04-02T21:59:58Z".parse().unwrap());
+    let (t, m) = i.eric_gmbh("eric-mitternacht@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    fake.answers.lock().unwrap().push(Answer {
+        transferticket: Some("et-m".into()),
+        server_answer: Some("<Elster><EingangsDatum>20260403000004</EingangsDatum></Elster>".into()),
+        ..Answer::of(Outcome::Accepted)
+    });
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(r["state"], "angenommen", "{r}");
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert_eq!(l["versions"][0]["transmitted_on"], "2026-04-03");
+    i.ende().await;
+}
+
+/// A slow transmission and writes of its own Mandant that wait for it: another Mandant still reads
+/// and writes at once.
+#[tokio::test]
+async fn a_slow_transmission_never_holds_up_another_mandant() {
+    let (i, fake) = mit_eric().await;
+    *fake.delay.lock().unwrap() = std::time::Duration::from_secs(6);
+    let (t, m) = i.eric_gmbh("eric-langsam@example.com").await;
+    let (t2, m2) = i.eric_gmbh("eric-anderer@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let call = |name: &'static str, p: Value| {
+        let (url, http, t, m) = (i.url.clone(), i.http.clone(), t.clone(), m.clone());
+        tokio::spawn(async move {
+            let _ = http
+                .post(format!("{url}/v1/commands/{name}"))
+                .bearer_auth(t)
+                .header("decuma-mandant", m)
+                .json(&json!({ "payload": p }))
+                .send()
+                .await;
+        })
+    };
+    let a = call("filing.transmit", json!({ "meldung": "ustva-2026-03", "weg": "eric" }));
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let w: Vec<_> = (0..12)
+        .map(|_| call("master_data.set", json!({ "city": "Musterstadt" })))
+        .collect();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let von = std::time::Instant::now();
+    i.q(&t2, &m2, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    let d = von.elapsed();
+    i.ok(&t2, &m2, "master_data.set", json!({ "city": "Beispielstadt" }))
+        .await;
+    println!("PROBE 3 other Mandant: read {d:?}, read and write {:?}", von.elapsed());
+    for x in w.into_iter().chain([a]) {
+        let _ = x.await;
+    }
+    assert!(d < std::time::Duration::from_secs(2), "another Mandant waits {d:?}");
+    i.ende().await;
+}
+
+/// A database restored from before a transmission: the journal knows it. It is sent neither again nor
+/// by hand; a person records it with its Transferticket. A journal that is not this database's sends
+/// nothing until the operator confirmed the comparison.
+#[tokio::test]
+async fn a_restored_database_files_nothing_twice() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-sicherung@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (_, r) = i.eric(&t, &m).await;
+    let ticket = r["transferticket"].as_str().unwrap().to_string();
+    assert_eq!(gesendet(&fake).len(), 1);
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::raw_sql(
+        "set session_replication_role = replica; delete from eric_attempt_result; delete from eric_attempt;
+         delete from uebermittelt; delete from uebermittlung_ergebnis; delete from uebermittlung;
+         set session_replication_role = origin",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(i.zustand(&t, &m).await, "freigegeben", "as in the backup");
+    let (s, r) = i.eric(&t, &m).await;
+    println!(
+        "PROBE 4 after the restore: {s} {}; sent {}",
+        r["state"],
+        gesendet(&fake).len()
+    );
+    assert_eq!(gesendet(&fake).len(), 1, "filed twice");
+    assert!(s == 409 && r["detail"].as_str().unwrap().contains(&ticket), "{r}");
+    let hand = json!({ "meldung": "ustva-2026-03", "weg": "von_hand" });
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand).await.0, 409);
+    let extern_ = |ticket: &str| json!({ "meldung": "ustva-2026-03", "transmitted_on": "2026-04-02", "transferticket": ticket, "werte": { "81": "1000", "83": "190.00" } });
+    assert_eq!(
+        i.cmd(&t, &m, "filing.record_external", extern_("et-anders")).await.0,
+        409
+    );
+    i.ok(&t, &m, "filing.record_external", extern_(&ticket)).await;
+    assert_eq!(i.zustand(&t, &m).await, "uebermittelt");
+    // Another journal: an accepted transmission of the database is not in it.
+    let (t, m) = i.eric_gmbh("eric-kopie@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    attempt_row(&i, &m, "2026-03-31T09:00:00Z", 1, Some(("accepted", Some("et-kopie")))).await;
+    assert_eq!(i.eric(&t, &m).await.1["transferticket"], "et-kopie", "taken over");
+    i.rechnung(&t, &m, "AR-2", "2026-03-12", "erloes_inland_19", "500.00")
+        .await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (s, r) = i.eric(&t, &m).await;
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"),
+        "{r}"
+    );
+    let dir = fake.journal_dir().join(&m);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("compared"), "2026-04-01T00:00:00Z\n").unwrap();
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(r["state"], "angenommen", "{r}");
+    // What cannot be read is never taken as empty.
+    let (t, m) = i.eric_gmbh("eric-unlesbar@example.com").await;
+    let dir = fake.journal_dir().join(&m);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("compared"), "gestern").unwrap();
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    assert_eq!(i.eric(&t, &m).await.0, 409);
+    assert_eq!(gesendet(&fake).len(), 2);
+    i.ende().await;
+}
+
+/// As if the database were restored from before any transmission (the journal stays).
+async fn restored(i: &I) -> PgConnection {
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::raw_sql(
+        "set session_replication_role = replica; delete from eric_attempt_result; delete from eric_attempt;
+         delete from uebermittelt; delete from uebermittlung_ergebnis; delete from uebermittlung;
+         set session_replication_role = origin",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    db
+}
+
+fn journal_entry(fake: &Fake, m: &str, id: Uuid, version: i32, at: &str, ticket: Option<&str>) {
+    let journal = decuma_ports::eric::Eric::journal(fake).unwrap();
+    let entry = json!({ "meldungsart": "umsatzsteuer_voranmeldung", "meldung": "ustva-2026-03", "von": "2026-03-01", "bis": "2026-03-31",
+        "version": version, "freigabe_id": Uuid::new_v4(), "hash": "00", "dataset_sha256": "00", "started_at": at });
+    let name = format!("{id}.umsatzsteuer_voranmeldung.2026-03-01.2026-03-31.json");
+    journal.write(m, &name, &entry).unwrap();
+    if let Some(t) = ticket {
+        let r = json!({ "outcome": "accepted", "transferticket": t, "at": at });
+        journal.write(m, &format!("{id}.result"), &r).unwrap();
+    }
+}
+
+/// Two transmissions of one Meldung after the backup: a person records each entry of the journal, the
+/// older first, the one whose Freigabe the backup holds as it was released, another with its values.
+#[tokio::test]
+async fn two_versions_after_the_backup_are_recorded_one_by_one() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-zwei@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let t1 = i.eric(&t, &m).await.1["transferticket"].as_str().unwrap().to_string();
+    i.rechnung(&t, &m, "AR-2", "2026-03-12", "erloes_inland_19", "500.00")
+        .await;
+    i.clock.set("2026-04-02T09:05:00Z".parse().unwrap());
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let t2 = i.eric(&t, &m).await.1["transferticket"].as_str().unwrap().to_string();
+    // A third, whose Freigabe came after the backup; a fourth whose answer was lost; a fifth refused.
+    let (third, fourth) = (Uuid::new_v4(), Uuid::new_v4());
+    journal_entry(&fake, &m, third, 3, "2026-04-02T09:06:00Z", Some("et-drei"));
+    journal_entry(&fake, &m, fourth, 4, "2026-04-02T09:07:00Z", None);
+    let mut db = restored(&i).await;
+    i.clock.set("2026-04-03T09:00:00Z".parse().unwrap());
+    let list = || async {
+        let a = i
+            .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+            .await;
+        a["attempts"].as_array().unwrap().clone()
+    };
+    let l = list().await;
+    println!("R2-2 {l:?}");
+    assert_eq!(l.len(), 4, "{l:?}");
+    assert!(l.iter().all(|a| a["from_journal"] == true && a["outcome"] == "unknown"));
+    let g = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    let n = g["notices"].as_array().unwrap().iter();
+    assert_eq!(
+        n.filter(|n| n["code"] == "transmission_not_known_here").count(),
+        4,
+        "{g}"
+    );
+    let resolve = |n: usize, arrived: bool, ticket: Option<&str>| {
+        let p = json!({ "meldung": "ustva-2026-03", "attempt_id": l[n]["attempt_id"], "arrived": arrived, "transferticket": ticket });
+        i.cmd(&t, &m, "filing.resolve_attempt", p)
+    };
+    let (s, r) = resolve(1, true, Some(&t2)).await;
+    assert_eq!(s, 409, "the older first: {r}");
+    let (s, r) = resolve(0, false, None).await;
+    assert_eq!(s, 409, "ELSTER accepted it: {r}");
+    let (s, r) = resolve(0, true, Some("et-anders")).await;
+    assert_eq!(s, 409, "another ticket: {r}");
+    let (s, r) = resolve(0, true, Some(&format!(" {t1} "))).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = resolve(1, true, Some(&t2)).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = resolve(2, true, Some("et-drei")).await;
+    assert!(s == 409 && r["next_step"].as_str().unwrap().contains("Werten"), "{r}");
+    let ext = |ticket: &str, kz: &str, st: &str| json!({ "meldung": "ustva-2026-03", "transmitted_on": "2026-04-02", "transferticket": ticket, "werte": { "81": kz, "83": st } });
+    let (s, r) = i
+        .cmd(&t, &m, "filing.record_external", ext("et-anders", "1600", "304.00"))
+        .await;
+    assert_eq!(s, 409, "{r}");
+    let (s, r) = i
+        .cmd(&t, &m, "filing.record_external", ext("et-drei ", "1600", "304.00"))
+        .await;
+    assert_eq!((s, &r["version"]), (200, &json!(3)), "{r}");
+    let (s, r) = resolve(3, false, None).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i
+        .cmd(&t, &m, "filing.record_external", ext("et-fuenf", "1600", "304.00"))
+        .await;
+    assert_eq!(s, 409, "nothing is missing any more: {r}");
+    let v: Vec<(i32, String, chrono::NaiveDate)> = sqlx::query_as(
+        "select t.version, e.transferticket, e.uebermittelt_am from uebermittelt t
+         join uebermittlung_ergebnis e on e.uebermittlung_id = t.uebermittlung_id order by 1",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    let day = "2026-04-02".parse().unwrap();
+    assert_eq!(v, [(1, t1, day), (2, t2, day), (3, "et-drei".into(), day)]);
+    // The guard is open again: a Berichtigung is sent.
+    i.rechnung(&t, &m, "AR-3", "2026-03-13", "erloes_inland_19", "700.00")
+        .await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!((s, r["state"].as_str()), (200, Some("angenommen")), "{r}");
+    assert_eq!(gesendet(&fake).len(), 3);
+    i.ende().await;
+}
+
+/// `compared` of one Mandant says nothing about another, hides no entry of the journal, and is refused
+/// when it lies ahead; a file written earlier than the time it names counts up to when it was written.
+#[tokio::test]
+async fn compared_is_of_one_mandant_and_never_ahead() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-vergleich@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let dir = fake.journal_dir();
+    // Of the whole installation: says nothing.
+    std::fs::write(dir.join("compared"), "2027-04-02T10:00:00Z").unwrap();
+    assert_eq!(i.eric(&t, &m).await.0, 200);
+    restored(&i).await;
+    let (s, r) = i.eric(&t, &m).await;
+    println!(
+        "R2-3 global compared: {s} {}; sent {}",
+        r["state"],
+        gesendet(&fake).len()
+    );
+    assert_eq!((s, gesendet(&fake).len()), (409, 1), "filed twice: {r}");
+    std::fs::write(dir.join(&m).join("compared"), "2026-04-02T08:00:00Z").unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    println!(
+        "R2-3 after the restore {s} {}; sent {}",
+        r["state"],
+        gesendet(&fake).len()
+    );
+    assert_eq!((s, gesendet(&fake).len()), (409, 1), "filed twice: {r}");
+    // Ahead of the clock: refused, not taken as a comparison.
+    let (t, m) = i.eric_gmbh("eric-voraus@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    std::fs::create_dir_all(dir.join(&m)).unwrap();
+    std::fs::write(dir.join(&m).join("compared"), "2027-04-02T10:00:00Z").unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    assert!(s == 409 && r["detail"].as_str().unwrap().contains("Vergleich"), "{r}");
+    i.ende().await;
+}
+
+/// The journal of a lost directory is seen before the first acceptance too; it knows its database; a
+/// deleted Mandant leaves nothing in it.
+#[tokio::test]
+async fn the_journal_belongs_to_one_database_and_goes_with_its_mandant() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-verzeichnis@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    fake.answers
+        .lock()
+        .unwrap()
+        .push(Answer::with(Outcome::Rejected, "x", "no"));
+    assert_eq!(i.eric(&t, &m).await.1["state"], "abgelehnt");
+    let dir = fake.journal_dir().join(&m);
+    let away = fake.journal_dir().join("away");
+    std::fs::rename(&dir, &away).unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R2-4 empty journal: {s} {}", r["state"]);
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"),
+        "{r}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::rename(&away, &dir).unwrap();
+    assert_eq!(i.eric(&t, &m).await.1["state"], "angenommen");
+    assert!(std::fs::read_dir(&dir).unwrap().count() > 0);
+    i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    println!("R2-4 after the deletion: {}", dir.exists());
+    assert!(!dir.exists(), "left behind");
+    i.ende().await;
+}
+
+/// A Mandant is not deleted while a transmission whose caller is gone still runs: its answer is recorded
+/// first (so the export has it), then the deletion leaves nothing, and nothing comes back.
+#[tokio::test]
+async fn a_mandant_is_not_deleted_during_a_transmission() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    *fake.delay.lock().unwrap() = std::time::Duration::from_secs(3);
+    let (t, m) = i.eric_gmbh("eric-loeschen@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let sent = async {
+        while gesendet(&fake).is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        _ = i.eric(&t, &m) => panic!("answered before it was sent"),
+        _ = tokio::time::timeout(std::time::Duration::from_secs(20), sent) => {}
+    }
+    let (s, r) = i.cmd(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    let (s2, r2) = i
+        .post("/v1/commands/account.delete", &t, None, json!({ "password": PASSWORT }))
+        .await;
+    println!("R3-d in flight: {s} {}; the Account: {s2} {}", r["code"], r2["code"]);
+    assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "{r}");
+    assert_eq!((s2, r2["code"].as_str()), (503, Some("busy")), "{r2}");
+    let installed = i.app.exec.services.get::<decuma_ports::eric::Installed>().unwrap();
+    assert!(installed.drain(std::time::Duration::from_secs(20)).await);
+    let dir = fake.journal_dir().join(&m);
+    let a = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(a["attempts"][0]["outcome"], "accepted", "{a}");
+    assert!(a["attempts"][0]["transferticket"].is_string(), "{a}");
+    // Its connection is lost and its answer still to come.
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    for (started, status) in [("2026-04-02T08:55:00Z", 503), ("2026-04-02T08:45:00Z", 200)] {
+        sqlx::raw_sql("set session_replication_role = replica; delete from eric_attempt_result; delete from eric_attempt where attempt_no = 9; set session_replication_role = origin")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        attempt_row(&i, &m, started, 9, None).await;
+        sqlx::raw_sql("set session_replication_role = replica; delete from eric_attempt where attempt_no < 9; set session_replication_role = origin")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        let (s, r) = i.cmd(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+        assert_eq!(s, status, "{started}: {r}");
+    }
+    assert!(!dir.exists(), "left behind");
+    i.ende().await;
+}
+
+/// A file the journal did not write stops nothing; one of its own that cannot be read stops its own
+/// Meldung and what overlaps it, by hand too; nothing in it stops a person from seeing the Meldung.
+#[tokio::test]
+async fn a_damaged_journal_stops_only_its_own_meldung() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-fremd@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let dir = fake.journal_dir().join(&m);
+    std::fs::create_dir_all(dir.join("a directory")).unwrap();
+    std::fs::write(dir.join("x.json"), "kaputt").unwrap();
+    let own = |days: &str| dir.join(format!("{}.umsatzsteuer_voranmeldung.{days}.json", Uuid::new_v4()));
+    std::fs::write(own("2026-01-01.2026-01-31"), "kaputt").unwrap();
+    std::fs::write(dir.join(format!("{}.result", Uuid::new_v4())), "kaputt").unwrap();
+    let codes = |r: &Value| -> Vec<String> {
+        let n = r["notices"].as_array().unwrap();
+        n.iter().map(|n| n["code"].as_str().unwrap().to_string()).collect()
+    };
+    let get = async || {
+        let r = i
+            .post(
+                "/v1/queries/filing.get",
+                &t,
+                Some(&m),
+                json!({ "meldung": "ustva-2026-03" }),
+            )
+            .await;
+        println!("R3-e filing.get: {} {}", r.0, r.1["detail"]);
+        assert_eq!(r.0, 200, "{}", r.1);
+        codes(&r.1)
+    };
+    let hidden = "transmission_journal_unreadable".to_string();
+    assert!(!get().await.contains(&hidden), "of another month");
+    assert_eq!(i.eric(&t, &m).await.1["state"], "angenommen");
+    // A Berichtigung of the month whose entry is damaged.
+    i.rechnung(&t, &m, "AR-2", "2026-03-12", "erloes_inland_19", "500.00")
+        .await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let damaged = own("2026-03-01.2026-03-31");
+    std::fs::write(&damaged, "{").unwrap();
+    assert!(get().await.contains(&hidden));
+    assert_eq!(i.eric(&t, &m).await.0, 409);
+    let hand = json!({ "meldung": "ustva-2026-03", "weg": "von_hand" });
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand.clone()).await.0, 409);
+    std::fs::remove_file(&damaged).unwrap();
+    // An attempt without a result whose answer is damaged: nobody resolves it before that is cleared.
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 2, None).await;
+    journal_entry(&fake, &m, id, 2, "2026-04-02T08:00:00Z", None);
+    std::fs::write(dir.join(format!("{id}.result")), "{").unwrap();
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": false });
+    let (s, r) = i.cmd(&t, &m, "filing.resolve_attempt", p).await;
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("nicht lesbar"),
+        "{r}"
+    );
+    // Where the database knows nothing: a person records what Mein ELSTER shows while the damaged entry
+    // still blocks every way; only then it is moved away.
+    let feb = own("2026-02-01.2026-02-28");
+    std::fs::write(&feb, "{").unwrap();
+    let hand_feb = json!({ "meldung": "ustva-2026-02", "weg": "von_hand" });
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand_feb).await.0, 409);
+    let external = json!({ "meldung": "ustva-2026-02", "transmitted_on": "2026-03-10", "transferticket": "et-feb", "werte": { "81": "0", "83": "0.00" } });
+    let (s, r) = i.cmd(&t, &m, "filing.record_external", external).await;
+    println!("R4-6 recorded while damaged: {s} {}", r["detail"]);
+    assert_eq!(s, 200, "{r}");
+    // The whole directory.
+    std::fs::rename(&dir, dir.with_extension("away")).unwrap();
+    std::fs::write(&dir, "no directory").unwrap();
+    assert!(get().await.contains(&hidden));
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand).await.0, 409);
+    assert_eq!(gesendet(&fake).len(), 1);
+    i.ende().await;
+}
+
+/// The answer is already in the journal while its task still writes the row: nobody takes it over from
+/// there, without its protocol, as long as the attempt is held.
+#[tokio::test]
+async fn a_running_attempt_is_not_taken_over_from_the_journal() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-laeuft@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, None).await;
+    journal_entry(&fake, &m, id, 1, "2026-04-02T08:00:00Z", Some("et-laeuft"));
+    let mut task = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("eric_attempt:{id}"))
+        .execute(&mut task)
+        .await
+        .unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R2-7 while it runs: {s} {}", r["state"]);
+    assert_eq!(s, 409, "{r}");
+    task.close().await.unwrap();
+    assert_eq!(i.eric(&t, &m).await.1["transferticket"], "et-laeuft");
+    i.ende().await;
+}
+
+/// The answer reached the journal and not the database: the next call takes it over with its
+/// Transferticket, and nobody resolves it otherwise.
+#[tokio::test]
+async fn a_transferticket_survives_a_lost_row() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-verloren@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, None).await;
+    journal_entry(&fake, &m, id, 1, "2026-04-02T08:00:00Z", Some("et-gerettet"));
+    let journal = decuma_ports::eric::Eric::journal(&*fake).unwrap();
+    assert!(journal.write(&m, &format!("{id}.result"), &json!({})).is_err(), "once");
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": false });
+    assert_eq!(i.cmd(&t, &m, "filing.resolve_attempt", p).await.0, 409, "it is known");
+    let (_, r) = i.eric(&t, &m).await;
+    assert_eq!(
+        (r["state"].as_str(), r["transferticket"].as_str()),
+        (Some("angenommen"), Some("et-gerettet")),
+        "{r}"
+    );
+    assert!(gesendet(&fake).is_empty());
+    i.ende().await;
+}
+
+/// The result is written on a fresh connection until it is there.
+#[tokio::test]
+async fn the_result_is_written_again_after_a_failure() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-nochmal@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::raw_sql(
+        "create table kaputt as select 1; grant select on kaputt to public;
+         create function kaputt() returns trigger language plpgsql as
+           $$ begin if exists(select from kaputt) then raise exception 'kaputt'; end if; return new; end $$;
+         create trigger kaputt before insert on eric_attempt_result for each row execute function kaputt()",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let repair = async {
+        tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
+        sqlx::raw_sql("delete from kaputt").execute(&mut db).await.unwrap();
+    };
+    let ((_, r), ()) = tokio::join!(i.eric(&t, &m), repair);
+    assert_eq!(r["state"], "angenommen", "{r}");
+    let n: i64 = sqlx::query_scalar("select count(*) from eric_attempt_result where outcome = 'accepted'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!((n, gesendet(&fake).len()), (1, 1));
+    i.ende().await;
+}
+
+/// The Voranmeldungszeitraum changed after the transmission: the accepted one is recorded from what
+/// was sent, and the quarter over the same months is refused on every way.
+#[tokio::test]
+async fn a_meldung_of_another_period_sees_the_open_one() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-quartal@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, Some(("accepted", Some("et-monat")))).await;
+    // In the journal too: only the rule of the overlapping period is left to refuse the quarter.
+    journal_entry(&fake, &m, id, 1, "2026-04-02T08:00:00Z", Some("et-monat"));
+    let p = json!({ "valid_from": "2026-01-01", "voranmeldungszeitraum": "quartal" });
+    i.ok(&t, &m, "master_data.set_from", p).await;
+    let q = "ustva-2026-Q1";
+    let (s, r) = i.freigeben(&t, &m, q).await;
+    assert_eq!(s, 200, "{r}");
+    for weg in ["eric", "von_hand"] {
+        let (s, r) = i
+            .cmd(&t, &m, "filing.transmit", json!({ "meldung": q, "weg": weg }))
+            .await;
+        println!(
+            "PROBE 5 the quarter {weg}: {s} {}; sent {}",
+            r["state"],
+            gesendet(&fake).len()
+        );
+        assert!(
+            s == 409
+                && r["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("frühere Übermittlung dieses Zeitraums"),
+            "{weg}: {r}"
+        );
+    }
+    let (s, r) = i.eric(&t, &m).await;
+    println!("PROBE 5 the month: {s} {}", r["transferticket"]);
+    assert_eq!((s, r["transferticket"].as_str()), (200, Some("et-monat")), "{r}");
+    let (s, r) = i
+        .cmd(&t, &m, "filing.transmit", json!({ "meldung": q, "weg": "eric" }))
+        .await;
+    assert_eq!(s, 409, "a part of the quarter is filed: {r}");
+    assert!(gesendet(&fake).is_empty());
+    i.ende().await;
+}
+
+/// What the Freigabe checks holds for the Übermittlung too: an answer that changes no value.
+#[tokio::test]
+async fn the_transmission_checks_what_the_release_checks() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-organ@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    i.ok(
+        &t,
+        &m,
+        "organkreis.answer",
+        json!({ "answer": "ja", "ab": "2026-01-01" }),
+    )
+    .await;
+    for weg in ["eric", "von_hand"] {
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "filing.transmit",
+                json!({ "meldung": "ustva-2026-03", "weg": weg }),
+            )
+            .await;
+        println!(
+            "PROBE 9 {weg} as Organgesellschaft: {s} {}; sent {}",
+            r["state"],
+            gesendet(&fake).len()
+        );
+        assert_eq!(s, 409, "{weg}: {r}");
+    }
+    assert!(gesendet(&fake).is_empty());
+    i.ende().await;
+}
+
+/// Test or live, and why the way is not possible, are said before a Freigabe; an older library, a
+/// certificate that expired since and one that is expired when stored are refused.
+#[tokio::test]
+async fn the_way_says_what_it_is_before_a_release() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-vorher@example.com").await;
+    let way = || async {
+        let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+        l["wege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["weg"] == "eric")
+            .cloned()
+            .unwrap()
+    };
+    println!("PROBE 8 {}", way().await);
+    assert!(
+        way().await["mode"] == "test" && way().await["refusal"].is_string(),
+        "no certificate"
+    );
+    let end = |t: &str| Answer {
+        valid_until: Some(t.parse::<chrono::DateTime<chrono::Utc>>().unwrap().timestamp()),
+        ..Answer::of(Outcome::Valid)
+    };
+    let set = || i.cmd(&t, &m, "elster.certificate_set", zertifikat());
+    fake.certificates.lock().unwrap().extend([
+        end("2026-04-02T08:59:59Z"),
+        Answer::with(Outcome::Invalid, "610201106", "PIN"),
+        Answer::with(Outcome::Setup, "worker", "nothing"),
+        end("2026-04-02T09:05:00Z"),
+    ]);
+    for code in [409, 422, 409] {
+        let (s, r) = set().await;
+        assert_eq!(s, code, "{r}");
+    }
+    assert!(way().await["refusal"].is_string(), "nothing was stored");
+    assert_eq!(set().await.0, 200);
+    assert_eq!(way().await["refusal"], Value::Null);
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    *fake.release.lock().unwrap() = Some("44.3.6.0");
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!(s, 409, "also in test mode: {r}");
+    *fake.release.lock().unwrap() = None;
+    i.clock.set("2026-04-02T09:05:00Z".parse().unwrap());
+    assert!(way().await["refusal"].as_str().unwrap().contains("02.04.2026"));
+    let st = i.q(&t, &m, "elster.status", json!({})).await;
+    assert!(
+        st["duties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "certificate_valid" && d["met"] == false)
+    );
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!(s, 409, "{r}");
+    assert!(gesendet(&fake).is_empty());
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(way().await["mode"], "live");
+    i.ende().await;
+}
+
+/// After an accepted test transmission the same values are released again and sent, test or live.
+#[tokio::test]
+async fn after_a_test_transmission_the_meldung_is_released_again() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-nachtest@example.com").await;
+    i.zertifikat(&t, &m).await;
+    for live in [false, false, true] {
+        fake.live.store(live, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+        let (_, r) = i.eric(&t, &m).await;
+        assert_eq!(r["state"], if live { "angenommen" } else { "test_accepted" }, "{r}");
+        i.clock
+            .set(decuma_core::Clock::now(&*i.clock) + chrono::Duration::minutes(1));
+    }
+    i.ende().await;
+}
+
+/// A second acceptance is never swallowed; an unknown one names the ticket the library still gave.
+#[tokio::test]
+async fn a_second_acceptance_is_shown() {
+    let (i, _) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-zweite@example.com").await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    attempt_row(&i, &m, "2026-04-02T07:00:00Z", 1, Some(("accepted", Some("et-eins")))).await;
+    assert_eq!(i.eric(&t, &m).await.1["transferticket"], "et-eins");
+    attempt_row(&i, &m, "2026-04-02T07:20:00Z", 2, Some(("accepted", Some("et-zwei")))).await;
+    let get = || i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" }));
+    let l = get().await;
+    let notice = l["notices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["code"] == "accepted_twice");
+    println!("PROBE 1c second acceptance shown: {notice:?}");
+    assert!(notice.unwrap()["text"].as_str().unwrap().contains("et-zwei"));
+    let a = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(
+        (&a["attempts"][0]["extra"], &a["attempts"][1]["extra"]),
+        (&json!(false), &json!(true))
+    );
+    // Unknown after a ticket (the protocol could not be printed): the person sees it.
+    let (t, m) = i.eric_gmbh("eric-druck@example.com").await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let id = attempt_row(&i, &m, "2026-04-02T07:00:00Z", 1, None).await;
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::query(
+        "insert into eric_attempt_result (mandant_id, attempt_id, outcome, protocol, at)
+         values ($1, $2, 'unknown', '{\"transferticket\":\"et-druck\"}', now())",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(id)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let a = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(a["attempts"][0]["transferticket"], "et-druck");
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert!(
+        l["notices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["code"] == "transmission_unknown")
+    );
+    i.ende().await;
+}
+
+/// The stop of the server waits for a transmission whose caller is gone, until its result is written;
+/// none begins any more.
+#[tokio::test]
+async fn the_stop_of_the_server_waits_for_the_answer() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    *fake.delay.lock().unwrap() = std::time::Duration::from_secs(2);
+    let (t, m) = i.eric_gmbh("eric-stopp@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    // The caller hangs up once it is sent, however long the steps before that take.
+    let sent = async {
+        while gesendet(&fake).is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        _ = i.eric(&t, &m) => panic!("answered before it was sent"),
+        _ = tokio::time::timeout(std::time::Duration::from_secs(20), sent) => {}
+    }
+    let installed = i.app.exec.services.get::<decuma_ports::eric::Installed>().unwrap();
+    assert_eq!(installed.slots.available_permits(), 1, "one runs");
+    assert!(installed.drain(std::time::Duration::from_secs(20)).await);
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let n: i64 = sqlx::query_scalar("select count(*) from eric_attempt_result where outcome = 'accepted'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!((n, gesendet(&fake).len()), (1, 1));
+    let (t, m) = i.eric_gmbh("eric-stopp2@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R3-c no slot: {s} {}", r["code"]);
+    assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "none begins: {r}");
+    assert_eq!(gesendet(&fake).len(), 1);
+    i.ende().await;
+}
+
+/// The guard of the by-hand record alone (input sheet open, then an unknown attempt); a second attempt
+/// under the same number is a conflict; a confirmed Command is inside another one and sends nothing.
+#[tokio::test]
+async fn nothing_is_sent_beside_an_attempt_or_inside_another_command() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-neben@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    // The next number is taken by one that began at the same time (a second server).
+    attempt_row(&i, &m, "2026-04-02T08:00:00Z", 2, Some(("rejected", None))).await;
+    let (s, r) = i.eric(&t, &m).await;
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("gerade begonnen"),
+        "{r}"
+    );
+    // A confirmation a Regel left.
+    let id = Uuid::new_v4();
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::query(
+        "with r as (insert into regel (mandant_id, id, name, art, ausloeser, aktion, erstellt_am, geaendert_am)
+           values ($1, $2, 'Regel', 'automatisierung', 'x', '{}', now(), now()) returning id)
+         insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select $1, $2, id, 'filing.transmit', $3, 'Regel', 'offen', now() from r",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(id)
+    .bind(json!({ "meldung": "ustva-2026-03", "weg": "eric" }))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let (s, r) = i
+        .cmd(&t, &m, "confirmation.accept", json!({ "bestaetigung_id": id }))
+        .await;
+    println!("PROBE 14 confirmed: {s} {r}");
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "filing.transmit",
+        json!({ "meldung": "ustva-2026-03", "weg": "von_hand" }),
+    )
+    .await;
+    attempt_row(&i, &m, "2026-04-02T08:00:00Z", 3, None).await;
+    let p = json!({ "meldung": "ustva-2026-03", "transferticket": "et-hand" });
+    let (s, r) = i.cmd(&t, &m, "filing.mark_as_transmitted", p).await;
+    assert_eq!(s, 409, "{r}");
+    assert!(gesendet(&fake).is_empty());
     i.ende().await;
 }

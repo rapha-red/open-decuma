@@ -201,7 +201,7 @@ DECUMA_OWNER_DATABASE_URL=postgres://decuma_owner:...@localhost/decuma decuma mi
 DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_STORAGE=file:/var/lib/decuma/ablage decuma serve
 ```
 
-`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
+`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. Both connect to PostgreSQL directly or through a pooler that keeps a connection per session; one that hands them out per transaction or statement (PgBouncer `transaction`) is not supported: `migrate` holds a lock of its session, and statements are prepared per connection. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
 
 ## Configuration
 
@@ -251,11 +251,83 @@ docker compose exec -T db pg_dump -U postgres -Fc decuma > decuma-$(date +%F).du
 docker compose exec -T decuma tar -czf - -C /var/lib/decuma/ablage . > ablage-$(date +%F).tgz   # or copy the mapped folder
 ```
 
-Restore into a new installation whose roles and empty database exist: `pg_restore -U postgres -d decuma decuma-....dump` (keep the owners: the deletion function must stay owned by `decuma_deletion`), unpack the archive into the Ablage (`tar -xzf - -C /var/lib/decuma/ablage`), then `migrate` and `serve`. Belege are never changed after they arrive, so the Ablage can also be copied incrementally (`rsync`). Test a restore before you rely on it.
+Restore into a new installation whose roles and empty database exist: `pg_restore -U postgres -d decuma decuma-....dump` (keep the owners: the deletion function must stay owned by `decuma_deletion`), unpack the archive into the Ablage (`tar -xzf - -C /var/lib/decuma/ablage`), then `migrate` and `serve`. Where `DECUMA_ERIC_MODE=live` was set, read "The journal, restore and copies" below first: the journal is not restored with the database. Belege are never changed after they arrive, so the Ablage can also be copied incrementally (`rsync`). Test a restore before you rely on it.
 
 ## Filing without ERiC
 
-The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`filing.transmit` with `weg: "von_hand"`, then `filing.mark_as_transmitted`). Transmission through ERiC with your own certificate, and the install step that fetches ERiC from the official source for operators with their own Hersteller-ID, are not built yet (issue #5); the flag `eric` stays off.
+The image and the repository never contain ERiC, the official ELSTER library (ADR 0009); `scripts/test.sh selfhost` proves it for the image and runs a REST smoke test against compose. Without it, a Meldung is transmitted by hand: after the Freigabe the app shows the input sheet with the released values, you type them into Mein ELSTER and record the Transferticket (`filing.transmit` with `weg: "von_hand"`, then `filing.mark_as_transmitted`).
+
+## Filing with ERiC and the own certificate
+
+Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you can get:
+
+1. **Your own Hersteller-ID.** Register as a software developer with ELSTER (<https://www.elster.de/eportal/infoseite/entwickler>). The number is yours: the project has none to share, and test transmissions need it too.
+2. **The library.** Accept its licence in the developer area and download the Linux x86_64 package there. Unpack it outside every repository and image, owned by root and readable by the user of the worker. Never use a beta. Sending, test transmissions too, needs release 45 or newer (the one this product is checked with; the tax administration takes 43 since 27 April 2026, an older one is refused by its server), all plugins and libraries from one package; check the developer area regularly, every April the minimum rises.
+
+| Variable | Meaning |
+|---|---|
+| `DECUMA_FLAGS` | add `eric`. Turning it on adds the declarant to what is released: a Freigabe given before lapses and is given again |
+| `DECUMA_ERIC_HOME` | absolute path of the directory that holds `lib/libericapi.so`, as the worker sees it |
+| `DECUMA_ELSTER_HERSTELLER_ID` | your number, five digits; a secret of the operator (environment or secret file of the server, never in a repository). The server hands it to the worker with each request |
+| `DECUMA_ERIC_MODE` | `test` (default: every transmission carries the Testmerker and is deleted on arrival, nothing is filed) or `live`; the worker has its own copy of the switch |
+| `DECUMA_ERIC_JOURNAL` | absolute path of the journal, a directory of the server's user; required for `live` (below, "The journal") |
+| `DECUMA_ERIC_NOTICE_URL` | where you publish the privacy notice and the DSGVO letter of the tax administration from the licence; nobody can store a certificate before it is set |
+| `DECUMA_ERIC_WORKER` | absolute path of `decuma-eric-worker` or of your wrapper (default: next to `decuma`; the image has it), or `unix:<path>` of a socket (below) |
+| `DECUMA_SECRET_KEY` | required: it encrypts the certificates and PINs |
+
+Start with `test`, transmit once, then switch to `live` and restart. `elster.status` lists the duties of the licence and what is missing. The end of the certificate is read when it is stored; an expired one is refused before a Freigabe is asked. A transmission whose outcome is unknown is never repeated: look in Mein ELSTER and record what you found (`filing.resolve_attempt`, ten minutes after it started). `SIGTERM` lets a running transmission get to its answer (at most five minutes): give the service that long before it is killed.
+
+The number: it is masked in every text the library answers. The protocol PDF is kept byte for byte as evidence, belongs to the Mandant and may show it (its pages are packed, nobody can clean or search it without changing it); it is never logged.
+
+### The worker under its own user
+
+The worker needs an outgoing connection to `datenannahme.elster.de:443` in `send` only, the library, and a temporary directory; nothing else. Before the library is loaded the worker confines itself with Landlock (Linux 5.13 and later): it reads the library, `/usr`, `/lib` and of `/etc` only what TLS and the resolver need (`resolv.conf`, `hosts`, `nsswitch.conf`, `ssl/certs` and the like), writes only its log directory, puts no socket anywhere, and traces no process outside of itself; from Linux 6.7 on it connects over TCP to port 443 (and 53, a resolver whose answer is too long for UDP) only, so not to a database of this host (a seccomp filter refuses what that rule does not see: MPTCP and other protocols, TCP Fast Open, io_uring); behind a proxy on another port it cannot send; from Linux 6.12 on it signals no other process either. It keeps no file open that its starter left open. Started by the server itself (the default) it runs under the server's user; a socket of the disk it can still connect to (a database that trusts that user, a container daemon), and on a kernel without Landlock it reads that user's files, also a secret file of `/etc`. For `live` on an installation with more than your own Mandanten give it its own user:
+
+- **Docker**: `COMPOSE_FILE=compose.yaml:deploy/compose.eric.yaml` and `DECUMA_ERIC_LIBRARY` in `.env`. The worker is a service of its own (user 10002, read-only, no capabilities, not on the network of the database) behind a socket only the server's container shares, with at most 64 processes.
+- **systemd**: a unit that runs the same listener; only the group of the server reaches its directory.
+
+  ```ini
+  # /etc/systemd/system/decuma-eric.service
+  [Service]
+  ExecStart=/usr/local/bin/decuma-eric-worker --listen /run/decuma-eric/worker.sock
+  Environment=DECUMA_ERIC_HOME=/opt/eric DECUMA_ERIC_MODE=test
+  User=decuma-eric
+  Group=decuma
+  RuntimeDirectory=decuma-eric
+  RuntimeDirectoryMode=0750
+  PrivateTmp=yes
+  ProtectSystem=strict
+  ProtectHome=yes
+  NoNewPrivileges=yes
+  TasksMax=64
+  CapabilityBoundingSet=
+  RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  Restart=on-failure
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+
+  and `DECUMA_ERIC_WORKER=unix:/run/decuma-eric/worker.sock` for the server. Start it before the server; stop it after. The listener needs Landlock and does not start without it. It never reads a request, is not dumpable and gains no rights; at most eight workers run at once.
+
+  What a library that turned hostile reaches from there: the certificate and the PIN of its own call, port 443 of any host and UDP (Landlock knows ports, no hosts: a firewall rule for the worker's user or container names `datenannahme.elster.de` where you want that). Not those of another Mandant: the other workers and the listener have the same user, but a confined process can neither trace them nor read their memory, open a socket in the place of the service's, or write a file. Before Linux 6.12 it can signal (end) them: transmissions of that moment are unknown, nothing is collected. Not covered: a fault of the kernel, and what the library sends over its own connection.
+- **Your own wrapper** (`DECUMA_ERIC_WORKER=/path/to/script`): it gets `DECUMA_ERIC_HOME` and `DECUMA_ERIC_MODE` in an otherwise empty environment (no `PATH`), must pass both on, pass standard input and output through unchanged, and run one worker per call. A container: `exec /usr/bin/docker run --rm -i --user 10002 --read-only --tmpfs /tmp -v /opt/eric:/opt/eric:ro -e DECUMA_ERIC_HOME=/opt/eric -e DECUMA_ERIC_MODE="$DECUMA_ERIC_MODE" --entrypoint decuma-eric-worker decuma:local` (the daemon's rights are the wrapper's: only where nobody else may start it).
+
+No kill of the server reaches a worker of another user or in a container. The worker therefore ends itself after 140 seconds and refuses to send when it was started more than 90 seconds after it was asked, and nobody can record the outcome of a transmission before ten minutes have passed. Under another user it logs into a new private directory of its temporary directory and removes it; use a private `/tmp` (as above), so that nothing is left when it is killed. Under the server's user the directory is the server's (`TMPDIR`; a tmpfs is best); what a killed server leaves in `decuma-eric-<uid>` is removed at the next start. With the flag on the server process is not dumpable (no core dump, no debugger of the same user).
+
+### The journal, restore and copies
+
+A database restored from a backup does not know what was sent after it, and a copy of it would send the same Meldung again. The journal does know: one file before a live transmission, one with its answer, under `DECUMA_ERIC_JOURNAL`. It holds the name and period of the Meldung, the ids and hashes of its Freigabe and data set, the outcome and the Transferticket, no values and no certificate; per Mandant one directory, with an id the database has too. **Keep it on durable storage apart from the database and its backups; never restore it together with the database, never start an empty one.** Back it up continuously if you like (files are only added).
+
+- A live transmission the database does not know blocks its period on every way, also by hand. A person records each one, the oldest first (`filing.attempts` lists them, `filing.resolve_attempt`): that it arrived, with its Transferticket, or that it did not. Where the backup holds the Freigabe, the Meldung is recorded as it was released; where it does not, with its values (`filing.record_external`, `zusammenfassende_meldung.record_external`), also as a further version of a period that is filed already. What ELSTER accepted cannot be recorded as not arrived.
+- A journal without the id of the database, or that lacks a transmission the database knows as accepted (an empty or lost directory, a copy of the installation on another host), blocks every live transmission of that Mandant. Only a database restored from before the first live transmission together with a lost journal is not seen.
+- The name of an entry says what it is of (`<attempt>.<Meldungsart>.<first day>.<last day>.json`, its answer `<attempt>.result`). One that cannot be read blocks that Meldung and what overlaps its period on every way, by hand too: it is never taken as absent. Record first, then move the file away: compare the period in Mein ELSTER; what arrived is recorded with its Transferticket while the file still blocks (`filing.record_external`, `zusammenfassende_meldung.record_external`). One case is the other way round: where `filing.attempts` shows the attempt itself as unknown (the database has no answer) and its file `<attempt>.result` is damaged, nothing can be recorded while that file is there. Move only this file away, never the entry (`….json`): the attempt stays unknown and blocks its period on every way until a person resolves it (`filing.resolve_attempt`). A repaired file is an entry again. A file of another name is passed over. A directory that cannot be read blocks every way of its Mandant. The Meldung itself can always be read; it says so.
+- A result that could not be written to the database is taken over from the journal, once its own task no longer writes it.
+- A Mandant is not deleted while one of its transmissions runs (try again in a few minutes). The deletion removes its directory while the flag is on; with the flag off remove `$DECUMA_ERIC_JOURNAL/<mandant_id>` yourself. The journal is no record of the bookkeeping: the Meldung, the Transferticket and the protocol are kept in the database and in the export, which the person is told to take before the deletion; keeping them after it is the Mandant's own duty (§ 147 AO). A transmission only the journal knew (after a restore, not recorded) is then found in Mein ELSTER alone: record it first.
+
+**Restore**: set `DECUMA_ERIC_MODE=test` first. With the journal at hand nothing else is needed: the persons record what it names. Without it, compare every Meldung since the backup with the transmitted forms in Mein ELSTER and record what is missing; that is the Mandant's own comparison, so it is confirmed per Mandant: write the time of the restore into the file `compared` of its directory (`mkdir -p $DECUMA_ERIC_JOURNAL/<mandant_id> && date -u +%FT%TZ > $DECUMA_ERIC_JOURNAL/<mandant_id>/compared`, as the server's user). It counts for what the database knows from before that time and for nothing later than the file itself; it hides no entry of a journal, and a time in the future is refused. Then set `live`. A copy for tests never gets `live`.
+
+**Rotating `DECUMA_SECRET_KEY`**: stored secrets open only with the key they were stored with. Remove the certificates (`elster.certificate_remove`), set the new key, restart, store them again; webhooks need new secrets too. A leaked certificate is revoked in Mein ELSTER, not here. A database backup holds certificates encrypted: keep the key apart from it.
 
 ## TLS
 

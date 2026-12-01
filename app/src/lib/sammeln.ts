@@ -39,7 +39,7 @@ export async function weiter(vorher: Ergebnis): Promise<Ergebnis> {
       if (x.status === 'done') {
         if (e.befehl === 'buchung.record' && !ergebnis?.buchung_id) e.fragen++
         else e.ok++
-      } else if (x.status === 'not_run' || x.code === 'internal') rest.push(p)
+      } else if (x.status === 'not_run' || x.code === 'internal' || x.code === 'busy') rest.push(p)
       else e.nicht.push({ name: p.name, href: p.href, grund: [x.detail, x.next_step].filter(Boolean).join(' ') })
     }
     for (const w of r.shared_warnings) {

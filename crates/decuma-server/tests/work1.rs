@@ -467,6 +467,69 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     i.ende().await;
 }
 
+/// The deletion of an Account waits for the Mandanten it only has a Zugriff to before it deletes anything:
+/// in vain, it leaves every Beleg of its own ones.
+#[tokio::test]
+async fn an_account_deletion_that_waits_for_a_foreign_mandant_leaves_every_beleg() {
+    let mut i = start().await;
+    let (t, foreign) = i.gmbh("fremd@example.com").await;
+    let (tm, _) = i
+        .mitglied(&t, &foreign, "eigene@example.com", json!({ "verwalten": true }))
+        .await;
+    i.faktor("eigene@example.com", &tm).await;
+    i.beleg(&t, &foreign, "F-1", "119.00").await;
+    let wait = std::time::Duration::from_millis(1500);
+    i.app.exec.services = Arc::new(
+        (*i.app.exec.services)
+            .clone()
+            .with(decuma_commands::turn::TurnWait(wait)),
+    );
+    i.url = crate::common::serve(&i.app).await;
+    let mut db = i.admin().await;
+    sqlx::query("update account set email_bestaetigt_am = now() where email_bestaetigt_am is null")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    // At least one of its own comes before the foreign one, by id.
+    let mut own: Vec<String> = vec![];
+    while own.len() < 2 || (own.len() < 8 && !own.iter().any(|o| *o < foreign)) {
+        let p = json!({ "payload": { "display_name": "Eigene GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } });
+        let (s, r) = i.post("/v1/commands/mandant.create", &tm, None, p).await;
+        assert_eq!(s, 200, "{r}");
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        i.beleg(&tm, &m, &format!("E-{}", own.len()), "119.00").await;
+        own.push(m);
+    }
+    let all: Vec<&String> = own.iter().chain([&foreign]).collect();
+    let belege = || -> Vec<usize> {
+        let of = |m: &&String| std::fs::read_dir(i.ablage_dir.join(m)).map_or(0, |d| d.count());
+        all.iter().map(of).collect()
+    };
+    let before = belege();
+    assert!(before.iter().all(|n| *n > 0), "{before:?}");
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("mandant:{foreign}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let delete = || {
+        let p = json!({ "payload": { "password": PASSWORT } });
+        i.post("/v1/commands/account.delete", &tm, None, p)
+    };
+    let (s, r) = delete().await;
+    println!("R5-1 {s} {}; Belege {before:?} then {:?}", r["code"], belege());
+    assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "{r}");
+    assert_eq!(belege(), before);
+    other.close().await.unwrap();
+    let (s, r) = delete().await;
+    assert_eq!(s, 200, "{r}");
+    let after = belege();
+    assert!(after[..own.len()].iter().all(|n| *n == 0), "{after:?}");
+    assert_eq!(after.last(), before.last());
+    i.ende().await;
+}
+
 /// A team member who deletes their own Account deletes no Mandant they only have a Zugriff to:
 /// the Zugriff ends as by "Zugriff entziehen" (their API-Schlüssel revoked, logged in the
 /// Mandant's chain) and the Inhaber's Mandant stays whole.
@@ -688,6 +751,108 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
 }
 
 // ---------- Regeln ----------
+
+/// A Mandant whose turn another Command holds for longer than a Command waits: the Event comes again
+/// until it is free, however often, and the Beleg is booked then. Nothing counts as an attempt of the
+/// Regel, as a question answered or as a failed delivery.
+#[tokio::test]
+async fn a_busy_mandant_loses_no_event() {
+    let mut i = start().await;
+    i.app.exec.services = Arc::new(
+        (*i.app.exec.services)
+            .clone()
+            .with(decuma_commands::turn::TurnWait(std::time::Duration::from_millis(150))),
+    );
+    let (t, m) = i.gmbh("belegt@example.com").await;
+    let b1 = i.beleg(&t, &m, "E-1", "119.00").await;
+    i.ok(&t, &m, "buchung.record", erfassung(&b1, "E-1", "119.00")).await;
+    i.zustellen().await;
+    let e = i
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b1["case_id"] }))
+        .await;
+    let r = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
+    i.zustellen().await;
+    // A webhook that fails its last tries while the Mandant is busy: paused as soon as it is free.
+    let (port, first, _) = sink(500).await;
+    i.namen
+        .lock()
+        .unwrap()
+        .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    let p = json!({ "url": format!("http://sink.test:{port}/h"), "events": ["case.ready"] });
+    i.ok(&t, &m, "webhook.create", p).await;
+    // A second one, whichever comes first: neither keeps the other from its tries.
+    let (port, second, _) = sink(500).await;
+    let p = json!({ "url": format!("http://sink.test:{port}/h"), "events": ["case.ready"] });
+    i.ok(&t, &m, "webhook.create", p).await;
+    let mut db = i.admin().await;
+    sqlx::query("update webhook set fehlschlaege_in_folge = 2")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let b2 = i.beleg(&t, &m, "E-2", "121.00").await;
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("mandant:{m}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    for n in 1..=8 {
+        i.zustellen().await;
+        let tries = (first.lock().unwrap().len(), second.lock().unwrap().len());
+        println!("R3-b tries while busy: {tries:?}");
+        assert_eq!(tries, (n.min(5), n.min(5)), "one webhook waits for the other's pause");
+        i.clock
+            .set(decuma_core::Clock::now(&*i.clock) + chrono::Duration::hours(2));
+    }
+    let e = i
+        .exec_als(
+            Actor::System { name: "test".into() },
+            &m,
+            "notification.check_fristen",
+            json!({}),
+        )
+        .await
+        .unwrap_err();
+    other.close().await.unwrap();
+    i.zustellen().await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] })).await;
+    println!("R2-1 state {} by {}", v["state"], v["posted_by"]["kind"]);
+    let (attempts, dead): (i64, i64) = sqlx::query_as(
+        "select (select count(*) from command_attempt where code <> 'needs_human'), (select count(*) from dead_letter)",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (v["state"].as_str(), v["posted_by"]["kind"].as_str(), attempts, dead),
+        (Some("gebucht"), Some("regel"), 0, 0),
+        "{v}"
+    );
+    let active: Vec<bool> = sqlx::query_scalar("select aktiv from webhook order by aktiv")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(active, [false, false], "a webhook was not paused");
+    // Its pause was lost (a dead letter): the next failing call is enough.
+    sqlx::query("update webhook set aktiv = true, fehlschlaege_in_folge = 3")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    i.beleg(&t, &m, "E-3", "122.00").await;
+    i.zustellen().await;
+    let n: i64 = sqlx::query_scalar("select count(*) from webhook where aktiv")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    println!("R4-4 still active: {n}");
+    assert_eq!(n, 0, "the pause waits for a final failure");
+    // The answer says so: nothing was done, try again (a sender of a webhook or a program does).
+    let p = decuma_api::problem(&e, Default::default(), false);
+    assert_eq!((e.code.as_str(), p.status().as_u16()), ("busy", 503), "{e}");
+    assert!(p.headers().contains_key("retry-after"));
+    i.ende().await;
+}
 
 /// A Kontierungsregel from "Immer so behandeln" books a second identical Beleg as Actor Regel
 /// with its id as Begründung; its Verlauf lists exactly what the Command-Log holds; one Buchung

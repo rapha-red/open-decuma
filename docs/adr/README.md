@@ -58,4 +58,5 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0052 | [Every write Command has a Freigabeklasse; administration is one](0052-every-write-has-a-freigabeklasse.md) | accepted |
 | 0053 | [Guided capture, preparation and the quality gate of pictures](0053-capture-preparation-and-quality-gate.md) | accepted |
 | 0054 | [A limit is asked apart from access, and a replay passes it](0054-limits-apart-from-access.md) | accepted |
+| 0055 | [Transmission through ERiC with the Mandant's own certificate](0055-eric-own-certificate.md) | accepted |
 | 0056 | [A batch is many Commands, not one; automatic approval as data](0056-batch-and-automatic-approval.md) | part 1 accepted; part 2 proposed |
